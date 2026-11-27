@@ -759,6 +759,32 @@ export type JarvisConfig = {
    * integration (ClickUp: `integrations/clickup-connection.ts`); not a secret.
    */
   usejarvis_integrations?: { page_url?: string };
+  /**
+   * Hosted collab (SYSTEM-owned, file-authoritative): written by the hosting
+   * control plane, re-read on SIGHUP, never written by the brain. With the
+   * notch on, its presence turns the peers feature into managed mode: the
+   * engine at `engine_path` talks through hosting's relays at `server_url`,
+   * is signed in without a browser through `login_url`, and names the team
+   * from `roster_url` (src/peers/managed.ts, docs/peers/README.md "Managed
+   * mode"). All of it or none: a partial or malformed block is ignored.
+   */
+  usejarvis_collab?: {
+    /** The relays (the engine's COLLAB_SERVER_URL). */
+    server_url?: string;
+    instance_id?: string;
+    /** The authorization page the engine asks to open. Only a URL with exactly this origin and path is forwarded. */
+    authorize_url?: string;
+    /** Where the brain completes that login itself (signed POST). */
+    login_url?: string;
+    /** Where the brain reads its team roster (signed POST). */
+    roster_url?: string;
+    /** 64 hex: signs the login and roster requests. */
+    secret?: string;
+    /** 64 hex: verifies hosting's doorbell (/api/webhooks/usejarvis/collab). */
+    doorbell_secret?: string;
+    /** The engine program, preinstalled on the host. Never downloaded in managed mode. */
+    engine_path?: string;
+  };
   user?: UserConfig;
   onboarding?: OnboardingConfig;
   telemetry?: TelemetryConfig;

@@ -1015,12 +1015,13 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
     // voice intent, pebble toggle — schedule the section's appliers.
     const { SettingsReloadCoordinator } = await import('./settings-reload.ts');
     const { setSectionSavedListener } = await import('./user-settings.ts');
-    const { reloadUsejarvisAiBlock, reloadUsejarvisBillingBlock, reloadUsejarvisIntegrationsBlock } = await import('../config/loader.ts');
+    const { reloadUsejarvisAiBlock, reloadUsejarvisBillingBlock, reloadUsejarvisIntegrationsBlock, reloadUsejarvisCollabBlock } = await import('../config/loader.ts');
     settingsReload = new SettingsReloadCoordinator(jarvisConfig, {
       // File-authoritative SYSTEM sections are re-read on every reloadAll so
       // a provisioner rotation of the usejarvis_ai key (or un-hosting) takes
       // effect on SIGHUP / POST /api/config/reload without a restart. Same
-      // for the billing read's block and the hosted integrations link.
+      // for the billing read's block, the hosted integrations link and the
+      // hosted collab block (its secrets; managed peers read it live).
       reloadSystemSections: async (cfg) => {
         // Thread the --system-config path through: SIGHUP and POST
         // /api/config/reload must re-read the SAME root-owned file the boot
@@ -1028,6 +1029,7 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         await reloadUsejarvisAiBlock(cfg, systemConfigPath);
         await reloadUsejarvisBillingBlock(cfg, systemConfigPath);
         await reloadUsejarvisIntegrationsBlock(cfg, systemConfigPath);
+        await reloadUsejarvisCollabBlock(cfg, systemConfigPath);
       },
     });
     setSectionSavedListener((section) => settingsReload?.sectionChanged(section));

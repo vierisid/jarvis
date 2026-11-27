@@ -99,6 +99,30 @@ usejarvis_billing:
 (an https URL without credentials, or it is ignored). Not a secret. Re-read
 on SIGHUP and `POST /api/config/reload` (`reloadUsejarvisIntegrationsBlock`).
 
+### The `usejarvis_collab` block (hosted installs only)
+
+Written by the hosting control plane. With the notch on, it turns the peers
+feature (docs/peers/README.md, "Managed mode") into managed mode:
+
+```yaml
+usejarvis_collab:
+  server_url: https://collab.usejarvis.dev                            # the relays
+  instance_id: <uuid>
+  authorize_url: https://app.usejarvis.dev/api/collab/oauth/authorize # the engine asks to open this
+  login_url: https://app.usejarvis.dev/api/collab/instance/authorize  # signed POST, the brain completes the login
+  roster_url: https://app.usejarvis.dev/api/collab/instance/roster    # signed POST, the team's names
+  secret: <64 hex>                                                    # signs login and roster requests
+  doorbell_secret: <64 hex>                                           # verifies POST /api/webhooks/usejarvis/collab
+  engine_path: /opt/jarvis-collab/bin/collab-claude                   # preinstalled, never downloaded
+```
+
+- **All of it or none** (`readManagedCollab` in `src/peers/managed.ts`): a
+  partial or malformed block is ignored and the self-hosted path applies.
+- **File-authoritative**: re-read on SIGHUP and `POST /api/config/reload`
+  (`reloadUsejarvisCollabBlock`). The secrets and URLs are read live; turning
+  managed mode on or off, or a new `server_url` or `engine_path`, needs a
+  restart.
+
 All user-owned sections (personality, voice, stt/tts, authority, channels,
 onboarding, ... — see `USER_OWNED_SECTIONS` in `types.ts`) persist to the
 vault DB settings store instead:

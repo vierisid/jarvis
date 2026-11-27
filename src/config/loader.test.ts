@@ -94,6 +94,41 @@ describe('Config Loader', () => {
     expect(config.usejarvis_billing).toBeUndefined();
   });
 
+  test('usejarvis_collab survives the load intact, and reloadUsejarvisCollabBlock rotates and clears it', async () => {
+    const { writeFile } = await import('node:fs/promises');
+    const { reloadUsejarvisCollabBlock } = await import('./loader.ts');
+    const { readManagedCollab } = await import('../peers/managed.ts');
+    const block = (secret: string) => [
+      'usejarvis_collab:',
+      '  server_url: https://collab.usejarvis.dev',
+      '  instance_id: 7b0f5a8e-2a52-4c4b-9a59-1f3e3a1c9d10',
+      '  authorize_url: https://app.usejarvis.dev/api/collab/oauth/authorize',
+      '  login_url: https://app.usejarvis.dev/api/collab/instance/authorize',
+      '  roster_url: https://app.usejarvis.dev/api/collab/instance/roster',
+      `  secret: "${secret}"`,
+      `  doorbell_secret: "${'d'.repeat(64)}"`,
+      '  engine_path: /opt/jarvis-collab/bin/collab-claude',
+      '',
+    ].join('\n');
+    await writeFile(TEST_CONFIG_PATH, block('a'.repeat(64)));
+    const config = await loadConfig(TEST_CONFIG_PATH);
+    expect(readManagedCollab(config)?.secret).toBe('a'.repeat(64));
+    expect(readManagedCollab(config)?.enginePath).toBe('/opt/jarvis-collab/bin/collab-claude');
+
+    await writeFile(TEST_CONFIG_PATH, block('b'.repeat(64)));
+    await reloadUsejarvisCollabBlock(config, TEST_CONFIG_PATH);
+    expect(readManagedCollab(config)?.secret).toBe('b'.repeat(64));
+
+    await writeFile(TEST_CONFIG_PATH, 'usejarvis_collab: [unclosed');
+    await reloadUsejarvisCollabBlock(config, TEST_CONFIG_PATH);
+    expect(readManagedCollab(config)?.secret).toBe('b'.repeat(64));
+
+    await writeFile(TEST_CONFIG_PATH, 'daemon:\n  port: 3142\n');
+    await reloadUsejarvisCollabBlock(config, TEST_CONFIG_PATH);
+    expect(config.usejarvis_collab).toBeUndefined();
+    expect(readManagedCollab(config)).toBeNull();
+  });
+
   test('reloadUsejarvisIntegrationsBlock: a moved page lands, removal clears, corruption keeps the current value', async () => {
     const { writeFile } = await import('node:fs/promises');
     const { reloadUsejarvisIntegrationsBlock } = await import('./loader.ts');
