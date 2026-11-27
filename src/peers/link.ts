@@ -25,6 +25,7 @@
 import type { EngineDialog, EngineDialogAnswer, EngineDialogField, EngineToolResult } from './engine-client.ts';
 import type { EngineState } from './engine.ts';
 import type { EngineReadFlags, EngineReadName } from './engine-read.ts';
+import type { ManagedRoster } from './managed.ts';
 
 /** What the link needs of the engine. ./engine.ts is it; a test passes its own. */
 export interface PeerEngineLike {
@@ -172,16 +173,24 @@ export type PeerTrust = 'verified' | 'vouched';
 export interface PeerPerson {
   /** Their device. What everything is addressed to. */
   id: string;
-  /** The name the owner gave them here. Never one the other side or the server gave. */
+  /**
+   * The name the owner gave them here. Never one the other side or the
+   * server gave. In managed mode: the name their organisation gave them, from
+   * hosting's roster (./managed.ts).
+   */
   name: string;
   /** It is another machine of the owner's own. */
   own: boolean;
   trust: PeerTrust;
+  /** Managed mode: the names of the organisations they are in with the owner. */
+  orgs?: string[];
 }
 
 export interface PeerAccount {
   engine: EngineState;
   signedIn: boolean;
+  /** The device is registered at the server. A sign-in whose registration was refused is not finished. */
+  registered: boolean;
   /** The server's host, once signed in. */
   server: string | null;
 }
@@ -336,6 +345,37 @@ export function peerPeople(document: Record<string, unknown>): PeerPerson[] {
   return people;
 }
 
+/**
+ * The people of a managed brain: the engine's contacts that are active and
+ * trusted (hosting vouched for them, or a code verified them), each named by
+ * the roster. The engine decides who can be reached; the roster only names.
+ * A contact the roster does not name keeps a name the owner typed, if it has
+ * one, and is otherwise nobody here. One that is removed, or that the server
+ * no longer lists, is not active, and is not shown. Two people with the same
+ * name are told apart by a number after it, so that a name says one person.
+ */
+export function managedPeople(document: Record<string, unknown>, roster: ManagedRoster | null): PeerPerson[] {
+  const people: PeerPerson[] = [];
+  const taken = new Set<string>();
+  const orgName = new Map((roster?.orgs ?? []).map((org) => [org.id, org.name]));
+  for (const raw of Array.isArray(document.contacts) ? document.contacts : []) {
+    const contact = record(raw);
+    const id = text(contact.deviceId);
+    const trust = contact.trust;
+    if (!id || contact.status !== 'active' || (trust !== 'verified' && trust !== 'vouched')) continue;
+    if (roster?.deviceId && id === roster.deviceId) continue;
+    const listed = roster?.people.find((one) => one.deviceId === id);
+    const base = listed?.name || text(contact.localName).trim() || text(contact.ownDevice).trim();
+    if (!base) continue;
+    let name = base;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+    taken.add(name.toLowerCase());
+    const orgs = (listed?.orgs ?? []).map((org) => orgName.get(org)).filter((one): one is string => !!one);
+    people.push({ id, name, own: !!text(contact.ownDevice), trust, ...(orgs.length ? { orgs } : {}) });
+  }
+  return people;
+}
+
 interface Calling { decide: PeerDecide }
 
 export interface PeerLinkOptions {
@@ -349,7 +389,12 @@ export class PeerLink {
   private readonly calling: Calling[] = [];
   private known: PeerPerson[] = [];
   private signedIn = false;
+  private registered = false;
   private server: string | null = null;
+  /** Managed mode (./managed.ts): the people are named by the roster. */
+  private managed = false;
+  private roster: ManagedRoster | null = null;
+  private contacts: Record<string, unknown> = {};
   private arrivalListeners: (() => void)[] = [];
   private changeListeners: (() => void)[] = [];
   private readonly now: () => number;
@@ -397,10 +442,38 @@ export class PeerLink {
   onChange(listener: () => void): void { this.changeListeners.push(listener); }
 
   account(): PeerAccount {
-    return { engine: this.engine?.state() ?? 'stopped', signedIn: this.signedIn, server: this.server };
+    return { engine: this.engine?.state() ?? 'stopped', signedIn: this.signedIn, registered: this.registered, server: this.server };
   }
 
   people(): PeerPerson[] { return this.known.slice(); }
+
+  /** Managed mode: the team is kept by hosting, and its people are named by its roster. */
+  manage(): void { this.managed = true; }
+  isManaged(): boolean { return this.managed; }
+
+  /** Managed mode: the organisations of the roster, by name. Empty otherwise. */
+  teams(): string[] { return this.managed ? (this.roster?.orgs ?? []).map((org) => org.name) : []; }
+
+  /** Managed mode: the roster as hosting last answered it. The people are named from it at once. */
+  useRoster(roster: ManagedRoster): void {
+    this.roster = roster;
+    this.known = this.read(this.contacts);
+    this.changed();
+  }
+
+  private read(contacts: Record<string, unknown>): PeerPerson[] {
+    return this.managed ? managedPeople(contacts, this.roster) : peerPeople(contacts);
+  }
+
+  /**
+   * Managed mode: the engine asks its server for its contacts, and the people
+   * are read again. The one read that connects (./engine-read.ts).
+   */
+  async sync(): Promise<void> {
+    if (!this.engine) return;
+    try { await this.engine.read('sync'); } catch { this.options.log?.('[peers] the contacts could not be synced'); }
+    await this.refresh();
+  }
 
   /** Reads again who is signed in and who the people are. */
   async refresh(): Promise<void> {
@@ -408,10 +481,13 @@ export class PeerLink {
     try {
       const account = record((await this.engine.read('status')).account);
       this.signedIn = account.loggedIn === true;
+      // An engine that does not say is taken at its word that it is signed in.
+      this.registered = this.signedIn && account.deviceRegistered !== false;
       let host: string | null = null;
       try { host = typeof account.serverUrl === 'string' ? new URL(account.serverUrl).host : null; } catch { host = null; }
       this.server = host;
-      this.known = peerPeople(await this.engine.read('contacts'));
+      this.contacts = await this.engine.read('contacts');
+      this.known = this.read(this.contacts);
     } catch {
       this.options.log?.('[peers] the people could not be read');
     }

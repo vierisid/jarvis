@@ -1,0 +1,424 @@
+/**
+ * Managed mode: a hosted brain whose team is kept by the hosting control
+ * plane (docs/peers/README.md, "Managed mode").
+ *
+ * The self-hosted way in (an organisation made or joined, a code read from
+ * one notch to the other, a name typed for each person, a sign-in in the
+ * person's own browser) needs a person at the machine the brain runs on. A
+ * hosted brain has no such machine. So when the system config carries a
+ * `usejarvis_collab` block, and the notch is on, hosting does those parts:
+ *
+ *   - THE ENGINE is preinstalled on the host (`engine_path`) and talks
+ *     through hosting's relays (`server_url`). It is never downloaded here.
+ *   - SIGNING IN is done by the brain, with no browser and no question. The
+ *     engine asks to open its authorization page as always. When that page
+ *     is exactly the one hosting named (`authorize_url`), the brain hands it
+ *     to hosting in a signed request (`login_url`), and hosting answers with
+ *     the address of the engine's own waiting door on this machine, which
+ *     the brain then knocks on. No other page is sent anywhere.
+ *   - WHO IS IN THE TEAM is decided in the hosting dashboard. Hosting links
+ *     the devices and vouches for their keys; the engine trusts those vouches
+ *     (COLLAB_TRUST_CONTROL_PLANE_VOUCHES=1 on every run of it). The engine's
+ *     list of contacts decides who can be reached. The roster
+ *     (`roster_url`) only gives them names: a vouched contact arrives with
+ *     none.
+ *   - A DOORBELL (POST /api/webhooks/usejarvis/collab, signed with
+ *     `doorbell_secret`) says that the team changed: the roster is read again
+ *     and the engine asks its server for its contacts.
+ *
+ * What stays as it is: every dialog of the engine about a message, a request,
+ * a result or a rule goes to the person on the notch, and only their answer
+ * goes back (rule 1). The two the brain answers here are the sign-in's own,
+ * and only for hosting's server and hosting's page.
+ */
+import { INSTANCE_SIGNATURE_HEADER, signWithSecret, verifyWithSecret } from '../integrations/google-signature.ts';
+import type { JarvisConfig } from '../config/types.ts';
+import { PEER_READ_MS, engineErrorCode } from './link.ts';
+import type { PeerDecision, PeerLink } from './link.ts';
+import { peerPlain } from './notes.ts';
+
+export interface ManagedCollab {
+  serverUrl: string;
+  instanceId: string;
+  authorizeUrl: string;
+  loginUrl: string;
+  rosterUrl: string;
+  secret: string;
+  doorbellSecret: string;
+  enginePath: string;
+}
+
+/** The keystore a managed engine uses: a file in its own folder. A headless server has no desktop keychain. */
+export const MANAGED_KEYSTORE = 'file';
+/** How far a doorbell's `at` may be from now. */
+export const MANAGED_DOORBELL_SKEW_MS = 5 * 60_000;
+/** The most a doorbell's body may be. */
+export const MANAGED_DOORBELL_MAX_BYTES = 4096;
+/** How often the roster is read when nothing rang. */
+export const MANAGED_ROSTER_EVERY_MS = 10 * 60_000;
+/** The first wait before a sign-in that did not finish is tried again, and the longest. */
+export const MANAGED_LOGIN_FIRST_MS = 5_000;
+export const MANAGED_LOGIN_MAX_MS = 5 * 60_000;
+/** How long one sign-in may take, all of it. */
+export const MANAGED_LOGIN_MS = 3 * 60_000;
+/** One request to hosting, and the knock on the engine's door (which waits for the engine's own token exchange). */
+export const MANAGED_REQUEST_MS = 15_000;
+export const MANAGED_CALLBACK_MS = 60_000;
+/** The most of a roster that is read. */
+export const MANAGED_ROSTER_MAX_BYTES = 1024 * 1024;
+export const MANAGED_ROSTER_MAX_PEOPLE = 2000;
+/** The longest name a teammate is given here: as long as one the owner types (src/notch/people.ts). */
+export const MANAGED_NAME_MAX = 40;
+
+const HEX64 = /^[0-9a-f]{64}$/i;
+const DEVICE_ID = /^[A-Za-z0-9_-]{22}$/;
+
+const str = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+/** An address hosting may be reached at: https, or this machine itself (a test, a local stack). */
+function reachable(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return null;
+    if (url.protocol === 'https:') return url;
+    if (url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]')) return url;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The block, checked. All of it or none: a block with a field missing or of
+ * the wrong shape is no block, and the self-hosted path applies.
+ */
+export function readManagedCollab(config: Pick<JarvisConfig, 'usejarvis_collab'>): ManagedCollab | null {
+  const block = config.usejarvis_collab;
+  if (!block || typeof block !== 'object' || Array.isArray(block)) return null;
+  const managed: ManagedCollab = {
+    serverUrl: str(block.server_url),
+    instanceId: str(block.instance_id),
+    authorizeUrl: str(block.authorize_url),
+    loginUrl: str(block.login_url),
+    rosterUrl: str(block.roster_url),
+    secret: str(block.secret),
+    doorbellSecret: str(block.doorbell_secret),
+    enginePath: str(block.engine_path),
+  };
+  if (!managed.instanceId || managed.instanceId.length > 128) return null;
+  if (!HEX64.test(managed.secret) || !HEX64.test(managed.doorbellSecret)) return null;
+  if (!managed.enginePath.startsWith('/')) return null;
+  for (const url of [managed.serverUrl, managed.authorizeUrl, managed.loginUrl, managed.rosterUrl]) if (!reachable(url)) return null;
+  return managed;
+}
+
+/** The COLLAB_ names fixed on every run of a managed engine, its short reads too (./engine-process.ts). */
+export function managedEnginePins(managed: ManagedCollab): Record<string, string> {
+  return {
+    COLLAB_SERVER_URL: managed.serverUrl,
+    // Contacts hosting links are trusted without a code and without a dialog. A run without it would fall back
+    // to the stored setting (off), and the reads would show every teammate as unverified.
+    COLLAB_TRUST_CONTROL_PLANE_VOUCHES: '1',
+    COLLAB_KEYSTORE: MANAGED_KEYSTORE,
+  };
+}
+
+/** True when a page the engine asks to open is hosting's authorization page: the same origin and path, exactly. */
+export function managedAuthorizeMatches(managed: ManagedCollab, url: string): boolean {
+  const want = reachable(managed.authorizeUrl);
+  let got: URL;
+  try { got = new URL(url); } catch { return false; }
+  if (!want || got.username || got.password || got.hash) return false;
+  return got.origin === want.origin && got.pathname === want.pathname;
+}
+
+export type ManagedLoginDone =
+  | { ok: true }
+  /**
+   * not_ours: the page is not hosting's, and nothing was sent. refused:
+   * hosting said no (`status`, `error`). unreachable: hosting did not answer.
+   * bad_answer: what it answered is not a way back to the engine's door.
+   * callback: the engine's door did not take it.
+   */
+  | { ok: false; why: 'not_ours' | 'refused' | 'unreachable' | 'bad_answer' | 'callback'; status?: number; error?: string };
+
+/** A signed POST to hosting, with the instance and the moment inside the signed bytes. */
+async function signedPost(managed: ManagedCollab, url: string, fields: Record<string, unknown>, get: typeof fetch, now: () => number): Promise<Response> {
+  const body = JSON.stringify({ instanceId: managed.instanceId, at: new Date(now()).toISOString(), ...fields });
+  return get(url, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'content-type': 'application/json', [INSTANCE_SIGNATURE_HEADER]: signWithSecret(managed.secret, body) },
+    body,
+    signal: AbortSignal.timeout(MANAGED_REQUEST_MS),
+  });
+}
+
+/** Hosting's word for why it said no: a few plain words, for the log. */
+async function refusal(response: Response): Promise<string> {
+  try {
+    const parsed = JSON.parse((await response.text()).slice(0, 4096)) as { error?: unknown };
+    return typeof parsed.error === 'string' ? peerPlain(parsed.error, 160) : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Completes the engine's sign-in for it. `url` is the page the engine asked
+ * to open. Nothing is sent when it is not hosting's page.
+ */
+export async function managedLogin(managed: ManagedCollab, url: string, options: { fetch?: typeof fetch; now?: () => number } = {}): Promise<ManagedLoginDone> {
+  if (!managedAuthorizeMatches(managed, url)) return { ok: false, why: 'not_ours' };
+  const get = options.fetch ?? fetch;
+  let response: Response;
+  try {
+    response = await signedPost(managed, managed.loginUrl, { authorizeUrl: url }, get, options.now ?? Date.now);
+  } catch {
+    return { ok: false, why: 'unreachable' };
+  }
+  if (response.status !== 200) return { ok: false, why: 'refused', status: response.status, error: await refusal(response) };
+  let redirect: URL;
+  try {
+    const parsed = JSON.parse((await response.text()).slice(0, 16 * 1024)) as { redirect?: unknown };
+    redirect = new URL(typeof parsed.redirect === 'string' ? parsed.redirect : '');
+  } catch {
+    return { ok: false, why: 'bad_answer' };
+  }
+  // The way back goes to the engine's own door on this machine, the one it named in the page, and nowhere else.
+  const asked = new URL(url);
+  const door = asked.searchParams.get('redirect_uri');
+  const doorUrl = door ? (() => { try { return new URL(door); } catch { return null; } })() : null;
+  if (redirect.protocol !== 'http:' || redirect.hostname !== '127.0.0.1' || redirect.username || redirect.password || redirect.pathname !== '/callback') return { ok: false, why: 'bad_answer' };
+  if (door && (!doorUrl || doorUrl.origin !== redirect.origin || doorUrl.pathname !== redirect.pathname)) return { ok: false, why: 'bad_answer' };
+  const state = asked.searchParams.get('state');
+  if (state !== null && redirect.searchParams.get('state') !== state) return { ok: false, why: 'bad_answer' };
+  try {
+    // Answered once the engine has exchanged the code for its tokens.
+    const told = await get(redirect.toString(), { redirect: 'manual', signal: AbortSignal.timeout(MANAGED_CALLBACK_MS) });
+    return told.status < 400 ? { ok: true } : { ok: false, why: 'callback', status: told.status };
+  } catch {
+    return { ok: false, why: 'callback' };
+  }
+}
+
+export interface ManagedRosterPerson { deviceId: string; name: string; orgs: string[] }
+export interface ManagedRoster {
+  /** This instance's own device, as hosting knows it. */
+  deviceId: string | null;
+  orgs: { id: string; name: string }[];
+  people: ManagedRosterPerson[];
+}
+
+/** A name from outside, made safe as one the owner types is (src/notch/people.ts, peopleName). */
+export function managedName(text: string): string {
+  return peerPlain(text, MANAGED_NAME_MAX).replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/\s+/g, ' ').trim();
+}
+
+/** The roster as hosting answers it, checked. Null when it is not one. An entry that does not check is left out. */
+export function parseManagedRoster(raw: unknown): ManagedRoster | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const doc = raw as Record<string, unknown>;
+  if (!Array.isArray(doc.orgs) || !Array.isArray(doc.people)) return null;
+  const orgs: ManagedRoster['orgs'] = [];
+  for (const one of doc.orgs.slice(0, 200)) {
+    const org = (one && typeof one === 'object' ? one : {}) as Record<string, unknown>;
+    const id = str(org.id);
+    const name = peerPlain(str(org.name), 60);
+    if (id && name && id.length <= 128 && !orgs.some((known) => known.id === id)) orgs.push({ id, name });
+  }
+  const people: ManagedRosterPerson[] = [];
+  for (const one of doc.people.slice(0, MANAGED_ROSTER_MAX_PEOPLE)) {
+    const person = (one && typeof one === 'object' ? one : {}) as Record<string, unknown>;
+    const deviceId = str(person.deviceId);
+    const name = managedName(str(person.name));
+    if (!DEVICE_ID.test(deviceId) || !name || people.some((known) => known.deviceId === deviceId)) continue;
+    const memberOf = Array.isArray(person.orgs) ? person.orgs.filter((id): id is string => typeof id === 'string' && orgs.some((org) => org.id === id)) : [];
+    people.push({ deviceId, name, orgs: [...new Set(memberOf)] });
+  }
+  const own = str(doc.deviceId);
+  return { deviceId: DEVICE_ID.test(own) ? own : null, orgs, people };
+}
+
+export type ManagedRosterRead = { ok: true; roster: ManagedRoster } | { ok: false; why: 'unreachable' | 'refused' | 'bad_answer'; status?: number; error?: string };
+
+/** Reads the team from hosting. */
+export async function readManagedRoster(managed: ManagedCollab, options: { fetch?: typeof fetch; now?: () => number } = {}): Promise<ManagedRosterRead> {
+  let response: Response;
+  try {
+    response = await signedPost(managed, managed.rosterUrl, {}, options.fetch ?? fetch, options.now ?? Date.now);
+  } catch {
+    return { ok: false, why: 'unreachable' };
+  }
+  if (response.status !== 200) return { ok: false, why: 'refused', status: response.status, error: await refusal(response) };
+  try {
+    const text = await response.text();
+    if (text.length > MANAGED_ROSTER_MAX_BYTES) return { ok: false, why: 'bad_answer' };
+    const roster = parseManagedRoster(JSON.parse(text));
+    return roster ? { ok: true, roster } : { ok: false, why: 'bad_answer' };
+  } catch {
+    return { ok: false, why: 'bad_answer' };
+  }
+}
+
+export type ManagedDoorbellVerdict = 'ok' | 'bad_signature' | 'bad_body' | 'stale';
+
+/**
+ * Checks a doorbell from hosting: the signature over the exact bytes, by
+ * bytes and in constant time, then the body, then its moment. Nothing in it
+ * is data: the worst a forged one could do is an early read.
+ */
+export function checkManagedDoorbell(secret: string, raw: string, signature: string | null, now: number = Date.now()): ManagedDoorbellVerdict {
+  if (!verifyWithSecret(secret, raw, signature)) return 'bad_signature';
+  let body: { event?: unknown; at?: unknown };
+  try { body = JSON.parse(raw) as typeof body; } catch { return 'bad_body'; }
+  if (!body || typeof body !== 'object' || body.event !== 'roster_changed' || typeof body.at !== 'string') return 'bad_body';
+  const at = Date.parse(body.at);
+  if (!Number.isFinite(at) || Math.abs(now - at) > MANAGED_DOORBELL_SKEW_MS) return 'stale';
+  return 'ok';
+}
+
+/** What the doorbell route rings. Set by the brain while managed peers run (src/daemon/notch-wiring.ts). */
+let doorbell: (() => void) | null = null;
+export function setManagedDoorbell(ring: (() => void) | null): void { doorbell = ring; }
+/** Rings it. False when nothing listens (the notch is off, or this brain is not managed). */
+export function ringManagedDoorbell(): boolean {
+  if (!doorbell) return false;
+  try { doorbell(); } catch { /* the listener's own fault */ }
+  return true;
+}
+
+export interface ManagedPeersOptions {
+  link: PeerLink;
+  /** The block as it stands now: its secrets and addresses may be rotated under a running brain. */
+  config: () => ManagedCollab | null;
+  fetch?: typeof fetch;
+  log?: (line: string) => void;
+  now?: () => number;
+  /** For tests: other clocks, and no timer of its own. */
+  rosterEveryMs?: number;
+  loginFirstMs?: number;
+  loginMaxMs?: number;
+  noClock?: boolean;
+}
+
+/**
+ * Keeps a managed brain signed in and its team named.
+ *
+ * Signs in at start and whenever the engine says it is signed out (the
+ * first time, after a long time away, the 90-day sign-in), and tries again
+ * a little later each time it does not finish: hosting refuses a new device
+ * for a moment while it removes an old one. Reads the roster at start, every
+ * ten minutes, and when the doorbell rings.
+ */
+export class ManagedPeers {
+  private started = false;
+  private stopped = false;
+  private signing: Promise<boolean> | null = null;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private tick: ReturnType<typeof setInterval> | null = null;
+  private wait: number;
+  private readonly log: (line: string) => void;
+
+  constructor(private readonly options: ManagedPeersOptions) {
+    this.wait = options.loginFirstMs ?? MANAGED_LOGIN_FIRST_MS;
+    this.log = options.log ?? (() => { /* quiet */ });
+  }
+
+  start(): void {
+    if (this.started) return;
+    this.started = true;
+    const { link } = this.options;
+    link.manage();
+    link.onChange(() => this.check());
+    void this.roster();
+    if (!this.options.noClock) {
+      this.tick = setInterval(() => { void this.roster().then(() => this.options.link.refresh()); }, this.options.rosterEveryMs ?? MANAGED_ROSTER_EVERY_MS);
+      (this.tick as { unref?: () => void }).unref?.();
+    }
+    this.check();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.retry) { clearTimeout(this.retry); this.retry = null; }
+    if (this.tick) { clearInterval(this.tick); this.tick = null; }
+  }
+
+  /** The doorbell: the team changed. The roster is read again and the engine asks its server for its contacts. */
+  async ring(): Promise<void> {
+    if (this.stopped) return;
+    await this.roster();
+    await this.options.link.sync();
+  }
+
+  /** Reads the roster and gives it to the link. A roster that could not be read leaves the last one standing. */
+  async roster(): Promise<boolean> {
+    const managed = this.options.config();
+    if (!managed || this.stopped) return false;
+    const read = await readManagedRoster(managed, { ...(this.options.fetch ? { fetch: this.options.fetch } : {}), ...(this.options.now ? { now: this.options.now } : {}) });
+    if (!read.ok) {
+      this.log(`[peers] the team's roster could not be read (${read.why}${read.status ? ` ${read.status}` : ''}${read.error ? `: ${read.error}` : ''})`);
+      return false;
+    }
+    this.options.link.useRoster(read.roster);
+    return true;
+  }
+
+  /** Signs in when the engine is up and not signed in, unless a sign-in is under way or waits for its next try. */
+  private check(): void {
+    if (this.stopped || this.signing || this.retry) return;
+    const account = this.options.link.account();
+    if (account.engine !== 'up' || (account.signedIn && account.registered)) return;
+    void this.signIn();
+  }
+
+  /** One sign-in, with no person and no browser. True when signed in at its end. */
+  signIn(): Promise<boolean> {
+    if (this.signing) return this.signing;
+    this.signing = this.once().finally(() => { this.signing = null; });
+    return this.signing;
+  }
+
+  private async once(): Promise<boolean> {
+    const { link } = this.options;
+    const managed = this.options.config();
+    if (!managed || this.stopped) return false;
+    let why = '';
+    const server = (() => { try { return new URL(managed.serverUrl).host.toLowerCase(); } catch { return ''; } })();
+    const text = await link.call('account', { action: 'login' }, {
+      // Hosting's server, and no other. The block in the system config was the yes, as making an organisation is for its host (rule 39).
+      server: async (decision: PeerDecision) => {
+        if (!server || (decision.host ?? '').toLowerCase() !== server) { why = 'another server'; return null; }
+        // The link takes no yes sooner than a line could have been read. No key answers this, so it waits that long.
+        await new Promise((resolve) => setTimeout(resolve, PEER_READ_MS + 100));
+        return { choice: 'yes' };
+      },
+      // Hosting's page goes to hosting, signed, and its answer to the engine's own door. Any other page goes nowhere.
+      page: async (decision: PeerDecision) => {
+        const live = this.options.config() ?? managed;
+        const done = await managedLogin(live, decision.url ?? '', { ...(this.options.fetch ? { fetch: this.options.fetch } : {}), ...(this.options.now ? { now: this.options.now } : {}) });
+        if (done.ok) return {};
+        why = `${done.why}${done.status ? ` ${done.status}` : ''}${done.error ? `: ${done.error}` : ''}`;
+        return null;
+      },
+    }, MANAGED_LOGIN_MS).then((result) => result.text, () => '');
+    await link.refresh();
+    const account = link.account();
+    if (account.signedIn && account.registered) {
+      this.wait = this.options.loginFirstMs ?? MANAGED_LOGIN_FIRST_MS;
+      this.log('[peers] signed in to the team');
+      if (await this.roster()) await link.refresh();
+      return true;
+    }
+    if (this.stopped) return false;
+    const wait = this.wait;
+    this.wait = Math.min(this.wait * 2, this.options.loginMaxMs ?? MANAGED_LOGIN_MAX_MS);
+    // The engine's word for it, or ours. Never its prose: that can quote the page.
+    const code = engineErrorCode(text);
+    this.log(`[peers] the sign-in to the team did not finish (${why || code || (text ? 'not signed in' : 'no answer')}), trying again in ${Math.round(wait / 1000)} s`);
+    this.retry = setTimeout(() => { this.retry = null; this.check(); }, wait);
+    (this.retry as { unref?: () => void }).unref?.();
+    return false;
+  }
+}

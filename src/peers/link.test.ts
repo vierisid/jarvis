@@ -349,10 +349,10 @@ describe('sending', () => {
     made.attach(engine);
     let changes = 0;
     made.onChange(() => { changes++; });
-    expect(made.account()).toEqual({ engine: 'up', signedIn: false, server: null });
+    expect(made.account()).toEqual({ engine: 'up', signedIn: false, registered: false, server: null });
     made.engineState('up');
     await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(made.account()).toEqual({ engine: 'up', signedIn: true, server: 'collab.invalid' });
+    expect(made.account()).toEqual({ engine: 'up', signedIn: true, registered: true, server: 'collab.invalid' });
     expect(made.people()).toEqual([{ id: DEVICE, name: 'Leo', own: false, trust: 'verified' }]);
     expect(changes).toBe(1);
   });

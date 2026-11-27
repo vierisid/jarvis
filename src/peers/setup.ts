@@ -25,6 +25,8 @@ import type { HostAccount, HostStarted, HostState } from './host.ts';
 import { engineTarget, fetchEngine, installedEngine, peerServerAddress, placeEngine } from './install.ts';
 import type { EngineFetched, EngineTarget } from './install.ts';
 import type { PeerEngineLike, PeerLink } from './link.ts';
+import { ManagedPeers, managedEnginePins } from './managed.ts';
+import type { ManagedCollab, ManagedPeersOptions } from './managed.ts';
 
 /** How long an engine that was just put in place has to come up. */
 export const SETUP_ENGINE_UP_MS = 30_000;
@@ -81,6 +83,11 @@ export interface PeerSetupLike {
   fresh(): Promise<boolean>;
   /** The server went on or off. */
   onChange(listener: () => void): void;
+  /**
+   * Managed mode (./managed.ts): the team is kept by hosting. Nothing is made,
+   * joined, invited, left or removed here, and nobody signs in by hand.
+   */
+  managed?(): boolean;
 }
 
 /** The engine as this file holds it. ./engine.ts is it; a test passes its own. */
@@ -101,8 +108,15 @@ export interface PeerSetupOptions {
   home?: string;
   runtimeDir?: string;
   log?: (line: string) => void;
+  /**
+   * Managed mode: the `usejarvis_collab` block as it was at the brain's start
+   * (the engine's place and its relays), and as it stands now (its secrets
+   * and addresses, which may be rotated). With it nothing of the self-hosted
+   * way in is done: no engine is downloaded or built, no server is run.
+   */
+  managed?: { at: ManagedCollab; now: () => ManagedCollab | null; more?: Partial<Omit<ManagedPeersOptions, 'link' | 'config'>> } | null;
   /** For tests: other ways to do each thing, and another clock. */
-  makeEngine?: (path: string, env: Record<string, string | undefined>) => SetupEngine;
+  makeEngine?: (path: string, env: Record<string, string | undefined>, pinned?: Record<string, string>) => SetupEngine;
   makeHost?: (source: string, onState: () => void) => PeerHost;
   fetch?: typeof fetch;
   engineUpMs?: number;
@@ -115,11 +129,16 @@ export class PeerSetup implements PeerSetupLike {
   private stateWaiters: (() => void)[] = [];
   private changeListeners: (() => void)[] = [];
   private readonly log: (line: string) => void;
+  /** Managed mode's sign-in and roster (./managed.ts). Null on the self-hosted path. */
+  private readonly managedPeers: ManagedPeers | null;
 
   constructor(private readonly options: PeerSetupOptions) {
     this.log = options.log ?? (() => { /* quiet */ });
+    const managed = options.managed ?? null;
+    this.managedPeers = managed ? new ManagedPeers({ link: options.link, config: managed.now, log: this.log, ...(managed.more ?? {}) }) : null;
+    if (managed) options.link.manage();
     const source = options.source ?? null;
-    this.peerHost = canHost(source, options.platform ?? process.platform)
+    this.peerHost = !managed && canHost(source, options.platform ?? process.platform)
       ? (options.makeHost?.(source, () => this.changed()) ?? new PeerHost({ source, env: options.env, home: options.home, runtimeDir: options.runtimeDir, log: this.log, onState: () => this.changed() }))
       : null;
   }
@@ -129,13 +148,21 @@ export class PeerSetup implements PeerSetupLike {
   }
 
   private path(): string | null {
+    // Managed: the engine hosting put on the host, and nothing else.
+    if (this.options.managed) return this.options.managed.at.enginePath;
     return this.options.enginePath ?? installedEngine(this.options.brainDataDir);
   }
+
+  managed(): boolean { return !!this.options.managed; }
+
+  /** Managed mode: hosting rang, the team changed. */
+  async ring(): Promise<void> { await this.managedPeers?.ring(); }
 
   /** With the brain: the engine when there is one, and the server when it was left on. */
   start(): void {
     const path = this.path();
     if (path) this.startEngine(path);
+    this.managedPeers?.start();
     if (this.peerHost && this.peerHost.address() && this.options.memory.meta(HOST_ON) === '1') {
       void this.peerHost.start().then((started) => { if (started.ok) void this.peerHost?.buildRest(); });
     }
@@ -143,6 +170,7 @@ export class PeerSetup implements PeerSetupLike {
 
   /** With the brain's end: both are told to leave, and neither is waited for. The server is on again with the next brain. */
   stop(): void {
+    this.managedPeers?.stop();
     this.engine?.stop();
     this.engine = null;
     this.peerHost?.release();
@@ -155,9 +183,10 @@ export class PeerSetup implements PeerSetupLike {
       link.engineState(state);
       for (const waiter of this.stateWaiters.splice(0)) waiter();
     };
-    this.engine = this.options.makeEngine?.(path, this.engineEnv()) ?? new PeerEngine({
+    const pinned = this.options.managed ? managedEnginePins(this.options.managed.at) : undefined;
+    this.engine = this.options.makeEngine?.(path, this.engineEnv(), pinned) ?? new PeerEngine({
       path, brainDataDir: this.options.brainDataDir, env: this.engineEnv(), log: this.log,
-      onDialog: link.dialog, onNotice: link.notice, onState,
+      onDialog: link.dialog, onNotice: link.notice, onState, ...(pinned ? { pinned } : {}),
     });
     link.attach(this.engine);
     this.engine.start();
@@ -172,6 +201,8 @@ export class PeerSetup implements PeerSetupLike {
    */
   private engineEnv(): Record<string, string | undefined> {
     const base = this.options.env ?? process.env;
+    // Managed: the relays are pinned on every run (managedEnginePins), over anything the environment says.
+    if (this.options.managed) return base;
     const server = this.options.enginePath ? null : (this.peerHost?.address() ?? this.options.memory.meta(SERVER));
     return server ? { ...base, COLLAB_SERVER_URL: server } : base;
   }
@@ -199,6 +230,7 @@ export class PeerSetup implements PeerSetupLike {
   built(): EngineTarget[] { return this.peerHost?.built() ?? []; }
 
   async host(domain: string | undefined, step?: (step: SetupStep) => void): Promise<SetupHosted> {
+    if (this.options.managed) return { ok: false, why: 'failed' };
     const host = this.peerHost;
     if (!host) return { ok: false, why: 'failed' };
     step?.('server');
@@ -267,6 +299,8 @@ export class PeerSetup implements PeerSetupLike {
   }
 
   async join(server: string): Promise<SetupJoined> {
+    // Managed: the team is joined in the hosting dashboard, and the engine is the one on the host.
+    if (this.options.managed) return { ok: false, why: 'engine' };
     if (!this.options.enginePath) {
       // The one that runs is stopped first: a program that runs cannot be written over on every system.
       this.engine?.stop();
@@ -287,6 +321,7 @@ export class PeerSetup implements PeerSetupLike {
   }
 
   async leave(): Promise<boolean> {
+    if (this.options.managed) return false;
     await this.stopHost();
     this.options.memory.setMeta(MY_NAME, null);
     this.options.memory.setMeta(SERVER, null);
@@ -294,6 +329,8 @@ export class PeerSetup implements PeerSetupLike {
   }
 
   async fresh(): Promise<boolean> {
+    // Managed: the engine's keys are this device's at hosting. Setting them aside here would orphan it there.
+    if (this.options.managed) return false;
     this.engine?.stop();
     this.engine = null;
     // Set aside, not destroyed: under a name with the day in it, beside where it was.

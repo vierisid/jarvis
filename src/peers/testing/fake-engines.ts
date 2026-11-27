@@ -18,7 +18,14 @@ import type { EngineState } from '../engine.ts';
 import type { EngineReadFlags, EngineReadName } from '../engine-read.ts';
 import type { PeerEngineLike } from '../link.ts';
 
-interface Contact { deviceId: string; localName: string | null; ownDevice: string | null; serverDisplayName: string; createdAt: number }
+interface Contact {
+  deviceId: string; localName: string | null; ownDevice: string | null; serverDisplayName: string; createdAt: number;
+  /** How its keys were had: by a code (the default), or vouched for by the control plane (managed mode). */
+  trust?: 'verified' | 'vouched';
+  /** Its state in the engine's book: active (the default), or removed, with why (`server_missing`: the server no longer lists it). */
+  status?: 'active' | 'removed' | 'unverified';
+  statusReason?: string | null;
+}
 interface Item { itemId: string; from: string; kind: string; threadId: string; taskId: string | null; replyTo: string | null; receivedAt: number; read: boolean; payload: Record<string, unknown> }
 interface Task {
   taskId: string; from: string; to: string; title: string; instructions: string; requestItemId: string; threadId: string;
@@ -36,6 +43,8 @@ const choice = (title: string, options: [string, string][]): Record<string, unkn
 export class FakeServer {
   readonly host = 'collab.invalid';
   readonly url = 'https://collab.invalid';
+  /** The authorization page, when a control plane hosts it (managed mode). Otherwise the server's own. */
+  authorizeUrl: string | null = null;
   private readonly engines = new Map<string, FakeEngine>();
   private readonly windows = new Map<string, Window>();
   /** What waits for a device that is not on. */
@@ -103,6 +112,14 @@ export class FakeEngine implements PeerEngineLike {
   stall: Promise<void> | null = null;
   /** The account, which several devices may share. */
   account: string;
+  /** Signed in, and the server would not register the device (yet): the real engine keeps the tokens then. */
+  unregistered = false;
+  /** How many more registrations the server refuses: a control plane that still removes an old device. */
+  refuseRegistration = 0;
+  /** How often the contacts were synced with the server through a read (managed mode). */
+  syncs = 0;
+  /** Every page this engine asked to open. */
+  readonly pages: string[] = [];
 
   constructor(readonly server: FakeServer, readonly id: string, readonly handle: string, account?: string) {
     if (!/^[A-Za-z0-9_-]{22}$/.test(id)) throw new Error('a device id is 22 characters');
@@ -198,16 +215,30 @@ export class FakeEngine implements PeerEngineLike {
   private async accountTool(args: Record<string, unknown>): Promise<EngineToolResult> {
     if (args.action === 'status') return ok(`Server: ${this.signedIn ? this.server.url : 'not configured'}\nLogged in: ${this.signedIn ? 'yes' : 'no'}\nConnection: ${this.signedIn ? 'connected' : 'idle'}\nDialogs: available`);
     if (args.action !== 'login') return refused('usage', 'unknown action');
-    if (this.signedIn) return ok(`Already logged in on ${this.server.url}. Connected to the server.`);
+    if (this.signedIn) {
+      // As the real engine: "already logged in", and the registration is tried again on the way to connecting.
+      if (this.unregistered && this.refuseRegistration > 0) this.refuseRegistration--;
+      else this.unregistered = false;
+      return ok(`Already logged in on ${this.server.url}. ${this.unregistered ? 'Connecting to the server in the background; this is normal and needs nothing from the user (account action "status" shows the connection).' : 'Connected to the server.'}`);
+    }
     const server = await this.ask('form', `collab: sign in at ${this.server.host}?\nServer: ${this.server.url} (the default server of this build)\nAccount, contacts and messages use this server. It cannot be changed after the first login.`,
       { choice: choice('Decision', [['yes', 'Use this server and sign in'], ['no', 'Cancel']]) }, { tool: 'account', args });
     if (server?.choice !== 'yes') return ok('The user did not confirm a server; nothing was saved and no login was started.');
     if (this.server.unreachable) return refused('auth_discovery_failed', 'The server did not answer.');
-    const url = `${this.server.url}/authorize?client_id=collab-mcp&state=${randomUUID()}`;
+    const url = this.server.authorizeUrl
+      ? `${this.server.authorizeUrl}?response_type=code&client_id=collab-mcp&redirect_uri=${encodeURIComponent('http://127.0.0.1:43123/callback')}&code_challenge=abc&code_challenge_method=S256&state=${randomUUID()}&device_id=${this.id}`
+      : `${this.server.url}/authorize?client_id=collab-mcp&state=${randomUUID()}`;
+    this.pages.push(url);
     const page = await this.ask('url', `Sign in to collab at ${this.server.host} in your browser. The page belongs to your collab server ${this.server.host}.`, {}, { url, elicitationId: randomUUID(), tool: 'account', args });
     if (!page) return ok('The user did not open the login page. Login cancelled.');
     if (!(await this.browser(url))) return refused('login_timeout', 'The login was not completed in the browser in time. Try again.');
     this.signedIn = true;
+    if (this.refuseRegistration > 0) {
+      this.refuseRegistration--;
+      this.unregistered = true;
+      return refused('auth_registration_refused', 'The previous device is still being removed; try again shortly.');
+    }
+    this.unregistered = false;
     this.server.drain(this);
     return ok(`Logged in: account ${this.account} on ${this.server.url} (first login, device registered). Connected to the server.`);
   }
@@ -408,12 +439,14 @@ export class FakeEngine implements PeerEngineLike {
   }
 
   async read(name: EngineReadName, flags: EngineReadFlags = {}): Promise<Record<string, unknown>> {
-    if (name === 'status') return { version: '0.0.0', account: { serverUrl: this.signedIn ? this.server.url : null, accountId: this.signedIn ? this.account : null, loggedIn: this.signedIn, loginRequired: false, deviceRegistered: this.signedIn } };
-    if (name === 'contacts') {
+    if (name === 'status') return { version: '0.0.0', account: { serverUrl: this.signedIn ? this.server.url : null, accountId: this.signedIn ? this.account : null, loggedIn: this.signedIn, loginRequired: false, deviceRegistered: this.signedIn && !this.unregistered } };
+    if (name === 'contacts' || name === 'sync') {
+      if (name === 'sync') this.syncs++;
       return {
         contacts: [...this.contacts.values()].map((one) => ({
-          deviceId: one.deviceId, name: one.localName ?? one.ownDevice, localName: one.localName, ownDevice: one.ownDevice, trust: 'verified', serverAttestedHandle: null,
-          status: 'active', statusReason: null, keySource: 'connect', serverDisplayName: one.serverDisplayName, sameAccountHint: !!one.ownDevice, createdAt: one.createdAt, updatedAt: one.createdAt,
+          deviceId: one.deviceId, name: one.localName ?? one.ownDevice, localName: one.localName, ownDevice: one.ownDevice,
+          trust: one.status === 'removed' ? 'removed_by_peer' : one.status === 'unverified' ? 'unverified' : one.trust ?? 'verified', serverAttestedHandle: null,
+          status: one.status ?? 'active', statusReason: one.statusReason ?? null, keySource: one.trust === 'vouched' ? 'vouched' : 'connect', serverDisplayName: one.serverDisplayName, sameAccountHint: !!one.ownDevice, createdAt: one.createdAt, updatedAt: one.createdAt,
         })),
         trustControlPlaneVouches: false,
       };

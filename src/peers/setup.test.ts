@@ -222,3 +222,58 @@ describe.if(unix)('hosting', () => {
     expect(started.length).toBe(2);
   });
 });
+
+describe('managed by hosting', () => {
+  const managed = {
+    serverUrl: 'https://collab.invalid', instanceId: 'i-1', authorizeUrl: 'https://app.invalid/api/collab/oauth/authorize',
+    loginUrl: 'https://app.invalid/api/collab/instance/authorize', rosterUrl: 'https://app.invalid/api/collab/instance/roster',
+    secret: 'a'.repeat(64), doorbellSecret: 'b'.repeat(64), enginePath: '/opt/jarvis-collab/bin/collab-claude',
+  };
+  function managedSetup(more: { source?: string | null; enginePath?: string } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'peers-setup-'));
+    const pins: (Record<string, string> | undefined)[] = [];
+    const kept = engines();
+    const asked: string[] = [];
+    const link = new PeerLink();
+    const made = new PeerSetup({
+      brainDataDir: dir, link, memory: new PeerStore(new Database(':memory:')), env: { ...env, COLLAB_SERVER_URL: 'https://stray.invalid' },
+      source: more.source ?? null, ...(more.enginePath ? { enginePath: more.enginePath } : {}), engineUpMs: 600,
+      makeEngine: (path, given, pinned) => { pins.push(pinned); return kept.make(path, given); },
+      // Nothing may be fetched: no engine is downloaded, and hosting is not reached in this test.
+      fetch: (async (url: string) => { asked.push(String(url)); throw new Error('no network'); }) as unknown as typeof fetch,
+      managed: { at: managed, now: () => managed, more: { noClock: true, fetch: (async (url: string) => { asked.push(String(url)); return Response.json({ error: 'x' }, { status: 503 }); }) as unknown as typeof fetch } },
+    });
+    return { dir, made, link, pins, asked, ...kept };
+  }
+
+  test('the engine is the one on the host, started with the pins, and the link names people from the roster', () => {
+    const { made, link, started, pins } = managedSetup({ enginePath: '/somewhere/else' });
+    expect(made.managed()).toBe(true);
+    expect(link.isManaged()).toBe(true);
+    expect(made.engineReady()).toBe(true);
+    made.start();
+    expect(started).toEqual(['/opt/jarvis-collab/bin/collab-claude']);
+    expect(pins).toEqual([{ COLLAB_SERVER_URL: 'https://collab.invalid', COLLAB_TRUST_CONTROL_PLANE_VOUCHES: '1', COLLAB_KEYSTORE: 'file' }]);
+    made.stop();
+  });
+
+  test('nothing is made, hosted, joined, left or set aside here', async () => {
+    const { made, dir, asked } = managedSetup({ source: unix ? fakeSource() : null });
+    expect(made.canHost()).toBe(false);
+    expect(await made.host('northwind.ngrok-free.app')).toEqual({ ok: false, why: 'failed' });
+    expect(await made.join('https://collab.invalid')).toEqual({ ok: false, why: 'engine' });
+    expect(await made.leave()).toBe(false);
+    expect(await made.fresh()).toBe(false);
+    expect(await made.signIn('https://collab.invalid/login', 'me', 'pw')).toBe(false);
+    expect(asked.filter((url) => !url.includes('/api/collab/instance/roster'))).toEqual([]);
+    expect(existsSync(join(dir, 'peers', 'bin'))).toBe(false);
+  });
+
+  test('without the block the self-hosted path is as it was', () => {
+    const { made, started, envs } = setup({ enginePath: '/opt/collab/collab-claude', stray: 'https://mine.invalid' });
+    expect(made.managed()).toBe(false);
+    made.start();
+    expect(started).toEqual(['/opt/collab/collab-claude']);
+    expect(envs).toEqual(['https://mine.invalid']);
+  });
+});

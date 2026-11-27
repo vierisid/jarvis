@@ -68,6 +68,7 @@ import { PeerLink } from "../peers/link.ts";
 import { PeerSetup } from "../peers/setup.ts";
 import { PeerStore } from "../peers/store.ts";
 import { peersEnginePath, peersOn, peersSourcePath } from "../peers/switch.ts";
+import { readManagedCollab, setManagedDoorbell } from "../peers/managed.ts";
 import { DEFAULT_IDS } from "../workflows/db/schema.ts";
 import { runWithOrigin } from "../llm/origin.ts";
 import { setCaptureGuard } from "../awareness/capture-guard.ts";
@@ -281,11 +282,18 @@ export function startNotch(late: NotchLate): void {
     });
     // Other people's Jarvises (src/peers/). Dark unless switched on: by the place of the engine, or by
     // JARVIS_PEERS=1, with which the engine comes when an organisation is made or joined.
+    // Or by hosting: a `usejarvis_collab` block in the system config is managed mode (src/peers/managed.ts),
+    // with the engine hosting put on the host and a team kept in the hosting dashboard. It wins over the
+    // switches above. Read at start: turning it on or off, or moving the engine or its relays, is a restart.
     // The link is made before the notch, which shows what it asks of the person; the engine is started after it.
     // If this part cannot be made, the notch starts without other people, and the dashboard says so.
-    const peerParts = peersOn() ? startNotchPart("the part of the notch that talks to other people's Jarvises", () => {
+    const managedCollab = readManagedCollab(jarvisConfig);
+    if (managedCollab) console.log('[peers] managed by hosting: the team is kept in the hosting dashboard');
+    const peerParts = managedCollab || peersOn() ? startNotchPart("the part of the notch that talks to other people's Jarvises", () => {
       const link = new PeerLink({ log: (line) => console.log(line) });
       return { link, setup: new PeerSetup({
+        // The block's secrets and addresses as they stand now: SIGHUP re-reads them (config/loader.ts).
+        managed: managedCollab ? { at: managedCollab, now: () => readManagedCollab(jarvisConfig) } : null,
         brainDataDir: dataDir, link, memory: new PeerStore(getDb()), enginePath: peersEnginePath(), source: peersSourcePath(),
         // The person's own home, when the brain was given another: the tunnel program keeps its account there.
         home: os.userInfo().homedir, runtimeDir: path.dirname(process.execPath), log: (line) => console.log(line),
@@ -638,6 +646,8 @@ export function startNotch(late: NotchLate): void {
       // What the engine asks of the person goes to the link, and from there to the notch. Nothing else answers it.
       setPeerSetup(peerSetupNow);
       peerSetupNow.start();
+      // Hosting's doorbell (/api/webhooks/usejarvis/collab): the team changed.
+      if (peerSetupNow.managed()) setManagedDoorbell(() => { void peerSetupNow.ring(); });
     }
   }
 }
