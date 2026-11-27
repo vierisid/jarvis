@@ -56,9 +56,12 @@ class FakeSetup implements PeerSetupLike {
   signInWorks = true;
   ready5: EngineTarget[] = ['linux-x64', 'linux-arm64', 'darwin-arm64', 'darwin-x64', 'windows-x64'];
   private listeners: (() => void)[] = [];
-  constructor(private readonly engine: FakeEngine, more: { ready?: boolean; hostable?: boolean } = {}) {
+  /** Managed by hosting (src/peers/managed.ts): nothing of getting in is done here. */
+  readonly managedMode: boolean;
+  constructor(private readonly engine: FakeEngine, more: { ready?: boolean; hostable?: boolean; managed?: boolean } = {}) {
     this.ready = more.ready ?? false;
     this.hostable = more.hostable ?? true;
+    this.managedMode = more.managed ?? false;
     if (!this.ready) engine.up = 'stopped';
   }
   engineReady(): boolean { return this.ready; }
@@ -98,9 +101,10 @@ class FakeSetup implements PeerSetupLike {
   async leave(): Promise<boolean> { this.calls.push('leave'); this.state = 'off'; this.me = null; return this.fresh(); }
   async fresh(): Promise<boolean> { this.calls.push('fresh'); this.engine.signedIn = false; this.engine.contacts.clear(); return true; }
   onChange(listener: () => void): void { this.listeners.push(listener); }
+  managed(): boolean { return this.managedMode; }
 }
 
-function side(server: FakeServer, id: string, handle: string, more: { clock?: NotchClock; account?: string; canOpen?: boolean; noWork?: boolean; engineWaitMs?: number; stepMs?: number; timeWaitMs?: number; noAgents?: boolean; setup?: { ready?: boolean; hostable?: boolean }; reads?: boolean; readMs?: number } = {}) {
+function side(server: FakeServer, id: string, handle: string, more: { clock?: NotchClock; account?: string; canOpen?: boolean; noWork?: boolean; engineWaitMs?: number; stepMs?: number; timeWaitMs?: number; noAgents?: boolean; setup?: { ready?: boolean; hostable?: boolean; managed?: boolean }; reads?: boolean; readMs?: number } = {}) {
   const pushed: NotchToPage[] = [];
   const logs: string[] = [];
   let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
@@ -322,6 +326,105 @@ async function joined(more: { org?: string; stepMs?: number; timeWaitMs?: number
   await leo.refresh();
   return { server, sam, leo };
 }
+
+/** Two hosted brains whose team hosting keeps: vouched contacts with no names of their own, named by the roster. */
+async function managedPair() {
+  const server = new FakeServer();
+  const sam = side(server, SAM, 'sam', { setup: { ready: true, hostable: false, managed: true } });
+  const leo = side(server, LEO, 'leo', { setup: { ready: true, hostable: false, managed: true } });
+  const roster = (me: string) => ({
+    deviceId: me,
+    orgs: [{ id: 'org_a', name: 'Acme' }],
+    people: [{ deviceId: SAM, name: 'Sam Lee', orgs: ['org_a'] }, { deviceId: LEO, name: 'Leo Rossi', orgs: ['org_a'] }],
+  });
+  for (const [one, other, me] of [[sam, LEO, SAM], [leo, SAM, LEO]] as const) {
+    one.engine.signedIn = true;
+    one.engine.contacts.set(other, { deviceId: other, localName: null, ownDevice: null, serverDisplayName: 'whatever-they-call-themselves', createdAt: 1, trust: 'vouched' });
+    one.link.manage();
+    one.link.useRoster(roster(me));
+    await one.refresh();
+  }
+  return { server, sam, leo };
+}
+
+describe('managed by hosting', () => {
+  test('Home names the team and its people from the roster, and offers nothing to make or join', async () => {
+    const { sam } = await managedPair();
+    expect(sam.people.rows()).toEqual([{ kind: 'row', id: 'people', say: [{ em: 'Acme' }, ': you and ', { em: 'Leo Rossi' }, '.'], go: true }]);
+    sam.engine.signedIn = false;
+    await sam.refresh();
+    expect(sam.people.row()).toEqual({ kind: 'row', id: 'people', say: [{ em: 'Acme' }, ': signing in…'] });
+    sam.engine.up = 'down';
+    expect(sam.people.row()).toEqual({ kind: 'row', id: 'people', say: [{ em: 'Acme' }, ': not reachable right now.'] });
+  });
+
+  test('with nobody linked yet, Home points to the dashboard', async () => {
+    const sam = side(new FakeServer(), SAM, 'sam', { setup: { ready: true, hostable: false, managed: true } });
+    sam.engine.signedIn = true;
+    sam.link.manage();
+    sam.link.useRoster({ deviceId: SAM, orgs: [{ id: 'o', name: 'Acme' }], people: [] });
+    await sam.refresh();
+    expect(sam.people.row()).toEqual({ kind: 'row', id: 'people', say: [{ em: 'Acme' }, ': nobody else here yet. Your team is set up in your dashboard, under Teams.'], go: true });
+  });
+
+  test('the sheet has the people and their rules, and no make, join, invite, remove, leave, server or sign-in', async () => {
+    const { sam } = await managedPair();
+    await sam.open();
+    expect(sam.kind()).toBe('sheet');
+    expect(sam.said()).toBe('Acme, your team');
+    expect(sam.buttons()).toEqual([]);
+    const blocks = sam.blocks();
+    expect(blocks).toContain('Leo Rossi');
+    expect(blocks).toContain('In Acme.');
+    expect(blocks).toContain('rule0');
+    expect(blocks).toContain('under Teams');
+    for (const gone of ['remove0', 'invite', 'join', 'leave', 'signin', 'server', 'Connected by a code']) expect(blocks).not.toContain(gone);
+    expect(sam.setup.calls).toEqual([]);
+    expect(sam.opened).toEqual([]);
+  });
+
+  test('"show my organisation" and "invite someone" open the same sheet and nothing else', async () => {
+    const { sam } = await managedPair();
+    expect(await sam.say('invite someone')).toBe(true);
+    expect(sam.said()).toBe('Acme, your team');
+    expect(sam.buttons()).toEqual([]);
+    await sam.no();
+    expect(sam.setup.calls).toEqual([]);
+  });
+
+  test('signed out, the sheet says that it signs in, and offers no sign-in page', async () => {
+    const { sam } = await managedPair();
+    sam.engine.signedIn = false;
+    await sam.refresh();
+    await sam.open();
+    expect(sam.blocks()).toContain('Signing in to your team.');
+    expect(sam.blocks()).not.toContain('rule0');
+    expect(sam.buttons()).toEqual([]);
+    expect(sam.opened).toEqual([]);
+  });
+
+  test('telling a teammate works as it does in an organisation, under the name the roster gave', async () => {
+    const { sam, leo } = await managedPair();
+    expect(await sam.say('tell Leo the review moved to Friday')).toBe(true);
+    expect(sam.said()).toBe('Telling Leo Rossi: The review moved to Friday…');
+    await sam.done();
+    expect(sam.said()).toBe('Sent to Leo Rossi. I will tell you when it is seen.');
+    await sam.done();
+    expect(leo.said()).toBe('Sam Lee: The review moved to Friday');
+    await leo.yes();
+    expect(sam.said()).toBe('Leo Rossi saw it.');
+  });
+
+  test('a request from a teammate is still asked of the person, never answered by the brain', async () => {
+    const { sam, leo } = await managedPair();
+    expect(await sam.say("ask Leo's Pillow what changed in the last deck")).toBe(true);
+    await sam.done();
+    await sam.done();
+    await leo.tap();
+    expect(leo.said()).toContain('Sam Lee asks me');
+    expect(leo.worked).toEqual([]);
+  });
+});
 
 describe('the organisation in Home', () => {
   test('with nobody in it, Home offers to make one', async () => {

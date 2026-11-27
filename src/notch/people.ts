@@ -402,6 +402,18 @@ export function peopleLines(text: string, max: number): string[] {
 export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   const { inbox, link, store } = deps;
   const setup = deps.setup ?? null;
+  /**
+   * Managed mode (src/peers/managed.ts): the team is kept by hosting. Nothing
+   * is made, joined, invited, left or removed here, and the brain signs itself
+   * in. Telling, asking, requests, files and every question about them are as
+   * they are.
+   */
+  const managed = setup?.managed?.() ?? false;
+  /** What the team is called, in managed mode: its organisations, by name. */
+  const teamName = (): string => {
+    const names = link.teams();
+    return names.length ? names.join(', ') : 'Your team';
+  };
   const now = deps.now ?? Date.now;
   const log = deps.log ?? (() => { /* quiet */ });
   const engineWait = deps.engineWaitMs ?? NOTCH_PEOPLE_ENGINE_WAIT_MS;
@@ -428,7 +440,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   }
 
   function sorry(sent: Extract<PeerSent, { ok: false }>): NotchPart[] {
-    if (sent.why === 'signed_out') return ['You are signed out. Open your organisation in Home and sign in. It was not sent.'];
+    if (sent.why === 'signed_out') return managed ? ['I am not signed in to your team right now. I am signing in again. It was not sent.'] : ['You are signed out. Open your organisation in Home and sign in. It was not sent.'];
     if (sent.why === 'offline') return ['I have no line to the others now. It was not sent.'];
     // Handed to the line, and the line broke: it is not known, and is not called "not sent".
     if (sent.why === 'unknown') return ['The line broke while it went. I do not know whether it arrived.'];
@@ -1072,7 +1084,19 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
 
   // --- the sheet ---
 
+  /** Home's row, in managed mode. */
+  function managedRow(): NotchBlock | null {
+    const account = link.account();
+    const people = others();
+    const team = teamName();
+    if (account.engine !== 'up') return { kind: 'row', id: 'people', say: [em(team), ': not reachable right now.'] };
+    if (!account.signedIn || !account.registered) return { kind: 'row', id: 'people', say: [em(team), ': signing in…'] };
+    if (!people.length) return { kind: 'row', id: 'people', say: [em(team), ': nobody else here yet. Your team is set up in your dashboard, under Teams.'], go: true };
+    return { kind: 'row', id: 'people', say: [em(team), ': you and ', em(people.map((one) => one.name).join(', ')), '.'], go: true };
+  }
+
   function row(): NotchBlock | null {
+    if (managed) return managedRow();
     const account = link.account();
     const people = others();
     const org = orgName();
@@ -1095,7 +1119,45 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     return [...(main ? [main] : []), ...(mine ? [mine] : [])];
   }
 
+  /**
+   * The team's sheet, in managed mode: who is here, and how each of them is
+   * taken. No making, joining, inviting, removing, leaving or signing in: who
+   * is in the team is set in the hosting dashboard, and the brain signs itself in.
+   */
+  async function openManaged(stage: NotchStage): Promise<void> {
+    for (;;) {
+      const account = link.account();
+      const people = others();
+      if (account.engine !== 'up') { await stage.say(['I cannot reach your team right now.'], 2600, { mood: 'sorry' }); return; }
+      const signedIn = account.signedIn && account.registered;
+      const rules = signedIn ? await Promise.all(people.map((one) => (one.own ? Promise.resolve<NotchPeopleRule>('asks') : ruleOf(one)))) : people.map((): NotchPeopleRule => 'asks');
+      const id = stage.id();
+      stage.put({
+        id, kind: 'sheet', say: [em(teamName()), ', your team'], mood: 'look',
+        blocks: [
+          { kind: 'row', lead: 'You', say: ['This Jarvis'], small: 'You say yes or no to what is asked of it.' },
+          ...people.map((one, at): NotchBlock => ({ kind: 'row', lead: one.name.charAt(0).toUpperCase(), say: [one.name],
+            small: `${one.own ? 'Your own.' : onACall(one.id) ? `On a call. Their ${NOTCH_NAME} holds things for them.` : one.orgs?.length ? `In ${one.orgs.join(', ')}.` : 'In your team.'} ${one.own ? '' : `${NOTCH_PEOPLE_RULE_WORDS[rules[at] ?? 'asks']}.`}`.trim(),
+            ...(one.own || !signedIn ? {} : { buttons: [{ id: `rule${at}`, label: rules[at] === 'asks' ? 'Answer without asking' : 'Ask me every time', quiet: true }] }) })),
+          ...(jobs()?.rows() ?? []).map((row, at): NotchBlock => ({ kind: 'row', lead: row.dir === 'out' ? `To ${row.with}` : `From ${row.with}`, say: [cap(row.what)], small: row.small,
+            ...(row.dir === 'out' && row.state === 'taken' ? { buttons: [{ id: `jobback${at}`, label: 'Ask for it back', quiet: true }] } : {}) })),
+          ...(signedIn ? [] : [{ kind: 'note' as const, say: ['Signing in to your team. Nothing goes out and nothing comes in until then.'] }]),
+          { kind: 'note', say: [people.length ? 'Who is in your team is set in your dashboard, under Teams.' : 'Nobody else is here yet. Your team is set up in your dashboard, under Teams.'] },
+        ],
+      });
+      const answer = await stage.answer(id, ['button', 'no', 'yes']);
+      if (answer.act !== 'button') return;
+      const wanted = /^jobback(\d+)$/.exec(answer.button ?? '')?.[1];
+      const row = wanted !== undefined ? jobs()?.rows()[Number(wanted)] : undefined;
+      if (row) { jobs()!.askBack(row.id); return; }
+      const ruled = /^rule(\d+)$/.exec(answer.button ?? '')?.[1];
+      if (ruled !== undefined && people[Number(ruled)]) { await setRule(stage, people[Number(ruled)]!, rules[Number(ruled)] === 'asks' ? 'answers' : 'asks'); continue; }
+      return;
+    }
+  }
+
   async function open(stage: NotchStage): Promise<void> {
+    if (managed) { await openManaged(stage); return; }
     for (;;) {
       const account = link.account();
       const people = others();
