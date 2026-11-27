@@ -3,7 +3,9 @@
 How one person's Jarvis talks to another's. Built in passes on `notch/main`. This file states
 what is built, the rules it keeps, and where it stops.
 
-It ships dark. With `JARVIS_PEERS` and `JARVIS_PEERS_ENGINE` both unset nothing in `src/peers/` runs.
+It ships dark. With `JARVIS_PEERS` and `JARVIS_PEERS_ENGINE` both unset nothing in `src/peers/` runs,
+unless the system config carries a `usejarvis_collab` block: then it runs in managed mode (see
+"Managed mode").
 
 ## The shape
 
@@ -1188,6 +1190,107 @@ it is.
 - Italian: the role itself can be any word with "role" said in English. "Leo è il supporto"
   is not read.
 
+## Managed mode (27 November)
+
+A hosted brain has no person at the machine it runs on: nobody to open a sign-in page there, to
+read a code to somebody, or to type a name. So on a hosted instance the hosting control plane
+does those parts. The system config carries a `usejarvis_collab` block (`src/config/README.md`);
+with it, and with the notch on, the peers feature runs in managed mode. No `JARVIS_PEERS`
+setting is needed, and the block wins over them. Without the block nothing here changes.
+
+| File | What it does |
+|---|---|
+| `src/peers/managed.ts` | The block, checked. Signing in with no browser, the roster, the doorbell, and keeping the brain signed in. |
+| `src/peers/link.ts` | `managedPeople`: the engine's contacts, named by the roster. |
+| `src/peers/setup.ts` | Holds the engine at `engine_path`, pinned, and refuses everything of getting in. |
+| `src/notch/people.ts` | Home's row and the team's sheet: the people and their rules, nothing else. |
+| `src/daemon/api-routes.ts` | `POST /api/webhooks/usejarvis/collab`, hosting's doorbell. |
+
+What happens:
+
+- **The engine** is the program hosting put on the host (`engine_path`). It is never downloaded,
+  built or put in place here.
+- **Signing in.** At start, and whenever the engine says it is signed out (the first time, the
+  sign-in it asks for every 90 days), the brain calls the engine's own sign-in. The engine asks
+  "sign in at this server?", and the brain says yes for hosting's relays only. The engine then
+  asks to open its authorization page, with its device in it (`device_id`). When that page is
+  hosting's own (`authorize_url`, the same origin and path), the brain hands it to hosting in a
+  signed POST (`login_url`), and knocks on the address hosting answers, which is the engine's
+  own waiting door on this machine. The engine finishes by itself. A sign-in that does not
+  finish is tried again after 5 seconds, then 10, doubling to five minutes: hosting refuses a
+  new device for a moment while it removes an old one.
+- **Who is in the team** is set in the hosting dashboard, under Teams. Hosting links the devices
+  and vouches for their keys. The engine's contacts decide who can be reached. The roster
+  (`roster_url`, read at start, every ten minutes and on the doorbell) names them.
+- **The doorbell.** Hosting rings when the team changed. The brain reads the roster again and has
+  the engine ask its server for its contacts.
+- **Home** says "Acme: you and Ada, Leo." The sheet lists them, says which organisation each is
+  in, and keeps each person's rule. It has no make, join, invite, remove, leave, server or sign-in.
+
+### Rules
+
+154. **The block is all of it or none.** Every field is there and has its shape (the secrets 64
+     hex, the engine's path absolute, every address https or this machine itself), or the block
+     is ignored and the self-hosted path applies. It is read at the brain's start; its secrets
+     and addresses are read again on SIGHUP, but turning managed mode on or off, or another
+     engine or relay, needs a restart.
+155. **Every run of the engine gets the same three settings**, the reads too (rule 3, which this
+     widens): `COLLAB_SERVER_URL` is the relays, `COLLAB_TRUST_CONTROL_PLANE_VOUCHES` is `1`, and
+     `COLLAB_KEYSTORE` is `file`, whatever the environment says. A run without the second falls
+     back to the engine's stored setting, which is off, and would read every teammate as
+     unverified. A headless server has no desktop keychain (rule 128 keeps the key in the
+     engine's own folder there too).
+156. **Two dialogs are answered by the brain, and only these two** (rule 1 holds for every other).
+     "Sign in at this server?" is answered yes only when the server is hosting's relays, and not
+     sooner than a person could have read it (rule 7). The page is answered by handing it to
+     hosting. Like rule 39 for the host of an organisation: the block in the system config was
+     the yes. A question about another server, or a page that is not hosting's, is closed.
+157. **Only hosting's page goes to hosting, and nothing goes to a browser.** A page is hosting's
+     when its origin and path are exactly those of `authorize_url`. Any other is sent nowhere.
+     The page is never opened in a browser in managed mode (rule 9 has nothing to open).
+158. **The way back goes to the engine's own door and nowhere else**: plain http to 127.0.0.1, the
+     port and path the engine named in the page, with the page's own state. Anything else hosting
+     answers is not followed (rule 40, for the same reason).
+159. **What goes to hosting is signed.** The login and the roster are POSTs of
+     `{instanceId, at, ...}` with `x-jarvis-signature`: hex HMAC-SHA256 of the exact bytes,
+     keyed by `secret`. No URL of the engine's, and no word of it, is in a log.
+160. **A teammate has the name their organisation gave them** (rule 10 does not hold here). A
+     vouched contact arrives with no name of its own, and the person never typed one: the roster
+     names it, cleaned as a typed name is. Two people with the same name are told apart by a
+     number after it. A contact the roster does not name keeps a name the owner typed, if it has
+     one, and is otherwise nobody here.
+161. **The engine decides who can be reached; the roster only names.** A person is a contact the
+     engine holds as active and trusted. One the roster names and the engine does not hold is
+     nobody. One the engine marks removed, or no longer listed by its server ("no longer
+     reachable"), is not shown.
+162. **One read connects, and only on the doorbell** (rule 4 does not hold for it). After the
+     doorbell the engine's command line lists its contacts without `--offline`, so that it asks
+     its server for them. It sends nothing to anybody and has no flags.
+163. **The doorbell is checked before anything is done.** The signature over the exact bytes, keyed
+     by `doorbell_secret`, compared by bytes in constant time; then `{event: "roster_changed"}`;
+     then `at` no more than five minutes from now. It is answered at once with a 2xx, and hosting
+     rings again until it gets one. It carries no data: the worst a forged one could do is an
+     early read. Under `/api/webhooks/`, two segments, so it is not the workflow ingress.
+164. **Nothing of getting in is done here.** No organisation is made, joined, hosted or left, nobody
+     is invited or removed, and the engine's folder is never set aside: its keys are this
+     device's at hosting. All of that is in the hosting dashboard.
+165. **Everything after getting in is as it was.** Telling, asking, requests and their yes, files,
+     a time for both, the rule per person, jobs, agents: the same code, the same lines, the same
+     questions to the person. A request from a teammate is still the person's to say yes to.
+
+### Where it stops
+
+- Not run against hosting's real control plane from this repository: the tests use a model of
+  it, and a model of the engine that takes vouches (`src/peers/testing/fake-engines.ts`). The
+  real engine has been signed in by the brain against a stand-in for hosting and its relays on
+  this machine, through the token exchange and a registration refused once
+  (`src/peers/engine-real.test.ts`). A message between two managed brains has not been run
+  against the real engine.
+- The roster names people; it does not decide who is reachable. A teammate hosting has linked
+  whose engine has not synced yet is not there until the engine lists them.
+- Two people with one name are told apart by a number, not by their organisation.
+- The team is not in the dashboard's Settings of the brain: it is in the hosting dashboard.
+
 ## Limits
 
 - The engine answers a tool call in prose. Reading an id out of a sentence is done by the shape of
@@ -1206,7 +1309,8 @@ it is.
 - An organisation is a name and the people this machine was joined with. There is no list kept
   anywhere else, no admin, no invitation by mail, and joining is two machines at a time.
 - Signing in needs the browser on the machine the brain runs on (the engine waits for the
-  browser on its own machine's loopback address). A hosted brain cannot be signed in this way.
+  browser on its own machine's loopback address). A hosted brain cannot be signed in this way:
+  in managed mode hosting completes the sign-in instead (rules 156 to 158).
 - A request's answer is text. "Get the deck from Leo's laptop" gives what Leo's Jarvis can say
   about it, not the file. A file crosses only when its owner drops it on the notch for somebody
   (see "A file, from one Pillow to another").
