@@ -24,6 +24,12 @@ export const ENGINE_READS = {
   contacts: ['contacts', 'list', '--offline'],
   inbox: ['inbox', '--offline'],
   tasks: ['tasks', 'list', '--offline'],
+  /**
+   * The one read that connects: the contacts, after the engine asked the
+   * server for its list. Used only in managed mode, when hosting rang to say
+   * that the team changed (./managed.ts). It sends nothing to anybody.
+   */
+  sync: ['contacts', 'list'],
 } as const;
 
 export type EngineReadName = keyof typeof ENGINE_READS;
@@ -40,6 +46,8 @@ export interface EngineReadOptions {
   path: string;
   brainDataDir: string;
   env?: Record<string, string | undefined>;
+  /** COLLAB_ names set over the environment, as for the engine itself (./engine-process.ts). */
+  pinned?: Record<string, string>;
   limitMs?: number;
 }
 
@@ -67,7 +75,7 @@ function flagWords(flags: EngineReadFlags): string[] {
 export async function readEngine(name: EngineReadName, options: EngineReadOptions, flags: EngineReadFlags = {}): Promise<Record<string, unknown>> {
   const words = [...ENGINE_READS[name], ...(name === 'inbox' || name === 'tasks' ? flagWords(flags) : []), '--json'];
   const child = Bun.spawn([options.path, ...words], {
-    env: engineEnv(options.env ?? process.env, engineDataDir(options.brainDataDir)),
+    env: engineEnv(options.env ?? process.env, engineDataDir(options.brainDataDir), process.platform, options.pinned),
     stdin: 'ignore', stdout: 'pipe', stderr: 'ignore',
   });
   const timer = setTimeout(() => { try { child.kill(); } catch { /* already gone */ } }, options.limitMs ?? ENGINE_READ_MS);

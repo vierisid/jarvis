@@ -27,14 +27,21 @@ function keep(value: Kept): void { if (dataDir) writeFileSync(file, JSON.stringi
 
 function print(document: unknown): void { process.stdout.write(`${JSON.stringify(document, null, 2)}\n`); }
 
+/** The COLLAB_ names a managed brain pins on every run (src/peers/managed.ts), as this run got them. */
+const pins = (): Record<string, string | null> => ({
+  server: process.env.COLLAB_SERVER_URL ?? null,
+  vouches: process.env.COLLAB_TRUST_CONTROL_PLANE_VOUCHES ?? null,
+  keystore: process.env.COLLAB_KEYSTORE ?? null,
+});
+
 if (words[0] !== 'mcp') {
   // A read. The real program prints notes on its other output; so does this one.
   process.stderr.write('collab: not logged in; showing the local inbox only\n');
   if (!words.includes('--json')) { print({ error: { code: 'usage', message: 'the stand-in only prints documents' } }); process.exit(2); }
-  if (words[0] === 'status') print({ version: '0.0.0', account: { loggedIn: false }, words, env: { dataDir, channels: process.env.COLLAB_CHANNELS ?? null, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null } });
-  else if (words[0] === 'contacts') print({ contacts: [], trustControlPlaneVouches: false });
-  else if (words[0] === 'inbox') print({ items: [], unread: 0, words });
-  else if (words[0] === 'tasks') print({ tasks: [], words });
+  if (words[0] === 'status') print({ version: '0.0.0', account: { loggedIn: false }, words, env: { dataDir, channels: process.env.COLLAB_CHANNELS ?? null, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null }, pins: pins() });
+  else if (words[0] === 'contacts') print({ contacts: [], trustControlPlaneVouches: process.env.COLLAB_TRUST_CONTROL_PLANE_VOUCHES === '1', words, pins: pins() });
+  else if (words[0] === 'inbox') print({ items: [], unread: 0, words, pins: pins() });
+  else if (words[0] === 'tasks') print({ tasks: [], words, pins: pins() });
   else { print({ error: { code: 'usage', message: 'unknown' } }); process.exit(2); }
   process.exit(0);
 }
@@ -83,6 +90,7 @@ async function call(name: string, args: Record<string, unknown>): Promise<Record
   }
   if (name === '_arrive') { send({ jsonrpc: '2.0', method: 'notifications/claude/channel', params: { content: 'collab: a new message arrived for this session.', meta: { kind: 'message', item_id: String(args.item ?? 'item-1'), needs_approval: 'false' } } }); return text('told'); }
   if (name === '_fall') { process.exit(7); }
+  if (name === '_pins') return text(JSON.stringify(pins()));
   return text(`Error (unknown_tool): ${name}`, true);
 }
 

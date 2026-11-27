@@ -26,6 +26,8 @@ export interface PeerEngineOptions {
   path: string;
   brainDataDir: string;
   env?: Record<string, string | undefined>;
+  /** COLLAB_ names set over the environment on every run of the program, the reads too (./managed.ts). */
+  pinned?: Record<string, string>;
   /** Puts a dialog to the person. See ./engine-client.ts: without it every dialog is closed. */
   onDialog?: (dialog: EngineDialog) => Promise<EngineDialogAnswer>;
   onNotice?: (method: string, params: Record<string, unknown>) => void;
@@ -84,7 +86,7 @@ export class PeerEngine {
 
   /** Reads what the engine has stored, as data. Works while the engine is down too: it is another run of the program. */
   read(name: EngineReadName, flags?: EngineReadFlags): Promise<Record<string, unknown>> {
-    return readEngine(name, { path: this.options.path, brainDataDir: this.options.brainDataDir, env: this.options.env }, flags);
+    return readEngine(name, { path: this.options.path, brainDataDir: this.options.brainDataDir, env: this.options.env, ...(this.options.pinned ? { pinned: this.options.pinned } : {}) }, flags);
   }
 
   private set(state: EngineState): void {
@@ -99,7 +101,7 @@ export class PeerEngine {
     this.set('starting');
     let child: { transport: EngineTransport; ended: Promise<number | null>; stop(): void };
     try {
-      child = this.options.startChild ? this.options.startChild() : startEngine({ path: this.options.path, brainDataDir: this.options.brainDataDir, env: this.options.env });
+      child = this.options.startChild ? this.options.startChild() : startEngine({ path: this.options.path, brainDataDir: this.options.brainDataDir, env: this.options.env, ...(this.options.pinned ? { pinned: this.options.pinned } : {}) });
     } catch {
       // The program is not there, or may not be run. Tried again, at the longest wait: it does not appear by itself often.
       this.options.log?.('[peers] the engine could not be started');

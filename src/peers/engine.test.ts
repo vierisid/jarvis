@@ -296,7 +296,29 @@ describe('reading what the engine stored', () => {
     expect(status.env).toEqual({ dataDir: engineDataDir(brain), channels: '1', entrypoint: null });
     expect((await readEngine('inbox', options)).words).toEqual(['inbox', '--offline', '--json']);
     expect((await readEngine('tasks', options)).words).toEqual(['tasks', 'list', '--offline', '--json']);
-    expect(await readEngine('contacts', options)).toEqual({ contacts: [], trustControlPlaneVouches: false });
+    const contacts = await readEngine('contacts', options);
+    expect(contacts.contacts).toEqual([]);
+    expect(contacts.words).toEqual(['contacts', 'list', '--offline', '--json']);
+    // The self-hosted path pins nothing: the engine keeps its stored setting for vouches.
+    expect(contacts.pins).toEqual({ server: null, vouches: null, keystore: process.platform === 'win32' ? null : 'file' });
+  });
+
+  test('in managed mode every run of the program gets the pins: the engine itself and each read', async () => {
+    const pinned = { COLLAB_SERVER_URL: 'https://collab.invalid', COLLAB_TRUST_CONTROL_PLANE_VOUCHES: '1', COLLAB_KEYSTORE: 'file' };
+    const want = { server: 'https://collab.invalid', vouches: '1', keystore: 'file' };
+    const engine = new PeerEngine({ path: standIn(), brainDataDir: folder(), env: { ...process.env, COLLAB_SERVER_URL: 'https://elsewhere.invalid', COLLAB_KEYSTORE: 'keychain' }, pinned });
+    engine.start();
+    await until(() => engine.state() === 'up');
+    expect(JSON.parse((await engine.call('_pins')).text)).toEqual(want);
+    for (const name of ['status', 'contacts', 'inbox', 'tasks', 'sync'] as const) {
+      expect((await engine.read(name)).pins).toEqual(want);
+    }
+    engine.stop();
+  });
+
+  test('the sync is the one read without --offline, and takes no flags', async () => {
+    const options = { path: standIn(), brainDataDir: folder() };
+    expect((await readEngine('sync', options, { unread: true, from: 'Jh4HNausI3xIVTI3yF7MgA' })).words).toEqual(['contacts', 'list', '--json']);
   });
 
   test('only the flags it knows are added, and nothing a contact wrote can become one', async () => {

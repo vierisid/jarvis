@@ -53,12 +53,21 @@ export function engineKeystore(platform: string): string | null {
   return platform === 'darwin' || platform === 'linux' ? 'file' : null;
 }
 
-/** The environment the engine runs in. Pure, so that what reaches it can be tested. */
-export function engineEnv(base: Record<string, string | undefined>, dataDir: string, platform: string = process.platform): Record<string, string> {
+/**
+ * The environment the engine runs in. Pure, so that what reaches it can be tested.
+ *
+ * `pinned` is set over whatever the person set: the COLLAB_ names a managed
+ * brain fixes for every run of the engine (./managed.ts, managedEnginePins).
+ * Only COLLAB_ names are taken from it.
+ */
+export function engineEnv(base: Record<string, string | undefined>, dataDir: string, platform: string = process.platform, pinned: Record<string, string> = {}): Record<string, string> {
   const env = filterEnv(base);
   for (const name of [...PASSED_ON, ...KEYCHAIN]) {
     const value = base[name];
     if (typeof value === 'string' && value) env[name] = value;
+  }
+  for (const [name, value] of Object.entries(pinned)) {
+    if (/^COLLAB_[A-Z_]+$/.test(name) && typeof value === 'string') env[name] = value;
   }
   // Everything of the engine lives in its own folder, so that removing that folder removes all of it.
   const keystore = engineKeystore(platform);
@@ -108,6 +117,8 @@ export interface EngineStart {
   /** The brain's data folder. */
   brainDataDir: string;
   env?: Record<string, string | undefined>;
+  /** COLLAB_ names set over the environment on this run (./managed.ts). */
+  pinned?: Record<string, string>;
   /** What the engine wrote besides its answers. Never content: the engine writes none there. */
   onStderr?: (text: string) => void;
 }
@@ -120,7 +131,7 @@ export function startEngine(start: EngineStart): EngineChild {
   const child = Bun.spawn([start.path, 'mcp'], {
     // In its own folder: the engine notes the folder it was started in as the place it works, and the brain's is not that.
     cwd: dataDir,
-    env: engineEnv(start.env ?? process.env, dataDir),
+    env: engineEnv(start.env ?? process.env, dataDir, process.platform, start.pinned),
     stdin: 'pipe', stdout: 'pipe', stderr: 'pipe',
   });
   const lineListeners: ((line: string) => void)[] = [];
