@@ -1217,13 +1217,19 @@ What happens:
   hosting's own (`authorize_url`, the same origin and path), the brain hands it to hosting in a
   signed POST (`login_url`), and knocks on the address hosting answers, which is the engine's
   own waiting door on this machine. The engine finishes by itself. A sign-in that does not
-  finish is tried again after 5 seconds, then 10, doubling to five minutes: hosting refuses a
-  new device for a moment while it removes an old one.
+  finish is tried again after about 5 seconds, then 10, doubling to five minutes, each wait
+  moved by up to a quarter either way: hosting refuses a new device for a moment while it
+  removes an old one. A refusal that waiting will not mend (401, 403, 404, a server or a page
+  that is not hosting's) is said once in the log as a warning, and tried again at most once an
+  hour. The brain gives one sign-in six minutes, more than the engine's own five, so that a
+  new try never starts while the engine still waits on the last.
 - **Who is in the team** is set in the hosting dashboard, under Teams. Hosting links the devices
   and vouches for their keys. The engine's contacts decide who can be reached. The roster
-  (`roster_url`, read at start, every ten minutes and on the doorbell) names them.
+  (`roster_url`, read at start, about every ten minutes and on the doorbell) names them. An
+  answer to an older read never lands after a newer one.
 - **The doorbell.** Hosting rings when the team changed. The brain reads the roster again and has
-  the engine ask its server for its contacts.
+  the engine ask its server for its contacts. However often it rings, one such read runs at a
+  time, one more waits behind it, and two are at least ten seconds apart.
 - **Home** says "Acme: you and Ada, Leo." The sheet lists them, says which organisation each is
   in, and keeps each person's rule. It has no make, join, invite, remove, leave, server or sign-in.
 
@@ -1248,17 +1254,21 @@ What happens:
 157. **Only hosting's page goes to hosting, and nothing goes to a browser.** A page is hosting's
      when its origin and path are exactly those of `authorize_url`. Any other is sent nowhere.
      The page is never opened in a browser in managed mode (rule 9 has nothing to open).
-158. **The way back goes to the engine's own door and nowhere else**: plain http to 127.0.0.1, the
-     port and path the engine named in the page, with the page's own state. Anything else hosting
-     answers is not followed (rule 40, for the same reason).
+158. **The way back goes to the engine's own door and nowhere else.** The page must name exactly
+     one door, `redirect_uri` as plain http to 127.0.0.1 with a port and the path `/callback`, and
+     exactly one `state`; a page that does not is not the engine's sign-in, and nothing of it is
+     sent. The way back hosting answers must have that door's origin and path and that one state,
+     always. Anything else is not followed (rule 40, for the same reason). A second page that
+     comes while one is being handed over is not sent, and after the brain stops nothing is
+     knocked on. Hosting's answers are read under a cap in bytes.
 159. **What goes to hosting is signed.** The login and the roster are POSTs of
      `{instanceId, at, ...}` with `x-jarvis-signature`: hex HMAC-SHA256 of the exact bytes,
      keyed by `secret`. No URL of the engine's, and no word of it, is in a log.
 160. **A teammate has the name their organisation gave them** (rule 10 does not hold here). A
      vouched contact arrives with no name of its own, and the person never typed one: the roster
-     names it, cleaned as a typed name is. Two people with the same name are told apart by a
-     number after it. A contact the roster does not name keeps a name the owner typed, if it has
-     one, and is otherwise nobody here.
+     names it, NFKC-normalised and cleaned as a typed name is. Two names that could be taken for
+     each other are told apart as rule 166 says. A contact the roster does not name keeps a name
+     the owner typed, if it has one, and is otherwise nobody here.
 161. **The engine decides who can be reached; the roster only names.** A person is a contact the
      engine holds as active and trusted. One the roster names and the engine does not hold is
      nobody. One the engine marks removed, or no longer listed by its server ("no longer
@@ -1268,8 +1278,9 @@ What happens:
      its server for them. It sends nothing to anybody and has no flags.
 163. **The doorbell is checked before anything is done.** The signature over the exact bytes, keyed
      by `doorbell_secret`, compared by bytes in constant time; then `{event: "roster_changed"}`;
-     then `at` no more than five minutes from now. It is answered at once with a 2xx, and hosting
-     rings again until it gets one. It carries no data: the worst a forged one could do is an
+     then `at` no more than five minutes from now, and newer than the last ring taken: the same
+     ring sent again is refused (409). It is answered at once with a 2xx, and hosting rings again
+     until it gets one. After the brain stopped its peers it answers `rung: false`. It carries no data: the worst a forged one could do is an
      early read. Under `/api/webhooks/`, two segments, so it is not the workflow ingress.
 164. **Nothing of getting in is done here.** No organisation is made, joined, hosted or left, nobody
      is invited or removed, and the engine's folder is never set aside: its keys are this
@@ -1277,6 +1288,25 @@ What happens:
 165. **Everything after getting in is as it was.** Telling, asking, requests and their yes, files,
      a time for both, the rule per person, jobs, agents: the same code, the same lines, the same
      questions to the person. A request from a teammate is still the person's to say yes to.
+166. **No teammate's name can be taken for another's.** Teammates choose their own names, so a
+     name could be chosen to catch what is meant for somebody else. Two names clash when they
+     look the same (folded to lower case, marks off, the Cyrillic and Greek letters and the
+     digits that look like Latin letters read as those, fullwidth forms as what they stand for),
+     or when one is the first words of the other ("Ada" and "Ada Lovelace"). Then none of them
+     keeps the name bare: each is told apart by an organisation only they of them are in, "Ada
+     Lovelace (Acme)", or else by a short mark of their device, "Ada Lovelace (#3f9a)". Neither is
+     a number or a word that is said, and neither moves when the contacts come in another order.
+     A sentence that says a name more than one person can be taken for ("tell Ada ...", or a
+     first name two people share) sends nothing by itself: the owner is asked which one, and
+     "None of them" sends nothing. Rule 152's "that very name is who was named" does not hold
+     for such a name.
+167. **A device hosting no longer takes is replaced, once an hour at most.** When hosting answers
+     the sign-in with 409 and exactly "device is no longer usable; the engine must make a new
+     one" (the device was revoked, removed, or the account moved to another), the engine is
+     stopped, its folder is set aside as `peers/engine.retired-<time>` (one such copy is kept, an
+     older one is removed), and it is started again with a new device key and id, which then
+     signs in. A second such answer within the hour sets nothing aside again: it waits like a
+     refusal that waiting will not mend, and is warned once. No other status or words do this.
 
 ### Where it stops
 
@@ -1288,7 +1318,8 @@ What happens:
   against the real engine.
 - The roster names people; it does not decide who is reachable. A teammate hosting has linked
   whose engine has not synced yet is not there until the engine lists them.
-- Two people with one name are told apart by a number, not by their organisation.
+- A teammate whose name clashes with another's is reached by speech only through the question
+  "which one?": the mark after their name is not something a person says.
 - The team is not in the dashboard's Settings of the brain: it is in the hosting dashboard.
 
 ## Limits
