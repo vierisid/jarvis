@@ -295,7 +295,27 @@ the shared seams.
   ate the next Esc); the Esc tap keeps a repeat only when the Esc it
   repeats was taken; a late refusal of the watch's tap forgets the two
   uses only if no caller has said anything since.
-- Steps 6 and 8: pending.
+- Step 8 phase A, real stops: done in "notch: switching the notch off
+  stops the where and around polls and ends the look's threads". A
+  `notchSession` per connection (notch_session.go) starts where, around and
+  the look's hands on "notch on" and stops them on "off" and when the
+  connection ends; each stop waits until its work has ended. Before, both
+  polls ran from the first "on" until the program quit. Windows: the where
+  hook, the around poll and the look's watch and ink threads now end (their
+  goroutines end locked, so the thread goes too); the around poll ends its
+  COM start. Mac: the where poll stops and NSWorkspace is no longer
+  listened to (no osascript once off); the Mac look keeps its hands as
+  before (no threads of its own; its tap is already off when nothing is
+  wanted). Tested on Linux with fakes (-race: counts, order, off/on/off,
+  reconnect, many switches at once, goroutines back to where they were) and
+  through the real connection against a fake brain; on a Windows 11 desktop
+  the real where, around and look were switched on and off three times and
+  every thread was seen to have ended. The Mac change is compiled only by
+  the macOS runner. Found on the way (not changed): once the real where has
+  read a window, the icon thread has no COM window of its own, which
+  TestWhereIconThreadAnswersItsWindow expects; true on notch/main too.
+- Step 6: pending.
+- Step 8 phase B, the session owning the rest: pending.
 
 ## Only a Mac can say (and one look on Windows)
 

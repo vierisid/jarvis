@@ -46,9 +46,8 @@ type NotchAround struct {
 
 var notchAround = &NotchAround{}
 
-// The system is asked from the first time a brain with the notch on connects,
-// and then for as long as this program runs.
-var notchAroundStart sync.Once
+// The system is asked while a brain with the notch on is connected
+// (notch_session.go), and not otherwise.
 
 // Use gives it a connection whose brain has the notch on. What is known is
 // said at once.

@@ -1263,8 +1263,5 @@ func clipHTML(fragment string) []byte {
 // notchActHands is the look's hands, which also move Jarvis's pointers for a
 // job. Nil where the look has none.
 func notchActHands() lookHands {
-	if notchLookHands == nil {
-		return nil
-	}
-	return notchLookHands
+	return currentNotchLookHands()
 }

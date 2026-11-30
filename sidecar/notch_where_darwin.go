@@ -69,6 +69,16 @@ static void jarvis_where_start(void) {
 	});
 }
 
+// The notch is off: NSWorkspace is no longer listened to. Queued on the
+// main thread after the start, so the two keep their order.
+static void jarvis_where_stop(void) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (jarvisWhereObserver == nil) return;
+		[[[NSWorkspace sharedWorkspace] notificationCenter] removeObserver:jarvisWhereObserver];
+		jarvisWhereObserver = nil;
+	});
+}
+
 // 1 while a password field has the keyboard anywhere on the system.
 static int jarvis_where_secure_input(void) {
 	return IsSecureEventInputEnabled() ? 1 : 0;
@@ -159,6 +169,10 @@ var (
 // and tells w when it differs from what was known. The site's own icon is
 // shown when this machine has it; otherwise the site is asked for it once.
 func darwinWhereSite(w *NotchWhere, app string) {
+	// Stopped (the notch is off): a site icon that came in late asks nothing.
+	if darwinWhere.Load() != w {
+		return
+	}
 	if !notchIsBrowser(app) || !darwinSiteAsking.CompareAndSwap(false, true) {
 		return
 	}
@@ -211,7 +225,9 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 	darwinWhere.Store(w)
 	C.jarvis_where_start()
 	quit := make(chan struct{})
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		ticker := time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
 		beats := 0
@@ -253,6 +269,17 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 			}
 		}
 	}()
+	// The stop waits for the poll to end and takes the app-switch observer
+	// away (session: with the notch off nothing here runs). A site still
+	// being asked of a browser ends by its own deadline and tells a where
+	// that no longer says anything.
 	var once sync.Once
-	return func() { once.Do(func() { close(quit) }) }
+	return func() {
+		once.Do(func() {
+			close(quit)
+			<-done
+			darwinWhere.CompareAndSwap(w, nil)
+			C.jarvis_where_stop()
+		})
+	}
 }

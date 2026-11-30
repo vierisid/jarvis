@@ -188,12 +188,9 @@ type lookTaken struct {
 // How long a finished line waits for what its press was finding out.
 const notchLookReadyWait = 3 * time.Second
 
-// The one look of this program, and its hands, which are made once.
-var (
-	notchLooker    = newNotchLook()
-	notchLookHands lookHands
-	notchLookStart sync.Once
-)
+// The one look of this program. Its hands are the session's
+// (notch_session.go).
+var notchLooker = newNotchLook()
 
 // notchLookAway says why this program does not look at a window, or "" when
 // it does: watching is switched off or Jarvis is asleep (observers_pause.go:

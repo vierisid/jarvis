@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"runtime"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -76,11 +77,19 @@ func notchOnline() bool {
 	return ok != 0
 }
 
-func platformNotchAroundStart(a *NotchAround) {
+// platformNotchAroundStart starts asking and gives back what stops it. The
+// stop waits until the asking thread has ended.
+func platformNotchAroundStart(a *NotchAround) (stop func()) {
 	self, _ := os.Executable()
+	quit := make(chan struct{})
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		// The sound sessions are asked through COM, which belongs to a thread.
+		// The thread is never handed back: it ends with this goroutine, so
+		// with the notch off it is gone.
 		runtime.LockOSThread()
+		defer notchThreadUp("around")()
 		canAsk := true
 		if err := ole.CoInitializeEx(0, ole.COINIT_MULTITHREADED); err != nil {
 			// Already started on this thread in another way is fine. Anything
@@ -88,10 +97,22 @@ func platformNotchAroundStart(a *NotchAround) {
 			if oleErr, ok := err.(*ole.OleError); !ok || (oleErr.Code() != 1 && oleErr.Code() != 0x80010106) {
 				canAsk = false
 				log.Printf("[notch] around: the sound sessions cannot be asked: %v", err)
+			} else if oleErr.Code() == 1 {
+				// S_FALSE: started already in this mode, and counted all the same.
+				defer ole.CoUninitialize()
 			}
+		} else {
+			defer ole.CoUninitialize()
 		}
 		was, said := false, false
+		wait := time.NewTimer(0)
+		defer wait.Stop()
 		for {
+			select {
+			case <-quit:
+				return
+			case <-wait.C:
+			}
 			byRecord := notchOnCall(readNotchMicRecord(), self, time.Now())
 			bySession := false
 			if canAsk {
@@ -110,7 +131,14 @@ func platformNotchAroundStart(a *NotchAround) {
 			}
 			a.SetCall(on)
 			a.SetOnline(notchOnline())
-			time.Sleep(notchAroundEvery)
+			wait.Reset(notchAroundEvery)
 		}
 	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(quit)
+			<-done
+		})
+	}
 }

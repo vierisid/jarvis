@@ -23,9 +23,9 @@ func markWorld(t *testing.T) (RPCHandler, *fakeHands, *NotchLook) {
 	look := newNotchLook()
 	look.Use(hands, func(app, title string) string { return "" }, func(map[string]any, []byte) {})
 	t.Cleanup(look.Forget)
-	prevHands, prevFront := notchLookHands, platformNotchFront
-	t.Cleanup(func() { notchLookHands, platformNotchFront = prevHands, prevFront })
-	notchLookHands = hands
+	prevHands, prevFront := currentNotchLookHands(), platformNotchFront
+	t.Cleanup(func() { setNotchLookHands(prevHands); platformNotchFront = prevFront })
+	setNotchLookHands(hands)
 	platformNotchFront = func() (lookRect, string, string, error) {
 		return lookRect{100, 50, 1200, 800}, "slack.exe", "general", nil
 	}

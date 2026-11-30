@@ -164,9 +164,9 @@ func TestACloseUpOfSomethingSmallIsDrawnLarger(t *testing.T) {
 
 func TestAPictureOfTheWindowSaysWhichPartOfTheScreenItShows(t *testing.T) {
 	hands := shotHands{&fakeHands{}}
-	prevHands, prevFront := notchLookHands, platformNotchFront
-	defer func() { notchLookHands, platformNotchFront = prevHands, prevFront }()
-	notchLookHands = hands
+	prevHands, prevFront := currentNotchLookHands(), platformNotchFront
+	defer func() { setNotchLookHands(prevHands); platformNotchFront = prevFront }()
+	setNotchLookHands(hands)
 	// A window as large as its display reaches eight pixels past every edge.
 	platformNotchFront = func() (lookRect, string, string, error) {
 		return lookRect{-8, -8, 1936, 1096}, "chrome.exe", "A page", nil
@@ -215,9 +215,9 @@ func TestAPictureOfTheWindowSaysWhichPartOfTheScreenItShows(t *testing.T) {
 // Where this program looks away it copies nothing, as it reads nothing.
 func TestNoPictureIsMadeWhereItLooksAway(t *testing.T) {
 	hands := shotHands{&fakeHands{}}
-	prevHands, prevFront := notchLookHands, platformNotchFront
-	defer func() { notchLookHands, platformNotchFront = prevHands, prevFront }()
-	notchLookHands = hands
+	prevHands, prevFront := currentNotchLookHands(), platformNotchFront
+	defer func() { setNotchLookHands(prevHands); platformNotchFront = prevFront }()
+	setNotchLookHands(hands)
 	platformNotchFront = func() (lookRect, string, string, error) {
 		return lookRect{0, 0, 1200, 800}, "chrome.exe", "A page", nil
 	}
@@ -239,9 +239,9 @@ func TestNoPictureIsMadeWhereItLooksAway(t *testing.T) {
 // with "looking at the screen is not built for this system yet", when the
 // look was built and a permission was missing.
 func TestAPictureThatCannotBeTakenSaysThePlatformsOwnReason(t *testing.T) {
-	prevHands, prevFront, prevWhy := notchLookHands, platformNotchFront, platformNotchLookWhyNot
-	defer func() { notchLookHands, platformNotchFront, platformNotchLookWhyNot = prevHands, prevFront, prevWhy }()
-	notchLookHands = nil
+	prevHands, prevFront, prevWhy := currentNotchLookHands(), platformNotchFront, platformNotchLookWhyNot
+	defer func() { setNotchLookHands(prevHands); platformNotchFront, platformNotchLookWhyNot = prevFront, prevWhy }()
+	setNotchLookHands(nil)
 	platformNotchFront = func() (lookRect, string, string, error) {
 		return lookRect{0, 0, 800, 600}, "chrome.exe", "A page", nil
 	}

@@ -188,9 +188,8 @@ type NotchWhere struct {
 
 var notchWhere = &NotchWhere{icons: map[string][]byte{}}
 
-// The system is listened to from the first time a brain with the notch on
-// connects, and then for as long as this program runs.
-var notchWhereStart sync.Once
+// The system is listened to while a brain with the notch on is connected
+// (notch_session.go), and not otherwise.
 
 // Use gives it a connection whose brain has the notch on. Everything it knows
 // is said at once. forget takes the connection away, and with it the looking

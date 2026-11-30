@@ -706,45 +706,32 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 
 	// Where the person is, and whether this program is looking, goes out on
 	// this connection once the brain has said it has the notch on. Until
-	// then, and with the notch off, nothing is heard, said or held back.
-	whereDecide := func(notchOn bool) {
-		if !notchOn {
-			notchWhere.Forget()
-			notchAround.Forget()
-			notchLooker.Forget()
-			notchWatchOff()
-			return
-		}
-		// Looking at a thing on the screen (notch_looker.go): what a line held
-		// goes out on this connection. The words and the picture travel beside
-		// the event, not in its payload.
-		notchLookStart.Do(func() { notchLookHands = platformNotchLookHands(notchLooker) })
-		if notchLookHands != nil {
-			notchLooker.Use(notchLookHands, notchLookAway, func(payload map[string]any, body []byte) {
-				evt := SidecarEvent{Type: "sidecar_event", EventType: notchLookEvent, Timestamp: time.Now().UnixMilli(), Priority: "high", Payload: payload}
-				if body != nil {
-					evt.Binary = BinaryDataInline{Type: "inline", MimeType: "application/x-notch-look"}
+	// then, and with the notch off, nothing is heard, said or held back: the
+	// session starts the polls and the look's hands only while it is on
+	// (notch_session.go).
+	notchSess := newNotchSession(notchStartsHere(), notchSessionSays{
+		// What a line held. The words and the picture travel beside the
+		// event, not in its payload.
+		look: func(payload map[string]any, body []byte) {
+			evt := SidecarEvent{Type: "sidecar_event", EventType: notchLookEvent, Timestamp: time.Now().UnixMilli(), Priority: "high", Payload: payload}
+			if body != nil {
+				evt.Binary = BinaryDataInline{Type: "inline", MimeType: "application/x-notch-look"}
+			}
+			notchSays.do(func() {
+				if err := sendFn(ctx, evt, body); err != nil {
+					log.Printf("[notch] look: %v did not reach the brain: %v", payload["phase"], err)
 				}
-				notchSays.do(func() {
-					if err := sendFn(ctx, evt, body); err != nil {
-						log.Printf("[notch] look: %v did not reach the brain: %v", payload["phase"], err)
-					}
-				})
 			})
-		}
-		// Whether the person is on a call, and whether this machine has a
-		// connection (notch_around.go): told on the same terms.
-		notchAroundStart.Do(func() { platformNotchAroundStart(notchAround) })
-		notchAround.Use(func(payload map[string]any) {
+		},
+		around: func(payload map[string]any) {
 			evt := SidecarEvent{Type: "sidecar_event", EventType: notchAroundEvent, Timestamp: time.Now().UnixMilli(), Priority: "high", Payload: payload}
 			notchSays.do(func() {
 				if err := sendFn(ctx, evt, nil); err != nil {
 					log.Printf("[notch] what is going on around the person did not reach the brain: %v", err)
 				}
 			})
-		})
-		notchWhereStart.Do(func() { platformNotchWhereStart(notchWhere) })
-		notchWhere.Use(func(payload map[string]any, icon []byte) {
+		},
+		where: func(payload map[string]any, icon []byte) {
 			evt := SidecarEvent{
 				Type:      "sidecar_event",
 				EventType: notchWhereEvent,
@@ -761,15 +748,13 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 					log.Printf("[notch] where the person is did not reach the brain: %v", err)
 				}
 			})
-		})
-	}
+		},
+	})
+	whereDecide := notchSess.SetOn
 	c.whereDecide.Store(&whereDecide)
 	defer func() {
 		c.whereDecide.Store(nil)
-		notchWhere.Forget()
-		notchAround.Forget()
-		notchLooker.Forget()
-		notchWatchOff()
+		notchSess.Close()
 	}()
 
 	// What the notch's page says to the brain goes out on this connection, as

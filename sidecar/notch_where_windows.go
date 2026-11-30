@@ -112,8 +112,10 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 
 	go func() {
 		defer close(hookDone)
+		// Never handed back: the thread ends with this goroutine, so once
+		// stopped it is gone.
 		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
+		defer notchThreadUp("where")()
 		tid, _, _ := procWhereThreadID.Call()
 		whereHookOnce.Do(func() { whereHookProc = syscall.NewCallback(notchWhereHook) })
 		front, _, _ := procWhereSetWinEventHook.Call(whereEventForeground, whereEventForeground, 0, whereHookProc, 0, 0, whereOutOfContext|whereSkipOwnProcess)

@@ -108,9 +108,15 @@ func notchLookHook(nCode int32, wParam uintptr, lParam uintptr) uintptr {
 // lookWindows is the look's hands on Windows.
 type lookWindows struct {
 	look *NotchLook
-	// The thread that owns the hook, to post "look again" to.
+	// The thread that owns the hook, to post "look again" to. 0 once stopped.
 	hookThread atomic.Uint32
 	ink        chan lookInkCmd
+	// Closed by Stop: the ink takes everything away and its thread ends.
+	quit     chan struct{}
+	stopped  atomic.Bool
+	stopOnce sync.Once
+	// Closed when each thread has ended.
+	watchDone, inkDone chan struct{}
 }
 
 // platformNotchLookHands starts the two threads the look needs and gives back
@@ -123,7 +129,8 @@ func platformNotchLookHands(l *NotchLook) lookHands {
 		}
 	}
 	notchLookHookOnce.Do(func() { notchLookHookProc = syscall.NewCallback(notchLookHook) })
-	w := &lookWindows{look: l, ink: make(chan lookInkCmd, 1024)}
+	w := &lookWindows{look: l, ink: make(chan lookInkCmd, 1024), quit: make(chan struct{}),
+		watchDone: make(chan struct{}), inkDone: make(chan struct{})}
 	ready := make(chan uint32, 1)
 	go w.watchThread(ready)
 	w.hookThread.Store(<-ready)
@@ -131,11 +138,27 @@ func platformNotchLookHands(l *NotchLook) lookHands {
 	return w
 }
 
+// Stop ends both threads and waits for them: the pointer is let go, and
+// whatever the ink had up is taken away. The hands do nothing after it.
+func (w *lookWindows) Stop() {
+	w.stopOnce.Do(func() {
+		w.stopped.Store(true)
+		if tid := w.hookThread.Swap(0); tid != 0 {
+			procPostThreadMsg.Call(uintptr(tid), whereWmQuit, 0, 0)
+		}
+		close(w.quit)
+		<-w.watchDone
+		<-w.inkDone
+	})
+}
+
 // watchThread owns the hook: it puts it in when the look wants the pointer
 // and takes it out when it does not.
 func (w *lookWindows) watchThread(ready chan<- uint32) {
+	defer close(w.watchDone)
+	// Never handed back: the thread ends with this goroutine (Stop).
 	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	defer notchThreadUp("look watch")()
 	tid, _, _ := procGetCurrentThread.Call()
 	hMod, _, _ := procGetModuleHandleW.Call(0)
 	// A first PeekMessage makes this thread's message queue, so that a post
@@ -171,7 +194,7 @@ func (w *lookWindows) watchThread(ready chan<- uint32) {
 	}
 	if hook != 0 {
 		procUnhookWindowsHookEx.Call(hook)
-		notchLookNow.Store(nil)
+		notchLookNow.CompareAndSwap(w.look, nil)
 	}
 }
 
@@ -342,6 +365,9 @@ type lookInkCmd struct {
 }
 
 func (w *lookWindows) post(cmd lookInkCmd) {
+	if w.stopped.Load() {
+		return
+	}
 	select {
 	case w.ink <- cmd:
 	default:
@@ -376,11 +402,16 @@ func (w *lookWindows) HandTo(n int, at lookPoint, beside bool) time.Duration {
 	if n < 0 || n >= notchHandCount {
 		n = 0
 	}
+	if w.stopped.Load() {
+		return 0
+	}
 	reply := make(chan time.Duration, 1)
 	w.post(lookInkCmd{kind: 9, n: n, a: at, beside: beside, reply: reply})
 	select {
 	case took := <-reply:
 		return took
+	case <-w.quit:
+		return 0
 	case <-time.After(500 * time.Millisecond):
 		// The ink is busy or its line is full: the step does not wait for the hand.
 		return 0
@@ -542,8 +573,10 @@ type inkHand struct {
 // is told to, in the order it is told, moves what is moving, and takes
 // everything away when its time is up.
 func (w *lookWindows) inkThread() {
+	defer close(w.inkDone)
+	// Never handed back: the thread ends with this goroutine (Stop).
 	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	defer notchThreadUp("look ink")()
 	var (
 		sheet   *lookSheet
 		ink     *notchInk
@@ -893,6 +926,12 @@ func (w *lookWindows) inkThread() {
 		}
 		dirty := lookRect{}
 		select {
+		case <-w.quit:
+			// The notch is off: nothing of the ink stays up.
+			closeAll()
+			closeHover()
+			closeMark()
+			return
 		case cmd := <-w.ink:
 			handle(cmd, &dirty)
 			// Everything that is waiting, then one picture: the line keeps up with the hand.

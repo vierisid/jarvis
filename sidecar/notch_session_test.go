@@ -1,0 +1,418 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jarvis/sidecar/internal/update"
+)
+
+// fakeNotchSystem stands in for what a session starts on a real system: the
+// where and around polls, each a goroutine that runs until stopped, and the
+// look's hands, which may or may not stop.
+type fakeNotchSystem struct {
+	t           *testing.T
+	mu          sync.Mutex
+	log         []string
+	whereRun    int // running now
+	aroundRun   int
+	handsRun    int
+	whereStarts int
+	whereStops  int
+	aroundStart int
+	aroundStops int
+	handsMade   int
+	handsStops  int
+	// Hands that cannot stop (the Mac's): made once and kept.
+	keepHands bool
+	kept      *fakeStoppingHands
+	// The where to check, at its stop, that it was forgotten first.
+	where *NotchWhere
+}
+
+type fakeStoppingHands struct {
+	*fakeHands
+	sys     *fakeNotchSystem
+	stopped atomic.Bool
+	done    chan struct{}
+}
+
+func (h *fakeStoppingHands) Stop() {
+	if h.stopped.Swap(true) {
+		h.sys.t.Error("hands stopped twice")
+		return
+	}
+	close(h.done)
+	h.sys.mu.Lock()
+	h.sys.handsStops++
+	h.sys.handsRun--
+	h.sys.log = append(h.sys.log, "hands stop")
+	h.sys.mu.Unlock()
+}
+
+// keptHands hides Stop: hands with no way to stop.
+type keptHands struct{ *fakeHands }
+
+func (s *fakeNotchSystem) note(what string) {
+	s.log = append(s.log, what)
+}
+
+// poll is one running poll: a goroutine that ticks until its stop, which
+// waits for it to end, as the real ones do.
+func (s *fakeNotchSystem) poll(name string, running *int, starts, stops *int) func() {
+	s.mu.Lock()
+	*starts++
+	*running++
+	if *running > 1 {
+		s.t.Errorf("%s started while one was running", name)
+	}
+	s.note(name + " start")
+	s.mu.Unlock()
+	quit, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-quit:
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			if s.where != nil && name == "where" && s.where.On() {
+				s.t.Error("where was stopped while still told to the brain: forget first")
+			}
+			close(quit)
+			<-done
+			s.mu.Lock()
+			*stops++
+			*running--
+			s.note(name + " stop")
+			s.mu.Unlock()
+		})
+	}
+}
+
+func (s *fakeNotchSystem) starts() notchStarts {
+	return notchStarts{
+		where: func(w *NotchWhere) func() {
+			return s.poll("where", &s.whereRun, &s.whereStarts, &s.whereStops)
+		},
+		around: func(a *NotchAround) func() {
+			return s.poll("around", &s.aroundRun, &s.aroundStart, &s.aroundStops)
+		},
+		hands: func(l *NotchLook) lookHands {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			if s.keepHands {
+				if s.kept == nil {
+					s.handsMade++
+					s.kept = &fakeStoppingHands{fakeHands: &fakeHands{}, sys: s, done: make(chan struct{})}
+				}
+				return keptHands{s.kept.fakeHands}
+			}
+			s.handsMade++
+			s.handsRun++
+			if s.handsRun > 1 {
+				s.t.Error("hands made while others were running")
+			}
+			s.note("hands start")
+			return &fakeStoppingHands{fakeHands: &fakeHands{}, sys: s, done: make(chan struct{})}
+		},
+	}
+}
+
+func (s *fakeNotchSystem) counts() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return fmt.Sprintf("where %d/%d around %d/%d hands %d/%d running %d %d %d",
+		s.whereStarts, s.whereStops, s.aroundStart, s.aroundStops, s.handsMade, s.handsStops,
+		s.whereRun, s.aroundRun, s.handsRun)
+}
+
+// testNotchSession is a session on parts of its own, so that nothing of the
+// program's own where, around or look is touched.
+func testNotchSession(t *testing.T, sys *fakeNotchSystem) (*notchSession, *[]string) {
+	t.Helper()
+	var mu sync.Mutex
+	said := &[]string{}
+	say := func(what string) {
+		mu.Lock()
+		*said = append(*said, what)
+		mu.Unlock()
+	}
+	s := newNotchSession(sys.starts(), notchSessionSays{
+		look:   func(map[string]any, []byte) { say("look") },
+		around: func(map[string]any) { say("around") },
+		where:  func(map[string]any, []byte) { say("where") },
+	})
+	s.where = &NotchWhere{icons: map[string][]byte{}}
+	s.around = &NotchAround{}
+	s.look = newNotchLook()
+	s.lookAway = func(string, string) string { return "" }
+	watchOffs := 0
+	s.watchOff = func() { watchOffs++ }
+	sys.where = s.where
+	prev := currentNotchLookHands()
+	t.Cleanup(func() { setNotchLookHands(prev) })
+	return s, said
+}
+
+// Goroutines settle a moment after they end; the count is read until it
+// comes down or a second has gone.
+func goroutinesBackTo(t *testing.T, base int) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for {
+		n := runtime.NumGoroutine()
+		if n <= base {
+			return
+		}
+		if time.Now().After(deadline) {
+			buf := make([]byte, 1<<20)
+			t.Fatalf("%d goroutines, %d before:\n%s", n, base, buf[:runtime.Stack(buf, true)])
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// The notch switched off after having been on: before sessions, the where
+// and around polls ran on, and on Windows so did the look's two threads.
+func TestNotchSessionOffStopsWhatOnStarted(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	s, _ := testNotchSession(t, sys)
+	s.SetOn(true)
+	if got := sys.counts(); got != "where 1/0 around 1/0 hands 1/0 running 1 1 1" {
+		t.Fatalf("on: %s", got)
+	}
+	if currentNotchLookHands() == nil || !s.where.On() {
+		t.Fatal("on: the look has no hands, or where is not told")
+	}
+	s.SetOn(false)
+	if got := sys.counts(); got != "where 1/1 around 1/1 hands 1/1 running 0 0 0" {
+		t.Fatalf("off: %s", got)
+	}
+	if currentNotchLookHands() != nil {
+		t.Fatal("off: the stopped hands are still the look's, for a job to use")
+	}
+	if s.where.On() {
+		t.Fatal("off: where is still told")
+	}
+}
+
+// Off, on, off, on, off: each on starts once, each off stops what it
+// started, and nothing is left running or waiting.
+func TestNotchSessionOffOnOffLeavesNothing(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	s, _ := testNotchSession(t, sys)
+	// The look's own reader is started the first time it is used, once for
+	// the life of the look: it is counted in before the base.
+	s.SetOn(true)
+	s.SetOn(false)
+	base := runtime.NumGoroutine()
+	s.SetOn(false)
+	for i := 0; i < 5; i++ {
+		s.SetOn(true)
+		s.SetOn(true) // said twice: started once
+		s.SetOn(false)
+		s.SetOn(false)
+	}
+	if got := sys.counts(); got != "where 6/6 around 6/6 hands 6/6 running 0 0 0" {
+		t.Fatalf("%s", got)
+	}
+	goroutinesBackTo(t, base)
+}
+
+// Stops come in the order that nothing is said after the brain is gone:
+// forgotten first, then stopped; and a stop has ended before the next start.
+func TestNotchSessionStopsEndBeforeTheNextStart(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	s, _ := testNotchSession(t, sys)
+	s.SetOn(true)
+	s.SetOn(false)
+	s.SetOn(true)
+	sys.mu.Lock()
+	got := strings.Join(sys.log, ", ")
+	sys.mu.Unlock()
+	want := "hands start, around start, where start, where stop, around stop, hands stop, hands start, around start, where start"
+	if got != want {
+		t.Fatalf("\n got %s\nwant %s", got, want)
+	}
+}
+
+// A connection that ends closes its session; a word that comes late from it
+// starts nothing, and the next connection's session starts afresh.
+func TestNotchSessionReconnectClosesTheOldOne(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	old, _ := testNotchSession(t, sys)
+	old.SetOn(true)
+	old.Close()
+	if got := sys.counts(); got != "where 1/1 around 1/1 hands 1/1 running 0 0 0" {
+		t.Fatalf("closed: %s", got)
+	}
+	old.SetOn(true) // late, from the connection that has gone
+	if got := sys.counts(); got != "where 1/1 around 1/1 hands 1/1 running 0 0 0" {
+		t.Fatalf("a closed session started again: %s", got)
+	}
+	old.Close() // twice is nothing
+	next, _ := testNotchSession(t, sys)
+	next.SetOn(true)
+	if got := sys.counts(); got != "where 2/1 around 2/1 hands 2/1 running 1 1 1" {
+		t.Fatalf("next: %s", got)
+	}
+	next.Close()
+	if got := sys.counts(); got != "where 2/2 around 2/2 hands 2/2 running 0 0 0" {
+		t.Fatalf("next closed: %s", got)
+	}
+}
+
+// A brain that says "off" first never had anything started: nothing stops.
+func TestNotchSessionOffFirstStartsAndStopsNothing(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	s, said := testNotchSession(t, sys)
+	s.SetOn(false)
+	s.Close()
+	if got := sys.counts(); got != "where 0/0 around 0/0 hands 0/0 running 0 0 0" {
+		t.Fatalf("%s", got)
+	}
+	if len(*said) != 0 {
+		t.Fatalf("said %v", *said)
+	}
+}
+
+// Hands that cannot stop (the Mac's) are made once and kept, and are left
+// the look's hands with the notch off, as before sessions.
+func TestNotchSessionKeepsHandsThatCannotStop(t *testing.T) {
+	sys := &fakeNotchSystem{t: t, keepHands: true}
+	s, _ := testNotchSession(t, sys)
+	s.SetOn(true)
+	s.SetOn(false)
+	s.SetOn(true)
+	s.SetOn(false)
+	if got := sys.counts(); got != "where 2/2 around 2/2 hands 1/0 running 0 0 0" {
+		t.Fatalf("%s", got)
+	}
+	if currentNotchLookHands() == nil {
+		t.Fatal("kept hands were taken away")
+	}
+}
+
+// After the notch goes off, the look no longer uses the hands: a line or a
+// point that comes late reaches nothing.
+func TestNotchSessionOffTakesTheHandsFromTheLook(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	s, _ := testNotchSession(t, sys)
+	s.SetOn(true)
+	s.SetOn(false)
+	s.look.Keys(true)
+	if s.look.Wants() {
+		t.Fatal("the look still wants the pointer with the notch off")
+	}
+}
+
+// Switched from many goroutines at once (a register_ack racing the end of
+// its connection): starts and stops never overlap and always balance.
+func TestNotchSessionSwitchedFromManyPlacesStaysBalanced(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	s, _ := testNotchSession(t, sys)
+	s.SetOn(true)
+	s.SetOn(false)
+	base := runtime.NumGoroutine()
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func(g int) {
+			defer wg.Done()
+			for i := 0; i < 40; i++ {
+				s.SetOn((i+g)%3 != 0)
+			}
+		}(g)
+	}
+	wg.Wait()
+	s.Close()
+	sys.mu.Lock()
+	balanced := sys.whereStarts == sys.whereStops && sys.aroundStart == sys.aroundStops && sys.handsMade == sys.handsStops
+	running := sys.whereRun + sys.aroundRun + sys.handsRun
+	sys.mu.Unlock()
+	if !balanced || running != 0 {
+		t.Fatalf("%s", sys.counts())
+	}
+	goroutinesBackTo(t, base)
+}
+
+// Through the real connection: a brain with the notch on starts the polls,
+// and the connection ending stops them; a brain that comes back with the
+// notch off starts none.
+func TestNotchConnectionStartsWithTheNotchAndStopsWithTheConnection(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	prevStarts := notchStartsHere
+	notchStartsHere = sys.starts
+	t.Cleanup(func() { notchStartsHere = prevStarts })
+	prevHands := currentNotchLookHands()
+	t.Cleanup(func() { setNotchLookHands(prevHands) })
+
+	connect := func(notchOn bool) (wait func(), end func()) {
+		wsURL, _ := brainScript(t, fmt.Sprintf(`{"type":"register_ack","latest":"0.0.0-dev","notch":%v}`, notchOn))
+		c := &SidecarClient{
+			config:   &SidecarConfig{},
+			claims:   &SidecarTokenClaims{Brain: wsURL},
+			handlers: map[string]RPCHandler{},
+			updater:  newFakeUpdater(t, "0.0.0-dev", update.Mode{Kind: update.ModeManual}).Updater,
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- c.connectAndServe(ctx) }()
+		return func() {
+				deadline := time.Now().Add(5 * time.Second)
+				for c.whereDecide.Load() == nil || (notchOn && sys.counts()[:9] == "where 0/0") {
+					if time.Now().After(deadline) {
+						t.Fatalf("the connection did not come up: %s", sys.counts())
+					}
+					time.Sleep(5 * time.Millisecond)
+				}
+			}, func() {
+				cancel()
+				select {
+				case <-done:
+				case <-time.After(5 * time.Second):
+					t.Fatal("connectAndServe did not return")
+				}
+			}
+	}
+
+	wait, end := connect(true)
+	wait()
+	if got := sys.counts(); got != "where 1/0 around 1/0 hands 1/0 running 1 1 1" {
+		t.Fatalf("on: %s", got)
+	}
+	end()
+	if got := sys.counts(); got != "where 1/1 around 1/1 hands 1/1 running 0 0 0" {
+		t.Fatalf("the connection ended and the polls ran on: %s", got)
+	}
+
+	wait, end = connect(false)
+	wait()
+	time.Sleep(50 * time.Millisecond) // the ack has been read: nothing was started for it
+	if got := sys.counts(); got != "where 1/1 around 1/1 hands 1/1 running 0 0 0" {
+		t.Fatalf("a brain with the notch off started something: %s", got)
+	}
+	end()
+
+	wait, end = connect(true)
+	wait()
+	end()
+	if got := sys.counts(); got != "where 2/2 around 2/2 hands 2/2 running 0 0 0" {
+		t.Fatalf("on again, then gone: %s", got)
+	}
+}
