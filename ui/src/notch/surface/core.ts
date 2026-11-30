@@ -579,9 +579,10 @@ export function notchMessage(model: NotchPageModel, raw: unknown, still = false)
       else if (line && line.held && next.arriving?.line.id === line.id) {
         // The line still on its way in, answered on another desktop meanwhile: it lands answered.
         next = { ...next, arriving: { ...next.arriving, line: { ...next.arriving.line, held: true } } };
-      } else if (line && notchHeldNow(next, line)) {
-        // The line this page shows, open, answered on another desktop: it is answered here too, as it stands.
-        // Drawn again it would come in anew and empty what was typed in it.
+      } else if (line && line.held && next.cur?.id === line.id) {
+        // The line this page shows, answered on another desktop: it is answered here too, as it stands. Drawn
+        // again it would come in anew and empty what was typed in it. One this page answered too is dimmed
+        // already, and stays as it is.
         out.push({ do: 'held', line });
       } else if (line) {
         if (line.arrive && (NOTCH_ARRIVALS as readonly string[]).includes(line.arrive) && !still) {

@@ -749,6 +749,16 @@ describe('the brain folds an offer that was left alone', () => {
     expect(h.waiting()).toBe(0);
   });
 
+  test('a yes that beats the fold brings the offer back to every page once, answered: not twice to the others (B5)', () => {
+    const { h, got } = shown(offer, ['pc', 'laptop']);
+    h.advance(NOTCH_FOLD_MS);
+    h.pushed.length = 0;
+    h.say('pc', { type: 'answer', id: 'l1', act: 'yes', since: 100 });
+    expect(got.map(([answer]) => answer.act)).toEqual(['yes']);
+    expect(h.pushed.map((p) => p.to).sort()).toEqual(['laptop', 'pc']);
+    for (const p of h.pushed) expect(bare(p.message)).toEqual({ type: 'patch', line: { ...notchRuled(offer), held: true } });
+  });
+
   test('a page that never says a word cannot keep an offer for ever, and a lost fold cannot leave the brain waiting: there is none to lose', () => {
     const { h, got } = shown();
     h.advance(60_000);

@@ -85,10 +85,12 @@ describe('what the brain says', () => {
     const line: NotchLine = { id: 'o', kind: 'offer', say: ['Reply?'], yes: 'show' };
     const held = notchMessage(upAt(line), { type: 'patch', seq: 2, line: { ...notchRuled(line), held: true } });
     expect(dos(held.out)).toEqual(['kept', 'held']);
-    // A line this page had answered itself (its own answer came late) is drawn as the brain holds it, as before.
+    // A line this page had answered itself (it dimmed it, and its answer came late) stays as it is: not drawn twice.
     const own = upAt(line);
     const answeredHere = { ...own, cur: { ...own.cur!, done: true } };
-    expect(dos(notchMessage(answeredHere, { type: 'patch', seq: 2, line: { ...notchRuled(line), held: true } }).out)).toEqual(['kept', 'draw']);
+    expect(dos(notchMessage(answeredHere, { type: 'patch', seq: 2, line: { ...notchRuled(line), held: true } }).out)).toEqual(['kept', 'held']);
+    // Told the line again not held (a word changed, say), it is drawn as before.
+    expect(dos(notchMessage(upAt(line), { type: 'patch', seq: 2, line: notchRuled(line) }).out)).toEqual(['kept', 'draw']);
     // Another line held is drawn, held.
     expect(dos(notchMessage(upAt(line), { type: 'patch', seq: 2, line: { ...notchRuled({ ...line, id: 'p' }), held: true } }).out)).toEqual(['kept', 'draw']);
   });
@@ -101,6 +103,10 @@ describe('what the brain says', () => {
     expect(dos(held.out)).toEqual(['kept']);
     expect(held.model.arriving?.line.held).toBe(true);
     expect(held.model.arriving?.n).toBe(arrive.model.arriving?.n);
+    // Another line held, while this one is coming in, is drawn: it is not taken for the one on its way.
+    const other = notchMessage(arrive.model, { type: 'patch', seq: 3, line: { ...notchRuled({ id: 'q', kind: 'offer', say: ['Other?'], yes: 'go' } as NotchLine), held: true } });
+    expect(dos(other.out)).toEqual(['kept', 'draw']);
+    expect(other.model.arriving?.line.held).toBeUndefined();
   });
 
   test('a line that comes in along the edge makes what was scheduled void, and lands changed', () => {
