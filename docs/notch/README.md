@@ -802,8 +802,14 @@ again), and one to sleep.
     the pause and to every desktop app that connects). The pause used to
     freeze what Jarvis does and leave it watching.
 51. **With the notch off none of it runs.** The desktop app starts
-    listening only when the brain says the notch is on, and the observers'
-    checks answer "watch" until then (`NotchWhere.Look`, `Refuses`).
+    listening only when the brain says the notch is on, and stops again
+    when it says off or the connection ends (`notchSession`), and the
+    observers' checks answer "watch" until then (`NotchWhere.Look`,
+    `Refuses`). Made once and left idle for the life of the program, asked
+    nothing while the notch is off: on Windows the program-icon thread and
+    the UI Automation thread (shared with the rest of the app), everywhere
+    the look's reader goroutine, and on the Mac the look's hands (no thread
+    of their own; their tap is off while nothing is wanted).
 
 52. **In a browser, the site says where the person is, and only the site is
     kept.** Asked for by the owner on 14 November 2026: "Chrome" says little.

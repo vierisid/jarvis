@@ -122,38 +122,38 @@ func TestWhereIconThreadDoesNotHoldTheWorker(t *testing.T) {
 	}
 }
 
-var procTestFindWindowEx = syscall.NewLazyDLL("user32.dll").NewProc("FindWindowExW")
-
-// The icon thread is a single-threaded apartment, and COM gives it a hidden
-// window that other threads talk to it through. That window answers while
-// the thread waits for work.
+// The icon thread is a single-threaded apartment: what COM and the shell
+// send it arrives as window messages, so it must answer them while it waits
+// for work. Whether COM gives it a hidden window of its own is not asked:
+// COM makes that window only on the first such thread in the process, and in
+// the product that is usually the UI Automation thread (started by the where
+// asking about a password field), not this one. So a window is made on the
+// icon thread here, and a message sent to it from another thread must be
+// answered by the thread's own wait, after the call that made it has ended.
 func TestWhereIconThreadAnswersItsWindow(t *testing.T) {
-	if !whereOnIconThread(func() {}, 2*time.Second) {
+	class, _ := syscall.UTF16PtrFromString("STATIC")
+	const hwndMessage = ^uintptr(2) // HWND_MESSAGE is -3
+	var hwnd uintptr
+	if !whereOnIconThread(func() {
+		hwnd, _, _ = procCreateWindowExW.Call(0, uintptr(unsafe.Pointer(class)), 0, 0, 0, 0, 0, 0, hwndMessage, 0, 0, 0)
+	}, 2*time.Second) {
 		t.Fatal("the icon thread did not run a call")
 	}
-	class, _ := syscall.UTF16PtrFromString("OleMainThreadWndClass")
-	const hwndMessage = ^uintptr(2) // HWND_MESSAGE is -3
-	var found uintptr
-	for after := uintptr(0); ; {
-		hwnd, _, _ := procTestFindWindowEx.Call(hwndMessage, after, uintptr(unsafe.Pointer(class)), 0)
-		if hwnd == 0 {
-			break
-		}
-		if tid, _, _ := procGetWindowThreadProcId.Call(hwnd, 0); uint32(tid) == whereIconTid {
-			found = hwnd
-			break
-		}
-		after = hwnd
+	if hwnd == 0 {
+		t.Fatal("no window could be made on the icon thread")
 	}
-	if found == 0 {
-		t.Fatal("the icon thread has no COM window")
+	defer whereOnIconThread(func() { procDestroyWindow.Call(hwnd) }, 2*time.Second)
+	if tid, _, _ := procGetWindowThreadProcId.Call(hwnd, 0); uint32(tid) != whereIconTid {
+		t.Fatalf("the window is on thread %d, the icon thread is %d", tid, whereIconTid)
 	}
 	const wmNull, smtoAbortIfHung = 0, 0x2
-	var result uintptr
-	start := time.Now()
-	ok, _, _ := procSendMessageTimeoutW.Call(found, wmNull, 0, 0, smtoAbortIfHung, 1000, uintptr(unsafe.Pointer(&result)))
-	if ok == 0 {
-		t.Fatalf("the icon thread's COM window did not answer within %v", time.Since(start))
+	for i := 0; i < 3; i++ {
+		var result uintptr
+		start := time.Now()
+		ok, _, _ := procSendMessageTimeoutW.Call(hwnd, wmNull, 0, 0, smtoAbortIfHung, 1000, uintptr(unsafe.Pointer(&result)))
+		if ok == 0 {
+			t.Fatalf("the icon thread did not answer its window within %v while it waited for work", time.Since(start))
+		}
 	}
 }
 

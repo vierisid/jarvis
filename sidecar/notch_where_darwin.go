@@ -280,6 +280,11 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 			<-done
 			darwinWhere.CompareAndSwap(w, nil)
 			C.jarvis_where_stop()
+			// Nothing heard before the stop is said after the next start:
+			// the start reports the app in front again.
+			darwinWhereMu.Lock()
+			darwinWhereFront, darwinWherePid, darwinWhereIcon = notchFront{}, 0, nil
+			darwinWhereMu.Unlock()
 		})
 	}
 }

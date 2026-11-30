@@ -169,9 +169,9 @@ the shared seams.
   the implicit MTA, and when the last thread that held the MTA calls
   CoUninitialize (in the test program, tests that start and end it) the
   shell's objects go away under the call. In the product the around watch
-  holds the MTA for the life of the process, so there it needed that watch
-  to fail to start COM; the call was still outside what SHGetFileInfo
-  allows. Made to crash 4 of 4 times in 3 s on the old code
+  then held the MTA for the life of the process (since step 8 it holds it
+  only while the notch is on), so there it needed that watch to fail to
+  start COM; the call was still outside what SHGetFileInfo allows. Made to crash 4 of 4 times in 3 s on the old code
   by one thread starting and ending the MTA; the new code (one locked STA
   thread, 2 s wait, then no icon) survived 4 runs of 15 s of the same and
   gave the same bytes for 137 programs. Review fixes in "sidecar: the icon
@@ -299,7 +299,11 @@ the shared seams.
   stops the where and around polls and ends the look's threads". A
   `notchSession` per connection (notch_session.go) starts where, around and
   the look's hands on "notch on" and stops them on "off" and when the
-  connection ends; each stop waits until its work has ended. Before, both
+  connection ends; each stop is waited for up to 5 s (one that hangs is
+  left to end by itself, with a log line, and its part is not started again
+  until it has). What was heard (the app in front, its title, a password
+  field, the call) is dropped with the stop, so the next brain is told only
+  what is heard after the next start. Before, both
   polls ran from the first "on" until the program quit. Windows: the where
   hook, the around poll and the look's watch and ink threads now end (their
   goroutines end locked, so the thread goes too); the around poll ends its
@@ -315,6 +319,15 @@ the shared seams.
   read a window, the icon thread has no COM window of its own, which
   TestWhereIconThreadAnswersItsWindow expects; true on notch/main too.
 - Step 6: pending.
+  the macOS runner. What stays for the life of the program, idle with the
+  notch off: the icon thread and the UI Automation thread (Windows), the
+  look's reader goroutine, the Mac look's hands (README rule 51).
+  Found on the way: COM gives a hidden window only to the first
+  single-threaded apartment in a process, in the product usually the UI
+  Automation thread, so TestWhereIconThreadAnswersItsWindow asked for
+  something not true there (it failed under some test orders). It now makes
+  a window on the icon thread and proves the thread answers it while it
+  waits.
 - Step 8 phase B, the session owning the rest: pending.
 
 ## Only a Mac can say (and one look on Windows)

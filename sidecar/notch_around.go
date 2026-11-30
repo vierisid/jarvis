@@ -44,10 +44,9 @@ type NotchAround struct {
 	last        string
 }
 
+// The system is asked only while a brain with the notch on is connected
+// (notch_session.go).
 var notchAround = &NotchAround{}
-
-// The system is asked while a brain with the notch on is connected
-// (notch_session.go), and not otherwise.
 
 // Use gives it a connection whose brain has the notch on. What is known is
 // said at once.
@@ -62,6 +61,15 @@ func (a *NotchAround) Use(send func(payload map[string]any)) {
 func (a *NotchAround) Forget() {
 	a.mu.Lock()
 	a.send = nil
+	a.last = ""
+	a.mu.Unlock()
+}
+
+// clearHeard drops both facts once the system is no longer asked: a brain
+// told later hears nothing until they have been read again.
+func (a *NotchAround) clearHeard() {
+	a.mu.Lock()
+	a.callKnown, a.call, a.onlineKnown, a.online = false, false, false, false
 	a.last = ""
 	a.mu.Unlock()
 }

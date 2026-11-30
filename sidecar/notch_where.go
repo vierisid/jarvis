@@ -186,10 +186,9 @@ type NotchWhere struct {
 	save func(list []string) error
 }
 
+// The system is listened to only while a brain with the notch on is
+// connected (notch_session.go).
 var notchWhere = &NotchWhere{icons: map[string][]byte{}}
-
-// The system is listened to while a brain with the notch on is connected
-// (notch_session.go), and not otherwise.
 
 // Use gives it a connection whose brain has the notch on. Everything it knows
 // is said at once. forget takes the connection away, and with it the looking
@@ -209,6 +208,18 @@ func (w *NotchWhere) Forget() {
 	w.on = false
 	w.send = nil
 	w.sent = nil
+	w.last = ""
+	w.mu.Unlock()
+}
+
+// clearHeard drops what the system said, once it is no longer listened to:
+// the next brain with the notch on is not told where the person was when it
+// stopped (an app, its title, a password field), only what is heard after.
+// The list and the icons are this machine's and stay.
+func (w *NotchWhere) clearHeard() {
+	w.mu.Lock()
+	w.front = notchFront{}
+	w.still = false
 	w.last = ""
 	w.mu.Unlock()
 }

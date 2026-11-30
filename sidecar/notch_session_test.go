@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"runtime"
 	"strings"
@@ -29,6 +30,7 @@ type fakeNotchSystem struct {
 	aroundStops int
 	handsMade   int
 	handsStops  int
+	watchOffs   int
 	// Hands that cannot stop (the Mac's): made once and kept.
 	keepHands bool
 	kept      *fakeStoppingHands
@@ -133,6 +135,12 @@ func (s *fakeNotchSystem) starts() notchStarts {
 	}
 }
 
+func (s *fakeNotchSystem) whereStartsNow() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.whereStarts
+}
+
 func (s *fakeNotchSystem) counts() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -153,16 +161,24 @@ func testNotchSession(t *testing.T, sys *fakeNotchSystem) (*notchSession, *[]str
 		mu.Unlock()
 	}
 	s := newNotchSession(sys.starts(), notchSessionSays{
-		look:   func(map[string]any, []byte) { say("look") },
-		around: func(map[string]any) { say("around") },
-		where:  func(map[string]any, []byte) { say("where") },
+		look: func(map[string]any, []byte) { say("look") },
+		around: func(payload map[string]any) {
+			said, _ := json.Marshal(payload)
+			say("around " + string(said))
+		},
+		where: func(payload map[string]any, _ []byte) {
+			say(fmt.Sprintf("where app=%v title=%v look=%v", payload["app"], payload["title"], payload["look"]))
+		},
 	})
 	s.where = &NotchWhere{icons: map[string][]byte{}}
 	s.around = &NotchAround{}
 	s.look = newNotchLook()
 	s.lookAway = func(string, string) string { return "" }
-	watchOffs := 0
-	s.watchOff = func() { watchOffs++ }
+	s.watchOff = func() {
+		sys.mu.Lock()
+		sys.watchOffs++
+		sys.mu.Unlock()
+	}
 	sys.where = s.where
 	prev := currentNotchLookHands()
 	t.Cleanup(func() { setNotchLookHands(prev) })
@@ -363,6 +379,7 @@ func TestNotchConnectionStartsWithTheNotchAndStopsWithTheConnection(t *testing.T
 	t.Cleanup(func() { setNotchLookHands(prevHands) })
 
 	connect := func(notchOn bool) (wait func(), end func()) {
+		starts := sys.whereStartsNow()
 		wsURL, _ := brainScript(t, fmt.Sprintf(`{"type":"register_ack","latest":"0.0.0-dev","notch":%v}`, notchOn))
 		c := &SidecarClient{
 			config:   &SidecarConfig{},
@@ -375,7 +392,7 @@ func TestNotchConnectionStartsWithTheNotchAndStopsWithTheConnection(t *testing.T
 		go func() { done <- c.connectAndServe(ctx) }()
 		return func() {
 				deadline := time.Now().Add(5 * time.Second)
-				for c.whereDecide.Load() == nil || (notchOn && sys.counts()[:9] == "where 0/0") {
+				for c.whereDecide.Load() == nil || (notchOn && sys.whereStartsNow() == starts) {
 					if time.Now().After(deadline) {
 						t.Fatalf("the connection did not come up: %s", sys.counts())
 					}
@@ -415,4 +432,117 @@ func TestNotchConnectionStartsWithTheNotchAndStopsWithTheConnection(t *testing.T
 	if got := sys.counts(); got != "where 2/2 around 2/2 hands 2/2 running 0 0 0" {
 		t.Fatalf("on again, then gone: %s", got)
 	}
+}
+
+// A brain told after a stop hears nothing of what was heard before it: not
+// the app, its title or a password field, and not the call.
+func TestNotchSessionSaysNothingStaleAfterAStop(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	s, said := testNotchSession(t, sys)
+	s.SetOn(true)
+	s.where.SetFront(notchFront{App: "bank", Name: "Bank", Title: "My account", Password: true}, nil)
+	s.where.SetStill(true)
+	s.around.SetCall(true)
+	s.around.SetOnline(false)
+	s.SetOn(false)
+	*said = nil
+	s.SetOn(true)
+	for _, line := range *said {
+		if strings.Contains(line, "bank") || strings.Contains(line, "My account") || strings.Contains(line, "password") ||
+			strings.HasPrefix(line, "around") {
+			t.Fatalf("said after the start, before anything was heard: %v", *said)
+		}
+	}
+	// What is heard after the start is said.
+	s.around.SetCall(false)
+	s.where.SetFront(notchFront{App: "notepad", Name: "Notepad", Title: "notes"}, nil)
+	got := strings.Join(*said, " | ")
+	if !strings.Contains(got, `around {"call":false}`) || !strings.Contains(got, "app=notepad") {
+		t.Fatalf("%s", got)
+	}
+	s.Close()
+}
+
+// Off ends the watching of what the hands do, every time, and forgets the
+// around: what the system says after it reaches nobody.
+func TestNotchSessionOffEndsTheWatchingAndForgetsTheAround(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	s, said := testNotchSession(t, sys)
+	s.SetOn(true)
+	s.SetOn(false)
+	s.SetOn(false)
+	sys.mu.Lock()
+	offs := sys.watchOffs
+	sys.mu.Unlock()
+	if offs != 2 {
+		t.Fatalf("the watching was ended %d times for two offs", offs)
+	}
+	*said = nil
+	s.around.SetCall(true)
+	s.where.SetFront(notchFront{App: "notepad"}, nil)
+	if len(*said) != 0 {
+		t.Fatalf("said with the notch off: %v", *said)
+	}
+}
+
+// On gives the around and the look this connection's way to the brain.
+func TestNotchSessionOnGivesTheAroundAndTheLookTheirSender(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	s, said := testNotchSession(t, sys)
+	s.SetOn(true)
+	s.around.SetCall(true)
+	if got := strings.Join(*said, " | "); !strings.Contains(got, `around {"call":true}`) {
+		t.Fatalf("the around was not told its sender: %s", got)
+	}
+	s.look.mu.Lock()
+	hasSend := s.look.send != nil
+	s.look.mu.Unlock()
+	if !hasSend {
+		t.Fatal("the look was not told its sender")
+	}
+	s.Close()
+}
+
+// A stop that hangs (an asking of the system with no deadline) holds the
+// switch only for notchStopWait; the part is not started twice while it is
+// still stopping, and is started again once it has stopped.
+func TestNotchSessionAStopThatHangsHoldsNothingUp(t *testing.T) {
+	prev := notchStopWait
+	notchStopWait = 50 * time.Millisecond
+	t.Cleanup(func() { notchStopWait = prev })
+	release := make(chan struct{})
+	var aroundStarts, aroundRunning atomic.Int32
+	sys := &fakeNotchSystem{t: t}
+	s, _ := testNotchSession(t, sys)
+	s.starts.around = func(*NotchAround) func() {
+		aroundStarts.Add(1)
+		if aroundRunning.Add(1) > 1 {
+			t.Error("two arounds at once")
+		}
+		return func() {
+			<-release
+			aroundRunning.Add(-1)
+		}
+	}
+	s.SetOn(true)
+	began := time.Now()
+	s.SetOn(false)
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("off waited %v for a stop that hangs", took)
+	}
+	s.SetOn(true) // still stopping: not started again
+	if n := aroundStarts.Load(); n != 1 {
+		t.Fatalf("started %d times while the first was still stopping", n)
+	}
+	s.SetOn(false)
+	close(release)
+	deadline := time.Now().Add(2 * time.Second)
+	for aroundRunning.Load() != 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	s.SetOn(true)
+	if n := aroundStarts.Load(); n != 2 {
+		t.Fatalf("not started again once stopped: %d", n)
+	}
+	s.Close()
 }

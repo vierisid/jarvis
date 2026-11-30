@@ -12,12 +12,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// This file runs after notch_where_icon_windows_test.go on purpose: once the
-// real where has read a window in this process, the icon thread is found
-// with no COM window of its own, and TestWhereIconThreadAnswersItsWindow
-// fails (seen on a Windows 11 desktop on 30 November 2026, with the where
-// started and never stopped as on notch/main, so not something the stops do).
-
 // threadGone says whether a thread of this process has ended, waiting up to
 // two seconds for it: a goroutine that ends locked to its thread takes the
 // thread with it, a moment later.

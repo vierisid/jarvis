@@ -129,6 +129,12 @@ func platformNotchAroundStart(a *NotchAround) (stop func()) {
 				// Which of the two ways said so, never which program.
 				log.Printf("[notch] around: a calling program has the microphone: %v (by the record: %v, by its sound session: %v)", on, byRecord, bySession)
 			}
+			select {
+			case <-quit:
+				// Stopped while asking: what was read is not said.
+				return
+			default:
+			}
 			a.SetCall(on)
 			a.SetOnline(notchOnline())
 			wait.Reset(notchAroundEvery)
