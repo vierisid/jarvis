@@ -82,7 +82,7 @@ import { notchSentOutcome, type NotchActions } from './actions.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { playSend } from './decide.ts';
+import { notchSayLost, playSend } from './decide.ts';
 import type { NotchInbox } from './inbox.ts';
 import { NOTCH_NAME } from './name.ts';
 import type { NotchBlock, NotchPart } from './protocol.ts';
@@ -346,8 +346,8 @@ export function attachNotchPeopleFiles(deps: NotchPeopleFilesDeps): NotchPeopleF
       const went = await stage.fuse(want ? ['Sending ', em(to.name), ' ', em(name), `, ${fileSize(size)}, and nothing else…`]
         : ['Offering ', em(to.name), ' the file ', em(name), `, ${more.where ? `${more.where}, ` : ''}${fileSize(size)}…`], more.where && !want ? NOTCH_FILE_PICKED_FUSE_MS : NOTCH_FILE_FUSE_MS, { mood: 'work' });
       if (went === 'undo') { await stage.say(['Taken back. Nothing was sent.'], 2000); return; }
-      // Nobody saw the line burn: what nobody may have seen does not go out.
-      if (went === 'lost') return;
+      // Nobody saw the line burn: what nobody may have seen does not go out, and the owner is told so once (B4).
+      if (went === 'lost') { await notchSayLost(stage); return; }
       const id = crypto.randomUUID();
       const sha = createHash('sha256').update(file.bytes).digest('hex');
       try {
@@ -554,7 +554,7 @@ export function attachNotchPeopleFiles(deps: NotchPeopleFilesDeps): NotchPeopleF
     if (size > PEER_FILE_MAX) { await stage.say([em(name), ` is larger than I can send yet: ${Math.round(PEER_FILE_MAX / (1024 * 1024))} MB is the most.`], 3600, { mood: 'sorry' }); return; }
     const went = await stage.fuse(['Offering ', ...listed(tos), ' the file ', em(name), `, ${where}, ${fileSize(size)}…`], NOTCH_FILE_PICKED_FUSE_MS, { mood: 'work' });
     if (went === 'undo') { await stage.say(['Taken back. Nothing was sent.'], 2000); return; }
-    if (went === 'lost') return;
+    if (went === 'lost') { await notchSayLost(stage); return; }
     const sha = createHash('sha256').update(file.bytes).digest('hex');
     const parts = peerFileParts(size);
     const reached: PeerPerson[] = [];

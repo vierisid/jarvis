@@ -714,6 +714,7 @@ export function attachNotchCalls(port: NotchCallPort, deps: NotchCallDeps): Notc
         const decided = await playDecidable(stage, {
           asked: { seen: 'sheet', how: yesHow },
           fuse: { say: ['Sending to ', em(whom()), '…'], ms: NOTCH_CALL_FUSE_MS, extras: { src: 'mail' } },
+          lost: ['It is kept with the call.'],
           // The last try pressed Send and nothing confirmed it. Before it is sent again the mailbox
           // is asked whether it went: one that is there is counted, and is not sent twice.
           look: since ? { went: async () => (await mail.went?.({ ...plan, text: notes.unsureText ?? plan.text }, since)) ?? null } : null,

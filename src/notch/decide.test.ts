@@ -78,9 +78,56 @@ describe('after a yes', () => {
     const played = playDecidable(h.stage, it, { actions: h.actions });
     await settle();
     h.advance(3000 + 1500);
+    await settle();
+    h.advance(3200 + 1500);
     expect(await played).toEqual({ took: 'lost' });
     expect(ran.n).toBe(0);
     expect(h.actions.since(0)).toEqual([]);
+  });
+
+  test('a lost fuse says once that it did not go out, with where it is, and nothing is done, written or sent again', async () => {
+    const h = harness();
+    const { it, ran } = item({ lost: ['It still waits.'], fuse: { say: ['Telling Leo...'], ms: 3000, extras: { src: 'mail', who: 'Leo' } } });
+    const played = playDecidable(h.stage, it, { actions: h.actions });
+    await settle();
+    const fuse = h.shown.length;
+    h.advance(3000 + 1500);
+    await settle();
+    expect(h.shown.slice(fuse)).toMatchObject([{ kind: 'say', say: ['That did not go out. ', 'It still waits.'], src: 'mail', who: 'Leo', mood: 'careful' }]);
+    // A done that comes for the said line, or a late one for the fuse, changes nothing.
+    h.stage.heard({ type: 'answer', id: h.shown[fuse - 1]!.id, act: 'done' } as never);
+    h.page('done');
+    expect(await played).toEqual({ took: 'lost' });
+    h.advance(10_000);
+    await settle();
+    expect(h.shown.length).toBe(fuse + 1);
+    expect(ran.n).toBe(0);
+    expect(h.actions.since(0)).toEqual([]);
+  });
+
+  test('a fuse that was decided, done or taken back, says nothing of going out', async () => {
+    for (const act of ['done', 'undo'] as const) {
+      const h = harness();
+      const { it } = item({ lost: ['It still waits.'] });
+      const played = playDecidable(h.stage, it, { actions: h.actions });
+      await settle();
+      h.page(act);
+      await played;
+      h.advance(10_000);
+      await settle();
+      expect(h.shown.some((line) => JSON.stringify(line.say).includes('did not go out'))).toBe(false);
+    }
+  });
+
+  test('a stage that ends while the lost line is up ends the road quietly', async () => {
+    const h = harness();
+    const { it } = item();
+    const played = playDecidable(h.stage, it, { actions: h.actions });
+    await settle();
+    h.advance(3000 + 1500);
+    await settle();
+    h.stage.stop();
+    expect(await played).toEqual({ took: 'lost' });
   });
 
   test('a letter goes only on a page that says it was seen: one that ran out without vouching is unseen', async () => {
@@ -307,7 +354,7 @@ describe('something sent to somebody on a word', () => {
     }
   });
 
-  test('taken back, it says so and nothing goes; nobody saw it, nothing is said and nothing goes', async () => {
+  test('taken back, it says so and nothing goes; nobody saw it, it says once that it did not go out, and nothing goes', async () => {
     const h = harness();
     let went = 0;
     const back = playSend(h.stage, send(async () => { went++; return { ok: true }; }), { actions: h.actions });
@@ -322,8 +369,11 @@ describe('something sent to somebody on a word', () => {
     await settle();
     const before = h.shown.length;
     h.advance(3000 + 1500);
+    await settle();
+    expect(h.shown.slice(before)).toMatchObject([{ kind: 'say', say: ['That did not go out.'] }]);
+    h.advance(3200 + 1500);
     expect(await lost).toBeNull();
-    expect(h.shown.length).toBe(before);
+    expect(h.shown.length).toBe(before + 1);
     expect(went).toBe(0);
     expect(h.actions.since(0)).toEqual([]);
   });

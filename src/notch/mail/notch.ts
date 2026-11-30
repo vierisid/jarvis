@@ -71,7 +71,7 @@
  * Gmail. Everywhere else it joins the count.
  */
 import { notchAskedHow, type NotchActionAsked, type NotchActionEntry, type NotchActionOutcome, type NotchActions } from '../actions.ts';
-import { playDecidable } from '../decide.ts';
+import { notchSayLost, playDecidable } from '../decide.ts';
 import { NOTCH_NAME } from '../name.ts';
 import type { NotchInbox, NotchItem, NotchItemEnd } from '../inbox.ts';
 import type { NotchBlock, NotchPart } from '../protocol.ts';
@@ -677,6 +677,8 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
         }
         // No page said anything: the notch went away while the letter was up.
         if (offering) await stage.say(left ? ['Not sent: the notch went away while the letter was up. The draft is still in your Gmail drafts.'] : ['Not sent: the notch went away while the letter was up. The reply is kept.'], 4200, { mood: 'careful', src: 'mail' });
+        // A reply's fuse nobody saw to its end: said once, with where the reply is (owner decision B4).
+        else await notchSayLost(stage, left ? ['The draft is still in your Gmail drafts.'] : ['The reply is kept here.'], { src: 'mail' });
         return 'waits';
       }
       if (end.state === 'not_sent') {

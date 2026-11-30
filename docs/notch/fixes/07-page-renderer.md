@@ -146,8 +146,8 @@ Six steps, each shipping alone.
 - `refuse` also answers a page of this version that the brain does not
   know on this connection (the brain was started again): it says hello.
 - Not built: the `shown` message and a fuse clock started by it, `held`
-  mirrored to the other desktop, the "did not go out" line for a lost
-  fuse. The fuse keeps `ms + 1500` from when it was put, with `left` and
+  mirrored to the other desktop. (The "did not go out" line for a lost
+  fuse was built later, owner decision B4.) The fuse keeps `ms + 1500` from when it was put, with `left` and
   `NOTCH_FUSE_SEEN_MS` from step 2. `since` that fails the gate is logged,
   not refused (owner decision 2 still open).
 - `NotchSurface.act` stays as the name for an `effect`; park, mouth, eye
@@ -251,6 +251,19 @@ Open, none of them needed for steps 1 to 3:
 1. Fold owned by the brain with `hand` reports, or by the page with `left`.
 2. A yes whose reported timing fails the gate: refuse, or only log.
 3. A lost fuse says one line ("That did not go out. It waits."), or stays silent.
+   Decided 30 November 2026 (B4): it says one line. Built: a fuse the brain
+   counts lost (no page said `done` or `undo` within `ms` + 1.5 s) says
+   "That did not go out." once, as any line, on every desktop, followed by
+   where the thing is, and only where that is true: "It still waits." (an
+   approval, a workflow question, a chase's mail: each comes round again),
+   "It is kept with the call." (a call's follow-up), "The reply is kept
+   here." or "The draft is still in your Gmail drafts." (a mail reply). A
+   send to another person or a file offer keeps nothing: the line says only
+   "That did not go out." Nothing is sent again by it. A fuse that was done
+   or taken back says nothing of it; a letter's `unseen` keeps its own line,
+   and so does a picked time's lost letter ("Not sent: the notch went away
+   while the letter was up..."). A promise kept by the executor's own clock
+   is not a send of the notch's: its lost fuse says nothing, as before.
 4. Version mismatch: refuse and reload once, or keep logging.
 5. Second desktop: mirror `held` too, in step 4.
 6. Typed values read by the brain in English now, a shared locale module later.
@@ -270,3 +283,4 @@ Open, none of them needed for steps 1 to 3:
 - Step 5 (reducer): done in "notch page: what the page holds and decides is a model with no screen and no clock, drawn by its own part and fed by one reading of the keys"
 - Step 6 (typed values, with point 3 C6): done in "notch: a value typed into a lit word goes to the brain as it was typed, is read there by the one reader, and one it cannot read is refused on the page" and "notch page: a typed value whose answer never reached the brain can be sent again as it stands"
 - Review of steps 5 and 6: done in "notch page: a send put to rest while its paper folds away draws nothing after", "notch: a typed time means what it meant on the page, read by a typed-word mode of the one reader, but for whole-word days and weekday", "notch: a word value that is none of its options is read as typed, and every typed reading is drawn again on the page that typed it" and "notch page: a word's strip stays up while what was typed waits for the brain, and one that came too late says it did not go in"
+- Owner decision B4 (a lost fuse says one line): done in "notch: a send whose fuse nobody saw burn out says once that it did not go out, and where it is"

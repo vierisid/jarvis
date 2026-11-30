@@ -73,6 +73,12 @@ export interface NotchDecidable<H, R> {
   entry(outcome: NotchActionOutcome, asked: NotchActionAsked, result?: R): NotchActionEntry;
   /** What is written down when the act breaks off past a fuse that burnt out: it may have been done. Not given: nothing. */
   broke?: NotchActionOutcome;
+  /**
+   * Where the thing is when its fuse was lost (no page said it ran out, or took it back): said after
+   * "That did not go out." (`notchSayLost`). Not given: the line says only that. An act that burns its
+   * gate `inside` says its own, as it alone knows where the draft is.
+   */
+  lost?: NotchPart[];
 }
 
 export type NotchDecided<H, R> =
@@ -91,6 +97,23 @@ export type NotchDecided<H, R> =
 export interface NotchDecideDeps {
   actions?: Pick<NotchActions, 'record' | 'settle'> | null;
   log?: (line: string) => void;
+}
+
+/** The one line said when a send's fuse was lost (owner decision B4, 30 November 2026). */
+export const NOTCH_LOST_SAY = 'That did not go out.';
+
+/**
+ * Says once that a send whose fuse was lost did not go out, and where it is (`where`), on every desktop
+ * as any line. Nothing is sent by it, and nothing is tried again. A stage that ends meanwhile ends the
+ * line, and nothing more is said.
+ */
+export async function notchSayLost(stage: NotchStage, where: NotchPart[] = [], extras: NotchLineExtras = {}): Promise<void> {
+  const { src, who } = extras;
+  try {
+    await stage.say(where.length > 0 ? [`${NOTCH_LOST_SAY} `, ...where] : [NOTCH_LOST_SAY], 3200, { mood: 'careful', ...(src ? { src } : {}), ...(who ? { who } : {}) });
+  } catch (error) {
+    if (!(error instanceof NotchStageEnded)) throw error;
+  }
 }
 
 /** Burns the fuse of a decidable on its stage: the line, or the letter that goes only when seen. */
@@ -138,7 +161,11 @@ export async function playDecidable<H, R>(stage: NotchStage, item: NotchDecidabl
     return heldInside === null;
   };
   if (!item.inside) {
-    if (!(await gate())) return { took: fuse as 'undo' | 'unseen' | 'lost' };
+    if (!(await gate())) {
+      // Nobody said it ran out or took it back: the owner is told it did not go out, once (B4).
+      if (fuse === 'lost') await notchSayLost(stage, item.lost, item.fuse.extras);
+      return { took: fuse as 'undo' | 'unseen' | 'lost' };
+    }
     const after = item.still?.() ?? null;
     if (after !== null) return { took: 'held', held: after };
   }

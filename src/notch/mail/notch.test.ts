@@ -306,6 +306,9 @@ describe('a prepared reply on the notch', () => {
     await h.advance(MAIL_FUSE_MS + 2000);
     expect(h.did).toEqual(['write', 'discard']);
     expect(h.store.proposal(row().id)!.state).toBe('ready');
+    // Said once, with where the reply is (owner decision B4, 30 November 2026). Nothing is sent by it.
+    expect(h.said()).toBe('That did not go out. The reply is kept here.');
+    expect(h.did).toEqual(['write', 'discard']);
   });
 
   test('Esc on the line, or on the draft, is a no: it does not come back', async () => {

@@ -126,6 +126,8 @@ export function attachNotchQuestions(inbox: NotchInbox, deps: NotchQuestionDeps)
       const decided = await playDecidable(stage, {
         asked: { seen: 'line', how },
         fuse: { say: said, ms: fuseMs, extras: { mood: 'work', who: request.workflowName || undefined } },
+        // Nobody saw the fuse burn out: the run still waits for its answer.
+        lost: ['It still waits.'],
         act: async () => {
           let result: { status: number; error?: string };
           try {
