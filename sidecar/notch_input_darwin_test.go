@@ -59,4 +59,16 @@ func TestNotchLookMacOwnWaitsForTheMainThreadAMomentAtMost(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Own waits for the main thread without a limit: the input thread, and every click, would wait with it")
 	}
+	// Unanswered, a press is taken to be on the notch and a click not.
+	m := &lookMac{look: newNotchLook()}
+	both := make(chan [2]bool, 1)
+	notchInput.Do(func() { both <- [2]bool{m.OwnPress(lookPoint{10, 10}), m.Own(lookPoint{10, 10})} })
+	select {
+	case r := <-both:
+		if !r[0] || r[1] {
+			t.Fatalf("unanswered: a press taken as own %v, a click as own %v", r[0], r[1])
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Own waited without a limit")
+	}
 }

@@ -245,7 +245,7 @@ func macHooksWanted() error {
 		macHookWorker.Do(func() { go macWatchWorker(macHookEvents) })
 	}
 	answer := make(chan bool, 1)
-	notchInput.Do(func() { answer <- macWatchTapSettle() })
+	notchInput.Do(func() { answer <- macWatchTapSettleOrForget() })
 	if !want {
 		return nil
 	}
@@ -258,6 +258,21 @@ func macHooksWanted() error {
 		return fmt.Errorf("the system refused the tap that watches the mouse and the keys")
 	}
 	return nil
+}
+
+// macWatchTapSettleOrForget is macWatchTapSettle, and when the system
+// refused the tap, neither use is taken to have it any more: a caller that
+// stopped waiting for the answer (macHooksWanted) was told nothing went
+// wrong, and must not be left believing the mouse and the keys are watched.
+// The recorder is not told; the log says so.
+func macWatchTapSettleOrForget() bool {
+	if macWatchTapSettle() {
+		return true
+	}
+	macRecording.Store(false)
+	macWatching.Store(false)
+	log.Printf("[notch] watch: the system refused the tap that watches the mouse and the keys; nothing is watched")
+	return false
 }
 
 // macWatchTapSettle makes the tap as the two uses want it now, on the input

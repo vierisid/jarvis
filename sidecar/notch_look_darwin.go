@@ -649,19 +649,25 @@ func (m *lookMac) Screen(at lookPoint) (lookRect, float64) {
 // input thread, in Down and in Clicked, with no lock held (the look asks it
 // before taking its own), and it waits for the main thread for a moment at
 // most, because a click waits on it. When the main thread does not answer in
-// time the place is taken not to be the notch's (a press with the talk pair
-// down may then begin a line; a click that is waited for counts), and the
-// log says so, once a minute at most.
-func (m *lookMac) Own(at lookPoint) bool {
+// time, a click that is waited for is taken not to be on the notch, so it
+// counts (Own), and a press with the talk pair down is taken to be on it, so
+// it goes on as without the look and begins no line (OwnPress): the look's
+// lookOwnAnswer. The log says so, once a minute at most.
+func (m *lookMac) Own(at lookPoint) bool { return m.own(at, false) }
+
+// OwnPress is Own for a press (lookPressOwner).
+func (m *lookMac) OwnPress(at lookPoint) bool { return m.own(at, true) }
+
+func (m *lookMac) own(at lookPoint, press bool) bool {
 	own, ok := macOwnAtWithin(at, lookMacOwnWithin)
 	if !ok {
 		now := time.Now().UnixNano()
 		last := lookMacOwnLate.Load()
 		if now-last > int64(time.Minute) && lookMacOwnLate.CompareAndSwap(last, now) {
-			log.Printf("[notch] look: the main thread did not say within %v whether a click was on the notch; taken as not", lookMacOwnWithin)
+			log.Printf("[notch] look: the main thread did not say within %v whether the pointer was on the notch; a press is taken as on it, a click as not", lookMacOwnWithin)
 		}
 	}
-	return own
+	return lookOwnAnswer(own, ok, press)
 }
 
 // How long Own waits for the main thread, and when it last did not answer.

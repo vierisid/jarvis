@@ -254,8 +254,15 @@ the shared seams.
   by step 3's lookTapMu; this makes it structural. Found on the way: with
   the taps off the main thread, Own (asked in Down and Clicked) became a
   wait for the main thread under the look's lock. The look now asks it
-  with no lock held and re-checks after, and the Mac's Own waits 100 ms at
-  most (then "not the notch's", logged once a minute). The pulse still
+  with no lock held, only while the talk pair is down and no line is under
+  way, and a press is the app's if the hands changed meanwhile. The Mac's
+  Own waits 100 ms at most; unanswered, a press is taken as on the notch
+  (it goes on as without the look, no line) and a waited click as not (it
+  counts); logged once a minute. Exception to the rule "no lookHands
+  method waits on another thread": Own waits, bounded at 100 ms, with no
+  lock held, on the input thread only. A wait-free Own would need the
+  main thread to keep a table of click-through windows at every
+  setIgnoresMouseEvents site (notch, look overlay, panels, pebble). The pulse still
   holds all three taps while the main thread stands still: the input
   thread can wait on it through Own and through locks. Linux: seam tests
   with -race, Own tests fail on the old looker. Darwin compiled and tested
@@ -285,6 +292,10 @@ darwin test fails with the old `home()`. Nothing below has been seen.
   Watch me recording); the log shows no "refused" line; a click on the
   notch with the talk pair down still reaches the notch; Activity Monitor
   shows one more thread and no growing memory over an hour of use.
+- Step 7: a Watch me or watching start whose tap the input thread answers
+  after 2 s returns no error; if the system then refuses the tap, both uses
+  are turned off and the log says so, but the recorder is not told and
+  believes it records. Seen only if the input thread is that slow.
 - A hidden (ordered out) WKWebView still answers the pulse while it wants
   Esc. If not: Esc is the app's while hidden anyway, and for up to a second
   after the notch comes back.

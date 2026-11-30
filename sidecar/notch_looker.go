@@ -371,26 +371,60 @@ func (l *NotchLook) EscUp() bool {
 	return held
 }
 
+// lookPressOwner is hands whose answer to Own can fail to come (the Mac's
+// waits a moment at most for the main thread). For a press the look then
+// takes it to be on one of Jarvis's own windows, so it goes on as it would
+// with no look at all and no line is begun by mistake; for a click that is
+// waited for it is taken as not, so the click counts (lookOwnAnswer).
+type lookPressOwner interface {
+	OwnPress(at lookPoint) bool
+}
+
+// lookOwnsPress is Own, asked for a press.
+func lookOwnsPress(hands lookHands, at lookPoint) bool {
+	if p, ok := hands.(lookPressOwner); ok {
+		return p.OwnPress(at)
+	}
+	return hands.Own(at)
+}
+
+// lookOwnAnswer is what a question about a place that may have gone
+// unanswered is taken as: the answer when there is one, else "Jarvis's own"
+// for a press and "not" for a click.
+func lookOwnAnswer(own, answered, press bool) bool {
+	if !answered {
+		return press
+	}
+	return own
+}
+
 // Down is the left button going down. True when it is kept from the app.
 func (l *NotchLook) Down(x, y int) bool {
 	at := lookPoint{x, y}
-	// A press on one of this program's own windows is that window's. Own is
-	// asked without the lock: on a Mac it is answered on the main thread, and
-	// the pointer is watched on a thread of its own (notch_input.go), so it
-	// can wait a moment for the main thread, and nothing may hold the look's
-	// lock while it does. Only the thread that watches the pointer calls
-	// Down, and it is also the one that tells the pen about the keys on a
-	// Mac, so what was read here still holds below, unless the look was let
-	// go meanwhile.
 	l.mu.Lock()
 	hands := l.hands
-	ask := hands != nil && !l.pen.Busy() && l.pen.Armed()
-	l.mu.Unlock()
-	own := ask && hands.Own(at)
-	l.mu.Lock()
-	if l.hands == nil || l.hands != hands || (own && !l.pen.Busy() && l.pen.Armed()) {
+	if hands == nil {
 		l.mu.Unlock()
 		return false
+	}
+	// A press on one of this program's own windows is that window's. It
+	// matters only while the talk pair is down and no line is under way, and
+	// only then is Own asked. It is asked without the lock: on a Mac it is
+	// answered on the main thread, and the pointer is watched on a thread of
+	// its own (notch_input.go), so it can wait a moment for the main thread,
+	// and nothing may hold the look's lock while it does. The keys may change
+	// meanwhile (they are told on another thread when the keyboard is read
+	// without a tap, and on Windows); a press that was on Jarvis's own window
+	// stays that window's whatever they did. Should the look be let go or
+	// given other hands meanwhile, the press is the app's.
+	if !l.pen.Busy() && l.pen.Armed() {
+		l.mu.Unlock()
+		own := lookOwnsPress(hands, at)
+		l.mu.Lock()
+		if own || l.hands != hands {
+			l.mu.Unlock()
+			return false
+		}
 	}
 	v := l.pen.Down(x, y)
 	if !v.Begin {

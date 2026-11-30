@@ -299,8 +299,11 @@ func TestNotchInputTheMacTapsLiveOnTheInputThread(t *testing.T) {
 	if strings.Count(start, "C.jarvis_notch_tap_start()") != 1 || !strings.Contains(start, "notchInput.Do(func() {\n\t\tif notchTapKeyboard.Load() != kb") {
 		t.Error("the keyboard tap is put in somewhere other than on the input thread")
 	}
+	if !strings.Contains(start, "go look()") || strings.Contains(start, "\t\t\t\t\tlook()\n") {
+		t.Error("ending the looking that stands in for a refused tap waits on the input thread")
+	}
 	watch := read("notch_watch_darwin.go")
-	if strings.Count(watch, "C.jarvis_watch_tap_start()") != 1 || !strings.Contains(watch, "notchInput.Do(func() { answer <- macWatchTapSettle() })") {
+	if strings.Count(watch, "C.jarvis_watch_tap_start()") != 1 || !strings.Contains(watch, "notchInput.Do(func() { answer <- macWatchTapSettleOrForget() })") {
 		t.Error("the watch's tap is put in somewhere other than on the input thread")
 	}
 	input := read("notch_input_darwin.go")

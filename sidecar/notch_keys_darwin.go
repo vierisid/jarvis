@@ -437,7 +437,9 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 				C.jarvis_notch_tap_stop()
 				notchTapMu.Unlock()
 				if look != nil {
-					look()
+					// Ending the looking waits for its goroutine: not here,
+					// where every tap waits with it.
+					go look()
 				}
 			})
 		})
