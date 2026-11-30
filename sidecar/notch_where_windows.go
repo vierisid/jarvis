@@ -392,8 +392,85 @@ func exeDisplayName(path string) string {
 	return ""
 }
 
+// The program icons are asked of the shell on one thread of their own.
+//
+// SHGetFileInfo wants COM started on the thread that calls it (Microsoft's
+// page for it says so), and the shell's icon code is built for a
+// single-threaded apartment. The where worker is an ordinary goroutine: it
+// moves between threads, none of them with COM started for it. Once in five
+// full runs of the test program on a Windows 11 desktop the process died
+// inside SHGetFileInfo (an access violation reading address 0x8), called
+// like that. So the call is made here instead: on a thread locked to one
+// goroutine for the life of the process, in a single-threaded apartment of
+// its own, one call at a time. The thread is never handed back to the
+// scheduler, so no other goroutine runs in its apartment.
+var (
+	whereIconOnce sync.Once
+	whereIconWork chan func()
+)
+
+// whereIconWait is how long the worker waits for an icon. The shell can hang
+// on a program on a network drive, or on an icon handler that does not
+// answer: then the program is shown with no icon, as one that has none, and
+// the worker goes on.
+const whereIconWait = 2 * time.Second
+
+// whereOnIconThread runs fn on the icon thread and says true when it has
+// finished. It says false when fn has not finished, or could not start
+// because the one before has not, within wait; fn then still runs to its end
+// on that thread.
+func whereOnIconThread(fn func(), wait time.Duration) bool {
+	whereIconOnce.Do(func() {
+		whereIconWork = make(chan func())
+		go func() {
+			// Never unlocked (see above).
+			runtime.LockOSThread()
+			if err := ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED); err != nil {
+				// 1 is S_FALSE: started already, in this mode, which is as
+				// good. Anything else is said once; the shell is asked anyway,
+				// as it always was.
+				if oe, ok := err.(*ole.OleError); !ok || oe.Code() != 1 {
+					log.Printf("[notch] where: the thread that asks for program icons could not start COM: %v", err)
+				}
+			}
+			for fn := range whereIconWork {
+				fn()
+			}
+		}()
+	})
+	done := make(chan struct{})
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case whereIconWork <- func() { defer close(done); fn() }:
+	case <-timer.C:
+		return false
+	}
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
 // exeIconPNG is a program's own icon as a PNG, or nil.
 func exeIconPNG(path string) []byte {
+	var icon []byte
+	if !whereOnIconThread(func() { icon = exeIconPNGHere(path) }, whereIconWait) {
+		log.Printf("[notch] where: the shell gave no icon for a program within %v; it is shown without one", whereIconWait)
+		return nil
+	}
+	return icon
+}
+
+// whereIconSeen, when set (by a test), is called on the thread that is about
+// to ask the shell for an icon, just before it asks.
+var whereIconSeen func()
+
+// exeIconPNGHere asks the shell for a program's icon on the calling thread,
+// which must have COM started: only the icon thread calls it.
+func exeIconPNGHere(path string) []byte {
 	type shFileInfo struct {
 		hIcon       uintptr
 		iIcon       int32
@@ -407,6 +484,9 @@ func exeIconPNG(path string) []byte {
 		return nil
 	}
 	var info shFileInfo
+	if whereIconSeen != nil {
+		whereIconSeen()
+	}
 	r, _, _ := procWhereSHGetFileInfo.Call(uintptr(unsafe.Pointer(p)), 0, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info), shgfiIcon|shgfiLargeIcon)
 	if r == 0 || info.hIcon == 0 {
 		return nil

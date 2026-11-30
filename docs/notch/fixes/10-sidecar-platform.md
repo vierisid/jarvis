@@ -161,6 +161,17 @@ the shared seams.
   pass, 9 skip themselves, 0 fail. One other run died with an access
   violation inside SHGetFileInfo (exeIconPNG, notch_where_windows.go, on a
   thread with no COM set up); not seen again alone or in a later full run.
+  Found and fixed in "sidecar: the where worker asks for program icons on
+  a COM thread of its own": on a thread with no COM, the shell call runs in
+  the implicit MTA, and when the last thread that held the MTA calls
+  CoUninitialize (in the test program, tests that start and end it) the
+  shell's objects go away under the call. In the product the around watch
+  holds the MTA for the life of the process, so there it needed that watch
+  to fail to start COM; the call was still outside what SHGetFileInfo
+  allows. Made to crash 4 of 4 times in 3 s on the old code
+  by one thread starting and ending the MTA; the new code (one locked STA
+  thread, 2 s wait, then no icon) survived 4 runs of 15 s of the same and
+  gave the same bytes for 137 programs.
   On windows-latest (CI run 46036189217, 8c8770be1): 936 listed, 9 on the
   skip list, 921 pass, 0 fail; the window, pointer and hotkey tests have a
   desktop there. The runner can make symlinks, so TestSaveConfigRefusesSymlink
