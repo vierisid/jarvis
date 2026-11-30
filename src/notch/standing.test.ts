@@ -484,7 +484,10 @@ describe('until it is done', () => {
     const h = harness();
     await h.speak("Get Sam's answer on the contract by Friday");
     await h.reply('yes');
-    await h.pass(NOTCH_CHASE_FUSE_MS + 5000);
+    await h.pass(NOTCH_CHASE_FUSE_MS + 1500);
+    // Said once, with where it is (owner decision B4, 30 November 2026).
+    expect(h.said()).toBe('That did not go out. It still waits.');
+    await h.pass(3500);
     expect(h.sent).toEqual([]);
     expect(h.standing.counts().chases).toBe(0);
   });
@@ -899,6 +902,21 @@ describe('until it is done', () => {
     await h.reply('yes');
     await h.reply('undo');
     expect(h.said()).toBe('Taken back. Nothing was sent.');
+    expect(h.sent.length).toBe(2);
+    expect(h.standing.handable()[0]).toMatchObject({ state: 'stuck' });
+  });
+
+  test('a fuse of "try again" nobody saw burn out sends nothing, says so once, and the question is still there', async () => {
+    const h = harness({ waitMs: 60_000, send: [{ ok: true }, { ok: false, why: 'the thread did not open', pressed: false }] });
+    await started(h);
+    await h.pass(9000);
+    h.advance(60_000);
+    await h.standing.tick();
+    await settle();
+    await h.reply('yes');
+    await h.pass(NOTCH_CHASE_FUSE_MS + 1500);
+    // Owner decision B4, 30 November 2026.
+    expect(h.said()).toBe('That did not go out. It still waits.');
     expect(h.sent.length).toBe(2);
     expect(h.standing.handable()[0]).toMatchObject({ state: 'stuck' });
   });

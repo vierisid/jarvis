@@ -877,7 +877,10 @@ describe('what is written down of the follow-up of a call', () => {
     expect(esc.said()).toBe('Not sent. It is kept with the call.');
     expect(entries(esc)).toEqual([]);
     const lost = await upTo();
-    await lost.advance(NOTCH_CALL_FUSE_MS + 3000);
+    await lost.advance(NOTCH_CALL_FUSE_MS + 1500);
+    // Said once, with where it is (owner decision B4, 30 November 2026).
+    expect(lost.said()).toBe('That did not go out. It is kept with the call.');
+    await lost.advance(3000);
     expect(lost.state.sent).toEqual([]);
     expect(entries(lost)).toEqual([]);
   });

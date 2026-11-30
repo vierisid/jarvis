@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { attachNotchActions } from './actions.ts';
 import { NOTCH_QUESTION_FUSE_MS } from './questions.ts';
+import type { NotchClock } from './stage.ts';
 import type { HumanRequest, InputField } from '../workflows/runtime/human-input-contract.ts';
 import { NotchInbox } from './inbox.ts';
 import type { NotchAnswerAct, NotchLine, NotchToPage } from './protocol.ts';
@@ -20,7 +21,23 @@ function request(over: Partial<HumanRequest> = {}): HumanRequest {
 }
 const select = (options: string[], key = 'pick'): InputField => ({ key, label: 'Pick', type: 'select', required: true, options });
 
-function harness() {
+/** A clock the test moves by hand: `advance` runs what is due. */
+function testClock() {
+  let now = 0;
+  const timers: { fn: () => void; at: number }[] = [];
+  const clock: NotchClock = {
+    setTimeout: (fn, ms) => { const timer = { fn, at: now + ms }; timers.push(timer); return timer; },
+    clearTimeout: (handle) => { const at = timers.indexOf(handle as { fn: () => void; at: number }); if (at >= 0) timers.splice(at, 1); },
+  };
+  const advance = async (ms: number): Promise<void> => {
+    now += ms;
+    for (const timer of [...timers].filter((one) => one.at <= now)) { timers.splice(timers.indexOf(timer), 1); timer.fn(); await settle(); }
+    await settle();
+  };
+  return { clock, advance };
+}
+
+function harness(options: { clock?: NotchClock } = {}) {
   const store = new Map<string, HumanRequest>();
   const answers: { id: string; input: Record<string, unknown> }[] = [];
   let refuse: { status: number; error?: string } | null = null;
@@ -34,7 +51,7 @@ function harness() {
     onSidecarDisconnected() {},
   };
   const surface = new NotchSurface(port, () => {});
-  const inbox = new NotchInbox(surface, { log: (line) => logs.push(line) });
+  const inbox = new NotchInbox(surface, { log: (line) => logs.push(line), ...(options.clock ? { clock: options.clock } : {}) });
   const fromPage = (message: unknown): void => onEvent('pc', { event_type: NOTCH_MESSAGE_EVENT, payload: { message } });
   fromPage({ type: 'hello', v: 2 });
   const db = new Database(':memory:');
@@ -301,6 +318,26 @@ describe('what is written down of an answer to a workflow', () => {
     await h.answer('undo');
     expect(h.answers).toEqual([]);
     expect(entries(h)).toEqual([]);
+  });
+
+  // Owner decision B4, 30 November 2026: a lost fuse says one line, with where the question is, and only what is true.
+  test('a fuse nobody saw burn out says it did not go out, and whether the question still waits', async () => {
+    for (const [meanwhile, said] of [
+      [null, 'That did not go out. It still waits.'],
+      ['approved', 'That did not go out. It was answered somewhere else.'],
+      ['expired', 'That did not go out. It is closed.'],
+    ] as const) {
+      const time = testClock();
+      const h = harness({ clock: time.clock });
+      const q = h.ask(request());
+      await h.sync();
+      await h.answer('yes');
+      if (meanwhile) h.store.set(q.id, { ...q, status: meanwhile });
+      await time.advance(NOTCH_QUESTION_FUSE_MS + 1500);
+      expect([meanwhile, h.said()]).toEqual([meanwhile, said]);
+      expect(h.answers).toEqual([]);
+      expect(entries(h)).toEqual([]);
+    }
   });
 
   test('Esc on approve-or-reject is the no, and a rejection that was taken is written down', async () => {

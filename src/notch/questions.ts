@@ -126,8 +126,13 @@ export function attachNotchQuestions(inbox: NotchInbox, deps: NotchQuestionDeps)
       const decided = await playDecidable(stage, {
         asked: { seen: 'line', how },
         fuse: { say: said, ms: fuseMs, extras: { mood: 'work', who: request.workflowName || undefined } },
-        // Nobody saw the fuse burn out: the run still waits for its answer.
-        lost: ['It still waits.'],
+        // Nobody saw the fuse burn out: a question still open waits for its answer. One answered meanwhile
+        // somewhere else does not.
+        lost: () => {
+          const now = deps.get(request.id);
+          if (now?.status === 'pending') return ['It still waits.'];
+          return now && (now.status === 'submitted' || now.status === 'approved' || now.status === 'rejected') ? ['It was answered somewhere else.'] : ['It is closed.'];
+        },
         act: async () => {
           let result: { status: number; error?: string };
           try {

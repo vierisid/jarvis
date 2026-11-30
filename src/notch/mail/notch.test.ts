@@ -311,6 +311,16 @@ describe('a prepared reply on the notch', () => {
     expect(h.did).toEqual(['write', 'discard']);
   });
 
+  test('a fuse nobody saw burn out whose draft could not be taken away says where the draft is', async () => {
+    const h = harness([row()], { steps: { discard: { ok: false, why: 'no bin' } } });
+    await h.arrive();
+    await h.answer('yes');
+    await h.answer('yes');
+    await h.advance(MAIL_FUSE_MS + 2000);
+    expect(h.did).toEqual(['write', 'discard']);
+    expect(h.said()).toBe('That did not go out. The draft is still in your Gmail drafts.');
+  });
+
   test('Esc on the line, or on the draft, is a no: it does not come back', async () => {
     const onLine = harness([row()]);
     await onLine.arrive();

@@ -186,6 +186,19 @@ describe('one line, one yes', () => {
     expect(h.approvals.getRequest(req.id)!.status).toBe('pending');
     expect(h.runs).toEqual([]);
     expect(h.inbox.has(h.notch.itemId(req.id))).toBe(true);
+    // Said once, with where it is (owner decision B4, 30 November 2026).
+    expect(h.said()).toBe('That did not go out. It still waits.');
+  });
+
+  test('a fuse nobody saw burn out over a request decided in the dashboard meanwhile says how it was decided', async () => {
+    const h = harness();
+    const req = h.ask();
+    await h.sync();
+    await h.answer('yes');
+    h.approvals.deny(req.id, 'dashboard');
+    await h.advance(3000 + 1500);
+    expect(h.said()).toBe('That did not go out. Already denied. Nothing was run.');
+    expect(h.runs).toEqual([]);
   });
 
   test('a line left alone until it folds is not a no: the request still waits, and comes round again', async () => {

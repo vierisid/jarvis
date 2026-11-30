@@ -255,7 +255,10 @@ Open, none of them needed for steps 1 to 3:
    counts lost (no page said `done` or `undo` within `ms` + 1.5 s) says
    "That did not go out." once, as any line, on every desktop, followed by
    where the thing is, and only where that is true: "It still waits." (an
-   approval, a workflow question, a chase's mail: each comes round again),
+   approval or a workflow question still open, a chase's mail: each comes
+   round again; an approval decided in the dashboard meanwhile says how,
+   "Already denied. Nothing was run.", a question answered elsewhere "It was
+   answered somewhere else.", one closed "It is closed."),
    "It is kept with the call." (a call's follow-up), "The reply is kept
    here." or "The draft is still in your Gmail drafts." (a mail reply). A
    send to another person or a file offer keeps nothing: the line says only
@@ -284,3 +287,4 @@ Open, none of them needed for steps 1 to 3:
 - Step 6 (typed values, with point 3 C6): done in "notch: a value typed into a lit word goes to the brain as it was typed, is read there by the one reader, and one it cannot read is refused on the page" and "notch page: a typed value whose answer never reached the brain can be sent again as it stands"
 - Review of steps 5 and 6: done in "notch page: a send put to rest while its paper folds away draws nothing after", "notch: a typed time means what it meant on the page, read by a typed-word mode of the one reader, but for whole-word days and weekday", "notch: a word value that is none of its options is read as typed, and every typed reading is drawn again on the page that typed it" and "notch page: a word's strip stays up while what was typed waits for the brain, and one that came too late says it did not go in"
 - Owner decision B4 (a lost fuse says one line): done in "notch: a send whose fuse nobody saw burn out says once that it did not go out, and where it is"
+- Review of B4: done in "notch: a lost fuse over a request decided elsewhere says how it was, and every place that says the lost line is pinned"

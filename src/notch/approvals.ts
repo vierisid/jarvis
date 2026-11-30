@@ -576,8 +576,9 @@ export function attachNotchApprovals(inbox: NotchInbox, deps: NotchApprovalDeps)
       const played = await playDecidable<'again', Decided>(stage, {
         asked: { seen: yes.seen, how },
         fuse: { say: yes.say, ms: fuseMs, extras: { mood: 'work' } },
-        // Nobody saw the fuse burn out: the request is still pending, and comes round again.
-        lost: ['It still waits.'],
+        // Nobody saw the fuse burn out: a request still pending comes round again. One decided meanwhile
+        // (the dashboard) says how it was.
+        lost: () => (pendingRequest(requestId) ? ['It still waits.'] : decidedElsewhere(requestId)),
         ...(still ? { still } : {}),
         act: async () => {
           // Whatever road led here: what lands on a payment is not approved on the notch.

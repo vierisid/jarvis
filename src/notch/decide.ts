@@ -76,9 +76,10 @@ export interface NotchDecidable<H, R> {
   /**
    * Where the thing is when its fuse was lost (no page said it ran out, or took it back): said after
    * "That did not go out." (`notchSayLost`). Not given: the line says only that. An act that burns its
-   * gate `inside` says its own, as it alone knows where the draft is.
+   * gate `inside` says its own, as it alone knows where the draft is. A function is asked when the fuse
+   * was lost, for where it is then (decided somewhere else meanwhile); one that throws says nothing more.
    */
-  lost?: NotchPart[];
+  lost?: NotchPart[] | (() => NotchPart[]);
 }
 
 export type NotchDecided<H, R> =
@@ -163,7 +164,11 @@ export async function playDecidable<H, R>(stage: NotchStage, item: NotchDecidabl
   if (!item.inside) {
     if (!(await gate())) {
       // Nobody said it ran out or took it back: the owner is told it did not go out, once (B4).
-      if (fuse === 'lost') await notchSayLost(stage, item.lost, item.fuse.extras);
+      if (fuse === 'lost') {
+        let where: NotchPart[] = [];
+        try { where = typeof item.lost === 'function' ? item.lost() : item.lost ?? []; } catch { where = []; }
+        await notchSayLost(stage, where, item.fuse.extras);
+      }
       return { took: fuse as 'undo' | 'unseen' | 'lost' };
     }
     const after = item.still?.() ?? null;

@@ -12,6 +12,7 @@ import type { MailCalendarEvent } from './mail/proposer.ts';
 import type { NotchJobChases } from './people-jobs.ts';
 import type { NotchChase } from './standing.ts';
 import { mailFreeStarts, mailPickStarts } from './mail/slots.ts';
+import type { NotchClock } from './stage.ts';
 import { NOTCH_FILE_FUSE_MS, NOTCH_FILE_PICKED_FUSE_MS, fileChoiceMessages, fileChoiceRead, fileWhen, fileWhere } from './people-files.ts';
 import type { PeerFileFound } from './people-files.ts';
 import type { NotchLine, NotchToPage } from './protocol.ts';
@@ -97,7 +98,7 @@ class FakeSetup implements PeerSetupLike {
   onChange(listener: () => void): void { this.listeners.push(listener); }
 }
 
-function side(server: FakeServer, id: string, handle: string, more: { account?: string; canOpen?: boolean; noWork?: boolean; engineWaitMs?: number; stepMs?: number; timeWaitMs?: number; noAgents?: boolean; setup?: { ready?: boolean; hostable?: boolean }; reads?: boolean; readMs?: number } = {}) {
+function side(server: FakeServer, id: string, handle: string, more: { clock?: NotchClock; account?: string; canOpen?: boolean; noWork?: boolean; engineWaitMs?: number; stepMs?: number; timeWaitMs?: number; noAgents?: boolean; setup?: { ready?: boolean; hostable?: boolean }; reads?: boolean; readMs?: number } = {}) {
   const pushed: NotchToPage[] = [];
   const logs: string[] = [];
   let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
@@ -107,7 +108,7 @@ function side(server: FakeServer, id: string, handle: string, more: { account?: 
     onSidecarDisconnected() {},
   };
   const surface = new NotchSurface(port, () => {});
-  const inbox = new NotchInbox(surface, { log: (line) => logs.push(line) });
+  const inbox = new NotchInbox(surface, { log: (line) => logs.push(line), ...(more.clock ? { clock: more.clock } : {}) });
   const fromPage = (message: unknown): void => onEvent('pc', { event_type: NOTCH_MESSAGE_EVENT, payload: { message } });
   fromPage({ type: 'hello', v: 2 });
   const engine = new FakeEngine(server, id, handle, more.account);
@@ -289,9 +290,25 @@ function side(server: FakeServer, id: string, handle: string, more: { account?: 
 }
 
 /** Two people, signed in and joined, each with a name for the other. */
-async function joined(more: { org?: string; stepMs?: number; timeWaitMs?: number; reads?: boolean; readMs?: number } = {}) {
+/** A clock the test moves by hand: `advance` runs what is due, and lets what it set off run. */
+function handClock() {
+  let now = 0;
+  const timers: { fn: () => void; at: number }[] = [];
+  const clock: NotchClock = {
+    setTimeout: (fn, ms) => { const timer = { fn, at: now + ms }; timers.push(timer); return timer; },
+    clearTimeout: (handle) => { const at = timers.indexOf(handle as { fn: () => void; at: number }); if (at >= 0) timers.splice(at, 1); },
+  };
+  const advance = async (ms: number): Promise<void> => {
+    now += ms;
+    for (const timer of [...timers].filter((one) => one.at <= now)) { timers.splice(timers.indexOf(timer), 1); timer.fn(); await settle(); }
+    await settle();
+  };
+  return { clock, advance };
+}
+
+async function joined(more: { org?: string; stepMs?: number; timeWaitMs?: number; reads?: boolean; readMs?: number; clock?: NotchClock } = {}) {
   const server = new FakeServer();
-  const sam = side(server, SAM, 'sam', { ...(more.timeWaitMs ? { timeWaitMs: more.timeWaitMs } : {}), ...(more.reads ? { reads: true } : {}), ...(more.readMs ? { readMs: more.readMs } : {}) });
+  const sam = side(server, SAM, 'sam', { ...(more.clock ? { clock: more.clock } : {}), ...(more.timeWaitMs ? { timeWaitMs: more.timeWaitMs } : {}), ...(more.reads ? { reads: true } : {}), ...(more.readMs ? { readMs: more.readMs } : {}) });
   const leo = side(server, LEO, 'leo', more.stepMs ? { stepMs: more.stepMs } : {});
   sam.engine.signedIn = true;
   leo.engine.signedIn = true;
@@ -2695,8 +2712,8 @@ describe('a file of one\'s own, sent to somebody by saying which', () => {
   });
 
   /** Sam, with Leo and Anna in the organisation. */
-  const three = async (sentence: string, more: { thinks?: string } = {}) => {
-    const { server, sam, leo } = await joined();
+  const three = async (sentence: string, more: { thinks?: string; clock?: NotchClock } = {}) => {
+    const { server, sam, leo } = await joined(more.clock ? { clock: more.clock } : {});
     const anna = side(server, ANNA, 'anna');
     anna.engine.signedIn = true;
     anna.engine.contacts.set(SAM, { deviceId: SAM, localName: 'Sam', ownDevice: null, serverDisplayName: 'sam-laptop', createdAt: 1 });
@@ -2712,6 +2729,18 @@ describe('a file of one\'s own, sent to somebody by saying which', () => {
     await settle();
     return { server, sam, leo, anna, routed };
   };
+
+  // Owner decision B4, 30 November 2026: a file offer whose fuse nobody saw burn out says so once, and nothing goes.
+  test('"send Leo and Anna the deck" with a fuse nobody saw burn out: nothing is offered, and it says so', async () => {
+    const time = handClock();
+    const { sam, leo, anna } = await three('send Leo and Anna the deck', { clock: time.clock });
+    expect(sam.kind()).toBe('send');
+    await time.advance(NOTCH_FILE_PICKED_FUSE_MS + 1500);
+    expect(sam.said()).toBe('That did not go out.');
+    expect(leo.engine.inbox.length).toBe(0);
+    expect(anna.engine.inbox.length).toBe(0);
+    expect(sam.actions.since(0)).toEqual([]);
+  });
 
   test('"send Leo and Anna the deck" offers the one file to each of them, with one moment to take it back', async () => {
     const { sam, leo, anna, routed } = await three('send Leo and Anna the deck');
@@ -4294,6 +4323,21 @@ describe('what is written down of what is sent to somebody', () => {
     await sam.done();
     expect(entries(sam)).toMatchObject([{ kind: 'people_request', outcome: 'done', what: "Request to Leo's Pillow", target: 'Leo' }]);
     expect(stored(sam)).not.toContain('deck');
+  });
+
+  test('a file whose fuse nobody saw burn out is not offered, and it says so once', async () => {
+    const time = handClock();
+    const { sam, leo } = await joined({ clock: time.clock });
+    expect(sam.people.sendFile(LEO, { name: 'deck.pdf', bytes: new Uint8Array(300).fill(7) })).toBe(true);
+    await settle();
+    expect(sam.kind()).toBe('send');
+    await time.advance(NOTCH_FILE_FUSE_MS + 1500);
+    // Owner decision B4, 30 November 2026.
+    expect(sam.said()).toBe('That did not go out.');
+    await sam.people.look();
+    await leo.people.look();
+    expect(leo.engine.inbox.length).toBe(0);
+    expect(entries(sam)).toEqual([]);
   });
 
   test('a file: offered is one entry, and the same entry says sent once they have it', async () => {
