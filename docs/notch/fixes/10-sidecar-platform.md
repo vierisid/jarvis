@@ -149,8 +149,10 @@ the shared seams.
   all has never been seen.
 - VERSION 0.14.0: done in "sidecar: 0.14.0".
 - macOS go test in CI: done in "ci: the sidecar's tests run on macOS", with
-  a job limit in "ci: the macOS sidecar job has a limit". Never run by a
-  runner.
+  a job limit in "ci: the macOS sidecar job has a limit". Run by the
+  runner since 27 November 2026: green after two tests that had never run on
+  macOS were fixed ("sidecar: two tests that first ran on macOS with
+  notch/main").
 - Windows half of step 9: done in "ci: the Windows sidecar job runs the
   root package with a skip list", after "sidecar: six tests that assumed
   Linux hold on Windows". Skip list: the Chromium tests (run on linux),
@@ -159,8 +161,13 @@ the shared seams.
   pass, 9 skip themselves, 0 fail. One other run died with an access
   violation inside SHGetFileInfo (exeIconPNG, notch_where_windows.go, on a
   thread with no COM set up); not seen again alone or in a later full run.
-  Never run by a runner: whether windows-latest gives the window, pointer
-  and hotkey tests a desktop.
+  On windows-latest (CI run 46036189217, 8c8770be1): 936 listed, 9 on the
+  skip list, 921 pass, 0 fail; the window, pointer and hotkey tests have a
+  desktop there. The runner can make symlinks, so TestSaveConfigRefusesSymlink
+  ran for the first time and showed that SaveConfig on Windows followed a
+  symlink at the config file (oNoFollow was 0): fixed in "sidecar: on
+  Windows the config save refuses a symlink or reparse point too", and the
+  test passes there.
 - Step 4, host controller: done in "notch: one window rule for Windows and
   the Mac, and a question brings the Mac notch back over a film". First
   pinned in "notch: the Windows window rule pinned as a table, on a copy of
@@ -173,7 +180,8 @@ the shared seams.
   hidden). The Mac code was never compiled; its wiring is held by a text test.
   After review, in "notch: review of step 4: a keyboard taken while a film
   hides the notch is given back, nothing is told after the window goes, and
-  the Windows wiring is tested": a focus that a film's look overtakes gives
+  the Windows wiring is tested" (the Mac code compiles and its tests pass on
+  the macOS runner, CI run 46030001191): a focus that a film's look overtakes gives
   the keyboard back and hides the window again; Detach waits for a tell
   under way, and the Mac tells "not hidden" after it at tear-down, as
   notch/main's Mac did; the give-back order is notch/main's again (window
@@ -187,13 +195,10 @@ the shared seams.
 
 ## Only a Mac can say (and one look on Windows)
 
-Nothing below has been seen. The first four need no person, only the CI job.
+Seen on the macOS runner (27 November 2026): it compiles, and every root
+package test passes there, the darwin test included. Not yet seen: that the
+darwin test fails with the old `home()`. Nothing below has been seen.
 
-- It compiles for arm64 and amd64 (the C added to four files, the new
-  bridge file, the darwin test, `_Atomic int` under Objective-C with ARC).
-- Which shared tests fail or hang on their first run on macOS. A test that
-  waits for the main thread hangs until the 10 minute limit.
-- The darwin test passes, and fails with the old `home()`.
 - `CGEventTapEnable` called from a goroutine, not the main thread, takes
   effect and does no harm.
 - A hidden (ordered out) WKWebView still answers the pulse while it wants
@@ -207,8 +212,7 @@ Nothing below has been seen. The first four need no person, only the CI job.
 - By hand, on Windows as well as on the Mac: after start, sidecar.log says
   "the page answers when asked" (and never "nothing watches this page");
   and Esc still cancels a fuse 10 s after a sheet comes up.
-- Step 4 on a Mac: it compiles (the new `jarvis_notch_show`, `goNotchFacts`
-  export); a film hides the notch within about 400 ms; `fixture.sh approval`
+- Step 4 on a Mac (it compiles on the runner): a film hides the notch within about 400 ms; `fixture.sh approval`
   during the film brings it back, and it hides again once answered; the
   log says "hidden: a video is playing" and "shown again".
 - By hand: where-is ten times while circling the mouse and tapping Shift and
