@@ -2198,7 +2198,7 @@ describe('what is written down of a reply (the list of what the notch did)', () 
       const h = await unsure(null);
       expect(entries(h)).toHaveLength(1);
       expect(entries(h)[0]).toMatchObject({ kind: 'mail_reply', outcome: 'unsure', seen: 'sheet', fuseMs: MAIL_FUSE_MS });
-      expect(h.actions.today(0)).toEqual([{ id: `action:${entries(h)[0]!.id}`, at: entries(h)[0]!.at, text: 'Reply to Leo: Deck for Thursday?', small: 'may have gone', undo: false }]);
+      expect(h.actions.today(0)).toEqual([{ id: `action:${entries(h)[0]!.id}`, at: entries(h)[0]!.at, text: 'Reply to Leo: Deck for Thursday?', small: 'may have gone', undo: false, unsure: 'gone' }]);
     });
 
     test('found in the thread at the next yes: the same entry says done, and there is no second one', async () => {
