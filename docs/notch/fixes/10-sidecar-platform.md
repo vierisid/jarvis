@@ -228,10 +228,24 @@ the shared seams.
   newer page's lease, so its one claim lapses after 6 s (Esc then goes to
   the app, the safe side). Tested on Linux with -race (engine, keyboard
   clock, service, binding text); every mutant of the rule fails a test.
+- Mac paste parity (decision B2): done in "notch: a Mac paste refuses
+  Jarvis's own window in front and a place another program has moved to,
+  as on Windows". At the caret: refused when Jarvis is the program in front
+  (`macOwnFront`, new; `macWinFront` passes over Jarvis's windows, so Cmd + V
+  would have gone to Jarvis). At a place on the screen: the program at it is
+  asked for again before the clipboard is touched (`notchActStillIn`, as
+  Windows); Jarvis's own window at the place was already refused by
+  `macActPress`. Held for both platforms by a text test; the Mac code is
+  compiled only by the macOS runner.
 - Steps 6 to 8: pending.
 
 ## Only a Mac can say (and one look on Windows)
 
+- The paste parity: that `kCGWindowOwnerName` at a place matches the name
+  the where-is recorded for that program (`localizedName`), so a paste into
+  the same program is not refused as "changed"; and that the notch with the
+  keyboard makes Jarvis the program in front (a paste at the caret is then
+  refused "own", as on Windows).
 - The lease: whether a WKWebView or WebView2 page in a window that is not
   the active one still renews every 2 s; a timer throttled past 6 s lets
   one Esc through until its next renewal.

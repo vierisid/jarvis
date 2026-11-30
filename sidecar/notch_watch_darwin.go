@@ -888,6 +888,10 @@ func notchActMac(act notchAct) (*RPCResult, error) {
 		plain = strings.ReplaceAll(plain, "\r\n", "\n")
 		if act.Front {
 			// Where the person already is: at the caret of the window in front, with no click first.
+			// Never into Jarvis's own window: macWinFront passes over it, Cmd + V would not.
+			if macOwnFront() {
+				return refuse(&notchActError{"own", "one of Jarvis's own windows is in front"})
+			}
 			front, ok := macWinFront()
 			if !ok {
 				return refuse(&notchActError{"gone", "no window is in front"})
@@ -904,6 +908,13 @@ func notchActMac(act notchAct) (*RPCResult, error) {
 		at, want, refusal := place()
 		if refusal != nil {
 			return refuse(refusal)
+		}
+		// A place on the screen that was pointed at a while ago: the program
+		// that was there is asked for again (macActPress refuses Jarvis's own).
+		if act.Screen {
+			if under, _ := macWinAt(at); !notchActStillIn(act.In, notchAppKey(under.App)) {
+				return refuse(&notchActError{"changed", "another program is at that place now"})
+			}
 		}
 		before, had := macClipText()
 		if !macClipSet(plain, html) {

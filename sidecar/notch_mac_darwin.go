@@ -174,6 +174,20 @@ static int jarvis_mac_win_front(JarvisMacWin *out) {
 	return found;
 }
 
+// 1 when this program is the one in front, so what is typed goes to one of
+// its own windows. jarvis_mac_win_front passes over this program's windows,
+// so it cannot say that.
+static int jarvis_mac_own_front(void) {
+	int mine = (int)getpid();
+	__block int front = 0;
+	void (^ask)(void) = ^{
+		NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+		if (app != nil) front = (int)app.processIdentifier;
+	};
+	if ([NSThread isMainThread]) ask(); else dispatch_sync(dispatch_get_main_queue(), ask);
+	return front == mine ? 1 : 0;
+}
+
 // Brings a program forward: its windows come to the front, and what is
 // typed goes to it.
 static void jarvis_mac_activate(int pid) {
@@ -797,6 +811,10 @@ func macWinFront() (macWin, bool) {
 	}
 	return macWinFrom(&w), true
 }
+
+// macOwnFront is whether this program is the one in front: a key pressed now
+// goes to one of Jarvis's own windows.
+func macOwnFront() bool { return C.jarvis_mac_own_front() == 1 }
 
 // macActivate brings a program forward.
 func macActivate(pid int) { C.jarvis_mac_activate(C.int(pid)) }
