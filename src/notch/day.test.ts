@@ -14,7 +14,7 @@ const settle = async (): Promise<void> => { for (let i = 0; i < 40; i++) await P
 const text = (parts: NotchPart[] | null | undefined): string => (parts ?? []).map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('');
 const meeting = (title: string, startInMin: number): NotchMeeting => ({ title, start: NINE + startInMin * MIN, end: NINE + (startInMin + 30) * MIN });
 
-function harness(options: { done?: number; waiting?: number; mailNew?: number; away?: boolean; calendar?: NotchMeeting[]; overnight?: (row: string) => NotchPart[] | null | 'left'; slipped?: { id: string; what: string }[]; cannotMove?: boolean } = {}) {
+function harness(options: { done?: number; unsure?: number; waiting?: number; mailNew?: number; away?: boolean; calendar?: NotchMeeting[]; overnight?: (row: string) => NotchPart[] | null | 'left'; slipped?: { id: string; what: string }[]; cannotMove?: boolean } = {}) {
   let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
   const pushed: NotchToPage[] = [];
   const port: NotchSurfacePort = {
@@ -37,6 +37,7 @@ function harness(options: { done?: number; waiting?: number; mailNew?: number; a
   const day = attachNotchDay(inbox, {
     settings: new NotchSettings(new Database(':memory:')),
     done: (since, until) => { state.asked.push([since, until]); return state.done; },
+    ...(options.unsure !== undefined ? { unsure: () => ({ n: options.unsure!, happened: false }) } : {}),
     waiting: () => state.waiting,
     away: () => state.away,
     mail: { newSince: () => state.mailNew, told: () => { state.told++; }, open: async (stage) => { state.opened++; await stage.say(['The list.'], 1000); } },
@@ -79,6 +80,22 @@ describe('the three lines, from their numbers', () => {
     expect(text(notchEveningLine(5, 2))).toBe('Today: 5 things done. 2 still wait.');
     expect(text(notchEveningLine(1, 1))).toBe('Today: 1 thing done. 1 still waits.');
     expect(text(notchEveningLine(0, 0))).toBe('Nothing was done today. Nothing waits.');
+  });
+
+  // Owner decision B10, 30 November 2026: what may have gone is counted apart; with none, as it was.
+  test('the morning, with what may have gone counted apart', () => {
+    expect(text(notchMorningLine(2, 3, 0))).toBe('Morning. 2 things done overnight. 3 need you.');
+    expect(text(notchMorningLine(3, 2, 1))).toBe('Morning. 3 things done overnight, 1 may have gone. 2 need you.');
+    expect(text(notchMorningLine(1, 0, 2))).toBe('Morning. 1 thing done overnight, 2 may have gone. Nothing needs you.');
+    expect(text(notchMorningLine(0, 1, 1))).toBe('Morning. 1 thing may have gone overnight. 1 needs you.');
+    expect(text(notchMorningLine(0, 0, 2))).toBe('Morning. 2 things may have gone overnight. Nothing needs you.');
+    expect(text(notchMorningLine(2, 0, 1, true))).toBe('Morning. 2 things done overnight, 1 may have happened. Nothing needs you.');
+  });
+
+  test('the evening, with what may have gone counted apart', () => {
+    expect(text(notchEveningLine(3, 0, 1))).toBe('Today: 3 things done, 1 may have gone. Nothing waits.');
+    expect(text(notchEveningLine(0, 2, 1))).toBe('Today: 1 thing may have gone. 2 still wait.');
+    expect(text(notchEveningLine(0, 0, 3, true))).toBe('Today: 3 things may have happened. Nothing waits.');
   });
 
   test('back: who wrote, and what moved', () => {
@@ -154,6 +171,15 @@ describe('the morning line opens Overnight', () => {
     await h.answer('yes');
     await settle();
     expect(h.homes()).toBe(1);
+  });
+
+  test('with only what may have gone overnight, it is said apart, and the sheet of receipts still comes first', async () => {
+    const h = harness({ done: 0, unsure: 1, waiting: 0, overnight: () => null });
+    h.day.morning({ since: SINCE, ms: 14 * 60 * MIN });
+    await settle();
+    expect(h.said()).toBe('Morning. 1 thing may have gone overnight. Nothing needs you.');
+    await h.answer('yes');
+    expect(h.said()).toBe('Overnight');
   });
 
   test('with things done and nothing that needs them, the line still has its yes, and the sheet is the receipts alone', async () => {

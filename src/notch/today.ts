@@ -27,6 +27,8 @@ export interface NotchTodayRow {
   more?: { id: string; undo: boolean };
   /** A job done where it could be seen: its id, and whether what it pasted can still be taken back. */
   job?: { id: string; undoable: boolean };
+  /** What came of it is not known: it may have gone (a send), or may have happened. Counted apart from what was done (owner decision B10). */
+  unsure?: 'gone' | 'happened';
 }
 
 export interface NotchTodayDeps {
@@ -56,7 +58,11 @@ export interface NotchTodayDeps {
 }
 
 /** One thing that was started and may be taken back: a row of the list with its own id. */
-export interface NotchDone { id: string; at: number; text: string; small: string; undo: boolean }
+export interface NotchDone {
+  id: string; at: number; text: string; small: string; undo: boolean;
+  /** What came of it is not known (./actions.ts): it may have gone, or may have happened. Counted apart from what was done. */
+  unsure?: 'gone' | 'happened';
+}
 
 /** The most rows the list shows. */
 export const NOTCH_TODAY_MAX = 12;
@@ -120,7 +126,10 @@ export function notchDoneBetween(deps: NotchTodayDeps, since: number, now: numbe
   for (const one of [...(deps.more?.(since) ?? []), ...(deps.actions?.(since) ?? [])]) {
     if (one.at < since || one.at > now) continue;
     const points = [...one.text];
-    rows.push({ at: one.at, text: points.length <= ROW_CHARS ? one.text : `${points.slice(0, ROW_CHARS - 1).join('').trimEnd()}…`, kind: 'more', small: one.small, more: { id: one.id, undo: one.undo } });
+    rows.push({
+      at: one.at, text: points.length <= ROW_CHARS ? one.text : `${points.slice(0, ROW_CHARS - 1).join('').trimEnd()}…`, kind: 'more', small: one.small, more: { id: one.id, undo: one.undo },
+      ...(one.unsure ? { unsure: one.unsure } : {}),
+    });
   }
   return rows.sort((a, b) => b.at - a.at);
 }
@@ -157,11 +166,37 @@ export function notchTodayBlocks(rows: NotchTodayRow[], none = 'Nothing done yet
   return blocks;
 }
 
+/**
+ * How many of `rows` were done, and how many may have gone (what came of them is not known). `happened`:
+ * one of those is not a send, so they are said to "may have happened", as its row says.
+ */
+export function notchDoneCount(rows: readonly NotchTodayRow[]): { done: number; unsure: number; happened: boolean } {
+  const unsure = rows.filter((row) => row.unsure !== undefined);
+  return { done: rows.length - unsure.length, unsure: unsure.length, happened: unsure.some((row) => row.unsure === 'happened') };
+}
+
+/** What is said of the things that may have gone: as their rows say it. */
+export const notchUnsureWords = (happened: boolean): string => (happened ? 'may have happened' : 'may have gone');
+
+/**
+ * The title of the list: "Today: 3 things done", and what may have gone
+ * counted apart (owner decision B10, 30 November 2026): "Today: 3 things
+ * done, 1 may have gone", "Today: 1 thing may have gone". When one of those
+ * is not a send it says "may have happened", as its row does. With none that
+ * may have gone it is as it always was.
+ */
+export function notchTodayTitle(rows: readonly NotchTodayRow[]): string {
+  const { done, unsure, happened } = notchDoneCount(rows);
+  const things = (n: number): string => (n === 1 ? '1 thing' : `${n} things`);
+  const may = notchUnsureWords(happened);
+  if (unsure === 0) return done === 0 ? 'Today' : `Today: ${things(done)} done`;
+  return done === 0 ? `Today: ${things(unsure)} ${may}` : `Today: ${things(done)} done, ${unsure} ${may}`;
+}
+
 /** What yes at rest opens when nothing waits: the list, until it is closed. */
 export function notchTodayScript(deps: NotchTodayDeps): (stage: NotchStage) => Promise<void> {
   return async (stage) => {
     const rows = notchToday(deps);
-    const title = rows.length === 0 ? 'Today' : rows.length === 1 ? 'Today: 1 thing done' : `Today: ${rows.length} things done`;
-    await stage.sheet([title], notchTodayBlocks(rows));
+    await stage.sheet([notchTodayTitle(rows)], notchTodayBlocks(rows));
   };
 }

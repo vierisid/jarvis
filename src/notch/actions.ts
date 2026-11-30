@@ -131,7 +131,7 @@ export interface NotchActions {
    * from anywhere else, and what may have been done. Something that was not
    * done is not a row of what was done.
    */
-  today(since: number): { id: string; at: number; text: string; small: string; undo: boolean }[];
+  today(since: number): { id: string; at: number; text: string; small: string; undo: boolean; unsure?: 'gone' | 'happened' }[];
 }
 
 export interface NotchActionsDeps {
@@ -195,13 +195,16 @@ const ROW_ELSEWHERE: Partial<Record<NotchActionKind, readonly NotchActionOutcome
   approval: ['done', 'undone', 'handed'],
 };
 
+/** Whether what a row says is something sent: a mail or a message. */
+const sends = (row: NotchActionRow): boolean =>
+  row.kind !== 'approval' && (NOTCH_ACTION_CATEGORY[row.kind] === 'send_email' || NOTCH_ACTION_CATEGORY[row.kind] === 'send_message');
+
 /** The small word on the right of a row of Today. */
 function small(row: NotchActionRow): string {
   if (row.outcome === 'undone') return 'taken back';
-  const sends = row.kind !== 'approval' && (NOTCH_ACTION_CATEGORY[row.kind] === 'send_email' || NOTCH_ACTION_CATEGORY[row.kind] === 'send_message');
-  if (row.outcome === 'unsure') return sends ? 'may have gone' : 'may have happened';
+  if (row.outcome === 'unsure') return sends(row) ? 'may have gone' : 'may have happened';
   if (row.outcome === 'partly') return 'partly done';
-  return sends ? 'sent' : 'done';
+  return sends(row) ? 'sent' : 'done';
 }
 
 interface Stored {
@@ -356,7 +359,7 @@ export function attachNotchActions(db: Database, deps: NotchActionsDeps = {}): N
       try {
         return since(from)
           .filter((row) => row.outcome !== 'not_done' && row.outcome !== 'handed' && !(ROW_ELSEWHERE[row.kind] ?? []).includes(row.outcome))
-          .map((row) => ({ id: `action:${row.id}`, at: row.at, text: row.what, small: small(row), undo: false }));
+          .map((row) => ({ id: `action:${row.id}`, at: row.at, text: row.what, small: small(row), undo: false, ...(row.outcome === 'unsure' ? { unsure: sends(row) ? 'gone' as const : 'happened' as const } : {}) }));
       } catch (error) {
         failed('what was done could not be read for Today', error);
         return [];

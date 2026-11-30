@@ -46,7 +46,7 @@ import type { NotchClock } from './stage.ts';
 import { notchBirthAfter, type NotchSurface } from './surface.ts';
 import { notchSuggestionsFeature } from './suggestions.ts';
 import type { NotchSuggestions } from './suggestions.ts';
-import { notchDoneBetween, notchToday, notchTodayBlocks, notchTodayScript } from './today.ts';
+import { notchDoneBetween, notchDoneCount, notchToday, notchTodayBlocks, notchTodayScript } from './today.ts';
 import { notchCatchFeature, type NotchCatch, type NotchCatchDeps, type NotchCatchPort } from './catch.ts';
 import { notchJobsFeature, type NotchJobHands, type NotchJobs } from './jobs.ts';
 import { notchPutFeature, type NotchPutDeps, type NotchPutter } from './put.ts';
@@ -609,7 +609,9 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
   } : undefined));
   const around: NotchAround | null = registry.add(notchAroundFeature(deps.day?.around));
   registry.add(notchDayFeature(deps.day ? {
-    done: (since, until) => notchDoneBetween(todayDeps, since, until).length,
+    // What may have gone is counted apart from what was done (owner decision B10).
+    done: (since, until) => notchDoneCount(notchDoneBetween(todayDeps, since, until)).done,
+    unsure: (since, until) => { const counted = notchDoneCount(notchDoneBetween(todayDeps, since, until)); return { n: counted.unsure, happened: counted.happened }; },
     // Called on the promises, as they always were: they may be methods of the product's store.
     slipped: promises?.slipped && promises.move ? { today: (since, until) => promises.slipped!(since, until), move: (ids, at) => promises.move!(ids, at) } : undefined,
     overnight: {

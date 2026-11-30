@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { notchToday, notchTodayBlocks } from './today.ts';
+import { notchDoneCount, notchToday, notchTodayBlocks, notchTodayTitle, type NotchTodayRow } from './today.ts';
 
 describe('what Jarvis did where it could be seen, in Today (pass 10)', () => {
   const now = new Date(2026, 10, 16, 15, 0, 0).getTime();
@@ -124,5 +124,47 @@ describe('what only the list of what the notch did has', () => {
   test('with no such list given, Today is what it was', () => {
     const rows = notchToday({ executedApprovals: () => [], keptPromises: () => [{ what: 'Send Anna the pricing', completed_at: at(10, 30) }], now: () => now });
     expect(notchTodayBlocks(rows)).toEqual([{ kind: 'row', lead: '10:30', say: ['Send Anna the pricing'], small: 'promised' }]);
+  });
+});
+
+describe('what may have gone is counted apart in the title (owner decision B10, 30 November 2026)', () => {
+  const now = new Date(2026, 10, 30, 15, 0, 0).getTime();
+  const row = (n: number, unsure?: 'gone' | 'happened'): NotchTodayRow => ({ at: now - n * 60_000, text: `thing ${n}`, kind: 'more', small: unsure ? 'may have gone' : 'sent', ...(unsure ? { unsure } : {}) });
+  const rows = (done: number, gone: number, happened = 0): NotchTodayRow[] => [
+    ...Array.from({ length: done }, (_, i) => row(i)),
+    ...Array.from({ length: gone }, (_, i) => row(100 + i, 'gone')),
+    ...Array.from({ length: happened }, (_, i) => row(200 + i, 'happened')),
+  ];
+
+  test('with none that may have gone, the title is exactly as it was', () => {
+    expect(notchTodayTitle(rows(0, 0))).toBe('Today');
+    expect(notchTodayTitle(rows(1, 0))).toBe('Today: 1 thing done');
+    expect(notchTodayTitle(rows(3, 0))).toBe('Today: 3 things done');
+  });
+
+  test('one or several that may have gone, beside what was done or alone', () => {
+    expect(notchTodayTitle(rows(3, 1))).toBe('Today: 3 things done, 1 may have gone');
+    expect(notchTodayTitle(rows(1, 2))).toBe('Today: 1 thing done, 2 may have gone');
+    expect(notchTodayTitle(rows(0, 1))).toBe('Today: 1 thing may have gone');
+    expect(notchTodayTitle(rows(0, 2))).toBe('Today: 2 things may have gone');
+  });
+
+  test('one that is not a send is said as its row says it: may have happened', () => {
+    expect(notchTodayTitle(rows(2, 0, 1))).toBe('Today: 2 things done, 1 may have happened');
+    expect(notchTodayTitle(rows(0, 1, 1))).toBe('Today: 2 things may have happened');
+  });
+
+  test('the rows of the actions list carry it through to the count, and the others count as done', () => {
+    const listed = notchToday({
+      executedApprovals: () => [],
+      keptPromises: () => [{ what: 'Send Anna the pricing', completed_at: now - 3_600_000 }],
+      actions: () => [
+        { id: 'action:1', at: now - 60_000, text: 'Message to Leo', small: 'may have gone', undo: false, unsure: 'gone' },
+        { id: 'action:2', at: now - 120_000, text: 'Message to Anna', small: 'sent', undo: false },
+      ],
+      now: () => now,
+    });
+    expect(notchDoneCount(listed)).toEqual({ done: 2, unsure: 1, happened: false });
+    expect(notchTodayTitle(listed)).toBe('Today: 2 things done, 1 may have gone');
   });
 });

@@ -30,6 +30,7 @@ import type { NotchBlock, NotchPart } from './protocol.ts';
 import type { NotchSettings } from './settings.ts';
 import { notchCalendarChanges, type NotchMeeting } from './soon.ts';
 import type { NotchStage } from './stage.ts';
+import { notchUnsureWords } from './today.ts';
 import { readWhen, whenMoment } from './when.ts';
 
 /** The hour from which the evening line may be said, on this machine's clock. */
@@ -39,8 +40,16 @@ export const NOTCH_OVERNIGHT_MS = 12 * 60 * 60 * 1000;
 
 export interface NotchDayDeps {
   settings: NotchSettings;
-  /** How many things were done between two moments: actions carried out, promises kept, replies sent. */
+  /**
+   * How many things were done between two moments: actions carried out, promises kept, replies sent.
+   * With `unsure` given, what may have gone is left out of it and counted there.
+   */
   done(since: number, until: number): number;
+  /**
+   * How many things between two moments may have gone: what came of them is not known (owner decision B10).
+   * `happened`: one of them is not a send, and they are said to "may have happened".
+   */
+  unsure?(since: number, until: number): { n: number; happened: boolean };
   /** How many things wait for the person's word now, replies that are drafted included. */
   waiting(): number;
   /** The morning line is on the notch: whoever keeps the day of the last one writes it down (./presence.ts). */
@@ -100,17 +109,30 @@ const em = (text: string): NotchPart => ({ em: text });
 const things = (n: number): string => (n === 1 ? '1 thing' : `${n} things`);
 const EVENING = 'day.evening';
 
-/** The morning line, from its two numbers. */
-export function notchMorningLine(done: number, waiting: number): NotchPart[] {
-  if (done === 0 && waiting === 0) return ['Morning. Nothing happened overnight, and nothing needs you.'];
-  const first: NotchPart[] = done > 0 ? ['Morning. ', em(things(done)), ' done overnight. '] : ['Morning. Nothing was done overnight. '];
-  const second: NotchPart[] = waiting === 0 ? ['Nothing needs you.'] : done > 0 ? [em(String(waiting)), waiting === 1 ? ' needs you.' : ' need you.'] : [em(things(waiting)), waiting === 1 ? ' needs you.' : ' need you.'];
+/**
+ * What was done, with what may have gone counted apart (owner decision B10, 30 November 2026), as the
+ * start of a count: "2 things done", "2 things done, 1 may have gone", "1 thing may have gone". `when`
+ * follows what was done: " overnight". Null when there is neither.
+ */
+function doneWords(done: number, unsure: number, happened: boolean, when: string): NotchPart[] | null {
+  const may = notchUnsureWords(happened);
+  if (unsure === 0) return done > 0 ? [em(things(done)), ` done${when}`] : null;
+  return done > 0 ? [em(things(done)), ` done${when}, `, em(String(unsure)), ` ${may}`] : [em(things(unsure)), ` ${may}${when}`];
+}
+
+/** The morning line, from its numbers. `unsure`: what may have gone overnight, counted apart. */
+export function notchMorningLine(done: number, waiting: number, unsure = 0, happened = false): NotchPart[] {
+  if (done === 0 && unsure === 0 && waiting === 0) return ['Morning. Nothing happened overnight, and nothing needs you.'];
+  const counted = doneWords(done, unsure, happened, ' overnight');
+  const first: NotchPart[] = counted ? ['Morning. ', ...counted, '. '] : ['Morning. Nothing was done overnight. '];
+  const second: NotchPart[] = waiting === 0 ? ['Nothing needs you.'] : counted ? [em(String(waiting)), waiting === 1 ? ' needs you.' : ' need you.'] : [em(things(waiting)), waiting === 1 ? ' needs you.' : ' need you.'];
   return [...first, ...second];
 }
 
-/** The evening line, from its two numbers. */
-export function notchEveningLine(done: number, waiting: number): NotchPart[] {
-  const first: NotchPart[] = done > 0 ? ['Today: ', em(things(done)), ' done. '] : ['Nothing was done today. '];
+/** The evening line, from its numbers. `unsure`: what may have gone today, counted apart. */
+export function notchEveningLine(done: number, waiting: number, unsure = 0, happened = false): NotchPart[] {
+  const counted = doneWords(done, unsure, happened, '');
+  const first: NotchPart[] = counted ? ['Today: ', ...counted, '. '] : ['Nothing was done today. '];
   const second: NotchPart[] = waiting === 0 ? ['Nothing waits.'] : [em(String(waiting)), waiting === 1 ? ' still waits.' : ' still wait.'];
   return [...first, ...second];
 }
@@ -203,10 +225,13 @@ export function attachNotchDay(inbox: NotchInbox, deps: NotchDayDeps): NotchDay 
   return {
     morning(away) {
       const since = away.since ?? now() - NOTCH_OVERNIGHT_MS;
-      const counts = (): [number, number] => [deps.done(since, now()), deps.waiting()];
+      const counts = (): [number, number, number, boolean] => {
+        const unsure = deps.unsure?.(since, now()) ?? { n: 0, happened: false };
+        return [deps.done(since, now()), deps.waiting(), unsure.n, unsure.happened];
+      };
       // What the round shows is what "need you" counted: a tap on the notch, once this line has ended.
       const show = (): void => { setTimeout(() => inbox.open(), 0); };
-      const [done, waiting] = counts();
+      const [done, waiting, unsure] = counts();
       log('[notch] the first time today: the morning line');
       // A morning line is for its morning: one that never got its say is not said the day after.
       const day = notchDayOf(now());
@@ -217,7 +242,7 @@ export function attachNotchDay(inbox: NotchInbox, deps: NotchDayDeps): NotchDay 
        * straight to the round, as it did.
        */
       const overnight = deps.overnight;
-      const sheet = overnight && done > 0 ? async (stage: NotchStage): Promise<void> => {
+      const sheet = overnight && done + unsure > 0 ? async (stage: NotchStage): Promise<void> => {
         const id = stage.id();
         const needs = (): number => deps.waiting();
         const blocks = (): NotchBlock[] => {
@@ -308,14 +333,18 @@ export function attachNotchDay(inbox: NotchInbox, deps: NotchDayDeps): NotchDay 
       } : undefined;
       // The line that counts the day. It is for its evening: one that could not be said (no notch was up) was
       // said the next morning as "Today: 5 things done", counted from yesterday.
-      inbox.add(line('evening', 'rest', () => (notchDayOf(now()) === today ? notchEveningLine(deps.done(start.getTime(), now()), deps.waiting()) : null),
+      const evening = (): NotchPart[] => {
+        const unsure = deps.unsure?.(start.getTime(), now()) ?? { n: 0, happened: false };
+        return notchEveningLine(deps.done(start.getTime(), now()), deps.waiting(), unsure.n, unsure.happened);
+      };
+      inbox.add(line('evening', 'rest', () => (notchDayOf(now()) === today ? evening() : null),
         { mood: 'sleepy', said: () => deps.settings.set(EVENING, today, now()), before: move }));
     },
   };
 }
 
 /** What the lines of the day are given of the product and of Today (./today.ts). */
-export interface NotchDayGiven extends Pick<NotchDayDeps, 'done' | 'slipped' | 'overnight'> {
+export interface NotchDayGiven extends Pick<NotchDayDeps, 'done' | 'unsure' | 'slipped' | 'overnight'> {
   /** Without the clock of the day. */
   noClock?: boolean;
 }
@@ -338,6 +367,7 @@ export function notchDayFeature(given: NotchDayGiven | undefined): NotchFeatureD
       const api = attachNotchDay(inbox, {
         settings,
         done: given.done,
+        ...(given.unsure ? { unsure: given.unsure } : {}),
         // What needs the person: everything in the count that is not one of these lines or a meeting, and every reply that is drafted.
         waiting: () => inbox.waiting().filter((item) => !lines.has(item.id) && !item.id.startsWith('soon:')).length + (layer?.store.ready().length ?? 0),
         away: () => ctx.use('presence')?.isAway() ?? false,

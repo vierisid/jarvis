@@ -110,15 +110,26 @@ Sent:
 a message nor a hash of it, as the audit trail keeps none for a send
 approved on the dashboard. It is kept as long as the audit trail is.
 
+30 November 2026:
+
+- B9: a silent follow-up is not also said the next morning (as built; it is
+  a row of Today).
+- B10: a row that may have gone is counted apart. Built: the title of Today
+  is "Today: 3 things done, 1 may have gone" ("Today: 1 thing may have
+  gone", "Today: 2 things may have gone" with nothing done); with none that
+  may have gone it is exactly as before. The morning says "Morning. 3
+  things done overnight, 1 may have gone. 2 need you." ("Morning. 1 thing
+  may have gone overnight. ..."), and the evening line, the same count of
+  the day, says "Today: 3 things done, 1 may have gone. Nothing waits." When
+  one of them is not a send (an approval, a thing put, a promise) it says
+  "may have happened", as its row does. A night with only such rows opens
+  the Overnight sheet too.
+
 Still open (owner to confirm):
 
-- Whether a silent follow-up is also said the next morning (recommended:
-  no; it is a row of Today now).
-- Whether a row that may have gone counts in "Today: 3 things done" and in
-  the morning's count (it does now; the review proposes "3 done, 1 may have
-  gone").
 - Whether `notch_*` audit rows are kept out of the dashboard's 20-row
-  widget (NowRoom), so approvals are not pushed out. Not changed.
+  widget (NowRoom), so approvals are not pushed out. Not changed (B11 waits
+  for more information).
 
 ## Status
 
@@ -165,6 +176,9 @@ Still open (owner to confirm):
 
 Steps 1, 2 and 5 were tightened after a second review in
 "notch: a mail that may have gone is looked for before every way of sending it again, across a hand-over and a wait".
+
+Owner decision B10 (what may have gone counted apart in Today, the morning
+and the evening): done in "notch: what may have gone is counted apart from what was done, in Today and in the lines of the day".
 
 ## What the work proved wrong
 

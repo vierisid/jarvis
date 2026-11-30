@@ -332,6 +332,12 @@ describe('the rows Today gets from the list', () => {
     expect(h.actions.today(0).map((row) => [row.text, row.small]).sort()).toEqual([
       ['First mail to Sam', 'may have gone'], ['Promised: call the bank', 'may have happened'], ['Reply to Leo: Deck for Thursday?', 'may have gone'],
     ]);
+    // Each says it may have gone, to be counted apart from what was done (owner decision B10).
+    expect(h.actions.today(0).map((row) => [row.text, row.unsure]).sort()).toEqual([
+      ['First mail to Sam', 'gone'], ['Promised: call the bank', 'happened'], ['Reply to Leo: Deck for Thursday?', 'gone'],
+    ]);
+    h.actions.record({ kind: 'people_tell', what: 'Message to Anna', asked: { seen: 'line', how: 'said' }, outcome: 'done' });
+    expect(h.actions.today(0).find((row) => row.text === 'Message to Anna')).not.toHaveProperty('unsure');
   });
 
   test('a thing put that may have landed and an approval that may have happened are rows too: nothing else lists them. A job that may have is its own row', () => {
