@@ -196,8 +196,10 @@ command key with backspace in a text field on the desktop.
     element it did not list, a browser click after outside content is
     blind (asked when the content is of another kind than an opened app,
     which a page always is).
-- Open: a code-written question as a guarded turn or a tool-less read; a
-  fuse line for a send he asked for; an offer starting as tainted.
+- Owner, 30 November 2026: a code-written question stays a guarded turn
+  (B18: keep as built, every send, command or install it wants is asked
+  first; follow-ups and the "Asked for you" row stay); no fuse line for a
+  send the owner asked for (B19); an offer does not start as tainted (B20).
 
 ## Status
 

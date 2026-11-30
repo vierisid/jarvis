@@ -91,8 +91,11 @@ itself, and `sidecar.yaml` has no setting for it.
     middle of a line shows the same line, with the words the person had
     already changed. A page that has not said hello on its present connection
     is sent nothing.
-12. **The page decides nothing.** It reports what the person did (yes, no, a
-    pick, a changed word, typed text) and the brain decides what that means.
+12. **The page decides nothing; it measures what only it can see and reports
+    it.** It reports what the person did (yes, no, a pick, a changed word,
+    typed text) and what only the page can measure (how soon after drawing an
+    answer came, whether a letter was painted before its yes, hover, the end
+    of a sheet), and the brain decides what that means.
     The brain reads those reports strictly: anything that is not exactly one
     of its four messages is dropped, and an answer about a line that is no
     longer on the notch is dropped as late.

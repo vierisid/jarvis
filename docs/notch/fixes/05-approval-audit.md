@@ -128,8 +128,9 @@ approved on the dashboard. It is kept as long as the audit trail is.
 Still open (owner to confirm):
 
 - Whether `notch_*` audit rows are kept out of the dashboard's 20-row
-  widget (NowRoom), so approvals are not pushed out. Not changed (B11 waits
-  for more information).
+  widget (NowRoom), so approvals are not pushed out. Owner, 30 November
+  2026 (B11): leave as is. Waiting approvals are in their own tile and the
+  full log stays in the Authority room.
 
 ## Status
 

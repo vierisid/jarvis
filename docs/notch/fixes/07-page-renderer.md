@@ -269,9 +269,11 @@ Open, none of them needed for steps 1 to 3:
    is not a send of the notch's: its lost fuse says nothing, as before.
 4. Version mismatch: refuse and reload once, or keep logging.
 5. Second desktop: mirror `held` too, in step 4.
+   Owner, 30 November 2026: yes, build it.
 6. Typed values read by the brain in English now, a shared locale module later.
 7. Reword invariant 12: the page decides nothing; it measures what only it
    can see (paint, hover, the end of a sheet) and reports it.
+   Owner, 30 November 2026: yes (done in docs/notch/README.md rule 12).
 8. `NOTCH_FUSE_SEEN_MS`, 2 s today: the least of a fuse a page that comes up
    in the middle must be told is left to vouch for it. The owner's to tune.
 
