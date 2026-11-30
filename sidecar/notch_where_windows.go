@@ -97,6 +97,8 @@ func notchWhereHook(hook, event, hwnd, idObject, idChild, thread, when uintptr) 
 type whereApp struct {
 	key, name string
 	icon      []byte
+	// Set when the shell did not give the icon in time: when to ask again.
+	iconRetry time.Time
 }
 
 // platformNotchWhereStart starts hearing where the person is and telling w.
@@ -243,14 +245,28 @@ func notchWhereRead(w *NotchWhere, apps map[string]whereApp, sites *whereSites, 
 	app, known := apps[path]
 	if !known {
 		base := strings.TrimSuffix(filepath.Base(strings.ReplaceAll(path, `\`, "/")), filepath.Ext(path))
-		app = whereApp{key: notchAppKey(base), name: exeDisplayName(path), icon: exeIconPNG(path)}
+		icon, answered := whereIconAsk(path)
+		app = whereApp{key: notchAppKey(base), name: exeDisplayName(path), icon: icon}
 		if app.name == "" {
 			app.name = whereTitleCase(base)
+		}
+		if !answered {
+			// Said once for each program while it is remembered; the asks
+			// again a minute later are not said.
+			log.Printf("[notch] where: the shell gave no icon for a program within %v; it is shown without one and asked again later", whereIconWait)
+			app.iconRetry = time.Now().Add(whereIconRetry)
 		}
 		if len(apps) > 200 {
 			for old := range apps {
 				delete(apps, old)
 			}
+		}
+		apps[path] = app
+	} else if now := time.Now(); whereIconDue(app, now) {
+		if icon, answered := whereIconAsk(path); answered {
+			app.icon, app.iconRetry = icon, time.Time{}
+		} else {
+			app.iconRetry = now.Add(whereIconRetry)
 		}
 		apps[path] = app
 	}
@@ -404,10 +420,25 @@ func exeDisplayName(path string) string {
 // goroutine for the life of the process, in a single-threaded apartment of
 // its own, one call at a time. The thread is never handed back to the
 // scheduler, so no other goroutine runs in its apartment.
+//
+// A single-threaded apartment must answer window messages: COM gives it a
+// hidden window and talks to it through that. So between calls the thread
+// waits in GetMessage, and a call is handed to it by a thread message.
 var (
 	whereIconOnce sync.Once
-	whereIconWork chan func()
+	whereIconTid  uint32
+	// The one call that has the turn, waiting for the thread to take it.
+	whereIconJob chan func()
+	// Held from when a call is handed over until it has run to its end, even
+	// when its asker stopped waiting.
+	whereIconTurn chan struct{}
+	whereIconMu   sync.Mutex
+	// A call whose asker stopped waiting is still running: every ask says
+	// "no answer" at once until it ends.
+	whereIconHung bool
 )
+
+const whereIconWake = 0x8000 + 'I' // WM_APP + 'I': take the call that is waiting
 
 // whereIconWait is how long the worker waits for an icon. The shell can hang
 // on a program on a network drive, or on an icon handler that does not
@@ -415,58 +446,135 @@ var (
 // the worker goes on.
 const whereIconWait = 2 * time.Second
 
+// whereIconRetry is when a program whose icon did not come in time is asked
+// again (see whereIconDue).
+const whereIconRetry = time.Minute
+
+func whereIconStart() {
+	whereIconOnce.Do(func() {
+		whereIconJob = make(chan func(), 1)
+		whereIconTurn = make(chan struct{}, 1)
+		ready := make(chan uint32)
+		go whereIconRun(ready)
+		whereIconTid = <-ready
+	})
+}
+
+func whereIconRun(ready chan<- uint32) {
+	// Never unlocked (see above).
+	runtime.LockOSThread()
+	if err := ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED); err != nil {
+		// 1 is S_FALSE: started already, in this mode, which is as good.
+		// Anything else is said; the shell is asked anyway, as it always was.
+		if oe, ok := err.(*ole.OleError); !ok || oe.Code() != 1 {
+			log.Printf("[notch] where: the thread that asks for program icons could not start COM: %v", err)
+		}
+	}
+	var msg [64]byte // room for a MSG: hwnd at 0, message at 8
+	// Makes the thread's message queue, so a call handed over at once is not lost.
+	procPeekMessageW.Call(uintptr(unsafe.Pointer(&msg[0])), 0, 0, 0, 0)
+	tid, _, _ := procWhereThreadID.Call()
+	ready <- uint32(tid)
+	for {
+		r, _, _ := procWhereGetMessage.Call(uintptr(unsafe.Pointer(&msg[0])), 0, 0, 0)
+		if int32(r) <= 0 {
+			// Nobody asks this thread to quit: it serves for the life of the process.
+			continue
+		}
+		hwnd := *(*uintptr)(unsafe.Pointer(&msg[0]))
+		if hwnd == 0 && *(*uint32)(unsafe.Pointer(&msg[8])) == whereIconWake {
+			select {
+			case job := <-whereIconJob:
+				job()
+			default:
+			}
+			continue
+		}
+		procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg[0])))
+		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&msg[0])))
+	}
+}
+
+// whereIconIdle says whether no call is running past its asker's wait.
+func whereIconIdle() bool {
+	whereIconMu.Lock()
+	defer whereIconMu.Unlock()
+	return !whereIconHung
+}
+
 // whereOnIconThread runs fn on the icon thread and says true when it has
 // finished. It says false when fn has not finished, or could not start
 // because the one before has not, within wait; fn then still runs to its end
-// on that thread.
+// on that thread. While a call that ran past its wait is still running, it
+// says false at once, without waiting at all.
 func whereOnIconThread(fn func(), wait time.Duration) bool {
-	whereIconOnce.Do(func() {
-		whereIconWork = make(chan func())
-		go func() {
-			// Never unlocked (see above).
-			runtime.LockOSThread()
-			if err := ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED); err != nil {
-				// 1 is S_FALSE: started already, in this mode, which is as
-				// good. Anything else is said once; the shell is asked anyway,
-				// as it always was.
-				if oe, ok := err.(*ole.OleError); !ok || oe.Code() != 1 {
-					log.Printf("[notch] where: the thread that asks for program icons could not start COM: %v", err)
-				}
-			}
-			for fn := range whereIconWork {
-				fn()
-			}
-		}()
-	})
-	done := make(chan struct{})
+	whereIconStart()
+	if !whereIconIdle() {
+		return false
+	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
-	case whereIconWork <- func() { defer close(done); fn() }:
+	case whereIconTurn <- struct{}{}:
 	case <-timer.C:
+		return false
+	}
+	done := make(chan struct{})
+	finished := false
+	whereIconJob <- func() {
+		fn()
+		whereIconMu.Lock()
+		finished, whereIconHung = true, false
+		whereIconMu.Unlock()
+		close(done)
+		<-whereIconTurn
+	}
+	if ok, _, _ := procWherePostThreadMsg.Call(uintptr(whereIconTid), whereIconWake, 0, 0); ok == 0 {
+		// The thread's queue is full: the call is taken back, never run.
+		<-whereIconJob
+		<-whereIconTurn
 		return false
 	}
 	select {
 	case <-done:
 		return true
 	case <-timer.C:
+		whereIconMu.Lock()
+		if !finished {
+			whereIconHung = true
+		}
+		whereIconMu.Unlock()
 		return false
 	}
 }
 
-// exeIconPNG is a program's own icon as a PNG, or nil.
-func exeIconPNG(path string) []byte {
+// whereIconAsk is a program's own icon as a PNG, or nil, and whether the
+// shell answered in time at all.
+func whereIconAsk(path string) ([]byte, bool) {
+	// Written on the icon thread; read only when it has finished in time.
 	var icon []byte
 	if !whereOnIconThread(func() { icon = exeIconPNGHere(path) }, whereIconWait) {
-		log.Printf("[notch] where: the shell gave no icon for a program within %v; it is shown without one", whereIconWait)
-		return nil
+		return nil, false
 	}
+	return icon, true
+}
+
+// exeIconPNG is a program's own icon as a PNG, or nil.
+func exeIconPNG(path string) []byte {
+	icon, _ := whereIconAsk(path)
 	return icon
+}
+
+// whereIconDue says whether a program known to the worker is to be asked for
+// its icon again: only one whose icon did not come in time, a minute after,
+// and only when no call is still hanging on the icon thread.
+func whereIconDue(app whereApp, now time.Time) bool {
+	return !app.iconRetry.IsZero() && !now.Before(app.iconRetry) && whereIconIdle()
 }
 
 // whereIconSeen, when set (by a test), is called on the thread that is about
 // to ask the shell for an icon, just before it asks.
-var whereIconSeen func()
+var whereIconSeen atomic.Pointer[func()]
 
 // exeIconPNGHere asks the shell for a program's icon on the calling thread,
 // which must have COM started: only the icon thread calls it.
@@ -484,8 +592,8 @@ func exeIconPNGHere(path string) []byte {
 		return nil
 	}
 	var info shFileInfo
-	if whereIconSeen != nil {
-		whereIconSeen()
+	if seen := whereIconSeen.Load(); seen != nil {
+		(*seen)()
 	}
 	r, _, _ := procWhereSHGetFileInfo.Call(uintptr(unsafe.Pointer(p)), 0, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info), shgfiIcon|shgfiLargeIcon)
 	if r == 0 || info.hIcon == 0 {

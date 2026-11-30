@@ -27,46 +27,133 @@ func TestWhereIconAskedInASingleThreadedApartment(t *testing.T) {
 		t.Skip(err)
 	}
 	const aptSTA, aptMainSTA = 0, 3
-	var hr uintptr
-	var kind, qualifier int32
-	asked := false
-	whereIconSeen = func() {
-		asked = true
-		hr, _, _ = procTestCoGetApartmentType.Call(uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&qualifier)))
+	type seen struct {
+		hr              uintptr
+		kind, qualifier int32
 	}
-	defer func() { whereIconSeen = nil }()
+	// The hook runs on the icon thread: what it saw comes back over a
+	// channel, so nothing here races it, even if the ask gives up.
+	saw := make(chan seen, 1)
+	hook := func() {
+		var s seen
+		s.hr, _, _ = procTestCoGetApartmentType.Call(uintptr(unsafe.Pointer(&s.kind)), uintptr(unsafe.Pointer(&s.qualifier)))
+		select {
+		case saw <- s:
+		default:
+		}
+	}
+	whereIconSeen.Store(&hook)
+	t.Cleanup(func() { whereIconSeen.Store(nil) })
 	_ = exeIconPNG(self)
-	whereIconSeen = nil
-	if !asked {
+	var s seen
+	select {
+	case s = <-saw:
+	case <-time.After(10 * time.Second):
 		t.Fatal("the shell was never asked")
 	}
-	if hr != 0 {
-		t.Fatalf("the shell was asked on a thread with no COM (CoGetApartmentType: 0x%08x)", uint32(hr))
+	if s.hr != 0 {
+		t.Fatalf("the shell was asked on a thread with no COM (CoGetApartmentType: 0x%08x)", uint32(s.hr))
 	}
-	if kind != aptSTA && kind != aptMainSTA {
-		t.Fatalf("the shell was asked in apartment kind %d (qualifier %d), not a single-threaded one", kind, qualifier)
+	if s.kind != aptSTA && s.kind != aptMainSTA {
+		t.Fatalf("the shell was asked in apartment kind %d (qualifier %d), not a single-threaded one", s.kind, s.qualifier)
 	}
 }
 
-// A shell call that hangs does not hold the where worker: the ask gives up
-// after its wait, the next ask does not queue behind it for longer than its
-// own wait, and once the slow one ends the thread answers again.
+// A shell call that hangs does not hold the where worker. The ask gives up
+// after its wait; while that call still runs, every other ask gives up at
+// once, with no wait at all, and a program due to be asked again is not;
+// once the slow one ends the thread answers again.
 func TestWhereIconThreadDoesNotHoldTheWorker(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Skip(err)
+	}
 	release := make(chan struct{})
-	start := time.Now()
+	var releaseOnce sync.Once
+	free := func() { releaseOnce.Do(func() { close(release) }) }
+	// On every way out, so a failure here cannot leave the shared thread
+	// stuck for the tests after it.
+	t.Cleanup(free)
+
 	if whereOnIconThread(func() { <-release }, 50*time.Millisecond) {
 		t.Fatal("a call that has not ended was reported as done")
 	}
-	if whereOnIconThread(func() {}, 50*time.Millisecond) {
+	start := time.Now()
+	if _, answered := whereIconAsk(self); answered {
+		t.Fatal("an icon ask behind a hung call was answered")
+	}
+	if whereOnIconThread(func() {}, 2*time.Second) {
 		t.Fatal("a call behind a hung one was reported as done")
 	}
-	if took := time.Since(start); took > time.Second {
-		t.Fatalf("two asks with a 50 ms wait took %v", took)
+	if took := time.Since(start); took > 200*time.Millisecond {
+		t.Fatalf("two asks behind a hung call took %v; they must give up at once", took)
 	}
-	close(release)
-	ran := false
-	if !whereOnIconThread(func() { ran = true }, 2*time.Second) || !ran {
-		t.Fatal("the thread did not answer again after the slow call ended")
+	if whereIconIdle() {
+		t.Fatal("the thread says it is idle while a call hangs")
+	}
+	due := whereApp{iconRetry: time.Now().Add(-time.Second)}
+	if whereIconDue(due, time.Now()) {
+		t.Fatal("a program is asked again while a call hangs")
+	}
+
+	free()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var ran atomic.Bool
+		if whereOnIconThread(func() { ran.Store(true) }, 2*time.Second) && ran.Load() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the thread did not answer again after the slow call ended")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !whereIconIdle() {
+		t.Fatal("the thread does not say it is idle after the slow call ended")
+	}
+	if !whereIconDue(due, time.Now()) {
+		t.Fatal("a program whose time has come is not asked again on an idle thread")
+	}
+	if whereIconDue(whereApp{iconRetry: time.Now().Add(time.Minute)}, time.Now()) || whereIconDue(whereApp{}, time.Now()) {
+		t.Fatal("a program is asked again before its time, or one that had its icon")
+	}
+	if icon, answered := whereIconAsk(self); !answered || !bytes.Equal(icon, exeIconPNG(self)) {
+		t.Fatalf("after the slow call the icon ask was answered %v", answered)
+	}
+}
+
+var procTestFindWindowEx = syscall.NewLazyDLL("user32.dll").NewProc("FindWindowExW")
+
+// The icon thread is a single-threaded apartment, and COM gives it a hidden
+// window that other threads talk to it through. That window answers while
+// the thread waits for work.
+func TestWhereIconThreadAnswersItsWindow(t *testing.T) {
+	if !whereOnIconThread(func() {}, 2*time.Second) {
+		t.Fatal("the icon thread did not run a call")
+	}
+	class, _ := syscall.UTF16PtrFromString("OleMainThreadWndClass")
+	const hwndMessage = ^uintptr(2) // HWND_MESSAGE is -3
+	var found uintptr
+	for after := uintptr(0); ; {
+		hwnd, _, _ := procTestFindWindowEx.Call(hwndMessage, after, uintptr(unsafe.Pointer(class)), 0)
+		if hwnd == 0 {
+			break
+		}
+		if tid, _, _ := procGetWindowThreadProcId.Call(hwnd, 0); uint32(tid) == whereIconTid {
+			found = hwnd
+			break
+		}
+		after = hwnd
+	}
+	if found == 0 {
+		t.Fatal("the icon thread has no COM window")
+	}
+	const wmNull, smtoAbortIfHung = 0, 0x2
+	var result uintptr
+	start := time.Now()
+	ok, _, _ := procSendMessageTimeoutW.Call(found, wmNull, 0, 0, smtoAbortIfHung, 1000, uintptr(unsafe.Pointer(&result)))
+	if ok == 0 {
+		t.Fatalf("the icon thread's COM window did not answer within %v", time.Since(start))
 	}
 }
 

@@ -171,7 +171,13 @@ the shared seams.
   allows. Made to crash 4 of 4 times in 3 s on the old code
   by one thread starting and ending the MTA; the new code (one locked STA
   thread, 2 s wait, then no icon) survived 4 runs of 15 s of the same and
-  gave the same bytes for 137 programs.
+  gave the same bytes for 137 programs. Review fixes in "sidecar: the icon
+  thread pumps its messages, gives up at once while a call hangs, and asks
+  a late icon again": while a call that ran past its 2 s still runs, every
+  ask says "no icon" at once; the thread waits in GetMessage, so its COM
+  window answers (it did not before, seen on the desktop); a program whose
+  icon did not come is asked again after a minute, only when the thread is
+  idle, and its log line is said once while it is remembered.
   On windows-latest (CI run 46036189217, 8c8770be1): 936 listed, 9 on the
   skip list, 921 pass, 0 fail; the window, pointer and hotkey tests have a
   desktop there. The runner can make symlinks, so TestSaveConfigRefusesSymlink
