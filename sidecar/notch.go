@@ -217,6 +217,12 @@ func (n *NotchService) watchKeys() {
 		log.Printf("[notch] keys: not watching: %v", err)
 		return
 	}
+	n.useKeys(kb)
+}
+
+// useKeys makes kb the watch on the keyboard and tells it what the page
+// already claimed of Esc, lease and all.
+func (n *NotchService) useKeys(kb *notchKeyboard) {
 	n.mu.Lock()
 	n.keys = kb
 	want, until := n.takesEsc()

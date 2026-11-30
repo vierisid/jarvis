@@ -227,7 +227,12 @@ the shared seams.
   downgraded under a live window to a page older than 26 November keeps the
   newer page's lease, so its one claim lapses after 6 s (Esc then goes to
   the app, the safe side). Tested on Linux with -race (engine, keyboard
-  clock, service, binding text); every mutant of the rule fails a test.
+  clock, service, binding text). Every mutant tried fails a test: the rule
+  in the keys, Reset, the clock, and passing no deadline at each of the six
+  places the service tells the keys (the five setters and `useKeys`, the
+  watch's start, which `watchKeys` hands over to and a text test holds).
+  One mutant is equivalent and survives: timing a `false` as well as a
+  `true`, since a `false` takes nothing either way.
 - Mac paste parity (decision B2): done in "notch: a Mac paste refuses
   Jarvis's own window in front and a place another program has moved to,
   as on Windows". At the caret: refused when Jarvis is the program in front
@@ -241,11 +246,11 @@ the shared seams.
 
 ## Only a Mac can say (and one look on Windows)
 
-- The paste parity: that `kCGWindowOwnerName` at a place matches the name
-  the where-is recorded for that program (`localizedName`), so a paste into
-  the same program is not refused as "changed"; and that the notch with the
-  keyboard makes Jarvis the program in front (a paste at the caret is then
-  refused "own", as on Windows).
+- The paste parity: that the notch taking the keyboard makes Jarvis the
+  program in front, so a paste at the caret is then refused "own", as on
+  Windows. (The place check compares like with like: the paste's `in` comes
+  from the circle look's `lookMac.Front`, `notchAppKey(macWinAt(at).App)`,
+  the same window list name the new check reads.)
 - The lease: whether a WKWebView or WebView2 page in a window that is not
   the active one still renews every 2 s; a timer throttled past 6 s lets
   one Esc through until its next renewal.

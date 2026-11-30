@@ -265,3 +265,51 @@ func TestNotchPageLeaseCallIsBound(t *testing.T) {
 		t.Error("__notch_esc no longer takes one bool")
 	}
 }
+
+// Every way the service tells the keys keeps the lease: a lapsed claim stays
+// lapsed when the window is shown again, when the page answers again, and
+// for a watch on the keyboard started after the claim.
+func TestNotchServiceEveryTellKeepsTheLease(t *testing.T) {
+	t.Run("shown again", func(t *testing.T) {
+		svc, kb := leaseWorld(t)
+		svc.setEscLease(testLeaseMs)
+		svc.wantEscAt(true, time.Now().Add(-7*time.Second))
+		svc.setHidden(true)
+		svc.setHidden(false)
+		if escPress(kb) {
+			t.Fatal("showing the window again revived a lapsed claim")
+		}
+	})
+	t.Run("answering again", func(t *testing.T) {
+		svc, kb := leaseWorld(t)
+		svc.setEscLease(testLeaseMs)
+		svc.wantEscAt(true, time.Now().Add(-7*time.Second))
+		svc.setStalled(true)
+		svc.setStalled(false)
+		if escPress(kb) {
+			t.Fatal("the page answering again revived a lapsed claim")
+		}
+	})
+	t.Run("keys started later", func(t *testing.T) {
+		svc := &NotchService{}
+		svc.setEscLease(testLeaseMs)
+		svc.wantEscAt(true, time.Now().Add(-7*time.Second))
+		kb := newNotchKeyboard(notchTestPairs, func(notchKeyAction) {}, nil)
+		svc.useKeys(kb)
+		if escPress(kb) {
+			t.Fatal("a watch started after the claim lapsed kept Esc")
+		}
+		svc.wantEscAt(true, time.Now())
+		if !escPress(kb) {
+			t.Fatal("a renewal did not reach a watch started later")
+		}
+	})
+}
+
+// watchKeys hands its watch to useKeys once the platform's watch has
+// started; that cannot start on Linux, so the tell is tested through useKeys
+// above and the hand-over is held here in the text.
+func TestNotchWatchKeysHandsTheWatchToUseKeys(t *testing.T) {
+	watch := goFunc(t, "notch.go", "(n *NotchService) watchKeys")
+	before(t, "watchKeys", watch, "n.useKeys(kb)", "kb.watch()")
+}
