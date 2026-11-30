@@ -276,22 +276,106 @@ func notchActHwnd(id string) uintptr {
 // window that is gone, that another program now has the number of, that is
 // put away, or that is one of Jarvis's own.
 func notchActWindowNow(act notchAct) (uintptr, lookRect, *notchActError) {
+	win, refusal := winActPlatform{}.WindowNow(act)
+	return win.ref, win.Rect, refusal
+}
+
+// winActPlatform is what Windows gives the verbs of notch.act (notch_act.go).
+type winActPlatform struct{}
+
+func winActWin(hwnd uintptr, win watchWin) actWin {
+	return actWin{watchWindow: win.watchWindow, Rect: lookRect{win.left, win.top, win.W, win.H}, ref: hwnd}
+}
+
+func (winActPlatform) WindowNow(act notchAct) (actWin, *notchActError) {
 	hwnd := notchActHwnd(act.Win.ID)
 	if alive, _, _ := procIsWindow.Call(hwnd); hwnd == 0 || alive == 0 || win32GetWindowPid(hwnd) != act.Win.Pid {
-		return 0, lookRect{}, &notchActError{"gone", "the window is not there any more"}
+		return actWin{}, &notchActError{"gone", "the window is not there any more"}
 	}
 	if ownWindow(hwnd) {
-		return 0, lookRect{}, &notchActError{"own", "that is one of Jarvis's own windows"}
+		return actWin{}, &notchActError{"own", "that is one of Jarvis's own windows"}
 	}
 	if small, _, _ := procIsIconic.Call(hwnd); small != 0 {
-		return 0, lookRect{}, &notchActError{"gone", "the window is put away"}
+		return actWin{}, &notchActError{"gone", "the window is put away"}
 	}
 	win, ok := watchWindowOf(hwnd)
 	if !ok {
-		return 0, lookRect{}, &notchActError{"gone", "the window could not be read"}
+		return actWin{}, &notchActError{"gone", "the window could not be read"}
 	}
-	return hwnd, lookRect{win.left, win.top, win.W, win.H}, nil
+	return winActWin(hwnd, win), nil
 }
+
+// Front: Jarvis's own window in front is no window in front.
+func (winActPlatform) Front() (actWin, bool) {
+	hwnd := win32RootWindow(win32GetForegroundWindow())
+	win, ok := watchWindowOf(hwnd)
+	if !ok || ownWindow(hwnd) {
+		return actWin{}, false
+	}
+	return winActWin(hwnd, win), true
+}
+
+// Find goes through the windows from the top, past Jarvis's own and those put
+// away. A program not named is not looked for.
+func (winActPlatform) Find(app string, w, h int) (actWin, bool) {
+	if app == "" {
+		return actWin{}, false
+	}
+	for _, top := range enumTopWindows() {
+		if ownWindow(top.Hwnd) {
+			continue
+		}
+		if small, _, _ := procIsIconic.Call(top.Hwnd); small != 0 {
+			continue
+		}
+		if win, ok := watchWindowOf(top.Hwnd); ok && strings.EqualFold(win.App, app) && absInt(win.W-w) <= 2 && absInt(win.H-h) <= 2 {
+			return winActWin(top.Hwnd, win), true
+		}
+	}
+	return actWin{}, false
+}
+
+// BringForward: Windows may refuse.
+func (winActPlatform) BringForward(w actWin) (bool, bool) {
+	hwnd := w.ref
+	if win32GetForegroundWindow() == hwnd {
+		return false, false
+	}
+	procSetForegroundWindow.Call(hwnd)
+	for try := 0; try < 15 && win32RootWindow(win32GetForegroundWindow()) != hwnd; try++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	return true, win32RootWindow(win32GetForegroundWindow()) == hwnd
+}
+
+func (winActPlatform) Title(w actWin) string { return win32WindowTitle(w.ref) }
+
+func (winActPlatform) Pointer() lookPoint {
+	var p w32Point
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+	return lookPoint{int(p.X), int(p.Y)}
+}
+
+// Pixels are read through the look's copy of a display, so without the
+// look's hands there are none.
+func (winActPlatform) Pixels(strip lookRect) ([]uint32, int, int, bool) {
+	hands := notchActHands()
+	if hands == nil {
+		return nil, 0, 0, false
+	}
+	shot, _ := hands.Snapshot(strip).(*lookShot)
+	if strip.empty() || shot == nil || len(shot.pixels) < shot.w*shot.h*4 {
+		return nil, 0, 0, false
+	}
+	pixels := make([]uint32, shot.w*shot.h)
+	for i := range pixels {
+		// The copy is blue, green, red, and a fourth byte that is not looked at.
+		pixels[i] = uint32(shot.pixels[i*4+2])<<16 | uint32(shot.pixels[i*4+1])<<8 | uint32(shot.pixels[i*4])
+	}
+	return pixels, shot.w, shot.h, true
+}
+
+func (winActPlatform) PitchUnit() string { return "pixels" }
 
 // notchActFront waits a moment for a window to be the one in front: a click
 // that brings a window forward is answered a little before the window is
@@ -449,151 +533,11 @@ func notchActWindows(act notchAct) (*RPCResult, error) {
 		log.Printf("[notch] act: %s was not done: %s", act.Do, err.Why)
 		return notchActRefusal(err), nil
 	}
+	// home, front, find, hand, count and pitch are the same on every system (notch_act.go).
+	if result, err, handled := (notchActor{p: winActPlatform{}, hands: notchActHands(), away: notchLookAway}).run(act); handled {
+		return result, err
+	}
 	switch act.Do {
-	case "home":
-		if hands := notchActHands(); hands != nil {
-			hands.HandsHome()
-		}
-		return done(nil)
-
-	case "front":
-		hwnd := win32RootWindow(win32GetForegroundWindow())
-		win, ok := watchWindowOf(hwnd)
-		if !ok || ownWindow(hwnd) {
-			return refuse(&notchActError{"gone", "no window is in front"})
-		}
-		return done(map[string]any{"win": win.payload(), "app": win.App})
-
-	case "find":
-		// The window a step named, as it is now; or, when its program was
-		// started again since, that program's topmost window of the same size.
-		same := func(win watchWin) bool {
-			return absInt(win.W-act.Win.W) <= 2 && absInt(win.H-act.Win.H) <= 2
-		}
-		// front: it is also brought forward, for a job whose first step is a
-		// key or words to type: those go to whichever window is in front.
-		// Windows may refuse, and then the step that needs it says so.
-		found := func(hwnd uintptr, win watchWin) (*RPCResult, error) {
-			if act.Front && win32GetForegroundWindow() != hwnd {
-				procSetForegroundWindow.Call(hwnd)
-				for try := 0; try < 15 && win32RootWindow(win32GetForegroundWindow()) != hwnd; try++ {
-					time.Sleep(20 * time.Millisecond)
-				}
-				log.Printf("[notch] act: the window of a job was brought forward: %v", win32RootWindow(win32GetForegroundWindow()) == hwnd)
-			}
-			return done(map[string]any{"win": win.payload(), "app": win.App})
-		}
-		if hwnd, _, refusal := notchActWindowNow(act); refusal == nil {
-			if win, ok := watchWindowOf(hwnd); ok && same(win) {
-				return found(hwnd, win)
-			}
-		}
-		if act.App != "" {
-			for _, top := range enumTopWindows() {
-				if ownWindow(top.Hwnd) {
-					continue
-				}
-				if small, _, _ := procIsIconic.Call(top.Hwnd); small != 0 {
-					continue
-				}
-				if win, ok := watchWindowOf(top.Hwnd); ok && strings.EqualFold(win.App, act.App) && same(win) {
-					return found(top.Hwnd, win)
-				}
-			}
-		}
-		return refuse(&notchActError{"gone", "no window of that program is there at that size"})
-
-	case "hand":
-		hands := notchActHands()
-		if hands == nil {
-			return refuse(&notchActError{"failed", "no pointer here"})
-		}
-		var at lookPoint
-		if act.Beside && !act.Screen && act.Win.ID == "" {
-			var p w32Point
-			procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
-			at = lookPoint{int(p.X) + 18, int(p.Y) + 14}
-		} else {
-			rect := lookRect{}
-			if !act.Screen {
-				var refusal *notchActError
-				if _, rect, refusal = notchActWindowNow(act); refusal != nil {
-					return refuse(refusal)
-				}
-			}
-			var err error
-			if at, err = notchActPlace(act, rect); err != nil {
-				return refuse(err.(*notchActError))
-			}
-		}
-		took := hands.HandTo(act.Hand, at, act.Beside)
-		return done(map[string]any{"ms": took.Milliseconds()})
-
-	case "count":
-		// How many more there are, read from what the window says about
-		// itself. Counts only: nothing that was read leaves this function.
-		hands := notchActHands()
-		if hands == nil {
-			return done(map[string]any{"known": false, "left": 0})
-		}
-		hwnd, rect, refusal := notchActWindowNow(act)
-		if refusal != nil {
-			return refuse(refusal)
-		}
-		win, _ := watchWindowOf(hwnd)
-		if notchLookAway(notchAppKey(win.App), win32WindowTitle(hwnd)) != "" {
-			// Where this program looks away it does not count either.
-			return done(map[string]any{"known": false, "left": 0})
-		}
-		left, known := watchCountLeft(func(k int) (lookThing, bool) {
-			x, y := act.X+k*act.Dx, act.Y+k*act.Dy
-			if x < 0 || y < 0 || x >= rect.W || y >= rect.H {
-				return lookThing{}, false
-			}
-			return hands.ThingAt(lookPoint{rect.X + x, rect.Y + y}, false)
-		}, act.Most)
-		log.Printf("[notch] act: counted what is left: %d (could tell: %v)", left, known)
-		return done(map[string]any{"known": known, "left": left})
-
-	case "pitch":
-		// How far apart the rows really are at a place, read from the screen
-		// (watchRowStep). A number leaves this function, and nothing else.
-		hands := notchActHands()
-		hwnd, rect, refusal := notchActWindowNow(act)
-		if refusal != nil {
-			return refuse(refusal)
-		}
-		unknown := map[string]any{"known": false, "dy": 0}
-		win, _ := watchWindowOf(hwnd)
-		if hands == nil || notchLookAway(notchAppKey(win.App), win32WindowTitle(hwnd)) != "" {
-			return done(unknown)
-		}
-		at, err := notchActPlace(act, rect)
-		if err != nil {
-			return refuse(err.(*notchActError))
-		}
-		strip := watchStrip(rect, at, float64(act.Dy))
-		shot, _ := hands.Snapshot(strip).(*lookShot)
-		if strip.empty() || shot == nil || len(shot.pixels) < shot.w*shot.h*4 {
-			return done(unknown)
-		}
-		pixels := make([]uint32, shot.w*shot.h)
-		for i := range pixels {
-			// The copy is blue, green, red, and a fourth byte that is not looked at.
-			pixels[i] = uint32(shot.pixels[i*4+2])<<16 | uint32(shot.pixels[i*4+1])<<8 | uint32(shot.pixels[i*4])
-		}
-		exact, why, ok := watchRowStep(pixels, shot.w, shot.h, float64(act.Dy), at.Y-strip.Y)
-		if !ok {
-			// Numbers only: how large the strip was and what repeated in it.
-			log.Printf("[notch] act: no rows could be seen at that place: %s (the hand went %d)", why, act.Dy)
-			return done(unknown)
-		}
-		if act.Dy < 0 {
-			exact = -exact
-		}
-		log.Printf("[notch] act: the rows there are %.2f pixels apart a step (the hand went %d)", exact, act.Dy)
-		return done(map[string]any{"known": true, "dy": exact})
-
 	case "click":
 		var hwnd uintptr
 		rect := lookRect{}

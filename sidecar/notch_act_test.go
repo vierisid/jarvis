@@ -48,6 +48,8 @@ type actWorld struct {
 	pointer lookPoint
 	// Rows drawn on the screen this many pixels apart (0: none), from y 0.
 	rows int
+	// Where the rows begin, down the screen.
+	rowsFrom int
 	// What was done: Jarvis's pointers, windows brought forward.
 	did []string
 	// Jarvis's pointers; nil: the look has none.
@@ -65,7 +67,7 @@ func (w *actWorld) win(id uint32) *actFakeWin {
 
 // The screen as 0xRRGGBB: a dark line every `rows` pixels down.
 func (w *actWorld) pixel(x, y int) uint32 {
-	if w.rows > 0 && y%w.rows == 0 {
+	if w.rows > 0 && y >= w.rowsFrom && (y-w.rowsFrom)%w.rows == 0 {
 		return 0x102030
 	}
 	return 0xf0f0f0
@@ -95,7 +97,8 @@ func (h *actHands) HandTo(n int, at lookPoint, beside bool) time.Duration {
 }
 func (h *actHands) HandsHome() { h.w.did = append(h.w.did, "hands home") }
 func (h *actHands) ThingAt(at lookPoint, light bool) (lookThing, bool) {
-	if h.thing == nil {
+	// A light reading leaves out what a count goes by.
+	if h.thing == nil || light {
 		return lookThing{}, false
 	}
 	return h.thing(at)
@@ -574,7 +577,139 @@ type actReader struct {
 var actReaders = []actReader{
 	{name: "windows then", run: (*actWorld).winThenAct},
 	{name: "mac then", mac: true, run: (*actWorld).macThenAct},
+	{name: "windows shared", now: true, run: func(w *actWorld, act notchAct) (*RPCResult, error) {
+		return actSharedRun(actWinFake{w}, w, act)
+	}},
+	{name: "mac shared", mac: true, now: true, run: func(w *actWorld, act notchAct) (*RPCResult, error) {
+		return actSharedRun(actMacFake{w}, w, act)
+	}},
 }
+
+func actSharedRun(p actPlatform, w *actWorld, act notchAct) (*RPCResult, error) {
+	result, err, handled := notchActor{p: p, hands: w.lookHands(), away: actAway}.run(act)
+	if !handled {
+		return nil, fmt.Errorf("not a verb of the shared ones: %s", act.Do)
+	}
+	return result, err
+}
+
+// ---------------------------------------------------------------------------
+// The shared verbs (notch_act.go) over each platform's way: what
+// winActPlatform (notch_watch_windows.go) and macActPlatform
+// (notch_watch_darwin.go) do, over the fake.
+// ---------------------------------------------------------------------------
+
+type actWinFake struct{ w *actWorld }
+
+func actWinOf(id uint32, win actWatchWin) actWin {
+	return actWin{watchWindow: win.watchWindow, Rect: lookRect{win.left, win.top, win.W, win.H}, ref: uintptr(id)}
+}
+
+func (p actWinFake) WindowNow(act notchAct) (actWin, *notchActError) {
+	hwnd, _, refusal := p.w.winThenWindowNow(act)
+	if refusal != nil {
+		return actWin{}, refusal
+	}
+	win, _ := p.w.winOf(hwnd)
+	return actWinOf(hwnd, win), nil
+}
+
+func (p actWinFake) Front() (actWin, bool) {
+	hwnd := p.w.winFront()
+	win, ok := p.w.winOf(hwnd)
+	if !ok || p.w.win(hwnd).own {
+		return actWin{}, false
+	}
+	return actWinOf(hwnd, win), true
+}
+
+func (p actWinFake) Find(app string, width, height int) (actWin, bool) {
+	if app == "" {
+		return actWin{}, false
+	}
+	for _, top := range p.w.wins {
+		if top.gone || top.own || top.small {
+			continue
+		}
+		if win, ok := p.w.winOf(top.id); ok && strings.EqualFold(win.App, app) && absInt(win.W-width) <= 2 && absInt(win.H-height) <= 2 {
+			return actWinOf(top.id, win), true
+		}
+	}
+	return actWin{}, false
+}
+
+func (p actWinFake) BringForward(win actWin) (bool, bool) {
+	hwnd := uint32(win.ref)
+	if p.w.winFront() == hwnd {
+		return false, false
+	}
+	p.w.winSetFront(hwnd)
+	return true, p.w.winFront() == hwnd
+}
+
+func (p actWinFake) Title(win actWin) string { return p.w.winTitle(uint32(win.ref)) }
+func (p actWinFake) Pointer() lookPoint      { return p.w.pointer }
+func (p actWinFake) Pixels(strip lookRect) ([]uint32, int, int, bool) {
+	hands := p.w.lookHands()
+	if hands == nil {
+		return nil, 0, 0, false
+	}
+	shot, _ := hands.Snapshot(strip).(*lookShot)
+	if strip.empty() || shot == nil || len(shot.pixels) < shot.w*shot.h*4 {
+		return nil, 0, 0, false
+	}
+	pixels := make([]uint32, shot.w*shot.h)
+	for i := range pixels {
+		pixels[i] = uint32(shot.pixels[i*4+2])<<16 | uint32(shot.pixels[i*4+1])<<8 | uint32(shot.pixels[i*4])
+	}
+	return pixels, shot.w, shot.h, true
+}
+func (p actWinFake) PitchUnit() string { return "pixels" }
+
+type actMacFake struct{ w *actWorld }
+
+func actMacWinOf(win actMacWin) actWin {
+	return actWin{watchWindow: actMacPayload(win), Rect: win.Rect, ref: uintptr(win.ID), title: win.Title}
+}
+
+func (p actMacFake) WindowNow(act notchAct) (actWin, *notchActError) {
+	win, refusal := p.w.macThenWindow(act)
+	if refusal != nil {
+		return actWin{}, refusal
+	}
+	return actMacWinOf(win), nil
+}
+
+func (p actMacFake) Front() (actWin, bool) {
+	win, ok := p.w.macFront()
+	if !ok {
+		return actWin{}, false
+	}
+	return actMacWinOf(win), true
+}
+
+func (p actMacFake) Find(app string, width, height int) (actWin, bool) {
+	win, ok := p.w.macFind(app, width, height)
+	if !ok {
+		return actWin{}, false
+	}
+	return actMacWinOf(win), true
+}
+
+func (p actMacFake) BringForward(win actWin) (bool, bool) {
+	if front, ok := p.w.macFront(); ok && front.ID == uint32(win.ref) {
+		return false, false
+	}
+	p.w.macActivate(int(win.Pid))
+	return true, p.w.macThenFront(uint32(win.ref))
+}
+
+func (p actMacFake) Title(win actWin) string { return win.title }
+func (p actMacFake) Pointer() lookPoint      { return p.w.pointer }
+func (p actMacFake) Pixels(strip lookRect) ([]uint32, int, int, bool) {
+	return p.w.macCapture(strip)
+}
+func (p actMacFake) PitchUnit() string { return "points" }
 
 // actGot is all that is seen of one verb: its answer, what it did and what
 // it wrote to the log.
@@ -733,6 +868,12 @@ func TestNotchActFindTable(t *testing.T) {
 		{name: "a window of Jarvis's own named: Windows refuses it, the Mac takes it", world: actDesk, act: notchAct{Do: "find", Win: actIn(0x20, 7, 400, 40)},
 			win: gone,
 			mac: &actWant{result: map[string]any{"done": true, "win": actWinPayload(0x20, 7, 400, 40), "app": "jarvis.exe"}}},
+		{name: "three pixels off is another size", world: actDesk, act: notchAct{Do: "find", App: "excel.exe", Win: actIn(0x11, 100, 643, 480)},
+			win: gone},
+		{name: "the height counts as well", world: actDesk, act: notchAct{Do: "find", App: "excel.exe", Win: actIn(0x11, 100, 640, 500)},
+			win: gone},
+		{name: "two pixels off is the same size", world: actDesk, act: notchAct{Do: "find", Win: actIn(0x11, 100, 642, 478)},
+			win: foundBook2},
 		{name: "another program has the window's number now", world: actDesk, act: notchAct{Do: "find", Win: actIn(0x11, 999, 640, 480)},
 			win: gone},
 	})
@@ -784,6 +925,14 @@ func TestNotchActCountTable(t *testing.T) {
 	listed := func() *actWorld { w := actDesk(); rows(w); return w }
 	private := func() *actWorld { w := actDesk(); rows(w); w.wins[0].title = "Salaries (private) - Excel"; return w }
 	noHands := func() *actWorld { w := actDesk(); w.hands = nil; return w }
+	// A row with words at every place, the window's bottom or not.
+	endless := func() *actWorld {
+		w := actDesk()
+		w.hands.thing = func(at lookPoint) (lookThing, bool) {
+			return lookThing{Kind: "row", Role: "ListItem", Name: "row", Rect: lookRect{0, at.Y, 600, 20}}, true
+		}
+		return w
+	}
 	unknown := actWant{result: map[string]any{"done": true, "known": false, "left": 0}}
 	act := notchAct{Do: "count", Win: actIn(0x10, 100, 800, 600), X: 50, Y: 110, Dy: 20, Most: 40}
 	gone := act
@@ -798,6 +947,9 @@ func TestNotchActCountTable(t *testing.T) {
 		{name: "where the look looks away it does not count", world: private, act: act, win: unknown},
 		{name: "the window is gone", world: listed, act: gone, win: actRefused("count", "gone")},
 		{name: "no pointers: not known", world: noHands, act: act, win: unknown},
+		{name: "rows that go on past the window's bottom are counted to it", world: endless,
+			act: notchAct{Do: "count", Win: act.Win, X: 50, Y: 500, Dy: 40, Most: 40},
+			win: actWant{result: map[string]any{"done": true, "known": true, "left": 2}, logs: []string{"[notch] act: counted what is left: 2 (could tell: true)"}}},
 		{name: "no pointers and the window gone: Windows does not ask for the window", world: noHands, act: gone,
 			win:    unknown,
 			mac:    ptrActWant(actRefused("count", "gone")),
@@ -823,6 +975,9 @@ func TestNotchActPitchTable(t *testing.T) {
 		{name: "rows 22 pixels apart, the hand went 21", world: ruled(22), act: act,
 			win: actWant{result: map[string]any{"done": true, "known": true, "dy": 22.0}, logs: []string{"[notch] act: the rows there are 22.00 pixels apart a step (the hand went 21)"}},
 			mac: &actWant{result: map[string]any{"done": true, "known": true, "dy": 22.0}, logs: []string{"[notch] act: the rows there are 22.00 points apart a step (the hand went 21)"}}},
+		{name: "the rows must be the ones by the place clicked", world: func() *actWorld { w := ruled(22)(); w.rowsFrom = 245; return w }, act: act,
+			win: actWant{result: map[string]any{"done": true, "known": true, "dy": 22.0}, logs: []string{"[notch] act: the rows there are 22.00 pixels apart a step (the hand went 21)"}},
+			mac: &actWant{result: map[string]any{"done": true, "known": true, "dy": 22.0}, logs: []string{"[notch] act: the rows there are 22.00 points apart a step (the hand went 21)"}}},
 		{name: "going up", world: ruled(22), act: up,
 			win: actWant{result: map[string]any{"done": true, "known": true, "dy": -22.0}, logs: []string{"[notch] act: the rows there are -22.00 pixels apart a step (the hand went -21)"}},
 			mac: &actWant{result: map[string]any{"done": true, "known": true, "dy": -22.0}, logs: []string{"[notch] act: the rows there are -22.00 points apart a step (the hand went -21)"}}},
@@ -840,4 +995,17 @@ func TestNotchActPitchTable(t *testing.T) {
 			mac:    ptrActWant(actRefused("pitch", "outside")),
 			winNow: ptrActWant(actRefused("pitch", "outside"))},
 	})
+}
+
+// The verbs not yet shared are left to the platform, untouched.
+func TestNotchActSharedLeavesTheRestToThePlatform(t *testing.T) {
+	w := actDesk()
+	for _, do := range []string{"click", "keys", "type", "copy", "paste"} {
+		if result, err, handled := (notchActor{p: actWinFake{w}, hands: w.lookHands(), away: actAway}).run(notchAct{Do: do, Screen: true}); handled || result != nil || err != nil {
+			t.Errorf("%s was done by the shared verbs: %v %v", do, result, err)
+		}
+	}
+	if len(w.did) != 0 {
+		t.Errorf("something was done: %q", w.did)
+	}
 }

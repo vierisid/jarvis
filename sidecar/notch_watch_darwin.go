@@ -755,6 +755,66 @@ func macActKeysIn(act notchAct, keys string) *notchActError {
 	return nil
 }
 
+// macActPlatform is what the Mac gives the verbs of notch.act (notch_act.go).
+type macActPlatform struct{}
+
+func macActWinOf(win macWin) actWin {
+	return actWin{watchWindow: macWatchWindow(win), Rect: win.Rect, ref: uintptr(win.ID), title: win.Title}
+}
+
+func (macActPlatform) WindowNow(act notchAct) (actWin, *notchActError) {
+	win, refusal := macActWindow(act)
+	if refusal != nil {
+		return actWin{}, refusal
+	}
+	return macActWinOf(win), nil
+}
+
+// Front: the window the person is in, past Jarvis's own (macWinFront).
+func (macActPlatform) Front() (actWin, bool) {
+	win, ok := macWinFront()
+	if !ok {
+		return actWin{}, false
+	}
+	return macActWinOf(win), true
+}
+
+func (macActPlatform) Find(app string, w, h int) (actWin, bool) {
+	win, ok := macWinFind(app, w, h)
+	if !ok {
+		return actWin{}, false
+	}
+	return macActWinOf(win), true
+}
+
+// BringForward: its program is made the active one, and the window is waited for.
+func (macActPlatform) BringForward(w actWin) (bool, bool) {
+	if front, ok := macWinFront(); ok && front.ID == uint32(w.ref) {
+		return false, false
+	}
+	macActivate(int(w.Pid))
+	return true, macActFront(uint32(w.ref))
+}
+
+// Title is what the window called itself when it was found.
+func (macActPlatform) Title(w actWin) string { return w.title }
+
+func (macActPlatform) Pointer() lookPoint { return macPointer() }
+
+// Pixels: one pixel to a point, so that what is measured is in the points
+// every place is counted in.
+func (macActPlatform) Pixels(strip lookRect) ([]uint32, int, int, bool) {
+	shot := macCapture(strip, true)
+	if shot == nil {
+		return nil, 0, 0, false
+	}
+	pixels, width, height := shot.pixels()
+	shot.close()
+	return pixels, width, height, true
+}
+
+func (macActPlatform) PitchUnit() string { return "points" }
+
 func notchActMac(act notchAct) (*RPCResult, error) {
 	if !macAXTrusted() {
 		return nil, fmt.Errorf("notch.act: the Accessibility permission is not given")
@@ -789,118 +849,11 @@ func notchActMac(act notchAct) (*RPCResult, error) {
 		}
 		return at, want, nil
 	}
+	// home, front, find, hand, count and pitch are the same on every system (notch_act.go).
+	if result, err, handled := (notchActor{p: macActPlatform{}, hands: notchActHands(), away: notchLookAway}).run(act); handled {
+		return result, err
+	}
 	switch act.Do {
-	case "home":
-		if hands := notchActHands(); hands != nil {
-			hands.HandsHome()
-		}
-		return done(nil)
-
-	case "front":
-		win, ok := macWinFront()
-		if !ok {
-			return refuse(&notchActError{"gone", "no window is in front"})
-		}
-		return done(map[string]any{"win": macWatchWindow(win).payload(), "app": win.App})
-
-	case "find":
-		// The window a step named, as it is now; or, when its program was
-		// started again since, that program's topmost window of the same size.
-		same := func(win macWin) bool {
-			return absInt(win.Rect.W-act.Win.W) <= 2 && absInt(win.Rect.H-act.Win.H) <= 2
-		}
-		// front: it is also brought forward, for a job whose first step is a
-		// key or words to type: those go to whichever window is in front.
-		found := func(win macWin) (*RPCResult, error) {
-			if act.Front {
-				if front, ok := macWinFront(); !ok || front.ID != win.ID {
-					macActivate(win.Pid)
-					log.Printf("[notch] act: the window of a job was brought forward: %v", macActFront(win.ID))
-				}
-			}
-			return done(map[string]any{"win": macWatchWindow(win).payload(), "app": win.App})
-		}
-		if win, refusal := macActWindow(act); refusal == nil && same(win) {
-			return found(win)
-		}
-		if win, ok := macWinFind(act.App, act.Win.W, act.Win.H); ok {
-			return found(win)
-		}
-		return refuse(&notchActError{"gone", "no window of that program is there at that size"})
-
-	case "hand":
-		hands := notchActHands()
-		if hands == nil {
-			return refuse(&notchActError{"failed", "no pointer here"})
-		}
-		var at lookPoint
-		if act.Beside && !act.Screen && act.Win.ID == "" {
-			here := macPointer()
-			at = lookPoint{here.X + 18, here.Y + 14}
-		} else {
-			var refusal *notchActError
-			if at, _, refusal = place(); refusal != nil {
-				return refuse(refusal)
-			}
-		}
-		took := hands.HandTo(act.Hand, at, act.Beside)
-		return done(map[string]any{"ms": took.Milliseconds()})
-
-	case "count":
-		hands := notchActHands()
-		win, refusal := macActWindow(act)
-		if refusal != nil {
-			return refuse(refusal)
-		}
-		// Where this program looks away it does not count either.
-		if hands == nil || notchLookAway(notchAppKey(win.App), win.Title) != "" {
-			return done(map[string]any{"known": false, "left": 0})
-		}
-		left, known := watchCountLeft(func(k int) (lookThing, bool) {
-			x, y := act.X+k*act.Dx, act.Y+k*act.Dy
-			if x < 0 || y < 0 || x >= win.Rect.W || y >= win.Rect.H {
-				return lookThing{}, false
-			}
-			return hands.ThingAt(lookPoint{win.Rect.X + x, win.Rect.Y + y}, false)
-		}, act.Most)
-		log.Printf("[notch] act: counted what is left: %d (could tell: %v)", left, known)
-		return done(map[string]any{"known": known, "left": left})
-
-	case "pitch":
-		// How far apart the rows really are at a place, read from the screen
-		// (watchRowStep). A number leaves this function, and nothing else.
-		win, refusal := macActWindow(act)
-		if refusal != nil {
-			return refuse(refusal)
-		}
-		unknown := map[string]any{"known": false, "dy": 0}
-		if notchLookAway(notchAppKey(win.App), win.Title) != "" {
-			return done(unknown)
-		}
-		at, err := notchActPlace(act, win.Rect)
-		if err != nil {
-			return refuse(err.(*notchActError))
-		}
-		strip := watchStrip(win.Rect, at, float64(act.Dy))
-		// One pixel to a point, so that what is measured is in the points every place is counted in.
-		shot := macCapture(strip, true)
-		if shot == nil {
-			return done(unknown)
-		}
-		pixels, width, height := shot.pixels()
-		shot.close()
-		exact, why, ok := watchRowStep(pixels, width, height, float64(act.Dy), at.Y-strip.Y)
-		if !ok {
-			// Numbers only: how large the strip was and what repeated in it.
-			log.Printf("[notch] act: no rows could be seen at that place: %s (the hand went %d)", why, act.Dy)
-			return done(unknown)
-		}
-		if act.Dy < 0 {
-			exact = -exact
-		}
-		log.Printf("[notch] act: the rows there are %.2f points apart a step (the hand went %d)", exact, act.Dy)
-		return done(map[string]any{"known": true, "dy": exact})
-
 	case "click":
 		at, want, refusal := place()
 		if refusal != nil {

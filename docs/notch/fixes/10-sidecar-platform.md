@@ -372,7 +372,25 @@ the shared seams.
   Windows element's Children limit, Secure, Local and Release each fail a
   Windows test when broken (run on the desktop); the live test takes about
   15 s.
-- Step 6, phases B and C (the act verbs): pending.
+- Step 6, phase B (act verbs home, front, find, hand, count, pitch): done in
+  "notch: home, front, find, hand, count and pitch are done once for
+  Windows and the Mac, over a small act platform". First pinned in "notch:
+  the act verbs home to pitch pinned as tables, on copies of today's
+  Windows and Mac code" (answers, pointers moved, windows brought forward
+  and log lines, for both copies and the shared verbs over a fake of each
+  platform). notch_act.go holds the verbs (`notchActor`); each platform
+  gives `actPlatform`: the window a step names (Windows refuses Jarvis's
+  own and one put away, the Mac only one gone), the window in front (the
+  Mac passes over Jarvis's own), a program's window of that size, bringing
+  one forward, its title, the pointer and the screen's pixels (Windows
+  through the look's copy, BGR made RGB; the Mac one pixel to a point).
+  Every mutant tried of notch_act.go fails a table (29); on Windows the
+  platform is tested on a window the test opens, and four mutants of it
+  fail there. One change, only when the look has no pointers (on Windows
+  it always has them): count and pitch ask for the window, and pitch for
+  the place, before saying "not known", as the Mac did. Owner to confirm.
+  The Mac files changed but were not compiled here.
+- Step 6, phase C (click, keys, type, copy, paste): pending.
 
 ## Only a Mac can say (and one look on Windows)
 

@@ -418,6 +418,7 @@ func openElemTestWindow(t *testing.T) elemTestWin {
 			ready <- fmt.Errorf("CreateWindowExW failed for the test window")
 			return
 		}
+		hwnd["top"] = top
 		mk := func(name, class, text string, style, x, y, w, h, id uintptr) uintptr {
 			c, _ := syscall.UTF16PtrFromString(class)
 			s, _ := syscall.UTF16PtrFromString(text)
