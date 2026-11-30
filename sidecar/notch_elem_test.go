@@ -41,6 +41,8 @@ type elemFake struct {
 	secure bool
 	// Not an element: Windows gives nil in its place, the Mac passes it over.
 	hole bool
+	// Where the node is found by a place, when not its whole rect.
+	hit  *lookRect
 	kids []*elemFake
 	up   *elemFake
 }
@@ -53,10 +55,11 @@ func ef(role, local string, r lookRect, name string, kids ...*elemFake) *elemFak
 	return n
 }
 
-func (n *elemFake) val(v string) *elemFake      { n.value = v; return n }
-func (n *elemFake) fullName(v string) *elemFake { n.full = v; return n }
-func (n *elemFake) secret() *elemFake           { n.secure = true; return n }
-func (n *elemFake) notElem() *elemFake          { n.hole = true; return n }
+func (n *elemFake) val(v string) *elemFake       { n.value = v; return n }
+func (n *elemFake) fullName(v string) *elemFake  { n.full = v; return n }
+func (n *elemFake) secret() *elemFake            { n.secure = true; return n }
+func (n *elemFake) notElem() *elemFake           { n.hole = true; return n }
+func (n *elemFake) foundIn(r lookRect) *elemFake { n.hit = &r; return n }
 
 // A handle on an element, as the system hands one over: it must be given
 // back once.
@@ -103,7 +106,11 @@ func elemDeepest(n *elemFake, p lookPoint) *elemFake {
 			return found
 		}
 	}
-	if n.rect.holds(p.X, p.Y) {
+	area := n.rect
+	if n.hit != nil {
+		area = *n.hit
+	}
+	if area.holds(p.X, p.Y) {
 		return n
 	}
 	return nil
@@ -1117,6 +1124,37 @@ func elemLabels() *elemFake {
 		))
 }
 
+// Things that call themselves rows or say what they are in other ways: a
+// row in a word with capitals, a pane that is a row, a wide data item, a
+// heading.
+func elemRowish() *elemFake {
+	return ef("Window", "", lookRect{0, 0, 800, 600}, "Rowish",
+		ef("Document", "", lookRect{0, 0, 800, 600}, "Doc",
+			ef("Custom", " Row ", lookRect{0, 0, 600, 20}, "capital row",
+				ef("Button", "", lookRect{10, 0, 40, 20}, "b1",
+					ef("Text", "", lookRect{12, 2, 30, 16}, "b1"))),
+			ef("Pane", "row", lookRect{0, 40, 600, 20}, "pane row",
+				ef("Text", "", lookRect{10, 42, 50, 16}, "inside")),
+			ef("DataItem", "", lookRect{0, 80, 800, 20}, "wide",
+				ef("Button", "", lookRect{10, 80, 40, 20}, "b2",
+					ef("Text", "", lookRect{12, 82, 30, 16}, "b2"))),
+			ef("Custom", "heading", lookRect{0, 120, 400, 30}, "Title",
+				ef("Text", "", lookRect{10, 125, 50, 20}, "Title")),
+		))
+}
+
+// A big button with a small one on top of it that no place finds; and a link
+// and a button that stand in the same rectangle, each found on its half.
+func elemOverlap() *elemFake {
+	return ef("Window", "", lookRect{0, 0, 800, 600}, "Overlap",
+		ef("Pane", "", lookRect{0, 0, 800, 600}, "P",
+			ef("Button", "", lookRect{0, 0, 100, 80}, "A"),
+			ef("Button", "", lookRect{40, 30, 20, 20}, "B"),
+			ef("Hyperlink", "", lookRect{200, 0, 100, 40}, "L").foundIn(lookRect{200, 0, 50, 40}),
+			ef("Button", "", lookRect{200, 0, 100, 40}, "R").foundIn(lookRect{250, 0, 50, 40}),
+		))
+}
+
 func elemManyRows(n int) *elemFake {
 	var rows []*elemFake
 	for i := 0; i < n; i++ {
@@ -1128,6 +1166,13 @@ func elemManyRows(n int) *elemFake {
 // ---------------------------------------------------------------------------
 // The tables
 // ---------------------------------------------------------------------------
+
+// What a tall line down the left of the toolbars holds: the two buttons, not
+// the bars, the editor or the pane it only runs into.
+var elemToolbarHeld = []lookThing{
+	{Kind: "button", Role: "Button", Name: "Save", Rect: lookRect{10, 5, 60, 30}},
+	{Kind: "button", Role: "Button", Name: "Bold", Rect: lookRect{10, 45, 60, 30}},
+}
 
 func elemRow(y int, file, date, size string) lookThing {
 	return lookThing{Kind: "row", Role: "ListItem", Name: file, Parts: []string{file, date, size}, Rect: lookRect{0, y, 600, 22}}
@@ -1146,7 +1191,30 @@ func TestLookElemThingAtTable(t *testing.T) {
 		// What Windows gives, and what the Mac gives where it is not the same.
 		win want
 		mac *want
+		// Only Windows can say it: the Mac's own words are always lower case
+		// (macRole), and its copy of today never tidies them.
+		winOnly bool
 	}{
+		{
+			name:  "a row whose own word for itself has capitals and spaces is the row",
+			scene: elemRowish, at: lookPoint{20, 8}, light: true, winOnly: true,
+			win: want{lookThing{Kind: "row", Role: "Custom", Name: "capital row", Rect: lookRect{0, 0, 600, 20}}, true},
+		},
+		{
+			name:  "a pane that calls itself a row is gone into and is the row",
+			scene: elemRowish, at: lookPoint{20, 48}, light: true,
+			win: want{lookThing{Kind: "row", Role: "Pane", Name: "pane row", Rect: lookRect{0, 40, 600, 20}}, true},
+		},
+		{
+			name:  "a wide data item is a row, over the button in it",
+			scene: elemRowish, at: lookPoint{20, 88}, light: true,
+			win: want{lookThing{Kind: "row", Role: "DataItem", Name: "wide", Rect: lookRect{0, 80, 800, 20}}, true},
+		},
+		{
+			name:  "a heading is a thing by its own word, not by its kind",
+			scene: elemRowish, at: lookPoint{20, 130}, light: true,
+			win: want{lookThing{Kind: "heading", Role: "Custom", Name: "Title", Rect: lookRect{0, 120, 400, 30}}, true},
+		},
 		{
 			name:  "a word in Explorer's row is the row, with its cells",
 			scene: func() *elemFake { return elemExplorer(3) }, at: lookPoint{100, 70},
@@ -1246,6 +1314,9 @@ func TestLookElemThingAtTable(t *testing.T) {
 	}
 	for _, r := range elemReaders {
 		for _, row := range rows {
+			if r.mac && row.winOnly {
+				continue
+			}
 			w := row.win
 			if r.mac && row.mac != nil {
 				w = *row.mac
@@ -1344,6 +1415,33 @@ func TestLookElemThingsInTable(t *testing.T) {
 				{Kind: "field", Role: "Edit", Name: "Email", Rect: lookRect{0, 0, 300, 30}},
 				{Kind: "field", Role: "Edit", Name: "Phone", Rect: lookRect{0, 30, 300, 30}},
 				{Kind: "field", Role: "Edit", Name: "Fax", Rect: lookRect{0, 60, 300, 30}},
+			},
+		},
+		{
+			name:  "one thing found is not gone round: a thing no place found is left out",
+			scene: elemOverlap, line: elemBox(0, 0, 100, 80), light: true,
+			win: []lookThing{{Kind: "button", Role: "Button", Name: "A", Rect: lookRect{0, 0, 100, 80}}},
+		},
+		{
+			name:  "two things in one rectangle are two things",
+			scene: elemOverlap, line: elemBox(205, 2, 90, 36), light: true,
+			win: []lookThing{
+				{Kind: "link", Role: "Hyperlink", Name: "L", Rect: lookRect{200, 0, 100, 40}},
+				{Kind: "button", Role: "Button", Name: "R", Rect: lookRect{200, 0, 100, 40}},
+			},
+		},
+		{
+			name:  "what the line does not hold is left out when something is held",
+			scene: elemToolbar, line: elemBox(5, 3, 70, 140), light: true,
+			win: elemToolbarHeld,
+		},
+		{
+			name: "a container whose children the line does not hold: what was found",
+			// A stroke with no inside, down two rows.
+			scene: func() *elemFake { return elemExplorer(5) }, line: []lookPoint{{30, 64}, {30, 120}, {31, 120}, {31, 64}}, light: true,
+			win: []lookThing{
+				{Kind: "row", Role: "ListItem", Name: "report.pdf", Rect: lookRect{0, 60, 600, 22}},
+				{Kind: "row", Role: "ListItem", Name: "photo.jpg", Rect: lookRect{0, 104, 600, 22}},
 			},
 		},
 		{

@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"reflect"
 	"runtime"
 	"strings"
@@ -18,9 +19,12 @@ import (
 // The look's reading on a real Windows desktop, read twice at each place:
 // once by the shared reading (notch_elem.go over lookUIA) and once by a copy
 // of notch_look_windows.go as it was on notch/main (9e7baec27), below, under
-// names ending in Then. Whatever the two read must be the same: a window this
-// test owns (a list, buttons, a field and a password field), and whatever
-// else is on the screen. Nothing is clicked, focused or typed into.
+// names ending in Then. Whatever the two read on a window this test owns (a
+// list, buttons, a field, a password field and a list view with cells) must
+// be the same; the rest of the screen only when asked (JARVIS_LOOK_SCREEN).
+// Nothing is clicked, focused or typed into, and no failure prints what was
+// read. The Windows element is also held to each field it reads, on the same
+// window.
 
 // lookThenFound is an element the reading settled on, with what was read of it.
 type lookThenFound struct {
@@ -335,46 +339,122 @@ func lookThenAround(at lookPoint) []string {
 // The test window, and the two readings side by side
 // ---------------------------------------------------------------------------
 
-var tProcSendMessageElem = testUser32.NewProc("SendMessageW")
+var (
+	tProcSendMessageElem    = testUser32.NewProc("SendMessageW")
+	tProcClientToScreenElem = testUser32.NewProc("ClientToScreen")
+	tProcInitCommonControls = syscall.NewLazyDLL("comctl32.dll").NewProc("InitCommonControlsEx")
+)
+
+// The list view's column and item, as comctl32 reads them (LVCOLUMNW,
+// LVITEMW); Go lays these out as C does.
+type elemLvColumn struct {
+	mask      uint32
+	fmt       int32
+	cx        int32
+	text      *uint16
+	textMax   int32
+	subItem   int32
+	image     int32
+	order     int32
+	cxMin     int32
+	cxDefault int32
+	cxIdeal   int32
+}
+
+type elemLvItem struct {
+	mask      uint32
+	item      int32
+	subItem   int32
+	state     uint32
+	stateMask uint32
+	text      *uint16
+	textMax   int32
+	image     int32
+	lParam    uintptr
+	indent    int32
+	groupID   int32
+	columns   uint32
+	puColumns uintptr
+	colFmt    uintptr
+	group     int32
+}
+
+// elemTestWin is the window the test opens: its place on the screen and its
+// controls by name.
+type elemTestWin struct {
+	rect lookRect
+	hwnd map[string]uintptr
+}
+
+// The rows of the list view: name, size, kind.
+var elemLvRows = [][3]string{
+	{"alpha.txt", "12 KB", "Text"},
+	{"beta.png", "40 KB", "Picture"},
+	{"gamma.pdf", "7 KB", "Document"},
+}
 
 // openElemTestWindow opens a window that is not activated and stays on top:
-// a list of six, two buttons, a field and a password field. Its rectangle
-// on the screen comes back.
-func openElemTestWindow(t *testing.T) lookRect {
+// a list of six, two buttons, a field, a password field and a list view in
+// report view whose rows have cells.
+func openElemTestWindow(t *testing.T) elemTestWin {
 	t.Helper()
 	done := make(chan struct{})
 	ready := make(chan error, 1)
 	var top, tid uintptr
+	hwnd := map[string]uintptr{}
 	go func() {
 		runtime.LockOSThread()
 		defer close(done)
 		tid, _, _ = procGetCurrentThread.Call()
+		icc := [2]uint32{8, 0x1 /* ICC_LISTVIEW_CLASSES */}
+		tProcInitCommonControls.Call(uintptr(unsafe.Pointer(&icc)))
 		inst, cls := registerTestWindowClass()
 		title, _ := syscall.UTF16PtrFromString("Jarvis look reading test")
 		const wsOverlapped, wsVisible, wsChild, wsBorder, wsVScroll = 0x00CF0000, 0x10000000, 0x40000000, 0x00800000, 0x00200000
 		const exToolWindow, exNoActivate, exTopmost = 0x00000080, 0x08000000, 0x00000008
 		top, _, _ = tProcCreateWindowExW.Call(exToolWindow|exNoActivate|exTopmost, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(title)),
-			wsOverlapped|wsVisible, 60, 60, 420, 300, 0, 0, inst, 0)
+			wsOverlapped|wsVisible, 60, 60, 470, 340, 0, 0, inst, 0)
 		if top == 0 {
 			ready <- fmt.Errorf("CreateWindowExW failed for the test window")
 			return
 		}
-		mk := func(class, text string, style, x, y, w, h, id uintptr) uintptr {
+		mk := func(name, class, text string, style, x, y, w, h, id uintptr) uintptr {
 			c, _ := syscall.UTF16PtrFromString(class)
 			s, _ := syscall.UTF16PtrFromString(text)
-			hwnd, _, _ := tProcCreateWindowExW.Call(0, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(s)),
+			h2, _, _ := tProcCreateWindowExW.Call(0, uintptr(unsafe.Pointer(c)), uintptr(unsafe.Pointer(s)),
 				wsChild|wsVisible|wsBorder|style, x, y, w, h, top, id, inst, 0)
-			return hwnd
+			hwnd[name] = h2
+			return h2
 		}
-		list := mk("LISTBOX", "", wsVScroll, 10, 10, 180, 200, 201)
+		list := mk("list", "LISTBOX", "", wsVScroll, 10, 10, 180, 150, 201)
 		for _, item := range []string{"one", "two", "three", "four", "five", "six"} {
 			s, _ := syscall.UTF16PtrFromString(item)
 			tProcSendMessageElem.Call(list, 0x0180 /* LB_ADDSTRING */, 0, uintptr(unsafe.Pointer(s)))
 		}
-		mk("BUTTON", "Send", 0, 200, 10, 120, 30, 202)
-		mk("BUTTON", "Cancel", 0, 200, 50, 120, 30, 203)
-		mk("EDIT", "hello", 0, 200, 90, 180, 26, 204)
-		mk("EDIT", "secret", 0x20 /* ES_PASSWORD */, 200, 130, 180, 26, 205)
+		mk("send", "BUTTON", "Send", 0, 200, 10, 120, 30, 202)
+		mk("cancel", "BUTTON", "Cancel", 0, 200, 50, 120, 30, 203)
+		mk("field", "EDIT", "hello", 0, 200, 90, 180, 26, 204)
+		mk("password", "EDIT", "secret", 0x20 /* ES_PASSWORD */, 200, 130, 180, 26, 205)
+		lv := mk("rows", "SysListView32", "", 0x1 /* LVS_REPORT */, 10, 170, 430, 120, 206)
+		if lv == 0 {
+			ready <- fmt.Errorf("no list view")
+			return
+		}
+		for i, col := range []string{"Name", "Size", "Kind"} {
+			s, _ := syscall.UTF16PtrFromString(col)
+			c := elemLvColumn{mask: 0x2 | 0x4 | 0x8 /* WIDTH TEXT SUBITEM */, cx: 140, text: s, subItem: int32(i)}
+			tProcSendMessageElem.Call(lv, 0x1061 /* LVM_INSERTCOLUMNW */, uintptr(i), uintptr(unsafe.Pointer(&c)))
+		}
+		for i, row := range elemLvRows {
+			s, _ := syscall.UTF16PtrFromString(row[0])
+			it := elemLvItem{mask: 0x1 /* LVIF_TEXT */, item: int32(i), text: s}
+			tProcSendMessageElem.Call(lv, 0x104D /* LVM_INSERTITEMW */, 0, uintptr(unsafe.Pointer(&it)))
+			for j := 1; j < 3; j++ {
+				s, _ := syscall.UTF16PtrFromString(row[j])
+				sub := elemLvItem{subItem: int32(j), text: s}
+				tProcSendMessageElem.Call(lv, 0x1074 /* LVM_SETITEMTEXTW */, uintptr(i), uintptr(unsafe.Pointer(&sub)))
+			}
+		}
 		ready <- nil
 		// Waits in GetMessage, so that UI Automation's questions to the
 		// window are answered at once.
@@ -397,9 +477,53 @@ func openElemTestWindow(t *testing.T) lookRect {
 		<-done
 	})
 	time.Sleep(400 * time.Millisecond)
+	return elemTestWin{rect: elemWindowRect(top), hwnd: hwnd}
+}
+
+func elemWindowRect(hwnd uintptr) lookRect {
 	var rc w32Rect
-	tProcGetWindowRect.Call(top, uintptr(unsafe.Pointer(&rc)))
+	tProcGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&rc)))
 	return lookRect{int(rc.Left), int(rc.Top), int(rc.Right - rc.Left), int(rc.Bottom - rc.Top)}
+}
+
+func elemMiddle(r lookRect) lookPoint { return lookPoint{r.X + r.W/2, r.Y + r.H/2} }
+
+// elemRowRect is a list view row's place on the screen.
+func elemRowRect(lv uintptr, row int) lookRect {
+	var rc w32Rect // LVIR_BOUNDS is 0, the rect's left on the way in
+	tProcSendMessageElem.Call(lv, 0x100E /* LVM_GETITEMRECT */, uintptr(row), uintptr(unsafe.Pointer(&rc)))
+	pt := [2]int32{rc.Left, rc.Top}
+	tProcClientToScreenElem.Call(lv, uintptr(unsafe.Pointer(&pt)))
+	return lookRect{int(pt[0]), int(pt[1]), int(rc.Right - rc.Left), int(rc.Bottom - rc.Top)}
+}
+
+// elemShow says what was read without a word of it: kinds, roles, places and
+// lengths. A failure may come from whatever is on the person's screen.
+func elemShow(v any) string {
+	thing := func(t lookThing) string {
+		return fmt.Sprintf("%s/%s at %v name %d value %d parts %d", t.Kind, t.Role, t.Rect,
+			len([]rune(t.Name)), len([]rune(t.Value)), len(t.Parts))
+	}
+	switch v := v.(type) {
+	case elemAt:
+		return fmt.Sprintf("ok %v: %s", v.Ok, thing(v.Thing))
+	case []lookThing:
+		if v == nil {
+			return "none"
+		}
+		out := make([]string, 0, len(v))
+		for _, t := range v {
+			out = append(out, thing(t))
+		}
+		return fmt.Sprintf("%d: [%s]", len(v), strings.Join(out, "; "))
+	case []string:
+		lens := make([]int, 0, len(v))
+		for _, s := range v {
+			lens = append(lens, len([]rune(s)))
+		}
+		return fmt.Sprintf("%d names of %v runes", len(v), lens)
+	}
+	return fmt.Sprintf("%T", v)
 }
 
 // elemTwice reads with the copy of today and with the shared reading. When
@@ -413,7 +537,7 @@ func elemTwice[T any](t *testing.T, what string, read func() (then, now T)) T {
 	}
 	then, now = read()
 	if !reflect.DeepEqual(then, now) {
-		t.Errorf("%s:\nthen %+v\n now %+v", what, then, now)
+		t.Errorf("%s:\nthen %s\n now %s", what, elemShow(then), elemShow(now))
 	}
 	return now
 }
@@ -446,7 +570,7 @@ func elemCompareIn(t *testing.T, line []lookPoint, seen func(lookThing)) []lookT
 	w := &lookWindows{}
 	var last []lookThing
 	for _, light := range []bool{true, false} {
-		last = elemTwice(t, fmt.Sprintf("things in %v light %v", line, light), func() ([]lookThing, []lookThing) {
+		last = elemTwice(t, fmt.Sprintf("things in %v light %v", lookBounds(line), light), func() ([]lookThing, []lookThing) {
 			return lookThenThingsIn(line, light), w.ThingsIn(line, light)
 		})
 		for _, thing := range last {
@@ -456,34 +580,53 @@ func elemCompareIn(t *testing.T, line []lookPoint, seen func(lookThing)) []lookT
 	return last
 }
 
+// The test window, read by both: points on a grid, lines of two sizes, and
+// the middle of each control and of each list view cell. Set
+// JARVIS_LOOK_SCREEN=1 to read the rest of the screen as well (it is never
+// read otherwise, and what it says is never printed).
 func TestLookElemWindowsSharedReadsAsBefore(t *testing.T) {
-	win := openElemTestWindow(t)
-	var listItems, buttons, fields int
+	tw := openElemTestWindow(t)
+	win := tw.rect
+	var listItems, buttons, fields, rows int
 	noSecret := func(thing lookThing) {
 		if strings.Contains(thing.Value, "secret") || strings.Contains(strings.Join(thing.Parts, " "), "secret") {
-			t.Errorf("the password field was read: %+v", thing)
+			t.Errorf("the password field was read: %s", elemShow([]lookThing{thing}))
 		}
-		switch thing.Role {
-		case "ListItem":
+		switch {
+		case thing.Kind == "row" && len(thing.Parts) >= 2:
+			rows++
+		case thing.Role == "ListItem":
 			listItems++
-		case "Button":
+		case thing.Role == "Button":
 			buttons++
-		case "Edit":
+		case thing.Role == "Edit":
 			fields++
 		}
 	}
-	for y := win.Y; y < win.Y+win.H; y += 14 {
-		for x := win.X; x < win.X+win.W; x += 14 {
-			elemCompareAt(t, lookPoint{x, y}, noSecret)
+	var points []lookPoint
+	for y := win.Y + 4; y < win.Y+win.H; y += 28 {
+		for x := win.X + 4; x < win.X+win.W; x += 28 {
+			points = append(points, lookPoint{x, y})
 		}
 	}
+	for _, name := range []string{"send", "cancel", "field", "password"} {
+		points = append(points, elemMiddle(elemWindowRect(tw.hwnd[name])))
+	}
+	for i := range elemLvRows {
+		r := elemRowRect(tw.hwnd["rows"], i)
+		for _, x := range []int{70, 210, 350} {
+			points = append(points, lookPoint{r.X + x, r.Y + r.H/2})
+		}
+	}
+	for _, p := range points {
+		elemCompareAt(t, p, noSecret)
+	}
 	most := 0
-	for _, size := range []int{30, 70, 140} {
-		for y := win.Y; y+size <= win.Y+win.H; y += 35 {
-			for x := win.X; x+size <= win.X+win.W; x += 35 {
-				things := elemCompareIn(t, elemBox(x, y, size, size), noSecret)
+	for _, size := range []int{40, 140} {
+		for y := win.Y; y+size <= win.Y+win.H; y += 70 {
+			for x := win.X; x+size <= win.X+win.W; x += 70 {
 				n := 0
-				for _, thing := range things {
+				for _, thing := range elemCompareIn(t, elemBox(x, y, size, size), noSecret) {
 					if thing.Role == "ListItem" {
 						n++
 					}
@@ -492,17 +635,16 @@ func TestLookElemWindowsSharedReadsAsBefore(t *testing.T) {
 			}
 		}
 	}
-	if listItems == 0 || buttons == 0 || fields == 0 {
-		t.Fatalf("the test window was not read: %d list items, %d buttons, %d fields", listItems, buttons, fields)
+	if listItems == 0 || buttons == 0 || fields == 0 || rows == 0 {
+		t.Fatalf("the test window was not read: %d list items, %d buttons, %d fields, %d rows with cells", listItems, buttons, fields, rows)
 	}
 	if most < 2 {
-		t.Fatalf("no line held two of the list's items (%d)", most)
+		t.Fatalf("no line held two of a list's items (%d)", most)
 	}
-	t.Logf("window: %d list items, %d buttons, %d fields read; up to %d items in one line", listItems, buttons, fields, most)
-	if testing.Short() {
+	t.Logf("window: %d list items, %d buttons, %d fields, %d rows with cells; up to %d items in one line", listItems, buttons, fields, rows, most)
+	if os.Getenv("JARVIS_LOOK_SCREEN") != "1" {
 		return
 	}
-	// Whatever else is on the screen, more coarsely.
 	cx, _, _ := procGetSystemMetrics.Call(0)
 	cy, _, _ := procGetSystemMetrics.Call(1)
 	read := 0
@@ -518,4 +660,137 @@ func TestLookElemWindowsSharedReadsAsBefore(t *testing.T) {
 		}
 	}
 	t.Logf("screen: %d things read", read)
+}
+
+// The Windows element itself (lookUIAElem), field by field, against controls
+// whose answers are known: what the comparison above cannot tell, because
+// the copy of today reads the same properties the same way.
+func TestLookElemWindowsElementReadsEachField(t *testing.T) {
+	tw := openElemTestWindow(t)
+	// Inside Read the test runs on the COM thread: a failure there is told
+	// and the reading ends, never t.Fatal (it would end that thread).
+	at := func(elemAt lookElemAt, name string) *lookUIAElem {
+		t.Helper()
+		e, ok := elemAt(elemMiddle(elemWindowRect(tw.hwnd[name])))
+		if !ok {
+			t.Errorf("nothing read at the %s", name)
+			return nil
+		}
+		return e.(*lookUIAElem)
+	}
+	ok := lookUIA{}.Read(func(elemAt lookElemAt) {
+		for _, name := range []string{"send", "field", "password", "cancel"} {
+			e := at(elemAt, name)
+			if e == nil {
+				return
+			}
+			e.Release()
+		}
+		send := at(elemAt, "send")
+		defer send.Release()
+		if send.Role() != "Button" || send.Name() != "Send" || send.Secure() {
+			t.Errorf("the button: role %q name %q secure %v", send.Role(), send.Name(), send.Secure())
+		}
+		// In the system's language ("button", "Pulsante").
+		if local := send.Local(); local == "" {
+			t.Errorf("the button's own word for itself: %q", local)
+		}
+		want := elemWindowRect(tw.hwnd["send"])
+		if got := send.Rect(); got != want {
+			t.Errorf("the button is at %v, its window at %v", got, want)
+		}
+
+		field := at(elemAt, "field")
+		defer field.Release()
+		if field.Role() != "Edit" || field.Secure() || field.Value() != "hello" {
+			t.Errorf("the field: role %q secure %v value %q", field.Role(), field.Secure(), field.Value())
+		}
+		password := at(elemAt, "password")
+		defer password.Release()
+		if password.Role() != "Edit" || !password.Secure() {
+			t.Errorf("the password field: role %q secure %v", password.Role(), password.Secure())
+		}
+
+		// A list view row: found from its first cell, read cell by cell.
+		r := elemRowRect(tw.hwnd["rows"], 0)
+		leaf, found := elemAt(lookPoint{r.X + 70, r.Y + r.H/2})
+		if !found {
+			t.Errorf("nothing read in the list view at %v", r)
+			return
+		}
+		row := leaf
+		if row.Role() == "List" {
+			// This list view answers a place with itself: its first row is
+			// its first child that is a row (the header comes before).
+			kids := row.Children(notchLookMaxParts, false)
+			row.Release()
+			row = nil
+			for _, k := range kids {
+				if row == nil && k.Role() == "ListItem" {
+					row = k
+					continue
+				}
+				k.Release()
+			}
+			if row == nil {
+				t.Errorf("the list view has no rows among %d children", len(kids))
+				return
+			}
+		}
+		var climbed []string
+		for i := 0; i < 3 && row.Role() != "ListItem"; i++ {
+			climbed = append(climbed, row.Role())
+			up, ok := row.Parent()
+			row.Release()
+			if !ok {
+				t.Errorf("no row above the cell at %v: %v", r, climbed)
+				return
+			}
+			row = up
+		}
+		defer row.Release()
+		if row.Role() != "ListItem" {
+			t.Errorf("the list view row at %v reads as %q, under %v", r, row.Role(), climbed)
+			return
+		}
+		one := row.Children(1, false)
+		all := row.Children(notchLookMaxParts, false)
+		var said []string
+		for _, c := range all {
+			said = append(said, lookSays(c))
+			c.Release()
+		}
+		for _, c := range one {
+			c.Release()
+		}
+		if len(one) != 1 || len(all) < 3 {
+			t.Errorf("a row's cells: %d when one is asked for, %d of up to twelve", len(one), len(all))
+		}
+		if joined := strings.Join(said, "|"); !strings.Contains(joined, "12 KB") || !strings.Contains(joined, "Text") {
+			t.Errorf("a row's cells say %q", said)
+		}
+		thing := lookDescribe(row, false, lookUIAInner)
+		if thing.Kind != "row" || len(thing.Parts) < 3 {
+			t.Errorf("the row is read as %+v", thing)
+		}
+
+		// Release gives the element back once, and only once.
+		cancel := at(elemAt, "cancel")
+		raw := cancel.elem
+		before := raw.AddRef()
+		cancel.Release()
+		if cancel.elem != nil {
+			t.Error("a released element still holds its object")
+		}
+		cancel.Release()
+		after := raw.AddRef()
+		raw.Release()
+		raw.Release()
+		if after != before {
+			t.Errorf("Release gave back %d holds, not one", int(before)-int(after)+1)
+		}
+	})
+	if !ok {
+		t.Fatal("the reading could not begin")
+	}
 }

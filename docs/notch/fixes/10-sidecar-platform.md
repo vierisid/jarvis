@@ -359,12 +359,19 @@ the shared seams.
   property at a time on the COM thread; `lookAX`, read whole when fetched)
   and how far into a cell the words are looked for (0 Windows, 3 Mac).
   On Windows the reading was also compared live, old copy against shared,
-  on a window the test opens and on the whole screen. Two things differ on
-  Windows and neither shows: a line's container has all its children
-  fetched (up to 400 handles) where it stopped at the sixtieth kept, though
-  none past that is measured; and the names round a place come tidied,
-  which `lookAroundNames` did anyway. The Mac files changed but were not
-  compiled here.
+  on a window the test opens (and on the whole screen once, by hand: the
+  sweep runs only with JARVIS_LOOK_SCREEN=1 and never prints what it read).
+  Two things differ on Windows and neither shows: a line's container has
+  all its children fetched (up to 400 handles) where it stopped at the
+  sixtieth kept, though none past that is measured; and the names round a
+  place come tidied, which `lookAroundNames` did anyway. The macOS runner
+  built and tested the Mac change (CI run 46487417052). Review fixes in
+  "notch: review of step 6 phase A: a table row per surviving mutant, the
+  Windows element held to each field, and a cheaper live test that prints
+  nothing it read": every named mutant of notch_elem.go fails a test; the
+  Windows element's Children limit, Secure, Local and Release each fail a
+  Windows test when broken (run on the desktop); the live test takes about
+  15 s.
 - Step 6, phases B and C (the act verbs): pending.
 
 ## Only a Mac can say (and one look on Windows)

@@ -1608,6 +1608,8 @@ Code: `src/notch/rounds.ts` (telling a repeated round from shapes),
 recorder and `notch.act`), `notch_mac_darwin.go` (windows, what a program
 says of itself, the clipboard, a click or a key made as if by hand),
 `notch_mac.go` (which keys are steps, tested), `notch_look_darwin.go`.
+What a place or a line means, and what is read of it, is one reading for
+both: `sidecar/notch_elem.go`, with the platform files only fetching.
 
 96. **The notch watches the shape of what the hands do, and only the
     shape.** With the notch on, the desktop app keeps its mouse and keyboard
