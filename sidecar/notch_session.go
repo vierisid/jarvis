@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"log"
 	"sync"
 	"sync/atomic"
@@ -24,10 +27,19 @@ import (
 // look's hands, which have no thread of their own and whose tap is off
 // while nothing is wanted. None of them is asked anything with the notch off.
 //
-// A notchSession is made for each connection. SetOn(true) starts the polls
-// and gives the look its hands; SetOn(false) takes all of it away again and
-// waits until it has stopped. Close is SetOn(false) for good: the connection
-// has ended, and a late word from it starts nothing.
+// A notchSession is made for each connection (newNotchConnSession). It owns
+// what the notch says on that connection: the one queue everything goes out
+// through, and the senders of the talk, the call, the look, the around and
+// the where. SetOn(true) starts the polls and gives the look its hands;
+// SetOn(false) takes all of it away again and waits until it has stopped.
+// Close is SetOn(false) for good: the talk and the call are forgotten, the
+// queue ends, and a late word from the connection starts nothing.
+//
+// The session of the moment is the one thing kept about the connection
+// outside it (notchSessionNow). What lives across connections (the never
+// list, the icons, the pen and the line on screen) stays in notchWhere,
+// notchAround, notchLooker, notchTalk and notchCalls, which a session is
+// given.
 
 // lookStopper is hands whose threads can be ended. Hands that cannot (the
 // Mac's, which live on the main thread's taps) are made once and kept, as
@@ -65,6 +77,14 @@ type notchSession struct {
 	on     bool
 	closed bool
 
+	// The connection's queue and its way to the brain (newNotchConnSession);
+	// nil in a session a test makes with its own says.
+	out    *notchOut
+	outEnd context.CancelFunc
+	send   func(evt SidecarEvent, body []byte) error
+	talk   *notchTalker
+	calls  *NotchCall
+
 	starts notchStarts
 	says   notchSessionSays
 
@@ -76,15 +96,125 @@ type notchSession struct {
 
 	whereStop  func()
 	aroundStop func()
-	hands      lookHands
+	// Read by jobs (notchActHands) from any goroutine: written under mu,
+	// read with its own lock.
+	handsMu sync.Mutex
+	hands   lookHands
 }
 
 func newNotchSession(starts notchStarts, says notchSessionSays) *notchSession {
 	return &notchSession{
 		starts: starts, says: says,
 		where: notchWhere, around: notchAround, look: notchLooker,
+		talk: notchTalk, calls: notchCalls,
 		lookAway: notchLookAway, watchOff: notchWatchOff,
 	}
+}
+
+// The session of the connection of the moment, or nil with none.
+var notchSessionNow atomic.Pointer[notchSession]
+
+// newNotchConnSession makes a connection's session and makes it the one of
+// the moment. Everything it says goes out through one queue of its own
+// (notch_out.go), which ends with ctx or with Close. Until a microphone is
+// given (UseMic), a hold of the talk keys is answered "refused".
+func newNotchConnSession(ctx context.Context, send func(ctx context.Context, evt SidecarEvent, body []byte) error) *notchSession {
+	s := newNotchSession(notchStartsHere(), notchSessionSays{})
+	outCtx, outEnd := context.WithCancel(ctx)
+	s.out, s.outEnd = newNotchOut(outCtx, notchOutRoom), outEnd
+	s.send = func(evt SidecarEvent, body []byte) error { return send(ctx, evt, body) }
+	s.says = notchSessionSays{
+		look: func(payload map[string]any, body []byte) {
+			s.say(notchLookEvent, payload, body, "application/x-notch-look", fmt.Sprintf("look: %v", payload["phase"]))
+		},
+		around: func(payload map[string]any) {
+			s.say(notchAroundEvent, payload, nil, "", "what is going on around the person")
+		},
+		where: func(payload map[string]any, icon []byte) {
+			// "Looking away" must not be the event a full queue drops: every
+			// event the notch sends is high.
+			s.say(notchWhereEvent, payload, icon, "image/png", "where the person is")
+		},
+	}
+	s.talk.use(nil, s.sayTalk)
+	notchSessionNow.Store(s)
+	return s
+}
+
+// say puts one event on the queue. The person is waiting on every one of
+// them: never the event dropped when the brain's queue is full. A body goes
+// beside the event, not in its payload.
+func (s *notchSession) say(kind string, payload map[string]any, body []byte, mime, what string) {
+	evt := SidecarEvent{Type: "sidecar_event", EventType: kind, Timestamp: time.Now().UnixMilli(), Priority: "high", Payload: payload}
+	if body != nil {
+		evt.Binary = BinaryDataInline{Type: "inline", MimeType: mime}
+	}
+	s.out.do(func() {
+		if err := s.send(evt, body); err != nil {
+			log.Printf("[notch] %s did not reach the brain: %v", what, err)
+		}
+	})
+}
+
+// sayTalk is what the talk keys record.
+func (s *notchSession) sayTalk(phase string, payload map[string]any, pcm []byte) {
+	payload["phase"] = phase
+	mime := ""
+	if pcm != nil {
+		mime = "audio/pcm"
+	}
+	s.say(notchTalkEvent, payload, pcm, mime, fmt.Sprintf("talk: %q", phase))
+}
+
+// sayCall is what is heard of a call: the kind and the size in the log,
+// never what was said.
+func (s *notchSession) sayCall(payload map[string]any, pcm []byte) {
+	mime := ""
+	if pcm != nil {
+		mime = "audio/pcm"
+	}
+	s.say(notchCallEvent, payload, pcm, mime, fmt.Sprintf("call: a %v", payload["phase"]))
+}
+
+// SayPage is what the notch's page says to the brain, as it came.
+func (s *notchSession) SayPage(text string) {
+	s.say("notch.message", map[string]any{"message": json.RawMessage(text)}, nil, "", "a message from the page")
+}
+
+// UseMic gives the talk keys this connection's microphone.
+func (s *notchSession) UseMic(mic *notchTalkMic) {
+	s.talk.use(mic, s.sayTalk)
+}
+
+// ForgetMic takes it away again, before the microphone itself goes.
+func (s *notchSession) ForgetMic() {
+	s.talk.forget()
+}
+
+// UseCalls gives the call listener (notch_call.go) its devices; what it
+// hears goes out on this connection.
+func (s *notchSession) UseCalls(ears *notchCallEars) {
+	s.calls.Use(ears, s.sayCall)
+}
+
+// ForgetCalls closes the devices and stops telling, before they go.
+func (s *notchSession) ForgetCalls() {
+	s.calls.Forget()
+}
+
+// Hands are the look's hands of the moment, which also move Jarvis's
+// pointers for a job. Nil while the notch is off on a system whose hands
+// stop, and where the look has none.
+func (s *notchSession) Hands() lookHands {
+	s.handsMu.Lock()
+	defer s.handsMu.Unlock()
+	return s.hands
+}
+
+func (s *notchSession) setHands(hands lookHands) {
+	s.handsMu.Lock()
+	s.hands = hands
+	s.handsMu.Unlock()
 }
 
 // SetOn is the brain saying whether it has the notch on.
@@ -101,12 +231,30 @@ func (s *notchSession) SetOn(on bool) {
 	}
 }
 
-// Close ends the session with its connection.
+// Close ends the session with its connection: what it started stops, the
+// talk and the call are forgotten, and its queue ends.
 func (s *notchSession) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
 	s.stop()
 	s.closed = true
+	notchSessionNow.CompareAndSwap(s, nil)
+	if s.out != nil {
+		s.talk.forget()
+		s.calls.Forget()
+		s.outEnd()
+	}
+}
+
+// notchSessionOff is the notch switched off on this connection by other
+// means than the register_ack (notch.configure {enabled: false}).
+func notchSessionOff() {
+	if s := notchSessionNow.Load(); s != nil {
+		s.SetOn(false)
+	}
 }
 
 func (s *notchSession) start() {
@@ -116,11 +264,10 @@ func (s *notchSession) start() {
 	s.on = true
 	// Looking at a thing on the screen (notch_looker.go): what a line held
 	// goes out on this connection.
-	if notchStoppedYet("look") {
-		s.hands = s.starts.hands(s.look)
+	if s.hands == nil && notchStoppedYet("look") {
+		s.setHands(s.starts.hands(s.look))
 	}
 	if s.hands != nil {
-		setNotchLookHands(s.hands)
 		s.look.Use(s.hands, s.lookAway, s.says.look)
 	}
 	// Whether the person is on a call, and whether this machine has a
@@ -151,12 +298,10 @@ func (s *notchSession) stop() {
 		notchStopWithin("around", s.aroundStop)
 		s.aroundStop = nil
 	}
-	if s.hands != nil {
-		if stopper, ok := s.hands.(lookStopper); ok {
-			clearNotchLookHands(s.hands)
-			notchStopWithin("look", stopper.Stop)
-		}
-		s.hands = nil
+	// Hands that cannot stop stay the look's, as they always were.
+	if stopper, ok := s.hands.(lookStopper); ok {
+		s.setHands(nil)
+		notchStopWithin("look", stopper.Stop)
 	}
 	// Nothing heard before is said to the next brain (notch_where.go,
 	// notch_around.go): only what is heard after the next start.
@@ -221,38 +366,12 @@ func notchStoppedYet(part string) bool {
 	}
 }
 
-// The look's hands of the moment, which also move Jarvis's pointers for a
-// job (notchActHands). Nil while the notch is off on a system whose hands
-// stop, and where the look has none.
-type lookHandsHeld struct{ hands lookHands }
-
-var notchLookHandsNow atomic.Pointer[lookHandsHeld]
-
+// currentNotchLookHands is the look's hands of the session of the moment.
 func currentNotchLookHands() lookHands {
-	if held := notchLookHandsNow.Load(); held != nil {
-		return held.hands
+	if s := notchSessionNow.Load(); s != nil {
+		return s.Hands()
 	}
 	return nil
-}
-
-// setNotchLookHands makes hands the look's hands of the moment and gives
-// back the ones before.
-func setNotchLookHands(hands lookHands) lookHands {
-	var held *lookHandsHeld
-	if hands != nil {
-		held = &lookHandsHeld{hands}
-	}
-	if was := notchLookHandsNow.Swap(held); was != nil {
-		return was.hands
-	}
-	return nil
-}
-
-// clearNotchLookHands takes hands away, if they are still the ones of the moment.
-func clearNotchLookHands(hands lookHands) {
-	if held := notchLookHandsNow.Load(); held != nil && held.hands == hands {
-		notchLookHandsNow.CompareAndSwap(held, nil)
-	}
 }
 
 // Hands that cannot stop are made once for the life of the program, as they

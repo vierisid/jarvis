@@ -328,7 +328,22 @@ the shared seams.
   something not true there (it failed under some test orders). It now makes
   a window on the icon thread and proves the thread answers it while it
   waits.
-- Step 8 phase B, the session owning the rest: pending.
+- Step 8 phase B, the session owning the rest: done in "notch: one
+  session per connection owns the notch's queue, talk, call, look, around
+  and where, and notch.configure off stops it too". `newNotchConnSession`
+  makes the connection's out queue and every sender (page, talk, call,
+  look, around, where); `UseMic`/`UseCalls` give it the pebble's devices;
+  `Close` stops, forgets the talk and the call and ends the queue. What is
+  kept outside it is one `atomic.Pointer[notchSession]` (the register_ack,
+  `notch.configure {enabled: false}` and jobs' hands read it); the
+  per-connection `whereDecide` and the hands' own atomic are gone. The
+  process-wide parts (notchWhere, notchAround, notchLooker, notchTalk,
+  notchCalls) stay, holding what lives across connections, and are given to
+  the session. Events, their order, priority and log lines are as before.
+  New: `notch.configure {enabled: false}` (never sent by today's brain)
+  now stops the polls as an off in the register_ack does. Tested on Linux
+  with -race and on a Windows 11 desktop (shuffled orders); no darwin file
+  changed in this phase.
 
 ## Only a Mac can say (and one look on Windows)
 

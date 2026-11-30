@@ -149,6 +149,28 @@ func (s *fakeNotchSystem) counts() string {
 		s.whereRun, s.aroundRun, s.handsRun)
 }
 
+// useNotchSession makes s the session of the moment for the length of a test.
+func useNotchSession(t *testing.T, s *notchSession) {
+	t.Helper()
+	prev := notchSessionNow.Swap(s)
+	t.Cleanup(func() { notchSessionNow.Store(prev) })
+}
+
+// setNotchLookHands gives a test hands for jobs to use (notchActHands): a
+// session of the moment that holds them, or none for nil. It gives back the
+// hands before.
+func setNotchLookHands(hands lookHands) lookHands {
+	prev := currentNotchLookHands()
+	if hands == nil {
+		notchSessionNow.Store(nil)
+		return prev
+	}
+	s := newNotchSession(notchStarts{}, notchSessionSays{})
+	s.hands = hands
+	notchSessionNow.Store(s)
+	return prev
+}
+
 // testNotchSession is a session on parts of its own, so that nothing of the
 // program's own where, around or look is touched.
 func testNotchSession(t *testing.T, sys *fakeNotchSystem) (*notchSession, *[]string) {
@@ -180,8 +202,7 @@ func testNotchSession(t *testing.T, sys *fakeNotchSystem) (*notchSession, *[]str
 		sys.mu.Unlock()
 	}
 	sys.where = s.where
-	prev := currentNotchLookHands()
-	t.Cleanup(func() { setNotchLookHands(prev) })
+	useNotchSession(t, s)
 	return s, said
 }
 
@@ -375,8 +396,8 @@ func TestNotchConnectionStartsWithTheNotchAndStopsWithTheConnection(t *testing.T
 	prevStarts := notchStartsHere
 	notchStartsHere = sys.starts
 	t.Cleanup(func() { notchStartsHere = prevStarts })
-	prevHands := currentNotchLookHands()
-	t.Cleanup(func() { setNotchLookHands(prevHands) })
+	prevSession := notchSessionNow.Load()
+	t.Cleanup(func() { notchSessionNow.Store(prevSession) })
 
 	connect := func(notchOn bool) (wait func(), end func()) {
 		starts := sys.whereStartsNow()
@@ -392,7 +413,7 @@ func TestNotchConnectionStartsWithTheNotchAndStopsWithTheConnection(t *testing.T
 		go func() { done <- c.connectAndServe(ctx) }()
 		return func() {
 				deadline := time.Now().Add(5 * time.Second)
-				for c.whereDecide.Load() == nil || (notchOn && sys.whereStartsNow() == starts) {
+				for notchSessionNow.Load() == nil || (notchOn && sys.whereStartsNow() == starts) {
 					if time.Now().After(deadline) {
 						t.Fatalf("the connection did not come up: %s", sys.counts())
 					}
@@ -545,4 +566,95 @@ func TestNotchSessionAStopThatHangsHoldsNothingUp(t *testing.T) {
 		t.Fatalf("not started again once stopped: %d", n)
 	}
 	s.Close()
+}
+
+// notch.configure {enabled: false} is the brain saying off another way: it
+// stops what the register_ack started, as that would.
+func TestNotchConfigureOffSwitchesTheSessionOff(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	s, _ := testNotchSession(t, sys)
+	s.SetOn(true)
+	svc := &NotchService{}
+	svc.Configure(true)
+	if got := sys.counts(); got != "where 1/0 around 1/0 hands 1/0 running 1 1 1" {
+		t.Fatalf("switching on by configure is not the register_ack's word: %s", got)
+	}
+	svc.Configure(false)
+	if got := sys.counts(); got != "where 1/1 around 1/1 hands 1/1 running 0 0 0" {
+		t.Fatalf("configure off left the notch running: %s", got)
+	}
+	s.Close()
+}
+
+// A connection's session says everything through its one queue, in the
+// order it was said, every event high, each body beside its event; once
+// closed it says nothing more, forgets the talk and the call, and is no
+// longer the session of the moment.
+func TestNotchConnSessionSaysThroughOneQueueUntilClosed(t *testing.T) {
+	prevSession := notchSessionNow.Load()
+	t.Cleanup(func() { notchSessionNow.Store(prevSession) })
+	var mu sync.Mutex
+	var sent []string
+	send := func(_ context.Context, evt SidecarEvent, body []byte) error {
+		mu.Lock()
+		defer mu.Unlock()
+		mime := ""
+		if inline, ok := evt.Binary.(BinaryDataInline); ok {
+			mime = inline.MimeType
+		}
+		sent = append(sent, fmt.Sprintf("%s %s %s %d", evt.EventType, evt.Priority, mime, len(body)))
+		return nil
+	}
+	s := newNotchConnSession(context.Background(), send)
+	if notchSessionNow.Load() != s {
+		t.Fatal("not the session of the moment")
+	}
+	s.SayPage(`{"a":1}`)
+	s.says.where(map[string]any{"app": "x"}, []byte{1, 2})
+	s.says.around(map[string]any{"call": true})
+	s.says.look(map[string]any{"phase": "line"}, []byte{1})
+	s.sayTalk("end", map[string]any{}, []byte{1, 2, 3})
+	s.sayCall(map[string]any{"phase": "heard"}, nil)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		mu.Lock()
+		n := len(sent)
+		mu.Unlock()
+		if n == 6 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	want := "notch.message high  0 | notch.where high image/png 2 | notch.around high  0 | notch.look high application/x-notch-look 1 | notch.talk high audio/pcm 3 | notch.call high  0"
+	mu.Lock()
+	got := strings.Join(sent, " | ")
+	mu.Unlock()
+	if got != want {
+		t.Fatalf("\n got %s\nwant %s", got, want)
+	}
+	s.UseCalls(&notchCallEars{Muted: func() bool { return false }})
+	s.Close()
+	s.Close() // twice is nothing
+	if notchSessionNow.Load() != nil {
+		t.Fatal("a closed session is still the one of the moment")
+	}
+	s.calls.mu.Lock()
+	ears := s.calls.ears
+	s.calls.mu.Unlock()
+	if ears != nil {
+		t.Fatal("the call kept its ears after the session closed")
+	}
+	s.talk.mu.Lock()
+	talkSend := s.talk.send
+	s.talk.mu.Unlock()
+	if talkSend != nil {
+		t.Fatal("the talk kept its sender after the session closed")
+	}
+	s.SayPage(`{"late":1}`)
+	time.Sleep(20 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(sent) != 6 {
+		t.Fatalf("said after close: %v", sent)
+	}
 }

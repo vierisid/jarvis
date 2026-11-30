@@ -101,9 +101,6 @@ type SidecarClient struct {
 	// rebuilt by reloadConfig), so the two can't be captured in one closure.
 	wakeSuppress atomic.Pointer[func(playing bool)]
 	// wakeDecide is the current connection's way to act on the brain's word
-	// What the present connection does when the brain says whether it has
-	// the notch on: tell it where the person is, or not (notch_where.go).
-	whereDecide atomic.Pointer[func(notchOn bool)]
 	// about listening for its name (pebble_wake.go, wakeHold). Nil when this
 	// connection has no wake listener.
 	wakeDecide atomic.Pointer[func(notchOn bool)]
@@ -673,107 +670,19 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 	wakeHold.Store(wakeUndecided)
 	defer wakeHold.Store(wakeAllowed)
 
-	// Everything the notch says to the brain on this connection goes out from
-	// one goroutine, in order, and the one who says it never waits
-	// (notch_out.go).
-	notchOutCtx, notchOutEnd := context.WithCancel(ctx)
-	defer notchOutEnd()
-	notchSays := newNotchOut(notchOutCtx, notchOutRoom)
-
-	// What the notch's talk keys record goes out on this connection. Until a
-	// microphone is given below, a hold of the keys is answered "refused".
-	talkSend := func(phase string, payload map[string]any, pcm []byte) {
-		payload["phase"] = phase
-		evt := SidecarEvent{
-			Type:      "sidecar_event",
-			EventType: notchTalkEvent,
-			Timestamp: time.Now().UnixMilli(),
-			// The person is waiting on it: never the event dropped from a full queue.
-			Priority: "high",
-			Payload:  payload,
-		}
-		if pcm != nil {
-			evt.Binary = BinaryDataInline{Type: "inline", MimeType: "audio/pcm"}
-		}
-		notchSays.do(func() {
-			if err := sendFn(ctx, evt, pcm); err != nil {
-				log.Printf("[notch] talk: %q did not reach the brain: %v", phase, err)
-			}
-		})
-	}
-	notchTalk.use(nil, talkSend)
-	defer notchTalk.forget()
-
-	// Where the person is, and whether this program is looking, goes out on
-	// this connection once the brain has said it has the notch on. Until
-	// then, and with the notch off, nothing is heard, said or held back: the
-	// session starts the polls and the look's hands only while it is on
-	// (notch_session.go).
-	notchSess := newNotchSession(notchStartsHere(), notchSessionSays{
-		// What a line held. The words and the picture travel beside the
-		// event, not in its payload.
-		look: func(payload map[string]any, body []byte) {
-			evt := SidecarEvent{Type: "sidecar_event", EventType: notchLookEvent, Timestamp: time.Now().UnixMilli(), Priority: "high", Payload: payload}
-			if body != nil {
-				evt.Binary = BinaryDataInline{Type: "inline", MimeType: "application/x-notch-look"}
-			}
-			notchSays.do(func() {
-				if err := sendFn(ctx, evt, body); err != nil {
-					log.Printf("[notch] look: %v did not reach the brain: %v", payload["phase"], err)
-				}
-			})
-		},
-		around: func(payload map[string]any) {
-			evt := SidecarEvent{Type: "sidecar_event", EventType: notchAroundEvent, Timestamp: time.Now().UnixMilli(), Priority: "high", Payload: payload}
-			notchSays.do(func() {
-				if err := sendFn(ctx, evt, nil); err != nil {
-					log.Printf("[notch] what is going on around the person did not reach the brain: %v", err)
-				}
-			})
-		},
-		where: func(payload map[string]any, icon []byte) {
-			evt := SidecarEvent{
-				Type:      "sidecar_event",
-				EventType: notchWhereEvent,
-				Timestamp: time.Now().UnixMilli(),
-				// "Looking away" must not be the event a full queue drops.
-				Priority: "high",
-				Payload:  payload,
-			}
-			if icon != nil {
-				evt.Binary = BinaryDataInline{Type: "inline", MimeType: "image/png"}
-			}
-			notchSays.do(func() {
-				if err := sendFn(ctx, evt, icon); err != nil {
-					log.Printf("[notch] where the person is did not reach the brain: %v", err)
-				}
-			})
-		},
-	})
-	whereDecide := notchSess.SetOn
-	c.whereDecide.Store(&whereDecide)
-	defer func() {
-		c.whereDecide.Store(nil)
-		notchSess.Close()
-	}()
+	// The notch's part of this connection (notch_session.go): everything it
+	// says to the brain goes out from one goroutine, in order, and the one
+	// who says it never waits (notch_out.go). Where the person is, what goes
+	// on around them and the look start once the brain has said it has the
+	// notch on (its register_ack), and stop when it says off or this
+	// connection ends. Until a microphone is given below, a hold of the talk
+	// keys is answered "refused".
+	notchSess := newNotchConnSession(ctx, sendFn)
+	defer notchSess.Close()
 
 	// What the notch's page says to the brain goes out on this connection, as
 	// it came. With no connection there is nowhere for it to go.
-	notch.OnMessage(func(text string) {
-		evt := SidecarEvent{
-			Type:      "sidecar_event",
-			EventType: "notch.message",
-			Timestamp: time.Now().UnixMilli(),
-			// An answer must not be the event dropped when the queue is full.
-			Priority: "high",
-			Payload:  map[string]any{"message": json.RawMessage(text)},
-		}
-		notchSays.do(func() {
-			if err := sendFn(ctx, evt, nil); err != nil {
-				log.Printf("[notch] a message from the page did not reach the brain: %v", err)
-			}
-		})
-	})
+	notch.OnMessage(notchSess.SayPage)
 	defer notch.OnMessage(nil)
 	// The dashboard, opened the way the tray opens it. On its own goroutine:
 	// minting the window's access token is a network round trip.
@@ -1041,7 +950,7 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 		// same rules as the capture above: mute is a gate, one recording at a
 		// time, and the wake listener (where it runs at all) gives the device
 		// up for it. It stops when the keys come up, not on silence.
-		notchTalk.use(&notchTalkMic{
+		notchSess.UseMic(&notchTalkMic{
 			SampleRate: pebbleAudioSampleRate,
 			Muted:      micMuted,
 			Open: func(id string, onChunk func([]byte)) string {
@@ -1077,31 +986,20 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 				}
 				return pcm, dur
 			},
-		}, talkSend)
+		})
 		// Before the listener and the device are torn down below it.
-		defer notchTalk.forget()
+		defer notchSess.ForgetMic()
 
 		// Listening to a call (notch_call.go): only when the brain asks for
 		// one call, which it does only on the person's yes for that call.
 		// What is heard goes out as its own kind of event, in order, and no
 		// sound is kept on this side or that.
-		notchCalls.Use(&notchCallEars{
+		notchSess.UseCalls(&notchCallEars{
 			Muted: micMuted,
 			Mic:   func(onChunk func([]byte)) (func(), error) { return notchCallOpen(false, onChunk) },
 			Far:   notchCallFarOpener(),
-		}, func(payload map[string]any, pcm []byte) {
-			evt := SidecarEvent{Type: "sidecar_event", EventType: notchCallEvent, Timestamp: time.Now().UnixMilli(), Priority: "high", Payload: payload}
-			if pcm != nil {
-				evt.Binary = BinaryDataInline{Type: "inline", MimeType: "audio/pcm"}
-			}
-			notchSays.do(func() {
-				// The kind and the size, never what was said.
-				if err := sendFn(ctx, evt, pcm); err != nil {
-					log.Printf("[notch] call: a %v did not reach the brain: %v", payload["phase"], err)
-				}
-			})
 		})
-		defer notchCalls.Forget()
+		defer notchSess.ForgetCalls()
 
 		// The brain's word on the wake word, when it comes. No word within a
 		// few seconds is a brain too old to send one: it listens, as it always
@@ -1675,8 +1573,8 @@ func (c *SidecarClient) handleRegisterAck(data []byte) {
 		Notch bool `json:"notch"`
 	}
 	_ = json.Unmarshal(data, &msg)
-	if where := c.whereDecide.Load(); where != nil {
-		(*where)(msg.Notch)
+	if sess := notchSessionNow.Load(); sess != nil {
+		sess.SetOn(msg.Notch)
 	}
 	if decide := c.wakeDecide.Load(); decide != nil {
 		(*decide)(msg.Notch)

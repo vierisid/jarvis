@@ -43,8 +43,7 @@ func TestNotchSessionWindowsThreadsEndWhenOff(t *testing.T) {
 	s.look = newNotchLook()
 	s.lookAway = func(string, string) string { return "" }
 	s.watchOff = func() {}
-	prev := currentNotchLookHands()
-	t.Cleanup(func() { setNotchLookHands(prev) })
+	useNotchSession(t, s)
 
 	var base int
 	for round := 0; round < 3; round++ {
