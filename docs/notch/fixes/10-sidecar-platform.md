@@ -393,7 +393,27 @@ the shared seams.
   it always has them): count and pitch ask for the window, and pitch for
   the place, before saying "not known", as the Mac did. Owner to confirm.
   The Mac files changed but were not compiled here.
-- Step 6, phase C (click, keys, type, copy, paste): pending.
+- Step 6, phase C (click, keys, type, copy, paste): done in "notch: click,
+  keys, type, copy and paste are done once for Windows and the Mac, and
+  notch.act is one set of verbs". First pinned in "notch: the act verbs
+  click to paste pinned as tables, on copies of today's Windows and Mac
+  code" (answers, presses, keys, words, every clipboard write and wait,
+  and the log). The platform now also gives: waiting for a window in front,
+  why a window cannot be reached (Windows: run as administrator), the press
+  itself (notchActPress, macActPress stay as they were), keys and words,
+  Ctrl or Cmd, a Mac's line ends, the clipboard (the Mac counts its changes:
+  a copy waits for the count to move and then reads once; Windows reads
+  until there are words), the window in front for a paste at the caret
+  (Windows: none, Jarvis's own, administrator; the Mac asks the system
+  whether Jarvis is in front first), and the program and window at a place.
+  Paste keeps both refusals of decision B2 on both platforms ("own" in
+  front, "changed" at a place), in the one paste; the text test
+  (notch_paste_parity_test.go) now holds the shared paste and each
+  platform's part. Every mutant tried of the new verbs fails a table (34);
+  the Windows platform's new parts are tested on a window the test opens
+  (nothing is pressed, typed or put on the clipboard there). No behaviour
+  change on either platform. The Mac files changed but were not compiled
+  here.
 
 ## Only a Mac can say (and one look on Windows)
 

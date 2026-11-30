@@ -12,7 +12,6 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"runtime"
 	"strings"
 	"sync"
@@ -272,14 +271,6 @@ func notchActHwnd(id string) uintptr {
 	return uintptr(hwnd)
 }
 
-// notchActWindowNow finds the window a step named, as it is now. It refuses a
-// window that is gone, that another program now has the number of, that is
-// put away, or that is one of Jarvis's own.
-func notchActWindowNow(act notchAct) (uintptr, lookRect, *notchActError) {
-	win, refusal := winActPlatform{}.WindowNow(act)
-	return win.ref, win.Rect, refusal
-}
-
 // winActPlatform is what Windows gives the verbs of notch.act (notch_act.go).
 type winActPlatform struct{}
 
@@ -287,6 +278,9 @@ func winActWin(hwnd uintptr, win watchWin) actWin {
 	return actWin{watchWindow: win.watchWindow, Rect: lookRect{win.left, win.top, win.W, win.H}, ref: hwnd}
 }
 
+// WindowNow finds the window a step named, as it is now. It refuses a window
+// that is gone, that another program now has the number of, that is put
+// away, or that is one of Jarvis's own.
 func (winActPlatform) WindowNow(act notchAct) (actWin, *notchActError) {
 	hwnd := notchActHwnd(act.Win.ID)
 	if alive, _, _ := procIsWindow.Call(hwnd); hwnd == 0 || alive == 0 || win32GetWindowPid(hwnd) != act.Win.Pid {
@@ -376,6 +370,72 @@ func (winActPlatform) Pixels(strip lookRect) ([]uint32, int, int, bool) {
 }
 
 func (winActPlatform) PitchUnit() string { return "pixels" }
+
+func (winActPlatform) WaitFront(w actWin) bool { return notchActFront(w.ref) }
+
+// Reach: keys sent by this program do not reach a window run as
+// administrator.
+func (winActPlatform) Reach(w actWin) *notchActError {
+	if windowKeyReach(w.ref) == keysBlocked {
+		return &notchActError{"elevated", "that window runs as administrator"}
+	}
+	return nil
+}
+
+func (winActPlatform) Press(act notchAct, at lookPoint, w actWin) *notchActError {
+	return notchActPress(act, at, w.ref)
+}
+
+func (winActPlatform) Keys(spec string) error { return pressKeysNative(spec) }
+func (winActPlatform) Type(text string) error { return typeTextNative(text, false) }
+
+func (winActPlatform) CopyKeys(asked string) string {
+	if asked == "" {
+		return "ctrl,c"
+	}
+	return asked
+}
+
+func (winActPlatform) PasteKeys() string            { return "ctrl,v" }
+func (winActPlatform) PlainText(text string) string { return text }
+func (winActPlatform) Clip() actClip                { return winClip{} }
+
+// PasteFront: the window in front, which is read again after the paste.
+func (winActPlatform) PasteFront() (actWin, *notchActError) {
+	front := win32RootWindow(win32GetForegroundWindow())
+	switch {
+	case front == 0:
+		return actWin{}, &notchActError{"gone", "no window is in front"}
+	case ownWindow(front):
+		return actWin{}, &notchActError{"own", "one of Jarvis's own windows is in front"}
+	case windowKeyReach(front) == keysBlocked:
+		return actWin{}, &notchActError{"elevated", "that window runs as administrator"}
+	}
+	return actWin{ref: front}, nil
+}
+
+func (winActPlatform) AppAt(at lookPoint) string {
+	return whereAppOf(win32RootWindow(win32WindowFromPoint(at.X, at.Y)))
+}
+
+// WindowAt is only the window: it is read after the paste (Again).
+func (winActPlatform) WindowAt(at lookPoint) (actWin, bool) {
+	return actWin{ref: win32RootWindow(win32WindowFromPoint(at.X, at.Y))}, true
+}
+
+func (winActPlatform) Again(w actWin) actWin {
+	win, _ := watchWindowOf(w.ref)
+	return winActWin(w.ref, win)
+}
+
+// winClip is the Windows clipboard, which does not count its changes here.
+type winClip struct{}
+
+func (winClip) Text() (string, bool)        { return clipboardText() }
+func (winClip) Set(plain, html string) bool { return clipboardSet(plain, html) }
+func (winClip) SetText(text string) bool    { return clipboardSetText(text) }
+func (winClip) Clear() bool                 { return clipboardClear() }
+func (winClip) Seq() (int64, bool)          { return 0, false }
 
 // notchActFront waits a moment for a window to be the one in front: a click
 // that brings a window forward is answered a little before the window is
@@ -499,201 +559,12 @@ func splitKeys(spec string) []string {
 	return parts
 }
 
-// notchActKeysIn presses keys in a window a step named: only when that window
-// is the one in front, because the keys go to whatever is.
-func notchActKeysIn(act notchAct, keys string) *notchActError {
-	hwnd, _, refusal := notchActWindowNow(act)
-	if refusal != nil {
-		return refusal
-	}
-	if !notchActFront(hwnd) {
-		return &notchActError{"front", "another window is in front"}
-	}
-	if windowKeyReach(hwnd) == keysBlocked {
-		return &notchActError{"elevated", "that window runs as administrator"}
-	}
-	if err := pressKeysNative(keys); err != nil {
-		return &notchActError{"failed", err.Error()}
-	}
-	return nil
-}
-
 func notchActWindows(act notchAct) (*RPCResult, error) {
 	notchActMu.Lock()
 	defer notchActMu.Unlock()
-	done := func(more map[string]any) (*RPCResult, error) {
-		result := map[string]any{"done": true}
-		for key, value := range more {
-			result[key] = value
-		}
-		return &RPCResult{Result: result}, nil
-	}
-	refuse := func(err *notchActError) (*RPCResult, error) {
-		// The word, never a place or a name.
-		log.Printf("[notch] act: %s was not done: %s", act.Do, err.Why)
-		return notchActRefusal(err), nil
-	}
-	// home, front, find, hand, count and pitch are the same on every system (notch_act.go).
+	// Every verb is the same on every system (notch_act.go).
 	if result, err, handled := (notchActor{p: winActPlatform{}, hands: notchActHands(), away: notchLookAway}).run(act); handled {
 		return result, err
-	}
-	switch act.Do {
-	case "click":
-		var hwnd uintptr
-		rect := lookRect{}
-		if !act.Screen {
-			var refusal *notchActError
-			if hwnd, rect, refusal = notchActWindowNow(act); refusal != nil {
-				return refuse(refusal)
-			}
-		}
-		at, err := notchActPlace(act, rect)
-		if err != nil {
-			return refuse(err.(*notchActError))
-		}
-		if refusal := notchActPress(act, at, hwnd); refusal != nil {
-			return refuse(refusal)
-		}
-		return done(nil)
-
-	case "keys":
-		if refusal := notchActKeysIn(act, act.Keys); refusal != nil {
-			return refuse(refusal)
-		}
-		return done(nil)
-
-	case "type":
-		// Words typed where the keyboard is, in the window they were typed in when the job was shown.
-		hwnd, _, refusal := notchActWindowNow(act)
-		if refusal != nil {
-			return refuse(refusal)
-		}
-		if !notchActFront(hwnd) {
-			return refuse(&notchActError{"front", "another window is in front"})
-		}
-		if windowKeyReach(hwnd) == keysBlocked {
-			return refuse(&notchActError{"elevated", "that window runs as administrator"})
-		}
-		if err := typeTextNative(act.Text, false); err != nil {
-			return refuse(&notchActError{"failed", err.Error()})
-		}
-		return done(nil)
-
-	case "copy":
-		// What is selected is copied, and only its shape is told. The
-		// clipboard is emptied first, so that "nothing was copied" is not
-		// mistaken for the last thing that was.
-		for i := 0; i < act.Right; i++ {
-			if refusal := notchActKeysIn(act, "shift,right"); refusal != nil {
-				return refuse(refusal)
-			}
-		}
-		for i := 0; i < act.Down; i++ {
-			if refusal := notchActKeysIn(act, "shift,down"); refusal != nil {
-				return refuse(refusal)
-			}
-		}
-		if act.Right+act.Down > 0 {
-			time.Sleep(60 * time.Millisecond)
-		}
-		if !clipboardClear() {
-			return refuse(&notchActError{"failed", "the clipboard could not be emptied"})
-		}
-		keys := act.Keys
-		if keys == "" {
-			keys = "ctrl,c"
-		}
-		if refusal := notchActKeysIn(act, keys); refusal != nil {
-			return refuse(refusal)
-		}
-		text := ""
-		for try := 0; try < 36; try++ {
-			time.Sleep(25 * time.Millisecond)
-			if got, ok := clipboardText(); ok {
-				text = got
-				break
-			}
-		}
-		return done(clipShapeOf(text).payload())
-
-	case "paste":
-		plain, html, shape := pasteFlavours(act)
-		if act.Front {
-			// Where the person already is: at the caret of the window in
-			// front, with no click first.
-			front := win32RootWindow(win32GetForegroundWindow())
-			switch {
-			case front == 0:
-				return refuse(&notchActError{"gone", "no window is in front"})
-			case ownWindow(front):
-				return refuse(&notchActError{"own", "one of Jarvis's own windows is in front"})
-			case windowKeyReach(front) == keysBlocked:
-				return refuse(&notchActError{"elevated", "that window runs as administrator"})
-			}
-			if !clipboardSet(plain, html) {
-				return refuse(&notchActError{"failed", "the clipboard could not be written"})
-			}
-			if err := pressKeysNative("ctrl,v"); err != nil {
-				return refuse(&notchActError{"failed", err.Error()})
-			}
-			time.Sleep(120 * time.Millisecond)
-			win, _ := watchWindowOf(front)
-			return done(map[string]any{"win": win.payload(), "app": win.App, "shape": clipShapeOf(shape).payload()})
-		}
-		var hwnd uintptr
-		rect := lookRect{}
-		if !act.Screen {
-			var refusal *notchActError
-			if hwnd, rect, refusal = notchActWindowNow(act); refusal != nil {
-				return refuse(refusal)
-			}
-		}
-		at, err := notchActPlace(act, rect)
-		if err != nil {
-			return refuse(err.(*notchActError))
-		}
-		// A place on the screen that was pointed at a while ago: the program
-		// that was there is asked for again.
-		if act.Screen && !notchActStillIn(act.In, notchAppKey(whereAppOf(win32RootWindow(win32WindowFromPoint(at.X, at.Y))))) {
-			return refuse(&notchActError{"changed", "another program is at that place now"})
-		}
-		before, had := clipboardText()
-		if !clipboardSet(plain, html) {
-			return refuse(&notchActError{"failed", "the clipboard could not be written"})
-		}
-		restore := func() {
-			if had {
-				clipboardSetText(before)
-			} else {
-				clipboardClear()
-			}
-		}
-		if refusal := notchActPress(act, at, hwnd); refusal != nil {
-			restore()
-			return refuse(refusal)
-		}
-		target := win32RootWindow(win32WindowFromPoint(at.X, at.Y))
-		if !notchActFront(target) || windowKeyReach(target) == keysBlocked {
-			restore()
-			return refuse(&notchActError{"front", "the window at that place did not come to the front"})
-		}
-		time.Sleep(80 * time.Millisecond)
-		if err := pressKeysNative("ctrl,v"); err != nil {
-			restore()
-			return refuse(&notchActError{"failed", err.Error()})
-		}
-		// What was put stays on the clipboard. A program reads the clipboard
-		// when it gets round to the paste, and a slow one that got round to
-		// it after the person's own text was put back would paste that
-		// instead: the wrong thing, in the right place. A changed clipboard
-		// is the smaller harm.
-		time.Sleep(120 * time.Millisecond)
-		win, _ := watchWindowOf(target)
-		return done(map[string]any{
-			"win": win.payload(), "app": win.App,
-			"pt":    map[string]any{"x": at.X - win.left, "y": at.Y - win.top},
-			"shape": clipShapeOf(shape).payload(),
-		})
 	}
 	return nil, fmt.Errorf("notch.act: do must be click, keys, type, copy, paste, hand, home, front, find, count or pitch")
 }

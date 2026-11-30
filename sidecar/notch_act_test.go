@@ -67,6 +67,8 @@ type actWorld struct {
 	// and after how many looks at the clipboard it is there.
 	selection string
 	copyLate  int
+	// A copy puts something on the clipboard that is not words.
+	copiesNoWords bool
 	// Keys and typing fail; a press is refused.
 	keysFail, typeFail bool
 	pressRefuse        *notchActError
@@ -108,6 +110,11 @@ func (w *actWorld) keys(spec string) error {
 		if w.copyLate == 0 {
 			w.clipPut(w.selection)
 		}
+	}
+	if (spec == "ctrl,c" || spec == "cmd,c") && w.copiesNoWords {
+		// Something that is not words (a picture): the clipboard changes
+		// and holds no text.
+		w.clipSeq++
 	}
 	return nil
 }
@@ -1017,7 +1024,7 @@ var actReaders = []actReader{
 }
 
 func actSharedRun(p actPlatform, w *actWorld, act notchAct) (*RPCResult, error) {
-	result, err, handled := notchActor{p: p, hands: w.lookHands(), away: actAway}.run(act)
+	result, err, handled := notchActor{p: p, hands: w.lookHands(), away: actAway, sleep: w.sleep}.run(act)
 	if !handled {
 		return nil, fmt.Errorf("not a verb of the shared ones: %s", act.Do)
 	}
@@ -1096,6 +1103,61 @@ func (p actWinFake) Pixels(strip lookRect) ([]uint32, int, int, bool) {
 	return pixels, shot.w, shot.h, true
 }
 func (p actWinFake) PitchUnit() string { return "pixels" }
+func (p actWinFake) WaitFront(win actWin) bool {
+	return p.w.winThenFront(uint32(win.ref))
+}
+func (p actWinFake) Reach(win actWin) *notchActError {
+	if f := p.w.win(uint32(win.ref)); f != nil && f.elevated {
+		return &notchActError{"elevated", "that window runs as administrator"}
+	}
+	return nil
+}
+func (p actWinFake) Press(act notchAct, at lookPoint, win actWin) *notchActError {
+	return p.w.press(act, at, uint32(win.ref))
+}
+func (p actWinFake) Keys(spec string) error { return p.w.keys(spec) }
+func (p actWinFake) Type(text string) error { return p.w.typeText(text) }
+func (p actWinFake) CopyKeys(asked string) string {
+	if asked == "" {
+		return "ctrl,c"
+	}
+	return asked
+}
+func (p actWinFake) PasteKeys() string            { return "ctrl,v" }
+func (p actWinFake) PlainText(text string) string { return text }
+func (p actWinFake) Clip() actClip                { return actWinClip{p.w} }
+func (p actWinFake) PasteFront() (actWin, *notchActError) {
+	front := p.w.fg
+	switch {
+	case front == 0:
+		return actWin{}, &notchActError{"gone", "no window is in front"}
+	case p.w.win(front).own:
+		return actWin{}, &notchActError{"own", "one of Jarvis's own windows is in front"}
+	case p.w.win(front).elevated:
+		return actWin{}, &notchActError{"elevated", "that window runs as administrator"}
+	}
+	return actWin{ref: uintptr(front)}, nil
+}
+func (p actWinFake) AppAt(at lookPoint) string { return p.w.appOf(p.w.at(at)) }
+func (p actWinFake) WindowAt(at lookPoint) (actWin, bool) {
+	return actWin{ref: uintptr(p.w.at(at))}, true
+}
+func (p actWinFake) Again(win actWin) actWin {
+	got, _ := p.w.winOf(uint32(win.ref))
+	return actWinOf(uint32(win.ref), got)
+}
+
+type actWinClip struct{ w *actWorld }
+
+func (c actWinClip) Text() (string, bool)        { return c.w.clipRead() }
+func (c actWinClip) Set(plain, html string) bool { return c.w.clipSet(plain, html) }
+func (c actWinClip) SetText(text string) bool {
+	c.w.did = append(c.w.did, fmt.Sprintf("clip put back %q", text))
+	c.w.clipPut(text)
+	return true
+}
+func (c actWinClip) Clear() bool        { return c.w.clipClear() }
+func (c actWinClip) Seq() (int64, bool) { return 0, false }
 
 type actMacFake struct{ w *actWorld }
 
@@ -1141,6 +1203,56 @@ func (p actMacFake) Pixels(strip lookRect) ([]uint32, int, int, bool) {
 	return p.w.macCapture(strip)
 }
 func (p actMacFake) PitchUnit() string { return "points" }
+func (p actMacFake) WaitFront(win actWin) bool {
+	return p.w.macThenFront(uint32(win.ref))
+}
+func (p actMacFake) Reach(win actWin) *notchActError { return nil }
+func (p actMacFake) Press(act notchAct, at lookPoint, win actWin) *notchActError {
+	return p.w.press(act, at, uint32(win.ref))
+}
+func (p actMacFake) Keys(spec string) error { return p.w.keys(spec) }
+func (p actMacFake) Type(text string) error {
+	p.w.did = append(p.w.did, "type "+text)
+	return nil
+}
+func (p actMacFake) CopyKeys(asked string) string {
+	if asked == "" || asked == "ctrl,c" {
+		return "cmd,c"
+	}
+	return asked
+}
+func (p actMacFake) PasteKeys() string { return "cmd,v" }
+func (p actMacFake) PlainText(text string) string {
+	return strings.ReplaceAll(text, "\r\n", "\n")
+}
+func (p actMacFake) Clip() actClip { return actMacClip{p.w} }
+func (p actMacFake) PasteFront() (actWin, *notchActError) {
+	if f := p.w.win(p.w.fg); f != nil && f.own {
+		return actWin{}, &notchActError{"own", "one of Jarvis's own windows is in front"}
+	}
+	front, ok := p.w.macFront()
+	if !ok {
+		return actWin{}, &notchActError{"gone", "no window is in front"}
+	}
+	return actMacWinOf(front), nil
+}
+func (p actMacFake) AppAt(at lookPoint) string {
+	under, _ := p.w.macByID(p.w.at(at))
+	return under.App
+}
+func (p actMacFake) WindowAt(at lookPoint) (actWin, bool) {
+	target, ok := p.w.macByID(p.w.at(at))
+	return actMacWinOf(target), ok
+}
+func (p actMacFake) Again(win actWin) actWin { return win }
+
+type actMacClip struct{ w *actWorld }
+
+func (c actMacClip) Text() (string, bool)        { return c.w.clipRead() }
+func (c actMacClip) Set(plain, html string) bool { return c.w.clipSet(plain, html) }
+func (c actMacClip) SetText(text string) bool    { return c.w.clipSet(text, "") }
+func (c actMacClip) Clear() bool                 { return c.w.clipClear() }
+func (c actMacClip) Seq() (int64, bool)          { return c.w.clipCount(), true }
 
 // actGot is all that is seen of one verb: its answer, what it did and what
 // it wrote to the log.
@@ -1219,9 +1331,6 @@ func actCheck(t *testing.T, rows []actRow) {
 	t.Helper()
 	for _, r := range actReaders {
 		for _, row := range rows {
-			if r.now && actNotYetShared[row.act.Do] {
-				continue
-			}
 			want := row.win
 			if r.mac && row.mac != nil {
 				want = *row.mac
@@ -1398,9 +1507,6 @@ func TestNotchActCountTable(t *testing.T) {
 
 func ptrActWant(w actWant) *actWant { return &w }
 
-// The verbs the shared code does not do yet: their rows hold today only.
-var actNotYetShared = map[string]bool{"click": true, "keys": true, "type": true, "copy": true, "paste": true}
-
 func TestNotchActPitchTable(t *testing.T) {
 	ruled := func(step int) func() *actWorld {
 		return func() *actWorld { w := actDesk(); w.rows = step; return w }
@@ -1439,13 +1545,12 @@ func TestNotchActPitchTable(t *testing.T) {
 	})
 }
 
-// The verbs not yet shared are left to the platform, untouched.
-func TestNotchActSharedLeavesTheRestToThePlatform(t *testing.T) {
+// A verb the shared code does not know is left to the platform, and nothing
+// is done.
+func TestNotchActSharedLeavesAnUnknownVerb(t *testing.T) {
 	w := actDesk()
-	for _, do := range []string{"click", "keys", "type", "copy", "paste"} {
-		if result, err, handled := (notchActor{p: actWinFake{w}, hands: w.lookHands(), away: actAway}).run(notchAct{Do: do, Screen: true}); handled || result != nil || err != nil {
-			t.Errorf("%s was done by the shared verbs: %v %v", do, result, err)
-		}
+	if result, err, handled := (notchActor{p: actWinFake{w}, hands: w.lookHands(), away: actAway, sleep: w.sleep}).run(notchAct{Do: "dance", Screen: true}); handled || result != nil || err != nil {
+		t.Errorf("an unknown verb was done: %v %v", result, err)
 	}
 	if len(w.did) != 0 {
 		t.Errorf("something was done: %q", w.did)
@@ -1524,6 +1629,7 @@ func TestNotchActCopyTable(t *testing.T) {
 	selected := func() *actWorld { w := actDesk(); w.selection = sel; return w }
 	late := func() *actWorld { w := selected(); w.copyLate = 3; return w }
 	stuck := func() *actWorld { w := selected(); w.clipClearFails = true; return w }
+	picture := func() *actWorld { w := actDesk(); w.copiesNoWords = true; return w }
 	shape := clipShapeOf(sel).payload()
 	empty := clipShapeOf("").payload()
 	shaped := func(p map[string]any) map[string]any {
@@ -1555,6 +1661,9 @@ func TestNotchActCopyTable(t *testing.T) {
 		{name: "nothing copied is said as nothing, after the whole wait", world: actDesk, act: notchAct{Do: "copy", Win: in},
 			win: actWant{result: shaped(empty), did: append([]string{"clip clear", "keys ctrl,c"}, waits...)},
 			mac: &actWant{result: shaped(empty), did: append([]string{"clip clear", "keys cmd,c"}, waits...)}},
+		{name: "a copy that is not words: the Mac sees the clipboard change and stops, Windows waits it out", world: picture, act: notchAct{Do: "copy", Win: in},
+			win: actWant{result: shaped(empty), did: append([]string{"clip clear", "keys ctrl,c"}, waits...)},
+			mac: &actWant{result: shaped(empty), did: []string{"clip clear", "keys cmd,c", "sleep 25ms"}}},
 		{name: "the clipboard cannot be emptied", world: stuck, act: notchAct{Do: "copy", Win: in},
 			win: actRefused("copy", "failed").doing("clip clear")},
 		{name: "the window is not in front", world: selected, act: notchAct{Do: "copy", Win: actIn(0x11, 100, 640, 480), Right: 1},

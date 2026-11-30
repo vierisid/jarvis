@@ -8,49 +8,42 @@ import (
 
 // A job's paste refuses Jarvis's own window and a place another program has
 // moved to, on the Mac as on Windows (owner, 30 November 2026, decision B2).
-// The Mac code is compiled only on the macOS runner and has never been run by
-// a person, so the rule is held here in its text, for both platforms, where
-// every runner reads it.
-
-// pasteBranches is the paste case of a platform's act function, cut into the
-// paste at the caret of the window in front and the paste at a place.
-func pasteBranches(t *testing.T, file, fn string) (front, place string) {
-	t.Helper()
-	body := goFunc(t, file, fn)
-	at := strings.Index(body, "case \"paste\":")
-	if at < 0 {
-		t.Fatalf("%s: %s has no paste", file, fn)
-	}
-	paste := body[at:]
-	split := strings.Index(paste, "\n\t\t}\n")
-	if !strings.Contains(paste, "if act.Front {") || split < 0 {
-		t.Fatalf("%s: the paste has no branch for the window in front", file)
-	}
-	return paste[:split], paste[split:]
-}
-
+// The paste itself is one for both (notchActor.paste, notch_act.go), held by
+// the tables in notch_act_test.go over a fake of each platform. What each
+// platform gives it is held here in its text, where every runner reads it:
+// the Mac code is compiled only on the macOS runner.
 func TestNotchPasteRefusesOwnWindowAndAMovedPlaceOnBothPlatforms(t *testing.T) {
+	paste := goFunc(t, "notch_act.go", "(a notchActor) paste")
+	// In front: the platform says which window, or why none, before the
+	// clipboard is touched or a key pressed.
+	before(t, "the paste in front", paste, "clip.Set(plain, html)", "a.p.PasteFront()")
+	// At a place pointed at a while ago: the program there is asked for
+	// again before the clipboard is read or written.
+	before(t, "the paste at a place", paste, "clip.Text()", "if act.Screen && !notchActStillIn(act.In, notchAppKey(a.p.AppAt(at)))")
+	if !strings.Contains(paste, `notchActError{"changed", "another program is at that place now"}`) {
+		t.Error("the paste at a place does not refuse another program")
+	}
 	for _, p := range []struct {
-		file, fn, set, press, own, still string
+		file, platform, entry, own, app string
 	}{
-		{"notch_watch_windows.go", "notchActWindows", "clipboardSet(", "pressKeysNative(\"ctrl,v\")",
-			"ownWindow(front)", "notchActStillIn(act.In, notchAppKey(whereAppOf("},
-		{"notch_watch_darwin.go", "notchActMac", "macClipSet(", "macPressKeys(\"cmd,v\")",
-			"if macOwnFront() {", "notchActStillIn(act.In, notchAppKey(under.App))"},
+		{"notch_watch_windows.go", "winActPlatform", "notchActWindows", "case ownWindow(front):", "whereAppOf(win32RootWindow(win32WindowFromPoint(at.X, at.Y)))"},
+		{"notch_watch_darwin.go", "macActPlatform", "notchActMac", "if macOwnFront() {", "macWinAt(at)"},
 	} {
-		front, place := pasteBranches(t, p.file, p.fn)
-		// In front: Jarvis's own window is refused before anything is put
-		// on the clipboard or a key is pressed.
-		before(t, p.file+" paste in front", front, p.set, p.own)
-		before(t, p.file+" paste in front", front, p.press, p.own)
-		if !strings.Contains(front, `notchActError{"own", "one of Jarvis's own windows is in front"}`) {
+		front := goFunc(t, p.file, "("+p.platform+") PasteFront")
+		if !strings.Contains(front, p.own) || !strings.Contains(front, `notchActError{"own", "one of Jarvis's own windows is in front"}`) {
 			t.Errorf("%s: the paste in front does not refuse Jarvis's own window", p.file)
 		}
-		// At a place pointed at a while ago: the program there is asked for
-		// again before the clipboard is touched.
-		before(t, p.file+" paste at a place", place, p.set, "if act.Screen", p.still)
-		if !strings.Contains(place, `notchActError{"changed", "another program is at that place now"}`) {
-			t.Errorf("%s: the paste at a place does not refuse another program", p.file)
+		if p.platform == "macActPlatform" {
+			// macWinFront passes over Jarvis's windows: the system is asked first.
+			before(t, p.file+" PasteFront", front, "macWinFront()", p.own)
+		}
+		if app := goFunc(t, p.file, "("+p.platform+") AppAt"); !strings.Contains(app, p.app) {
+			t.Errorf("%s: the program at a place is not asked of the system as it was", p.file)
+		}
+		// Every verb, paste among them, goes through the shared verbs.
+		entry := goFunc(t, p.file, p.entry)
+		if !strings.Contains(entry, "notchActor{p: "+p.platform+"{}") || strings.Contains(entry, `case "paste"`) {
+			t.Errorf("%s: notch.act does not go through the shared verbs", p.file)
 		}
 	}
 	// The Mac asks the system which program is in front, and compares it

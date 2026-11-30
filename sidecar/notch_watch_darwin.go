@@ -739,22 +739,6 @@ func macActPress(act notchAct, at lookPoint, want uint32) *notchActError {
 	return nil
 }
 
-// macActKeysIn presses keys in a window a step named: only when that window
-// is the one the person is in, because the keys go to whatever is.
-func macActKeysIn(act notchAct, keys string) *notchActError {
-	win, refusal := macActWindow(act)
-	if refusal != nil {
-		return refusal
-	}
-	if !macActFront(win.ID) {
-		return &notchActError{"front", "another window is in front"}
-	}
-	if err := macPressKeys(keys); err != nil {
-		return &notchActError{"failed", err.Error()}
-	}
-	return nil
-}
-
 // macActPlatform is what the Mac gives the verbs of notch.act (notch_act.go).
 type macActPlatform struct{}
 
@@ -815,181 +799,83 @@ func (macActPlatform) Pixels(strip lookRect) ([]uint32, int, int, bool) {
 
 func (macActPlatform) PitchUnit() string { return "points" }
 
+func (macActPlatform) WaitFront(w actWin) bool { return macActFront(uint32(w.ref)) }
+
+// Reach: nothing on the Mac keeps keys from a window in front.
+func (macActPlatform) Reach(w actWin) *notchActError { return nil }
+
+func (macActPlatform) Press(act notchAct, at lookPoint, w actWin) *notchActError {
+	return macActPress(act, at, uint32(w.ref))
+}
+
+func (macActPlatform) Keys(spec string) error { return macPressKeys(spec) }
+
+// Type: words typed on the Mac cannot fail.
+func (macActPlatform) Type(text string) error {
+	macType(text)
+	return nil
+}
+
+// CopyKeys: on a Mac a copy is Cmd + C, whatever the job that asks for one
+// was shown on.
+func (macActPlatform) CopyKeys(asked string) string {
+	if asked == "" || asked == "ctrl,c" {
+		return "cmd,c"
+	}
+	return asked
+}
+
+func (macActPlatform) PasteKeys() string { return "cmd,v" }
+
+// PlainText: a Mac's line ends are one sign, not two.
+func (macActPlatform) PlainText(text string) string { return strings.ReplaceAll(text, "\r\n", "\n") }
+
+func (macActPlatform) Clip() actClip { return macClip{} }
+
+// PasteFront: never into Jarvis's own window. macWinFront passes over it,
+// Cmd + V would not, so the system is asked which program is in front.
+func (macActPlatform) PasteFront() (actWin, *notchActError) {
+	if macOwnFront() {
+		return actWin{}, &notchActError{"own", "one of Jarvis's own windows is in front"}
+	}
+	front, ok := macWinFront()
+	if !ok {
+		return actWin{}, &notchActError{"gone", "no window is in front"}
+	}
+	return macActWinOf(front), nil
+}
+
+func (macActPlatform) AppAt(at lookPoint) string {
+	under, _ := macWinAt(at)
+	return under.App
+}
+
+func (macActPlatform) WindowAt(at lookPoint) (actWin, bool) {
+	target, ok := macWinAt(at)
+	return macActWinOf(target), ok
+}
+
+// Again: the window as it was found is what is told.
+func (macActPlatform) Again(w actWin) actWin { return w }
+
+// macClip is the Mac's pasteboard, which counts its changes.
+type macClip struct{}
+
+func (macClip) Text() (string, bool)        { return macClipText() }
+func (macClip) Set(plain, html string) bool { return macClipSet(plain, html) }
+func (macClip) SetText(text string) bool    { return macClipSet(text, "") }
+func (macClip) Clear() bool                 { return macClipClear() }
+func (macClip) Seq() (int64, bool)          { return macClipCount(), true }
+
 func notchActMac(act notchAct) (*RPCResult, error) {
 	if !macAXTrusted() {
 		return nil, fmt.Errorf("notch.act: the Accessibility permission is not given")
 	}
 	macActMu.Lock()
 	defer macActMu.Unlock()
-	done := func(more map[string]any) (*RPCResult, error) {
-		result := map[string]any{"done": true}
-		for key, value := range more {
-			result[key] = value
-		}
-		return &RPCResult{Result: result}, nil
-	}
-	refuse := func(err *notchActError) (*RPCResult, error) {
-		// The word, never a place or a name.
-		log.Printf("[notch] act: %s was not done: %s", act.Do, err.Why)
-		return notchActRefusal(err), nil
-	}
-	// place is where a step lands on the screen, and the window it is meant for (0 for none).
-	place := func() (lookPoint, uint32, *notchActError) {
-		rect, want := lookRect{}, uint32(0)
-		if !act.Screen {
-			win, refusal := macActWindow(act)
-			if refusal != nil {
-				return lookPoint{}, 0, refusal
-			}
-			rect, want = win.Rect, win.ID
-		}
-		at, err := notchActPlace(act, rect)
-		if err != nil {
-			return lookPoint{}, 0, err.(*notchActError)
-		}
-		return at, want, nil
-	}
-	// home, front, find, hand, count and pitch are the same on every system (notch_act.go).
+	// Every verb is the same on every system (notch_act.go).
 	if result, err, handled := (notchActor{p: macActPlatform{}, hands: notchActHands(), away: notchLookAway}).run(act); handled {
 		return result, err
-	}
-	switch act.Do {
-	case "click":
-		at, want, refusal := place()
-		if refusal != nil {
-			return refuse(refusal)
-		}
-		if refusal := macActPress(act, at, want); refusal != nil {
-			return refuse(refusal)
-		}
-		return done(nil)
-
-	case "keys":
-		if refusal := macActKeysIn(act, act.Keys); refusal != nil {
-			return refuse(refusal)
-		}
-		return done(nil)
-
-	case "type":
-		// Words typed where the keyboard is, in the window they were typed in when the job was shown.
-		win, refusal := macActWindow(act)
-		if refusal != nil {
-			return refuse(refusal)
-		}
-		if !macActFront(win.ID) {
-			return refuse(&notchActError{"front", "another window is in front"})
-		}
-		macType(act.Text)
-		return done(nil)
-
-	case "copy":
-		// What is selected is copied, and only its shape is told. The
-		// clipboard is emptied first, so that "nothing was copied" is not
-		// mistaken for the last thing that was.
-		for i := 0; i < act.Right; i++ {
-			if refusal := macActKeysIn(act, "shift,right"); refusal != nil {
-				return refuse(refusal)
-			}
-		}
-		for i := 0; i < act.Down; i++ {
-			if refusal := macActKeysIn(act, "shift,down"); refusal != nil {
-				return refuse(refusal)
-			}
-		}
-		if act.Right+act.Down > 0 {
-			time.Sleep(60 * time.Millisecond)
-		}
-		if !macClipClear() {
-			return refuse(&notchActError{"failed", "the clipboard could not be emptied"})
-		}
-		before := macClipCount()
-		keys := act.Keys
-		if keys == "" || keys == "ctrl,c" {
-			// On a Mac a copy is Cmd + C, whatever the job that asks for one was shown on.
-			keys = "cmd,c"
-		}
-		if refusal := macActKeysIn(act, keys); refusal != nil {
-			return refuse(refusal)
-		}
-		text := ""
-		for try := 0; try < 36; try++ {
-			time.Sleep(25 * time.Millisecond)
-			if macClipCount() == before {
-				continue
-			}
-			if got, ok := macClipText(); ok {
-				text = got
-			}
-			break
-		}
-		return done(clipShapeOf(text).payload())
-
-	case "paste":
-		plain, html, shape := pasteFlavours(act)
-		// A Mac's line ends are one sign, not two.
-		plain = strings.ReplaceAll(plain, "\r\n", "\n")
-		if act.Front {
-			// Where the person already is: at the caret of the window in front, with no click first.
-			// Never into Jarvis's own window: macWinFront passes over it, Cmd + V would not.
-			if macOwnFront() {
-				return refuse(&notchActError{"own", "one of Jarvis's own windows is in front"})
-			}
-			front, ok := macWinFront()
-			if !ok {
-				return refuse(&notchActError{"gone", "no window is in front"})
-			}
-			if !macClipSet(plain, html) {
-				return refuse(&notchActError{"failed", "the clipboard could not be written"})
-			}
-			if err := macPressKeys("cmd,v"); err != nil {
-				return refuse(&notchActError{"failed", err.Error()})
-			}
-			time.Sleep(120 * time.Millisecond)
-			return done(map[string]any{"win": macWatchWindow(front).payload(), "app": front.App, "shape": clipShapeOf(shape).payload()})
-		}
-		at, want, refusal := place()
-		if refusal != nil {
-			return refuse(refusal)
-		}
-		// A place on the screen that was pointed at a while ago: the program
-		// that was there is asked for again (macActPress refuses Jarvis's own).
-		if act.Screen {
-			if under, _ := macWinAt(at); !notchActStillIn(act.In, notchAppKey(under.App)) {
-				return refuse(&notchActError{"changed", "another program is at that place now"})
-			}
-		}
-		before, had := macClipText()
-		if !macClipSet(plain, html) {
-			return refuse(&notchActError{"failed", "the clipboard could not be written"})
-		}
-		restore := func() {
-			if had {
-				macClipSet(before, "")
-			} else {
-				macClipClear()
-			}
-		}
-		if refusal := macActPress(act, at, want); refusal != nil {
-			restore()
-			return refuse(refusal)
-		}
-		target, ok := macWinAt(at)
-		if !ok || !macActFront(target.ID) {
-			restore()
-			return refuse(&notchActError{"front", "the window at that place did not come to the front"})
-		}
-		time.Sleep(80 * time.Millisecond)
-		if err := macPressKeys("cmd,v"); err != nil {
-			restore()
-			return refuse(&notchActError{"failed", err.Error()})
-		}
-		// What was put stays on the clipboard (see the Windows side for why).
-		time.Sleep(120 * time.Millisecond)
-		return done(map[string]any{
-			"win": macWatchWindow(target).payload(), "app": target.App,
-			"pt":    map[string]any{"x": at.X - target.Rect.X, "y": at.Y - target.Rect.Y},
-			"shape": clipShapeOf(shape).payload(),
-		})
 	}
 	return nil, fmt.Errorf("notch.act: do must be click, keys, type, copy, paste, hand, home, front, find, count or pitch")
 }

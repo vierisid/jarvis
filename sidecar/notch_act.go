@@ -1,6 +1,9 @@
 package main
 
-import "log"
+import (
+	"log"
+	"time"
+)
 
 // notch.act once for every platform: what each verb does, in what order it
 // asks, what it refuses and what it answers. A platform only finds windows,
@@ -13,7 +16,12 @@ import "log"
 //   - how a program's window of the same size is looked for, and how a
 //     window is brought forward and waited for;
 //   - the screen's pixels (Windows reads them through the look's copy of a
-//     display, the Mac one pixel to a point) and what they are counted in.
+//     display, the Mac one pixel to a point) and what they are counted in;
+//   - a press, keys and typing as the system makes them, and whether a
+//     window can be reached at all (Windows sends nothing to a window run as
+//     administrator);
+//   - Ctrl or Cmd, a Mac's line ends, and the clipboard, which the Mac
+//     counts the changes of: a copy is waited for until the count moves.
 
 // actWin is a window a step can be done in, as it is now.
 type actWin struct {
@@ -50,6 +58,46 @@ type actPlatform interface {
 	Pixels(strip lookRect) (pixels []uint32, width, height int, ok bool)
 	// PitchUnit is what a distance on the screen is counted in, for the log.
 	PitchUnit() string
+
+	// WaitFront waits a moment for a window to be the one in front: a click
+	// that brings a window forward is answered a little before it is there.
+	WaitFront(w actWin) bool
+	// Reach is why keys cannot be sent to a window that is in front, or nil.
+	Reach(w actWin) *notchActError
+	// Press sends Jarvis's pointer to a place and presses there, for the
+	// window it is meant for (none: whatever is at the place).
+	Press(act notchAct, at lookPoint, w actWin) *notchActError
+	// Keys presses keys ("ctrl,s"); Type types words.
+	Keys(spec string) error
+	Type(text string) error
+	// CopyKeys and PasteKeys are the keys a copy and a paste are made with.
+	CopyKeys(asked string) string
+	PasteKeys() string
+	// PlainText is words as the clipboard here holds them.
+	PlainText(text string) string
+	Clip() actClip
+	// PasteFront is the window in front a paste at the caret goes to, or why
+	// none may.
+	PasteFront() (actWin, *notchActError)
+	// AppAt is the program whose window is at a place.
+	AppAt(at lookPoint) string
+	// WindowAt is the window at a place; Again reads a window once more,
+	// where the platform reads it after the paste.
+	WindowAt(at lookPoint) (actWin, bool)
+	Again(w actWin) actWin
+}
+
+// actClip is the clipboard.
+type actClip interface {
+	// Text is the words on it; ok false when it holds none.
+	Text() (string, bool)
+	Set(plain, html string) bool
+	// SetText puts words back as they were.
+	SetText(text string) bool
+	Clear() bool
+	// Seq is how often it has changed; counted false where the system does
+	// not count.
+	Seq() (seq int64, counted bool)
 }
 
 // notchActor does the verbs over a platform.
@@ -58,6 +106,16 @@ type notchActor struct {
 	hands lookHands
 	// away says where the look looks away (notchLookAway).
 	away func(app, title string) string
+	// sleep waits (time.Sleep; nil is time.Sleep).
+	sleep func(time.Duration)
+}
+
+func (a notchActor) wait(d time.Duration) {
+	if a.sleep != nil {
+		a.sleep(d)
+		return
+	}
+	time.Sleep(d)
 }
 
 func actDone(more map[string]any) (*RPCResult, error) {
@@ -112,6 +170,16 @@ func (a notchActor) run(act notchAct) (result *RPCResult, err error, handled boo
 		result, err = a.count(act)
 	case "pitch":
 		result, err = a.pitch(act)
+	case "click":
+		result, err = a.click(act)
+	case "keys":
+		result, err = a.keys(act)
+	case "type":
+		result, err = a.typeIn(act)
+	case "copy":
+		result, err = a.copy(act)
+	case "paste":
+		result, err = a.paste(act)
 	default:
 		return nil, nil, false
 	}
@@ -227,4 +295,177 @@ func (a notchActor) pitch(act notchAct) (*RPCResult, error) {
 	}
 	log.Printf("[notch] act: the rows there are %.2f %s apart a step (the hand went %d)", exact, a.p.PitchUnit(), act.Dy)
 	return actDone(map[string]any{"known": true, "dy": exact})
+}
+
+func (a notchActor) click(act notchAct) (*RPCResult, error) {
+	at, win, refusal := a.place(act)
+	if refusal != nil {
+		return actRefuse(act, refusal)
+	}
+	if refusal := a.p.Press(act, at, win); refusal != nil {
+		return actRefuse(act, refusal)
+	}
+	return actDone(nil)
+}
+
+// keysIn presses keys in a window a step named: only when that window is the
+// one in front, because the keys go to whatever is.
+func (a notchActor) keysIn(act notchAct, keys string) *notchActError {
+	win, refusal := a.p.WindowNow(act)
+	if refusal != nil {
+		return refusal
+	}
+	if !a.p.WaitFront(win) {
+		return &notchActError{"front", "another window is in front"}
+	}
+	if refusal := a.p.Reach(win); refusal != nil {
+		return refusal
+	}
+	if err := a.p.Keys(keys); err != nil {
+		return &notchActError{"failed", err.Error()}
+	}
+	return nil
+}
+
+func (a notchActor) keys(act notchAct) (*RPCResult, error) {
+	if refusal := a.keysIn(act, act.Keys); refusal != nil {
+		return actRefuse(act, refusal)
+	}
+	return actDone(nil)
+}
+
+// typeIn types words where the keyboard is, in the window they were typed in
+// when the job was shown.
+func (a notchActor) typeIn(act notchAct) (*RPCResult, error) {
+	win, refusal := a.p.WindowNow(act)
+	if refusal != nil {
+		return actRefuse(act, refusal)
+	}
+	if !a.p.WaitFront(win) {
+		return actRefuse(act, &notchActError{"front", "another window is in front"})
+	}
+	if refusal := a.p.Reach(win); refusal != nil {
+		return actRefuse(act, refusal)
+	}
+	if err := a.p.Type(act.Text); err != nil {
+		return actRefuse(act, &notchActError{"failed", err.Error()})
+	}
+	return actDone(nil)
+}
+
+// copy copies what is selected, and tells only its shape. The clipboard is
+// emptied first, so that "nothing was copied" is not mistaken for the last
+// thing that was.
+func (a notchActor) copy(act notchAct) (*RPCResult, error) {
+	for i := 0; i < act.Right; i++ {
+		if refusal := a.keysIn(act, "shift,right"); refusal != nil {
+			return actRefuse(act, refusal)
+		}
+	}
+	for i := 0; i < act.Down; i++ {
+		if refusal := a.keysIn(act, "shift,down"); refusal != nil {
+			return actRefuse(act, refusal)
+		}
+	}
+	if act.Right+act.Down > 0 {
+		a.wait(60 * time.Millisecond)
+	}
+	clip := a.p.Clip()
+	if !clip.Clear() {
+		return actRefuse(act, &notchActError{"failed", "the clipboard could not be emptied"})
+	}
+	before, counted := clip.Seq()
+	if refusal := a.keysIn(act, a.p.CopyKeys(act.Keys)); refusal != nil {
+		return actRefuse(act, refusal)
+	}
+	text := ""
+	for try := 0; try < 36; try++ {
+		a.wait(25 * time.Millisecond)
+		// Where the clipboard counts its changes, nothing is read until it
+		// has changed, and then it is read once.
+		if counted {
+			if now, _ := clip.Seq(); now == before {
+				continue
+			}
+		}
+		got, ok := clip.Text()
+		if ok {
+			text = got
+			break
+		}
+		if counted {
+			break
+		}
+	}
+	return actDone(clipShapeOf(text).payload())
+}
+
+// paste puts words or rows where a step says: at the caret of the window in
+// front, or at a place, pressed first. Never into Jarvis's own window, and
+// never at a place another program has come to since it was pointed at.
+func (a notchActor) paste(act notchAct) (*RPCResult, error) {
+	plain, html, shape := pasteFlavours(act)
+	plain = a.p.PlainText(plain)
+	clip := a.p.Clip()
+	if act.Front {
+		front, refusal := a.p.PasteFront()
+		if refusal != nil {
+			return actRefuse(act, refusal)
+		}
+		if !clip.Set(plain, html) {
+			return actRefuse(act, &notchActError{"failed", "the clipboard could not be written"})
+		}
+		if err := a.p.Keys(a.p.PasteKeys()); err != nil {
+			return actRefuse(act, &notchActError{"failed", err.Error()})
+		}
+		a.wait(120 * time.Millisecond)
+		front = a.p.Again(front)
+		return actDone(map[string]any{"win": front.payload(), "app": front.App, "shape": clipShapeOf(shape).payload()})
+	}
+	at, win, refusal := a.place(act)
+	if refusal != nil {
+		return actRefuse(act, refusal)
+	}
+	// A place on the screen that was pointed at a while ago: the program
+	// that was there is asked for again, before the clipboard is touched.
+	if act.Screen && !notchActStillIn(act.In, notchAppKey(a.p.AppAt(at))) {
+		return actRefuse(act, &notchActError{"changed", "another program is at that place now"})
+	}
+	before, had := clip.Text()
+	if !clip.Set(plain, html) {
+		return actRefuse(act, &notchActError{"failed", "the clipboard could not be written"})
+	}
+	restore := func() {
+		if had {
+			clip.SetText(before)
+		} else {
+			clip.Clear()
+		}
+	}
+	if refusal := a.p.Press(act, at, win); refusal != nil {
+		restore()
+		return actRefuse(act, refusal)
+	}
+	target, ok := a.p.WindowAt(at)
+	if !ok || !a.p.WaitFront(target) || a.p.Reach(target) != nil {
+		restore()
+		return actRefuse(act, &notchActError{"front", "the window at that place did not come to the front"})
+	}
+	a.wait(80 * time.Millisecond)
+	if err := a.p.Keys(a.p.PasteKeys()); err != nil {
+		restore()
+		return actRefuse(act, &notchActError{"failed", err.Error()})
+	}
+	// What was put stays on the clipboard. A program reads the clipboard
+	// when it gets round to the paste, and a slow one that got round to it
+	// after the person's own text was put back would paste that instead: the
+	// wrong thing, in the right place. A changed clipboard is the smaller
+	// harm.
+	a.wait(120 * time.Millisecond)
+	target = a.p.Again(target)
+	return actDone(map[string]any{
+		"win": target.payload(), "app": target.App,
+		"pt":    map[string]any{"x": at.X - target.Rect.X, "y": at.Y - target.Rect.Y},
+		"shape": clipShapeOf(shape).payload(),
+	})
 }

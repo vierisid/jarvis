@@ -84,4 +84,29 @@ func TestNotchActWindowsPlatform(t *testing.T) {
 	if _, _, _, ok := p.Pixels(lookRect{}); ok {
 		t.Error("pixels of no strip")
 	}
+
+	// The window at a place, and its program; nothing pressed, nothing on
+	// the clipboard.
+	mid := elemMiddle(elemWindowRect(tw.hwnd["send"]))
+	if got, ok := p.WindowAt(mid); !ok || got.ref != top {
+		t.Errorf("the window at the button is %#x, want %#x", got.ref, top)
+	}
+	if app := p.AppAt(mid); app != processBaseName(pid) {
+		t.Errorf("the program at the button is %q, want %q", app, processBaseName(pid))
+	}
+	if again := p.Again(actWin{ref: top}); again.ref != top || again.Rect != tw.rect || again.Pid != pid {
+		t.Errorf("the window read again: %+v, at %v", again.watchWindow, again.Rect)
+	}
+	if refusal := p.Reach(actWin{ref: top}); refusal != nil {
+		t.Errorf("a window of this program is out of reach: %v", refusal)
+	}
+	if p.CopyKeys("") != "ctrl,c" || p.CopyKeys("ctrl,insert") != "ctrl,insert" || p.PasteKeys() != "ctrl,v" {
+		t.Errorf("keys: copy %q %q, paste %q", p.CopyKeys(""), p.CopyKeys("ctrl,insert"), p.PasteKeys())
+	}
+	if p.PlainText("a\r\nb") != "a\r\nb" {
+		t.Error("Windows line ends were changed")
+	}
+	if _, counted := p.Clip().Seq(); counted {
+		t.Error("the Windows clipboard is said to count its changes")
+	}
 }
