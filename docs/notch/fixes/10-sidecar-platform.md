@@ -267,7 +267,27 @@ the shared seams.
   thread can wait on it through Own and through locks. Linux: seam tests
   with -race, Own tests fail on the old looker. Darwin compiled and tested
   only by the macOS runner.
-- Step 7, phase B (listen-only taps): pending.
+  Review fixes in "notch: review of step 7 phase A: Own is asked only
+  around itself, an unanswered press is the notch's, and a late refused
+  watch forgets itself".
+- Step 7, phase B (listen-only taps): done in "notch: the Mac hears keys
+  with a tap that only listens, and keeps Esc with a second tap only while
+  an Esc could be kept". Keys: a tap that only listens hears the modifiers
+  and a key with Ctrl, Option or Cmd (Esc with any modifier counts as
+  such); a second, active tap on keys down and up is in use only while an
+  Esc could be kept (notch_keys_esc.go, `notchEscActive`): the page claims
+  it and its lease stands, a second Esc within 400 ms would make "twice",
+  a taken Esc is still down, or the look draws a line (or its Esc is still
+  down). The keyboard tells the input thread when that may have changed
+  (claim, lease, Esc down or up, reset); a lease running out or the twice
+  window closing is looked at again by a timer. The watch's tap only
+  listens. Each tap that should only listen falls back to an active one
+  that keeps nothing, as before, if the system refuses it (logged). The
+  look's tap stays active and is switched on only while the look wants the
+  pointer, as it already was; it is not taken out between uses. Windows:
+  no change (no hook is hung on its keyboard). Rule tested on Linux with
+  every boundary and the mutants tried; the taps' kinds held by a text
+  test; nothing of it compiled here.
 - Steps 6 and 8: pending.
 
 ## Only a Mac can say (and one look on Windows)
@@ -296,6 +316,16 @@ darwin test fails with the old `home()`. Nothing below has been seen.
   after 2 s returns no error; if the system then refuses the tap, both uses
   are turned off and the log says so, but the recorder is not told and
   believes it records. Seen only if the input thread is that slow.
+- Step 7 phase B: whether a tap that only listens needs Input Monitoring
+  besides Accessibility (the log then says "refused a tap that only
+  listens" and the keys work as before); the permissions line already
+  prints "Hearing keys". Talk and yes pairs feel the same. With a sheet up,
+  Esc closes it and does not reach the app; with nothing up, Esc reaches
+  the app and typing never stalls while the notch is busy. Esc twice
+  within 400 ms after a sheet closes on the first. Esc while drawing a
+  line throws it away. A sheet that comes up and an Esc pressed in the
+  same few milliseconds: the Esc may reach both (the Esc tap is put in
+  just after the claim).
 - A hidden (ordered out) WKWebView still answers the pulse while it wants
   Esc. If not: Esc is the app's while hidden anyway, and for up to a second
   after the notch comes back.

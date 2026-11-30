@@ -27,6 +27,10 @@ type notchKeyboard struct {
 	// The look (notch_looker.go): told whether the talk pair alone is down,
 	// and asked first about Esc while a line is being drawn. Nil: no looking.
 	look notchKeysLook
+	// Told when whether an Esc could be kept may have changed (escTap,
+	// notch_keys_esc.go). Hung by a platform that keeps Esc with a watch of
+	// its own (the Mac); nil elsewhere.
+	escHook notchKeyboardEsc
 }
 
 // notchKeysLook is what the keyboard tells the look, and asks of it.
@@ -156,6 +160,10 @@ func (kb *notchKeyboard) now() int64 { return time.Since(kb.start).Milliseconds(
 // before the key goes anywhere. It reports whether to keep the key from the
 // app in front.
 func (kb *notchKeyboard) key(kind notchKeyKind, mods notchMods) (swallow bool) {
+	if kind == notchKeyEscDown || kind == notchKeyEscUp {
+		// An Esc taken, or let go, changes whether the next can be kept.
+		defer kb.escMayChange()
+	}
 	look, taken := kb.look, false
 	if look != nil {
 		switch kind {
@@ -233,6 +241,7 @@ func (kb *notchKeyboard) wantEscUntil(want bool, until time.Time) {
 	kb.mu.Lock()
 	kb.engine.WantEscUntil(want, kb.at(until))
 	kb.mu.Unlock()
+	kb.escMayChange()
 }
 
 // at puts a moment on the engine's clock, as now does. The zero time is 0,
@@ -259,6 +268,7 @@ func (kb *notchKeyboard) reset() {
 		kb.look.Keys(false)
 	}
 	kb.act(notchKeyVerdict{Actions: ended})
+	kb.escMayChange()
 }
 
 // resync is for after the watch on the keyboard was held off for a while

@@ -588,6 +588,8 @@ func notchLookMouseSeen(kind, x, y int) bool {
 	case 1:
 		kept := m.look.Down(x, y)
 		m.kept.Store(kept)
+		// A line begun takes Esc: the keys' Esc tap is wanted for it.
+		notchKeysEscAsk()
 		return kept
 	case 2:
 		kept := m.look.Up(x, y)
@@ -595,6 +597,7 @@ func notchLookMouseSeen(kind, x, y int) bool {
 		if !kept {
 			m.look.Clicked(x, y)
 		}
+		notchKeysEscAsk()
 		return kept
 	case 3:
 		m.look.Move(x, y)
@@ -635,6 +638,9 @@ func (m *lookMac) settleTap() {
 	if !set && on {
 		log.Printf("[notch] look: the system refused the watch on the pointer")
 	}
+	// What the look wants of the pointer changed, and with it maybe whether
+	// it would take an Esc (a line let go of).
+	notchKeysEscAsk()
 }
 
 // Screen is the display a place is on. Everything here is counted in points,

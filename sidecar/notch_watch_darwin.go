@@ -44,6 +44,10 @@ static CFRunLoopSourceRef jarvis_watch_tap_source = NULL;
 // While it is, the tap is not switched on. Written under macWatchTapMu, read
 // by the tap, which takes no lock.
 static _Atomic int jarvis_watch_tap_held = 0;
+// Whether the tap only listens (1), or is active because the system refused
+// one that only listens (0).
+static _Atomic int jarvis_watch_tap_listens = 0;
+static int jarvis_watch_tap_listens_only(void) { return jarvis_watch_tap_listens; }
 
 // 1 Ctrl, 2 Option, 4 Cmd, 8 Shift.
 static int jarvis_watch_mods(CGEventFlags flags) {
@@ -122,10 +126,17 @@ static CGEventRef jarvis_watch_tap_callback(CGEventTapProxy proxy, CGEventType t
 static int jarvis_watch_tap_start(void) {
 	if (jarvis_watch_tap != NULL) return 1;
 	CGEventMask mask = CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventLeftMouseUp) | CGEventMaskBit(kCGEventKeyDown);
-	// An active tap that keeps nothing: that is the kind the Accessibility
-	// permission covers, which this program already has for the notch's keys.
-	CFMachPortRef tap = CGEventTapCreate(kCGSessionEventTap, kCGTailAppendEventTap, kCGEventTapOptionDefault,
+	// A tap that only listens: it keeps nothing, so nothing need wait on it.
+	// Should the system refuse that kind (it may want Input Monitoring beside
+	// Accessibility), an active tap that keeps nothing, which Accessibility
+	// covers, as before.
+	CFMachPortRef tap = CGEventTapCreate(kCGSessionEventTap, kCGTailAppendEventTap, kCGEventTapOptionListenOnly,
 		mask, jarvis_watch_tap_callback, NULL);
+	jarvis_watch_tap_listens = tap != NULL ? 1 : 0;
+	if (tap == NULL) {
+		tap = CGEventTapCreate(kCGSessionEventTap, kCGTailAppendEventTap, kCGEventTapOptionDefault,
+			mask, jarvis_watch_tap_callback, NULL);
+	}
 	if (tap == NULL) return 0;
 	CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0);
 	if (source == NULL) {
@@ -290,6 +301,9 @@ func macWatchTapSettle() bool {
 		return false
 	default:
 		macHookIn = true
+		if C.jarvis_watch_tap_listens_only() == 0 {
+			log.Printf("[notch] watch: the system refused a tap that only listens; watching with a tap that keeps nothing, as before")
+		}
 	}
 	return true
 }

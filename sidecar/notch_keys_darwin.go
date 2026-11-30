@@ -19,8 +19,17 @@ package main
 // monitor for an ordinary hotkey and rejects it; this is the case it does not
 // cover, and docs/notch/README.md says what the tap may look at.
 //
-// It is an active tap, so it needs the Accessibility permission, which the app
-// already asks for in its setup. It never prompts from here.
+// Two taps, on the input thread (notch_input_darwin.go). One only listens, for
+// the modifiers and for a key pressed with one held: no key ever waits on it.
+// The other is active and sees keys going down and up, and is in use only
+// while an Esc could be kept (notch_keys_esc.go): a sheet claims Esc, a
+// second Esc would make "twice", a taken Esc is still down, or a line is
+// being drawn. So typing can wait on Jarvis only while a sheet holds Esc.
+// Should the system refuse a tap that only listens, the first is an active
+// tap that keeps nothing, as before. Both need the Accessibility permission,
+// which the app already asks for in its setup; whether the one that only
+// listens wants Input Monitoring as well has never been seen. It never
+// prompts from here.
 //
 // Without the permission the keys are not dead: the two pairs are read by
 // looking at the keyboard's state instead, which any program may do
@@ -80,28 +89,43 @@ static CGEventRef jarvis_notch_tap_callback(CGEventTapProxy proxy, CGEventType t
         goNotchKey(0, mods);
         return event;
     }
-    if (type != kCGEventKeyDown && type != kCGEventKeyUp) return event;
+    if (type != kCGEventKeyDown) return event;
     int64_t code = CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
     if (code == 53) {
-        // Esc. The only key that is ever kept from the app in front.
-        return goNotchKey(type == kCGEventKeyDown ? 1 : 2, mods) ? NULL : event;
+        // Esc on its own is the Esc tap's (below), which is in only while it
+        // could be kept. With a modifier it is somebody's shortcut, as for
+        // any key, and is never kept.
+        if (mods != 0) goNotchKey(3, mods);
+        return event;
     }
     // Any other key: only its going down matters, and only while Ctrl, Option
     // or Cmd is held (it makes the modifiers somebody's shortcut). Plain
     // typing goes straight on, unseen by Go.
-    if (type == kCGEventKeyDown && (flags & (kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand)) != 0) {
+    if ((flags & (kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand)) != 0) {
         goNotchKey(3, mods);
     }
     return event;
 }
 
+// Whether the keys' tap only listens (1) or is an active tap because the
+// system refused one that only listens (0).
+static _Atomic int jarvis_notch_tap_listens = 0;
+
 // Returns 1 when the tap is in, 0 when the system refused it. On the input
 // thread only: a tap is served by the run loop of the thread that makes it.
+// A tap that only listens: no key ever waits on it. Should the system refuse
+// that (it may want a permission of its own, Input Monitoring, beside
+// Accessibility), an active tap that keeps nothing, as before.
 static int jarvis_notch_tap_start(void) {
     if (jarvis_notch_tap != NULL) return 1;
-    CGEventMask mask = CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp);
-    CFMachPortRef tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault,
+    CGEventMask mask = CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventKeyDown);
+    CFMachPortRef tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionListenOnly,
         mask, jarvis_notch_tap_callback, NULL);
+    jarvis_notch_tap_listens = tap != NULL ? 1 : 0;
+    if (tap == NULL) {
+        tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault,
+            mask, jarvis_notch_tap_callback, NULL);
+    }
     if (tap == NULL) return 0;
     CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0);
     if (source == NULL) {
@@ -115,6 +139,58 @@ static int jarvis_notch_tap_start(void) {
     CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
     CGEventTapEnable(tap, jarvis_notch_tap_held ? false : true);
     return 1;
+}
+
+// The Esc tap: an active tap on keys going down and up, in only while an Esc
+// could be kept from the app in front (notch_keys_esc.go): the page claims
+// it, a second Esc would make "twice", a taken Esc is still down, or a line
+// is being drawn. While it is in, every key goes through it, so it is in for
+// no longer than that; plain typing is passed on at once in C.
+static CFMachPortRef jarvis_notch_esc_tap = NULL;
+static CFRunLoopSourceRef jarvis_notch_esc_source = NULL;
+// Wanted, as the input thread last made it. Read by the tap.
+static _Atomic int jarvis_notch_esc_wanted = 0;
+
+static CGEventRef jarvis_notch_esc_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void* info) {
+    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+        if (jarvis_notch_esc_tap != NULL && jarvis_notch_esc_wanted && !jarvis_notch_tap_held) CGEventTapEnable(jarvis_notch_esc_tap, true);
+        goNotchKey(4, 0);
+        return event;
+    }
+    if (type != kCGEventKeyDown && type != kCGEventKeyUp) return event;
+    if (CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode) != 53) return event;
+    if (CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) != 0) return event;
+    int mods = jarvis_notch_mods(CGEventGetFlags(event));
+    // Esc. The only key that is ever kept from the app in front.
+    return goNotchKey(type == kCGEventKeyDown ? 1 : 2, mods) ? NULL : event;
+}
+
+// Puts the Esc tap in or takes it out of use. 1 when it is as asked, 0 when
+// the system refused it. On the input thread only. Made the first time it is
+// wanted, then only switched.
+static int jarvis_notch_esc_set(int on) {
+    jarvis_notch_esc_wanted = on;
+    if (jarvis_notch_esc_tap == NULL) {
+        if (!on) return 1;
+        CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp);
+        CFMachPortRef tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault,
+            mask, jarvis_notch_esc_callback, NULL);
+        if (tap == NULL) return 0;
+        CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0);
+        if (source == NULL) {
+            CFRelease(tap);
+            return 0;
+        }
+        jarvis_notch_esc_tap = tap;
+        jarvis_notch_esc_source = source;
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
+    }
+    CGEventTapEnable(jarvis_notch_esc_tap, (on && !jarvis_notch_tap_held) ? true : false);
+    return 1;
+}
+
+static int jarvis_notch_tap_listens_only(void) {
+    return jarvis_notch_tap_listens;
 }
 
 // The keyboard right now, asked of the system and not heard from it: which
@@ -182,13 +258,11 @@ static void jarvis_notch_tap_hold(int hold) {
     jarvis_notch_tap_held = hold;
     CFMachPortRef tap = jarvis_notch_tap;
     if (tap != NULL) CGEventTapEnable(tap, hold ? false : true);
+    CFMachPortRef esc = jarvis_notch_esc_tap;
+    if (esc != NULL) CGEventTapEnable(esc, (!hold && jarvis_notch_esc_wanted) ? true : false);
 }
 
-static void jarvis_notch_tap_stop(void) {
-    CFMachPortRef tap = jarvis_notch_tap;
-    CFRunLoopSourceRef source = jarvis_notch_tap_source;
-    jarvis_notch_tap = NULL;
-    jarvis_notch_tap_source = NULL;
+static void jarvis_notch_tap_drop(CFMachPortRef tap, CFRunLoopSourceRef source) {
     if (tap != NULL) CGEventTapEnable(tap, false);
     if (source != NULL) {
         CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
@@ -198,6 +272,21 @@ static void jarvis_notch_tap_stop(void) {
         CFMachPortInvalidate(tap);
         CFRelease(tap);
     }
+}
+
+// Takes both taps out. On the input thread only.
+static void jarvis_notch_tap_stop(void) {
+    CFMachPortRef tap = jarvis_notch_tap;
+    CFRunLoopSourceRef source = jarvis_notch_tap_source;
+    jarvis_notch_tap = NULL;
+    jarvis_notch_tap_source = NULL;
+    jarvis_notch_tap_drop(tap, source);
+    CFMachPortRef esc = jarvis_notch_esc_tap;
+    CFRunLoopSourceRef escSource = jarvis_notch_esc_source;
+    jarvis_notch_esc_tap = NULL;
+    jarvis_notch_esc_source = NULL;
+    jarvis_notch_esc_wanted = 0;
+    jarvis_notch_tap_drop(esc, escSource);
 }
 */
 import "C"
@@ -409,6 +498,13 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 	// system refuse the tap, the keyboard's state is looked at instead, from
 	// there.
 	notchTapKeyboard.Store(kb)
+	// The Esc tap follows the keyboard's word on whether an Esc could be kept
+	// (notch_keys_esc.go): each time that may change, the input thread looks.
+	settle := &notchInputSettle{q: notchInput}
+	settle.settle = func() { notchKeysEscSettle(kb, settle) }
+	ask := settle.Ask
+	kb.escHook.Store(&ask)
+	notchTapEsc.Store(settle)
 	var look func() // the looking, when the tap was refused; input thread only
 	notchInput.Do(func() {
 		if notchTapKeyboard.Load() != kb {
@@ -419,6 +515,10 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 		in := C.jarvis_notch_tap_start() != 0
 		notchTapMu.Unlock()
 		if in {
+			if C.jarvis_notch_tap_listens_only() == 0 {
+				log.Printf("[notch] keys: the system refused a tap that only listens; the keys are heard by a tap that keeps nothing but Esc, as before")
+			}
+			settle.Ask()
 			return
 		}
 		notchTapKeyboard.CompareAndSwap(kb, nil)
@@ -432,6 +532,8 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 			// From here the tap feeds this keyboard nothing, whenever the
 			// input thread gets to taking it out.
 			notchTapKeyboard.CompareAndSwap(kb, nil)
+			kb.escHook.Store(nil)
+			notchTapEsc.CompareAndSwap(settle, nil)
 			notchInput.Do(func() {
 				notchTapMu.Lock()
 				C.jarvis_notch_tap_stop()
@@ -444,6 +546,44 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 			})
 		})
 	}, nil
+}
+
+// notchTapEsc is the look at the Esc tap of the keyboard the tap feeds, for
+// the look on the pointer to ask when a line begins or ends
+// (notchKeysEscAsk).
+var notchTapEsc atomic.Pointer[notchInputSettle]
+
+// notchKeysEscAsk asks the input thread to look at the Esc tap again. Never
+// waits.
+func notchKeysEscAsk() {
+	if s := notchTapEsc.Load(); s != nil {
+		s.Ask()
+	}
+}
+
+// notchEscRefusedSaid: the system's refusal of the Esc tap is said once.
+var notchEscRefusedSaid atomic.Bool
+
+// notchKeysEscSettle puts the Esc tap in use while an Esc could be kept and
+// out of use otherwise, on the input thread. When the answer can change by
+// itself (a lease running out, the window for a second Esc closing), it asks
+// again then.
+func notchKeysEscSettle(kb *notchKeyboard, settle *notchInputSettle) {
+	if notchTapKeyboard.Load() != kb {
+		// Stopped: its stop takes the tap out. A later keyboard's tap is not
+		// this one's to switch.
+		return
+	}
+	on, again := kb.escTap()
+	notchTapMu.Lock()
+	set := C.jarvis_notch_esc_set(boolToCInt(on)) != 0
+	notchTapMu.Unlock()
+	if !set && on && notchEscRefusedSaid.CompareAndSwap(false, true) {
+		log.Printf("[notch] keys: the system refused the tap that keeps Esc from the app in front; Esc goes to the app, and the notch does not hear it")
+	}
+	if again > 0 {
+		time.AfterFunc(again, settle.Ask)
+	}
 }
 
 // notchKeysWithoutTapSaid says in the log what the keys can do without the tap.
