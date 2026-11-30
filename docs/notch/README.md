@@ -4085,7 +4085,7 @@ machines with a code, "Tell Leo ...", "Ask Leo: Thursday or Friday?". It is dark
 | brain to desktop app | `panel.spawn` field `center` | `true` for the card that says it is installed | The panel is placed in the middle of the main screen, a little above the centre, whatever `bounds` says of its place. Without a frame it also gets round corners where the system gives them. An older desktop app ignores the field |
 | brain to desktop app | `register_ack` field `notch` | `true` when the switch is on; absent otherwise | The desktop app does not open the microphone for the wake word |
 
-The page talks to the desktop app through seven functions on `window`:
+The page talks to the desktop app through these functions on `window`:
 
 | Function | Meaning |
 |---|---|
@@ -4093,6 +4093,7 @@ The page talks to the desktop app through seven functions on `window`:
 | `__notch_focus(true \| false)` | Take the keyboard for a text field, or give it back. Answers whether the notch has it |
 | `__notch_send(text)` | One message for the brain, as JSON text |
 | `__notch_esc(true \| false)` | Whether Esc would do anything on the notch right now. Only then is it taken from the app in front |
+| `__notch_esc_lease(ms)` | Said once by a page that says `__notch_esc(true)` again well within `ms` while it wants Esc: a claim not said again for `ms` lapses (see "The lease on Esc"). Held between 1 s and 60 s; 0 takes the lease away |
 | `__notch_asking(true \| false)` | Whether a question that needs a yes or a no is on the notch. While one is, the window does not stay hidden behind a fullscreen video |
 | `__notch_keys()` | Answers the machine's two pairs, `{talk: [a, b], yes: [a, b]}`, each key one of `ctrl`, `alt`, `meta`, `shift` |
 | `__notch_housing()` | Answers the camera housing of the display the notch is on, `[wide, tall]` in the page's own pixels. `[0, 0]` without one. Asked once, when the page starts |
@@ -4296,12 +4297,21 @@ Since 26 November 2026 the page's claim on Esc is a lease. While the notch
 wants Esc the page says `__notch_esc(true)` again every 2 s
 (`NOTCH_ESC_RENEW_MS`), and `__notch_esc(false)` once when it stops. A claim
 not said again for 6 s (`NOTCH_ESC_LEASE_MS`, three sayings, so two lost or
-late ones do not cost Esc) need not be honoured. The page tells a desktop
-app that knows of leases the length once, by `__notch_esc_lease(ms)`; none
-does yet (step 5 of docs/notch/fixes/10-sidecar-platform.md), and the call
-is left out where it is not there.
+late ones do not cost Esc) is not honoured. The page tells the desktop app
+the length once, by `__notch_esc_lease(ms)`, and leaves the call out where
+an older desktop app does not have it; `__notch_esc` keeps its one argument,
+because a desktop app refuses a call with an argument more than it knows.
 
-What guards Esc today is the desktop app's pulse (`sidecar/notch_pulse.go`):
+Since 30 November 2026 (owner's decision) the desktop app holds the page to
+it. The claim stands until 6 s after the page last said it; the keys judge
+that against each Esc as it comes, so a lapse needs no timer of its own: an
+Esc after it goes to the app in front, and so does every one until the
+page's next renewal takes Esc back. `false` ends the claim at once. A page
+that never sends a lease (one older than 26 November) keeps Esc until it
+says `false`, as it always did. The lease goes with the page when its window
+goes; a page reloaded in the same window sends it again.
+
+The desktop app's pulse (`sidecar/notch_pulse.go`) guards Esc as well:
 a page that has answered once and wants Esc is asked every second, and one
 that is silent for 5 s holds no Esc. Every renewal is also a sign to the
 pulse, so a page that renews is never taken for gone. The lease is the

@@ -140,6 +140,12 @@ type notchKeys struct {
 	pairs notchKeyPairs
 	// The page has something on it that Esc would close or stop.
 	wantEsc bool
+	// And until when that claim stands, on the same clock as the events: a
+	// page that leases its claim (notch_host.go, __notch_esc_lease) and stops
+	// saying it again loses it here, so an Esc after it goes to the app in
+	// front. 0 is a claim with no lease, which stands until the page says
+	// false: what a page that sends no lease has always had.
+	escUntil int64
 
 	mods    notchMods
 	downAt  [4]int64 // when each modifier last went down, by bit
@@ -163,8 +169,20 @@ func (k *notchKeys) SetPairs(pairs notchKeyPairs) (ended []notchKeyAction) {
 	return ended
 }
 
-// WantEsc says whether the notch has something Esc would close or stop.
-func (k *notchKeys) WantEsc(want bool) { k.wantEsc = want }
+// WantEsc says whether the notch has something Esc would close or stop. The
+// claim has no lease: it stands until it is withdrawn.
+func (k *notchKeys) WantEsc(want bool) { k.WantEscUntil(want, 0) }
+
+// WantEscUntil is WantEsc with a lease: the claim lapses after until, on the
+// events' clock. until 0 is no lease.
+func (k *notchKeys) WantEscUntil(want bool, until int64) {
+	k.wantEsc, k.escUntil = want, until
+}
+
+// escClaimed is whether the page's claim on Esc stands at this moment.
+func (k *notchKeys) escClaimed(at int64) bool {
+	return k.wantEsc && (k.escUntil == 0 || at <= k.escUntil)
+}
 
 // Reset forgets every key. It is for when the keyboard cannot be trusted any
 // more: the watch stopped, or the session was locked. If the person was
@@ -173,8 +191,8 @@ func (k *notchKeys) Reset() (ended []notchKeyAction) {
 	if k.talking {
 		ended = []notchKeyAction{notchKeyTalkCancel}
 	}
-	pairs, want := k.pairs, k.wantEsc
-	*k = notchKeys{pairs: pairs, wantEsc: want}
+	pairs, want, until := k.pairs, k.wantEsc, k.escUntil
+	*k = notchKeys{pairs: pairs, wantEsc: want, escUntil: until}
 	return ended
 }
 
@@ -345,8 +363,9 @@ func (k *notchKeys) escDown(ev notchKeyEvent, v *notchKeyVerdict) {
 	}
 	again := k.escTaken != 0 && ev.At-k.escTaken <= notchEscTwiceMs
 	// The second of two is taken even if the first already put the notch to
-	// rest: it is still the same gesture.
-	if !k.wantEsc && !again {
+	// rest: it is still the same gesture. A claim whose lease ran out is no
+	// claim: the page stopped saying it, and the Esc is the app's.
+	if !k.escClaimed(ev.At) && !again {
 		k.escTaken = 0
 		return
 	}

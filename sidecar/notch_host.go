@@ -248,6 +248,15 @@ func bindNotch(wv webview.WebView, handle unsafe.Pointer) (stop func()) {
 		pulse.Esc(want, time.Now())
 		notch.wantEsc(want)
 	})
+	// __notch_esc_lease(ms): the page says its claim on Esc again well
+	// within ms (every 2 s, for 6 s), so a claim not said again for that
+	// long lapses: a page that hung keeps no Esc, and its next saying takes
+	// Esc back. A page that never calls this keeps Esc until it says false.
+	// It is a call of its own because __notch_esc keeps its one argument: an
+	// older desktop app refuses a call with one it does not know.
+	bind("__notch_esc_lease", func(ms float64) {
+		notch.setEscLease(ms)
+	})
 	// __notch_asking(asking): whether the notch is showing something that
 	// waits for the person's yes or no. While it is, it does not hide for a
 	// fullscreen video (notchShouldHide).

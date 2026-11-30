@@ -22,9 +22,9 @@ interface NotchWindow {
   __notch_log?: (text: string) => unknown;
   __notch_esc?: (want: boolean) => unknown;
   /**
-   * Not in any desktop app yet (docs/notch/README.md, "The lease on Esc"):
-   * one that has it is told here that this page says its claim on Esc again
-   * every NOTCH_ESC_RENEW_MS, so that it may let a claim lapse that was not
+   * Only in a desktop app from 30 November 2026 on (docs/notch/README.md,
+   * "The lease on Esc"): it is told here that this page says its claim on Esc
+   * again every NOTCH_ESC_RENEW_MS, and it lets a claim lapse that was not
    * said again for this many ms.
    */
   __notch_esc_lease?: (ms: number) => unknown;

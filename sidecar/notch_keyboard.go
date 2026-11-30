@@ -225,10 +225,26 @@ func (kb *notchKeyboard) act(v notchKeyVerdict) {
 }
 
 // wantEsc is the page saying whether Esc would do anything on the notch now.
-func (kb *notchKeyboard) wantEsc(want bool) {
+func (kb *notchKeyboard) wantEsc(want bool) { kb.wantEscUntil(want, time.Time{}) }
+
+// wantEscUntil is wantEsc with the moment the claim lapses (the zero time: it
+// does not), put on the engine's clock.
+func (kb *notchKeyboard) wantEscUntil(want bool, until time.Time) {
 	kb.mu.Lock()
-	kb.engine.WantEsc(want)
+	kb.engine.WantEscUntil(want, kb.at(until))
 	kb.mu.Unlock()
+}
+
+// at puts a moment on the engine's clock, as now does. The zero time is 0,
+// "no moment"; a moment before the clock began is -1, already past.
+func (kb *notchKeyboard) at(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	if ms := t.Sub(kb.start).Milliseconds() + 1; ms >= 1 {
+		return ms
+	}
+	return -1
 }
 
 // reset forgets every key: the keyboard cannot be trusted any more (the

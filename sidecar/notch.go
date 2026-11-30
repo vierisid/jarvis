@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // The notch: a desktop surface the brain can ask this app to host.
@@ -72,6 +74,13 @@ type NotchService struct {
 	escWanted bool
 	hidden    bool
 	stalled   bool
+	// The page's lease on Esc (__notch_esc_lease, notch_host.go): a claim
+	// stands this long after the page last said it, and lapses if it is not
+	// said again. 0 is no lease: a page that never sends one keeps Esc until
+	// it says false, as before the lease. escSaid is when the page last said
+	// whether it wants Esc (a claim is only ever timed from a true).
+	escLease time.Duration
+	escSaid  time.Time
 }
 
 // notch is the process-wide service. It is safe before any connection exists:
@@ -210,9 +219,9 @@ func (n *NotchService) watchKeys() {
 	}
 	n.mu.Lock()
 	n.keys = kb
-	want := n.takesEsc()
+	want, until := n.takesEsc()
 	n.mu.Unlock()
-	kb.wantEsc(want)
+	kb.wantEscUntil(want, until)
 }
 
 // detachPage returns only when no message is on its way into the page, so the
@@ -223,6 +232,7 @@ func (n *NotchService) detachPage() {
 	// What the page wanted, where its window was and whether it answered go
 	// with it.
 	n.escWanted, n.hidden, n.stalled = false, false, false
+	n.escLease, n.escSaid = 0, time.Time{}
 	n.mu.Unlock()
 	n.stopKeys()
 }
@@ -280,13 +290,45 @@ func (n *NotchService) KeyPairs() notchKeyPairs {
 }
 
 // wantEsc is the page saying whether Esc would do anything on the notch now.
-func (n *NotchService) wantEsc(want bool) {
+// A page with a lease says true again before it runs out; each saying renews
+// it.
+func (n *NotchService) wantEsc(want bool) { n.wantEscAt(want, time.Now()) }
+
+func (n *NotchService) wantEscAt(want bool, now time.Time) {
 	n.mu.Lock()
-	n.escWanted = want
-	kb, take := n.keys, n.takesEsc()
+	n.escWanted, n.escSaid = want, now
+	kb := n.keys
+	take, until := n.takesEsc()
 	n.mu.Unlock()
 	if kb != nil {
-		kb.wantEsc(take)
+		kb.wantEscUntil(take, until)
+	}
+}
+
+// Bounds on the lease a page asks for. Shorter than the floor would lapse
+// between two renewals of a page timer that is a little late; longer than the
+// ceiling is hardly a lease. The page asks for 6 s (NOTCH_ESC_LEASE_MS).
+const (
+	notchEscLeaseMin = time.Second
+	notchEscLeaseMax = time.Minute
+)
+
+// setEscLease is the page saying that it says its claim on Esc again well
+// within ms, so a claim not said again for that long may lapse. 0, less, or
+// not a number takes the lease away: the claim then stands until false.
+func (n *NotchService) setEscLease(ms float64) {
+	var lease time.Duration
+	if ms > 0 { // not for 0, less, or NaN
+		ms = math.Max(float64(notchEscLeaseMin/time.Millisecond), math.Min(ms, float64(notchEscLeaseMax/time.Millisecond)))
+		lease = time.Duration(ms) * time.Millisecond
+	}
+	n.mu.Lock()
+	n.escLease = lease
+	kb := n.keys
+	take, until := n.takesEsc()
+	n.mu.Unlock()
+	if kb != nil {
+		kb.wantEscUntil(take, until)
 	}
 }
 
@@ -297,10 +339,11 @@ func (n *NotchService) wantEsc(want bool) {
 func (n *NotchService) setHidden(hidden bool) {
 	n.mu.Lock()
 	n.hidden = hidden
-	kb, take := n.keys, n.takesEsc()
+	kb := n.keys
+	take, until := n.takesEsc()
 	n.mu.Unlock()
 	if kb != nil {
-		kb.wantEsc(take)
+		kb.wantEscUntil(take, until)
 	}
 }
 
@@ -311,18 +354,27 @@ func (n *NotchService) setHidden(hidden bool) {
 func (n *NotchService) setStalled(stalled bool) {
 	n.mu.Lock()
 	n.stalled = stalled
-	kb, take := n.keys, n.takesEsc()
+	kb := n.keys
+	take, until := n.takesEsc()
 	n.mu.Unlock()
 	if kb != nil {
-		kb.wantEsc(take)
+		kb.wantEscUntil(take, until)
 	}
 }
 
 // takesEsc is whether Esc is kept from the app in front right now: the page
 // says it would do something, the window can be seen, and the page is there
-// to hear it. With the lock held.
-func (n *NotchService) takesEsc() bool {
-	return n.escWanted && !n.hidden && !n.stalled
+// to hear it. until is when that lapses unless the page says it again (its
+// lease); the zero time when it has no lease. The keys judge until against
+// each Esc as it comes (notchKeys.escClaimed), so a lapse needs no timer:
+// the first Esc after it goes to the app in front, and the next renewal takes
+// Esc back. With the lock held.
+func (n *NotchService) takesEsc() (take bool, until time.Time) {
+	take = n.escWanted && !n.hidden && !n.stalled
+	if take && n.escLease > 0 {
+		until = n.escSaid.Add(n.escLease)
+	}
+	return take, until
 }
 
 func (n *NotchService) isHidden() bool {

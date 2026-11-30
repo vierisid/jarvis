@@ -116,8 +116,11 @@ the shared seams.
 - Mac notch behind its own switch until the checklist passes: NOT decided.
   Nothing is built for it. Until it is decided the Mac notch ships as it is,
   with steps 1 to 3 unproven by hand.
-- Still open: lease numbers (6 s / 2 s); fixing the Mac paste difference now
-  or with the act seam.
+- Esc lease of 6 s, renewed every 2 s, and a lapse lets Esc through: yes
+  (2026-11-30, decision B1). Built in step 5.
+- Mac paste difference: fix now, not with the act seam (2026-11-30, decision
+  B2): a job's paste on the Mac refuses Jarvis's own window and checks that
+  the same program is still at the place, as Windows does. Built.
 - To confirm: a question brings the Mac notch back over a film (design open
   decision 3, recommended yes). Built in step 4, so the Mac now does what
   Windows does; README's limit line says so.
@@ -208,9 +211,30 @@ the shared seams.
   Windows test driving the page's calls through the real entry points; the
   windows-latest job runs both. Every mutant named in the review fails a
   test, the Windows one on a real Windows run as well.
-- Steps 5 to 8: pending.
+- Step 5, Esc lease (sidecar side): done in "notch: the sidecar holds the
+  page to its Esc lease, so a claim not renewed for 6 s lets Esc through
+  until the next renewal". `__notch_esc_lease(ms)` is bound (held between
+  1 s and 60 s; 0 or not a number takes the lease away) and joins hidden and
+  stalled in `NotchService.takesEsc`, which now also says until when the
+  claim stands; every renewal moves that on. The keys judge it against each
+  Esc as it comes (`notchKeys.escClaimed`, `ev.At <= escUntil`), so a lapse
+  needs no timer. `__notch_esc` keeps its one bool. Compatibility: a page
+  that sends no lease (older than 26 November) keeps Esc until false, as
+  before; a new page on an older desktop app finds no `__notch_esc_lease`
+  and leaves the call out, and its renewals are the same one-bool call the
+  older app already takes. The lease goes with the window (detachPage); a
+  page reloaded in the same window sends it again. Known limit: a brain
+  downgraded under a live window to a page older than 26 November keeps the
+  newer page's lease, so its one claim lapses after 6 s (Esc then goes to
+  the app, the safe side). Tested on Linux with -race (engine, keyboard
+  clock, service, binding text); every mutant of the rule fails a test.
+- Steps 6 to 8: pending.
 
 ## Only a Mac can say (and one look on Windows)
+
+- The lease: whether a WKWebView or WebView2 page in a window that is not
+  the active one still renews every 2 s; a timer throttled past 6 s lets
+  one Esc through until its next renewal.
 
 Seen on the macOS runner (27 November 2026): it compiles, and every root
 package test passes there, the darwin test included. Not yet seen: that the
