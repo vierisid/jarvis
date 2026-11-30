@@ -3998,8 +3998,9 @@ machines with a code, "Tell Leo ...", "Ask Leo: Thursday or Friday?". It is dark
   covered.
 - Two desktop apps on one brain show the same line, and the first answer is
   the one that counts. An answer that ends the line (a no, a fold, a result
-  that was seen) takes it off the other notch too. Nothing yet tells the other
-  notch of a yes: its line stays lit until the brain shows what comes next.
+  that was seen) takes it off the other notch too. An answer that holds the
+  line (a yes, a pick, a fuse's done or undo) is told to the other notch at
+  once, which draws it answered (owner decision B5, 30 November 2026).
 - On Windows the last 1.5 CSS pixels inside the edge belong to the backdrop
   window, not the page (see "How the edge is drawn"). That band is always
   black, whatever the page paints there.
@@ -4159,7 +4160,13 @@ What changed from version 1, message by message:
   choice, the other desktop's no after a yes, an undo after the fuse was
   done) is acknowledged as late, and its page is told the line as it is,
   with `held: true`, which a page draws answered (a fuse on it burns nothing
-  and shows no undo). A page never reopens a fuse it said ran out. A stage
+  and shows no undo). The first answer that holds a line is told the same
+  way, at once, to every other page (a `patch` with the line and `held:
+  true`; the page that answered is told nothing more). A page that shows
+  that line open marks it answered where it stands, without drawing it
+  again, and one where it is still coming in along the edge lands it
+  answered (owner decision B5, 30 November 2026). A page never reopens a
+  fuse it said ran out. A stage
   on the brain takes an answer's key once too, and keeps nothing for a line
   whose wait is over: no second yes, no done after an undo, no second done.
   An answer names the run of the brain it answers (`brain`, from its
@@ -4236,7 +4243,9 @@ After an answer whose `after` is `rest` (a `no`, a `fold`, a `say` that
 finished) the page has gone to rest by itself. Another desktop app on the
 same brain is told to rest then: it still showed the line, and nothing more
 would have been said about it. After any other answer the page keeps the
-line until the brain says what comes next.
+line until the brain says what comes next, and every other desktop app is
+told at once that the line is held: it draws it answered, with no live
+buttons, a fuse on it burning nothing and offering no undo.
 
 The page reads every message whole before anything on the notch changes
 (`readNotchToPage`, the counterpart of the brain's `parseNotchFromPage`).

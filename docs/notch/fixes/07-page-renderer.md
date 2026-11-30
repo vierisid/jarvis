@@ -145,8 +145,8 @@ Six steps, each shipping alone.
   brain always took them; the design's table had them on offers only.
 - `refuse` also answers a page of this version that the brain does not
   know on this connection (the brain was started again): it says hello.
-- Not built: the `shown` message and a fuse clock started by it, `held`
-  mirrored to the other desktop. (The "did not go out" line for a lost
+- Not built: the `shown` message and a fuse clock started by it. (`held`
+  mirrored to the other desktop was built later, owner decision B5.) (The "did not go out" line for a lost
   fuse was built later, owner decision B4.) The fuse keeps `ms + 1500` from when it was put, with `left` and
   `NOTCH_FUSE_SEEN_MS` from step 2. `since` that fails the gate is logged,
   not refused (owner decision 2 still open).
@@ -269,7 +269,19 @@ Open, none of them needed for steps 1 to 3:
    is not a send of the notch's: its lost fuse says nothing, as before.
 4. Version mismatch: refuse and reload once, or keep logging.
 5. Second desktop: mirror `held` too, in step 4.
-   Owner, 30 November 2026: yes, build it.
+   Owner, 30 November 2026: yes, build it. Built: the first answer that
+   holds a line (a yes, a pick, a stop, a fuse's done or undo, a letter's
+   vouched done) is pushed at once to every other page as a `patch` with
+   the line and `held: true`, what the late path already sent; protocol
+   version unchanged. The page that answered is told nothing more. A page
+   showing that line open marks it answered where it stands (not drawn
+   again: an arrival would come in again and a field be emptied); a page
+   where it is still arriving lands it answered; a page that had answered
+   itself is drawn the line as before. An undo does not un-hold a line (it
+   holds a fuse as `done` does), so it is mirrored the same way. A page
+   that says hello later gets `held` in its `state`, as before. An older
+   page of version 2 draws the patched line again, answered: same result,
+   with a redraw.
 6. Typed values read by the brain in English now, a shared locale module later.
 7. Reword invariant 12: the page decides nothing; it measures what only it
    can see (paint, hover, the end of a sheet) and reports it.
@@ -290,3 +302,4 @@ Open, none of them needed for steps 1 to 3:
 - Review of steps 5 and 6: done in "notch page: a send put to rest while its paper folds away draws nothing after", "notch: a typed time means what it meant on the page, read by a typed-word mode of the one reader, but for whole-word days and weekday", "notch: a word value that is none of its options is read as typed, and every typed reading is drawn again on the page that typed it" and "notch page: a word's strip stays up while what was typed waits for the brain, and one that came too late says it did not go in"
 - Owner decision B4 (a lost fuse says one line): done in "notch: a send whose fuse nobody saw burn out says once that it did not go out, and where it is"
 - Review of B4: done in "notch: a lost fuse over a request decided elsewhere says how it was, and every place that says the lost line is pinned"
+- Owner decision B5 (mirror `held` to the other desktop): done in "notch: a line held on one desktop is shown answered on every other at once"

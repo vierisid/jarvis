@@ -1045,8 +1045,9 @@ describe('two desktop apps on one brain', () => {
     const got: string[] = [];
     h.surface.onAnswer((answer) => got.push(answer.act));
     h.say('pc', { type: 'answer', id: 'l1', act: 'yes' });
-    // After a yes the line stays, here and on both pages.
-    expect(h.pushed).toEqual([]);
+    // After a yes the line stays, here and on both pages. The other page is told at once that it is held (B5).
+    expect(h.pushed.map((p) => [p.to, bare(p.message)])).toEqual([['laptop', { type: 'patch', line: { ...notchRuled(offer), held: true } }]]);
+    h.pushed.length = 0;
     // The first answer that holds the line stands: the no is not taken, and takes nothing off.
     h.say('laptop', { type: 'answer', n: 1, id: 'l1', act: 'no' });
     expect(got).toEqual(['yes']);
@@ -1058,11 +1059,47 @@ describe('two desktop apps on one brain', () => {
 
   test('an answer that ends nothing, or is about a line that is gone, is told to nobody', () => {
     const h = two();
-    h.surface.show({ id: 'f1', kind: 'send', say: ['Sending'], ms: 3000 });
+    h.surface.show({ id: 'w1', kind: 'work', say: ['Working'], steps: 2, done: 0 });
     h.pushed.length = 0;
-    h.say('pc', { type: 'answer', id: 'f1', act: 'done' });
+    h.say('pc', { type: 'answer', id: 'w1', act: 'yes' });
     h.say('pc', { type: 'answer', id: 'old', act: 'no' });
     expect(h.pushed).toEqual([]);
+  });
+
+  test('the first answer that holds a line is told at once to every other page, and to none but them (B5)', () => {
+    for (const act of ['done', 'undo'] as const) {
+      const h = two();
+      h.hello('mac');
+      h.surface.show(fuse);
+      h.pushed.length = 0;
+      h.set(2000);
+      h.say('pc', { type: 'answer', id: 'f1', act });
+      expect(h.pushed.map((p) => p.to).sort()).toEqual(['laptop', 'mac']);
+      for (const p of h.pushed) expect(bare(p.message)).toEqual({ type: 'patch', line: { ...notchRuled({ ...fuse, left: 3000 }), held: true } });
+      // A second that would settle it is late, and only its page is told the line again.
+      h.pushed.length = 0;
+      h.say('laptop', { type: 'answer', n: 1, id: 'f1', act: act === 'done' ? 'undo' : 'done' });
+      expect(h.pushed.map((p) => [p.to, p.message.type])).toEqual([['laptop', 'ack'], ['laptop', 'patch']]);
+    }
+  });
+
+  test('a page that says hello after the line was held is told it held; a pick holds as a yes does (B5)', () => {
+    const h = two();
+    h.surface.show({ ...offer, options: ['A', 'B'] } as NotchLine);
+    h.say('laptop', { type: 'answer', id: 'l1', act: 'pick', option: 'A', index: 0 });
+    expect(h.to('pc').at(-1)).toMatchObject({ type: 'patch', line: { id: 'l1', held: true } });
+    h.hello('mac');
+    expect(h.to('mac').at(-1)).toMatchObject({ type: 'state', line: { id: 'l1', held: true } });
+  });
+
+  test('a letter\'s done that does not vouch for it holds nothing, and tells the other page nothing', () => {
+    const h = two();
+    h.surface.show({ ...fuse, blocks: [{ kind: 'paper', lines: [['Hi Marco']] }] } as NotchLine);
+    h.pushed.length = 0;
+    h.say('pc', { type: 'answer', id: 'f1', act: 'done' });
+    expect(h.pushed).toEqual([]);
+    h.say('laptop', { type: 'answer', id: 'f1', act: 'done', seen: true });
+    expect(h.pushed.map((p) => [p.to, bare(p.message)])).toEqual([['pc', { type: 'patch', line: expect.objectContaining({ id: 'f1', held: true }) }]]);
   });
 
   test('a desktop app that is not there is not told', () => {

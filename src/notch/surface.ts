@@ -556,6 +556,14 @@ export class NotchSurface {
       if (this.fold?.id === line.id) this.endFold();
       // Every page had put the offer away with the fold: it comes back, answered, until the brain says what next.
       if (revived) this.push({ type: 'patch', line: this.lineNow() });
+      // Any other page still shows it open, its buttons live and a fuse on it burning: it is told at once that
+      // the line is answered (owner decision B5, 30 November 2026), and draws it so. The page that answered
+      // has dimmed it by itself, and is told nothing.
+      else {
+        for (const other of [...this.pages]) {
+          if (other !== sidecarId) this.push({ type: 'patch', line: this.lineNow() }, other);
+        }
+      }
     }
     // After these the page that answered has gone back to rest by itself. After any other the line stays
     // until the brain says what next.

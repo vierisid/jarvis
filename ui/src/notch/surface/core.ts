@@ -576,7 +576,14 @@ export function notchMessage(model: NotchPageModel, raw: unknown, still = false)
       if (kept.where !== undefined) next = { ...next, where: notchWhereApp(kept.where) };
       out.push({ do: 'kept', kept });
       if (line === null) out.push({ do: 'rest' });
-      else if (line) {
+      else if (line && line.held && next.arriving?.line.id === line.id) {
+        // The line still on its way in, answered on another desktop meanwhile: it lands answered.
+        next = { ...next, arriving: { ...next.arriving, line: { ...next.arriving.line, held: true } } };
+      } else if (line && notchHeldNow(next, line)) {
+        // The line this page shows, open, answered on another desktop: it is answered here too, as it stands.
+        // Drawn again it would come in anew and empty what was typed in it.
+        out.push({ do: 'held', line });
+      } else if (line) {
         if (line.arrive && (NOTCH_ARRIVALS as readonly string[]).includes(line.arrive) && !still) {
           const n = (next.arriving?.n ?? 0) + 1;
           next = { ...notchVoid(next), arriving: { line, n } };

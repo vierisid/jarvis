@@ -381,8 +381,12 @@ describe('two desktops', () => {
     const pc = w.desk('pc'), mac = w.desk('mac');
     w.brain.show({ id: 'w1', kind: 'work', say: ['Working'], steps: 3, done: 0 });
     w.clock.advance(400);
+    // The mac has not yet heard that the pc's stop holds the line when its own Esc goes out.
+    mac.down.fate = (m) => (m.type === 'patch' ? 'hold' : 'carry');
     pc.key('esc');
     mac.key('esc');
+    inOrder(mac.down);
+    mac.down.fate = () => 'carry';
     // Both asked it to stop: the first is taken, the second is told it came late.
     expect(answers(w, 'stop').map((a) => a.key?.split('\n')[0])).toEqual(['pc']);
     expect(pc.told.filter(ofType('ack'))).toEqual([{ type: 'ack', n: 1, took: true }]);
@@ -396,7 +400,7 @@ describe('two desktops', () => {
     expect(mac.body()).toBe('rest');
   });
 
-  test('one says yes and goes away in the middle of sending it again: one yes, the other still waits, and the yes said again on return is not a second', () => {
+  test('one says yes and goes away in the middle of sending it again: one yes, the other is shown it answered at once, and the yes said again on return is not a second', () => {
     const w = make();
     const pc = w.desk('pc'), mac = w.desk('mac');
     w.brain.show(offer());
@@ -412,7 +416,8 @@ describe('two desktops', () => {
     expect(answers(w, 'yes')).toHaveLength(1);
     expect(w.brain.listening()).toBe(1);
     expect(mac.text()).toContain('Reply to Marco?');
-    expect(mac.answered()).toBe(false);
+    // The yes was taken: the other desktop was told at once that it holds the line (B5), and shows it answered.
+    expect(mac.answered()).toBe(true);
     // Given up on this page: the line can be answered again there.
     expect(pc.answered()).toBe(false);
     // It comes back, is told the line it shows, and the person says yes again: the same answer, taken once.
@@ -423,6 +428,86 @@ describe('two desktops', () => {
     pc.key('yes');
     expect(answers(w, 'yes')).toHaveLength(1);
     expect(pc.told.filter(ofType('ack')).at(-1)).toMatchObject({ type: 'ack', took: true });
+  });
+});
+
+describe('a line held on one desktop is shown held on the other at once (owner decision B5)', () => {
+  test('a yes on one: the other draws it answered without pressing anything, and its keys say nothing', () => {
+    const w = make();
+    const pc = w.desk('pc'), mac = w.desk('mac');
+    w.brain.show(offer('o1', { fold: 0 } as Partial<NotchLine>));
+    w.clock.advance(800);
+    expect(mac.answered()).toBe(false);
+    pc.key('yes');
+    expect(answers(w).map((a) => a.act)).toEqual(['yes']);
+    expect(mac.answered()).toBe(true);
+    expect(mac.text()).toContain('Reply to Marco?');
+    // The page that answered was told nothing more: it had dimmed the line by itself.
+    expect(pc.told.filter((m) => m.type === 'patch' && 'line' in m)).toHaveLength(1);
+    mac.key('yes');
+    mac.key('esc');
+    w.clock.advance(10_000);
+    expect(sentAnswers(mac)).toEqual([]);
+    expect(answers(w).map((a) => a.act)).toEqual(['yes']);
+    expect(mac.esc.at(-1)).toBe(false);
+  });
+
+  test('an undo inside a fuse on one: the fuse on the other burns nothing, offers no undo, and never says it ran out', () => {
+    const w = make();
+    const pc = w.desk('pc'), mac = w.desk('mac');
+    w.clock.advance(3000);
+    w.brain.show({ id: 'f1', kind: 'send', say: ['Sending'], ms: 6000 });
+    w.clock.advance(800);
+    expect(mac.root.querySelector('.hint')?.textContent ?? '').toContain('undo');
+    pc.key('esc');
+    expect(answers(w).map((a) => a.act)).toEqual(['undo']);
+    expect(mac.answered()).toBe(true);
+    expect(mac.root.querySelector('.hint')?.textContent ?? '').not.toContain('undo');
+    mac.key('esc');
+    w.clock.advance(20_000);
+    expect(sentAnswers(mac)).toEqual([]);
+    expect(answers(w).map((a) => a.act)).toEqual(['undo']);
+  });
+
+  test('a fuse one desktop saw run out: the other stops burning it and says no done of its own', () => {
+    const w = make();
+    const pc = w.desk('pc');
+    w.clock.advance(3000);
+    w.brain.show({ id: 'f1', kind: 'send', say: ['Sending'], ms: 6000 });
+    // The mac comes up a moment later, so that its fuse would run out after the pc's.
+    w.clock.advance(1000);
+    const mac = w.desk('mac');
+    w.clock.advance(5100);
+    expect(answers(w).map((a) => a.act)).toEqual(['done']);
+    expect(mac.answered()).toBe(true);
+    w.clock.advance(20_000);
+    expect(sentAnswers(mac)).toEqual([]);
+    expect(answers(w).map((a) => a.act)).toEqual(['done']);
+    expect(pc.answered()).toBe(true);
+  });
+
+  test('a desktop that comes up after the yes is told the line held', () => {
+    const w = make();
+    const pc = w.desk('pc');
+    w.brain.show(offer('o1', { fold: 0 } as Partial<NotchLine>));
+    w.clock.advance(800);
+    pc.key('yes');
+    const mac = w.desk('mac');
+    expect(mac.text()).toContain('Reply to Marco?');
+    expect(mac.answered()).toBe(true);
+    mac.key('yes');
+    expect(sentAnswers(mac)).toEqual([]);
+  });
+
+  test('a no on one still takes the line off the other, as before', () => {
+    const w = make();
+    const pc = w.desk('pc'), mac = w.desk('mac');
+    w.brain.show(offer('o1', { fold: 0 } as Partial<NotchLine>));
+    w.clock.advance(800);
+    pc.key('esc');
+    expect(answers(w).map((a) => a.act)).toEqual(['no']);
+    expect(pc.body()).toBe('rest');
+    expect(mac.body()).toBe('rest');
   });
 });
 
@@ -762,7 +847,10 @@ describe('what the review of step 4 found', () => {
     w.clock.advance(3000);
     w.brain.show({ id: 'f2', kind: 'send', say: ['Sending'], ms: 9000 });
     w.clock.advance(800);
+    // The pc does not hear at once that the mac's undo holds the fuse (that patch is lost on the way).
+    pc.down.fate = (m) => (m.type === 'patch' ? 'lose' : 'carry');
     mac.key('esc');
+    pc.down.fate = () => 'carry';
     expect(answers(w).map((a) => a.act)).toEqual(['undo']);
     expect(pc.answered()).toBe(false);
     // Something the brain said to the pc could not be read: it asks for the whole, and learns the fuse is decided.

@@ -81,6 +81,28 @@ describe('what the brain says', () => {
     expect(dos(held.out)).not.toContain('draw');
   });
 
+  test('the line up and open, told in a patch that another desktop holds it, is held here and not drawn again (B5)', () => {
+    const line: NotchLine = { id: 'o', kind: 'offer', say: ['Reply?'], yes: 'show' };
+    const held = notchMessage(upAt(line), { type: 'patch', seq: 2, line: { ...notchRuled(line), held: true } });
+    expect(dos(held.out)).toEqual(['kept', 'held']);
+    // A line this page had answered itself (its own answer came late) is drawn as the brain holds it, as before.
+    const own = upAt(line);
+    const answeredHere = { ...own, cur: { ...own.cur!, done: true } };
+    expect(dos(notchMessage(answeredHere, { type: 'patch', seq: 2, line: { ...notchRuled(line), held: true } }).out)).toEqual(['kept', 'draw']);
+    // Another line held is drawn, held.
+    expect(dos(notchMessage(upAt(line), { type: 'patch', seq: 2, line: { ...notchRuled({ ...line, id: 'p' }), held: true } }).out)).toEqual(['kept', 'draw']);
+  });
+
+  test('a line still coming in along the edge, held meanwhile on another desktop, lands held and does not come in again (B5)', () => {
+    const say: NotchLine = { id: 's', kind: 'say', say: ['Done.'], ms: 3000 };
+    const next = notchRuled({ id: 'n', kind: 'offer', say: ['Next?'], yes: 'go' } as NotchLine);
+    const arrive = notchMessage(upAt(say), { type: 'patch', seq: 2, line: { ...next, arrive: 'left' } });
+    const held = notchMessage(arrive.model, { type: 'patch', seq: 3, line: { ...next, held: true } });
+    expect(dos(held.out)).toEqual(['kept']);
+    expect(held.model.arriving?.line.held).toBe(true);
+    expect(held.model.arriving?.n).toBe(arrive.model.arriving?.n);
+  });
+
   test('a line that comes in along the edge makes what was scheduled void, and lands changed', () => {
     const say: NotchLine = { id: 's', kind: 'say', say: ['Done.'], ms: 3000 };
     let model = upAt(say);
