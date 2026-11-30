@@ -51,6 +51,79 @@ func (l *escLook) Keys(bool)      {}
 func (l *escLook) Esc() bool      { return false }
 func (l *escLook) EscUp() bool    { return false }
 func (l *escLook) TakesEsc() bool { return l.takes.Load() }
+func (l *escLook) EscHeld() bool  { return false }
+
+// A taken Esc held past the window for a second one keeps the tap on: its
+// repeats and its coming up are the notch's.
+func TestNotchKeyboardEscTapStaysOnWhileATakenEscIsHeld(t *testing.T) {
+	kb := newNotchKeyboard(notchDefaultPairs("darwin"), nil, nil)
+	kb.wantEsc(true)
+	if !kb.key(notchKeyEscDown, 0) {
+		t.Fatal("the claimed Esc was not kept")
+	}
+	kb.wantEsc(false)
+	time.Sleep(notchEscTwiceMs*time.Millisecond + 50*time.Millisecond)
+	if on, again := kb.escTap(); !on || again != 0 {
+		t.Fatalf("a taken Esc still down past the twice window: on %v again %v", on, again)
+	}
+	if !kb.escRepeat() {
+		t.Fatal("the repeat of a taken Esc reached the app")
+	}
+	kb.key(notchKeyEscUp, 0)
+	if kb.escRepeat() {
+		t.Fatal("a repeat with no taken Esc down was kept")
+	}
+}
+
+// An Esc held since before the claim: its repeats are the app's, not a fresh
+// Esc for the notch.
+func TestNotchKeyboardAnEscHeldFromBeforeTheClaimIsNotTaken(t *testing.T) {
+	kb := newNotchKeyboard(notchDefaultPairs("darwin"), nil, nil)
+	kb.wantEsc(true)
+	if kb.escRepeat() {
+		t.Fatal("a repeat was kept with no Esc taken")
+	}
+}
+
+// A hold of the taps (the pulse) during which Esc came up unseen: the resync
+// lets go of the look's Esc as well as the keys', so the Esc tap goes out and
+// the next Esc is a fresh one.
+func TestNotchKeyboardResyncLetsGoOfTheLooksEscToo(t *testing.T) {
+	look := newNotchLook()
+	look.Use(&fakeHands{}, nil, func(map[string]any, []byte) {})
+	kb := newNotchKeyboard(notchDefaultPairs("darwin"), nil, nil)
+	kb.look = look
+	look.Keys(true)
+	look.Down(10, 10)
+	for i := 0; i < 20; i++ {
+		look.Move(10+i*5, 10+i*3)
+	}
+	if !kb.key(notchKeyEscDown, 0) {
+		t.Fatal("Esc did not throw the line away")
+	}
+	look.Up(100, 70)
+	look.Keys(false)
+	// The hold: Esc came up unseen.
+	kb.resync(0, false)
+	if look.EscHeld() {
+		t.Fatal("the look still believes its Esc is down")
+	}
+	if on, _ := kb.escTap(); on {
+		t.Fatal("the Esc tap stays on after the resync")
+	}
+	// Esc still down: nothing is let go.
+	look.Keys(true)
+	look.Down(10, 10)
+	for i := 0; i < 20; i++ {
+		look.Move(10+i*5, 10+i*3)
+	}
+	kb.key(notchKeyEscDown, 0)
+	look.Up(100, 70)
+	kb.resync(0, true)
+	if !look.EscHeld() {
+		t.Fatal("an Esc still down was let go")
+	}
+}
 
 // The keyboard tells the platform each time whether Esc could be kept may
 // have changed: a claim, a lease, an Esc going down or up, a reset. Not for
@@ -139,6 +212,12 @@ func TestNotchMacKeyTapsListenAndKeepEscOnlyByTheRule(t *testing.T) {
 	}
 	if !strings.Contains(keys, "kb.escHook.Store(&ask)") || !strings.Contains(keys, "kb.escHook.Store(nil)") {
 		t.Error("the Esc tap is not told when the rule may change, or still is after the stop")
+	}
+	esc := keys[strings.Index(keys, "static CGEventRef jarvis_notch_esc_callback"):]
+	esc = esc[:strings.Index(esc, "\n}\n")]
+	if !strings.Contains(esc, "kCGKeyboardEventAutorepeat) != 0) {\n        return goNotchKey(5, mods)") ||
+		!strings.Contains(keys, "case 5:\n\t\treturn kb.escRepeat()") {
+		t.Error("an Esc repeating is taken for a fresh one")
 	}
 	if !strings.Contains(read("notch_watch_darwin.go"), "kCGEventTapOptionListenOnly") {
 		t.Error("the watch's tap does not try to only listen")

@@ -28,8 +28,9 @@ package main
 // Should the system refuse a tap that only listens, the first is an active
 // tap that keeps nothing, as before. Both need the Accessibility permission,
 // which the app already asks for in its setup; whether the one that only
-// listens wants Input Monitoring as well has never been seen. It never
-// prompts from here.
+// listens wants Input Monitoring as well has never been seen. Nothing here
+// asks for a permission on purpose, but making a tap that only listens may
+// itself make macOS show its Input Monitoring prompt: never seen either.
 //
 // Without the permission the keys are not dead: the two pairs are read by
 // looking at the keyboard's state instead, which any program may do
@@ -72,7 +73,8 @@ static int jarvis_notch_mods(CGEventFlags flags) {
 }
 
 // kind: 0 modifiers changed, 1 Esc down, 2 Esc up, 3 another key down,
-// 4 the tap was switched off by the system and is back (forget every key).
+// 4 the tap was switched off by the system and is back (forget every key),
+// 5 Esc repeating while held (the Esc tap only).
 static CGEventRef jarvis_notch_tap_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void* info) {
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         if (jarvis_notch_tap != NULL && !jarvis_notch_tap_held) CGEventTapEnable(jarvis_notch_tap, true);
@@ -161,6 +163,11 @@ static CGEventRef jarvis_notch_esc_callback(CGEventTapProxy proxy, CGEventType t
     if (CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode) != 53) return event;
     if (CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) != 0) return event;
     int mods = jarvis_notch_mods(CGEventGetFlags(event));
+    // Esc repeating while held: kept only if the Esc it repeats was taken
+    // (kind 5). An Esc held since before the claim is not a fresh one.
+    if (type == kCGEventKeyDown && CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat) != 0) {
+        return goNotchKey(5, mods) ? NULL : event;
+    }
     // Esc. The only key that is ever kept from the app in front.
     return goNotchKey(type == kCGEventKeyDown ? 1 : 2, mods) ? NULL : event;
 }
@@ -332,6 +339,8 @@ func notchTapSeen(kind, mods int) bool {
 		// The system switched the tap off for a while: keys came and went
 		// unseen, so none can be taken as still down.
 		kb.reset()
+	case 5:
+		return kb.escRepeat()
 	}
 	return false
 }

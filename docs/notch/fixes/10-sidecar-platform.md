@@ -287,7 +287,14 @@ the shared seams.
   pointer, as it already was; it is not taken out between uses. Windows:
   no change (no hook is hung on its keyboard). Rule tested on Linux with
   every boundary and the mutants tried; the taps' kinds held by a text
-  test; nothing of it compiled here.
+  test; nothing of it compiled here. Review fixes in "notch: review of
+  step 7 phase B: a taken Esc held long keeps its tap, an Esc let go
+  unseen is let go by the look too, a held Esc is no fresh one, and a late
+  watch refusal undoes no newer word": the pulse's resync now lets go of
+  the look's Esc too (else the Esc tap stayed on through all typing and
+  ate the next Esc); the Esc tap keeps a repeat only when the Esc it
+  repeats was taken; a late refusal of the watch's tap forgets the two
+  uses only if no caller has said anything since.
 - Steps 6 and 8: pending.
 
 ## Only a Mac can say (and one look on Windows)
@@ -324,8 +331,11 @@ darwin test fails with the old `home()`. Nothing below has been seen.
   the app and typing never stalls while the notch is busy. Esc twice
   within 400 ms after a sheet closes on the first. Esc while drawing a
   line throws it away. A sheet that comes up and an Esc pressed in the
-  same few milliseconds: the Esc may reach both (the Esc tap is put in
-  just after the claim).
+  same moment: the Esc reaches only the app (the tap that listens passes a
+  bare Esc over, and the Esc tap is put in just after the claim), and the
+  sheet stays. The moment is normally under 1 ms, up to about 100 ms while
+  the input thread is inside Own. Whether making the tap that only listens
+  shows macOS's Input Monitoring prompt when Jarvis starts.
 - A hidden (ordered out) WKWebView still answers the pulse while it wants
   Esc. If not: Esc is the app's while hidden anyway, and for up to a second
   after the notch comes back.

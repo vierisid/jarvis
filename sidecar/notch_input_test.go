@@ -303,8 +303,14 @@ func TestNotchInputTheMacTapsLiveOnTheInputThread(t *testing.T) {
 		t.Error("ending the looking that stands in for a refused tap waits on the input thread")
 	}
 	watch := read("notch_watch_darwin.go")
-	if strings.Count(watch, "C.jarvis_watch_tap_start()") != 1 || !strings.Contains(watch, "notchInput.Do(func() { answer <- macWatchTapSettleOrForget() })") {
+	if strings.Count(watch, "C.jarvis_watch_tap_start()") != 1 || !strings.Contains(watch, "notchInput.Do(func() { answer <- macWatchTapSettleOrForget(gen) })") {
 		t.Error("the watch's tap is put in somewhere other than on the input thread")
+	}
+	// A late refusal forgets the two uses only under the count of words
+	// (macHookFlag), so it cannot undo a newer caller's.
+	if strings.Count(watch, "macRecording.Store(")+strings.Count(watch, "macWatching.Store(") != 2 ||
+		!strings.Contains(watch, "forget := macHookGen.Load() == gen") {
+		t.Error("what the two uses want is set other than through macHookFlag, or forgotten without looking at the count")
 	}
 	input := read("notch_input_darwin.go")
 	if !strings.Contains(input, "runtime.LockOSThread()") || !strings.Contains(input, "goNotchInputDrain();\n\t}\n\tfor (;;)") {

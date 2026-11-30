@@ -374,6 +374,18 @@ func (l *NotchLook) TakesEsc() bool {
 	return l.escHeld || l.pen.Busy()
 }
 
+// EscHeld reports whether an Esc the look took is still believed down.
+func (l *NotchLook) EscHeld() bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.escHeld
+}
+
+var _ notchKeysLookEsc = (*NotchLook)(nil)
+
 // EscUp is Esc coming up. True when its going down was taken here.
 func (l *NotchLook) EscUp() bool {
 	l.mu.Lock()

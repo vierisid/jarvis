@@ -63,9 +63,32 @@ func notchEscActive(f notchEscFacts, now int64) (active bool, recheck int64) {
 	return active, recheck
 }
 
-// notchKeysLookEsc is a look that can say whether it would take an Esc now.
+// notchKeysLookEsc is a look that can say whether it would take an Esc now,
+// and whether an Esc it took is still believed down.
 type notchKeysLookEsc interface {
 	TakesEsc() bool
+	EscHeld() bool
+}
+
+// escHeldAnywhere: an Esc that was taken, by the keys or by the look, is
+// still believed down.
+func (kb *notchKeyboard) escHeldAnywhere() bool {
+	kb.mu.Lock()
+	held := kb.engine.escHeld
+	look := kb.look
+	kb.mu.Unlock()
+	if l, ok := look.(notchKeysLookEsc); ok && l.EscHeld() {
+		return true
+	}
+	return held
+}
+
+// escRepeat is Esc repeating while held (the system's auto-repeat). It is
+// kept from the app only while the Esc whose repeat it is was taken: an Esc
+// held down since before the notch claimed Esc is the app's, and is not
+// taken for a fresh one when the claim comes.
+func (kb *notchKeyboard) escRepeat() (swallow bool) {
+	return kb.escHeldAnywhere()
 }
 
 // escFacts reads the facts from the engine and the look.

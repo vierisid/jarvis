@@ -256,7 +256,8 @@ func macHooksWanted() error {
 		macHookWorker.Do(func() { go macWatchWorker(macHookEvents) })
 	}
 	answer := make(chan bool, 1)
-	notchInput.Do(func() { answer <- macWatchTapSettleOrForget() })
+	gen := macHookGen.Load()
+	notchInput.Do(func() { answer <- macWatchTapSettleOrForget(gen) })
 	if !want {
 		return nil
 	}
@@ -275,15 +276,39 @@ func macHooksWanted() error {
 // refused the tap, neither use is taken to have it any more: a caller that
 // stopped waiting for the answer (macHooksWanted) was told nothing went
 // wrong, and must not be left believing the mouse and the keys are watched.
-// The recorder is not told; the log says so.
-func macWatchTapSettleOrForget() bool {
+// The recorder is not told; the log says so. Only when no caller has said
+// anything since this look was asked for (gen): a newer word is the newer
+// caller's, and its own look answers it.
+func macWatchTapSettleOrForget(gen uint64) bool {
 	if macWatchTapSettle() {
 		return true
 	}
-	macRecording.Store(false)
-	macWatching.Store(false)
-	log.Printf("[notch] watch: the system refused the tap that watches the mouse and the keys; nothing is watched")
+	macHookFlagsMu.Lock()
+	forget := macHookGen.Load() == gen
+	if forget {
+		macRecording.Store(false)
+		macWatching.Store(false)
+	}
+	macHookFlagsMu.Unlock()
+	if forget {
+		log.Printf("[notch] watch: the system refused the tap that watches the mouse and the keys; nothing is watched")
+	}
 	return false
+}
+
+// macHookFlagsMu and macHookGen: every word of a caller on what it wants is
+// counted, so that a look that was asked for before it cannot undo it.
+var (
+	macHookFlagsMu sync.Mutex
+	macHookGen     atomic.Uint64
+)
+
+// macHookFlag is a caller saying what one use wants.
+func macHookFlag(flag *atomic.Bool, on bool) {
+	macHookFlagsMu.Lock()
+	flag.Store(on)
+	macHookGen.Add(1)
+	macHookFlagsMu.Unlock()
 }
 
 // macWatchTapSettle makes the tap as the two uses want it now, on the input
@@ -321,9 +346,9 @@ func notchWatchTapHold(hold bool) {
 func macStartRecording() error {
 	macHookMu.Lock()
 	defer macHookMu.Unlock()
-	macRecording.Store(true)
+	macHookFlag(&macRecording, true)
 	if err := macHooksWanted(); err != nil {
-		macRecording.Store(false)
+		macHookFlag(&macRecording, false)
 		return err
 	}
 	return nil
@@ -332,7 +357,7 @@ func macStartRecording() error {
 func macStopRecording() {
 	macHookMu.Lock()
 	defer macHookMu.Unlock()
-	macRecording.Store(false)
+	macHookFlag(&macRecording, false)
 	// The field that was being typed into is let go: the tap may stay in, for the notch.
 	select {
 	case macHookEvents <- macWatchEvent{kind: "record_end"}:
@@ -344,9 +369,9 @@ func macStopRecording() {
 func macSetWatching(on bool) error {
 	macHookMu.Lock()
 	defer macHookMu.Unlock()
-	macWatching.Store(on)
+	macHookFlag(&macWatching, on)
 	if err := macHooksWanted(); err != nil {
-		macWatching.Store(false)
+		macHookFlag(&macWatching, false)
 		return err
 	}
 	return nil

@@ -278,8 +278,12 @@ func (kb *notchKeyboard) reset() {
 // talking; a pair let go meanwhile ends the talking as letting go does.
 func (kb *notchKeyboard) resync(mods notchMods, escDown bool) {
 	kb.mu.Lock()
-	sameMods, escStale := kb.engine.mods == mods, kb.engine.escHeld && !escDown
+	sameMods := kb.engine.mods == mods
 	kb.mu.Unlock()
+	// An Esc taken by the keys or by the look and let go unseen: its coming
+	// up is put right, or the next Esc would be taken for its repeat and the
+	// Mac's Esc tap would stay on.
+	escStale := !escDown && kb.escHeldAnywhere()
 	if !sameMods {
 		kb.key(notchKeyModifiers, mods)
 	}
