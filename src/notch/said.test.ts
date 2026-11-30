@@ -333,6 +333,18 @@ describe('what is said over a line, as intents of the one table', () => {
     for (const [words, value] of [['make it 5', 'day at 17:00'], ['at 5', 'day at 17:00'], ['do Friday at ten', 'Friday at 10:00']] as const) expect([words, h.answer(words)]).toEqual([words, `Changed the line that was up: ${value}.`]);
   });
 
+  // Re-review of B12: a time said whole that the word already holds answers the line, and changed nothing on it.
+  test('a time said whole that the word already holds is "brought back" in the ledger; another one is a change', () => {
+    const teach: NotchLine = { id: 'l', kind: 'offer', say: ['Do it every ', { word: { name: 'when', value: 'day at 18:00', options: ['day at 18:00'], read: 'sched' } }, '?'], yes: 'yes' };
+    const h = over(teach);
+    for (const words of ['6pm', 'at 18:00', '6 in the evening']) expect([words, h.answer(words)]).toEqual([words, 'Brought back the line that was up.']);
+    expect(h.answer('6am')).toBe('Changed the line that was up: day at 6:00.');
+    const move: NotchLine = { id: 'm', kind: 'offer', say: ['Move it to ', { word: { name: 'when', value: 'tomorrow at 9:00', options: ['tomorrow at 9:00', 'Friday at 9:00'], label: 'Move to', read: 'dayTime' } }, '?'], yes: 'move' };
+    const m = over(move);
+    for (const words of ['tomorrow at 9', '9am']) expect([words, m.answer(words)]).toEqual([words, 'Brought back the line that was up.']);
+    expect(m.answer('tomorrow at 10am')).toBe('Changed the line that was up: tomorrow at 10:00.');
+  });
+
   test('with no job to mean, the same words change the time, as they always did', () => {
     const h = over(sched);
     expect(h.answer('do 3 more')).toBe('Changed the line that was up: day at 15:00.');

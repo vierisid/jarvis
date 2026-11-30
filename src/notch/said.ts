@@ -314,13 +314,19 @@ export interface NotchSaidDeps {
   log?: (line: string) => void;
 }
 
-const did = (answers: readonly NotchSaid[]): string => {
-  const [first] = answers;
+/**
+ * What the ledger says was done with the line. A word answer whose value the word already held (a time said
+ * whole, "6pm" over "day at 18:00", which still answers the line) changed nothing on it, and is not said to.
+ */
+const did = (answers: readonly NotchSaid[], line: NotchLine): string => {
+  const held = new Map(notchLineWords(line).map((word) => [word.name, word.value]));
+  const changed = answers.filter((one) => one.act !== 'word' || held.get(one.word ?? '') !== one.value);
+  const [first] = changed;
   if (!first) return 'Brought back the line that was up.';
   if (first.act === 'pick') return `Picked "${first.option}" on the line that was up.`;
   if (first.act === 'yes') return 'Said yes to the line that was up.';
   if (first.act === 'no') return 'Said no to the line that was up.';
-  return `Changed the line that was up: ${answers.map((one) => one.value).join(', ')}.`;
+  return `Changed the line that was up: ${changed.map((one) => one.value).join(', ')}.`;
 };
 
 export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
@@ -336,7 +342,7 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
     return answers ? { was, answers } : null;
   };
   const hit = (found: { was: NonNullable<typeof up>; answers: NotchSaid[] }): { did: string; run(): void } => ({
-    did: did(found.answers),
+    did: did(found.answers, found.was.line),
     run: () => {
       if (up === found.was) up = null;
       // Which line and what kind of answer, never what was said.
