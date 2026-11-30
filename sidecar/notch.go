@@ -140,12 +140,10 @@ func (n *NotchService) Configure(enabled bool) bool {
 		n.closeSurface()
 		// And what the hands do is no longer watched: nobody is left to tell.
 		notchWatchOff()
-		// Nor is a call listened to with the notch off.
+		// Nor is a call listened to with the notch off. (The connection's
+		// session hears the same word from the read loop:
+		// notchConfigureOnSession.)
 		notchCalls.Stop("off")
-		// And nothing of the connection's notch runs (notch_session.go). The
-		// brain says off in its register_ack; this is the same word said
-		// another way, and it must hold the same.
-		notchSessionOff()
 	}
 	return changed
 }

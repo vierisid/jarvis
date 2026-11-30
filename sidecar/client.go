@@ -1755,6 +1755,13 @@ func (c *SidecarClient) readLoop(ctx context.Context) error {
 			continue
 		}
 
+		// The notch's switch acts on this connection's session: bound here,
+		// on the read loop, before the handler's goroutine runs
+		// (notch_session.go).
+		if req.Method == "notch.configure" {
+			handler = notchConfigureOnSession(notchSessionNow.Load(), handler)
+		}
+
 		// Run handler in goroutine to not block the read loop
 		go func(id, method string, h RPCHandler, params map[string]any) {
 			// The REPLY path is the one thing runRPCHandler's own recover

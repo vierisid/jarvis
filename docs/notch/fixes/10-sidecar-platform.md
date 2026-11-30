@@ -299,9 +299,11 @@ the shared seams.
   stops the where and around polls and ends the look's threads". A
   `notchSession` per connection (notch_session.go) starts where, around and
   the look's hands on "notch on" and stops them on "off" and when the
-  connection ends; each stop is waited for up to 5 s (one that hangs is
-  left to end by itself, with a log line, and its part is not started again
-  until it has). What was heard (the app in front, its title, a password
+  connection ends. A switch waits up to 5 s for all its stops together; a
+  stop that hangs is left to end by itself, with a log line. A part whose
+  old stop still runs when the notch comes on again is started the moment
+  that stop ends, if the notch is still on (the brain says on once per
+  connection), so two of a part never run at once. What was heard (the app in front, its title, a password
   field, the call) is dropped with the stop, so the next brain is told only
   what is heard after the next start. Before, both
   polls ran from the first "on" until the program quit. Windows: the where
@@ -340,8 +342,11 @@ the shared seams.
   process-wide parts (notchWhere, notchAround, notchLooker, notchTalk,
   notchCalls) stay, holding what lives across connections, and are given to
   the session. Events, their order, priority and log lines are as before.
-  New: `notch.configure {enabled: false}` (never sent by today's brain)
-  now stops the polls as an off in the register_ack does. Tested on Linux
+  New: `notch.configure {enabled}` switches the session as the register_ack
+  does, off and then on again included (today's brain sends only `true`,
+  after the register_ack said on, so nothing changes for it). It acts only
+  on the session of the connection it came in on: the read loop binds it
+  before the handler runs. Tested on Linux
   with -race and on a Windows 11 desktop (shuffled orders); no darwin file
   changed in this phase.
 

@@ -568,22 +568,297 @@ func TestNotchSessionAStopThatHangsHoldsNothingUp(t *testing.T) {
 	s.Close()
 }
 
-// notch.configure {enabled: false} is the brain saying off another way: it
-// stops what the register_ack started, as that would.
-func TestNotchConfigureOffSwitchesTheSessionOff(t *testing.T) {
+// notch.configure is the brain's switch said another way: off stops what
+// the register_ack started, and on starts it again.
+func TestNotchConfigureSwitchesItsSessionOffAndOnAgain(t *testing.T) {
 	sys := &fakeNotchSystem{t: t}
 	s, _ := testNotchSession(t, sys)
+	configure := notchConfigureOnSession(s, makeNotchConfigureHandler(&NotchService{}))
 	s.SetOn(true)
-	svc := &NotchService{}
-	svc.Configure(true)
-	if got := sys.counts(); got != "where 1/0 around 1/0 hands 1/0 running 1 1 1" {
-		t.Fatalf("switching on by configure is not the register_ack's word: %s", got)
+	if _, err := configure(map[string]any{"enabled": true}); err != nil {
+		t.Fatal(err)
 	}
-	svc.Configure(false)
+	if got := sys.counts(); got != "where 1/0 around 1/0 hands 1/0 running 1 1 1" {
+		t.Fatalf("on said twice: %s", got)
+	}
+	if _, err := configure(map[string]any{"enabled": false}); err != nil {
+		t.Fatal(err)
+	}
 	if got := sys.counts(); got != "where 1/1 around 1/1 hands 1/1 running 0 0 0" {
 		t.Fatalf("configure off left the notch running: %s", got)
 	}
+	if _, err := configure(map[string]any{"enabled": true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := sys.counts(); got != "where 2/1 around 2/1 hands 2/1 running 1 1 1" {
+		t.Fatalf("configure on did not start it again: %s", got)
+	}
+	// A word the handler refuses switches nothing.
+	if _, err := configure(map[string]any{"enabled": "no"}); err == nil {
+		t.Fatal("a string was taken for a switch")
+	}
+	if got := sys.counts(); got != "where 2/1 around 2/1 hands 2/1 running 1 1 1" {
+		t.Fatalf("a refused word switched: %s", got)
+	}
 	s.Close()
+}
+
+// A configure from a connection that has gone reaches its own (closed)
+// session, never the next connection's.
+func TestNotchConfigureActsOnlyOnTheSessionOfItsConnection(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	old, _ := testNotchSession(t, sys)
+	late := notchConfigureOnSession(old, makeNotchConfigureHandler(&NotchService{}))
+	old.SetOn(true)
+	old.Close()
+	next, _ := testNotchSession(t, sys)
+	next.SetOn(true)
+	late(map[string]any{"enabled": false})
+	if got := sys.counts(); got != "where 2/1 around 2/1 hands 2/1 running 1 1 1" {
+		t.Fatalf("a late off from the old connection reached the new one: %s", got)
+	}
+	late(map[string]any{"enabled": true})
+	if got := sys.counts(); got != "where 2/1 around 2/1 hands 2/1 running 1 1 1" {
+		t.Fatalf("a late on from the old connection started something: %s", got)
+	}
+	next.Close()
+}
+
+// Through the real read loop: a notch.configure off from the brain stops
+// this connection's session.
+func TestNotchConfigureOffThroughTheConnection(t *testing.T) {
+	sys := &fakeNotchSystem{t: t}
+	prevStarts := notchStartsHere
+	notchStartsHere = sys.starts
+	t.Cleanup(func() { notchStartsHere = prevStarts })
+	prevSession := notchSessionNow.Load()
+	t.Cleanup(func() { notchSessionNow.Store(prevSession) })
+	wsURL, replies := brainScript(t,
+		`{"type":"register_ack","latest":"0.0.0-dev","notch":true}`,
+		`{"type":"rpc_request","id":"c1","method":"notch.configure","params":{"enabled":false}}`,
+	)
+	c := &SidecarClient{
+		config:   &SidecarConfig{},
+		claims:   &SidecarTokenClaims{Brain: wsURL},
+		handlers: map[string]RPCHandler{"notch.configure": makeNotchConfigureHandler(&NotchService{})},
+		updater:  newFakeUpdater(t, "0.0.0-dev", update.Mode{Kind: update.ModeManual}).Updater,
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- c.connectAndServe(ctx) }()
+	defer func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("connectAndServe did not return")
+		}
+	}()
+	deadline := time.After(5 * time.Second)
+	for answered := false; !answered; {
+		select {
+		case m := <-replies:
+			if p, ok := m["payload"].(map[string]any); ok && m["type"] == "rpc_result" && p["rpc_id"] == "c1" {
+				answered = true
+			}
+		case <-deadline:
+			t.Fatal("notch.configure was not answered")
+		}
+	}
+	if got := sys.counts(); got != "where 1/1 around 1/1 hands 1/1 running 0 0 0" {
+		t.Fatalf("configure off through the connection: %s", got)
+	}
+}
+
+// startedLater says whether the caller's caller is the goroutine that starts
+// a part once its old stop has ended, not the start itself.
+func startedLater() bool {
+	pcs := make([]uintptr, 32)
+	n := runtime.Callers(2, pcs)
+	frames := runtime.CallersFrames(pcs[:n])
+	for {
+		f, more := frames.Next()
+		if strings.Contains(f.Function, "startPart.func") {
+			return true
+		}
+		if !more {
+			return false
+		}
+	}
+}
+
+// hungPart makes one part's stop hang until released, and counts its
+// starts, how many run, and which starts came late.
+type hungPart struct {
+	release         chan struct{}
+	starts, running atomic.Int32
+	late            atomic.Int32
+	twice           atomic.Bool
+}
+
+func (h *hungPart) started() {
+	h.starts.Add(1)
+	if startedLater() {
+		h.late.Add(1)
+	}
+	if h.running.Add(1) > 1 {
+		h.twice.Store(true)
+	}
+}
+
+func (h *hungPart) stop() {
+	<-h.release
+	h.running.Add(-1)
+}
+
+func hangPart(s *notchSession, part string) *hungPart {
+	h := &hungPart{release: make(chan struct{})}
+	switch part {
+	case "where":
+		s.starts.where = func(*NotchWhere) func() { h.started(); return h.stop }
+	case "around":
+		s.starts.around = func(*NotchAround) func() { h.started(); return h.stop }
+	case "look":
+		s.starts.hands = func(*NotchLook) lookHands {
+			h.started()
+			return &hungHands{fakeHands: &fakeHands{}, h: h}
+		}
+	}
+	return h
+}
+
+type hungHands struct {
+	*fakeHands
+	h *hungPart
+}
+
+func (x *hungHands) Stop() { x.h.stop() }
+
+func sessionWaitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("waited in vain for %s", what)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// A part whose old stop was still hanging when the notch came on again is
+// started the moment that stop ends, if the notch is still on: the brain
+// says on only once per connection. Never two at once, and not at all once
+// the notch is off or the connection gone.
+func TestNotchSessionAPartSkippedAtStartStartsWhenItsStopEnds(t *testing.T) {
+	prev := notchStopWait
+	notchStopWait = 30 * time.Millisecond
+	t.Cleanup(func() { notchStopWait = prev })
+	for _, part := range []string{"where", "around", "look"} {
+		t.Run(part, func(t *testing.T) {
+			sys := &fakeNotchSystem{t: t}
+			s, _ := testNotchSession(t, sys)
+			h := hangPart(s, part)
+			s.SetOn(true)
+			s.SetOn(false) // hangs past the wait
+			s.SetOn(true)  // still stopping: skipped for now
+			if n := h.starts.Load(); n != 1 {
+				t.Fatalf("started %d times while still stopping", n)
+			}
+			close(h.release)
+			sessionWaitFor(t, "the late start", func() bool { return h.starts.Load() == 2 })
+			if h.late.Load() != 1 || h.twice.Load() {
+				t.Fatalf("late %d, two at once %v", h.late.Load(), h.twice.Load())
+			}
+			if part == "look" && currentNotchLookHands() == nil {
+				t.Fatal("the look got no hands when it started late")
+			}
+			// It is stopped again like any other.
+			s.SetOn(false)
+			if n := h.running.Load(); n != 0 {
+				t.Fatalf("%d still running after off", n)
+			}
+			s.Close()
+		})
+	}
+}
+
+// The notch off, or the connection gone, before the old stop ends: nothing
+// is started late.
+func TestNotchSessionAPartSkippedAtStartStaysOffIfTheNotchWentOff(t *testing.T) {
+	prev := notchStopWait
+	notchStopWait = 30 * time.Millisecond
+	t.Cleanup(func() { notchStopWait = prev })
+	for _, end := range []string{"off", "close"} {
+		t.Run(end, func(t *testing.T) {
+			sys := &fakeNotchSystem{t: t}
+			s, _ := testNotchSession(t, sys)
+			h := hangPart(s, "where")
+			s.SetOn(true)
+			s.SetOn(false)
+			s.SetOn(true)
+			if end == "off" {
+				s.SetOn(false)
+			} else {
+				s.Close()
+			}
+			close(h.release)
+			sessionWaitFor(t, "the stop to end", func() bool { return h.running.Load() == 0 })
+			time.Sleep(50 * time.Millisecond)
+			if n := h.starts.Load(); n != 1 {
+				t.Fatalf("started late with the notch %s: %d starts", end, n)
+			}
+			s.Close()
+		})
+	}
+}
+
+// An old stop that ends while a start waits for it: the part is started by
+// that start itself, not later.
+func TestNotchSessionAStopEndingDuringTheStartsWaitStartsAtOnce(t *testing.T) {
+	prev := notchStopWait
+	notchStopWait = 300 * time.Millisecond
+	t.Cleanup(func() { notchStopWait = prev })
+	for _, part := range []string{"where", "around", "look"} {
+		t.Run(part, func(t *testing.T) {
+			sys := &fakeNotchSystem{t: t}
+			s, _ := testNotchSession(t, sys)
+			h := hangPart(s, part)
+			s.SetOn(true)
+			s.SetOn(false) // waits 300 ms, then goes on
+			time.AfterFunc(50*time.Millisecond, func() { close(h.release) })
+			s.SetOn(true)
+			if n, late := h.starts.Load(), h.late.Load(); n != 2 || late != 0 {
+				t.Fatalf("starts %d, of them late %d", n, late)
+			}
+			s.Close()
+		})
+	}
+}
+
+// With no microphone given yet, a hold of the talk keys on this connection
+// is answered "refused", not lost.
+func TestNotchConnSessionAnswersATalkHoldWithNoMicRefused(t *testing.T) {
+	prevSession := notchSessionNow.Load()
+	t.Cleanup(func() { notchSessionNow.Store(prevSession) })
+	got := make(chan string, 8)
+	send := func(_ context.Context, evt SidecarEvent, _ []byte) error {
+		if evt.EventType == notchTalkEvent {
+			got <- fmt.Sprint(evt.Payload["phase"])
+		}
+		return nil
+	}
+	s := newNotchConnSession(context.Background(), send)
+	defer s.Close()
+	s.talk.key(notchKeyTalkStart)
+	select {
+	case phase := <-got:
+		if phase != "refused" {
+			t.Fatalf("a hold with no microphone was answered %q", phase)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a hold with no microphone was not answered at all")
+	}
+	s.talk.key(notchKeyTalkEnd)
 }
 
 // A connection's session says everything through its one queue, in the
@@ -657,4 +932,28 @@ func TestNotchConnSessionSaysThroughOneQueueUntilClosed(t *testing.T) {
 	if len(sent) != 6 {
 		t.Fatalf("said after close: %v", sent)
 	}
+}
+
+// Two stops that hang hold the switch for one wait, not one each.
+func TestNotchSessionStopsThatHangShareOneWait(t *testing.T) {
+	prev := notchStopWait
+	notchStopWait = 150 * time.Millisecond
+	t.Cleanup(func() { notchStopWait = prev })
+	sys := &fakeNotchSystem{t: t}
+	s, _ := testNotchSession(t, sys)
+	where, around := hangPart(s, "where"), hangPart(s, "around")
+	s.SetOn(true)
+	began := time.Now()
+	s.SetOn(false)
+	if took := time.Since(began); took > 250*time.Millisecond {
+		t.Fatalf("two hung stops held the switch %v", took)
+	}
+	began = time.Now()
+	s.SetOn(true)
+	if took := time.Since(began); took > 250*time.Millisecond {
+		t.Fatalf("two parts still stopping held the start %v", took)
+	}
+	close(where.release)
+	close(around.release)
+	s.Close()
 }

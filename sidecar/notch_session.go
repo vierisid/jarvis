@@ -249,11 +249,25 @@ func (s *notchSession) Close() {
 	}
 }
 
-// notchSessionOff is the notch switched off on this connection by other
-// means than the register_ack (notch.configure {enabled: false}).
-func notchSessionOff() {
-	if s := notchSessionNow.Load(); s != nil {
-		s.SetOn(false)
+// notchConfigureOnSession binds notch.configure to the session of the
+// connection it came in on: the read loop wraps the handler with the session
+// it has, before the handler runs on its own goroutine, so a word from a
+// connection that has since gone never reaches the next one's session. The
+// brain says on and off in its register_ack; {enabled} is the same word said
+// another way, and holds the same, off and then on again included.
+func notchConfigureOnSession(s *notchSession, h RPCHandler) RPCHandler {
+	if s == nil {
+		return h
+	}
+	return func(params map[string]any) (*RPCResult, error) {
+		result, err := h(params)
+		if err != nil {
+			return result, err
+		}
+		if enabled, ok := params["enabled"].(bool); ok {
+			s.SetOn(enabled)
+		}
+		return result, err
 	}
 }
 
@@ -262,24 +276,65 @@ func (s *notchSession) start() {
 		return
 	}
 	s.on = true
+	// One wait for every part together: a start holds the read loop for
+	// notchStopWait at the most, however many stops are still under way.
+	until := time.Now().Add(notchStopWait)
 	// Looking at a thing on the screen (notch_looker.go): what a line held
 	// goes out on this connection.
-	if s.hands == nil && notchStoppedYet("look") {
-		s.setHands(s.starts.hands(s.look))
-	}
-	if s.hands != nil {
-		s.look.Use(s.hands, s.lookAway, s.says.look)
-	}
+	s.startPart("look", until)
 	// Whether the person is on a call, and whether this machine has a
 	// connection (notch_around.go): told on the same terms.
-	if notchStoppedYet("around") {
-		s.aroundStop = s.starts.around(s.around)
-	}
+	s.startPart("around", until)
 	s.around.Use(s.says.around)
-	if notchStoppedYet("where") {
-		s.whereStop = s.starts.where(s.where)
-	}
+	s.startPart("where", until)
 	s.where.Use(s.says.where)
+}
+
+// startPart starts one part. A stop of it from before that is still under
+// way (one that ran past its wait) is waited for until `until`; if it has
+// not ended by then the part is started the moment it does, as long as the
+// notch is still on: the brain says "on" once per connection, so nothing
+// else would start it.
+func (s *notchSession) startPart(part string, until time.Time) {
+	if done := notchStillStopping(part); done != nil {
+		select {
+		case <-done:
+		case <-time.After(time.Until(until)):
+			log.Printf("[notch] the %s is still stopping; it starts when it has", part)
+			go func() {
+				<-done
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				if s.on && !s.closed {
+					log.Printf("[notch] the %s has stopped; it starts now", part)
+					s.startNow(part)
+				}
+			}()
+			return
+		}
+	}
+	s.startNow(part)
+}
+
+// startNow starts a part that is not running. Called with s.mu held.
+func (s *notchSession) startNow(part string) {
+	switch part {
+	case "look":
+		if s.hands == nil {
+			s.setHands(s.starts.hands(s.look))
+		}
+		if s.hands != nil {
+			s.look.Use(s.hands, s.lookAway, s.says.look)
+		}
+	case "around":
+		if s.aroundStop == nil {
+			s.aroundStop = s.starts.around(s.around)
+		}
+	case "where":
+		if s.whereStop == nil {
+			s.whereStop = s.starts.where(s.where)
+		}
+	}
 }
 
 // stop forgets first, so that nothing more is said, and then stops, so
@@ -290,30 +345,35 @@ func (s *notchSession) stop() {
 	s.around.Forget()
 	s.look.Forget()
 	s.watchOff()
+	// One wait for all the stops together (see start).
+	until := time.Now().Add(notchStopWait)
 	if s.whereStop != nil {
-		notchStopWithin("where", s.whereStop)
+		notchStopWithin("where", s.whereStop, until)
 		s.whereStop = nil
 	}
 	if s.aroundStop != nil {
-		notchStopWithin("around", s.aroundStop)
+		notchStopWithin("around", s.aroundStop, until)
 		s.aroundStop = nil
 	}
 	// Hands that cannot stop stay the look's, as they always were.
 	if stopper, ok := s.hands.(lookStopper); ok {
 		s.setHands(nil)
-		notchStopWithin("look", stopper.Stop)
+		notchStopWithin("look", stopper.Stop, until)
 	}
 	// Nothing heard before is said to the next brain (notch_where.go,
-	// notch_around.go): only what is heard after the next start.
+	// notch_around.go): only what is heard after the next start. (On the Mac
+	// a site asked of a browser just before the stop can still be told to
+	// the where a moment after this; the brain is no longer told then.)
 	s.where.clearHeard()
 	s.around.clearHeard()
 	s.on = false
 }
 
-// A stop is waited for this long. Each one ends by itself in far less (the
-// slowest, the where, waits at most for an icon and a site); one that does
-// not, an asking of the system that hangs, is left to end on its own, with a
-// line in the log, so that the connection's read loop goes on.
+// The longest a switch of the notch holds the connection's read loop for
+// the stops it waits on, all of them together. Each stop ends by itself in
+// far less (the slowest, the where, waits at most for an icon and a site);
+// one that does not, an asking of the system that hangs, is left to end on
+// its own, with a line in the log, so that the read loop goes on.
 var notchStopWait = 5 * time.Second
 
 // The stops still under way, by part: across sessions, since a stop that ran
@@ -323,9 +383,8 @@ var (
 	notchStopping   = map[string]chan struct{}{}
 )
 
-// notchStopWithin runs a part's stop and waits for it, but not past
-// notchStopWait.
-func notchStopWithin(part string, stop func()) {
+// notchStopWithin runs a part's stop and waits for it, but not past until.
+func notchStopWithin(part string, stop func(), until time.Time) {
 	done := make(chan struct{})
 	notchStoppingMu.Lock()
 	notchStopping[part] = done
@@ -341,29 +400,20 @@ func notchStopWithin(part string, stop func()) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(notchStopWait):
-		log.Printf("[notch] the %s did not stop within %v; it is left to end by itself", part, notchStopWait)
+	case <-time.After(time.Until(until)):
+		log.Printf("[notch] the %s did not stop in time; it is left to end by itself", part)
 	}
 }
 
-// notchStoppedYet says whether a part may start: no stop of it is under
-// way, or the one that is ends within notchStopWait. A part still stopping
-// after that is not started again (two of it would run at once); the next
-// switch on tries again.
-func notchStoppedYet(part string) bool {
+// notchStillStopping is what closes when a part's stop under way ends, or
+// nil when none is.
+func notchStillStopping(part string) <-chan struct{} {
 	notchStoppingMu.Lock()
-	done := notchStopping[part]
-	notchStoppingMu.Unlock()
-	if done == nil {
-		return true
+	defer notchStoppingMu.Unlock()
+	if done := notchStopping[part]; done != nil {
+		return done
 	}
-	select {
-	case <-done:
-		return true
-	case <-time.After(notchStopWait):
-		log.Printf("[notch] the %s is still stopping; it is not started again this time", part)
-		return false
-	}
+	return nil
 }
 
 // currentNotchLookHands is the look's hands of the session of the moment.
