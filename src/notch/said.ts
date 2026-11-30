@@ -45,6 +45,8 @@ export interface NotchSaid {
   index?: number;
   word?: string;
   value?: string;
+  /** With a word: the words that were said for its value, as a typed value carries what was typed. */
+  text?: string;
 }
 
 /** The most words something said about a line has. More is an instruction. */
@@ -97,6 +99,8 @@ interface SaidWhen {
   time: string | null;
   /** "morning" or "afternoon", when no hour was said with it. */
   part: 'morning' | 'afternoon' | null;
+  /** The hour was said bare ("at 6") and taken for the afternoon. */
+  guessed: boolean;
   /** Which of the words each of them used. */
   dayAt: Set<number>;
   used: Set<number>;
@@ -123,7 +127,7 @@ export function saidWhen(words: readonly string[]): SaidWhen {
   const many = read.days !== null && (read.every || read.days.length !== 1);
   const day = read.rel ?? (read.days === null ? null : sayDays(read.days));
   const time = read.hour === null ? null : `${read.hour}:${String(read.minute).padStart(2, '0')}`;
-  return { day, many, time, part: read.part, dayAt: read.dayAt, used: read.used };
+  return { day, many, time, part: read.part, guessed: read.guessed, dayAt: read.dayAt, used: read.used };
 }
 
 /** The words of a choice or a value that carry its meaning. All of them when none does ("Go on"). */
@@ -182,8 +186,11 @@ export function saidOption(options: readonly string[], said: string): number {
   return meant.length === 1 ? meant[0]!.at : -1;
 }
 
-/** The value a lit word gets from what was said, with the words of it that it used. Null when it gets none. */
-function saidValue(word: NotchWord, words: readonly string[]): { value: string; used: Set<number> } | null {
+/**
+ * The value a lit word gets from what was said, with the words of it that it used. Null when it gets none.
+ * `sure`: an hour was said that nothing had to guess at ("6pm", "6 in the evening", "18:00").
+ */
+function saidValue(word: NotchWord, words: readonly string[]): { value: string; used: Set<number>; time?: true; sure?: true } | null {
   // A word that takes a sentence is not something a few words are read into.
   if (word.long) return null;
   // One of its choices, or another way of saying one.
@@ -200,7 +207,13 @@ function saidValue(word: NotchWord, words: readonly string[]): { value: string; 
   }).filter((hit): hit is { value: string; used: Set<number> } => hit !== null);
   // The one that takes the most of what was said: "more formal" before "formal".
   hits.sort((a, b) => b.used.size - a.used.size);
-  if (hits.length > 0 && (hits.length === 1 || hits[0]!.used.size > hits[1]!.used.size)) return hits[0]!;
+  if (hits.length > 0 && (hits.length === 1 || hits[0]!.used.size > hits[1]!.used.size)) {
+    const hit = hits[0]!;
+    if (word.read !== 'dayTime' && word.read !== 'sched') return hit;
+    // A time that is one of the choices ("18:00") is still a time: whether its hour was a guess is told.
+    const when = saidWhen(words.filter((_, at) => hit.used.has(at)));
+    return { ...hit, time: true, ...(when.time !== null && !when.guessed ? { sure: true as const } : {}) };
+  }
   if (hits.length > 1) return null;
   // A day, or a day and a time, read as when it is typed.
   if (word.read === 'day' || word.read === 'dayTime' || word.read === 'sched') {
@@ -212,11 +225,12 @@ function saidValue(word: NotchWord, words: readonly string[]): { value: string; 
     const [day, time] = word.value.split(' at ');
     // A part of the day with no hour: the middle of it.
     const hour = when.time ?? (when.part === 'afternoon' ? '15:00' : when.part === 'morning' ? '10:00' : null);
+    const sure = { time: true as const, ...(when.time !== null && !when.guessed ? { sure: true as const } : {}) };
     if (word.read === 'sched') {
       const named = when.day && when.day !== 'today' && when.day !== 'tomorrow' ? when.day : null;
-      return { value: `${named ?? (when.day ? 'day' : day ?? 'day')} at ${hour ?? time ?? '9:00'}`, used: when.used };
+      return { value: `${named ?? (when.day ? 'day' : day ?? 'day')} at ${hour ?? time ?? '9:00'}`, used: when.used, ...sure };
     }
-    return { value: `${when.day ?? day ?? ''} at ${hour ?? time ?? '9:00'}`.trim(), used: when.used };
+    return { value: `${when.day ?? day ?? ''} at ${hour ?? time ?? '9:00'}`.trim(), used: when.used, ...sure };
   }
   return null;
 }
@@ -260,8 +274,11 @@ export function saidAbout(line: NotchLine, said: string): NotchSaid[] | null {
     if (!got) continue;
     read++;
     for (const at of got.used) taken.add(at);
-    // What it already says is not changed, and is still what was meant: the line comes back as it is.
-    if (got.value !== word.value) answers.push({ act: 'word', word: word.name, value: got.value });
+    // What it already says is not changed, and is still what was meant: the line comes back as it is. But a time
+    // said whole ("6pm") that the word already holds is still the owner's word for it: a guess is one no longer.
+    // A time carries the words it was read from, as a typed one carries what was typed: whether its hour was a guess.
+    const text = got.time ? { text: [...got.used].sort((a, b) => a - b).map((at) => words[at]).join(' ') } : {};
+    if (got.value !== word.value || got.sure) answers.push({ act: 'word', word: word.name, value: got.value, ...text });
   }
   if (read === 0) return null;
   if (words.some((word, at) => !taken.has(at) && !SMALL.has(word))) return null;

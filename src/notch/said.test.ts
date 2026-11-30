@@ -126,28 +126,39 @@ describe('what was said, as an answer to the line that was up', () => {
     expect(saidAbout(by, 'by tomorrow')).toEqual([{ act: 'word', word: 'by', value: 'tomorrow' }]);
     expect(saidAbout(by, 'next week')).toEqual([{ act: 'word', word: 'by', value: 'next week' }]);
     const when = offer(['Thursday review with Anna at ', word('when', 'Thursday at 10:00', ['Thursday at 10:00'], { read: 'dayTime' }), '?'], { yes: 'add' });
-    expect(saidAbout(when, 'Make it Friday at ten')).toEqual([{ act: 'word', word: 'when', value: 'Friday at 10:00' }]);
-    expect(saidAbout(when, 'make it Friday afternoon')).toEqual([{ act: 'word', word: 'when', value: 'Friday at 15:00' }]);
+    expect(saidAbout(when, 'Make it Friday at ten')).toMatchObject([{ act: 'word', word: 'when', value: 'Friday at 10:00' }]);
+    expect(saidAbout(when, 'make it Friday afternoon')).toMatchObject([{ act: 'word', word: 'when', value: 'Friday at 15:00' }]);
     // The hour alone keeps the day, the day alone keeps the hour.
-    expect(saidAbout(when, 'at three')).toEqual([{ act: 'word', word: 'when', value: 'Thursday at 15:00' }]);
-    expect(saidAbout(when, 'Friday')).toEqual([{ act: 'word', word: 'when', value: 'Friday at 10:00' }]);
+    expect(saidAbout(when, 'at three')).toMatchObject([{ act: 'word', word: 'when', value: 'Thursday at 15:00' }]);
+    expect(saidAbout(when, 'Friday')).toMatchObject([{ act: 'word', word: 'when', value: 'Friday at 10:00' }]);
     const every = offer(['Do it every ', word('when', 'Monday at 9:00', ['Monday at 9:00', 'day at 9:00'], { read: 'sched' }), '?'], { yes: 'yes' });
     // "Every" is read with the day it stands before (./when.ts), and a weekday is Monday to Friday.
-    expect(saidAbout(every, 'every Friday at eight')).toEqual([{ act: 'word', word: 'when', value: 'Friday at 8:00' }]);
-    expect(saidAbout(every, 'every weekday at nine')).toEqual([{ act: 'word', word: 'when', value: 'Monday to Friday at 9:00' }]);
-    expect(saidAbout(every, 'every morning at six')).toEqual([{ act: 'word', word: 'when', value: 'day at 6:00' }]);
-    expect(saidAbout(every, 'make it every night at eleven')).toEqual([{ act: 'word', word: 'when', value: 'day at 23:00' }]);
+    expect(saidAbout(every, 'every Friday at eight')).toMatchObject([{ act: 'word', word: 'when', value: 'Friday at 8:00' }]);
+    expect(saidAbout(every, 'every weekday at nine')).toMatchObject([{ act: 'word', word: 'when', value: 'Monday to Friday at 9:00' }]);
+    expect(saidAbout(every, 'every morning at six')).toMatchObject([{ act: 'word', word: 'when', value: 'day at 6:00' }]);
+    expect(saidAbout(every, 'make it every night at eleven')).toMatchObject([{ act: 'word', word: 'when', value: 'day at 23:00' }]);
     // A schedule the notch cannot say changes nothing on the line: it is not made into one that is near it.
     for (const no of ['every 2 weeks at nine', 'every other Friday at eight', 'every month', 'every morning at 6 pm']) expect(saidAbout(every, no)).toBeNull();
     // And a word that takes one day, or one moment, takes no time by the week.
     expect(saidAbout(by, 'every weekday')).toBeNull();
     expect(saidAbout(when, 'every Friday at ten')).toBeNull();
-    expect(saidAbout(every, 'Friday at eight')).toEqual([{ act: 'word', word: 'when', value: 'Friday at 8:00' }]);
+    expect(saidAbout(every, 'Friday at eight')).toMatchObject([{ act: 'word', word: 'when', value: 'Friday at 8:00' }]);
+  });
+
+  // Owner decision B12, 30 November 2026: a time carries the words it was read from, and one said whole is the
+  // owner's word for it even when the word already holds it, so that a hint of a guess can go.
+  test('a time said carries its words, and a time said whole that the word already holds is still an answer', () => {
+    const at = offer(['Every ', word('when', 'day at 18:00', ['day at 18:00'], { read: 'sched' }), ', send me the weather.'], { yes: 'make agent' });
+    expect(saidAbout(at, '6pm')).toEqual([{ act: 'word', word: 'when', value: 'day at 18:00', text: '6pm' }]);
+    expect(saidAbout(at, '6 in the evening')).toEqual([{ act: 'word', word: 'when', value: 'day at 18:00', text: '6 evening' }]);
+    // Said bare, the same guess again: nothing changes, as before.
+    expect(saidAbout(at, 'at 6')).toEqual([]);
+    expect(saidAbout(at, '6am')).toEqual([{ act: 'word', word: 'when', value: 'day at 6:00', text: '6am' }]);
   });
 
   test('two words in one breath: each takes its own, and together they account for all that was said', () => {
     const line = offer(['Send it ', word('when', 'Thursday at 10:00', ['Thursday at 10:00'], { read: 'dayTime' }), ', ', word('tone', 'yours', ['yours', 'short', 'warm', 'formal']), '?'], { yes: 'send' });
-    expect(saidAbout(line, 'Make it Friday at ten and keep it short')).toEqual([{ act: 'word', word: 'when', value: 'Friday at 10:00' }, { act: 'word', word: 'tone', value: 'short' }]);
+    expect(saidAbout(line, 'Make it Friday at ten and keep it short')).toMatchObject([{ act: 'word', word: 'when', value: 'Friday at 10:00' }, { act: 'word', word: 'tone', value: 'short' }]);
     expect(saidAbout(line, 'Make it Friday at ten and attach the deck')).toBeNull();
   });
 

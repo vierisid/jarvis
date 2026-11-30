@@ -33,7 +33,7 @@ import type { NotchInbox } from './inbox.ts';
 import type { NotchBead, NotchBlock, NotchPart, NotchWord } from './protocol.ts';
 import type { NotchStage } from './stage.ts';
 import { readAs, routeByIntents, saidIn, type NotchIntent } from './intents.ts';
-import { readSchedule, readWhen, sayWhen, sayWhenPlain } from './when.ts';
+import { readSchedule, readWhen, sayWhen, sayWhenPlain, whenWords } from './when.ts';
 
 const em = (text: string): NotchPart => ({ em: text });
 
@@ -85,12 +85,33 @@ export interface AgentSentence {
 
 /**
  * What the line says beside a schedule whose bare hour was taken for the afternoon (owner decision B12,
- * 30 November 2026): '6 read as the afternoon: say "6am" for 6:00.' "6am", said or typed into the lit
- * time, is read as six in the morning.
+ * 30 November 2026), with the days the schedule is on, so that what it says to say keeps them:
+ * '6 read as the afternoon: say "6am" for 6:00.' every day, '... say "Monday at 6am" for 6:00.' on one day,
+ * '... say "weekday at 4:30am" for 4:30.' Monday to Friday. Said over the line, or typed into the lit
+ * time (./words.ts reads a day, "weekday" and an hour), it is the same days in the morning. Days that are a
+ * list ("Monday and Friday") are said as the line says them: said, they are read; typed, the field refuses
+ * them rather than read them as one day.
  */
-export function agentGuessedHint(said: string): string {
+export function agentGuessedHint(said: string, when: string): string {
   const [hour = said, minute = '00'] = said.split(':');
-  return `${said} read as the afternoon: say "${said}am" for ${hour}:${minute}.`;
+  const days = when.split(' at ')[0] ?? 'day';
+  const on = days === 'day' ? '' : days === 'Monday to Friday' ? 'weekday at ' : `${days} at `;
+  return `${said} read as the afternoon: say "${on}${said}am" for ${hour}:${minute}.`;
+}
+
+/** Words that say which half of the day an hour is in: with any of them, nothing was guessed. */
+const HALF_SAID = /^(?:\d{1,2}(?::\d{2})?)?(?:am|pm)$|^(?:morning|afternoon|evening|night|noon|midday|midnight)$/;
+
+/**
+ * The hour as it was said, when the words a time was read from (`text`, typed or said) name it bare and it
+ * was taken for the afternoon: "6" for "6" read as 18:00. Null when the words said the half of the day
+ * ("6pm", "6 in the evening", "18:00") or the hour is not a guess: then it is the owner's own.
+ */
+function guessedIn(text: string, when: { hour: number; minute: number }): string | null {
+  const words = whenWords(text);
+  if (when.hour < 13 || words.some((one) => HALF_SAID.test(one))) return null;
+  const said = `${when.hour - 12}${when.minute ? `:${String(when.minute).padStart(2, '0')}` : ''}`;
+  return words.includes(said) ? said : null;
 }
 
 /** "sends" as "send": what an agent does is read back as what to do. */
@@ -448,7 +469,7 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
       ? ['Every ', word('when', sentence.when, [sentence.when, ...NOTCH_AGENT_SCHEDULES], { label: 'Schedule', read: 'sched' }), ', ', sentence.job, '.']
       : [agentFull(sentence)]);
     // A bare hour taken for the afternoon says so beside it, until the time is changed (B12).
-    const line = (): NotchPart[] => (sentence.when && sentence.guessed ? [...said(), ' ', agentGuessedHint(sentence.guessed)] : said());
+    const line = (): NotchPart[] => (sentence.when && sentence.guessed ? [...said(), ' ', agentGuessedHint(sentence.guessed, sentence.when)] : said());
     deps.inbox.add({
       id, subject: id, class: 'person', speaks: true, urgent: true, asked: true,
       title: said,
@@ -462,8 +483,11 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
             // A time as the notch writes one, read by the one reader (./when.ts). One that is none leaves the word as it was.
             const read = answer.word === 'when' ? readWhen(value, { exact: true }) : null;
             if (read && read.days.length > 0) {
-              // The time was given again: it is the owner's now, and nothing of it is a guess.
-              if (sayWhen(read) !== sentence.when) delete sentence.guessed;
+              // The time was given again. In words (typed or said): a bare hour is a guess again, said with
+              // its half of the day it is the owner's own. Stepped to: another one is the owner's, the same
+              // one changes nothing.
+              const guess = answer.text !== undefined ? guessedIn(answer.text, read) : sayWhen(read) === sentence.when ? sentence.guessed ?? null : null;
+              if (guess) sentence.guessed = guess; else delete sentence.guessed;
               sentence.when = sayWhen(read);
             }
             stage.surface.update(lineId, { say: line() });

@@ -73,8 +73,14 @@ the general turn.
   front. Otherwise it shows a line ("Do <job> again?") and waits for the yes.
 - B12 (2026-11-30): a bare "at 6" is the afternoon, and the line makes clear the afternoon was chosen, so
   the owner can say otherwise. "morning", "night", "am" and "pm" still win. Built: the agent line from a
-  sentence says, beside the lit time, '6 read as the afternoon: say "6am" for 6:00.' until the time is given
-  again ("6am" said over the line or typed into the time is six in the morning). The ranges are as they were
+  sentence says, beside the lit time, what to say for the morning with the schedule's days: '6 read as the
+  afternoon: say "6am" for 6:00.' every day, 'say "Monday at 6am" for 6:00.' on Monday, 'say "weekday at
+  4:30am" for 4:30.' Monday to Friday. Said over the line or typed into the time it is those days in the
+  morning (the typed reader reads a day, "weekday" and an hour; days that are a list, "Monday and Friday at
+  6am", are read when said and refused when typed, never read as one day). The hint goes when the time is
+  given again in the owner's own words with its half of the day ("6pm", "18:00", "6 in the evening", typed or
+  said: a time said whole that the word already holds is now an answer to the line, with the words it was
+  read from), or stepped to another; a bare "6" again keeps it. The ranges are as they were
   on notch/main: a bare 1 to 6 in a sentence, 1 to 7 said over a line or typed into a lit word; 7 to 11 in a
   sentence, "at 12", "noon" and a clock's writing ("06:00", "16:30") are as written. Not changed: what is
   said over a line or typed into a lit word draws the read time lit ("day at 18:00") with no hint; the
@@ -215,3 +221,5 @@ Each of these is how it is built now, and one line to change.
   afternoon says so beside the lit time, with the words that make it the morning". Corpus: the "at 6" row of
   `@ when said` is marked as decided; under `@ when agent` the three 5.10 rows now say "(read as the
   afternoon)", and 3 rows were added (at 6, at 7, at 06:00): 38 rows, times 121.
+- Review of B12: done in "notch: what the afternoon hint says to say keeps the schedule's days, and a time said
+  whole is the owner's own".

@@ -7,7 +7,7 @@ import { attachNotchActions } from './actions.ts';
 import { NotchInbox } from './inbox.ts';
 import type { NotchBlock, NotchLine, NotchPart, NotchToPage } from './protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface } from './surface.ts';
-import { saidAbout } from './said.ts';
+import { notchLineReads, saidAbout } from './said.ts';
 import { NOTCH_WORD_READ } from './words.ts';
 import type { NotchSurfacePort } from './surface.ts';
 
@@ -100,11 +100,29 @@ function harness(options: { build?: (sentence: string) => Built | Promise<Built>
     await reply('yes');
     await pass(9000);
   };
+  /**
+   * Words said over the line that is up, as the talk keys bring them (./said.ts): the line leaves for the
+   * listening, and its item is brought back with the answers read from them. What the line says then.
+   */
+  const sayOver = async (words: string): Promise<string> => {
+    const up = line()!;
+    const answers = saidAbout(up, words);
+    if (!answers) throw new Error(`not about the line: ${words}`);
+    const item = inbox.showing()!;
+    inbox.hold('talk');
+    await settle();
+    inbox.hold('talk', { own: true });
+    if (!inbox.replay(item, notchLineReads(up), answers)) throw new Error('not replayed');
+    await settle();
+    inbox.release('talk');
+    await settle();
+    return said();
+  };
   /** A yes at rest: the first thing that waits is opened. */
   const opens = async (): Promise<void> => { fromPage({ type: 'open' }); await settle(); };
   /** What the notch was asked to do with its face and body, in order. */
   const acts = (): Record<string, unknown>[] => pushed.filter((m) => m.type === 'effect').map(({ type: _type, seq: _seq, ...rest }) => rest);
-  return { agents, inbox, did, logs, flows, line, said, pass, speak, reply, ran, makes, opens, assistantBuilds, acts, actions, db, advance: (ms: number) => { now += ms; }, now: (): number => now };
+  return { agents, inbox, did, logs, flows, line, said, pass, speak, reply, sayOver, ran, makes, opens, assistantBuilds, acts, actions, db, advance: (ms: number) => { now += ms; }, now: (): number => now };
 }
 
 describe('a sentence that asks for an agent', () => {
@@ -236,13 +254,62 @@ describe('make an agent', () => {
     expect(h.said()).toBe('Every day at 18:00, send me the weather. 6 read as the afternoon: say "6am" for 6:00.');
     // What the hint says to say works, said over the line or typed into the lit time.
     const up = h.line()! as NotchLine;
-    expect(saidAbout(up, '6am')).toEqual([{ act: 'word', word: 'when', value: 'day at 6:00' }]);
+    expect(saidAbout(up, '6am')).toEqual([{ act: 'word', word: 'when', value: 'day at 6:00', text: '6am' }]);
     expect(NOTCH_WORD_READ.sched('6am', { name: 'when', value: 'day at 18:00', options: ['day at 18:00'] })).toBe('day at 6:00');
     await h.reply('word', { word: 'when', value: 'day at 6:00' });
     expect(h.said()).toBe('Every day at 6:00, send me the weather.');
     await h.reply('yes');
     // What is built is the sentence, never the hint.
     expect(h.did).toEqual(['build Every day at 6:00, send me the weather.', 'enable flow-1']);
+  });
+
+  // Review of B12: what the hint says to say keeps the schedule's days, typed or said, and the time is the morning's.
+  test('the hint keeps the days: following it, typed or said, gives the same days in the morning', async () => {
+    const cases: [string, string, string, string][] = [
+      ['Every day at 6 send me the weather', 'Every day at 18:00, send me the weather.', '6 read as the afternoon: say "6am" for 6:00.', 'Every day at 6:00, send me the weather.'],
+      ['Every monday at 6 send me the report', 'Every Monday at 18:00, send me the report.', '6 read as the afternoon: say "Monday at 6am" for 6:00.', 'Every Monday at 6:00, send me the report.'],
+      ['Every weekday at 4.30 send me the news', 'Every Monday to Friday at 16:30, send me the news.', '4:30 read as the afternoon: say "weekday at 4:30am" for 4:30.', 'Every Monday to Friday at 4:30, send me the news.'],
+    ];
+    for (const [sentence, line, hint, morning] of cases) {
+      const said = /say "([^"]+)"/.exec(hint)![1]!;
+      // Typed into the lit time.
+      const typed = harness();
+      await typed.speak(sentence);
+      expect(typed.said()).toBe(`${line} ${hint}`);
+      await typed.reply('word', { word: 'when', text: said });
+      expect(typed.said()).toBe(morning);
+      // Said over the line.
+      const spoken = harness();
+      await spoken.speak(sentence);
+      expect(await spoken.sayOver(said)).toBe(morning);
+    }
+  });
+
+  test('days that are a list are said as the line says them: said, the morning; typed, refused rather than read as one day', async () => {
+    const h = harness();
+    await h.speak('Every monday and friday at 6 send me the report');
+    expect(h.said()).toBe('Every Monday and Friday at 18:00, send me the report. 6 read as the afternoon: say "Monday and Friday at 6am" for 6:00.');
+    expect(saidAbout(h.line()! as NotchLine, 'Monday and Friday at 6am')).toEqual([{ act: 'word', word: 'when', value: 'Monday and Friday at 6:00', text: 'monday and friday 6am' }]);
+    expect(NOTCH_WORD_READ.sched('Monday and Friday at 6am', { name: 'when', value: 'Monday and Friday at 18:00', options: [] })).toBeNull();
+  });
+
+  test('the afternoon said or typed whole is the owner own: the hint goes; a bare hour again keeps it', async () => {
+    const cases: ['typed' | 'said', string, boolean][] = [
+      ['typed', '6pm', false], ['typed', '18:00', false], ['typed', '6', true],
+      ['said', '6pm', false], ['said', '18:00', false], ['said', '6 in the evening', false],
+    ];
+    for (const [how, words, kept] of cases) {
+      const h = harness();
+      await h.speak('Every day at 6 send me the weather');
+      if (how === 'typed') await h.reply('word', { word: 'when', text: words }); else await h.sayOver(words);
+      expect([how, words, h.said()]).toEqual([how, words, kept
+        ? 'Every day at 18:00, send me the weather. 6 read as the afternoon: say "6am" for 6:00.'
+        : 'Every day at 18:00, send me the weather.']);
+    }
+    // Said bare over the line, the same guess again is no answer at all: the line stays as it is.
+    const h = harness();
+    await h.speak('Every day at 6 send me the weather');
+    expect(saidAbout(h.line()! as NotchLine, 'at 6')).toEqual([]);
   });
 
   test('a time said with "am", or as a clock writes it, has no hint', async () => {
