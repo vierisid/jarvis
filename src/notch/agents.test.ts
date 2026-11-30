@@ -7,6 +7,8 @@ import { attachNotchActions } from './actions.ts';
 import { NotchInbox } from './inbox.ts';
 import type { NotchBlock, NotchLine, NotchPart, NotchToPage } from './protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface } from './surface.ts';
+import { saidAbout } from './said.ts';
+import { NOTCH_WORD_READ } from './words.ts';
 import type { NotchSurfacePort } from './surface.ts';
 
 const settle = async (): Promise<void> => { for (let i = 0; i < 80; i++) await Promise.resolve(); };
@@ -145,9 +147,12 @@ describe('a sentence that asks for an agent', () => {
   // switched off, had no name, and could only be switched on in the dashboard.
   test('however it is put, asking for an agent is asking the notch', () => {
     const news = { when: 'day at 17:10', job: 'send me a notification with the latest AI news' };
+    // A bare 5.10 is taken for the afternoon, and says so (owner decision B12).
     for (const said of [
       'Can you make an agent that every day at 5.10 sends me a notification with the latest AI news',
       'Can you make an agent that every day at 5.10 sends me a notification with the latest AI news?',
+    ]) expect(agentSentence(said)).toEqual({ ...news, guessed: '5:10' });
+    for (const said of [
       'could you please create an agent which sends me a notification with the latest AI news every day at 5:10 pm',
       'I want an agent that sends me a notification with the latest AI news daily at 17.10',
       'Hey Jarvis, set up a new workflow that every day at 17:10 sends me a notification with the latest AI news.',
@@ -156,7 +161,13 @@ describe('a sentence that asks for an agent', () => {
     // With no "am", an hour from one to six is the afternoon. With one, it is what was said.
     expect(agentSentence('every day at 5.10 am send me the news')).toEqual({ when: 'day at 5:10', job: 'send me the news' });
     expect(agentSentence('every day at 9 send me the news')).toEqual({ when: 'day at 9:00', job: 'send me the news' });
-    expect(agentSentence('every day at 3 send me the news')).toEqual({ when: 'day at 15:00', job: 'send me the news' });
+    expect(agentSentence('every day at 3 send me the news')).toEqual({ when: 'day at 15:00', job: 'send me the news', guessed: '3' });
+    // "Morning", "night" and a clock's writing win: nothing is guessed.
+    expect(agentSentence('every morning at 6 send me the weather')).toEqual({ when: 'day at 6:00', job: 'send me the weather' });
+    expect(agentSentence('every night at 11 back up my notes')).toEqual({ when: 'day at 23:00', job: 'back up my notes' });
+    expect(agentSentence('every day at 06:00 send me the weather')).toEqual({ when: 'day at 6:00', job: 'send me the weather' });
+    expect(agentSentence('every day at 12 send me the weather')).toEqual({ when: 'day at 12:00', job: 'send me the weather' });
+    expect(agentSentence('every day at noon send me the weather')).toEqual({ when: 'day at 12:00', job: 'send me the weather' });
     // Asked for as an agent with no schedule: it is one all the same, and is read back as one.
     expect(agentSentence('I want an agent that replies to new leads')).toEqual({ when: null, job: 'replies to new leads', agent: true });
     expect(agentFull({ when: null, job: 'replies to new leads', agent: true })).toBe('An agent that replies to new leads.');
@@ -213,6 +224,31 @@ describe('make an agent', () => {
     expect(h.agents.store.rung('flow-1')).toBe('asks first');
     expect(h.agents.store.rung('some-other-workflow')).toBeNull();
     expect(h.agents.row()).toEqual({ kind: 'row', id: 'agents', go: true, say: [{ em: '1 agent' }, ' on duty.'] });
+  });
+
+  // Owner decision B12, 30 November 2026: a bare hour is the afternoon, and the line says so beside the lit time.
+  test('a bare hour taken for the afternoon says so on the line until the time is given again', async () => {
+    const h = harness();
+    expect(await h.speak('Every day at 6 send me the weather')).toBe('Make an agent from a sentence.');
+    expect(h.said()).toBe('Every day at 18:00, send me the weather. 6 read as the afternoon: say "6am" for 6:00.');
+    // The same time given again is still the guess; another one is the owner's, and the hint goes.
+    await h.reply('word', { word: 'when', value: 'day at 18:00' });
+    expect(h.said()).toBe('Every day at 18:00, send me the weather. 6 read as the afternoon: say "6am" for 6:00.');
+    // What the hint says to say works, said over the line or typed into the lit time.
+    const up = h.line()! as NotchLine;
+    expect(saidAbout(up, '6am')).toEqual([{ act: 'word', word: 'when', value: 'day at 6:00' }]);
+    expect(NOTCH_WORD_READ.sched('6am', { name: 'when', value: 'day at 18:00', options: ['day at 18:00'] })).toBe('day at 6:00');
+    await h.reply('word', { word: 'when', value: 'day at 6:00' });
+    expect(h.said()).toBe('Every day at 6:00, send me the weather.');
+    await h.reply('yes');
+    // What is built is the sentence, never the hint.
+    expect(h.did).toEqual(['build Every day at 6:00, send me the weather.', 'enable flow-1']);
+  });
+
+  test('a time said with "am", or as a clock writes it, has no hint', async () => {
+    const h = harness();
+    await h.speak('Every day at 6am send me the weather');
+    expect(h.said()).toBe('Every day at 6:00, send me the weather.');
   });
 
   test('an agent that somebody sent and the owner took on is built without a second question, as any agent is', async () => {

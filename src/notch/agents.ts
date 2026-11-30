@@ -76,6 +76,21 @@ export interface AgentSentence {
   job: string;
   /** It was asked for as an agent and names no schedule: "an agent that replies to new leads". */
   agent?: true;
+  /**
+   * The hour was said bare ("at 6") and taken for the afternoon: the hour as it was said, "6" or "5:10".
+   * The line says so beside the lit time, so that the owner can say otherwise (owner decision B12).
+   */
+  guessed?: string;
+}
+
+/**
+ * What the line says beside a schedule whose bare hour was taken for the afternoon (owner decision B12,
+ * 30 November 2026): '6 read as the afternoon: say "6am" for 6:00.' "6am", said or typed into the lit
+ * time, is read as six in the morning.
+ */
+export function agentGuessedHint(said: string): string {
+  const [hour = said, minute = '00'] = said.split(':');
+  return `${said} read as the afternoon: say "${said}am" for ${hour}:${minute}.`;
 }
 
 /** "sends" as "send": what an agent does is read back as what to do. */
@@ -97,9 +112,13 @@ function plainVerb(job: string): string {
  * that is near it. `stored`: the words are the notch's own ("Every day at
  * 6:00, ..."), and an hour in them is what it says.
  */
-function scheduleIn(text: string, stored = false): { when: string; rest: string } | null {
+function scheduleIn(text: string, stored = false): { when: string; rest: string; guessed?: string } | null {
   const read = readSchedule(text, { exact: stored });
-  return read && read !== 'unsaid' ? { when: sayWhen(read.when), rest: read.rest } : null;
+  if (!read || read === 'unsaid') return null;
+  const { when } = read;
+  // The hour as it was said: the afternoon's hour less twelve, with its minutes when it had any.
+  const said = when.guessed ? `${when.hour - 12}${when.minute ? `:${String(when.minute).padStart(2, '0')}` : ''}` : null;
+  return { when: sayWhen(when), rest: read.rest, ...(said ? { guessed: said } : {}) };
 }
 
 /**
@@ -159,7 +178,7 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
       const before = /^((?:\S+ ){1,3})(?:should|must|ought to|shall)\b/i.exec(job)?.[1]?.trim().split(' ') ?? null;
       if (before && !before.some((word) => /^(?:what|that|which|who|whom|whose|if|whether|how|when|where|why|and|or|to|he|she|they|we|you|i|it|me|him|her|them|us)$/i.test(word.replace(/[,;:]+$/, '')) || /[,;:]$/.test(word))) return null;
     }
-    return job.split(' ').filter(Boolean).length >= 2 ? { when: schedule.when, job } : null;
+    return job.split(' ').filter(Boolean).length >= 2 ? { when: schedule.when, job, ...(schedule.guessed ? { guessed: schedule.guessed } : {}) } : null;
   }
   // "Every 5 minutes", "every invoice": not a schedule the notch can say, and not asked for as an agent.
   if (!made || rest.split(' ').length < 2) return null;
@@ -425,12 +444,14 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
     if (deps.paused?.()) { tell(['Everything is stopped. Wake me first.'], 3200, { mood: 'careful' }); return; }
     const sentence: AgentSentence = { ...asked };
     const id = `agent-make-${++n}`;
-    const line = (): NotchPart[] => (sentence.when
+    const said = (): NotchPart[] => (sentence.when
       ? ['Every ', word('when', sentence.when, [sentence.when, ...NOTCH_AGENT_SCHEDULES], { label: 'Schedule', read: 'sched' }), ', ', sentence.job, '.']
       : [agentFull(sentence)]);
+    // A bare hour taken for the afternoon says so beside it, until the time is changed (B12).
+    const line = (): NotchPart[] => (sentence.when && sentence.guessed ? [...said(), ' ', agentGuessedHint(sentence.guessed)] : said());
     deps.inbox.add({
       id, subject: id, class: 'person', speaks: true, urgent: true, asked: true,
-      title: line,
+      title: said,
       play: async (stage) => {
         const lineId = stage.id();
         if (!agreed) stage.put({ id: lineId, kind: 'offer', say: line(), yes: 'make agent', mood: 'look', fold: 0 });
@@ -440,7 +461,11 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
             const value = (answer.value ?? '').trim();
             // A time as the notch writes one, read by the one reader (./when.ts). One that is none leaves the word as it was.
             const read = answer.word === 'when' ? readWhen(value, { exact: true }) : null;
-            if (read && read.days.length > 0) sentence.when = sayWhen(read);
+            if (read && read.days.length > 0) {
+              // The time was given again: it is the owner's now, and nothing of it is a guess.
+              if (sayWhen(read) !== sentence.when) delete sentence.guessed;
+              sentence.when = sayWhen(read);
+            }
             stage.surface.update(lineId, { say: line() });
             continue;
           }

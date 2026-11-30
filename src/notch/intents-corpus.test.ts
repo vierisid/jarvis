@@ -620,7 +620,8 @@ const WHEN: Record<string, (text: string) => string> = {
   // The schedule in a sentence that asks for an agent (./agents.ts, scheduleIn, reached through agentSentence).
   agent: (text) => {
     const read = agentSentence(text);
-    return !read ? 'no agent' : read.when === null ? `no schedule | ${read.job}` : `${read.when} | ${read.job}`;
+    // A bare hour taken for the afternoon is said so on the line (owner decision B12): "(read as the afternoon)".
+    return !read ? 'no agent' : read.when === null ? `no schedule | ${read.job}` : `${read.when}${read.guessed ? ' (read as the afternoon)' : ''} | ${read.job}`;
   },
   // The lit word of a taught job's schedule, as the brain reads it back (./teach.ts).
   teach: (text) => {
@@ -672,7 +673,7 @@ const ROWS: Record<string, [number, number]> = {
   '@ route job spoken': [1, 0],
   '@ route browser': [8, 0],
   '@ route alone': [9, 0],
-  '@ when agent': [35, 0],
+  '@ when agent': [38, 0],
   '@ when teach': [13, 0],
   '@ when move': [12, 0],
   '@ when said': [16, 0],
@@ -681,7 +682,7 @@ const ROWS: Record<string, [number, number]> = {
   '@ when word-day': [6, 0],
   '@ when word-free': [2, 0],
 };
-const TOTALS = { routing: 317, routingWrong: 0, times: 118, timesWrong: 0 };
+const TOTALS = { routing: 317, routingWrong: 0, times: 121, timesWrong: 0 };
 
 const read = corpus();
 /** For every routing row, the intents that matched its sentence when it was decided, the one that took it first. */

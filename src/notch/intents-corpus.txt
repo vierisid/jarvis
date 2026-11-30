@@ -506,10 +506,16 @@ dì ad Anna che sono in ritardo => read+turn
 every weekday at 9 send me the news => Monday to Friday at 9:00 | send me the news
 every morning at 6 send me the weather => day at 6:00 | send me the weather
 every night at 11 back up my notes => day at 23:00 | back up my notes
+# Decided by the owner, 30 November 2026 (B12): a bare hour from 1 to 6 is the afternoon, and the line says so beside
+# the lit time ('6 read as the afternoon: say "6am" for 6:00.'). "morning", "night", "am" and "pm" win; 7 to 11 and
+# a clock's writing ("06:00", "16:30") are as written.
+every day at 6 send me the weather => day at 18:00 (read as the afternoon) | send me the weather
+every day at 7 send me the weather => day at 7:00 | send me the weather
+every day at 06:00 send me the weather => day at 6:00 | send me the weather
 # "no agent": no schedule the notch can say, so nothing is read out of the sentence and nothing is made of it.
 every 2 weeks on tuesday at 14:30 send the invoice => no agent
 every monday at 9am and friday at 4pm send the report => no agent
-every day at 5.10 send me the news => day at 17:10 | send me the news
+every day at 5.10 send me the news => day at 17:10 (read as the afternoon) | send me the news
 every day at 6am send me the weather => day at 6:00 | send me the weather
 every day at 12am rotate the logs => day at 0:00 | rotate the logs
 every day at noon send me the news => day at 12:00 | send me the news
@@ -527,7 +533,7 @@ every month send the invoice => no agent
 every weekend tidy my downloads => no agent
 every day at 25 send me the news => no agent
 remind me every day at 8 to take my pills => no agent
-can you make an agent that every day at 5.10 sends me the news => day at 17:10 | send me the news
+can you make an agent that every day at 5.10 sends me the news => day at 17:10 (read as the afternoon) | send me the news
 # Asked for as an agent, with a schedule the notch cannot say: read back whole, as it was put, with no schedule lit.
 can you make an agent that every 2 weeks sends the invoice => no schedule | every 2 weeks sends the invoice
 every monday and friday at 9 send the report => Monday and Friday at 9:00 | send the report
@@ -537,7 +543,7 @@ every day at 6 in the morning send me the weather => day at 6:00 | send me the w
 every morning at 6pm send me the weather => no agent
 every other monday at 9 send the report => no agent
 every monday at 9, friday at 4pm send the report => no agent
-every day send me the news at 5.10 => day at 17:10 | send me the news
+every day send me the news at 5.10 => day at 17:10 (read as the afternoon) | send me the news
 ogni lunedì manda i numeri a Sam => no agent
 ogni giorno feriale alle 9 mandami le notizie => no agent
 
@@ -584,7 +590,8 @@ friday at 10 => Friday 10:00 -
 half past 9 => - 9:30 -
 quarter to 10 => - 9:45 -
 3 pm => - 15:00 -
-# A bare "at 6" is the afternoon: that stays (README, 262). Said over a line the afternoon goes to seven, in a sentence to six.
+# A bare "at 6" is the afternoon: decided by the owner, 30 November 2026 (B12; README, 262). Said over a line the
+# afternoon goes to seven, in a sentence to six. "morning", "night", "am" and "pm" win.
 at 6 => - 18:00 -
 at 6 in the morning => - 6:00 -
 monday morning => Monday - morning
