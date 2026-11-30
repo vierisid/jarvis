@@ -80,6 +80,10 @@ type elemDesk struct {
 	open   int
 	double int
 	taken  int
+	// How often a secure field's value was asked for, and how often no
+	// children at all were asked for (the shared reading).
+	secretRead int
+	wasted     int
 }
 
 func (d *elemDesk) take(n *elemFake) *elemHandle {
@@ -687,12 +691,278 @@ var elemReaders = []elemReader{
 		thingsIn: (*elemDesk).macThenThingsIn,
 		around:   (*elemDesk).macThenAround,
 	},
+	{
+		name: "windows shared",
+		thingAt: func(d *elemDesk, at lookPoint, light bool) (lookThing, bool) {
+			return lookThingAt(elemWinElems{d}, at, light, 0)
+		},
+		thingsIn: func(d *elemDesk, line []lookPoint, light bool) []lookThing {
+			return lookThingsIn(elemWinElems{d}, line, light, 0)
+		},
+		around: func(d *elemDesk, at lookPoint) []string { return lookAroundOf(elemWinElems{d}, at) },
+	},
+	{
+		name: "mac shared",
+		mac:  true,
+		thingAt: func(d *elemDesk, at lookPoint, light bool) (lookThing, bool) {
+			return lookThingAt(elemMacElems{d}, at, light, 3)
+		},
+		thingsIn: func(d *elemDesk, line []lookPoint, light bool) []lookThing {
+			return lookThingsIn(elemMacElems{d}, line, light, 3)
+		},
+		around: func(d *elemDesk, at lookPoint) []string { return lookAroundOf(elemMacElems{d}, at) },
+	},
+}
+
+// ---------------------------------------------------------------------------
+// The shared reading (notch_elem.go) over each platform's way of fetching:
+// what lookUIAElem (notch_look_windows.go) and macLookElem
+// (notch_look_darwin.go) do, over the fake.
+// ---------------------------------------------------------------------------
+
+type elemWinElems struct{ d *elemDesk }
+
+func (w elemWinElems) Read(read func(at lookElemAt)) bool {
+	read(func(p lookPoint) (lookElem, bool) {
+		h, err := w.d.uiaFromPoint(p)
+		if err != nil || h == nil {
+			return nil, false
+		}
+		return &elemWin{d: w.d, h: h}, true
+	})
+	return true
+}
+
+// elemWin reads a property when it is asked, each once, and counts the reads.
+type elemWin struct {
+	d     *elemDesk
+	h     *elemHandle
+	reads map[string]int
+}
+
+func (e *elemWin) count(what string) {
+	if e.reads == nil {
+		e.reads = map[string]int{}
+	}
+	e.reads[what]++
+}
+func (e *elemWin) Role() string   { e.count("role"); return e.d.uiaRole(e.h) }
+func (e *elemWin) Local() string  { e.count("local"); return e.d.uiaLocal(e.h) }
+func (e *elemWin) Rect() lookRect { e.count("rect"); return e.d.uiaRect(e.h) }
+func (e *elemWin) Name() string   { e.count("name"); return lookClean(e.d.uiaName(e.h)) }
+func (e *elemWin) Value() string {
+	e.count("value")
+	if e.d.uiaPassword(e.h) {
+		// The look never asks a secure field for its value.
+		e.d.secretRead++
+	}
+	return lookClean(e.d.uiaValue(e.h))
+}
+func (e *elemWin) Secure() bool { e.count("secure"); return e.d.uiaPassword(e.h) }
+func (e *elemWin) Full() (string, string, bool) {
+	return e.Name(), e.Value(), true
+}
+func (e *elemWin) Parent() (lookElem, bool) {
+	p, err := e.d.uiaParent(e.h)
+	if err != nil || p == nil {
+		return nil, false
+	}
+	return &elemWin{d: e.d, h: p}, true
+}
+func (e *elemWin) Children(most int, light bool) []lookElem {
+	if most <= 0 {
+		// A call across to the program for nothing.
+		e.d.wasted++
+	}
+	arr := e.d.uiaFindAll(e.h)
+	var out []lookElem
+	for i := 0; i < min(len(arr), most); i++ {
+		if c := e.d.uiaGet(arr, i); c != nil {
+			out = append(out, &elemWin{d: e.d, h: c})
+		}
+	}
+	return out
+}
+func (e *elemWin) Same(other lookElem) bool {
+	o, ok := other.(*elemWin)
+	return ok && e.d.uiaSame(e.h, o.h)
+}
+func (e *elemWin) Release() { e.h.release() }
+
+type elemMacElems struct{ d *elemDesk }
+
+func (m elemMacElems) Read(read func(at lookElemAt)) bool {
+	read(func(p lookPoint) (lookElem, bool) {
+		e, ok := m.d.macElemAt(p, true)
+		if !ok {
+			return nil, false
+		}
+		return &elemMac{d: m.d, e: e}, true
+	})
+	return true
+}
+
+type elemMac struct {
+	d *elemDesk
+	e macThenElem
+}
+
+func (m *elemMac) Role() string   { return m.e.kind }
+func (m *elemMac) Local() string  { return m.e.local }
+func (m *elemMac) Rect() lookRect { return m.e.rect }
+func (m *elemMac) Name() string   { return m.e.name }
+func (m *elemMac) Value() string  { return m.e.value }
+func (m *elemMac) Secure() bool   { return m.e.secure }
+func (m *elemMac) Full() (string, string, bool) {
+	if !m.e.held() {
+		return "", "", false
+	}
+	full, ok := m.d.macOf(m.e.h, false)
+	if !ok {
+		return "", "", false
+	}
+	return full.name, full.value, true
+}
+func (m *elemMac) Parent() (lookElem, bool) {
+	p, ok := m.d.macParent(m.e, true)
+	if !ok {
+		return nil, false
+	}
+	return &elemMac{d: m.d, e: p}, true
+}
+func (m *elemMac) Children(most int, light bool) []lookElem {
+	var out []lookElem
+	for _, c := range m.d.macChildren(m.e, most, light) {
+		out = append(out, &elemMac{d: m.d, e: c})
+	}
+	return out
+}
+func (m *elemMac) Same(other lookElem) bool {
+	o, ok := other.(*elemMac)
+	return ok && m.d.macSame(m.e, o.e)
+}
+func (m *elemMac) Release() { m.e.release() }
+
+// A reading that cannot begin (Windows: no walker, or the COM thread failed)
+// gives nothing: no thing, nil for a line, no names.
+type elemNoElems struct{}
+
+func (elemNoElems) Read(read func(at lookElemAt)) bool { return false }
+
+func TestLookElemSharedReadingThatCannotBegin(t *testing.T) {
+	if thing, ok := lookThingAt(elemNoElems{}, lookPoint{1, 1}, false, 0); ok || !reflect.DeepEqual(thing, lookThing{}) {
+		t.Fatalf("thing at: %+v %v", thing, ok)
+	}
+	if things := lookThingsIn(elemNoElems{}, elemBox(0, 0, 50, 50), false, 0); things != nil {
+		t.Fatalf("things in: %+v, want nil", things)
+	}
+	if names := lookAroundOf(elemNoElems{}, lookPoint{1, 1}); names != nil {
+		t.Fatalf("around: %q", names)
+	}
+}
+
+// What is typed into a password field is never asked for, by any reading,
+// and a secure cell is not looked inside.
+func TestLookElemSharedNeverReadsASecret(t *testing.T) {
+	for _, scene := range []func() *elemFake{elemForm, elemOddRows} {
+		d := &elemDesk{root: scene()}
+		for y := 0; y < 600; y += 5 {
+			for x := 0; x < 800; x += 25 {
+				lookThingAt(elemWinElems{d}, lookPoint{x, y}, false, 3)
+				lookAroundOf(elemWinElems{d}, lookPoint{x, y})
+			}
+		}
+		lookThingsIn(elemWinElems{d}, elemBox(0, 0, 800, 600), false, 3)
+		if d.secretRead != 0 {
+			t.Fatalf("a secure field's value was asked for %d times", d.secretRead)
+		}
+		d.settled(t, "secrets")
+	}
+}
+
+// Windows reads a property only when the reading needs it: past the sixty
+// things a line may hold, the rest of a container's children are not
+// measured. (They are fetched, as handles, which on notch/main they were not:
+// no property of one is read.)
+func TestLookElemSharedReadsNoMoreThanItKeeps(t *testing.T) {
+	d := &elemDesk{root: elemManyRows(80)}
+	var kids []*elemWin
+	elems := elemSpyElems{d: d, made: &kids}
+	things := lookThingsIn(elems, elemBox(-5, -2, 300, 804), true, 0)
+	if len(things) != notchLookMaxThings {
+		t.Fatalf("%d things, want %d", len(things), notchLookMaxThings)
+	}
+	// Every child of the list is fetched; only those up to the sixtieth
+	// that is kept are measured.
+	read := 0
+	for _, k := range kids {
+		if k.reads["rect"] > 0 {
+			read++
+			if k.h.n.rect.Y >= 10*notchLookMaxThings {
+				t.Fatalf("row at %d was measured after the line was full", k.h.n.rect.Y)
+			}
+		}
+	}
+	if len(kids) != 80 || read != notchLookMaxThings {
+		t.Fatalf("%d children fetched, %d measured", len(kids), read)
+	}
+	d.settled(t, "spy")
+}
+
+type elemSpyElems struct {
+	d    *elemDesk
+	made *[]*elemWin
+}
+
+func (s elemSpyElems) Read(read func(at lookElemAt)) bool {
+	read(func(p lookPoint) (lookElem, bool) {
+		h, err := s.d.uiaFromPoint(p)
+		if err != nil || h == nil {
+			return nil, false
+		}
+		return &elemSpy{elemWin: elemWin{d: s.d, h: h}, made: s.made}, true
+	})
+	return true
+}
+
+type elemSpy struct {
+	elemWin
+	made *[]*elemWin
+}
+
+func (e *elemSpy) Parent() (lookElem, bool) {
+	p, err := e.d.uiaParent(e.h)
+	if err != nil || p == nil {
+		return nil, false
+	}
+	return &elemSpy{elemWin: elemWin{d: e.d, h: p}, made: e.made}, true
+}
+
+func (e *elemSpy) Children(most int, light bool) []lookElem {
+	arr := e.d.uiaFindAll(e.h)
+	var out []lookElem
+	for i := 0; i < min(len(arr), most); i++ {
+		if c := e.d.uiaGet(arr, i); c != nil {
+			n := &elemSpy{elemWin: elemWin{d: e.d, h: c}, made: e.made}
+			*e.made = append(*e.made, &n.elemWin)
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (e *elemSpy) Same(other lookElem) bool {
+	o, ok := other.(*elemSpy)
+	return ok && e.d.uiaSame(e.h, o.h)
 }
 
 func (d *elemDesk) settled(t *testing.T, how string) {
 	t.Helper()
 	if d.open != 0 || d.double != 0 {
 		t.Fatalf("%s: %d handles not given back, %d given back twice (of %d taken)", how, d.open, d.double, d.taken)
+	}
+	if d.wasted != 0 {
+		t.Fatalf("%s: no children were asked for %d times", how, d.wasted)
 	}
 }
 
@@ -765,9 +1035,11 @@ func elemTallItem() *elemFake {
 func elemDeepGroups() *elemFake {
 	leaf := ef("Text", "", lookRect{100, 100, 30, 16}, "x")
 	cur := leaf
-	for i := 0; i < 7; i++ {
+	for i := 0; i < notchLookClimb; i++ {
 		cur = ef("Group", "", lookRect{0, 0, 800, 600}, fmt.Sprintf("g%d", i), cur)
 	}
+	// A button one step past where the climb stops.
+	cur = ef("Button", "", lookRect{0, 0, 800, 600}, "Far", cur)
 	return ef("Window", "", lookRect{0, 0, 800, 600}, "Deep", ef("Pane", "", lookRect{0, 0, 800, 600}, "", cur))
 }
 
@@ -777,6 +1049,8 @@ func elemForm() *elemFake {
 			ef("Edit", "", lookRect{100, 100, 300, 30}, "Password").val("hunter2").secret(),
 			ef("Edit", "", lookRect{100, 150, 300, 30}, "").fullName("Email").val("a@b.c"),
 			ef("Edit", "", lookRect{100, 200, 300, 30}, "Search").val(" Search"),
+			// A full read that gives no name (a control character only).
+			ef("Edit", "", lookRect{100, 250, 300, 30}, "Shown").fullName("\x01"),
 			ef("Button", "", lookRect{0, 0, 0, 0}, "Ghost",
 				ef("Text", "", lookRect{500, 500, 50, 20}, "Ghost")),
 		))
@@ -802,8 +1076,44 @@ func elemOddRows() *elemFake {
 				ef("Edit", "", lookRect{100, 140, 100, 20}, "Number").val("4111").secret(),
 				ef("Custom", "cell", lookRect{200, 140, 100, 20}, "",
 					ef("Edit", "", lookRect{200, 140, 100, 20}, "PIN").val("1234").secret()),
+				ef("Edit", "", lookRect{300, 140, 50, 20}, "",
+					ef("Text", "", lookRect{300, 140, 50, 20}, "eye")).secret(),
+				ef("Custom", "cell", lookRect{350, 140, 50, 20}, "",
+					ef("Text", "", lookRect{350, 140, 25, 20}, "first"),
+					ef("Text", "", lookRect{375, 140, 25, 20}, "second")),
+				ef("Text", "", lookRect{400, 140, 200, 20}, elemLong),
 			),
 			ef("ListItem", "", lookRect{0, 200, 700, 20}, "Wide", many...),
+		))
+}
+
+// A cell longer than a part may be.
+var elemLong = strings.Repeat("abcdefghij", 15)
+
+// Above the word: a button inside a section too tall to be its row; a link
+// inside a button; a list inside a button.
+func elemNested() *elemFake {
+	return ef("Window", "", lookRect{0, 0, 800, 600}, "Nested",
+		ef("Document", "", lookRect{0, 0, 800, 600}, "Page",
+			ef("ListItem", "", lookRect{0, 0, 300, 500}, "Section",
+				ef("Button", "", lookRect{10, 10, 80, 30}, "Reply",
+					ef("Text", "", lookRect{20, 15, 40, 16}, "Reply"))),
+			ef("Button", "", lookRect{300, 0, 200, 100}, "Card",
+				ef("Hyperlink", "", lookRect{310, 10, 60, 20}, "More",
+					ef("Text", "", lookRect{312, 12, 40, 16}, "More"))),
+			ef("Button", "", lookRect{500, 0, 300, 100}, "Combo",
+				ef("List", "", lookRect{500, 0, 300, 100}, "Inner",
+					ef("Text", "", lookRect{510, 10, 40, 16}, "word"))),
+		))
+}
+
+// Fields named only by their labels, which only the Mac's full read gives.
+func elemLabels() *elemFake {
+	return ef("Window", "", lookRect{0, 0, 800, 600}, "Form",
+		ef("List", "", lookRect{0, 0, 800, 600}, "Fields",
+			ef("Edit", "", lookRect{0, 0, 300, 30}, "").fullName("Email"),
+			ef("Edit", "", lookRect{0, 30, 300, 30}, "").fullName("Phone"),
+			ef("Edit", "", lookRect{0, 60, 300, 30}, "").fullName("Fax"),
 		))
 }
 
@@ -885,6 +1195,26 @@ func TestLookElemThingAtTable(t *testing.T) {
 			win: want{lookThing{Kind: "field", Role: "Edit", Name: "Search", Rect: lookRect{100, 200, 300, 30}}, true},
 		},
 		{
+			name:  "a full read with no name keeps the name read before",
+			scene: elemForm, at: lookPoint{150, 260},
+			win: want{lookThing{Kind: "field", Role: "Edit", Name: "Shown", Rect: lookRect{100, 250, 300, 30}}, true},
+		},
+		{
+			name:  "a section too tall to be the row leaves the button inside it",
+			scene: elemNested, at: lookPoint{25, 20},
+			win: want{lookThing{Kind: "button", Role: "Button", Name: "Reply", Rect: lookRect{10, 10, 80, 30}}, true},
+		},
+		{
+			name:  "the nearest thing that is one by itself, not the one round it",
+			scene: elemNested, at: lookPoint{315, 15},
+			win: want{lookThing{Kind: "link", Role: "Hyperlink", Name: "More", Rect: lookRect{310, 10, 60, 20}}, true},
+		},
+		{
+			name:  "a list is where things are: the climb stops at it",
+			scene: elemNested, at: lookPoint{515, 15},
+			win: want{lookThing{Kind: "text", Role: "Text", Name: "word", Rect: lookRect{510, 10, 40, 16}}, true},
+		},
+		{
 			name:  "a thing with no place is not a thing",
 			scene: elemForm, at: lookPoint{510, 510},
 			win: want{lookThing{Kind: "button", Role: "Button", Name: "Ghost"}, false},
@@ -900,9 +1230,10 @@ func TestLookElemThingAtTable(t *testing.T) {
 			win: want{lookThing{Kind: "row", Role: "ListItem", Name: "Only", Rect: lookRect{0, 100, 600, 20}}, true},
 		},
 		{
-			name:  "secure cells are passed over, and the Mac does not look inside one",
+			name:  "secure cells are passed over, and the Mac does not look inside one; a part is cut short",
 			scene: elemOddRows, at: lookPoint{50, 145},
-			win: want{lookThing{Kind: "row", Role: "ListItem", Name: "Card", Parts: []string{"Visa"}, Rect: lookRect{0, 140, 600, 20}}, true},
+			win: want{lookThing{Kind: "row", Role: "ListItem", Name: "Card", Parts: []string{"Visa", elemLong[:notchLookPartRunes]}, Rect: lookRect{0, 140, 600, 20}}, true},
+			mac: &want{lookThing{Kind: "row", Role: "ListItem", Name: "Card", Parts: []string{"Visa", "first", elemLong[:notchLookPartRunes]}, Rect: lookRect{0, 140, 600, 20}}, true},
 		},
 		{
 			name:  "at most twelve cells: on Windows a hole takes a place, on the Mac it does not",
@@ -988,6 +1319,34 @@ func TestLookElemThingsInTable(t *testing.T) {
 			win: []lookThing{{Kind: "field", Role: "Edit", Name: "Text editor", Value: "Dear Bob,", Rect: lookRect{10, 90, 700, 500}}},
 		},
 		{
+			name:  "a thing with no place is not taken",
+			scene: elemForm, line: elemBox(505, 505, 40, 10),
+			win: []lookThing{},
+		},
+		{
+			name:  "light: siblings are read light",
+			scene: elemLabels, line: elemBox(10, 5, 100, 80), light: true,
+			win: []lookThing{
+				{Kind: "field", Role: "Edit", Rect: lookRect{0, 0, 300, 30}},
+				{Kind: "field", Role: "Edit", Rect: lookRect{0, 30, 300, 30}},
+				{Kind: "field", Role: "Edit", Rect: lookRect{0, 60, 300, 30}},
+			},
+		},
+		{
+			name:  "siblings read in full take the labels' names on the Mac",
+			scene: elemLabels, line: elemBox(10, 5, 100, 80),
+			win: []lookThing{
+				{Kind: "field", Role: "Edit", Rect: lookRect{0, 0, 300, 30}},
+				{Kind: "field", Role: "Edit", Rect: lookRect{0, 30, 300, 30}},
+				{Kind: "field", Role: "Edit", Rect: lookRect{0, 60, 300, 30}},
+			},
+			mac: []lookThing{
+				{Kind: "field", Role: "Edit", Name: "Email", Rect: lookRect{0, 0, 300, 30}},
+				{Kind: "field", Role: "Edit", Name: "Phone", Rect: lookRect{0, 30, 300, 30}},
+				{Kind: "field", Role: "Edit", Name: "Fax", Rect: lookRect{0, 60, 300, 30}},
+			},
+		},
+		{
 			name:  "nothing there is an empty list, not none",
 			scene: elemToolbar, line: elemBox(900, 900, 50, 50),
 			win: []lookThing{},
@@ -1044,6 +1403,16 @@ func TestLookElemAroundTable(t *testing.T) {
 			scene: func() *elemFake { return elemExplorer(2) }, at: lookPoint{100, 70},
 			all:  []string{"Name", "report.pdf", "Items View", "Shell Folder View", "Downloads - File Explorer"},
 			kept: []string{"Name", "report.pdf", "Items View", "Shell Folder View", "Downloads - File Explorer"},
+		},
+		{
+			name: "the window is as far as it goes, whatever stands above it",
+			scene: func() *elemFake {
+				return ef("Pane", "", lookRect{0, 0, 1000, 1000}, "Desktop",
+					ef("Window", "", lookRect{0, 0, 800, 600}, "App",
+						ef("Button", "", lookRect{10, 10, 50, 20}, "Go")))
+			}, at: lookPoint{20, 15},
+			all:  []string{"Go", "App"},
+			kept: []string{"Go", "App"},
 		},
 		{
 			name:  "a password field's name is not read; nameless steps say nothing",

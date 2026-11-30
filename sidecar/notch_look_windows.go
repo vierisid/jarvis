@@ -258,47 +258,7 @@ func (w *lookWindows) WindowRect(at lookPoint) lookRect {
 // Around reads the names of what stands round a place: from the element
 // there up through what holds it, as far as the window.
 func (w *lookWindows) Around(at lookPoint) []string {
-	result, err := comThread.call(func(state *uiaState) (any, error) {
-		walker, err := uiaRawViewWalker(state.automation)
-		if err != nil {
-			return nil, err
-		}
-		defer walker.Release()
-		elem, err := uiaElementFromPoint(state.automation, at.X, at.Y)
-		if err != nil || elem == nil {
-			return []string{}, nil
-		}
-		var names []string
-		cur := elem
-		for climb := 0; climb < 14 && cur != nil; climb++ {
-			role := controlTypeName(uiaElementGetPropertyInt(cur, UIA_ControlTypePropertyId))
-			// What is typed into a password field is never read; nor is its name needed.
-			if !uiaElementGetPropertyBool(cur, UIA_IsPasswordPropertyId) {
-				if name := uiaElementGetPropertyStr(cur, UIA_NamePropertyId); name != "" {
-					names = append(names, name)
-				}
-			}
-			parent, perr := uiaWalkerGetParent(walker, cur)
-			cur.Release()
-			cur = nil
-			if perr != nil || parent == nil || role == "Window" {
-				if parent != nil {
-					parent.Release()
-				}
-				break
-			}
-			cur = parent
-		}
-		if cur != nil {
-			cur.Release()
-		}
-		return names, nil
-	})
-	if err != nil {
-		return nil
-	}
-	names, _ := result.([]string)
-	return names
+	return lookAroundOf(lookUIA{}, at)
 }
 
 func (w *lookWindows) Snapshot(screen lookRect) lookSnapshot {
@@ -1098,12 +1058,159 @@ func newLookTag(text string, bounds, screen lookRect, scale float64) *lookSheet 
 // The reading
 // ---------------------------------------------------------------------------
 
-// lookFound is an element the reading settled on, with what was read of it.
-type lookFound struct {
-	elem  *ole.IDispatch
-	role  string
-	local string
-	rect  lookRect
+// The reading itself is shared (notch_elem.go). What is Windows' own: UI
+// Automation is asked on the thread that owns it program-wide, so the whole
+// of a reading runs there, and each property is read when the reading first
+// asks for it.
+
+// lookUIA is the way into UI Automation for the shared reading.
+type lookUIA struct{}
+
+// lookUIATree is what one reading holds on the COM thread: good only there,
+// and only while the reading runs.
+type lookUIATree struct {
+	state  *uiaState
+	walker *ole.IDispatch
+}
+
+func (lookUIA) Read(read func(at lookElemAt)) bool {
+	_, err := comThread.call(func(state *uiaState) (any, error) {
+		walker, err := uiaRawViewWalker(state.automation)
+		if err != nil {
+			return nil, err
+		}
+		defer walker.Release()
+		tree := &lookUIATree{state: state, walker: walker}
+		read(func(p lookPoint) (lookElem, bool) {
+			elem, err := uiaElementFromPoint(state.automation, p.X, p.Y)
+			if err != nil || elem == nil {
+				return nil, false
+			}
+			return &lookUIAElem{tree: tree, elem: elem}, true
+		})
+		return nil, nil
+	})
+	return err == nil
+}
+
+// What of an element has been read already.
+const (
+	lookUIARole = 1 << iota
+	lookUIALocal
+	lookUIARect
+	lookUIAName
+	lookUIAValue
+	lookUIASecure
+)
+
+// lookUIAElem is an element, read a property at a time, each once.
+type lookUIAElem struct {
+	tree   *lookUIATree
+	elem   *ole.IDispatch
+	read   uint8
+	role   string
+	local  string
+	name   string
+	value  string
+	rect   lookRect
+	secure bool
+}
+
+// has says whether a property was read already, and marks it read.
+func (e *lookUIAElem) has(what uint8) bool {
+	if e.read&what != 0 {
+		return true
+	}
+	e.read |= what
+	return false
+}
+
+func (e *lookUIAElem) Role() string {
+	if !e.has(lookUIARole) {
+		e.role = controlTypeName(uiaElementGetPropertyInt(e.elem, UIA_ControlTypePropertyId))
+	}
+	return e.role
+}
+
+func (e *lookUIAElem) Local() string {
+	if !e.has(lookUIALocal) {
+		e.local = uiaElementGetPropertyStr(e.elem, uiaLocalizedTypeID)
+	}
+	return e.local
+}
+
+func (e *lookUIAElem) Rect() lookRect {
+	if !e.has(lookUIARect) {
+		e.rect = lookRectOf(e.elem)
+	}
+	return e.rect
+}
+
+func (e *lookUIAElem) Name() string {
+	if !e.has(lookUIAName) {
+		e.name = lookClean(uiaElementGetPropertyStr(e.elem, UIA_NamePropertyId))
+	}
+	return e.name
+}
+
+func (e *lookUIAElem) Value() string {
+	if !e.has(lookUIAValue) {
+		e.value = lookClean(uiaElementGetPropertyStr(e.elem, uiaValueValueID))
+	}
+	return e.value
+}
+
+func (e *lookUIAElem) Secure() bool {
+	if !e.has(lookUIASecure) {
+		e.secure = uiaElementGetPropertyBool(e.elem, UIA_IsPasswordPropertyId)
+	}
+	return e.secure
+}
+
+// Full: a property is the same however it is asked for.
+func (e *lookUIAElem) Full() (string, string, bool) { return e.Name(), e.Value(), true }
+
+func (e *lookUIAElem) Parent() (lookElem, bool) {
+	parent, err := uiaWalkerGetParent(e.tree.walker, e.elem)
+	if err != nil || parent == nil {
+		return nil, false
+	}
+	return &lookUIAElem{tree: e.tree, elem: parent}, true
+}
+
+// Children: a child that comes back as no element still takes its place
+// among the most that are gone through.
+func (e *lookUIAElem) Children(most int, light bool) []lookElem {
+	trueCond, err := uiaCreateTrueCondition(e.tree.state.automation)
+	if err != nil {
+		return nil
+	}
+	defer trueCond.Release()
+	children, err := uiaElementFindAll(e.elem, TreeScope_Children, trueCond)
+	if err != nil || children == nil {
+		return nil
+	}
+	defer children.Release()
+	count := min(uiaArrayLength(children), most)
+	var out []lookElem
+	for i := 0; i < count; i++ {
+		if child := uiaArrayGetElement(children, i); child != nil {
+			out = append(out, &lookUIAElem{tree: e.tree, elem: child})
+		}
+	}
+	return out
+}
+
+func (e *lookUIAElem) Same(other lookElem) bool {
+	o, ok := other.(*lookUIAElem)
+	return ok && e.elem != nil && o.elem != nil && uiaCompareElements(e.tree.state.automation, e.elem, o.elem)
+}
+
+func (e *lookUIAElem) Release() {
+	if e.elem != nil {
+		e.elem.Release()
+		e.elem = nil
+	}
 }
 
 func lookRectOf(elem *ole.IDispatch) lookRect {
@@ -1111,259 +1218,15 @@ func lookRectOf(elem *ole.IDispatch) lookRect {
 	return lookRect{x, y, width, height}
 }
 
-func lookRowLike(role, local string, r lookRect) bool {
-	local = strings.ToLower(strings.TrimSpace(local))
-	if local == "row" || role == "ListItem" || role == "TreeItem" {
-		return true
-	}
-	return role == "DataItem" && lookKindOf(role, local, r) == "row"
-}
-
-// lookSettle goes from the element under a place up to the thing a person
-// means there: the row a word is in; failing that the nearest thing that is
-// one by itself (a button, a link, a field); failing that the element as it
-// is. It takes over elem, and what it returns is the caller's to release.
-func lookSettle(walker *ole.IDispatch, elem *ole.IDispatch) lookFound {
-	read := func(e *ole.IDispatch) lookFound {
-		return lookFound{
-			elem:  e,
-			role:  controlTypeName(uiaElementGetPropertyInt(e, UIA_ControlTypePropertyId)),
-			local: uiaElementGetPropertyStr(e, uiaLocalizedTypeID),
-			rect:  lookRectOf(e),
-		}
-	}
-	leaf := read(elem)
-	var item *lookFound
-	chain := []*ole.IDispatch{elem}
-	keep := func(found lookFound) lookFound {
-		for _, e := range chain {
-			if e != found.elem {
-				e.Release()
-			}
-		}
-		return found
-	}
-	cur := leaf
-	for climb := 0; ; climb++ {
-		if lookRowLike(cur.role, cur.local, cur.rect) && (climb == 0 || lookRowOf(cur.rect, leaf.rect)) {
-			return keep(cur)
-		}
-		if item == nil && (lookItemRoles[cur.role] || lookKindOf(cur.role, cur.local, cur.rect) != "thing") && cur.role != "Text" {
-			found := cur
-			item = &found
-		}
-		if climb >= notchLookClimb {
-			break
-		}
-		parent, err := uiaWalkerGetParent(walker, cur.elem)
-		if err != nil || parent == nil {
-			break
-		}
-		chain = append(chain, parent)
-		next := read(parent)
-		// The place the things are in is not a thing; it is only gone into
-		// when it calls itself a row.
-		if lookEdgeRoles[next.role] && !lookRowLike(next.role, next.local, next.rect) {
-			break
-		}
-		cur = next
-	}
-	if item != nil {
-		return keep(*item)
-	}
-	return keep(leaf)
-}
-
-// lookDescribe reads a settled element into a thing. light: only what the tag
-// needs.
-func lookDescribe(state *uiaState, found lookFound, light bool) lookThing {
-	thing := lookThing{
-		Kind: lookKindOf(found.role, found.local, found.rect),
-		Role: found.role,
-		Name: lookClean(uiaElementGetPropertyStr(found.elem, UIA_NamePropertyId)),
-		Rect: found.rect,
-	}
-	// What is typed into a password field is never read, here or anywhere.
-	secret := uiaElementGetPropertyBool(found.elem, UIA_IsPasswordPropertyId)
-	if light || secret {
-		return thing
-	}
-	if value := lookClean(uiaElementGetPropertyStr(found.elem, uiaValueValueID)); value != thing.Name {
-		thing.Value = value
-	}
-	if thing.Kind != "row" && thing.Kind != "item" {
-		return thing
-	}
-	// The cells of a row: what each one says. Explorer keeps the cell's words
-	// in its value and the column's name in its name; a web page keeps the
-	// words in the name.
-	trueCond, err := uiaCreateTrueCondition(state.automation)
-	if err != nil {
-		return thing
-	}
-	defer trueCond.Release()
-	children, err := uiaElementFindAll(found.elem, TreeScope_Children, trueCond)
-	if err != nil || children == nil {
-		return thing
-	}
-	defer children.Release()
-	count := min(uiaArrayLength(children), notchLookMaxParts)
-	for i := 0; i < count; i++ {
-		child := uiaArrayGetElement(children, i)
-		if child == nil {
-			continue
-		}
-		if !uiaElementGetPropertyBool(child, UIA_IsPasswordPropertyId) {
-			text := lookClean(uiaElementGetPropertyStr(child, uiaValueValueID))
-			if text == "" {
-				text = lookClean(uiaElementGetPropertyStr(child, UIA_NamePropertyId))
-			}
-			if text != "" {
-				thing.Parts = append(thing.Parts, truncateRunes(text, notchLookPartRunes))
-			}
-		}
-		child.Release()
-	}
-	// A row whose only cell says what the row is called says nothing new.
-	if len(thing.Parts) == 1 && thing.Parts[0] == thing.Name {
-		thing.Parts = nil
-	}
-	return thing
-}
+// Windows' cells hold their own words: nothing inside one is asked.
+const lookUIAInner = 0
 
 func (w *lookWindows) ThingAt(at lookPoint, light bool) (lookThing, bool) {
-	result, err := comThread.call(func(state *uiaState) (any, error) {
-		walker, err := uiaRawViewWalker(state.automation)
-		if err != nil {
-			return nil, err
-		}
-		defer walker.Release()
-		elem, err := uiaElementFromPoint(state.automation, at.X, at.Y)
-		if err != nil || elem == nil {
-			return nil, fmt.Errorf("nothing at the place")
-		}
-		found := lookSettle(walker, elem)
-		defer found.elem.Release()
-		return lookDescribe(state, found, light), nil
-	})
-	if err != nil {
-		return lookThing{}, false
-	}
-	thing, ok := result.(lookThing)
-	return thing, ok && !thing.Rect.empty()
+	return lookThingAt(lookUIA{}, at, light, lookUIAInner)
 }
 
 func (w *lookWindows) ThingsIn(line []lookPoint, light bool) []lookThing {
-	result, err := comThread.call(func(state *uiaState) (any, error) {
-		walker, err := uiaRawViewWalker(state.automation)
-		if err != nil {
-			return nil, err
-		}
-		defer walker.Release()
-		// What is at a few places inside the line.
-		var found []lookFound
-		defer func() {
-			for _, f := range found {
-				f.elem.Release()
-			}
-		}()
-		seen := map[string]bool{}
-		for _, p := range lookSamplePoints(line, notchLookSamples) {
-			elem, err := uiaElementFromPoint(state.automation, p.X, p.Y)
-			if err != nil || elem == nil {
-				continue
-			}
-			f := lookSettle(walker, elem)
-			key := fmt.Sprintf("%s|%d|%d|%d|%d", f.role, f.rect.X, f.rect.Y, f.rect.W, f.rect.H)
-			if seen[key] || f.rect.empty() {
-				f.elem.Release()
-				continue
-			}
-			seen[key] = true
-			found = append(found, f)
-		}
-		if len(found) == 0 {
-			return []lookThing{}, nil
-		}
-		// Things that stand side by side in one container: the container is
-		// gone through, so that a row between two places that were asked
-		// about is not left out.
-		if len(found) >= 2 {
-			if things, ok := lookSiblings(state, walker, found, line, light); ok {
-				return things, nil
-			}
-		}
-		things := make([]lookThing, 0, len(found))
-		for _, f := range found {
-			if lookCovers(line, f.rect) {
-				things = append(things, lookDescribe(state, f, light))
-			}
-		}
-		if len(things) == 0 {
-			// A line with no inside, or one that holds only part of one large
-			// thing: what it runs over is what is meant.
-			for _, f := range found {
-				things = append(things, lookDescribe(state, f, light))
-			}
-		}
-		return things, nil
-	})
-	if err != nil {
-		return nil
-	}
-	things, _ := result.([]lookThing)
-	return things
-}
-
-// lookSiblings reads the children of the one container every found thing
-// stands in, and keeps those the line holds. ok is false when they do not
-// share a container.
-func lookSiblings(state *uiaState, walker *ole.IDispatch, found []lookFound, line []lookPoint, light bool) ([]lookThing, bool) {
-	parent, err := uiaWalkerGetParent(walker, found[0].elem)
-	if err != nil || parent == nil {
-		return nil, false
-	}
-	defer parent.Release()
-	for _, f := range found[1:] {
-		other, err := uiaWalkerGetParent(walker, f.elem)
-		if err != nil || other == nil {
-			return nil, false
-		}
-		same := uiaCompareElements(state.automation, parent, other)
-		other.Release()
-		if !same {
-			return nil, false
-		}
-	}
-	trueCond, err := uiaCreateTrueCondition(state.automation)
-	if err != nil {
-		return nil, false
-	}
-	defer trueCond.Release()
-	children, err := uiaElementFindAll(parent, TreeScope_Children, trueCond)
-	if err != nil || children == nil {
-		return nil, false
-	}
-	defer children.Release()
-	var things []lookThing
-	count := min(uiaArrayLength(children), notchLookMaxSiblings)
-	for i := 0; i < count && len(things) < notchLookMaxThings; i++ {
-		child := uiaArrayGetElement(children, i)
-		if child == nil {
-			continue
-		}
-		rect := lookRectOf(child)
-		if lookCovers(line, rect) {
-			things = append(things, lookDescribe(state, lookFound{
-				elem:  child,
-				role:  controlTypeName(uiaElementGetPropertyInt(child, UIA_ControlTypePropertyId)),
-				local: uiaElementGetPropertyStr(child, uiaLocalizedTypeID),
-				rect:  rect,
-			}, light))
-		}
-		child.Release()
-	}
-	return things, len(things) > 0
+	return lookThingsIn(lookUIA{}, line, light, lookUIAInner)
 }
 
 // ---------------------------------------------------------------------------

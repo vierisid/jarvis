@@ -320,7 +320,6 @@ the shared seams.
   the macOS runner. Found on the way (not changed): once the real where has
   read a window, the icon thread has no COM window of its own, which
   TestWhereIconThreadAnswersItsWindow expects; true on notch/main too.
-- Step 6: pending.
   the macOS runner. What stays for the life of the program, idle with the
   notch off: the icon thread and the UI Automation thread (Windows), the
   look's reader goroutine, the Mac look's hands (README rule 51).
@@ -349,6 +348,24 @@ the shared seams.
   before the handler runs. Tested on Linux
   with -race and on a Windows 11 desktop (shuffled orders); no darwin file
   changed in this phase.
+- Step 6, phase A (the look's reading): done in "notch: the look reads
+  elements once for Windows and the Mac, behind a small element interface".
+  First pinned in "notch: the look's element reading pinned as tables, on
+  copies of today's Windows and Mac code": tables over a fake desktop run
+  against copies of both platforms' code as it was, and against the shared
+  reading over a fake of each platform's fetching; every handle taken is
+  given back once. notch_elem.go holds settle, describe, things in,
+  siblings and around; the platform files keep fetching (`lookUIA`, read a
+  property at a time on the COM thread; `lookAX`, read whole when fetched)
+  and how far into a cell the words are looked for (0 Windows, 3 Mac).
+  On Windows the reading was also compared live, old copy against shared,
+  on a window the test opens and on the whole screen. Two things differ on
+  Windows and neither shows: a line's container has all its children
+  fetched (up to 400 handles) where it stopped at the sixtieth kept, though
+  none past that is measured; and the names round a place come tidied,
+  which `lookAroundNames` did anyway. The Mac files changed but were not
+  compiled here.
+- Step 6, phases B and C (the act verbs): pending.
 
 ## Only a Mac can say (and one look on Windows)
 

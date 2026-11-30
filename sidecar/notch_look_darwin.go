@@ -700,32 +700,7 @@ func (m *lookMac) WindowRect(at lookPoint) lookRect {
 // Around gives the names of what stands round a place, from the nearest
 // outwards, up to the window.
 func (m *lookMac) Around(at lookPoint) []string {
-	win, ok := macWinAt(at)
-	if !ok {
-		return nil
-	}
-	cur, ok := macElemAt(at, win.Pid, true)
-	if !ok {
-		return nil
-	}
-	var names []string
-	for climb := 0; climb < 14; climb++ {
-		// What is typed into a password field is never read; nor is its name needed.
-		if !cur.secure && cur.name != "" {
-			names = append(names, cur.name)
-		}
-		if cur.kind == "Window" {
-			break
-		}
-		parent, ok := macElemParent(cur, true)
-		if !ok {
-			break
-		}
-		cur.release()
-		cur = parent
-	}
-	cur.release()
-	return names
+	return lookAroundOf(lookAX{}, at)
 }
 
 func (m *lookMac) Snapshot(screen lookRect) lookSnapshot {
@@ -948,212 +923,97 @@ func (m *lookMac) Hover(text string, at lookPoint) {
 // The reading
 // ---------------------------------------------------------------------------
 
-func macRowLike(e macElem) bool {
-	if e.local == "row" || e.kind == "ListItem" || e.kind == "TreeItem" {
-		return true
-	}
-	return e.kind == "DataItem" && lookKindOf(e.kind, e.local, e.rect) == "row"
+// The reading itself is shared (notch_elem.go). What is the Mac's own: a
+// thing is read whole when it is fetched (light: only what a tag needs, and
+// Full reads it again in full), any thread may ask, and the words of a cell
+// are often one step further in.
+
+// lookAX is the way into the accessibility interface for the shared reading.
+type lookAX struct{}
+
+func (lookAX) Read(read func(at lookElemAt)) bool {
+	read(macLookAt)
+	return true
 }
 
-// macSettle goes from what is under a place up to the thing a person means
-// there: the row a word is in; failing that the nearest thing that is one by
-// itself (a button, a link, a field); failing that the thing as it is. It
-// takes over leaf, and what it gives back is the caller's to release.
-func macSettle(leaf macElem) macElem {
-	chain := []macElem{leaf}
-	keep := func(found macElem) macElem {
-		for i := range chain {
-			if chain[i].ref != found.ref {
-				chain[i].release()
-			}
-		}
-		return found
-	}
-	var item *macElem
-	cur := leaf
-	for climb := 0; ; climb++ {
-		if macRowLike(cur) && (climb == 0 || lookRowOf(cur.rect, leaf.rect)) {
-			return keep(cur)
-		}
-		if item == nil && (lookItemRoles[cur.kind] || lookKindOf(cur.kind, cur.local, cur.rect) != "thing") && cur.kind != "Text" {
-			found := cur
-			item = &found
-		}
-		if climb >= notchLookClimb {
-			break
-		}
-		parent, ok := macElemParent(cur, true)
-		if !ok {
-			break
-		}
-		chain = append(chain, parent)
-		// The place the things are in is not a thing; it is only gone into
-		// when it calls itself a row.
-		if lookEdgeRoles[parent.kind] && !macRowLike(parent) {
-			break
-		}
-		cur = parent
-	}
-	if item != nil {
-		return keep(*item)
-	}
-	return keep(leaf)
-}
-
-// macSays is what a thing says: what is in it, or what it is called.
-func macSays(e macElem) string {
-	if e.secure {
-		return ""
-	}
-	if e.value != "" {
-		return e.value
-	}
-	return e.name
-}
-
-// macDescribe reads a settled thing. light: only what the tag needs.
-func macDescribe(found macElem, light bool) lookThing {
-	thing := lookThing{Kind: lookKindOf(found.kind, found.local, found.rect), Role: found.kind, Name: found.name, Rect: found.rect}
-	// What is typed into a password field is never read, here or anywhere.
-	if light || found.secure || !found.held() {
-		return thing
-	}
-	if full, ok := macElemOf(found.ref, false); ok {
-		// It was read again with the same hold on it: nothing more to release.
-		if full.name != "" {
-			thing.Name = full.name
-		}
-		if full.value != thing.Name {
-			thing.Value = full.value
-		}
-	}
-	if thing.Kind != "row" && thing.Kind != "item" {
-		return thing
-	}
-	// The cells of a row: what each one says. A cell is often a box round a
-	// line of words, and then the words are one step further in.
-	for _, cell := range macElemChildren(found, notchLookMaxParts, false) {
-		text := macSays(cell)
-		if text == "" && !cell.secure {
-			for _, inner := range macElemChildren(cell, 3, false) {
-				if text == "" {
-					text = macSays(inner)
-				}
-				inner.release()
-			}
-		}
-		if text != "" {
-			thing.Parts = append(thing.Parts, truncateRunes(text, notchLookPartRunes))
-		}
-		cell.release()
-	}
-	// A row whose only cell says what the row is called says nothing new.
-	if len(thing.Parts) == 1 && thing.Parts[0] == thing.Name {
-		thing.Parts = nil
-	}
-	return thing
-}
-
-// macFound is what a program has at a place, settled. The caller releases it.
-func macFound(at lookPoint) (macElem, bool) {
+// macLookAt is what the program whose window is at a place has there, read
+// light. The caller releases it.
+func macLookAt(at lookPoint) (lookElem, bool) {
 	win, ok := macWinAt(at)
-	if !ok {
-		return macElem{}, false
-	}
-	leaf, ok := macElemAt(at, win.Pid, true)
-	if !ok {
-		return macElem{}, false
-	}
-	return macSettle(leaf), true
-}
-
-func (m *lookMac) ThingAt(at lookPoint, light bool) (lookThing, bool) {
-	found, ok := macFound(at)
-	if !ok {
-		return lookThing{}, false
-	}
-	defer found.release()
-	thing := macDescribe(found, light)
-	return thing, !thing.Rect.empty()
-}
-
-func (m *lookMac) ThingsIn(line []lookPoint, light bool) []lookThing {
-	var found []macElem
-	defer func() {
-		for i := range found {
-			found[i].release()
-		}
-	}()
-	// What is at a few places inside the line.
-	seen := map[string]bool{}
-	for _, p := range lookSamplePoints(line, notchLookSamples) {
-		f, ok := macFound(p)
-		if !ok {
-			continue
-		}
-		key := fmt.Sprintf("%s|%d|%d|%d|%d", f.kind, f.rect.X, f.rect.Y, f.rect.W, f.rect.H)
-		if seen[key] || f.rect.empty() {
-			f.release()
-			continue
-		}
-		seen[key] = true
-		found = append(found, f)
-	}
-	if len(found) == 0 {
-		return []lookThing{}
-	}
-	// Things that stand side by side in one container: the container is gone
-	// through, so that a row between two places that were asked about is not
-	// left out.
-	if len(found) >= 2 {
-		if things, ok := macSiblings(found, line, light); ok {
-			return things
-		}
-	}
-	things := make([]lookThing, 0, len(found))
-	for _, f := range found {
-		if lookCovers(line, f.rect) {
-			things = append(things, macDescribe(f, light))
-		}
-	}
-	if len(things) == 0 {
-		// A line with no inside, or one that holds only part of one large
-		// thing: what it runs over is what is meant.
-		for _, f := range found {
-			things = append(things, macDescribe(f, light))
-		}
-	}
-	return things
-}
-
-// macSiblings reads the things inside the one container every found thing
-// stands in, and keeps those the line holds. ok is false when they do not
-// share a container.
-func macSiblings(found []macElem, line []lookPoint, light bool) ([]lookThing, bool) {
-	parent, ok := macElemParent(found[0], true)
 	if !ok {
 		return nil, false
 	}
-	defer parent.release()
-	for _, f := range found[1:] {
-		other, ok := macElemParent(f, true)
-		if !ok {
-			return nil, false
-		}
-		same := macElemSame(parent, other)
-		other.release()
-		if !same {
-			return nil, false
-		}
+	e, ok := macElemAt(at, win.Pid, true)
+	if !ok {
+		return nil, false
 	}
-	var things []lookThing
-	for _, child := range macElemChildren(parent, notchLookMaxSiblings, true) {
-		if len(things) < notchLookMaxThings && lookCovers(line, child.rect) {
-			things = append(things, macDescribe(child, light))
-		}
-		child.release()
+	return &macLookElem{e: e}, true
+}
+
+// macLookElem is a thing as the shared reading sees it.
+type macLookElem struct{ e macElem }
+
+func (m *macLookElem) Role() string   { return m.e.kind }
+func (m *macLookElem) Local() string  { return m.e.local }
+func (m *macLookElem) Rect() lookRect { return m.e.rect }
+func (m *macLookElem) Name() string   { return m.e.name }
+func (m *macLookElem) Value() string  { return m.e.value }
+func (m *macLookElem) Secure() bool   { return m.e.secure }
+
+// Full reads it again with the same hold on it: nothing more to release.
+func (m *macLookElem) Full() (string, string, bool) {
+	if !m.e.held() {
+		return "", "", false
 	}
-	return things, len(things) > 0
+	full, ok := macElemOf(m.e.ref, false)
+	if !ok {
+		return "", "", false
+	}
+	return full.name, full.value, true
+}
+
+func (m *macLookElem) Parent() (lookElem, bool) {
+	parent, ok := macElemParent(m.e, true)
+	if !ok {
+		return nil, false
+	}
+	return &macLookElem{e: parent}, true
+}
+
+func (m *macLookElem) Children(most int, light bool) []lookElem {
+	var out []lookElem
+	for _, child := range macElemChildren(m.e, most, light) {
+		out = append(out, &macLookElem{e: child})
+	}
+	return out
+}
+
+func (m *macLookElem) Same(other lookElem) bool {
+	o, ok := other.(*macLookElem)
+	return ok && macElemSame(m.e, o.e)
+}
+
+func (m *macLookElem) Release() { m.e.release() }
+
+// A cell on the Mac is often a box round a line of words: the first three
+// things inside one that says nothing are asked in its place.
+const macLookInner = 3
+
+// macFound is what a program has at a place, settled. The caller releases it.
+func macFound(at lookPoint) (macElem, bool) {
+	leaf, ok := macLookAt(at)
+	if !ok {
+		return macElem{}, false
+	}
+	return lookSettle(leaf).(*macLookElem).e, true
+}
+
+func (m *lookMac) ThingAt(at lookPoint, light bool) (lookThing, bool) {
+	return lookThingAt(lookAX{}, at, light, macLookInner)
+}
+
+func (m *lookMac) ThingsIn(line []lookPoint, light bool) []lookThing {
+	return lookThingsIn(lookAX{}, line, light, macLookInner)
 }
 
 // ---------------------------------------------------------------------------
