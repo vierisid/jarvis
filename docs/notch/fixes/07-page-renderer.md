@@ -332,3 +332,4 @@ Open, none of them needed for steps 1 to 3:
 - Review of B4: done in "notch: a lost fuse over a request decided elsewhere says how it was, and every place that says the lost line is pinned"
 - Owner decision B5 (mirror `held` to the other desktop): done in "notch: a line held on one desktop is shown answered on every other at once"
 - Owner decision B4 follow-up (a lost line no page showed is said when one comes up): done in "notch: a lost fuse's line that no page was up to show is kept and said once when a page comes up"
+- Review of B4 follow-up and B5: done in "notch page: a held line this page answered too is not drawn twice, and the arriving and revived cases are pinned" and "notch: a kept lost line is named, says only where the thing still is, keeps its turn, comes back if unseen, and leaves the count when too old"
