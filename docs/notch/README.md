@@ -4173,8 +4173,9 @@ What changed from version 1, message by message:
   that holds a line stands: one that would settle it after that (another
   choice, the other desktop's no after a yes, an undo after the fuse was
   done) is acknowledged as late, and its page is told the line as it is,
-  with `held: true`, which a page draws answered (a fuse on it burns nothing
-  and shows no undo). The first answer that holds a line is told the same
+  with `held: true`: a page that shows that line keeps it as it stands,
+  answered, and one that does not draws it answered (a fuse on it burns
+  nothing and shows no undo). The first answer that holds a line is told the same
   way, at once, to every other page (a `patch` with the line and `held:
   true`; the page that answered is told nothing more). A page that shows
   that line (open, or answered by itself too) marks it answered where it

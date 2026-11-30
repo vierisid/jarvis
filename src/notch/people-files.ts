@@ -343,12 +343,12 @@ export function attachNotchPeopleFiles(deps: NotchPeopleFilesDeps): NotchPeopleF
       if (size < 1) { await stage.say([em(name), ' is empty.'], 2600); return; }
       if (size > PEER_FILE_MAX) { await stage.say([em(name), ` is larger than I can send yet: ${Math.round(PEER_FILE_MAX / (1024 * 1024))} MB is the most.`], 3600, { mood: 'sorry' }); return; }
       // `where`: it was picked from a folder by what was said, so the line says which folder, and burns longer.
-      const fuseSay: NotchPart[] = want ? ['Sending ', em(to.name), ' ', em(name), `, ${fileSize(size)}, and nothing else…`]
-        : ['Offering ', em(to.name), ' the file ', em(name), `, ${more.where ? `${more.where}, ` : ''}${fileSize(size)}…`];
-      const went = await stage.fuse(fuseSay, more.where && !want ? NOTCH_FILE_PICKED_FUSE_MS : NOTCH_FILE_FUSE_MS, { mood: 'work' });
+      const went = await stage.fuse(want ? ['Sending ', em(to.name), ' ', em(name), `, ${fileSize(size)}, and nothing else…`]
+        : ['Offering ', em(to.name), ' the file ', em(name), `, ${more.where ? `${more.where}, ` : ''}${fileSize(size)}…`], more.where && !want ? NOTCH_FILE_PICKED_FUSE_MS : NOTCH_FILE_FUSE_MS, { mood: 'work' });
       if (went === 'undo') { await stage.say(['Taken back. Nothing was sent.'], 2000); return; }
       // Nobody saw the line burn: what nobody may have seen does not go out, and the owner is told so once (B4).
-      if (went === 'lost') { await notchSayLost(stage, [], {}, fuseSay); return; }
+      // Said later, it is named by who and which file, not by its size.
+      if (went === 'lost') { await notchSayLost(stage, [], {}, want ? ['Sending ', em(to.name), ' ', em(name)] : ['Offering ', em(to.name), ' the file ', em(name)]); return; }
       const id = crypto.randomUUID();
       const sha = createHash('sha256').update(file.bytes).digest('hex');
       try {
@@ -553,10 +553,9 @@ export function attachNotchPeopleFiles(deps: NotchPeopleFilesDeps): NotchPeopleF
     const size = file.bytes.length;
     if (size < 1) { await stage.say([em(name), ' is empty.'], 2600); return; }
     if (size > PEER_FILE_MAX) { await stage.say([em(name), ` is larger than I can send yet: ${Math.round(PEER_FILE_MAX / (1024 * 1024))} MB is the most.`], 3600, { mood: 'sorry' }); return; }
-    const fuseSay: NotchPart[] = ['Offering ', ...listed(tos), ' the file ', em(name), `, ${where}, ${fileSize(size)}…`];
-    const went = await stage.fuse(fuseSay, NOTCH_FILE_PICKED_FUSE_MS, { mood: 'work' });
+    const went = await stage.fuse(['Offering ', ...listed(tos), ' the file ', em(name), `, ${where}, ${fileSize(size)}…`], NOTCH_FILE_PICKED_FUSE_MS, { mood: 'work' });
     if (went === 'undo') { await stage.say(['Taken back. Nothing was sent.'], 2000); return; }
-    if (went === 'lost') { await notchSayLost(stage, [], {}, fuseSay); return; }
+    if (went === 'lost') { await notchSayLost(stage, [], {}, ['Offering ', ...listed(tos), ' the file ', em(name)]); return; }
     const sha = createHash('sha256').update(file.bytes).digest('hex');
     const parts = peerFileParts(size);
     const reached: PeerPerson[] = [];

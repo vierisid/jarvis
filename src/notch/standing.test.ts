@@ -494,7 +494,8 @@ describe('until it is done', () => {
   });
 
   test('the lost line not seen is kept named, and said later it says the question waits only while it does', async () => {
-    const h = harness();
+    let paused = false;
+    const h = harness({ paused: () => paused });
     const kept = spyLost(h.surface, h.inbox);
     await h.speak("Get Sam's answer on the contract by Friday");
     await h.reply('yes');
@@ -503,6 +504,10 @@ describe('until it is done', () => {
     expect(kept).toHaveLength(1);
     expect(text(kept[0]!.named)).toBe('Sending Sam the first mail…');
     expect(notchLostWhere(kept[0]!.where, true)).toEqual(['It still waits.']);
+    // It could not be started now (everything stopped, or a chase to that address began elsewhere): nothing of where it is.
+    paused = true;
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual([]);
+    paused = false;
     // Its question went overnight (let go, or replaced): said later, nothing of where it is.
     h.inbox.remove(h.inbox.waiting().find((one) => one.id.startsWith('chase-ask-'))!.id);
     expect(notchLostWhere(kept[0]!.where, true)).toEqual([]);

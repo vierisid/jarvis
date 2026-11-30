@@ -275,7 +275,8 @@ Open, none of them needed for steps 1 to 3:
    up, it is kept, and said when the notch is next free with a page up. A
    page that showed it changes nothing: the line is as before.
    - Said later it is named by the fuse's words: "Earlier: Sending Marco
-     the first mail. That did not go out. It still waits." (a question adds
+     the first mail. That did not go out. It still waits." (a file offer is
+     named by who and which file, without its size; a question adds
      its title in brackets). The app and the person of the fuse go with it.
    - Where the thing is is asked again then (`late`), and only what is
      still true is said: an approval or question decided meanwhile says how;

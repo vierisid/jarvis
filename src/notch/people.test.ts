@@ -2732,6 +2732,19 @@ describe('a file of one\'s own, sent to somebody by saying which', () => {
   };
 
   // Owner decision B4, 30 November 2026: a file offer whose fuse nobody saw burn out says so once, and nothing goes.
+  test('"send Leo and Anna the deck" with a fuse nobody saw burn out: kept named by who and which file, for later', async () => {
+    const time = handClock();
+    const { sam } = await three('send Leo and Anna the deck', { clock: time.clock });
+    const keeper = attachNotchLostLines(sam.surface, sam.inbox, async () => true);
+    const named: string[] = [];
+    keeper.keep = (_where, _extras, parts = []) => { named.push(parts.map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('')); };
+    await time.advance(NOTCH_FILE_PICKED_FUSE_MS + 1500);
+    await time.advance(3200 + 1500);
+    expect(named).toHaveLength(1);
+    expect(named[0]).toBe('Offering Leo and Anna the file Pillow v30.pdf');
+    expect(named[0]).not.toMatch(/KB|MB/);
+  });
+
   test('"send Leo and Anna the deck" with a fuse nobody saw burn out: nothing is offered, and it says so', async () => {
     const time = handClock();
     const { sam, leo, anna } = await three('send Leo and Anna the deck', { clock: time.clock });
@@ -4352,7 +4365,7 @@ describe('what is written down of what is sent to somebody', () => {
     await time.advance(NOTCH_FILE_FUSE_MS + 1500);
     await time.advance(3200 + 1500);
     expect(named).toHaveLength(1);
-    expect(named[0]).toBe('Offering Leo the file deck.pdf, 1 KB…');
+    expect(named[0]).toBe('Offering Leo the file deck.pdf');
   });
 
   test('a file: offered is one entry, and the same entry says sent once they have it', async () => {

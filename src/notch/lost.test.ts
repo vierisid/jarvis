@@ -307,6 +307,38 @@ describe('a lost line nobody was up to see is said when a page comes up', () => 
     expect(notchLostNamed(['Offering ', { em: 'Ann' }, '…'])).toEqual(['Offering ', { em: 'Ann' }]);
   });
 
+  test('the last kept line growing too old while it is being said does not take the item from under it', async () => {
+    const h = harness();
+    h.keeper!.keep(['One.'], {}, ['Sending A…']);
+    await h.advance(NOTCH_LOST_KEPT_MS - 1000);
+    await h.hello('pc');
+    expect(text(h.line()!.say)).toBe('Earlier: Sending A. That did not go out. One.');
+    // Its day runs out while it is up: the timer finds nothing left, and leaves the item that is being said alone.
+    await h.advance(1000);
+    expect(text(h.line()!.say)).toBe('Earlier: Sending A. That did not go out. One.');
+    expect(h.inbox.showing()).toBe(NOTCH_LOST_ITEM);
+    await h.done('pc');
+    expect(h.inbox.has(NOTCH_LOST_ITEM)).toBe(false);
+  });
+
+  test('a name that already ends its sentence gets no second full stop', async () => {
+    const h = harness();
+    h.keeper!.keep([], {}, ['Shall I send it?']);
+    h.keeper!.keep([], {}, ['Sent to ', { em: 'Ann' }]);
+    await h.hello('pc');
+    await h.done('pc');
+    expect(h.toldLost('pc')).toEqual(['Earlier: Shall I send it? That did not go out.', 'Earlier: Sent to Ann. That did not go out.']);
+  });
+
+  test('the title in a round: one line, or how many', () => {
+    const h = harness();
+    const title = (): string => text(h.inbox.waiting().find((one) => one.id === NOTCH_LOST_ITEM)!.title());
+    h.keeper!.keep([]);
+    expect(title()).toBe('That did not go out.');
+    h.keeper!.keep([]);
+    expect(title()).toBe('2 things did not go out.');
+  });
+
   test('without a keeper (no real notch made, as with the switch off), the line is said as before and nothing is kept', async () => {
     const h = harness({ keeper: false });
     expect(notchLostKeeper(h.surface)).toBeNull();

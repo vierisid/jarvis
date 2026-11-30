@@ -291,6 +291,7 @@ export class NotchInbox {
 
   /** The thing `id` stood for is over (decided elsewhere, gone, done). True if it was waiting. */
   remove(id: string): boolean {
+    if (this.stopped) return false;
     const at = this.entries.findIndex((entry) => entry.item.id === id);
     if (at < 0) return false;
     const [entry] = this.entries.splice(at, 1);
@@ -634,7 +635,7 @@ export class NotchInbox {
   }
 
   private pushCount(): void {
-    if (this.options.busy?.()) return;
+    if (this.stopped || this.options.busy?.()) return;
     const count = this.count();
     if (count === this.shownCount) return;
     this.shownCount = count;

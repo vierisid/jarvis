@@ -897,6 +897,12 @@ describe('what is written down of the follow-up of a call', () => {
     expect(kept).toHaveLength(1);
     expect(text(kept[0]!.named)).toBe('Sending to Sam…');
     expect(notchLostWhere(kept[0]!.where, true)).toEqual(['It is kept with the call.']);
+    // Sent from the call's sheet meanwhile: it is not kept with the call any more.
+    const call = h.calls.store.recent()[0]!;
+    h.calls.store.set(call.id, { notes: { ...call.notes!, sentAt: 1 } });
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual([]);
+    h.calls.store.set(call.id, { notes: { ...call.notes!, sentAt: null } });
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual(['It is kept with the call.']);
     // The call was forgotten meanwhile: nothing is kept with it any more.
     h.db.run('DELETE FROM notch_calls');
     expect(notchLostWhere(kept[0]!.where, true)).toEqual([]);

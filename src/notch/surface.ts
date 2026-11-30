@@ -513,7 +513,8 @@ export class NotchSurface {
     }
     if (!line || !took) {
       // The page gave a second answer to a line that holds the first: it is told the line as it stands,
-      // answered, so that it shows what was taken and not what it nodded at.
+      // `held`. A page of this version that shows that line marks it answered where it stands (it has
+      // dimmed it already); one that shows another line, or none, draws it answered.
       if (line && line.id === message.id && this.pages.has(sidecarId)) this.push({ type: 'patch', line: this.lineNow() }, sidecarId);
       return;
     }

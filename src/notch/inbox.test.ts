@@ -443,6 +443,18 @@ describe('what cannot wait, and what arrived while nobody could be told', () => 
     expect(fuse.shows).toEqual([]);
   });
 
+  test('a stopped inbox removes nothing and says no count any more', async () => {
+    const h = harness();
+    h.inbox.add(item('a', 'rest', { speaks: false }));
+    await settle();
+    expect(h.count()).toBe(1);
+    h.inbox.stop();
+    const told = h.pushed.length;
+    expect(h.inbox.remove('a')).toBe(false);
+    h.inbox.refresh();
+    expect(h.pushed.length).toBe(told);
+  });
+
   test('one that is owed its say keeps its turn: it speaks when the one chosen first is done, and also arriving with a page up', async () => {
     const h = harness({ page: false });
     const a = item('a'), owed = item('owed', 'rest', { owed: true }), c = item('c');
