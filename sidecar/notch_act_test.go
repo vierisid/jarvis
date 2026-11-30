@@ -35,6 +35,8 @@ type actFakeWin struct {
 	rect  lookRect
 	// One of Jarvis's own; put away; closed.
 	own, small, gone bool
+	// Runs as administrator: Windows sends it no keys.
+	elevated bool
 }
 
 type actWorld struct {
@@ -54,6 +56,113 @@ type actWorld struct {
 	did []string
 	// Jarvis's pointers; nil: the look has none.
 	hands *actHands
+	// The clipboard: what it holds, whether it holds words, and how often
+	// it changed (the Mac counts that).
+	clipText string
+	clipHas  bool
+	clipSeq  int64
+	// It refuses to be written, or emptied.
+	clipSetFails, clipClearFails bool
+	// What a copy in the window in front puts on the clipboard ("" nothing),
+	// and after how many looks at the clipboard it is there.
+	selection string
+	copyLate  int
+	// Keys and typing fail; a press is refused.
+	keysFail, typeFail bool
+	pressRefuse        *notchActError
+}
+
+// The fake's own clock: a wait is written down, not waited.
+func (w *actWorld) sleep(d time.Duration) { w.did = append(w.did, fmt.Sprintf("sleep %v", d)) }
+
+// at is the window at a place: the topmost that holds it.
+func (w *actWorld) at(p lookPoint) uint32 {
+	for _, f := range w.wins {
+		if !f.gone && !f.small && f.rect.holds(p.X, p.Y) {
+			return f.id
+		}
+	}
+	return 0
+}
+
+// press is a platform's press (notchActPress, macActPress), which stays the
+// platform's own: written down, refused when the test says so, and the
+// window pressed in comes forward.
+func (w *actWorld) press(act notchAct, at lookPoint, want uint32) *notchActError {
+	w.did = append(w.did, fmt.Sprintf("press %d,%d for 0x%x mods %q twice %v", at.X, at.Y, want, act.Mods, act.Double))
+	if w.pressRefuse != nil {
+		return w.pressRefuse
+	}
+	if under := w.at(at); under != 0 && w.raises {
+		w.fg = under
+	}
+	return nil
+}
+
+func (w *actWorld) keys(spec string) error {
+	w.did = append(w.did, "keys "+spec)
+	if w.keysFail {
+		return fmt.Errorf("the keys could not be sent")
+	}
+	if (spec == "ctrl,c" || spec == "cmd,c" || spec == "ctrl,insert") && w.selection != "" {
+		if w.copyLate == 0 {
+			w.clipPut(w.selection)
+		}
+	}
+	return nil
+}
+
+func (w *actWorld) typeText(text string) error {
+	w.did = append(w.did, "type "+text)
+	if w.typeFail {
+		return fmt.Errorf("the words could not be typed")
+	}
+	return nil
+}
+
+func (w *actWorld) clipPut(text string) {
+	w.clipText, w.clipHas = text, true
+	w.clipSeq++
+}
+
+func (w *actWorld) clipSet(plain, html string) bool {
+	w.did = append(w.did, fmt.Sprintf("clip set %q %q", plain, html))
+	if w.clipSetFails {
+		return false
+	}
+	w.clipPut(plain)
+	return true
+}
+
+func (w *actWorld) clipClear() bool {
+	w.did = append(w.did, "clip clear")
+	if w.clipClearFails {
+		return false
+	}
+	w.clipText, w.clipHas = "", false
+	w.clipSeq++
+	return true
+}
+
+// clipRead is a look at the clipboard: a late copy lands after so many.
+func (w *actWorld) clipRead() (string, bool) {
+	if w.copyLate > 0 {
+		w.copyLate--
+		if w.copyLate == 0 && w.selection != "" {
+			w.clipPut(w.selection)
+		}
+	}
+	return w.clipText, w.clipHas
+}
+
+func (w *actWorld) clipCount() int64 {
+	if w.copyLate > 0 {
+		w.copyLate--
+		if w.copyLate == 0 && w.selection != "" {
+			w.clipPut(w.selection)
+		}
+	}
+	return w.clipSeq
 }
 
 func (w *actWorld) win(id uint32) *actFakeWin {
@@ -389,8 +498,189 @@ func (w *actWorld) winThenAct(act notchAct) (*RPCResult, error) {
 		}
 		log.Printf("[notch] act: the rows there are %.2f pixels apart a step (the hand went %d)", exact, act.Dy)
 		return done(map[string]any{"known": true, "dy": exact})
+
+	case "click":
+		var hwnd uint32
+		rect := lookRect{}
+		if !act.Screen {
+			var refusal *notchActError
+			if hwnd, rect, refusal = w.winThenWindowNow(act); refusal != nil {
+				return refuse(refusal)
+			}
+		}
+		at, err := notchActPlace(act, rect)
+		if err != nil {
+			return refuse(err.(*notchActError))
+		}
+		if refusal := w.press(act, at, hwnd); refusal != nil {
+			return refuse(refusal)
+		}
+		return done(nil)
+
+	case "keys":
+		if refusal := w.winThenKeysIn(act, act.Keys); refusal != nil {
+			return refuse(refusal)
+		}
+		return done(nil)
+
+	case "type":
+		hwnd, _, refusal := w.winThenWindowNow(act)
+		if refusal != nil {
+			return refuse(refusal)
+		}
+		if !w.winThenFront(hwnd) {
+			return refuse(&notchActError{"front", "another window is in front"})
+		}
+		if w.win(hwnd).elevated {
+			return refuse(&notchActError{"elevated", "that window runs as administrator"})
+		}
+		if err := w.typeText(act.Text); err != nil {
+			return refuse(&notchActError{"failed", err.Error()})
+		}
+		return done(nil)
+
+	case "copy":
+		for i := 0; i < act.Right; i++ {
+			if refusal := w.winThenKeysIn(act, "shift,right"); refusal != nil {
+				return refuse(refusal)
+			}
+		}
+		for i := 0; i < act.Down; i++ {
+			if refusal := w.winThenKeysIn(act, "shift,down"); refusal != nil {
+				return refuse(refusal)
+			}
+		}
+		if act.Right+act.Down > 0 {
+			w.sleep(60 * time.Millisecond)
+		}
+		if !w.clipClear() {
+			return refuse(&notchActError{"failed", "the clipboard could not be emptied"})
+		}
+		keys := act.Keys
+		if keys == "" {
+			keys = "ctrl,c"
+		}
+		if refusal := w.winThenKeysIn(act, keys); refusal != nil {
+			return refuse(refusal)
+		}
+		text := ""
+		for try := 0; try < 36; try++ {
+			w.sleep(25 * time.Millisecond)
+			if got, ok := w.clipRead(); ok {
+				text = got
+				break
+			}
+		}
+		return done(clipShapeOf(text).payload())
+
+	case "paste":
+		plain, html, shape := pasteFlavours(act)
+		if act.Front {
+			front := w.fg
+			switch {
+			case front == 0:
+				return refuse(&notchActError{"gone", "no window is in front"})
+			case w.win(front).own:
+				return refuse(&notchActError{"own", "one of Jarvis's own windows is in front"})
+			case w.win(front).elevated:
+				return refuse(&notchActError{"elevated", "that window runs as administrator"})
+			}
+			if !w.clipSet(plain, html) {
+				return refuse(&notchActError{"failed", "the clipboard could not be written"})
+			}
+			if err := w.keys("ctrl,v"); err != nil {
+				return refuse(&notchActError{"failed", err.Error()})
+			}
+			w.sleep(120 * time.Millisecond)
+			win, _ := w.winOf(front)
+			return done(map[string]any{"win": win.payload(), "app": win.App, "shape": clipShapeOf(shape).payload()})
+		}
+		var hwnd uint32
+		rect := lookRect{}
+		if !act.Screen {
+			var refusal *notchActError
+			if hwnd, rect, refusal = w.winThenWindowNow(act); refusal != nil {
+				return refuse(refusal)
+			}
+		}
+		at, err := notchActPlace(act, rect)
+		if err != nil {
+			return refuse(err.(*notchActError))
+		}
+		if act.Screen && !notchActStillIn(act.In, notchAppKey(w.appOf(w.at(at)))) {
+			return refuse(&notchActError{"changed", "another program is at that place now"})
+		}
+		before, had := w.clipRead()
+		if !w.clipSet(plain, html) {
+			return refuse(&notchActError{"failed", "the clipboard could not be written"})
+		}
+		restore := func() {
+			if had {
+				w.did = append(w.did, fmt.Sprintf("clip put back %q", before))
+				w.clipPut(before)
+			} else {
+				w.clipClear()
+			}
+		}
+		if refusal := w.press(act, at, hwnd); refusal != nil {
+			restore()
+			return refuse(refusal)
+		}
+		target := w.at(at)
+		if !w.winThenFront(target) || (w.win(target) != nil && w.win(target).elevated) {
+			restore()
+			return refuse(&notchActError{"front", "the window at that place did not come to the front"})
+		}
+		w.sleep(80 * time.Millisecond)
+		if err := w.keys("ctrl,v"); err != nil {
+			restore()
+			return refuse(&notchActError{"failed", err.Error()})
+		}
+		w.sleep(120 * time.Millisecond)
+		win, _ := w.winOf(target)
+		return done(map[string]any{
+			"win": win.payload(), "app": win.App,
+			"pt":    map[string]any{"x": at.X - win.left, "y": at.Y - win.top},
+			"shape": clipShapeOf(shape).payload(),
+		})
 	}
 	return nil, fmt.Errorf("not a verb of this table: %s", act.Do)
+}
+
+// winThenFront is notchActFront: the window is in front, or comes there in
+// a moment.
+func (w *actWorld) winThenFront(hwnd uint32) bool {
+	for try := 0; try < 30; try++ {
+		if w.fg == hwnd {
+			return true
+		}
+	}
+	return false
+}
+
+// winThenKeysIn is notchActKeysIn.
+func (w *actWorld) winThenKeysIn(act notchAct, keys string) *notchActError {
+	hwnd, _, refusal := w.winThenWindowNow(act)
+	if refusal != nil {
+		return refusal
+	}
+	if !w.winThenFront(hwnd) {
+		return &notchActError{"front", "another window is in front"}
+	}
+	if w.win(hwnd).elevated {
+		return &notchActError{"elevated", "that window runs as administrator"}
+	}
+	if err := w.keys(keys); err != nil {
+		return &notchActError{"failed", err.Error()}
+	}
+	return nil
+}
+
+func (w *actWorld) appOf(id uint32) string {
+	if f := w.win(id); f != nil {
+		return f.app
+	}
+	return ""
 }
 
 // ---------------------------------------------------------------------------
@@ -549,8 +839,149 @@ func (w *actWorld) macThenAct(act notchAct) (*RPCResult, error) {
 		}
 		log.Printf("[notch] act: the rows there are %.2f points apart a step (the hand went %d)", exact, act.Dy)
 		return done(map[string]any{"known": true, "dy": exact})
+
+	case "click":
+		at, want, refusal := place()
+		if refusal != nil {
+			return refuse(refusal)
+		}
+		if refusal := w.press(act, at, want); refusal != nil {
+			return refuse(refusal)
+		}
+		return done(nil)
+
+	case "keys":
+		if refusal := w.macThenKeysIn(act, act.Keys); refusal != nil {
+			return refuse(refusal)
+		}
+		return done(nil)
+
+	case "type":
+		win, refusal := w.macThenWindow(act)
+		if refusal != nil {
+			return refuse(refusal)
+		}
+		if !w.macThenFront(win.ID) {
+			return refuse(&notchActError{"front", "another window is in front"})
+		}
+		w.did = append(w.did, "type "+act.Text)
+		return done(nil)
+
+	case "copy":
+		for i := 0; i < act.Right; i++ {
+			if refusal := w.macThenKeysIn(act, "shift,right"); refusal != nil {
+				return refuse(refusal)
+			}
+		}
+		for i := 0; i < act.Down; i++ {
+			if refusal := w.macThenKeysIn(act, "shift,down"); refusal != nil {
+				return refuse(refusal)
+			}
+		}
+		if act.Right+act.Down > 0 {
+			w.sleep(60 * time.Millisecond)
+		}
+		if !w.clipClear() {
+			return refuse(&notchActError{"failed", "the clipboard could not be emptied"})
+		}
+		before := w.clipCount()
+		keys := act.Keys
+		if keys == "" || keys == "ctrl,c" {
+			keys = "cmd,c"
+		}
+		if refusal := w.macThenKeysIn(act, keys); refusal != nil {
+			return refuse(refusal)
+		}
+		text := ""
+		for try := 0; try < 36; try++ {
+			w.sleep(25 * time.Millisecond)
+			if w.clipCount() == before {
+				continue
+			}
+			if got, ok := w.clipRead(); ok {
+				text = got
+			}
+			break
+		}
+		return done(clipShapeOf(text).payload())
+
+	case "paste":
+		plain, html, shape := pasteFlavours(act)
+		plain = strings.ReplaceAll(plain, "\r\n", "\n")
+		if act.Front {
+			if f := w.win(w.fg); f != nil && f.own {
+				return refuse(&notchActError{"own", "one of Jarvis's own windows is in front"})
+			}
+			front, ok := w.macFront()
+			if !ok {
+				return refuse(&notchActError{"gone", "no window is in front"})
+			}
+			if !w.clipSet(plain, html) {
+				return refuse(&notchActError{"failed", "the clipboard could not be written"})
+			}
+			if err := w.keys("cmd,v"); err != nil {
+				return refuse(&notchActError{"failed", err.Error()})
+			}
+			w.sleep(120 * time.Millisecond)
+			return done(map[string]any{"win": actMacPayload(front).payload(), "app": front.App, "shape": clipShapeOf(shape).payload()})
+		}
+		at, want, refusal := place()
+		if refusal != nil {
+			return refuse(refusal)
+		}
+		if act.Screen {
+			if under, _ := w.macByID(w.at(at)); !notchActStillIn(act.In, notchAppKey(under.App)) {
+				return refuse(&notchActError{"changed", "another program is at that place now"})
+			}
+		}
+		before, had := w.clipRead()
+		if !w.clipSet(plain, html) {
+			return refuse(&notchActError{"failed", "the clipboard could not be written"})
+		}
+		restore := func() {
+			if had {
+				w.clipSet(before, "")
+			} else {
+				w.clipClear()
+			}
+		}
+		if refusal := w.press(act, at, want); refusal != nil {
+			restore()
+			return refuse(refusal)
+		}
+		target, ok := w.macByID(w.at(at))
+		if !ok || !w.macThenFront(target.ID) {
+			restore()
+			return refuse(&notchActError{"front", "the window at that place did not come to the front"})
+		}
+		w.sleep(80 * time.Millisecond)
+		if err := w.keys("cmd,v"); err != nil {
+			restore()
+			return refuse(&notchActError{"failed", err.Error()})
+		}
+		w.sleep(120 * time.Millisecond)
+		return done(map[string]any{
+			"win": actMacPayload(target).payload(), "app": target.App,
+			"pt":    map[string]any{"x": at.X - target.Rect.X, "y": at.Y - target.Rect.Y},
+			"shape": clipShapeOf(shape).payload(),
+		})
 	}
 	return nil, fmt.Errorf("not a verb of this table: %s", act.Do)
+}
+
+// macThenKeysIn is macActKeysIn.
+func (w *actWorld) macThenKeysIn(act notchAct, keys string) *notchActError {
+	win, refusal := w.macThenWindow(act)
+	if refusal != nil {
+		return refusal
+	}
+	if !w.macThenFront(win.ID) {
+		return &notchActError{"front", "another window is in front"}
+	}
+	if err := w.keys(keys); err != nil {
+		return &notchActError{"failed", err.Error()}
+	}
+	return nil
 }
 
 // actAway stands for notchLookAway: the look looks away from a window whose
@@ -788,6 +1219,9 @@ func actCheck(t *testing.T, rows []actRow) {
 	t.Helper()
 	for _, r := range actReaders {
 		for _, row := range rows {
+			if r.now && actNotYetShared[row.act.Do] {
+				continue
+			}
 			want := row.win
 			if r.mac && row.mac != nil {
 				want = *row.mac
@@ -964,6 +1398,9 @@ func TestNotchActCountTable(t *testing.T) {
 
 func ptrActWant(w actWant) *actWant { return &w }
 
+// The verbs the shared code does not do yet: their rows hold today only.
+var actNotYetShared = map[string]bool{"click": true, "keys": true, "type": true, "copy": true, "paste": true}
+
 func TestNotchActPitchTable(t *testing.T) {
 	ruled := func(step int) func() *actWorld {
 		return func() *actWorld { w := actDesk(); w.rows = step; return w }
@@ -1013,4 +1450,189 @@ func TestNotchActSharedLeavesTheRestToThePlatform(t *testing.T) {
 	if len(w.did) != 0 {
 		t.Errorf("something was done: %q", w.did)
 	}
+}
+
+// ---------------------------------------------------------------------------
+// click, keys, type, copy, paste
+// ---------------------------------------------------------------------------
+
+func actOK() actWant { return actWant{result: map[string]any{"done": true}} }
+
+func (a actWant) doing(did ...string) actWant { a.did = did; return a }
+
+func TestNotchActClickTable(t *testing.T) {
+	refused := func() *actWorld {
+		w := actDesk()
+		w.pressRefuse = &notchActError{"covered", "another window is over that place"}
+		return w
+	}
+	in := actIn(0x10, 100, 800, 600)
+	actCheck(t, []actRow{
+		{name: "a place in a window", world: actDesk, act: notchAct{Do: "click", Win: in, X: 10, Y: 20},
+			win: actOK().doing(`press 110,70 for 0x10 mods "" twice false`)},
+		{name: "twice, with keys held", world: actDesk, act: notchAct{Do: "click", Win: in, X: 10, Y: 20, Mods: "ctrl,shift", Double: true},
+			win: actOK().doing(`press 110,70 for 0x10 mods "ctrl,shift" twice true`)},
+		{name: "a place on the screen is for whatever is there", world: actDesk, act: notchAct{Do: "click", Screen: true, X: 5, Y: 6},
+			win: actOK().doing(`press 5,6 for 0x0 mods "" twice false`)},
+		{name: "the window is gone", world: actDesk, act: notchAct{Do: "click", Win: actIn(0x99, 100, 800, 600), X: 10, Y: 20},
+			win: actRefused("click", "gone")},
+		{name: "the place is outside", world: actDesk, act: notchAct{Do: "click", Win: in, X: 900, Y: 20},
+			win: actRefused("click", "outside")},
+		{name: "Jarvis's own window named: Windows refuses, the Mac leaves it to the press", world: actDesk, act: notchAct{Do: "click", Win: actIn(0x20, 7, 400, 40), X: 10, Y: 10},
+			win: actRefused("click", "own"),
+			mac: ptrActWant(actOK().doing(`press 10,10 for 0x20 mods "" twice false`))},
+		{name: "the press is refused", world: refused, act: notchAct{Do: "click", Win: in, X: 10, Y: 20},
+			win: actRefused("click", "covered").doing(`press 110,70 for 0x10 mods "" twice false`)},
+	})
+}
+
+func TestNotchActKeysTypeTable(t *testing.T) {
+	in := actIn(0x10, 100, 800, 600)
+	behind := actIn(0x11, 100, 640, 480)
+	admin := func() *actWorld { w := actDesk(); w.wins[0].elevated = true; return w }
+	failing := func() *actWorld { w := actDesk(); w.keysFail = true; w.typeFail = true; return w }
+	actCheck(t, []actRow{
+		{name: "keys in the window in front", world: actDesk, act: notchAct{Do: "keys", Win: in, Keys: "ctrl,s"},
+			win: actOK().doing("keys ctrl,s")},
+		{name: "keys for a window behind", world: actDesk, act: notchAct{Do: "keys", Win: behind, Keys: "ctrl,s"},
+			win: actRefused("keys", "front")},
+		{name: "keys for a window run as administrator: Windows cannot send them", world: admin, act: notchAct{Do: "keys", Win: in, Keys: "ctrl,s"},
+			win: actRefused("keys", "elevated"),
+			mac: ptrActWant(actOK().doing("keys ctrl,s"))},
+		{name: "the keys could not be sent", world: failing, act: notchAct{Do: "keys", Win: in, Keys: "ctrl,s"},
+			win: actRefused("keys", "failed").doing("keys ctrl,s")},
+		{name: "keys for a window that is gone", world: actDesk, act: notchAct{Do: "keys", Win: actIn(0x99, 100, 800, 600), Keys: "enter"},
+			win: actRefused("keys", "gone")},
+		{name: "words typed in the window in front", world: actDesk, act: notchAct{Do: "type", Win: in, Text: "hello"},
+			win: actOK().doing("type hello")},
+		{name: "words for a window behind", world: actDesk, act: notchAct{Do: "type", Win: behind, Text: "hello"},
+			win: actRefused("type", "front")},
+		{name: "words for a window run as administrator", world: admin, act: notchAct{Do: "type", Win: in, Text: "hello"},
+			win: actRefused("type", "elevated"),
+			mac: ptrActWant(actOK().doing("type hello"))},
+		{name: "typing that fails: on the Mac it cannot", world: failing, act: notchAct{Do: "type", Win: in, Text: "hello"},
+			win: actRefused("type", "failed").doing("type hello"),
+			mac: ptrActWant(actOK().doing("type hello"))},
+		{name: "words for a window that is gone", world: actDesk, act: notchAct{Do: "type", Win: actIn(0x99, 100, 800, 600), Text: "hello"},
+			win: actRefused("type", "gone")},
+	})
+}
+
+func TestNotchActCopyTable(t *testing.T) {
+	in := actIn(0x10, 100, 800, 600)
+	sel := "a\tb\nc\td"
+	selected := func() *actWorld { w := actDesk(); w.selection = sel; return w }
+	late := func() *actWorld { w := selected(); w.copyLate = 3; return w }
+	stuck := func() *actWorld { w := selected(); w.clipClearFails = true; return w }
+	shape := clipShapeOf(sel).payload()
+	empty := clipShapeOf("").payload()
+	shaped := func(p map[string]any) map[string]any {
+		out := map[string]any{"done": true}
+		for k, v := range p {
+			out[k] = v
+		}
+		return out
+	}
+	var waits []string
+	for i := 0; i < 36; i++ {
+		waits = append(waits, "sleep 25ms")
+	}
+	actCheck(t, []actRow{
+		{name: "what is selected, as its shape only", world: selected, act: notchAct{Do: "copy", Win: in},
+			win: actWant{result: shaped(shape), did: []string{"clip clear", "keys ctrl,c", "sleep 25ms"}},
+			mac: &actWant{result: shaped(shape), did: []string{"clip clear", "keys cmd,c", "sleep 25ms"}}},
+		{name: "Ctrl + C asked for is Cmd + C on the Mac", world: selected, act: notchAct{Do: "copy", Win: in, Keys: "ctrl,c"},
+			win: actWant{result: shaped(shape), did: []string{"clip clear", "keys ctrl,c", "sleep 25ms"}},
+			mac: &actWant{result: shaped(shape), did: []string{"clip clear", "keys cmd,c", "sleep 25ms"}}},
+		{name: "other keys asked for are those keys", world: selected, act: notchAct{Do: "copy", Win: in, Keys: "ctrl,insert"},
+			win: actWant{result: shaped(shape), did: []string{"clip clear", "keys ctrl,insert", "sleep 25ms"}}},
+		{name: "the selection stretched first", world: selected, act: notchAct{Do: "copy", Win: in, Right: 2, Down: 1},
+			win: actWant{result: shaped(shape), did: []string{"keys shift,right", "keys shift,right", "keys shift,down", "sleep 60ms", "clip clear", "keys ctrl,c", "sleep 25ms"}},
+			mac: &actWant{result: shaped(shape), did: []string{"keys shift,right", "keys shift,right", "keys shift,down", "sleep 60ms", "clip clear", "keys cmd,c", "sleep 25ms"}}},
+		{name: "a copy that lands late is waited for", world: late, act: notchAct{Do: "copy", Win: in},
+			win: actWant{result: shaped(shape), did: []string{"clip clear", "keys ctrl,c", "sleep 25ms", "sleep 25ms", "sleep 25ms"}},
+			mac: &actWant{result: shaped(shape), did: []string{"clip clear", "keys cmd,c", "sleep 25ms", "sleep 25ms"}}},
+		{name: "nothing copied is said as nothing, after the whole wait", world: actDesk, act: notchAct{Do: "copy", Win: in},
+			win: actWant{result: shaped(empty), did: append([]string{"clip clear", "keys ctrl,c"}, waits...)},
+			mac: &actWant{result: shaped(empty), did: append([]string{"clip clear", "keys cmd,c"}, waits...)}},
+		{name: "the clipboard cannot be emptied", world: stuck, act: notchAct{Do: "copy", Win: in},
+			win: actRefused("copy", "failed").doing("clip clear")},
+		{name: "the window is not in front", world: selected, act: notchAct{Do: "copy", Win: actIn(0x11, 100, 640, 480), Right: 1},
+			win: actRefused("copy", "front")},
+		{name: "the window is not in front, nothing stretched", world: selected, act: notchAct{Do: "copy", Win: actIn(0x11, 100, 640, 480)},
+			win: actRefused("copy", "front").doing("clip clear")},
+	})
+}
+
+func TestNotchActPasteTable(t *testing.T) {
+	in := actIn(0x10, 100, 800, 600)
+	text := "a\r\nb"
+	shape := clipShapeOf(text).payload()
+	had := func() *actWorld { w := actDesk(); w.clipPut("old"); return w }
+	ownFront := func() *actWorld { w := actDesk(); w.fg = 0x20; return w }
+	nobody := func() *actWorld { w := actDesk(); w.fg = 0; w.wins = w.wins[2:3]; return w }
+	admin := func() *actWorld { w := had(); w.wins[0].elevated = true; return w }
+	stuck := func() *actWorld { w := had(); w.clipSetFails = true; return w }
+	refused := func() *actWorld {
+		w := had()
+		w.pressRefuse = &notchActError{"own", "one of Jarvis's own windows came up at that place"}
+		return w
+	}
+	refusedEmpty := func() *actWorld {
+		w := actDesk()
+		w.pressRefuse = &notchActError{"pointer", "the pointer was moved away from that place"}
+		return w
+	}
+	stays := func() *actWorld { w := had(); w.raises = false; w.fg = 0x30; return w }
+	failing := func() *actWorld { w := had(); w.keysFail = true; return w }
+	front := func(pid uint32, id uint32, wid, ht int, app string, sh map[string]any) map[string]any {
+		return map[string]any{"done": true, "win": actWinPayload(id, pid, wid, ht), "app": app, "shape": sh}
+	}
+	placed := func(x, y int, sh map[string]any) map[string]any {
+		return map[string]any{"done": true, "win": actWinPayload(0x10, 100, 800, 600), "app": "excel.exe", "pt": map[string]any{"x": x, "y": y}, "shape": sh}
+	}
+	rows := notchAct{Do: "paste", Win: in, X: 10, Y: 20, Rows: [][]string{{"=1+1", "x"}, {"y", "z"}}, As: "cells"}
+	cellsPlain, cellsHTML, cellsShape := pasteFlavours(rows)
+	excel := notchAppKey("excel.exe")
+	actCheck(t, []actRow{
+		{name: "at the caret of the window in front", world: had, act: notchAct{Do: "paste", Front: true, Text: text},
+			win: actWant{result: front(100, 0x10, 800, 600, "excel.exe", shape), did: []string{`clip set "a\r\nb" ""`, "keys ctrl,v", "sleep 120ms"}},
+			mac: &actWant{result: front(100, 0x10, 800, 600, "excel.exe", shape), did: []string{`clip set "a\nb" ""`, "keys cmd,v", "sleep 120ms"}}},
+		{name: "never into Jarvis's own window in front", world: ownFront, act: notchAct{Do: "paste", Front: true, Text: text},
+			win: actRefused("paste", "own")},
+		{name: "no window in front", world: nobody, act: notchAct{Do: "paste", Front: true, Text: text},
+			win: actRefused("paste", "gone")},
+		{name: "in front and run as administrator: Windows cannot", world: admin, act: notchAct{Do: "paste", Front: true, Text: text},
+			win: actRefused("paste", "elevated"),
+			mac: &actWant{result: front(100, 0x10, 800, 600, "excel.exe", shape), did: []string{`clip set "a\nb" ""`, "keys cmd,v", "sleep 120ms"}}},
+		{name: "in front, the clipboard cannot be written", world: stuck, act: notchAct{Do: "paste", Front: true, Text: text},
+			win: actRefused("paste", "failed").doing(`clip set "a\r\nb" ""`),
+			mac: ptrActWant(actRefused("paste", "failed").doing(`clip set "a\nb" ""`))},
+		{name: "at a place in a window, cells as cells and never a formula", world: had, act: rows,
+			win: actWant{result: placed(10, 20, clipShapeOf(cellsShape).payload()), did: []string{fmt.Sprintf("clip set %q %q", cellsPlain, cellsHTML), `press 110,70 for 0x10 mods "" twice false`, "sleep 80ms", "keys ctrl,v", "sleep 120ms"}},
+			mac: &actWant{result: placed(10, 20, clipShapeOf(cellsShape).payload()), did: []string{fmt.Sprintf("clip set %q %q", strings.ReplaceAll(cellsPlain, "\r\n", "\n"), cellsHTML), `press 110,70 for 0x10 mods "" twice false`, "sleep 80ms", "keys cmd,v", "sleep 120ms"}}},
+		{name: "at a place on the screen, the same program still there", world: had, act: notchAct{Do: "paste", Screen: true, X: 300, Y: 300, Text: "w", In: excel},
+			win: actWant{result: placed(200, 250, clipShapeOf("w").payload()), did: []string{`clip set "w" ""`, `press 300,300 for 0x0 mods "" twice false`, "sleep 80ms", "keys ctrl,v", "sleep 120ms"}},
+			mac: &actWant{result: placed(200, 250, clipShapeOf("w").payload()), did: []string{`clip set "w" ""`, `press 300,300 for 0x0 mods "" twice false`, "sleep 80ms", "keys cmd,v", "sleep 120ms"}}},
+		{name: "another program is at that place now: nothing is touched", world: had, act: notchAct{Do: "paste", Screen: true, X: 300, Y: 300, Text: "w", In: "outlook"},
+			win: actRefused("paste", "changed")},
+		{name: "the press is refused: what the clipboard held is put back", world: refused, act: notchAct{Do: "paste", Win: in, X: 10, Y: 20, Text: "w"},
+			win: actRefused("paste", "own").doing(`clip set "w" ""`, `press 110,70 for 0x10 mods "" twice false`, `clip put back "old"`),
+			mac: ptrActWant(actRefused("paste", "own").doing(`clip set "w" ""`, `press 110,70 for 0x10 mods "" twice false`, `clip set "old" ""`))},
+		{name: "the press is refused and the clipboard held nothing: it is emptied", world: refusedEmpty, act: notchAct{Do: "paste", Win: in, X: 10, Y: 20, Text: "w"},
+			win: actRefused("paste", "pointer").doing(`clip set "w" ""`, `press 110,70 for 0x10 mods "" twice false`, "clip clear")},
+		{name: "the window does not come to the front", world: stays, act: notchAct{Do: "paste", Win: in, X: 10, Y: 20, Text: "w"},
+			win: actRefused("paste", "front").doing(`clip set "w" ""`, `press 110,70 for 0x10 mods "" twice false`, `clip put back "old"`),
+			mac: ptrActWant(actRefused("paste", "front").doing(`clip set "w" ""`, `press 110,70 for 0x10 mods "" twice false`, `clip set "old" ""`))},
+		{name: "the window at the place runs as administrator: Windows cannot", world: admin, act: notchAct{Do: "paste", Win: in, X: 10, Y: 20, Text: "w"},
+			win: actRefused("paste", "front").doing(`clip set "w" ""`, `press 110,70 for 0x10 mods "" twice false`, `clip put back "old"`),
+			mac: &actWant{result: placed(10, 20, clipShapeOf("w").payload()), did: []string{`clip set "w" ""`, `press 110,70 for 0x10 mods "" twice false`, "sleep 80ms", "keys cmd,v", "sleep 120ms"}}},
+		{name: "the paste keys fail: what the clipboard held is put back", world: failing, act: notchAct{Do: "paste", Win: in, X: 10, Y: 20, Text: "w"},
+			win: actRefused("paste", "failed").doing(`clip set "w" ""`, `press 110,70 for 0x10 mods "" twice false`, "sleep 80ms", "keys ctrl,v", `clip put back "old"`),
+			mac: ptrActWant(actRefused("paste", "failed").doing(`clip set "w" ""`, `press 110,70 for 0x10 mods "" twice false`, "sleep 80ms", "keys cmd,v", `clip set "old" ""`))},
+		{name: "at a place, the clipboard cannot be written", world: stuck, act: notchAct{Do: "paste", Win: in, X: 10, Y: 20, Text: "w"},
+			win: actRefused("paste", "failed").doing(`clip set "w" ""`)},
+		{name: "at a place, the window is gone", world: had, act: notchAct{Do: "paste", Win: actIn(0x99, 100, 800, 600), X: 10, Y: 20, Text: "w"},
+			win: actRefused("paste", "gone")},
+	})
 }
