@@ -17,7 +17,9 @@ package main
 //     look wants the pointer (the talk pair is down, a line is being drawn, or
 //     a click on a thing that was pointed at is waited for). It is an active
 //     tap, because a press that begins a line is kept from the app in front.
-//     It needs the Accessibility permission, like the notch's keys.
+//     It needs the Accessibility permission, like the notch's keys. It lives
+//     on the input thread (notch_input_darwin.go) with the other taps, and is
+//     made and switched there only.
 //   - the ink, the tag and the pointers are layers in one window that lies
 //     over a display, lets every click through and never has the keyboard.
 //   - what a thing is comes from the accessibility interface, asked of the
@@ -45,11 +47,12 @@ extern int goNotchLookMouse(int kind, int x, int y);
 
 static CFMachPortRef jarvis_look_tap = NULL;
 static CFRunLoopSourceRef jarvis_look_tap_source = NULL;
-// Both are written from goroutines (under lookTapMu, below) and read by the
-// tap on the main thread, which takes no lock: so they are atomic.
+// Both are written under lookTapMu (below), on the input thread and by the
+// pulse's goroutine, and read by the tap on the input thread, which takes no
+// lock: so they are atomic.
 static _Atomic int jarvis_look_tap_wanted = 0;
-// Held off because the main thread, which serves the tap, stands still
-// (jarvis_look_tap_hold). While it is, the tap is not switched on.
+// Held off because the main thread stands still (jarvis_look_tap_hold). While
+// it is, the tap is not switched on.
 static _Atomic int jarvis_look_tap_held = 0;
 
 // kind: 1 the left button went down, 2 it came up, 3 the pointer moved, 4 it
@@ -75,7 +78,8 @@ static CGEventRef jarvis_look_tap_callback(CGEventTapProxy proxy, CGEventType ty
 }
 
 // Switches the watch on or off. 1 when it is as asked, 0 when the system
-// refused the tap.
+// refused the tap. On the input thread only: a tap is served by the run loop
+// of the thread that makes it.
 static int jarvis_look_tap_set(int on) {
 	jarvis_look_tap_wanted = on;
 	if (jarvis_look_tap == NULL) {
@@ -92,8 +96,7 @@ static int jarvis_look_tap_set(int on) {
 		}
 		jarvis_look_tap = tap;
 		jarvis_look_tap_source = source;
-		CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
-		CFRunLoopWakeUp(CFRunLoopGetMain());
+		CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
 	}
 	CGEventTapEnable(jarvis_look_tap, (on && !jarvis_look_tap_held) ? true : false);
 	return 1;
@@ -101,7 +104,8 @@ static int jarvis_look_tap_set(int on) {
 
 // Holds the watch on the pointer off, or lets it go again: off whatever is
 // wanted, and back to what is wanted. It only tells the system, so it is safe
-// from any thread, and it is not called on the main thread.
+// from any thread. The pulse's goroutine calls it, not the input thread,
+// which may be the one waiting.
 static void jarvis_look_tap_hold(int hold) {
 	jarvis_look_tap_held = hold;
 	CFMachPortRef tap = jarvis_look_tap;
@@ -536,6 +540,8 @@ import (
 // lookMac is the look's hands on a Mac.
 type lookMac struct {
 	look *NotchLook
+	// Watch puts a look at the tap on the input thread through this.
+	settle *notchInputSettle
 	// The press that began a line was kept from the app in front: so is the
 	// dragging that follows it, which the app would otherwise get with no
 	// press before it.
@@ -564,13 +570,15 @@ func platformNotchLookHands(l *NotchLook) lookHands {
 		return nil
 	}
 	m := &lookMac{look: l}
+	m.settle = newNotchInputSettle(notchInput, m.settleTap)
 	darwinLook.Store(m)
 	return m
 }
 
 // notchLookMouseSeen is the tap handing over something the pointer did. True
-// when it is to be kept from the app in front. It runs on the main thread,
-// inside the tap, so it does nothing that waits.
+// when it is to be kept from the app in front. It runs on the input thread,
+// inside the tap, so it does nothing that waits but for Own's moment
+// (lookMac.Own).
 func notchLookMouseSeen(kind, x, y int) bool {
 	m := darwinLook.Load()
 	if m == nil {
@@ -607,18 +615,24 @@ func notchLookTapHold(hold bool) {
 	C.jarvis_look_tap_hold(boolToCInt(hold))
 }
 
-// lookTapMu is held while the tap is made, switched or held off: the three
-// are done from any goroutine and from the main thread. Whoever holds it asks
-// the look what it wants (its lock comes second, and Watch is never called
-// with it held) and waits for nothing else, above all not for the main
-// thread.
+// lookTapMu is held while the tap is made, switched or held off: made and
+// switched on the input thread, held off by the pulse's goroutine. Whoever
+// holds it waits for nothing and takes no other lock.
 var lookTapMu sync.Mutex
 
-func (m *lookMac) Watch() {
-	lookTapMu.Lock()
-	defer lookTapMu.Unlock()
+// Watch asks the input thread to look again at whether the pointer is
+// wanted, and comes back at once: it is called with nothing held, from any
+// thread, the tap itself among them. The look reads what is wanted when the
+// thread gets to it, so the last word wins whichever thread said it first.
+func (m *lookMac) Watch() { m.settle.Ask() }
+
+// settleTap is that look, on the input thread.
+func (m *lookMac) settleTap() {
 	on := m.look.Wants()
-	if C.jarvis_look_tap_set(boolToCInt(on)) == 0 && on {
+	lookTapMu.Lock()
+	set := C.jarvis_look_tap_set(boolToCInt(on)) != 0
+	lookTapMu.Unlock()
+	if !set && on {
 		log.Printf("[notch] look: the system refused the watch on the pointer")
 	}
 }
@@ -631,13 +645,29 @@ func (m *lookMac) Screen(at lookPoint) (lookRect, float64) {
 	return rect, 1
 }
 
-// Own asks AppKit, which is done on the main thread: called anywhere else it
-// waits for the main thread (jarvis_mac_own_at, notch_mac_darwin.go). The
-// look calls it with its lock held, in Down and in Clicked, and that is safe
-// for one reason only: on a Mac both are called by the tap, on the main
-// thread, where the question is answered in place. Own must never be called
-// from a goroutine with a lock held that the main thread takes.
-func (m *lookMac) Own(at lookPoint) bool { return macOwnAt(at) }
+// Own asks AppKit, which is done on the main thread. The tap calls it on the
+// input thread, in Down and in Clicked, with no lock held (the look asks it
+// before taking its own), and it waits for the main thread for a moment at
+// most, because a click waits on it. When the main thread does not answer in
+// time the place is taken not to be the notch's (a press with the talk pair
+// down may then begin a line; a click that is waited for counts), and the
+// log says so, once a minute at most.
+func (m *lookMac) Own(at lookPoint) bool {
+	own, ok := macOwnAtWithin(at, lookMacOwnWithin)
+	if !ok {
+		now := time.Now().UnixNano()
+		last := lookMacOwnLate.Load()
+		if now-last > int64(time.Minute) && lookMacOwnLate.CompareAndSwap(last, now) {
+			log.Printf("[notch] look: the main thread did not say within %v whether a click was on the notch; taken as not", lookMacOwnWithin)
+		}
+	}
+	return own
+}
+
+// How long Own waits for the main thread, and when it last did not answer.
+const lookMacOwnWithin = 100 * time.Millisecond
+
+var lookMacOwnLate atomic.Int64
 
 func (m *lookMac) Front(at lookPoint) (app, title string) {
 	win, ok := macWinAt(at)
@@ -764,9 +794,11 @@ func (m *lookMac) InkEnd(stay time.Duration) {
 // came out of the housing itself would come out of nothing.
 //
 // It is called with this file's lock held, and mostly with the look's as
-// well, on goroutines, and the main thread takes both inside the taps (a move
-// of the pointer, a click, Shift going down). So home may not wait for the
-// main thread:
+// well, on goroutines, and the thread that serves the taps takes both inside
+// them (a move of the pointer, a click, Shift going down). That was the main
+// thread until the taps got a thread of their own (notch_input_darwin.go),
+// and a tap still waits for the main thread for a moment (Own). So home may
+// not wait for the main thread:
 // asked of the system here, the housing was a wait for the main thread, and a
 // ring that ended while the pointer moved froze the app for good. The housing
 // is read as it was last kept (notchHousingKept), which waits for nobody.

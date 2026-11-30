@@ -40,6 +40,10 @@ extern void goNotchWatchKey(int code, int letter, int mods, int repeat);
 
 static CFMachPortRef jarvis_watch_tap = NULL;
 static CFRunLoopSourceRef jarvis_watch_tap_source = NULL;
+// Held off because the main thread stands still (jarvis_watch_tap_hold).
+// While it is, the tap is not switched on. Written under macWatchTapMu, read
+// by the tap, which takes no lock.
+static _Atomic int jarvis_watch_tap_held = 0;
 
 // 1 Ctrl, 2 Option, 4 Cmd, 8 Shift.
 static int jarvis_watch_mods(CGEventFlags flags) {
@@ -67,7 +71,7 @@ static int jarvis_watch_named(int64_t code) {
 
 static CGEventRef jarvis_watch_tap_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *info) {
 	if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-		if (jarvis_watch_tap != NULL) CGEventTapEnable(jarvis_watch_tap, true);
+		if (jarvis_watch_tap != NULL && !jarvis_watch_tap_held) CGEventTapEnable(jarvis_watch_tap, true);
 		return event;
 	}
 	// What a program posted is not what the person did: Jarvis's own presses above all.
@@ -113,7 +117,8 @@ static CGEventRef jarvis_watch_tap_callback(CGEventTapProxy proxy, CGEventType t
 	return event;
 }
 
-// Returns 1 when the tap is in, 0 when the system refused it.
+// Returns 1 when the tap is in, 0 when the system refused it. On the input
+// thread only: a tap is served by the run loop of the thread that makes it.
 static int jarvis_watch_tap_start(void) {
 	if (jarvis_watch_tap != NULL) return 1;
 	CGEventMask mask = CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventLeftMouseUp) | CGEventMaskBit(kCGEventKeyDown);
@@ -129,16 +134,18 @@ static int jarvis_watch_tap_start(void) {
 	}
 	jarvis_watch_tap = tap;
 	jarvis_watch_tap_source = source;
-	CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
-	CGEventTapEnable(tap, true);
-	CFRunLoopWakeUp(CFRunLoopGetMain());
+	// On the input thread's run loop (notch_input_darwin.go), not the main
+	// thread's.
+	CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
+	CGEventTapEnable(tap, jarvis_watch_tap_held ? false : true);
 	return 1;
 }
 
-// Holds the tap off, or lets it go again, while the main thread, which serves
-// it, stands still. It only tells the system, so it is safe from any thread,
-// and it is not called on the main thread.
+// Holds the tap off, or lets it go again, while the main thread stands still.
+// It only tells the system, so it is safe from any thread; the pulse's
+// goroutine calls it, not the input thread.
 static void jarvis_watch_tap_hold(int hold) {
+	jarvis_watch_tap_held = hold;
 	CFMachPortRef tap = jarvis_watch_tap;
 	if (tap != NULL) CGEventTapEnable(tap, hold ? false : true);
 }
@@ -150,7 +157,7 @@ static void jarvis_watch_tap_stop(void) {
 	jarvis_watch_tap_source = NULL;
 	if (tap != NULL) CGEventTapEnable(tap, false);
 	if (source != NULL) {
-		CFRunLoopRemoveSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
+		CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
 		CFRelease(source);
 	}
 	if (tap != NULL) {
@@ -209,9 +216,12 @@ var (
 	macRecording atomic.Bool
 	macWatching  atomic.Bool
 
-	// Under macHookMu: whether the tap is in.
+	// macHookMu puts the callers of the four calls below one after another.
 	macHookMu sync.Mutex
-	macHookIn bool
+	// Under macWatchTapMu: whether the tap is in. The tap is put in and taken
+	// out on the input thread, and held off by the pulse's goroutine.
+	macWatchTapMu sync.Mutex
+	macHookIn     bool
 
 	// What the tap saw, on its way to the worker, which is started with the
 	// first use. Made once, so that the tap never has to wait for a lock to
@@ -220,39 +230,63 @@ var (
 	macHookWorker sync.Once
 )
 
-// macHooksWanted puts the tap in when either use wants it and takes it out
-// when neither does. With macHookMu held.
+// macHooksWanted has the input thread put the tap in when either use wants
+// it and take it out when neither does. With macHookMu held. Putting it in
+// waits for the thread's answer, for a while at most, so that a refusal is
+// told to the caller; taking it out does not wait. The callers are the
+// brain's requests, on goroutines that hold no lock the taps take, never the
+// main thread.
 func macHooksWanted() error {
 	want := macRecording.Load() || macWatching.Load()
-	if want == macHookIn {
-		return nil
-	}
-	if !want {
-		C.jarvis_watch_tap_stop()
-		macHookIn = false
-		return nil
-	}
-	if !macAXTrusted() {
+	if want && !macAXTrusted() {
 		return fmt.Errorf("watching needs the Accessibility permission (System Settings, Privacy & Security, Accessibility; newer versions of macOS call the list Device Control and Data Access); grant it and start Jarvis again")
 	}
-	macHookWorker.Do(func() { go macWatchWorker(macHookEvents) })
-	if C.jarvis_watch_tap_start() == 0 {
+	if want {
+		macHookWorker.Do(func() { go macWatchWorker(macHookEvents) })
+	}
+	answer := make(chan bool, 1)
+	notchInput.Do(func() { answer <- macWatchTapSettle() })
+	if !want {
+		return nil
+	}
+	in, answered := notchInputAnswer(answer, notchInputAnswerWithin)
+	if !answered {
+		log.Printf("[notch] watch: the input thread has not put the tap in after %v; it will when it gets there", notchInputAnswerWithin)
+		return nil
+	}
+	if !in {
 		return fmt.Errorf("the system refused the tap that watches the mouse and the keys")
 	}
-	macHookIn = true
 	return nil
+}
+
+// macWatchTapSettle makes the tap as the two uses want it now, on the input
+// thread. False when it is wanted and the system refused it.
+func macWatchTapSettle() bool {
+	want := macRecording.Load() || macWatching.Load()
+	macWatchTapMu.Lock()
+	defer macWatchTapMu.Unlock()
+	switch {
+	case want == macHookIn:
+	case !want:
+		C.jarvis_watch_tap_stop()
+		macHookIn = false
+	case C.jarvis_watch_tap_start() == 0:
+		return false
+	default:
+		macHookIn = true
+	}
+	return true
 }
 
 // notchWatchTapHold holds the tap off while the main thread stands still, and
 // lets it go when it runs again (platformNotchInputStalled). The lock is the
-// one the tap is put in and taken out under, and nothing that holds it waits
-// for the main thread.
+// one the tap is put in and taken out under on the input thread, and nothing
+// that holds it waits for anything.
 func notchWatchTapHold(hold bool) {
-	macHookMu.Lock()
-	defer macHookMu.Unlock()
-	if macHookIn {
-		C.jarvis_watch_tap_hold(boolToCInt(hold))
-	}
+	macWatchTapMu.Lock()
+	defer macWatchTapMu.Unlock()
+	C.jarvis_watch_tap_hold(boolToCInt(hold))
 }
 
 func macStartRecording() error {
@@ -294,7 +328,8 @@ func macModsOf(bits int) watchMods {
 }
 
 // macWatchSend hands an event to the worker and never waits: the tap is on
-// the main thread, and every key and click on the machine goes through it.
+// the input thread with the notch's other taps, and every key and click on
+// the machine goes through it.
 func macWatchSend(e macWatchEvent) {
 	e.rec, e.watch = macRecording.Load(), macWatching.Load()
 	if !e.rec && !e.watch {

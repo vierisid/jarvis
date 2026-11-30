@@ -47,6 +47,10 @@ extern int goNotchKey(int kind, int mods);
 
 static CFMachPortRef jarvis_notch_tap = NULL;
 static CFRunLoopSourceRef jarvis_notch_tap_source = NULL;
+// Held off because the main thread stands still (jarvis_notch_tap_hold).
+// While it is, the tap is not switched on. Written under notchTapMu, read by
+// the tap, which takes no lock.
+static _Atomic int jarvis_notch_tap_held = 0;
 
 // The same bits as notchMods in notch_keys.go.
 static int jarvis_notch_mods(CGEventFlags flags) {
@@ -62,7 +66,7 @@ static int jarvis_notch_mods(CGEventFlags flags) {
 // 4 the tap was switched off by the system and is back (forget every key).
 static CGEventRef jarvis_notch_tap_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void* info) {
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-        if (jarvis_notch_tap != NULL) CGEventTapEnable(jarvis_notch_tap, true);
+        if (jarvis_notch_tap != NULL && !jarvis_notch_tap_held) CGEventTapEnable(jarvis_notch_tap, true);
         goNotchKey(4, 0);
         return event;
     }
@@ -91,7 +95,8 @@ static CGEventRef jarvis_notch_tap_callback(CGEventTapProxy proxy, CGEventType t
     return event;
 }
 
-// Returns 1 when the tap is in, 0 when the system refused it.
+// Returns 1 when the tap is in, 0 when the system refused it. On the input
+// thread only: a tap is served by the run loop of the thread that makes it.
 static int jarvis_notch_tap_start(void) {
     if (jarvis_notch_tap != NULL) return 1;
     CGEventMask mask = CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp);
@@ -105,10 +110,10 @@ static int jarvis_notch_tap_start(void) {
     }
     jarvis_notch_tap = tap;
     jarvis_notch_tap_source = source;
-    // On the app's own run loop, which the tray keeps running.
-    CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
-    CGEventTapEnable(tap, true);
-    CFRunLoopWakeUp(CFRunLoopGetMain());
+    // On the input thread's run loop (notch_input_darwin.go), not the main
+    // thread's: a key must not wait while the window is busy.
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
+    CGEventTapEnable(tap, jarvis_notch_tap_held ? false : true);
     return 1;
 }
 
@@ -169,10 +174,12 @@ static void jarvis_notch_permissions(int* ax, int* listen, int* post, int* scree
 }
 
 // Holds the tap off, or lets it go again. For the one case where the main
-// thread, which serves the tap, stands still: a tap that is not served keeps
-// every key on the machine waiting. It only tells the system, so it is safe
-// from any thread, and it is not called on the main thread.
+// thread stands still: the tap's thread can wait a moment for it
+// (lookMac.Own), and a tap that is not served keeps every key on the machine
+// waiting. It only tells the system, so it is safe from any thread; the
+// pulse's goroutine calls it, not the input thread.
 static void jarvis_notch_tap_hold(int hold) {
+    jarvis_notch_tap_held = hold;
     CFMachPortRef tap = jarvis_notch_tap;
     if (tap != NULL) CGEventTapEnable(tap, hold ? false : true);
 }
@@ -184,7 +191,7 @@ static void jarvis_notch_tap_stop(void) {
     jarvis_notch_tap_source = NULL;
     if (tap != NULL) CGEventTapEnable(tap, false);
     if (source != NULL) {
-        CFRunLoopRemoveSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes);
+        CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
         CFRelease(source);
     }
     if (tap != NULL) {
@@ -211,8 +218,9 @@ import (
 var notchTapKeyboard atomic.Pointer[notchKeyboard]
 
 // notchTapMu is held while the tap is put in, taken out, or held off, so that
-// it is not taken out from under a goroutine that is holding it off. The tap
-// itself never takes it, and nothing that holds it waits for the main thread.
+// it is not taken out from under a goroutine that is holding it off. Put in
+// and taken out on the input thread, held off by the pulse's goroutine. The
+// tap itself never takes it, and nothing that holds it waits for anything.
 var notchTapMu sync.Mutex
 
 // notchTapSeen is what the tap's callback hands to Go. It reports whether to
@@ -391,29 +399,56 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 	// On a goroutine: checking the signature reads the whole program from disk.
 	go notchLogMacPermissions()
 	notchAskForPermissions()
-	if setupAXTrusted() {
-		notchTapKeyboard.Store(kb)
+	if !setupAXTrusted() {
+		notchKeysWithoutTapSaid()
+		return notchKeysLookStart(kb), nil
+	}
+	// The tap is put in on the input thread, and this comes back at once: it
+	// is called on the main thread, which must never wait for the input
+	// thread (a tap there can wait a moment for the main thread). Should the
+	// system refuse the tap, the keyboard's state is looked at instead, from
+	// there.
+	notchTapKeyboard.Store(kb)
+	var look func() // the looking, when the tap was refused; input thread only
+	notchInput.Do(func() {
+		if notchTapKeyboard.Load() != kb {
+			// Stopped before it was put in.
+			return
+		}
 		notchTapMu.Lock()
 		in := C.jarvis_notch_tap_start() != 0
 		notchTapMu.Unlock()
 		if in {
-			var once sync.Once
-			return func() {
-				once.Do(func() {
-					notchTapMu.Lock()
-					C.jarvis_notch_tap_stop()
-					notchTapMu.Unlock()
-					notchTapKeyboard.CompareAndSwap(kb, nil)
-				})
-			}, nil
+			return
 		}
 		notchTapKeyboard.CompareAndSwap(kb, nil)
 		log.Printf("[notch] keys: the system refused the keyboard tap although the Accessibility permission is given")
-	}
+		notchKeysWithoutTapSaid()
+		look = notchKeysLookStart(kb)
+	})
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			// From here the tap feeds this keyboard nothing, whenever the
+			// input thread gets to taking it out.
+			notchTapKeyboard.CompareAndSwap(kb, nil)
+			notchInput.Do(func() {
+				notchTapMu.Lock()
+				C.jarvis_notch_tap_stop()
+				notchTapMu.Unlock()
+				if look != nil {
+					look()
+				}
+			})
+		})
+	}, nil
+}
+
+// notchKeysWithoutTapSaid says in the log what the keys can do without the tap.
+func notchKeysWithoutTapSaid() {
 	log.Printf("[notch] keys: without the Accessibility permission the two pairs are read from the keyboard's state. " +
 		"Esc is heard and not kept from the app in front, and drawing round a thing needs the permission " +
 		"(System Settings, Privacy & Security, Accessibility; newer versions of macOS call the list Device Control and Data Access), then Jarvis started again")
-	return notchKeysLookStart(kb), nil
 }
 
 // notchKeysLookStart feeds the keyboard from looks at its state, on a

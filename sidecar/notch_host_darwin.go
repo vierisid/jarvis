@@ -626,10 +626,15 @@ func platformNotchAsking(handle unsafe.Pointer, asking bool) {
 }
 
 // platformNotchInputStalled holds the taps off while the main thread stands
-// still, and lets them go when it runs again (notch_pulse.go). All three taps
-// are served by the main thread, and a tap that is not served keeps every key
-// and every click on the machine waiting until the system gives up on it.
-// Called from the pulse's goroutine: nothing here waits for the main thread.
+// still, and lets them go when it runs again (notch_pulse.go). The three taps
+// are served by the input thread (notch_input_darwin.go), not the main
+// thread, but that thread can still wait on the main one: the look's tap asks
+// it for a moment whether a click is on the notch (lookMac.Own), and the
+// keys' tap takes locks that goroutines waiting for the main thread may hold.
+// A tap that is not served keeps every key and every click on the machine
+// waiting until the system gives up on it, so they are held off all the same.
+// Called from the pulse's goroutine: nothing here waits for the main thread
+// or for the input thread.
 func platformNotchInputStalled(stalled bool) {
 	notchKeysTapHold(stalled)
 	notchLookTapHold(stalled)

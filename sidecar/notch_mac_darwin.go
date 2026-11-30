@@ -221,6 +221,24 @@ static int jarvis_mac_own_at(double x, double y) {
 	return own;
 }
 
+// The same question with a limit, for the thread that watches the pointer
+// (notch_input_darwin.go): it is not the main thread, every click on the
+// machine waits on it, and it must not wait long for the main thread.
+// 1 own, 0 not, -1 the main thread did not answer within ms. The question
+// stays put on the main thread and is answered there later, to nobody: the
+// answer lives with the block, not on this stack.
+static int jarvis_mac_own_at_within(double x, double y, int ms) {
+	if ([NSThread isMainThread]) return jarvis_mac_own_at(x, y);
+	__block int own = 0;
+	dispatch_semaphore_t done = dispatch_semaphore_create(0);
+	dispatch_async(dispatch_get_main_queue(), ^{
+		own = jarvis_mac_own_at(x, y);
+		dispatch_semaphore_signal(done);
+	});
+	if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)ms * (int64_t)NSEC_PER_MSEC)) != 0) return -1;
+	return own;
+}
+
 // The display a place is on: where it is, and how many pixels it has to a point.
 static void jarvis_mac_screen_at(double x, double y, int *sx, int *sy, int *sw, int *sh, double *scale) {
 	CGDirectDisplayID ids[4];
@@ -746,6 +764,7 @@ import "C"
 import (
 	"fmt"
 	"runtime"
+	"time"
 	"unsafe"
 )
 
@@ -820,6 +839,13 @@ func macOwnFront() bool { return C.jarvis_mac_own_front() == 1 }
 func macActivate(pid int) { C.jarvis_mac_activate(C.int(pid)) }
 
 func macOwnAt(at lookPoint) bool { return C.jarvis_mac_own_at(C.double(at.X), C.double(at.Y)) == 1 }
+
+// macOwnAtWithin is macOwnAt that waits for the main thread for at most
+// within. ok is false when it did not answer in time.
+func macOwnAtWithin(at lookPoint, within time.Duration) (own, ok bool) {
+	r := C.jarvis_mac_own_at_within(C.double(at.X), C.double(at.Y), C.int(within/time.Millisecond))
+	return r == 1, r >= 0
+}
 
 // macScreenAt is the display a place is on, and how many pixels it has to a point.
 func macScreenAt(at lookPoint) (lookRect, float64) {

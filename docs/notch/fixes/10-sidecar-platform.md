@@ -242,7 +242,26 @@ the shared seams.
   Windows); Jarvis's own window at the place was already refused by
   `macActPress`. Held for both platforms by a text test; the Mac code is
   compiled only by the macOS runner.
-- Steps 6 to 8: pending.
+- Step 7, phase A (input thread): done in "notch: the Mac's taps live on an
+  input thread of their own". One goroutine locked to its thread runs a
+  run loop (notch_input_darwin.go); the keys, look and watch taps are made,
+  switched and taken out only by work put on it (notch_input.go: a list
+  that never waits, and a look at what is wanted that reads it when it
+  runs, so the last word wins). Taps keep their kinds. The keys tap is put
+  in without the main thread waiting (a refusal falls back to reading the
+  keyboard's state, from the input thread); the watch's start waits 2 s at
+  most for the thread's answer. The design's A5 was already mostly closed
+  by step 3's lookTapMu; this makes it structural. Found on the way: with
+  the taps off the main thread, Own (asked in Down and Clicked) became a
+  wait for the main thread under the look's lock. The look now asks it
+  with no lock held and re-checks after, and the Mac's Own waits 100 ms at
+  most (then "not the notch's", logged once a minute). The pulse still
+  holds all three taps while the main thread stands still: the input
+  thread can wait on it through Own and through locks. Linux: seam tests
+  with -race, Own tests fail on the old looker. Darwin compiled and tested
+  only by the macOS runner.
+- Step 7, phase B (listen-only taps): pending.
+- Steps 6 and 8: pending.
 
 ## Only a Mac can say (and one look on Windows)
 
@@ -261,6 +280,11 @@ darwin test fails with the old `home()`. Nothing below has been seen.
 
 - `CGEventTapEnable` called from a goroutine, not the main thread, takes
   effect and does no harm.
+- Step 7: taps served by the input thread feel the same (talk pair, yes,
+  Esc kept while a sheet is up, a line drawn with the pair, a waited click,
+  Watch me recording); the log shows no "refused" line; a click on the
+  notch with the talk pair down still reaches the notch; Activity Monitor
+  shows one more thread and no growing memory over an hour of use.
 - A hidden (ordered out) WKWebView still answers the pulse while it wants
   Esc. If not: Esc is the app's while hidden anyway, and for up to a second
   after the notch comes back.

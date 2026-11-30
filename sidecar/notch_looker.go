@@ -374,14 +374,21 @@ func (l *NotchLook) EscUp() bool {
 // Down is the left button going down. True when it is kept from the app.
 func (l *NotchLook) Down(x, y int) bool {
 	at := lookPoint{x, y}
+	// A press on one of this program's own windows is that window's. Own is
+	// asked without the lock: on a Mac it is answered on the main thread, and
+	// the pointer is watched on a thread of its own (notch_input.go), so it
+	// can wait a moment for the main thread, and nothing may hold the look's
+	// lock while it does. Only the thread that watches the pointer calls
+	// Down, and it is also the one that tells the pen about the keys on a
+	// Mac, so what was read here still holds below, unless the look was let
+	// go meanwhile.
 	l.mu.Lock()
 	hands := l.hands
-	// A press on one of this program's own windows is that window's. Own is
-	// asked with the lock held. On a Mac it is answered on the main thread,
-	// so Down may only be called there by the thread that watches the
-	// pointer, which is the main thread: from anywhere else it would wait for
-	// the main thread with this lock held.
-	if hands == nil || (!l.pen.Busy() && l.pen.Armed() && hands.Own(at)) {
+	ask := hands != nil && !l.pen.Busy() && l.pen.Armed()
+	l.mu.Unlock()
+	own := ask && hands.Own(at)
+	l.mu.Lock()
+	if l.hands == nil || l.hands != hands || (own && !l.pen.Busy() && l.pen.Armed()) {
 		l.mu.Unlock()
 		return false
 	}
@@ -1007,13 +1014,19 @@ func (l *NotchLook) PointClear() {
 func (l *NotchLook) Clicked(x, y int) {
 	l.mu.Lock()
 	w, hands := l.waiting, l.hands
+	l.mu.Unlock()
 	if w == nil || hands == nil {
-		l.mu.Unlock()
 		return
 	}
 	// A click on the notch itself (to stop, to read what it says) is not a
-	// step. Asked with the lock held: see Down for who may call this on a Mac.
+	// step. Asked without the lock, as in Down.
 	if hands.Own(lookPoint{x, y}) {
+		return
+	}
+	l.mu.Lock()
+	if l.waiting != w || l.hands != hands {
+		// The wait ended, or another began, while Own was asked: this click
+		// is not the one it waited for.
 		l.mu.Unlock()
 		return
 	}

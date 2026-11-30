@@ -11,8 +11,10 @@ import (
 	"time"
 )
 
-// On a Mac the taps on the keyboard and on the pointer are served by the main
-// thread, and inside them the main thread takes the look's lock, the hands'
+// On a Mac the taps on the keyboard and on the pointer were served by the main
+// thread (since step 7 they have a thread of their own, but the cases below
+// still hold: no lock is held across a wait for the main thread, whichever
+// thread meets it), and inside them the main thread took the look's lock, the hands'
 // lock and the keyboard's. So a goroutine that holds one of those and waits
 // for the main thread is the end: the main thread waits for the lock, the
 // goroutine waits for the main thread, and the app, its tray and its page
@@ -27,12 +29,11 @@ import (
 // that stands in for the main thread. Each case holds the main thread at the
 // worst moment: inside home, with every lock home is called under.
 //
-// One wait for the main thread under the look's lock is left, and is safe by
-// who calls it and by nothing else: Own, asked in Down and in Clicked. On a
-// Mac both are called by the tap, on the main thread, where the question is
-// answered in place. The hands here do the same: asked on the fake main
-// thread Own answers, asked anywhere else it waits for the main thread, so a
-// case that called Down or Clicked from a goroutine would stand still.
+// Own, asked in Down and in Clicked, is a wait for the main thread from the
+// input thread, and the look asks it with no lock held
+// (TestNotchLookOwnIsAskedWithoutTheLooksLock). The hands here do as the
+// Mac's: asked on the fake main thread Own answers, asked anywhere else it
+// waits for the main thread (the Mac's waits a moment at most).
 
 // fakeMain runs what is put on it, one thing after another, as a main thread
 // does its queue.
@@ -375,49 +376,124 @@ func TestNotchLookHandsThatAskTheMainThreadStandStill(t *testing.T) {
 	}
 }
 
-// Why Down and Clicked belong to the main thread on a Mac: Own is asked with
-// the look's lock held. From a goroutine it waits for the main thread, and
-// the main thread, inside a tap, waits for the lock.
-func TestNotchLookOwnIsSafeOnlyOnTheMainThread(t *testing.T) {
-	// On the main thread, as the tap calls it: answered in place, with the
-	// main thread busy in that very call.
-	w := newMainWorld(false)
-	w.waitedFor(t)
+// On a Mac the taps now live on the input thread (notch_input_darwin.go), not
+// the main thread, so Own, asked in Down and in Clicked, is a wait for the
+// main thread. Until the taps moved, the look asked it with its lock held,
+// which was safe only because the tap ran on the main thread. Now the look
+// asks it with nothing held: a main thread that takes the look's lock at that
+// moment (here: a move of the pointer) is not waited on by a thread that
+// holds it. Before the change both cases below stood still.
+func TestNotchLookOwnIsAskedWithoutTheLooksLock(t *testing.T) {
+	cases := map[string]struct {
+		before func(w *mainWorld, t *testing.T)
+		tap    func(w *mainWorld)
+	}{
+		"a click that is waited for": {
+			before: func(w *mainWorld, t *testing.T) { w.waitedFor(t) },
+			tap:    func(w *mainWorld) { w.look.Clicked(900, 900) },
+		},
+		"a press with the talk pair down": {
+			before: func(w *mainWorld, t *testing.T) { w.look.Keys(true) },
+			tap:    func(w *mainWorld) { w.look.Down(900, 900) },
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := newMainWorld(false)
+			c.before(w, t)
+			begun := make(chan struct{})
+			held := make(chan struct{})
+			w.main.async(func() {
+				close(begun)
+				<-held
+				w.look.Move(5, 5)
+			})
+			<-begun
+			done := make(chan struct{})
+			// The input thread, inside its tap.
+			go func() {
+				c.tap(w)
+				close(done)
+			}()
+			// The tap is waiting for the main thread in Own by now.
+			time.Sleep(20 * time.Millisecond)
+			close(held)
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("Own was asked with the look's lock held: the tap's thread and the main thread wait for each other")
+			}
+			if !w.main.idle(5 * time.Second) {
+				t.Fatal("the main thread stands still")
+			}
+		})
+	}
+}
+
+// What the look decided before Own was asked still holds after it, unless
+// something changed meanwhile: a wait that ended while Own was asked does not
+// take the click that comes after.
+func TestNotchLookAClickAfterItsWaitEndedIsNotTakenWhileOwnIsAsked(t *testing.T) {
+	look := newNotchLook()
+	hands := &ownGateHands{fakeHands: &fakeHands{}, asked: make(chan struct{}), answer: make(chan bool)}
+	look.Use(hands, nil, func(map[string]any, []byte) {})
+	result := make(chan lookClick, 1)
+	go func() {
+		c, _ := look.PointWait(lookRect{100, 100, 40, 20}, "here", time.Hour)
+		result <- c
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for !look.Wants() {
+		if time.Now().After(deadline) {
+			t.Fatal("the wait never began")
+		}
+		time.Sleep(time.Millisecond)
+	}
 	clicked := make(chan struct{})
-	w.main.async(func() {
-		w.look.Clicked(900, 900)
+	go func() {
+		look.Clicked(110, 110)
 		close(clicked)
-	})
+	}()
+	<-hands.asked
+	// While Own is asked, the wait is ended and another begins.
+	look.PointClear()
+	first := <-result
+	if first.Clicked {
+		t.Fatal("the cleared wait was answered by a click")
+	}
+	go func() {
+		c, _ := look.PointWait(lookRect{500, 500, 40, 20}, "there", 5*time.Second)
+		result <- c
+	}()
+	for !look.Wants() {
+		time.Sleep(time.Millisecond)
+	}
+	hands.answer <- false
 	select {
 	case <-clicked:
-	case <-time.After(5 * time.Second):
-		t.Fatal("a click seen on the main thread stood still")
+	case <-time.After(2 * time.Second):
+		t.Fatal("the click stood still after Own answered")
 	}
-	// From a goroutine, while the main thread is given a move of the pointer
-	// at the moment Own is asked: neither moves again.
-	w = newMainWorld(false)
-	w.waitedFor(t)
-	begun := make(chan struct{})
-	held := make(chan struct{})
-	w.main.async(func() {
-		close(begun)
-		<-held
-		w.look.Move(5, 5)
-	})
-	<-begun
-	done := make(chan struct{})
-	go func() {
-		w.look.Clicked(900, 900)
-		close(done)
-	}()
-	// Clicked has the lock and is waiting for the main thread by now.
-	time.Sleep(20 * time.Millisecond)
-	close(held)
-	select {
-	case <-done:
-		t.Fatal("a click seen off the main thread got through: the hands here no longer wait for the main thread in Own, so nothing holds the callers to the main thread")
-	case <-time.After(300 * time.Millisecond):
+	if !look.Wants() {
+		t.Fatal("a click begun under one wait ended the next")
 	}
+	look.PointClear()
+	if second := <-result; second.Clicked {
+		t.Fatal("a click begun under one wait was taken by the next")
+	}
+}
+
+// ownGateHands holds Own until the test answers it.
+type ownGateHands struct {
+	*fakeHands
+	once   sync.Once
+	asked  chan struct{}
+	answer chan bool
+}
+
+func (h *ownGateHands) Own(at lookPoint) bool {
+	h.once.Do(func() { close(h.asked) })
+	return <-h.answer
 }
 
 // The Mac's hands cannot be built here, so what home must not do is also held
