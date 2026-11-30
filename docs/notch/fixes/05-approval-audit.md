@@ -179,6 +179,7 @@ Steps 1, 2 and 5 were tightened after a second review in
 
 Owner decision B10 (what may have gone counted apart in Today, the morning
 and the evening): done in "notch: what may have gone is counted apart from what was done, in Today and in the lines of the day".
+The count as the brain wires it (src/notch/real.ts) is pinned in "notch: pin the morning count of what may have gone as the brain wires it".
 
 ## What the work proved wrong
 

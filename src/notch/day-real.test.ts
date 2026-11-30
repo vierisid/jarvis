@@ -11,6 +11,7 @@ import { closeDb, initDatabase } from '../vault/schema.ts';
 import { NOTCH_AROUND_EVENT, NOTCH_CALL_AFTER_MS } from './around.ts';
 import type { NotchItem, NotchItemEnd } from './inbox.ts';
 import type { NotchAnswerAct, NotchBlock, NotchLine, NotchPart, NotchToPage } from './protocol.ts';
+import { attachNotchActions } from './actions.ts';
 import { attachNotchReal, type NotchReal } from './real.ts';
 import type { NotchStage } from './stage.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from './surface.ts';
@@ -30,7 +31,7 @@ const text = (parts: NotchPart[] | undefined): string => (parts ?? []).map((part
 /** A weekday at ten in the morning, or at the hour given, on this machine's clock. */
 const at = (hour: number, minute = 0): number => new Date(2026, 10, 16, hour, minute).getTime();
 
-function harness(start = at(10)) {
+function harness(start = at(10), more: { actions?: Database } = {}) {
   type Listener = (sidecarId: string, event: { event_type: string; payload: unknown }) => void;
   const listeners: Listener[] = [];
   const pushed: NotchToPage[] = [];
@@ -57,6 +58,7 @@ function harness(start = at(10)) {
     day: { db: new Database(':memory:'), around: port, now: () => now, noClock: true },
     lookMs: 3_600_000,
     clock,
+    ...(more.actions ? { actions: { db: more.actions } } : {}),
     log: () => {},
   });
   cleanup.push(() => real.stop());
@@ -102,6 +104,20 @@ describe('the rule for speaking up, as wired', () => {
     expect(h.count()).toBe(1);
     await h.hands(true);
     expect(h.said()).toBe('Morning. Nothing happened overnight, and nothing needs you.');
+  });
+
+  // Owner decision B10, 30 November 2026: what may have gone is counted apart, as the brain wires the count.
+  test('the morning counts what may have gone overnight apart from what was done', async () => {
+    const db = new Database(':memory:');
+    const h = harness(at(8, 30), { actions: db });
+    const log = attachNotchActions(db, { now: () => at(3), log: () => {} });
+    const asked = { seen: 'line' as const, how: 'said' as const };
+    log.record({ kind: 'people_tell', what: 'Message to Leo', asked, outcome: 'done' });
+    log.record({ kind: 'people_tell', what: 'Message to Anna', asked, outcome: 'done' });
+    log.record({ kind: 'people_tell', what: 'Message to Sam', asked, outcome: 'unsure' });
+    await h.hands(false);
+    await h.hands(true);
+    expect(h.said()).toBe('Morning. 2 things done overnight, 1 may have gone. Nothing needs you.');
   });
 
   test('what arrives while they type waits for their hands to stop', async () => {
