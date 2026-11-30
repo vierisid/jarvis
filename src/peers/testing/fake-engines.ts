@@ -118,6 +118,8 @@ export class FakeEngine implements PeerEngineLike {
   refuseRegistration = 0;
   /** How often the contacts were synced with the server through a read (managed mode). */
   syncs = 0;
+  /** Asks for its sign-in page twice at once. */
+  doublePage = false;
   /** Every page this engine asked to open. */
   readonly pages: string[] = [];
 
@@ -229,7 +231,9 @@ export class FakeEngine implements PeerEngineLike {
       ? `${this.server.authorizeUrl}?response_type=code&client_id=collab-mcp&redirect_uri=${encodeURIComponent('http://127.0.0.1:43123/callback')}&code_challenge=abc&code_challenge_method=S256&state=${randomUUID()}&device_id=${this.id}`
       : `${this.server.url}/authorize?client_id=collab-mcp&state=${randomUUID()}`;
     this.pages.push(url);
-    const page = await this.ask('url', `Sign in to collab at ${this.server.host} in your browser. The page belongs to your collab server ${this.server.host}.`, {}, { url, elicitationId: randomUUID(), tool: 'account', args });
+    const asking = () => this.ask('url', `Sign in to collab at ${this.server.host} in your browser. The page belongs to your collab server ${this.server.host}.`, {}, { url, elicitationId: randomUUID(), tool: 'account', args });
+    // A test can have the same page asked twice at once: what the brain does with the second while the first is handed over.
+    const page = this.doublePage ? (await Promise.all([asking(), asking()])).find((one) => one !== null) ?? null : await asking();
     if (!page) return ok('The user did not open the login page. Login cancelled.');
     if (!(await this.browser(url))) return refused('login_timeout', 'The login was not completed in the browser in time. Try again.');
     this.signedIn = true;

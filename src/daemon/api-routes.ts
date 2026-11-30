@@ -3209,7 +3209,8 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
      *
      * The HMAC over the exact body, keyed by `usejarvis_collab.doorbell_secret`,
      * compared by bytes in constant time; then `{event: "roster_changed", at}`,
-     * with `at` no more than five minutes off. The body carries no data, so a
+     * with `at` no more than five minutes off and newer than the last ring
+     * taken (a replay is a 409). The body carries no data, so a
      * forged one could only cause an early read of the roster. Hosting rings
      * again until it gets a 2xx: an accepted ring is answered at once, and the
      * roster read and the engine's sync happen after (src/peers/managed.ts).
@@ -3227,6 +3228,8 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
         if (verdict === 'bad_signature') return error('bad signature', 401);
         if (verdict === 'bad_body') return error('bad body', 400);
         if (verdict === 'stale') return error('stale', 400);
+        // The same ring again, or an older one: taken already. Hosting sends a new moment with every ring.
+        if (verdict === 'replayed') return error('replayed', 409);
         // Nothing listens while the notch is off: accepted all the same, the roster is read when it starts.
         return json({ ok: true, rung: ringManagedDoorbell() });
       },

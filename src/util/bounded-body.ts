@@ -23,7 +23,7 @@ export type BoundedText =
   | { ok: true; text: string }
   | { ok: false; reason: 'too_large' | 'unreadable' };
 
-export async function readBoundedText(req: Request, maxBytes: number): Promise<BoundedText> {
+export async function readBoundedText(req: Pick<Request, 'headers' | 'body'>, maxBytes: number): Promise<BoundedText> {
   const declared = Number(req.headers.get('content-length') ?? '0');
   if (Number.isFinite(declared) && declared > maxBytes) return { ok: false, reason: 'too_large' };
   if (!req.body) return { ok: true, text: '' };

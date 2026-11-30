@@ -68,7 +68,7 @@ import { PeerLink } from "../peers/link.ts";
 import { PeerSetup } from "../peers/setup.ts";
 import { PeerStore } from "../peers/store.ts";
 import { peersEnginePath, peersOn, peersSourcePath } from "../peers/switch.ts";
-import { readManagedCollab, setManagedDoorbell } from "../peers/managed.ts";
+import { readManagedCollab } from "../peers/managed.ts";
 import { DEFAULT_IDS } from "../workflows/db/schema.ts";
 import { runWithOrigin } from "../llm/origin.ts";
 import { setCaptureGuard } from "../awareness/capture-guard.ts";
@@ -645,9 +645,8 @@ export function startNotch(late: NotchLate): void {
     if (peerSetupNow && notchReal) {
       // What the engine asks of the person goes to the link, and from there to the notch. Nothing else answers it.
       setPeerSetup(peerSetupNow);
+      // In managed mode this also hangs hosting's doorbell (/api/webhooks/usejarvis/collab), until the brain stops it.
       peerSetupNow.start();
-      // Hosting's doorbell (/api/webhooks/usejarvis/collab): the team changed.
-      if (peerSetupNow.managed()) setManagedDoorbell(() => { void peerSetupNow.ring(); });
     }
   }
 }

@@ -16,7 +16,8 @@
  * started after the brain is up, and started anew when another one is put in
  * its place.
  */
-import { existsSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { PeerEngine } from './engine.ts';
 import type { EngineState } from './engine.ts';
 import { engineDataDir } from './engine-process.ts';
@@ -135,7 +136,7 @@ export class PeerSetup implements PeerSetupLike {
   constructor(private readonly options: PeerSetupOptions) {
     this.log = options.log ?? (() => { /* quiet */ });
     const managed = options.managed ?? null;
-    this.managedPeers = managed ? new ManagedPeers({ link: options.link, config: managed.now, log: this.log, ...(managed.more ?? {}) }) : null;
+    this.managedPeers = managed ? new ManagedPeers({ link: options.link, config: managed.now, log: this.log, newDevice: () => this.newDevice(), ...(managed.more ?? {}) }) : null;
     if (managed) options.link.manage();
     const source = options.source ?? null;
     this.peerHost = !managed && canHost(source, options.platform ?? process.platform)
@@ -154,6 +155,35 @@ export class PeerSetup implements PeerSetupLike {
   }
 
   managed(): boolean { return !!this.options.managed; }
+
+  /**
+   * Managed mode: hosting says the engine's device was revoked or replaced.
+   * The engine is stopped, its folder set aside as `engine.retired-<time>`
+   * (one such copy is kept: an older one is removed), and it is started
+   * again, so that it makes a new device key and id. False when the folder
+   * could not be set aside; the engine is started again either way.
+   */
+  async newDevice(): Promise<boolean> {
+    if (!this.options.managed) return false;
+    this.engine?.stop();
+    this.engine = null;
+    const folder = engineDataDir(this.options.brainDataDir);
+    let done = true;
+    try {
+      const parent = dirname(folder);
+      const prefix = `${basename(folder)}.retired-`;
+      for (const old of existsSync(parent) ? readdirSync(parent) : []) {
+        if (old.startsWith(prefix)) rmSync(join(parent, old), { recursive: true, force: true });
+      }
+      if (existsSync(folder)) renameSync(folder, `${folder}.retired-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    } catch {
+      this.log('[peers] the engine\'s folder could not be set aside');
+      done = false;
+    }
+    const path = this.path();
+    if (path) this.startEngine(path);
+    return done;
+  }
 
   /** Managed mode: hosting rang, the team changed. */
   async ring(): Promise<void> { await this.managedPeers?.ring(); }

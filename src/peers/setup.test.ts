@@ -269,6 +269,27 @@ describe('managed by hosting', () => {
     expect(existsSync(join(dir, 'peers', 'bin'))).toBe(false);
   });
 
+  test('a new device: the engine is stopped, its folder set aside with one old copy kept, and started again', async () => {
+    const { made, dir, started, stopped } = managedSetup();
+    made.start();
+    const folder = engineDataDir(dir);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'keys'), 'first');
+    mkdirSync(`${folder}.retired-older`, { recursive: true });
+    mkdirSync(`${folder}.left-kept`, { recursive: true });
+    expect(await made.newDevice()).toBe(true);
+    expect(stopped).toEqual(['/opt/jarvis-collab/bin/collab-claude']);
+    expect(started).toEqual(['/opt/jarvis-collab/bin/collab-claude', '/opt/jarvis-collab/bin/collab-claude']);
+    expect(existsSync(folder)).toBe(false);
+    const retired = readdirSync(join(dir, 'peers')).filter((one) => one.startsWith('engine.retired-'));
+    expect(retired).toHaveLength(1);
+    expect(retired[0]).not.toBe('engine.retired-older');
+    expect(readFileSync(join(dir, 'peers', retired[0]!, 'keys'), 'utf8')).toBe('first');
+    // What another way set aside is not touched.
+    expect(existsSync(`${folder}.left-kept`)).toBe(true);
+    made.stop();
+  });
+
   test('without the block the self-hosted path is as it was', () => {
     const { made, started, envs } = setup({ enginePath: '/opt/collab/collab-claude', stray: 'https://mine.invalid' });
     expect(made.managed()).toBe(false);

@@ -36,6 +36,7 @@ import type { JarvisConfig } from '../config/types.ts';
 import { PEER_READ_MS, engineErrorCode } from './link.ts';
 import type { PeerDecision, PeerLink } from './link.ts';
 import { peerPlain } from './notes.ts';
+import { readBoundedText } from '../util/bounded-body.ts';
 
 export interface ManagedCollab {
   serverUrl: string;
@@ -54,13 +55,36 @@ export const MANAGED_KEYSTORE = 'file';
 export const MANAGED_DOORBELL_SKEW_MS = 5 * 60_000;
 /** The most a doorbell's body may be. */
 export const MANAGED_DOORBELL_MAX_BYTES = 4096;
-/** How often the roster is read when nothing rang. */
+/** How often the roster is read when nothing rang (with about a quarter of jitter). */
 export const MANAGED_ROSTER_EVERY_MS = 10 * 60_000;
 /** The first wait before a sign-in that did not finish is tried again, and the longest. */
 export const MANAGED_LOGIN_FIRST_MS = 5_000;
 export const MANAGED_LOGIN_MAX_MS = 5 * 60_000;
-/** How long one sign-in may take, all of it. */
-export const MANAGED_LOGIN_MS = 3 * 60_000;
+/**
+ * The longest wait after a refusal that waiting will not mend (401, 403, 404,
+ * a server that is not hosting's): something is wrong with the instance's
+ * setup, and it is said once in the log.
+ */
+export const MANAGED_LOGIN_HARD_MAX_MS = 60 * 60_000;
+/** How much each wait is moved, either way, so that a fleet does not ask at the same moment. */
+export const MANAGED_JITTER = 0.25;
+/**
+ * How long one sign-in may take, all of it. Longer than the engine's own
+ * five minutes for its login (LOGIN_WAIT_MS in the engine), so that a try
+ * again never starts a second login while the first is still alive there.
+ */
+export const MANAGED_LOGIN_MS = 6 * 60_000;
+/** The least time between two roster reads and syncs that a doorbell caused. */
+export const MANAGED_RING_GAP_MS = 10_000;
+/**
+ * Hosting's answer (409, these words exactly) when the engine's device was
+ * revoked or replaced at the relays: the engine must make a new one.
+ */
+export const MANAGED_DEVICE_GONE = 'device is no longer usable; the engine must make a new one';
+/** At most one new device in this long. */
+export const MANAGED_DEVICE_RESET_EVERY_MS = 60 * 60_000;
+/** The most of hosting's answer to a sign-in that is read. */
+export const MANAGED_LOGIN_ANSWER_MAX_BYTES = 16 * 1024;
 /** One request to hosting, and the knock on the engine's door (which waits for the engine's own token exchange). */
 export const MANAGED_REQUEST_MS = 15_000;
 export const MANAGED_CALLBACK_MS = 60_000;
@@ -154,22 +178,48 @@ async function signedPost(managed: ManagedCollab, url: string, fields: Record<st
   });
 }
 
-/** Hosting's word for why it said no: a few plain words, for the log. */
+/** Hosting's word for why it said no: a few plain words, for the log. Read under a cap. */
 async function refusal(response: Response): Promise<string> {
+  const read = await readBoundedText(response, 4096);
+  if (!read.ok) return '';
   try {
-    const parsed = JSON.parse((await response.text()).slice(0, 4096)) as { error?: unknown };
+    const parsed = JSON.parse(read.text) as { error?: unknown };
     return typeof parsed.error === 'string' ? peerPlain(parsed.error, 160) : '';
   } catch {
     return '';
   }
 }
 
+/** A wait moved by up to a quarter either way. */
+export function jittered(ms: number, random: () => number = Math.random): number {
+  return Math.max(0, Math.round(ms * (1 - MANAGED_JITTER + 2 * MANAGED_JITTER * random())));
+}
+
+/**
+ * The engine's own door on this machine, as the page names it: exactly one
+ * `redirect_uri`, plain http to 127.0.0.1 with a port, path /callback and
+ * nothing else; and exactly one `state`. Null when the page does not have both.
+ */
+function pageDoor(page: URL): { door: URL; state: string } | null {
+  const doors = page.searchParams.getAll('redirect_uri');
+  const states = page.searchParams.getAll('state');
+  if (doors.length !== 1 || states.length !== 1 || !states[0]) return null;
+  let door: URL;
+  try { door = new URL(doors[0]!); } catch { return null; }
+  if (door.protocol !== 'http:' || door.hostname !== '127.0.0.1' || !door.port || door.pathname !== '/callback' || door.search || door.hash || door.username || door.password) return null;
+  return { door, state: states[0] };
+}
+
 /**
  * Completes the engine's sign-in for it. `url` is the page the engine asked
  * to open. Nothing is sent when it is not hosting's page.
  */
-export async function managedLogin(managed: ManagedCollab, url: string, options: { fetch?: typeof fetch; now?: () => number } = {}): Promise<ManagedLoginDone> {
+export async function managedLogin(managed: ManagedCollab, url: string, options: { fetch?: typeof fetch; now?: () => number; signal?: AbortSignal } = {}): Promise<ManagedLoginDone> {
   if (!managedAuthorizeMatches(managed, url)) return { ok: false, why: 'not_ours' };
+  // A page that does not name the engine's door and its state exactly once is not the engine's sign-in.
+  const named = pageDoor(new URL(url));
+  if (!named) return { ok: false, why: 'not_ours' };
+  if (options.signal?.aborted) return { ok: false, why: 'callback' };
   const get = options.fetch ?? fetch;
   let response: Response;
   try {
@@ -178,24 +228,25 @@ export async function managedLogin(managed: ManagedCollab, url: string, options:
     return { ok: false, why: 'unreachable' };
   }
   if (response.status !== 200) return { ok: false, why: 'refused', status: response.status, error: await refusal(response) };
+  const answer = await readBoundedText(response, MANAGED_LOGIN_ANSWER_MAX_BYTES);
+  if (!answer.ok) return { ok: false, why: 'bad_answer' };
   let redirect: URL;
   try {
-    const parsed = JSON.parse((await response.text()).slice(0, 16 * 1024)) as { redirect?: unknown };
+    const parsed = JSON.parse(answer.text) as { redirect?: unknown };
     redirect = new URL(typeof parsed.redirect === 'string' ? parsed.redirect : '');
   } catch {
     return { ok: false, why: 'bad_answer' };
   }
-  // The way back goes to the engine's own door on this machine, the one it named in the page, and nowhere else.
-  const asked = new URL(url);
-  const door = asked.searchParams.get('redirect_uri');
-  const doorUrl = door ? (() => { try { return new URL(door); } catch { return null; } })() : null;
-  if (redirect.protocol !== 'http:' || redirect.hostname !== '127.0.0.1' || redirect.username || redirect.password || redirect.pathname !== '/callback') return { ok: false, why: 'bad_answer' };
-  if (door && (!doorUrl || doorUrl.origin !== redirect.origin || doorUrl.pathname !== redirect.pathname)) return { ok: false, why: 'bad_answer' };
-  const state = asked.searchParams.get('state');
-  if (state !== null && redirect.searchParams.get('state') !== state) return { ok: false, why: 'bad_answer' };
+  // The way back goes to the engine's own door on this machine, the one it named in the page, with the page's state.
+  if (redirect.protocol !== 'http:' || redirect.username || redirect.password || redirect.hash) return { ok: false, why: 'bad_answer' };
+  if (redirect.origin !== named.door.origin || redirect.pathname !== named.door.pathname) return { ok: false, why: 'bad_answer' };
+  const states = redirect.searchParams.getAll('state');
+  if (states.length !== 1 || states[0] !== named.state) return { ok: false, why: 'bad_answer' };
+  // Stopped meanwhile: nothing is knocked on.
+  if (options.signal?.aborted) return { ok: false, why: 'callback' };
   try {
     // Answered once the engine has exchanged the code for its tokens.
-    const told = await get(redirect.toString(), { redirect: 'manual', signal: AbortSignal.timeout(MANAGED_CALLBACK_MS) });
+    const told = await get(redirect.toString(), { redirect: 'manual', signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(MANAGED_CALLBACK_MS)]) : AbortSignal.timeout(MANAGED_CALLBACK_MS) });
     return told.status < 400 ? { ok: true } : { ok: false, why: 'callback', status: told.status };
   } catch {
     return { ok: false, why: 'callback' };
@@ -210,9 +261,45 @@ export interface ManagedRoster {
   people: ManagedRosterPerson[];
 }
 
-/** A name from outside, made safe as one the owner types is (src/notch/people.ts, peopleName). */
+/**
+ * A name from outside, made safe as one the owner types is (src/notch/people.ts,
+ * peopleName), after NFKC: fullwidth and other compatibility forms become the
+ * letters they stand for.
+ */
 export function managedName(text: string): string {
-  return peerPlain(text, MANAGED_NAME_MAX).replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/\s+/g, ' ').trim();
+  return peerPlain(text.normalize('NFKC'), MANAGED_NAME_MAX).replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Letters of other scripts that look like Latin ones, and digits that look like letters. Lower case: the key is folded first. */
+const LOOK_ALIKE: Record<string, string> = {
+  // Cyrillic
+  '\u0430': 'a', '\u0431': 'b', '\u0432': 'b', '\u0435': 'e', '\u0451': 'e', '\u043a': 'k', '\u043c': 'm', '\u043d': 'h', '\u043e': 'o',
+  '\u0440': 'p', '\u0441': 'c', '\u0442': 't', '\u0443': 'y', '\u0445': 'x', '\u0456': 'i', '\u0457': 'i', '\u0458': 'j', '\u0455': 's',
+  '\u0501': 'd', '\u04cf': 'l', '\u0261': 'g', '\u044c': 'b', '\u0475': 'v', '\u051b': 'q', '\u051d': 'w',
+  // Greek
+  '\u03b1': 'a', '\u03b2': 'b', '\u03b5': 'e', '\u03b7': 'n', '\u03b9': 'i', '\u03ba': 'k', '\u03bd': 'v', '\u03bf': 'o', '\u03c1': 'p',
+  '\u03c4': 't', '\u03c5': 'u', '\u03c7': 'x', '\u03bc': 'u', '\u03c9': 'w', '\u03b6': 'z',
+  // Digits and marks read as letters
+  '0': 'o', '1': 'l', '|': 'l',
+};
+
+/**
+ * What a name looks like, for telling two names apart: NFKC, marks taken off,
+ * folded to lower case, look-alike letters of Cyrillic and Greek (and digits
+ * that look like letters) read as the Latin ones, the space and the marks
+ * between words made one space. Two names with the same key look the same.
+ */
+export function managedNameKey(name: string): string {
+  const plain = name.normalize('NFKC').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  return [...plain].map((one) => LOOK_ALIKE[one] ?? one).join('').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** Two names that can be taken for each other: the same key, or one is the other's first words. */
+export function managedNamesClash(a: string, b: string): boolean {
+  const x = managedNameKey(a);
+  const y = managedNameKey(b);
+  if (!x || !y) return false;
+  return x === y || y.startsWith(`${x} `) || x.startsWith(`${y} `);
 }
 
 /** The roster as hosting answers it, checked. Null when it is not one. An entry that does not check is left out. */
@@ -252,16 +339,16 @@ export async function readManagedRoster(managed: ManagedCollab, options: { fetch
   }
   if (response.status !== 200) return { ok: false, why: 'refused', status: response.status, error: await refusal(response) };
   try {
-    const text = await response.text();
-    if (text.length > MANAGED_ROSTER_MAX_BYTES) return { ok: false, why: 'bad_answer' };
-    const roster = parseManagedRoster(JSON.parse(text));
+    const read = await readBoundedText(response, MANAGED_ROSTER_MAX_BYTES);
+    if (!read.ok) return { ok: false, why: 'bad_answer' };
+    const roster = parseManagedRoster(JSON.parse(read.text));
     return roster ? { ok: true, roster } : { ok: false, why: 'bad_answer' };
   } catch {
     return { ok: false, why: 'bad_answer' };
   }
 }
 
-export type ManagedDoorbellVerdict = 'ok' | 'bad_signature' | 'bad_body' | 'stale';
+export type ManagedDoorbellVerdict = 'ok' | 'bad_signature' | 'bad_body' | 'stale' | 'replayed';
 
 /**
  * Checks a doorbell from hosting: the signature over the exact bytes, by
@@ -275,8 +362,17 @@ export function checkManagedDoorbell(secret: string, raw: string, signature: str
   if (!body || typeof body !== 'object' || body.event !== 'roster_changed' || typeof body.at !== 'string') return 'bad_body';
   const at = Date.parse(body.at);
   if (!Number.isFinite(at) || Math.abs(now - at) > MANAGED_DOORBELL_SKEW_MS) return 'stale';
+  // Hosting puts the moment of each ring in it, so each one this instance takes is newer than the last.
+  // A ring that is not is one that was taken already, sent again by somebody who saw it.
+  if (at <= lastRing) return 'replayed';
+  lastRing = at;
   return 'ok';
 }
+
+/** The moment of the last ring that was taken: one brain is one instance. */
+let lastRing = 0;
+/** For tests: forget the last ring. */
+export function forgetManagedRings(): void { lastRing = 0; }
 
 /** What the doorbell route rings. Set by the brain while managed peers run (src/daemon/notch-wiring.ts). */
 let doorbell: (() => void) | null = null;
@@ -290,6 +386,9 @@ export function ringManagedDoorbell(): boolean {
 
 export interface ManagedPeersOptions {
   link: PeerLink;
+  /** The least time between two roster reads and syncs that a doorbell caused. For tests; MANAGED_RING_GAP_MS otherwise. */
+  ringGapMs?: number;
+  random?: () => number;
   /** The block as it stands now: its secrets and addresses may be rotated under a running brain. */
   config: () => ManagedCollab | null;
   fetch?: typeof fetch;
@@ -299,6 +398,13 @@ export interface ManagedPeersOptions {
   rosterEveryMs?: number;
   loginFirstMs?: number;
   loginMaxMs?: number;
+  loginHardMaxMs?: number;
+  /**
+   * Gives the engine a new device: stops it, sets its folder aside and starts
+   * it again (./setup.ts). Called only on hosting's MANAGED_DEVICE_GONE, at
+   * most once an hour. Without it, that answer is a refusal like any other.
+   */
+  newDevice?: () => Promise<boolean>;
   noClock?: boolean;
 }
 
@@ -316,13 +422,32 @@ export class ManagedPeers {
   private stopped = false;
   private signing: Promise<boolean> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
-  private tick: ReturnType<typeof setInterval> | null = null;
+  private tick: ReturnType<typeof setTimeout> | null = null;
   private wait: number;
+  /** The longest wait now: higher after a refusal that waiting will not mend. */
+  private ceiling: number;
+  private warned = false;
+  /** Aborted at stop: nothing is knocked on, and nothing more is sent, after it. */
+  private readonly stopping = new AbortController();
+  /** A page that is being handed to hosting now. A second one meanwhile is not sent. */
+  private paging = false;
+  /** The doorbell's work: one running, one waiting at most. */
+  private ringing: Promise<void> | null = null;
+  private dirty = false;
+  private lastRing = Number.NEGATIVE_INFINITY;
+  /** Counts the roster reads, so that an answer to an older read never lands after a newer one. */
+  private rosterGeneration = 0;
+  private readonly ringHook = (): void => { void this.ring(); };
+  /** When the engine was last given a new device. */
+  private lastReset = Number.NEGATIVE_INFINITY;
   private readonly log: (line: string) => void;
+  private readonly random: () => number;
 
   constructor(private readonly options: ManagedPeersOptions) {
     this.wait = options.loginFirstMs ?? MANAGED_LOGIN_FIRST_MS;
+    this.ceiling = options.loginMaxMs ?? MANAGED_LOGIN_MAX_MS;
     this.log = options.log ?? (() => { /* quiet */ });
+    this.random = options.random ?? Math.random;
   }
 
   start(): void {
@@ -331,32 +456,68 @@ export class ManagedPeers {
     const { link } = this.options;
     link.manage();
     link.onChange(() => this.check());
+    // Hosting's doorbell (/api/webhooks/usejarvis/collab) rings this one while it runs.
+    setManagedDoorbell(this.ringHook);
     void this.roster();
-    if (!this.options.noClock) {
-      this.tick = setInterval(() => { void this.roster().then(() => this.options.link.refresh()); }, this.options.rosterEveryMs ?? MANAGED_ROSTER_EVERY_MS);
-      (this.tick as { unref?: () => void }).unref?.();
-    }
+    if (!this.options.noClock) this.schedule();
     this.check();
   }
 
   stop(): void {
     this.stopped = true;
+    this.stopping.abort();
     if (this.retry) { clearTimeout(this.retry); this.retry = null; }
-    if (this.tick) { clearInterval(this.tick); this.tick = null; }
+    if (this.tick) { clearTimeout(this.tick); this.tick = null; }
+    if (doorbell === this.ringHook) setManagedDoorbell(null);
   }
 
-  /** The doorbell: the team changed. The roster is read again and the engine asks its server for its contacts. */
-  async ring(): Promise<void> {
-    if (this.stopped) return;
-    await this.roster();
-    await this.options.link.sync();
+  /** The roster every ten minutes or so, each wait moved a little. */
+  private schedule(): void {
+    this.tick = setTimeout(() => {
+      this.tick = null;
+      if (this.stopped) return;
+      void this.roster().then(() => this.options.link.refresh()).finally(() => { if (!this.stopped) this.schedule(); });
+    }, jittered(this.options.rosterEveryMs ?? MANAGED_ROSTER_EVERY_MS, this.random));
+    (this.tick as { unref?: () => void }).unref?.();
+  }
+
+  /**
+   * The doorbell: the team changed. The roster is read again and the engine
+   * asks its server for its contacts. However often it rings, one of these
+   * runs at a time, one more waits behind it, and two are at least
+   * MANAGED_RING_GAP_MS apart.
+   */
+  ring(): Promise<void> {
+    if (this.stopped) return Promise.resolve();
+    if (this.ringing) { this.dirty = true; return this.ringing; }
+    this.ringing = (async () => {
+      try {
+        do {
+          this.dirty = false;
+          const gap = this.options.ringGapMs ?? MANAGED_RING_GAP_MS;
+          const since = Date.now() - this.lastRing;
+          if (since < gap) await new Promise((resolve) => setTimeout(resolve, gap - since));
+          if (this.stopped) return;
+          this.lastRing = Date.now();
+          await this.roster();
+          if (this.stopped) return;
+          await this.options.link.sync();
+        } while (this.dirty && !this.stopped);
+      } finally {
+        this.ringing = null;
+      }
+    })();
+    return this.ringing;
   }
 
   /** Reads the roster and gives it to the link. A roster that could not be read leaves the last one standing. */
   async roster(): Promise<boolean> {
     const managed = this.options.config();
     if (!managed || this.stopped) return false;
+    const generation = ++this.rosterGeneration;
     const read = await readManagedRoster(managed, { ...(this.options.fetch ? { fetch: this.options.fetch } : {}), ...(this.options.now ? { now: this.options.now } : {}) });
+    // A newer read was started meanwhile: its answer is the one that counts, whichever comes back first.
+    if (generation !== this.rosterGeneration || this.stopped) return false;
     if (!read.ok) {
       this.log(`[peers] the team's roster could not be read (${read.why}${read.status ? ` ${read.status}` : ''}${read.error ? `: ${read.error}` : ''})`);
       return false;
@@ -385,35 +546,87 @@ export class ManagedPeers {
     const managed = this.options.config();
     if (!managed || this.stopped) return false;
     let why = '';
-    const server = (() => { try { return new URL(managed.serverUrl).host.toLowerCase(); } catch { return ''; } })();
+    /** A refusal that waiting will not mend. */
+    let hard = false;
+    /** Hosting says the engine's device is gone for good: the engine must make a new one. */
+    let gone = false;
     const text = await link.call('account', { action: 'login' }, {
       // Hosting's server, and no other. The block in the system config was the yes, as making an organisation is for its host (rule 39).
       server: async (decision: PeerDecision) => {
-        if (!server || (decision.host ?? '').toLowerCase() !== server) { why = 'another server'; return null; }
+        const live = this.options.config() ?? managed;
+        const server = (() => { try { return new URL(live.serverUrl).host.toLowerCase(); } catch { return ''; } })();
+        if (this.stopped) return null;
+        if (!server || (decision.host ?? '').toLowerCase() !== server) { why = 'another server'; hard = true; return null; }
         // The link takes no yes sooner than a line could have been read. No key answers this, so it waits that long.
         await new Promise((resolve) => setTimeout(resolve, PEER_READ_MS + 100));
-        return { choice: 'yes' };
+        return this.stopped ? null : { choice: 'yes' };
       },
       // Hosting's page goes to hosting, signed, and its answer to the engine's own door. Any other page goes nowhere.
       page: async (decision: PeerDecision) => {
-        const live = this.options.config() ?? managed;
-        const done = await managedLogin(live, decision.url ?? '', { ...(this.options.fetch ? { fetch: this.options.fetch } : {}), ...(this.options.now ? { now: this.options.now } : {}) });
-        if (done.ok) return {};
-        why = `${done.why}${done.status ? ` ${done.status}` : ''}${done.error ? `: ${done.error}` : ''}`;
-        return null;
+        // Stopped, or a page is being handed over already: this one is not.
+        if (this.stopped || this.paging) return null;
+        this.paging = true;
+        try {
+          // The block as it stands now: a secret rotated by SIGHUP since the sign-in began is the one that signs.
+          const live = this.options.config() ?? managed;
+          const done = await managedLogin(live, decision.url ?? '', {
+            signal: this.stopping.signal,
+            ...(this.options.fetch ? { fetch: this.options.fetch } : {}), ...(this.options.now ? { now: this.options.now } : {}),
+          });
+          if (done.ok && !this.stopped) return {};
+          if (!done.ok) {
+            why = `${done.why}${done.status ? ` ${done.status}` : ''}${done.error ? `: ${done.error}` : ''}`;
+            hard = done.why === 'not_ours' || (done.why === 'refused' && done.status !== undefined && done.status !== 409 && done.status !== 429 && done.status < 500);
+            gone = done.why === 'refused' && done.status === 409 && done.error === MANAGED_DEVICE_GONE;
+          }
+          return null;
+        } finally {
+          this.paging = false;
+        }
       },
     }, MANAGED_LOGIN_MS).then((result) => result.text, () => '');
+    if (this.stopped) return false;
     await link.refresh();
     const account = link.account();
     if (account.signedIn && account.registered) {
       this.wait = this.options.loginFirstMs ?? MANAGED_LOGIN_FIRST_MS;
+      this.ceiling = this.options.loginMaxMs ?? MANAGED_LOGIN_MAX_MS;
+      this.warned = false;
       this.log('[peers] signed in to the team');
       if (await this.roster()) await link.refresh();
       return true;
     }
     if (this.stopped) return false;
-    const wait = this.wait;
-    this.wait = Math.min(this.wait * 2, this.options.loginMaxMs ?? MANAGED_LOGIN_MAX_MS);
+    if (gone && this.options.newDevice) {
+      const at = (this.options.now ?? Date.now)();
+      if (at - this.lastReset >= MANAGED_DEVICE_RESET_EVERY_MS) {
+        this.lastReset = at;
+        this.log('[peers] hosting says this device is no longer usable: setting the engine\'s folder aside and making a new device');
+        const made = await this.options.newDevice();
+        if (this.stopped) return false;
+        if (made) {
+          // The engine starts again with a new device; when it is up, the link says so and it is signed in (check).
+          this.wait = this.options.loginFirstMs ?? MANAGED_LOGIN_FIRST_MS;
+          this.retry = setTimeout(() => { this.retry = null; this.check(); }, jittered(this.wait, this.random));
+          (this.retry as { unref?: () => void }).unref?.();
+          return false;
+        }
+        this.log('[peers] the engine\'s folder could not be set aside for a new device');
+      }
+      // A second time within the hour: nothing is reset again, and it waits like any refusal that waiting will not mend.
+      hard = true;
+    }
+    if (hard) {
+      this.ceiling = this.options.loginHardMaxMs ?? MANAGED_LOGIN_HARD_MAX_MS;
+      // Straight to the long waits: trying again soon changes nothing.
+      this.wait = Math.max(this.wait, this.options.loginMaxMs ?? MANAGED_LOGIN_MAX_MS);
+      if (!this.warned) {
+        this.warned = true;
+        this.log(`[peers] WARNING: hosting refused this instance's sign-in (${why}). Retrying slowly, up to once an hour, until it is fixed.`);
+      }
+    }
+    const wait = jittered(this.wait, this.random);
+    this.wait = Math.min(this.wait * 2, this.ceiling);
     // The engine's word for it, or ours. Never its prose: that can quote the page.
     const code = engineErrorCode(text);
     this.log(`[peers] the sign-in to the team did not finish (${why || code || (text ? 'not signed in' : 'no answer')}), trying again in ${Math.round(wait / 1000)} s`);

@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { createHmac } from 'node:crypto';
 import { createApiRoutes, type ApiContext } from './api-routes.ts';
 import type { JarvisConfig } from '../config/types.ts';
-import { setManagedDoorbell } from '../peers/managed.ts';
+import { forgetManagedRings, setManagedDoorbell } from '../peers/managed.ts';
 
 type Handler = (req: Request) => Response | Promise<Response>;
 
@@ -39,6 +39,7 @@ const ring = (body: string, secret = DOORBELL) => new Request('http://localhost/
 });
 const body = (at = new Date().toISOString()) => JSON.stringify({ event: 'roster_changed', at });
 
+beforeEach(() => forgetManagedRings());
 afterEach(() => setManagedDoorbell(null));
 
 describe('POST /api/webhooks/usejarvis/collab', () => {
@@ -73,6 +74,18 @@ describe('POST /api/webhooks/usejarvis/collab', () => {
     const odd = new Request('http://localhost/api/webhooks/usejarvis/collab', { method: 'POST', headers: { 'x-jarvis-signature': '\u00e9'.repeat(64) }, body: body() });
     expect((await route()(odd)).status).toBe(401);
     expect(rung).toBe(0);
+  });
+
+  it('refuses the same signed doorbell a second time, and rings nothing for it', async () => {
+    let rung = 0;
+    setManagedDoorbell(() => { rung++; });
+    const once = body();
+    expect((await route()(ring(once))).status).toBe(200);
+    const again = await route()(ring(once));
+    expect(again.status).toBe(409);
+    expect(rung).toBe(1);
+    expect((await route()(ring(body(new Date(Date.now() + 1000).toISOString())))).status).toBe(200);
+    expect(rung).toBe(2);
   });
 
   it('rejects a stale or a future doorbell', async () => {
