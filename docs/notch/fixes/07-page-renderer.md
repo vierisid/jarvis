@@ -146,8 +146,9 @@ Six steps, each shipping alone.
 - `refuse` also answers a page of this version that the brain does not
   know on this connection (the brain was started again): it says hello.
 - Not built: the `shown` message and a fuse clock started by it. (`held`
-  mirrored to the other desktop was built later, owner decision B5.) (The "did not go out" line for a lost
-  fuse was built later, owner decision B4.) The fuse keeps `ms + 1500` from when it was put, with `left` and
+  mirrored to the other desktop was built later, owner decision B5; the
+  "did not go out" line for a lost fuse too, owner decision B4.) The fuse
+  keeps `ms + 1500` from when it was put, with `left` and
   `NOTCH_FUSE_SEEN_MS` from step 2. `since` that fails the gate is logged,
   not refused (owner decision 2 still open).
 - `NotchSurface.act` stays as the name for an `effect`; park, mouth, eye
@@ -269,20 +270,31 @@ Open, none of them needed for steps 1 to 3:
    is not a send of the notch's: its lost fuse says nothing, as before.
    Follow-up, 30 November 2026 (owner): the line was seldom seen, since a
    fuse is lost when no page answered, most often because the notch went
-   away. Built: with no page up, or when no page said it had shown the
-   line, it is kept (`src/notch/lost.ts`, one inbox item, as news missed
-   with no notch up) and said when a page comes up; a page that showed it
-   changes nothing. Said once: each is off the list as it is put on the
-   notch, so not again on another desktop or after a reconnect (a page
-   that goes away again in those 3 s does not get it again). Where the
-   thing is is asked when it is said, by the feature's own `lost`
-   function (approvals, questions), so "decided elsewhere" holds. Up to 5
-   kept, the oldest dropped, none older than 24 h; said one after another,
-   each its own line, the oldest first (not merged: each has its own
-   "where"). In memory only: a brain restart loses them. One kept while a
-   page was up that never said it showed it waits in the count and is said
-   at the next hello when the notch is free, or in the next round. Held
-   back like any news by quiet hours, a call or a stop.
+   away. Built (`src/notch/lost.ts`): with no page up, when no page said it
+   had shown the line, or when something else took the notch while it was
+   up, it is kept, and said when the notch is next free with a page up. A
+   page that showed it changes nothing: the line is as before.
+   - Said later it is named by the fuse's words: "Earlier: Sending Marco
+     the first mail. That did not go out. It still waits." (a question adds
+     its title in brackets). The app and the person of the fuse go with it.
+   - Where the thing is is asked again then (`late`), and only what is
+     still true is said: an approval or question decided meanwhile says how;
+     a chase says "It still waits." only while its question waits or it is
+     still stuck; a call's follow-up "It is kept with the call." only while
+     the call is there and it was not sent; a reply "The reply is kept
+     here." only while it still waits in Home (the Gmail draft is not
+     claimed later: it cannot be seen). Otherwise the bare line.
+   - One inbox item, owed its say (`owed`): a hello where another thing
+     speaks first says it right after; a re-add keeps its turn.
+   - A line a page said it showed is not said again. One no page showed
+     (the page went away, something urgent took the notch) goes back first
+     in the list: said twice rather than never.
+   - Up to 5, the oldest dropped; one older than 24 h is dropped, and the
+     item leaves the count when the last goes. Said one after another, the
+     oldest first, not merged (each has its own "where"). In memory only.
+   - Not counted in the morning's "N need you" (the thing itself is). It
+     does count among what arrived during a call: it is owed after it.
+   - Held back like any news by quiet hours, a call or a stop.
 4. Version mismatch: refuse and reload once, or keep logging.
 5. Second desktop: mirror `held` too, in step 4.
    Owner, 30 November 2026: yes, build it. Built: the first answer that
@@ -293,7 +305,7 @@ Open, none of them needed for steps 1 to 3:
    showing that line open marks it answered where it stands (not drawn
    again: an arrival would come in again and a field be emptied); a page
    where it is still arriving lands it answered; a page that had answered
-   itself is drawn the line as before. An undo does not un-hold a line (it
+   itself too keeps it as it is (it was drawn twice before the review). An undo does not un-hold a line (it
    holds a fuse as `done` does), so it is mirrored the same way. A page
    that says hello later gets `held` in its `state`, as before. An older
    page of version 2 draws the patched line again, answered: same result,

@@ -5,6 +5,7 @@ import { NOTCH_QUESTION_FUSE_MS } from './questions.ts';
 import type { NotchClock } from './stage.ts';
 import type { HumanRequest, InputField } from '../workflows/runtime/human-input-contract.ts';
 import { NotchInbox } from './inbox.ts';
+import { attachNotchLostLines, notchLostWhere } from './lost.ts';
 import type { NotchAnswerAct, NotchLine, NotchToPage } from './protocol.ts';
 import { attachNotchQuestions, notchQuestionShape, questionWords } from './questions.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface } from './surface.ts';
@@ -74,7 +75,7 @@ function harness(options: { clock?: NotchClock } = {}) {
   });
   const line = (): NotchLine | null => surface.current().line;
   return {
-    store, answers, questions, logs, opened, line, inbox, actions, db,
+    store, answers, questions, logs, opened, line, inbox, actions, db, surface,
     refuse: (with_: { status: number; error?: string } | null) => { refuse = with_; },
     ask(q: HumanRequest): HumanRequest { store.set(q.id, q); return q; },
     said: (): string => (line()?.say ?? []).map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join(''),
@@ -338,6 +339,24 @@ describe('what is written down of an answer to a workflow', () => {
       expect(h.answers).toEqual([]);
       expect(entries(h)).toEqual([]);
     }
+  });
+
+  test('a lost answer no page showed is kept named by its question, and where it is is asked again when said', async () => {
+    const time = testClock();
+    const h = harness({ clock: time.clock });
+    const keeper = attachNotchLostLines(h.surface, h.inbox, async () => true);
+    const kept: { where: Parameters<typeof notchLostWhere>[0]; named: unknown[] }[] = [];
+    keeper.keep = (where, _extras, named = []) => { kept.push({ where, named }); };
+    const q = h.ask(request());
+    await h.sync();
+    await h.answer('yes');
+    await time.advance(NOTCH_QUESTION_FUSE_MS + 1500);
+    await time.advance(3200 + 1500);
+    expect(kept).toHaveLength(1);
+    expect(kept[0]!.named).toEqual(['Approving', ' (', { em: 'Send the 30 invoices' }, ')']);
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual(['It still waits.']);
+    h.store.set(q.id, { ...q, status: 'approved' });
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual(['It was answered somewhere else.']);
   });
 
   test('Esc on approve-or-reject is the no, and a rejection that was taken is written down', async () => {

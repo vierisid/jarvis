@@ -509,7 +509,7 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
   });
   registry.setInbox(inbox);
   // A lost fuse's "That did not go out." that no page was up to show is said when one comes up (B4).
-  attachNotchLostLines(surface, inbox, notchSayLostNow, { now: dayNow });
+  attachNotchLostLines(surface, inbox, notchSayLostNow, { now: dayNow, ...(deps.clock ? { clock: deps.clock } : {}) });
   // A page has come up: the inbox hears it first (it listens from its making), then each part in NOTCH_ORDER.hello.
   surface.onHello((sidecarId) => registry.hello(sidecarId));
   // Whether the person is there (pass 8). First: the inbox asks it whether a line may come up.

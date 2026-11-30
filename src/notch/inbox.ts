@@ -61,6 +61,11 @@ export interface NotchItem {
   /** Said once and then gone, whatever the person does: news, not a question. */
   once?: boolean;
   /**
+   * It is owed its say: whenever it cannot speak at once it keeps its turn, and speaks the moment the notch
+   * is free, also after another that was chosen to speak first. A lost fuse's line nobody saw (./lost.ts).
+   */
+  owed?: boolean;
+  /**
    * The person started it (they asked, or are speaking): its first line can
    * be answered at once, with none of the moment a line that came by itself
    * is given.
@@ -219,7 +224,7 @@ export class NotchInbox {
       return;
     }
     // No notch was up, or everything was held: it gets its say when that ends.
-    if (item.speaks && (this.surface.listening() === 0 || this.heldBack(item))) entry.missed = true;
+    if (item.speaks && (item.owed || this.surface.listening() === 0 || this.heldBack(item))) entry.missed = true;
     this.pushCount();
   }
 
@@ -507,7 +512,7 @@ export class NotchInbox {
     playing.stage.stop();
     // It was chosen to speak of several that waited. It spoke: the others stay in the count. It was gone:
     // they keep their turn, and the next of them speaks below.
-    if (playing.others && end !== 'gone') for (const other of playing.others) other.missed = false;
+    if (playing.others && end !== 'gone') for (const other of playing.others) if (!other.item.owed) other.missed = false;
     const then = playing.then;
     // What was asked for while this had the notch comes first: the person asked for it.
     const wanted = this.afterwards.splice(0).filter((one) => this.now() - one.at <= NOTCH_AFTER_MS);

@@ -184,13 +184,17 @@ What holds for all of them:
     It says once "That did not go out.", with where the thing is when that
     is true ("It still waits.", "Already denied. Nothing was run.", ...),
     and sends nothing again (owner decision B4, 30 November 2026). With no
-    page up to show that line, or when no page said it had shown it, the
-    line is kept and said when a page comes up (`./lost.ts`): once, on
-    whichever desktops are up then, never again after; where the thing is
-    is asked again then, so a request decided meanwhile says how it was.
-    At most 5 are kept, the oldest dropped, none older than a day, said one
-    after another, the oldest first. Kept in memory only: a brain started
-    again has none.
+    page up to show that line, when no page said it had shown it, or when
+    something else took the notch while it was up, the line is kept and
+    said when the notch is next free with a page up (`./lost.ts`), named by
+    the fuse's words ("Earlier: Sending Marco the first mail. That did not
+    go out. It still waits."). Where the thing is is asked again then, and
+    only what is still true is said (a request decided meanwhile says how
+    it was; one that cannot be told says nothing of where it is). Once a
+    page said it showed it, it is not said again; one no page showed is
+    said again rather than never. At most 5 are kept, the oldest dropped,
+    none older than a day, said one after another, the oldest first. Kept
+    in memory only: a brain started again has none.
 23. **What a key may approve.** Whatever the notch can show whole: a shell
     command, a file write, a delete, an install, a message, stopping an
     agent. The rule a spoken yes follows (nothing destructive by voice) is
@@ -4173,10 +4177,10 @@ What changed from version 1, message by message:
   and shows no undo). The first answer that holds a line is told the same
   way, at once, to every other page (a `patch` with the line and `held:
   true`; the page that answered is told nothing more). A page that shows
-  that line open marks it answered where it stands, without drawing it
-  again, and one where it is still coming in along the edge lands it
-  answered (owner decision B5, 30 November 2026). A page never reopens a
-  fuse it said ran out. A stage
+  that line (open, or answered by itself too) marks it answered where it
+  stands, without drawing it again, and one where it is still coming in
+  along the edge lands it answered (owner decision B5, 30 November 2026).
+  A page never reopens a fuse it said ran out. A stage
   on the brain takes an answer's key once too, and keeps nothing for a line
   whose wait is over: no second yes, no done after an undo, no second done.
   An answer names the run of the brain it answers (`brain`, from its

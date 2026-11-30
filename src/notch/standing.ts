@@ -810,8 +810,9 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
       // The yes that was just given, on the sheet with both mails: read before the fuse answers.
       asked: { seen: 'sheet', how: notchAskedHow(stage) },
       fuse: { say: ['Sending ', em(first(chase.name)), ' the first mail…'], ms: NOTCH_CHASE_FUSE_MS, extras: { src: 'mail' } },
-      // Nobody saw the fuse burn out: the question is still there to be asked.
-      lost: ['It still waits.'],
+      // Nobody saw the fuse burn out: the question is still there to be asked. Said later, only while it still
+      // is (its line still waits, and nothing has started a chase to that address meanwhile).
+      lost: (late) => (!late || (deps.inbox.has(`chase-ask-${chase.id}`) && cannotStart(chase) === null) ? ['It still waits.'] : []),
       held: () => cannotStart(chase),
       still: () => cannotStart(chase),
       act: async () => {
@@ -978,7 +979,8 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
           const played = await playDecidable<'paused' | 'closed', null>(stage, {
             asked: { seen: 'sheet', how: yesHow },
             fuse: { say: ['Sending ', em(name), ` ${which}…`], ms: NOTCH_CHASE_FUSE_MS, extras: { src: 'mail' } },
-            lost: ['It still waits.'],
+            // Said later, only while the chase is still stuck on it.
+            lost: (late) => (!late || store.chase(chase.id)?.state === 'stuck' ? ['It still waits.'] : []),
             held: () => (deps.paused?.() ? 'paused' : null),
             look: unsure ? { went: () => wentAlready(fresh) } : null,
             still: closed,

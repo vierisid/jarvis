@@ -443,6 +443,31 @@ describe('what cannot wait, and what arrived while nobody could be told', () => 
     expect(fuse.shows).toEqual([]);
   });
 
+  test('one that is owed its say keeps its turn: it speaks when the one chosen first is done, and also arriving with a page up', async () => {
+    const h = harness({ page: false });
+    const a = item('a'), owed = item('owed', 'rest', { owed: true }), c = item('c');
+    for (const each of [a, owed, c]) h.inbox.add(each);
+    await settle();
+    h.fromPage({ type: 'hello', v: 2 });
+    await settle();
+    expect(h.said()).toBe('a?');
+    await h.answer('yes');
+    // Not given up for the one that spoke first: it speaks now. The other that had the same chance waits in the count.
+    expect(h.said()).toBe('owed?');
+    await h.answer('yes');
+    expect(h.line()).toBeNull();
+    expect(c.shows).toEqual([]);
+    // With a page up and something on the notch, it still waits for its turn, and has it when that is done.
+    const busy = item('busy'), late = item('late', 'rest', { owed: true });
+    h.inbox.add(busy);
+    await settle();
+    h.inbox.add(late);
+    await settle();
+    expect(h.said()).toBe('busy?');
+    await h.answer('yes');
+    expect(h.said()).toBe('late?');
+  });
+
   test('what arrived while no notch was up is said when one comes up: one of them, an urgent one first', async () => {
     const h = harness({ page: false });
     const a = item('a'), b = item('b', 'clock', { urgent: true }), c = item('c');

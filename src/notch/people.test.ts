@@ -17,6 +17,7 @@ import { NOTCH_FILE_FUSE_MS, NOTCH_FILE_PICKED_FUSE_MS, fileChoiceMessages, file
 import type { PeerFileFound } from './people-files.ts';
 import type { NotchLine, NotchToPage } from './protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface } from './surface.ts';
+import { attachNotchLostLines } from './lost.ts';
 import type { NotchSurfacePort } from './surface.ts';
 import { PeerLink } from '../peers/link.ts';
 import { PEER_FILE_MAX, PEER_FILE_PART, peerNoteRead, peerNoteText } from '../peers/notes.ts';
@@ -244,7 +245,7 @@ function side(server: FakeServer, id: string, handle: string, more: { clock?: No
   const words = (parts: NotchLine['say'] | undefined): string => (parts ?? []).map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('');
   const answer = async (act: string, extra: Record<string, unknown> = {}): Promise<void> => { fromPage({ type: 'answer', id: line()!.id, act, ...extra }); await settle(); };
   return {
-    engine, link, store, people, inbox, logs, opened, state, line, pushed, worked, acted, make, timeState, lookState, agentState, chaseState, callState,
+    engine, link, store, people, inbox, logs, opened, state, line, pushed, worked, acted, make, timeState, lookState, agentState, chaseState, callState, surface,
     saved, filesDir, fileState, lookedFor, held, thought, readState, actions, actionsDb,
     /** Getting in, when this side was given it. */
     setup: setup as FakeSetup,
@@ -4338,6 +4339,20 @@ describe('what is written down of what is sent to somebody', () => {
     await leo.people.look();
     expect(leo.engine.inbox.length).toBe(0);
     expect(entries(sam)).toEqual([]);
+  });
+
+  test('a lost file offer no page showed is kept named by its fuse: said later it is not a bare "that"', async () => {
+    const time = handClock();
+    const { sam } = await joined({ clock: time.clock });
+    const keeper = attachNotchLostLines(sam.surface, sam.inbox, async () => true);
+    const named: string[] = [];
+    keeper.keep = (_where, _extras, parts = []) => { named.push(parts.map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('')); };
+    expect(sam.people.sendFile(LEO, { name: 'deck.pdf', bytes: new Uint8Array(300).fill(7) })).toBe(true);
+    await settle();
+    await time.advance(NOTCH_FILE_FUSE_MS + 1500);
+    await time.advance(3200 + 1500);
+    expect(named).toHaveLength(1);
+    expect(named[0]).toBe('Offering Leo the file deck.pdf, 1 KB…');
   });
 
   test('a file: offered is one entry, and the same entry says sent once they have it', async () => {

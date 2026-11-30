@@ -678,7 +678,9 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
         // No page said anything: the notch went away while the letter was up.
         if (offering) await stage.say(left ? ['Not sent: the notch went away while the letter was up. The draft is still in your Gmail drafts.'] : ['Not sent: the notch went away while the letter was up. The reply is kept.'], 4200, { mood: 'careful', src: 'mail' });
         // A reply's fuse nobody saw to its end: said once, with where the reply is (owner decision B4).
-        else await notchSayLost(stage, left ? ['The draft is still in your Gmail drafts.'] : ['The reply is kept here.'], { src: 'mail' });
+        // Said later, the draft in Gmail is not known any more: only that the reply still waits here, while it does.
+        else await notchSayLost(stage, (late) => (!late ? (left ? ['The draft is still in your Gmail drafts.'] : ['The reply is kept here.'])
+          : store.proposal(id)?.state === 'ready' ? ['The reply is kept here.'] : []), { src: 'mail' }, ['Sending to ', em(who)]);
         return 'waits';
       }
       if (end.state === 'not_sent') {

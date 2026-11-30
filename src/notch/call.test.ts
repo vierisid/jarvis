@@ -11,6 +11,7 @@ import {
 } from './call.ts';
 import { attachNotchActions } from './actions.ts';
 import { NotchInbox } from './inbox.ts';
+import { attachNotchLostLines, notchLostWhere, type NotchLostWhere } from './lost.ts';
 import type { NotchAnswerAct, NotchBlock, NotchLine, NotchPart, NotchToPage } from './protocol.ts';
 import { NotchSettings } from './settings.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from './surface.ts';
@@ -885,6 +886,23 @@ describe('what is written down of the follow-up of a call', () => {
     expect(entries(lost)).toEqual([]);
   });
 
+  test('a lost follow-up not seen is kept named, and said later it is kept with the call only while it is', async () => {
+    const h = harness();
+    const kept = spyLost(h.surface, h.inbox);
+    await h.call();
+    await h.answer('yes');
+    await h.answer('yes');
+    await h.advance(NOTCH_CALL_FUSE_MS + 1500);
+    await h.advance(3200 + 1500);
+    expect(kept).toHaveLength(1);
+    expect(text(kept[0]!.named)).toBe('Sending to Sam…');
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual(['It is kept with the call.']);
+    // The call was forgotten meanwhile: nothing is kept with it any more.
+    h.db.run('DELETE FROM notch_calls');
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual([]);
+    expect(notchLostWhere(kept[0]!.where, false)).toEqual(['It is kept with the call.']);
+  });
+
   test('the page would not press Send: one entry, not done; sent on the next yes, the same entry says done', async () => {
     const h = await upTo({ sends: [{ ok: false, why: 'the thread did not open', pressed: false }, { ok: true }] });
     await h.answer('done');
@@ -932,3 +950,11 @@ describe('what is written down of the follow-up of a call', () => {
     expect(h.calls.store.recent()[0]!.notes!.sentAt).not.toBeNull();
   });
 });
+
+/** Records what a lost fuse's line hands the keeper when no page said it showed it (./lost.ts), in place of keeping it. */
+function spyLost(surface: NotchSurface, inbox: NotchInbox): { where: NotchLostWhere; named: NotchPart[] }[] {
+  const kept: { where: NotchLostWhere; named: NotchPart[] }[] = [];
+  const keeper = attachNotchLostLines(surface, inbox, async () => true);
+  keeper.keep = (where, _extras, named = []) => { kept.push({ where, named }); };
+  return kept;
+}

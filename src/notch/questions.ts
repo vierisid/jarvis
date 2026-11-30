@@ -31,6 +31,7 @@
 import type { HumanRequest, InputField } from '../workflows/runtime/human-input-contract.ts';
 import { notchAskedHow, type NotchActionAsked, type NotchActionEntry, type NotchActionHow, type NotchActionOutcome, type NotchActions } from './actions.ts';
 import { playDecidable } from './decide.ts';
+import { notchLostNamed } from './lost.ts';
 import type { NotchFeatureDef } from './feature.ts';
 import type { NotchInbox, NotchItem, NotchItemEnd } from './inbox.ts';
 import type { NotchPart } from './protocol.ts';
@@ -126,6 +127,8 @@ export function attachNotchQuestions(inbox: NotchInbox, deps: NotchQuestionDeps)
       const decided = await playDecidable(stage, {
         asked: { seen: 'line', how },
         fuse: { say: said, ms: fuseMs, extras: { mood: 'work', who: request.workflowName || undefined } },
+        // Said later, what was answered names its question.
+        named: [...notchLostNamed(said), ' (', em(oneLine(request.title)), ')'],
         // Nobody saw the fuse burn out: a question still open waits for its answer. One answered meanwhile
         // somewhere else does not.
         lost: () => {

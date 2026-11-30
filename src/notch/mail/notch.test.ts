@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { attachNotchActions } from '../actions.ts';
 import { NotchInbox } from '../inbox.ts';
+import { attachNotchLostLines, notchLostWhere, type NotchLostWhere } from '../lost.ts';
 import { NOTCH_FUSE_SEEN_MS, notchRuled, parseNotchToPage, type NotchAnswerAct, type NotchBlock, type NotchLine, type NotchPart, type NotchToPage } from '../protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from '../surface.ts';
 import { MAIL_WHY_DRAFT_THERE, type MailReplyPlan, type MailReplySession, type MailStep, type Mailbox } from './mailbox.ts';
@@ -309,6 +310,23 @@ describe('a prepared reply on the notch', () => {
     // Said once, with where the reply is (owner decision B4, 30 November 2026). Nothing is sent by it.
     expect(h.said()).toBe('That did not go out. The reply is kept here.');
     expect(h.did).toEqual(['write', 'discard']);
+  });
+
+  test('a lost reply not seen is kept named; said later it says the reply is kept only while it is, and nothing of a draft it cannot see', async () => {
+    const h = harness([row()], { steps: { discard: { ok: false, why: 'no bin' } } });
+    const kept = spyLost(h.surface, h.inbox);
+    await h.arrive();
+    await h.answer('yes');
+    await h.answer('yes');
+    await h.advance(MAIL_FUSE_MS + 2000);
+    await h.advance(3200 + 1500);
+    expect(kept).toHaveLength(1);
+    expect(text(kept[0]!.named)).toBe('Sending to Leo');
+    expect(notchLostWhere(kept[0]!.where, false)).toEqual(['The draft is still in your Gmail drafts.']);
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual(['The reply is kept here.']);
+    // Answered by hand meanwhile: nothing of where it is.
+    h.store.move(row().id, 'ready', 'answered', 0);
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual([]);
   });
 
   test('a fuse nobody saw burn out whose draft could not be taken away says where the draft is', async () => {
@@ -2302,3 +2320,11 @@ describe('what is written down of a reply (the list of what the notch did)', () 
     expect(h.store.proposal(row().id)!.state).toBe('sent');
   });
 });
+
+/** Records what a lost fuse's line hands the keeper when no page said it showed it (./lost.ts), in place of keeping it. */
+function spyLost(surface: NotchSurface, inbox: NotchInbox): { where: NotchLostWhere; named: NotchPart[] }[] {
+  const kept: { where: NotchLostWhere; named: NotchPart[] }[] = [];
+  const keeper = attachNotchLostLines(surface, inbox, async () => true);
+  keeper.keep = (where, _extras, named = []) => { kept.push({ where, named }); };
+  return kept;
+}

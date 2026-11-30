@@ -2,10 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { attachNotchActions } from './actions.ts';
 import { NotchInbox } from './inbox.ts';
+import { attachNotchLostLines, notchLostWhere, type NotchLostWhere } from './lost.ts';
 import type { MailThread } from './mail/thread.ts';
 import type { NotchBlock, NotchLine, NotchPart, NotchToPage } from './protocol.ts';
 import {
-  NOTCH_AUTO_REPLY_MS, NOTCH_CHASE_FUSE_MS, NOTCH_CHASE_LOOK_FRESH_MS, NOTCH_CHASE_WAIT_MIN_MS, attachNotchStanding, chaseAutoReply, chaseBy, chaseDay, chaseMail, chaseRequest, chaseSubject, eyeRequest, mailAutoReply,
+  NOTCH_AUTO_REPLY_MS, NOTCH_CHASE_FUSE_MS, NOTCH_CHASE_LOOK_FRESH_MS, NOTCH_CHASE_WAIT_MIN_MS, NotchStandingStore, attachNotchStanding, chaseAutoReply, chaseBy, chaseDay, chaseMail, chaseRequest, chaseSubject, eyeRequest, mailAutoReply,
   type StandingMail, type StandingPerson,
 } from './standing.ts';
 import { NotchStage } from './stage.ts';
@@ -131,7 +132,7 @@ function harness(options: {
     await settle();
   };
   return {
-    standing, sent, asked, eyes, logs, line, said, pass, speak, reply, inbox, actions, db,
+    standing, sent, asked, eyes, logs, line, said, pass, speak, reply, inbox, actions, db, surface,
     fired: () => fired, looks: () => looks,
     arrives: (...threads: MailThread[]) => { read(threads); },
     arriving: (...threads: MailThread[]) => { arriving = threads; },
@@ -490,6 +491,22 @@ describe('until it is done', () => {
     await h.pass(3500);
     expect(h.sent).toEqual([]);
     expect(h.standing.counts().chases).toBe(0);
+  });
+
+  test('the lost line not seen is kept named, and said later it says the question waits only while it does', async () => {
+    const h = harness();
+    const kept = spyLost(h.surface, h.inbox);
+    await h.speak("Get Sam's answer on the contract by Friday");
+    await h.reply('yes');
+    await h.pass(NOTCH_CHASE_FUSE_MS + 1500);
+    await h.pass(3200 + 1500);
+    expect(kept).toHaveLength(1);
+    expect(text(kept[0]!.named)).toBe('Sending Sam the first mail…');
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual(['It still waits.']);
+    // Its question went overnight (let go, or replaced): said later, nothing of where it is.
+    h.inbox.remove(h.inbox.waiting().find((one) => one.id.startsWith('chase-ask-'))!.id);
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual([]);
+    expect(notchLostWhere(kept[0]!.where, false)).toEqual(['It still waits.']);
   });
 
   test('what would refuse a chase is said before any fuse burns', async () => {
@@ -904,6 +921,25 @@ describe('until it is done', () => {
     expect(h.said()).toBe('Taken back. Nothing was sent.');
     expect(h.sent.length).toBe(2);
     expect(h.standing.handable()[0]).toMatchObject({ state: 'stuck' });
+  });
+
+  test('a lost "try again" said later says it waits only while the chase is still stuck', async () => {
+    const h = harness({ waitMs: 60_000, send: [{ ok: true }, { ok: false, why: 'the thread did not open', pressed: false }] });
+    await started(h);
+    await h.pass(9000);
+    h.advance(60_000);
+    await h.standing.tick();
+    await settle();
+    const kept = spyLost(h.surface, h.inbox);
+    await h.reply('yes');
+    await h.pass(NOTCH_CHASE_FUSE_MS + 1500);
+    await h.pass(3200 + 1500);
+    expect(kept).toHaveLength(1);
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual(['It still waits.']);
+    const store = new NotchStandingStore(h.db);
+    const chase = store.chase(h.standing.handable()[0]!.id)!;
+    store.putChase({ ...chase, state: 'dropped' });
+    expect(notchLostWhere(kept[0]!.where, true)).toEqual([]);
   });
 
   test('a fuse of "try again" nobody saw burn out sends nothing, says so once, and the question is still there', async () => {
@@ -1580,3 +1616,11 @@ describe('what is written down of the mails of a chase', () => {
     expect(h.standing.counts().chases).toBe(1);
   });
 });
+
+/** Records what a lost fuse's line hands the keeper when no page said it showed it (./lost.ts), in place of keeping it. */
+function spyLost(surface: NotchSurface, inbox: NotchInbox): { where: NotchLostWhere; named: NotchPart[] }[] {
+  const kept: { where: NotchLostWhere; named: NotchPart[] }[] = [];
+  const keeper = attachNotchLostLines(surface, inbox, async () => true);
+  keeper.keep = (where, _extras, named = []) => { kept.push({ where, named }); };
+  return kept;
+}

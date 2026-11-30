@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { attachNotchDay, notchBackLine, notchEveningLine, notchMorningLine, notchMoveAt, notchSlippedLine } from './day.ts';
+import { attachNotchDay, notchBackLine, notchDayNeedsYou, notchEveningLine, notchMorningLine, notchMoveAt, notchSlippedLine } from './day.ts';
+import { NOTCH_LOST_ITEM } from './lost.ts';
+import { NOTCH_MAIL_ITEM } from './mail/notch.ts';
 import { NotchInbox } from './inbox.ts';
 import type { NotchAnswerAct, NotchLine, NotchPart, NotchToPage } from './protocol.ts';
 import { NotchSettings } from './settings.ts';
@@ -488,3 +490,10 @@ describe('what slipped today', () => {
   });
 });
 
+describe('what needs the person, for the morning line', () => {
+  test('a lost fuse\'s line said late is not counted: the thing it is about is counted on its own', () => {
+    expect(notchDayNeedsYou(NOTCH_LOST_ITEM)).toBe(false);
+    for (const id of ['morning', 'evening', 'back', NOTCH_MAIL_ITEM, 'soon:standup']) expect(notchDayNeedsYou(id)).toBe(false);
+    expect(notchDayNeedsYou('approval:42')).toBe(true);
+  });
+});
