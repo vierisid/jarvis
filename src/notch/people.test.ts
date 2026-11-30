@@ -415,6 +415,68 @@ describe('managed by hosting', () => {
     expect(sam.said()).toBe('Leo Rossi saw it.');
   });
 
+  /** Sam alone, with teammates named by the roster as given, all of them in Acme. */
+  async function managedWith(names: { id: string; name: string }[]) {
+    const sam = side(new FakeServer(), SAM, 'sam', { setup: { ready: true, hostable: false, managed: true } });
+    sam.engine.signedIn = true;
+    for (const one of names) sam.engine.contacts.set(one.id, { deviceId: one.id, localName: null, ownDevice: null, serverDisplayName: 'x', createdAt: 1, trust: 'vouched' });
+    sam.link.manage();
+    sam.link.useRoster({ deviceId: SAM, orgs: [{ id: 'org_a', name: 'Acme' }], people: names.map((one) => ({ deviceId: one.id, name: one.name, orgs: ['org_a'] })) });
+    await sam.refresh();
+    return sam;
+  }
+  const sentTo = (sam: { engine: FakeEngine }): unknown[] => sam.engine.calls.filter((call) => call.tool === 'send_message').map((call) => call.args.to);
+
+  test('a teammate who names herself "Ada" does not catch "tell Ada ..." meant for Ada Lovelace: the owner is asked which', async () => {
+    const sam = await managedWith([{ id: LEO, name: 'Ada Lovelace' }, { id: ANNA, name: 'Ada' }]);
+    const names = sam.link.people().map((one) => one.name);
+    expect(names.some((one) => one === 'Ada' || one === 'Ada Lovelace')).toBe(false);
+    expect(await sam.say('tell Ada the review moved to Friday')).toBe(true);
+    expect(sam.said()).toBe('More than one person here can be called Ada. Which one?');
+    const options = sam.options()!;
+    expect(options).toHaveLength(3);
+    expect(options[2]).toBe('None of them');
+    expect(sentTo(sam)).toEqual([]);
+    await sam.pick(options.findIndex((one) => one.startsWith('Ada Lovelace (')));
+    expect(sam.said()).toStartWith('Telling Ada Lovelace (');
+    expect(sam.said()).toContain('The review moved to Friday');
+    await sam.done();
+    expect(sentTo(sam)).toEqual([LEO]);
+  });
+
+  test('"None of them" sends nothing', async () => {
+    const sam = await managedWith([{ id: LEO, name: 'Ada Lovelace' }, { id: ANNA, name: 'Ada' }]);
+    await sam.say('tell Ada hi');
+    await sam.pick(2);
+    expect(sam.said()).toBe('Nothing was sent.');
+    await sam.done();
+    expect(sentTo(sam)).toEqual([]);
+  });
+
+  test('two called "Ada Lovelace": no bare name, no number, and "tell Ada Lovelace 2 more people are coming" asks which', async () => {
+    const sam = await managedWith([{ id: LEO, name: 'Ada Lovelace' }, { id: ANNA, name: 'Ada Lovelace' }]);
+    const names = sam.link.people().map((one) => one.name);
+    expect(names.every((one) => /^Ada Lovelace \(#[0-9a-f]{4}\)$/.test(one))).toBe(true);
+    expect(await sam.say('tell Ada Lovelace 2 more people are coming')).toBe(true);
+    expect(sam.said()).toBe('More than one person here can be called Ada Lovelace. Which one?');
+    const at = sam.options()!.findIndex((one) => one === sam.link.people().find((p) => p.id === ANNA)!.name);
+    await sam.pick(at);
+    expect(sam.said()).toContain('2 more people are coming');
+    await sam.done();
+    expect(sentTo(sam)).toEqual([ANNA]);
+  });
+
+  test('a first name two teammates share asks which; the whole name goes at once', async () => {
+    const sam = await managedWith([{ id: LEO, name: 'Ada Lovelace' }, { id: ANNA, name: 'Ada Byron' }]);
+    expect(sam.link.people().map((one) => one.name)).toEqual(['Ada Lovelace', 'Ada Byron']);
+    await sam.say('tell Ada hi');
+    expect(sam.said()).toBe('More than one person here can be called Ada. Which one?');
+    await sam.pick(2);
+    await sam.done();
+    await sam.say('tell Ada Byron hi');
+    expect(sam.said()).toStartWith('Telling Ada Byron: Hi');
+  });
+
   test('a request from a teammate is still asked of the person, never answered by the brain', async () => {
     const { sam, leo } = await managedPair();
     expect(await sam.say("ask Leo's Pillow what changed in the last deck")).toBe(true);

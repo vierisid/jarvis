@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createHmac } from 'node:crypto';
 import { engineEnv } from './engine-process.ts';
 import { PeerLink, managedPeople } from './link.ts';
 import {
-  ManagedPeers, checkManagedDoorbell, managedAuthorizeMatches, managedEnginePins, managedLogin, parseManagedRoster,
-  readManagedCollab, readManagedRoster, ringManagedDoorbell, setManagedDoorbell,
+  MANAGED_DEVICE_GONE, MANAGED_LOGIN_MS, ManagedPeers, checkManagedDoorbell, forgetManagedRings, jittered, managedAuthorizeMatches, managedEnginePins, managedLogin,
+  managedNameKey, managedNamesClash, parseManagedRoster, readManagedCollab, readManagedRoster, ringManagedDoorbell, setManagedDoorbell,
 } from './managed.ts';
+import { deviceTag } from './link.ts';
 import type { ManagedCollab, ManagedRoster } from './managed.ts';
 import { FakeEngine, FakeServer } from './testing/fake-engines.ts';
 
@@ -30,6 +31,7 @@ const BLOCK = {
 const MANAGED = readManagedCollab({ usejarvis_collab: BLOCK })!;
 const sign = (secret: string, body: string): string => createHmac('sha256', secret).update(body).digest('hex');
 
+beforeEach(() => forgetManagedRings());
 afterEach(() => setManagedDoorbell(null));
 
 describe('the usejarvis_collab block', () => {
@@ -128,6 +130,18 @@ function hosting(managed: ManagedCollab = MANAGED) {
 
 const PAGE = `${BLOCK.authorize_url}?response_type=code&client_id=collab-mcp&redirect_uri=${encodeURIComponent('http://127.0.0.1:43123/callback')}&state=s-1&device_id=${ME}`;
 
+describe('waits and limits', () => {
+  test('each wait is moved by up to a quarter either way', () => {
+    expect(jittered(1000, () => 0)).toBe(750);
+    expect(jittered(1000, () => 1)).toBe(1250);
+    expect(jittered(1000, () => 0.5)).toBe(1000);
+  });
+
+  test('one sign-in is given longer than the engine gives its own login (five minutes)', () => {
+    expect(MANAGED_LOGIN_MS).toBeGreaterThan(5 * 60_000);
+  });
+});
+
 describe('signing in without a browser', () => {
   test('only hosting\'s own page is hosting\'s page', () => {
     expect(managedAuthorizeMatches(MANAGED, PAGE)).toBe(true);
@@ -179,6 +193,36 @@ describe('signing in without a browser', () => {
       expect(await managedLogin(MANAGED, PAGE, { fetch: get })).toEqual({ ok: false, why: 'bad_answer' });
       expect(door).toEqual([]);
     }
+  });
+
+  test('a page without exactly one door and one state is not the engine\'s, and nothing is sent', async () => {
+    const door = encodeURIComponent('http://127.0.0.1:43123/callback');
+    for (const page of [
+      `${BLOCK.authorize_url}?response_type=code&state=s-1&device_id=${ME}`,
+      `${BLOCK.authorize_url}?response_type=code&redirect_uri=${door}&device_id=${ME}`,
+      `${BLOCK.authorize_url}?redirect_uri=${door}&redirect_uri=${door}&state=s-1`,
+      `${BLOCK.authorize_url}?redirect_uri=${door}&state=s-1&state=s-2`,
+      `${BLOCK.authorize_url}?redirect_uri=${door}&state=`,
+      `${BLOCK.authorize_url}?redirect_uri=${encodeURIComponent('http://127.0.0.1/callback')}&state=s-1`,
+      `${BLOCK.authorize_url}?redirect_uri=${encodeURIComponent('http://localhost:43123/callback')}&state=s-1`,
+      `${BLOCK.authorize_url}?redirect_uri=${encodeURIComponent('http://127.0.0.1:43123/callback?x=1')}&state=s-1`,
+      `${BLOCK.authorize_url}?redirect_uri=${encodeURIComponent('https://evil.invalid/callback')}&state=s-1`,
+    ]) {
+      const { get, calls } = hosting();
+      expect(await managedLogin(MANAGED, page, { fetch: get })).toEqual({ ok: false, why: 'not_ours' });
+      expect(calls).toEqual([]);
+    }
+  });
+
+  test('an answer or a roster too large is not read whole', async () => {
+    const big = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url === BLOCK.login_url) return new Response(JSON.stringify({ redirect: 'http://127.0.0.1:43123/callback?state=s-1', pad: 'x'.repeat(20_000) }));
+      if (url === BLOCK.roster_url) return new Response(JSON.stringify({ deviceId: null, orgs: [], people: [], pad: 'x'.repeat(1024 * 1024 + 10) }));
+      throw new Error('knocked');
+    }) as typeof fetch;
+    expect(await managedLogin(MANAGED, PAGE, { fetch: big })).toEqual({ ok: false, why: 'bad_answer' });
+    expect(await readManagedRoster(MANAGED, { fetch: big })).toEqual({ ok: false, why: 'bad_answer' });
   });
 
   test('hosting that does not answer is said as such', async () => {
@@ -248,11 +292,46 @@ describe('naming the team', () => {
   };
   const contact = (deviceId: string, more: Record<string, unknown> = {}) => ({ deviceId, localName: null, ownDevice: null, trust: 'vouched', status: 'active', statusReason: null, ...more });
 
-  test('vouched contacts are named by the roster, with their organisations, and two of one name are told apart', () => {
-    expect(managedPeople({ contacts: [contact(ADA), contact(LEO)] }, roster)).toEqual([
+  test('vouched contacts are named by the roster, with their organisations', () => {
+    expect(managedPeople({ contacts: [contact(ADA), contact(GONE)] }, roster)).toEqual([
       { id: ADA, name: 'Ada Lovelace', own: false, trust: 'vouched', orgs: ['Acme', 'Globex'] },
-      { id: LEO, name: 'Ada Lovelace 2', own: false, trust: 'vouched', orgs: ['Globex'] },
+      { id: GONE, name: 'Gone Person', own: false, trust: 'vouched', orgs: ['Acme'] },
     ]);
+  });
+
+  test('two of one name both lose the bare name: told apart by an organisation only they are in, else by a device mark', () => {
+    const people = managedPeople({ contacts: [contact(ADA), contact(LEO)] }, roster);
+    // Ada is in Acme and Globex, Leo's Ada only in Globex: Acme tells her apart; nothing tells the other apart but the device.
+    expect(people).toEqual([
+      { id: ADA, name: 'Ada Lovelace (Acme)', called: 'Ada Lovelace', own: false, trust: 'vouched', orgs: ['Acme', 'Globex'] },
+      { id: LEO, name: `Ada Lovelace (#${deviceTag(LEO)})`, called: 'Ada Lovelace', own: false, trust: 'vouched', orgs: ['Globex'] },
+    ]);
+    expect(people.some((one) => one.name === 'Ada Lovelace')).toBe(false);
+    // The same whatever order the engine lists them in.
+    const reversed = managedPeople({ contacts: [contact(LEO), contact(ADA)] }, roster);
+    expect(reversed.map((one) => [one.id, one.name]).sort()).toEqual(people.map((one) => [one.id, one.name]).sort());
+    expect(deviceTag(LEO)).toMatch(/^[0-9a-f]{4}$/);
+  });
+
+  test('a name that is the first word of another\'s clashes with it: "Ada" does not catch what is meant for "Ada Lovelace"', () => {
+    const mallory: ManagedRoster = { ...roster, people: [{ deviceId: ADA, name: 'Ada Lovelace', orgs: ['org_a'] }, { deviceId: SHY, name: 'Ada', orgs: ['org_a'] }] };
+    const people = managedPeople({ contacts: [contact(ADA), contact(SHY)] }, mallory);
+    expect(people.map((one) => one.name)).toEqual([`Ada Lovelace (#${deviceTag(ADA)})`, `Ada (#${deviceTag(SHY)})`]);
+    expect(people.map((one) => one.called)).toEqual(['Ada Lovelace', 'Ada']);
+  });
+
+  test('look-alike letters from other scripts and fullwidth forms clash with the Latin name', () => {
+    expect(managedNameKey('\u0410da Lovelace')).toBe('ada lovelace');
+    expect(managedNameKey('\uff21\uff44\uff41 Lovelace')).toBe('ada lovelace');
+    expect(managedNameKey('\u0391d\u03b1 L\u043evel\u0430ce')).toBe('ada lovelace');
+    expect(managedNameKey('Ad\u00e1 Lovelace')).toBe('ada lovelace');
+    expect(managedNamesClash('Ada Lovelace', '\u0410da  Lovelace')).toBe(true);
+    expect(managedNamesClash('Ada Lovelace', 'Ada Byron')).toBe(false);
+    expect(managedNamesClash('Leo', 'Leonard')).toBe(false);
+    const cyrillic: ManagedRoster = { ...roster, people: [{ deviceId: ADA, name: 'Ada Lovelace', orgs: [] }, { deviceId: SHY, name: '\u0410da Lovelace', orgs: [] }] };
+    expect(managedPeople({ contacts: [contact(ADA), contact(SHY)] }, cyrillic).every((one) => one.name.includes('(#'))).toBe(true);
+    // Fullwidth letters are made the letters they stand for before anything else.
+    expect(parseManagedRoster({ deviceId: null, orgs: [], people: [{ deviceId: SHY, name: '\uff21\uff44\uff41', orgs: [] }] })!.people[0]!.name).toBe('Ada');
   });
 
   test('the engine decides who is reachable: removed, no longer listed and unverified contacts are hidden', () => {
@@ -277,8 +356,16 @@ describe('the doorbell', () => {
   const body = JSON.stringify({ event: 'roster_changed', at: '2026-11-27T10:00:00.000Z' });
 
   test('a good ring is taken', () => {
-    expect(checkManagedDoorbell(DOORBELL, body, sign(DOORBELL, body), at)).toBe('ok');
     expect(checkManagedDoorbell(DOORBELL, body, sign(DOORBELL, body), at + 4 * 60_000)).toBe('ok');
+  });
+
+  test('the same signed ring twice is taken once, and an older one not at all', () => {
+    expect(checkManagedDoorbell(DOORBELL, body, sign(DOORBELL, body), at)).toBe('ok');
+    expect(checkManagedDoorbell(DOORBELL, body, sign(DOORBELL, body), at)).toBe('replayed');
+    const older = JSON.stringify({ event: 'roster_changed', at: '2026-11-27T09:59:00.000Z' });
+    expect(checkManagedDoorbell(DOORBELL, older, sign(DOORBELL, older), at)).toBe('replayed');
+    const newer = JSON.stringify({ event: 'roster_changed', at: '2026-11-27T10:00:00.001Z' });
+    expect(checkManagedDoorbell(DOORBELL, newer, sign(DOORBELL, newer), at)).toBe('ok');
   });
 
   test('a bad signature is not, whatever its shape', () => {
@@ -316,7 +403,7 @@ async function until(done: () => boolean, ms = 5000): Promise<void> {
 }
 
 /** A managed brain's link and engine, with hosting in front of them. */
-function brain(more: { refuse?: number } = {}) {
+function brain(more: { refuse?: number; config?: () => ManagedCollab; ringGapMs?: number; loginHardMaxMs?: number; newDevice?: () => Promise<boolean> } = {}) {
   const server = new FakeServer();
   server.authorizeUrl = BLOCK.authorize_url;
   const engine = new FakeEngine(server, ME, 'me');
@@ -329,7 +416,11 @@ function brain(more: { refuse?: number } = {}) {
   const link = new PeerLink({ readMs: 0 });
   link.attach(engine);
   engine.dialog = link.dialog;
-  const peers = new ManagedPeers({ link, config: () => MANAGED, fetch: host.get, log: (line) => lines.push(line), loginFirstMs: 20, loginMaxMs: 80, noClock: true });
+  const peers = new ManagedPeers({
+    link, config: more.config ?? (() => MANAGED), fetch: host.get, log: (line) => lines.push(line), loginFirstMs: 20, loginMaxMs: 80, noClock: true,
+    ringGapMs: more.ringGapMs ?? 0, loginHardMaxMs: more.loginHardMaxMs ?? 200, random: () => 0.5,
+    ...(more.newDevice ? { newDevice: more.newDevice } : {}),
+  });
   return { server, engine, host, link, peers, lines };
 }
 
@@ -391,7 +482,7 @@ describe('a managed brain', () => {
     peers.stop();
   });
 
-  test('answers no sign-in question for another server, and sends no other page', async () => {
+  test('sends no page that is not hosting\'s', async () => {
     const { server, engine, host, link, peers } = brain();
     server.authorizeUrl = 'https://evil.invalid/api/collab/oauth/authorize';
     peers.start();
@@ -401,6 +492,166 @@ describe('a managed brain', () => {
     expect(link.account().signedIn).toBe(false);
     expect(host.calls.some((call) => call.url === BLOCK.login_url)).toBe(false);
     peers.stop();
+  });
+
+  test('answers no sign-in question for another server: no page is asked for, nothing is posted, and it is warned once', async () => {
+    // The engine's server is collab.invalid; this instance's relays are somewhere else.
+    const elsewhere = readManagedCollab({ usejarvis_collab: { ...BLOCK, server_url: 'https://relays.invalid' } })!;
+    const { engine, host, link, peers, lines } = brain({ config: () => elsewhere, loginHardMaxMs: 100 });
+    peers.start();
+    link.engineState('up');
+    await until(() => lines.filter((line) => line.includes('did not finish')).length >= 3, 8000);
+    expect(engine.pages).toEqual([]);
+    expect(host.calls.filter((call) => call.url === BLOCK.login_url || call.url.startsWith('http://127.0.0.1'))).toEqual([]);
+    expect(link.account().signedIn).toBe(false);
+    expect(lines.filter((line) => line.includes('WARNING'))).toHaveLength(1);
+    expect(lines.some((line) => line.includes('(another server)'))).toBe(true);
+    peers.stop();
+  });
+
+  test('a refusal that waiting will not mend backs off to the long ceiling and warns once; a 409 does not', async () => {
+    const { host, link, peers, lines } = brain();
+    for (let n = 0; n < 6; n++) host.state.login.push({ status: 403, body: { error: 'instance suspended' } });
+    peers.start();
+    link.engineState('up');
+    await until(() => lines.filter((line) => line.includes('did not finish')).length >= 3, 8000);
+    expect(lines.filter((line) => line.includes('WARNING'))).toHaveLength(1);
+    expect(lines.find((line) => line.includes('WARNING'))).toContain('refused 403: instance suspended');
+    peers.stop();
+    const soft = brain({ refuse: 1 });
+    soft.peers.start();
+    soft.link.engineState('up');
+    await until(() => soft.link.account().registered, 8000);
+    expect(soft.lines.some((line) => line.includes('WARNING'))).toBe(false);
+    soft.peers.stop();
+  });
+
+  test('a device hosting no longer takes is set aside once, and the new one signs in', async () => {
+    let resets = 0;
+    const made = brain({ newDevice: async () => { resets++; made.engine.signedIn = false; return true; } });
+    const { host, link, peers, lines } = made;
+    host.state.login.push({ status: 409, body: { error: MANAGED_DEVICE_GONE } });
+    peers.start();
+    link.engineState('up');
+    await until(() => link.account().signedIn && link.account().registered, 8000);
+    expect(resets).toBe(1);
+    expect(host.calls.filter((call) => call.url === BLOCK.login_url)).toHaveLength(2);
+    expect(lines.some((line) => line.includes('no longer usable'))).toBe(true);
+    expect(lines.some((line) => line.includes('WARNING'))).toBe(false);
+    peers.stop();
+  });
+
+  test('a second "no longer usable" within the hour sets nothing aside again, and waits like a refusal that waiting will not mend', async () => {
+    let resets = 0;
+    const made = brain({ newDevice: async () => { resets++; return true; } });
+    const { host, link, peers, lines } = made;
+    for (let n = 0; n < 4; n++) host.state.login.push({ status: 409, body: { error: MANAGED_DEVICE_GONE } });
+    peers.start();
+    link.engineState('up');
+    await until(() => lines.some((line) => line.includes('WARNING')), 8000);
+    await until(() => lines.filter((line) => line.includes('did not finish')).length >= 2, 8000);
+    expect(resets).toBe(1);
+    expect(lines.filter((line) => line.includes('WARNING'))).toHaveLength(1);
+    peers.stop();
+  });
+
+  test('a 409 with other words, or another status with these words, never sets the device aside', async () => {
+    for (const answer of [{ status: 409, body: { error: 'The previous device is still being removed; try again shortly.' } }, { status: 403, body: { error: MANAGED_DEVICE_GONE } }]) {
+      let resets = 0;
+      const { host, link, peers } = brain({ newDevice: async () => { resets++; return true; } });
+      host.state.login.push(answer);
+      peers.start();
+      link.engineState('up');
+      await until(() => link.account().signedIn, 8000);
+      expect(resets).toBe(0);
+      peers.stop();
+    }
+  });
+
+  test('a second page that comes while the first is being handed over is not sent', async () => {
+    const { engine, host, link, peers } = brain();
+    engine.doublePage = true;
+    peers.start();
+    link.engineState('up');
+    await until(() => link.account().signedIn);
+    expect(host.calls.filter((call) => call.url === BLOCK.login_url)).toHaveLength(1);
+    expect(host.door).toHaveLength(1);
+    peers.stop();
+  });
+
+  test('a secret rotated by SIGHUP while a sign-in runs signs the page with the new one', async () => {
+    const rotated = readManagedCollab({ usejarvis_collab: { ...BLOCK, secret: 'e5'.repeat(32) } })!;
+    let current = MANAGED;
+    const { engine, host, link, peers } = brain({ config: () => current });
+    const ask = link.dialog;
+    // The rotation lands between the engine's question about the server and its page.
+    engine.dialog = async (dialog) => { if (dialog.mode === 'form') current = rotated; return ask(dialog); };
+    const verify = host.get;
+    const seen: { body: string; signature: string | null }[] = [];
+    const get = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input) === BLOCK.login_url) seen.push({ body: String(init?.body), signature: new Headers(init?.headers).get('x-jarvis-signature') });
+      return verify(input, init);
+    }) as typeof fetch;
+    (peers as unknown as { options: { fetch: typeof fetch } }).options.fetch = get;
+    peers.start();
+    link.engineState('up');
+    await until(() => seen.length === 1);
+    expect(seen[0]!.signature).toBe(sign(rotated.secret, seen[0]!.body));
+    peers.stop();
+  });
+
+  test('after it stops, nothing is knocked on and the doorbell is not its own any more', async () => {
+    const { link, peers } = brain();
+    peers.start();
+    expect(ringManagedDoorbell()).toBe(true);
+    peers.stop();
+    expect(ringManagedDoorbell()).toBe(false);
+    const { get, calls, door } = hosting();
+    const stopped = new AbortController();
+    stopped.abort();
+    expect(await managedLogin(MANAGED, PAGE, { fetch: get, signal: stopped.signal })).toEqual({ ok: false, why: 'callback' });
+    expect(calls).toEqual([]);
+    expect(door).toEqual([]);
+    void link;
+  });
+
+  test('many rings at once make at most two reads and two syncs, apart by the gap', async () => {
+    const { engine, host, link, peers } = brain({ ringGapMs: 60 });
+    peers.start();
+    link.engineState('up');
+    await until(() => link.people().length === 1);
+    const syncs = engine.syncs;
+    const reads = host.calls.filter((call) => call.url === BLOCK.roster_url).length;
+    const began = Date.now();
+    await Promise.all(Array.from({ length: 25 }, () => peers.ring()));
+    // The second run may still be under way when the first ring's promise settles.
+    await until(() => !(peers as unknown as { ringing: unknown }).ringing);
+    expect(engine.syncs - syncs).toBeLessThanOrEqual(2);
+    expect(engine.syncs - syncs).toBeGreaterThanOrEqual(1);
+    expect(host.calls.filter((call) => call.url === BLOCK.roster_url).length - reads).toBeLessThanOrEqual(2);
+    if (engine.syncs - syncs === 2) expect(Date.now() - began).toBeGreaterThanOrEqual(55);
+    peers.stop();
+  });
+
+  test('an answer to an older roster read never lands after a newer one', async () => {
+    const { host, link, peers } = brain();
+    let release: () => void = () => {};
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    let n = 0;
+    const base = host.get;
+    (peers as unknown as { options: { fetch: typeof fetch } }).options.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input) !== BLOCK.roster_url) return base(input, init);
+      const mine = ++n;
+      if (mine === 1) { await slow; return Response.json({ deviceId: ME, orgs: [{ id: 'old', name: 'Old Org' }], people: [] }); }
+      return Response.json({ deviceId: ME, orgs: [{ id: 'new', name: 'New Org' }], people: [] });
+    }) as typeof fetch;
+    link.manage();
+    const first = peers.roster();
+    const second = peers.roster();
+    expect(await second).toBe(true);
+    release();
+    expect(await first).toBe(false);
+    expect(link.teams()).toEqual(['New Org']);
   });
 
   test('the doorbell reads the roster again and has the engine sync its contacts', async () => {

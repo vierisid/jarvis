@@ -2404,6 +2404,47 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   }));
   const route = (text: string): Hit | null => routeByIntents(byRoles, text);
 
+  /**
+   * Managed mode: a name that more than one person here can be taken for.
+   * Their names are chosen by themselves, so "tell Ada ..." with an "Ada" and
+   * an "Ada Lovelace" here, or with two called "Ada Lovelace", does not go to
+   * either by itself: the owner is asked which one (`said`). Also for a first
+   * name that two people share, which the fixed words never resolve.
+   */
+  function ambiguous(text: string): { called: string; people: PeerPerson[]; verb: string; words: string } | null {
+    if (!managed) return null;
+    const said = text.trim().replace(/\s+/g, ' ');
+    const people = others();
+    const ways = new Map<string, PeerPerson[]>();
+    const add = (way: string, one: PeerPerson): void => {
+      const key = way.toLowerCase();
+      const list = ways.get(key) ?? [];
+      if (!list.includes(one)) list.push(one);
+      ways.set(key, list);
+    };
+    for (const one of people) {
+      const called = one.called ?? one.name;
+      add(called, one);
+      const first = called.split(' ')[0]!;
+      if (first && first !== called) add(first, one);
+    }
+    for (const one of people) {
+      // "Ada" is somebody's whole name and the first word of another's: both are meant by it.
+      const called = (one.called ?? one.name).toLowerCase();
+      for (const other of people) if (other !== one && (other.called ?? other.name).toLowerCase().startsWith(`${called} `)) add(called, other);
+    }
+    const unclear = [...ways.entries()].filter(([, list]) => list.length > 1 || list.some((one) => one.called)).sort((a, b) => b[0].length - a[0].length);
+    for (const [way, list] of unclear) {
+      const found = new RegExp(`^(?:(?:please|ok|okay|hey|jarvis|pillow|can you|could you|would you)[,\\s]+)*(tell|message|ping|ask)\\s+${escaped(way)}(?![\\p{L}\\p{N}'\u2019(])[\\s,:]*(.*)$`, 'iu').exec(said);
+      if (!found) continue;
+      const words = found[2]!.replace(/^that\s+/i, '').trim();
+      if (/^(?:and|or|&|\+)(?:\s|$)/i.test(words)) return null;
+      const shown = list[0]!.called ?? list[0]!.name;
+      return { called: shown.toLowerCase() === way ? shown : cap(way), people: list, verb: found[1]!.toLowerCase(), words };
+    }
+    return null;
+  }
+
   /** A word to somebody, or a question for them: "tell Anna I'm late", "ask Leo if he is coming". */
   function said(text: string): Hit | null {
     // "Tell Leo I am late, Anna too": who is added at the end is one of them, and not in the words. The names and
@@ -2428,7 +2469,27 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     if (all && all.people.length > 1) return saidAll(text, all);
     // "Tell Leo and Leo hi": somebody named twice is one person.
     const to = all ? { person: all.people[0]!, verb: all.verb, words: all.words } : addressed(text);
-    if (!to) return null;
+    if (!to) {
+      const which = ambiguous(text);
+      if (!which) return null;
+      return {
+        did: `Ask which ${which.called} is meant.`,
+        run: () => {
+          inbox.present('people-which', async (stage) => {
+            const answer = await stage.choose(['More than one person here can be called ', em(which.called), '. Which one?'], [...which.people.map((one) => one.name), 'None of them']);
+            const chosen = answer.act === 'pick' ? which.people[answer.index ?? -1] : undefined;
+            if (!chosen) { await stage.say(['Nothing was sent.'], 2000); return; }
+            // Once this line is gone: the same road as if the whole name had been said.
+            const then = saidTo({ person: chosen, verb: which.verb, words: which.words }, text);
+            if (then) inbox.after(() => { inbox.own(() => { then.run(); }); });
+          });
+        },
+      };
+    }
+    return saidTo(to, text);
+  }
+
+  function saidTo(to: Addressed, text: string): Hit | null {
     if (/^['\u2019]s\b/i.test(to.words)) return null;
     const words = cap(peerPlain(to.words, NOTCH_PEOPLE_SAY_MAX));
     if (!words) {

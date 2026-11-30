@@ -25,6 +25,8 @@
 import type { EngineDialog, EngineDialogAnswer, EngineDialogField, EngineToolResult } from './engine-client.ts';
 import type { EngineState } from './engine.ts';
 import type { EngineReadFlags, EngineReadName } from './engine-read.ts';
+import { createHash } from 'node:crypto';
+import { managedNamesClash } from './managed.ts';
 import type { ManagedRoster } from './managed.ts';
 
 /** What the link needs of the engine. ./engine.ts is it; a test passes its own. */
@@ -184,6 +186,12 @@ export interface PeerPerson {
   trust: PeerTrust;
   /** Managed mode: the names of the organisations they are in with the owner. */
   orgs?: string[];
+  /**
+   * Managed mode: the name they are called by, when another person here could
+   * be taken for them (`name` then has a mark after it that nobody says, and
+   * a sentence that says this asks which one is meant).
+   */
+  called?: string;
 }
 
 export interface PeerAccount {
@@ -345,35 +353,51 @@ export function peerPeople(document: Record<string, unknown>): PeerPerson[] {
   return people;
 }
 
+/** A short mark of a device that stays the same whatever order the contacts come in. */
+export function deviceTag(id: string): string {
+  return createHash('sha256').update(id).digest('hex').slice(0, 4);
+}
+
 /**
  * The people of a managed brain: the engine's contacts that are active and
  * trusted (hosting vouched for them, or a code verified them), each named by
  * the roster. The engine decides who can be reached; the roster only names.
  * A contact the roster does not name keeps a name the owner typed, if it has
  * one, and is otherwise nobody here. One that is removed, or that the server
- * no longer lists, is not active, and is not shown. Two people with the same
- * name are told apart by a number after it, so that a name says one person.
+ * no longer lists, is not active, and is not shown.
+ *
+ * Names are chosen by the teammates themselves, so no name may be taken for
+ * another's. People whose names look the same (managedNameKey), or one of
+ * whom is called by the other's first words ("Ada" and "Ada Lovelace"), keep
+ * none of them bare: each is told apart by an organisation that only they of
+ * them are in, "Ada Lovelace (Acme)", or else by a mark of their device,
+ * "Ada Lovelace (#3f9a)". Neither is a number or a word that is said, and
+ * neither depends on the order the contacts come in.
  */
 export function managedPeople(document: Record<string, unknown>, roster: ManagedRoster | null): PeerPerson[] {
-  const people: PeerPerson[] = [];
-  const taken = new Set<string>();
   const orgName = new Map((roster?.orgs ?? []).map((org) => [org.id, org.name]));
+  const found: { id: string; base: string; own: boolean; trust: PeerTrust; orgs: string[] }[] = [];
   for (const raw of Array.isArray(document.contacts) ? document.contacts : []) {
     const contact = record(raw);
     const id = text(contact.deviceId);
     const trust = contact.trust;
     if (!id || contact.status !== 'active' || (trust !== 'verified' && trust !== 'vouched')) continue;
     if (roster?.deviceId && id === roster.deviceId) continue;
+    if (found.some((one) => one.id === id)) continue;
     const listed = roster?.people.find((one) => one.deviceId === id);
     const base = listed?.name || text(contact.localName).trim() || text(contact.ownDevice).trim();
     if (!base) continue;
-    let name = base;
-    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
-    taken.add(name.toLowerCase());
     const orgs = (listed?.orgs ?? []).map((org) => orgName.get(org)).filter((one): one is string => !!one);
-    people.push({ id, name, own: !!text(contact.ownDevice), trust, ...(orgs.length ? { orgs } : {}) });
+    found.push({ id, base, own: !!text(contact.ownDevice), trust, orgs });
   }
-  return people;
+  return found.map((one) => {
+    const clash = found.filter((other) => other !== one && managedNamesClash(one.base, other.base));
+    const person: PeerPerson = { id: one.id, name: one.base, own: one.own, trust: one.trust, ...(one.orgs.length ? { orgs: one.orgs } : {}) };
+    if (!clash.length) return person;
+    const theirs = new Set(clash.flatMap((other) => other.orgs));
+    const org = one.orgs.slice().sort().find((name) => !theirs.has(name));
+    return { ...person, name: `${one.base} (${org ?? `#${deviceTag(one.id)}`})`, called: one.base };
+  });
 }
 
 interface Calling { decide: PeerDecide }
