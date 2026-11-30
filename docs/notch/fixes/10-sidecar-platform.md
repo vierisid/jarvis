@@ -371,7 +371,10 @@ the shared seams.
   nothing it read": every named mutant of notch_elem.go fails a test; the
   Windows element's Children limit, Secure, Local and Release each fail a
   Windows test when broken (run on the desktop); the live test takes about
-  15 s.
+  15 s on the desktop and 29 s on windows-latest. Three mutants of the
+  Windows act platform cannot be pinned live, because every window a test
+  opens is Jarvis's own and is refused before them (B8, B9, B11 of the
+  review); the tables pin the same steps over the fake.
 - Step 6, phase B (act verbs home, front, find, hand, count, pitch): done in
   "notch: home, front, find, hand, count and pitch are done once for
   Windows and the Mac, over a small act platform". First pinned in "notch:

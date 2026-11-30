@@ -680,14 +680,10 @@ func TestLookElemWindowsElementReadsEachField(t *testing.T) {
 		return e.(*lookUIAElem)
 	}
 	ok := lookUIA{}.Read(func(elemAt lookElemAt) {
-		for _, name := range []string{"send", "field", "password", "cancel"} {
-			e := at(elemAt, name)
-			if e == nil {
-				return
-			}
-			e.Release()
-		}
 		send := at(elemAt, "send")
+		if send == nil {
+			return
+		}
 		defer send.Release()
 		if send.Role() != "Button" || send.Name() != "Send" || send.Secure() {
 			t.Errorf("the button: role %q name %q secure %v", send.Role(), send.Name(), send.Secure())
@@ -702,11 +698,17 @@ func TestLookElemWindowsElementReadsEachField(t *testing.T) {
 		}
 
 		field := at(elemAt, "field")
+		if field == nil {
+			return
+		}
 		defer field.Release()
 		if field.Role() != "Edit" || field.Secure() || field.Value() != "hello" {
 			t.Errorf("the field: role %q secure %v value %q", field.Role(), field.Secure(), field.Value())
 		}
 		password := at(elemAt, "password")
+		if password == nil {
+			return
+		}
 		defer password.Release()
 		if password.Role() != "Edit" || !password.Secure() {
 			t.Errorf("the password field: role %q secure %v", password.Role(), password.Secure())
@@ -777,6 +779,9 @@ func TestLookElemWindowsElementReadsEachField(t *testing.T) {
 
 		// Release gives the element back once, and only once.
 		cancel := at(elemAt, "cancel")
+		if cancel == nil {
+			return
+		}
 		raw := cancel.elem
 		before := raw.AddRef()
 		cancel.Release()

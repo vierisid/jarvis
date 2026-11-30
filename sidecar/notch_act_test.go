@@ -889,6 +889,8 @@ func TestNotchActHandTable(t *testing.T) {
 			win: actWant{result: ms, did: []string{"hand 0 to 130,90 beside false"}}},
 		{name: "beside, at a place in a window", world: actDesk, act: notchAct{Do: "hand", Beside: true, Win: actIn(0x11, 100, 640, 480), X: 10, Y: 20, Hand: 2},
 			win: actWant{result: ms, did: []string{"hand 2 to 130,90 beside true"}}},
+		{name: "beside, at a place on the screen: the place, not the person's pointer", world: actDesk, act: notchAct{Do: "hand", Beside: true, Screen: true, X: 5, Y: 6},
+			win: actWant{result: ms, did: []string{"hand 0 to 5,6 beside true"}}},
 		{name: "a place on the screen", world: actDesk, act: notchAct{Do: "hand", Screen: true, X: 5, Y: 6},
 			win: actWant{result: ms, did: []string{"hand 0 to 5,6 beside false"}}},
 		{name: "the window is gone", world: actDesk, act: notchAct{Do: "hand", Win: actIn(0x99, 100, 640, 480), X: 10, Y: 20},
@@ -929,7 +931,7 @@ func TestNotchActCountTable(t *testing.T) {
 	endless := func() *actWorld {
 		w := actDesk()
 		w.hands.thing = func(at lookPoint) (lookThing, bool) {
-			return lookThing{Kind: "row", Role: "ListItem", Name: "row", Rect: lookRect{0, at.Y, 600, 20}}, true
+			return lookThing{Kind: "row", Role: "ListItem", Name: "row", Rect: lookRect{at.X, at.Y, 20, 20}}, true
 		}
 		return w
 	}
@@ -947,6 +949,9 @@ func TestNotchActCountTable(t *testing.T) {
 		{name: "where the look looks away it does not count", world: private, act: act, win: unknown},
 		{name: "the window is gone", world: listed, act: gone, win: actRefused("count", "gone")},
 		{name: "no pointers: not known", world: noHands, act: act, win: unknown},
+		{name: "things that go on past the window's right edge are counted to it", world: endless,
+			act: notchAct{Do: "count", Win: act.Win, X: 700, Y: 50, Dx: 40, Most: 40},
+			win: actWant{result: map[string]any{"done": true, "known": true, "left": 2}, logs: []string{"[notch] act: counted what is left: 2 (could tell: true)"}}},
 		{name: "rows that go on past the window's bottom are counted to it", world: endless,
 			act: notchAct{Do: "count", Win: act.Win, X: 50, Y: 500, Dy: 40, Most: 40},
 			win: actWant{result: map[string]any{"done": true, "known": true, "left": 2}, logs: []string{"[notch] act: counted what is left: 2 (could tell: true)"}}},
