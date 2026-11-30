@@ -181,6 +181,16 @@ What holds for all of them:
 22. **A yes is not acted on at once.** A fuse burns first and Esc takes it
     back. Nothing has been decided while it burns, so nothing has to be
     undone. A fuse nobody saw burn out (the page went away) decides nothing.
+    It says once "That did not go out.", with where the thing is when that
+    is true ("It still waits.", "Already denied. Nothing was run.", ...),
+    and sends nothing again (owner decision B4, 30 November 2026). With no
+    page up to show that line, or when no page said it had shown it, the
+    line is kept and said when a page comes up (`./lost.ts`): once, on
+    whichever desktops are up then, never again after; where the thing is
+    is asked again then, so a request decided meanwhile says how it was.
+    At most 5 are kept, the oldest dropped, none older than a day, said one
+    after another, the oldest first. Kept in memory only: a brain started
+    again has none.
 23. **What a key may approve.** Whatever the notch can show whole: a shell
     command, a file write, a delete, an install, a message, stopping an
     agent. The rule a spoken yes follows (nothing destructive by voice) is

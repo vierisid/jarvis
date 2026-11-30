@@ -25,6 +25,8 @@ import type { NotchTalk, NotchTalkDeps, NotchTalkPort } from './talk.ts';
 import type { NotchApprovalWhere, NotchApprovals } from './approvals.ts';
 import type { CommitmentEvent } from '../daemon/commitment-executor.ts';
 import { NotchInbox } from './inbox.ts';
+import { attachNotchLostLines } from './lost.ts';
+import { notchSayLostNow } from './decide.ts';
 import { notchNewsFeature } from './news.ts';
 import type { NotchNews, NotchOpenFailure } from './news.ts';
 import { notchPauseFeature } from './pause.ts';
@@ -506,6 +508,8 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
     elsewhere: () => (registry.use('mail')?.store.ready().length ?? 0) > 0,
   });
   registry.setInbox(inbox);
+  // A lost fuse's "That did not go out." that no page was up to show is said when one comes up (B4).
+  attachNotchLostLines(surface, inbox, notchSayLostNow, { now: dayNow });
   // A page has come up: the inbox hears it first (it listens from its making), then each part in NOTCH_ORDER.hello.
   surface.onHello((sidecarId) => registry.hello(sidecarId));
   // Whether the person is there (pass 8). First: the inbox asks it whether a line may come up.

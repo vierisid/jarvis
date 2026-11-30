@@ -32,6 +32,7 @@ import { NOTCH_FAILURE_LOOK_MS, type NotchNews, type NotchOpenFailure } from './
 import { NOTCH_PEOPLE_TICK_MS } from './people.ts';
 import type { NotchBlock, NotchLine } from './protocol.ts';
 import { NOTCH_QUESTION_LOOK_MS } from './questions.ts';
+import { NOTCH_LOST_ITEM, notchLostKeeper } from './lost.ts';
 import { NOTCH_ORDER, attachNotchReal, notchIntents, notchMaySpeak, type NotchReal, type NotchRealDeps, type NotchSideRouters } from './real.ts';
 import { NOTCH_STANDING_TICK_MS, NotchStandingStore } from './standing.ts';
 import { NOTCH_CALL_AFTER_MS } from './around.ts';
@@ -536,6 +537,17 @@ describe('a page comes up', () => {
     dayOne.cameUp = () => { heard.push('day one'); dayOneCameUp(); };
     w.fromPage({ type: 'hello', v: 2 }, 'laptop');
     expect(heard).toEqual(['inbox', 'day one']);
+  });
+
+  test('a lost fuse\'s line kept while no page was up is said by the notch put together when one comes up (B4)', async () => {
+    const w = everything();
+    const keeper = notchLostKeeper(w.surface);
+    expect(keeper).not.toBeNull();
+    keeper!.keep(['It still waits.']);
+    expect(w.real.inbox.has(NOTCH_LOST_ITEM)).toBe(true);
+    w.fromPage({ type: 'hello', v: 2 }, 'laptop');
+    await wait();
+    expect(w.title()).toBe('That did not go out. It still waits.');
   });
 
   test('on a notch that was stopped, day one is not told', () => {

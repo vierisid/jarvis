@@ -35,6 +35,7 @@
  */
 import { notchSentOutcome, type NotchActionAsked, type NotchActionEntry, type NotchActionHow, type NotchActionKind, type NotchActionOutcome, type NotchActions } from './actions.ts';
 import type { NotchBlock, NotchLine, NotchPart } from './protocol.ts';
+import { notchLostKeeper, notchLostWhere, type NotchLostWhere } from './lost.ts';
 import { NotchStageEnded, type NotchLineExtras, type NotchStage } from './stage.ts';
 
 /** How a fuse ended: seen to burn out, taken back, burnt out over a letter nobody vouched for, or nobody said. */
@@ -107,14 +108,29 @@ export const NOTCH_LOST_SAY = 'That did not go out.';
  * Says once that a send whose fuse was lost did not go out, and where it is (`where`), on every desktop
  * as any line. Nothing is sent by it, and nothing is tried again. A stage that ends meanwhile ends the
  * line, and nothing more is said.
+ *
+ * Nobody may be there to see it: a fuse is lost when no page answered, most often because the notch went
+ * away. With no page up, or when no page said it had shown the line, it is kept for the next page that
+ * comes up (./lost.ts), where the notch keeps them; `where`, given as a function, is asked again then.
  */
-export async function notchSayLost(stage: NotchStage, where: NotchPart[] = [], extras: NotchLineExtras = {}): Promise<void> {
+export async function notchSayLost(stage: NotchStage, where: NotchLostWhere = [], extras: NotchLineExtras = {}): Promise<void> {
   const { src, who } = extras;
+  const keeper = notchLostKeeper(stage.surface);
+  const kept = { ...(src ? { src } : {}), ...(who ? { who } : {}) };
+  if (keeper && stage.surface.listening() === 0) { keeper.keep(where, kept); return; }
+  let shown = false;
   try {
-    await stage.say(where.length > 0 ? [`${NOTCH_LOST_SAY} `, ...where] : [NOTCH_LOST_SAY], 3200, { mood: 'careful', ...(src ? { src } : {}), ...(who ? { who } : {}) });
+    shown = await notchSayLostNow(stage, notchLostWhere(where), kept);
   } catch (error) {
     if (!(error instanceof NotchStageEnded)) throw error;
+    return;
   }
+  if (!shown) keeper?.keep(where, kept);
+}
+
+/** The line itself, said now. True when a page said it had shown it. */
+export function notchSayLostNow(stage: NotchStage, where: NotchPart[], extras: Pick<NotchLineExtras, 'src' | 'who'> = {}): Promise<boolean> {
+  return stage.sayShown(where.length > 0 ? [`${NOTCH_LOST_SAY} `, ...where] : [NOTCH_LOST_SAY], 3200, { mood: 'careful', ...extras });
 }
 
 /** Burns the fuse of a decidable on its stage: the line, or the letter that goes only when seen. */
@@ -165,9 +181,8 @@ export async function playDecidable<H, R>(stage: NotchStage, item: NotchDecidabl
     if (!(await gate())) {
       // Nobody said it ran out or took it back: the owner is told it did not go out, once (B4).
       if (fuse === 'lost') {
-        let where: NotchPart[] = [];
-        try { where = typeof item.lost === 'function' ? item.lost() : item.lost ?? []; } catch { where = []; }
-        await notchSayLost(stage, where, item.fuse.extras);
+        // Where it is, asked when the line is said (now, or when a page comes up for it).
+        await notchSayLost(stage, item.lost ?? [], item.fuse.extras);
       }
       return { took: fuse as 'undo' | 'unseen' | 'lost' };
     }

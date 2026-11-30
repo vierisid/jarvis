@@ -267,6 +267,22 @@ Open, none of them needed for steps 1 to 3:
    and so does a picked time's lost letter ("Not sent: the notch went away
    while the letter was up..."). A promise kept by the executor's own clock
    is not a send of the notch's: its lost fuse says nothing, as before.
+   Follow-up, 30 November 2026 (owner): the line was seldom seen, since a
+   fuse is lost when no page answered, most often because the notch went
+   away. Built: with no page up, or when no page said it had shown the
+   line, it is kept (`src/notch/lost.ts`, one inbox item, as news missed
+   with no notch up) and said when a page comes up; a page that showed it
+   changes nothing. Said once: each is off the list as it is put on the
+   notch, so not again on another desktop or after a reconnect (a page
+   that goes away again in those 3 s does not get it again). Where the
+   thing is is asked when it is said, by the feature's own `lost`
+   function (approvals, questions), so "decided elsewhere" holds. Up to 5
+   kept, the oldest dropped, none older than 24 h; said one after another,
+   each its own line, the oldest first (not merged: each has its own
+   "where"). In memory only: a brain restart loses them. One kept while a
+   page was up that never said it showed it waits in the count and is said
+   at the next hello when the notch is free, or in the next round. Held
+   back like any news by quiet hours, a call or a stop.
 4. Version mismatch: refuse and reload once, or keep logging.
 5. Second desktop: mirror `held` too, in step 4.
    Owner, 30 November 2026: yes, build it. Built: the first answer that
@@ -303,3 +319,4 @@ Open, none of them needed for steps 1 to 3:
 - Owner decision B4 (a lost fuse says one line): done in "notch: a send whose fuse nobody saw burn out says once that it did not go out, and where it is"
 - Review of B4: done in "notch: a lost fuse over a request decided elsewhere says how it was, and every place that says the lost line is pinned"
 - Owner decision B5 (mirror `held` to the other desktop): done in "notch: a line held on one desktop is shown answered on every other at once"
+- Owner decision B4 follow-up (a lost line no page showed is said when one comes up): done in "notch: a lost fuse's line that no page was up to show is kept and said once when a page comes up"

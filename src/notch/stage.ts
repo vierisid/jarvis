@@ -281,10 +281,15 @@ export class NotchStage {
    * so, or a little after its time if no page is there to say it.
    */
   async say(parts: NotchPart[], ms: number, extras: NotchLineExtras = {}): Promise<void> {
+    await this.sayShown(parts, ms, extras);
+  }
+
+  /** `say`, and true when a page said the line had left: somebody may have seen it. */
+  async sayShown(parts: NotchPart[], ms: number, extras: NotchLineExtras = {}): Promise<boolean> {
     const id = this.id();
     this.put({ id, kind: 'say', say: parts, ms, ...extras });
     try {
-      await Promise.race([this.answer(id, ['done', 'yes']), this.wait(ms + LATE)]);
+      return (await Promise.race([this.answer(id, ['done', 'yes']), this.wait(ms + LATE).then(() => null)])) !== null;
     } finally {
       this.close(id);
     }
