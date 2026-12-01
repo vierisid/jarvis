@@ -145,7 +145,7 @@ describe('what is sent to the model', () => {
 });
 
 describe('the deadline, and a model that fails', () => {
-  test('after 2.5 seconds the sentence goes on unread, the question is ended, and a late answer is nobody\'s', async () => {
+  test('after 5 seconds the sentence goes on unread, the question is ended, and a late answer is nobody\'s (B16)', async () => {
     const r = reader();
     let got: Awaited<ReturnType<typeof r.made.read>> | null = null;
     void r.made.read(ask('impostazioni')).then((read) => { got = read; });
@@ -157,8 +157,19 @@ describe('the deadline, and a model that fails', () => {
     expect(r.calls[0]!.more.signal.aborted).toBe(true);
     await r.answer('{"intent":"prefs.settings","acts":[]}');
     expect(got!.hit).toBeNull();
-    expect(r.logs.join('\n')).toContain('was not read by the model in time (2500 ms)');
-    expect(NOTCH_INTENT_READ_MS).toBe(2500);
+    expect(r.logs.join('\n')).toContain('was not read by the model in time (5000 ms)');
+    expect(NOTCH_INTENT_READ_MS).toBe(5000);
+  });
+
+  test('an answer that comes between 2.5 and 5 seconds is a reading, and places the sentence (B16)', async () => {
+    const r = reader();
+    let got: Awaited<ReturnType<typeof r.made.read>> | null = null;
+    void r.made.read(ask('impostazioni')).then((read) => { got = read; });
+    await r.advance(4000);
+    expect(got).toBeNull();
+    await r.answer('{"intent":"prefs.settings","acts":[]}');
+    expect(got!.how).toBe('read');
+    expect(got!.hit?.intent?.id).toBe('prefs.settings');
   });
 
   test('a sentence that names somebody of the organisation keeps the eight seconds it had, and the tier', async () => {

@@ -57,7 +57,8 @@
  *
  * No model, a slow one, a failure, an answer that is none: the sentence goes
  * on as an instruction, as it did before there was a reading. The deadline
- * is 2.5 seconds. A sentence that names somebody of the organisation keeps
+ * is 5 seconds; from 2.5 seconds on the notch says "One moment" (owner
+ * decision B16, 1 December 2026; it was 2.5 seconds and nothing said). A sentence that names somebody of the organisation keeps
  * the eight seconds and the model tier it had (docs/peers/README.md, 148):
  * it waited that long before this, and the words that go to a colleague are
  * turned to the reader by the same model as before. Three sentences in a row
@@ -73,8 +74,16 @@ import {
 } from './intents.ts';
 import { NOTCH_PEOPLE_READ_KINDS, NOTCH_PEOPLE_READ_MS, NOTCH_PEOPLE_READ_NONE, NOTCH_PEOPLE_READ_PEOPLE, NOTCH_PEOPLE_READ_WORDS } from './people-read.ts';
 
-/** How long the model has to read one sentence. After it the sentence goes on as an instruction. */
-export const NOTCH_INTENT_READ_MS = 2500;
+/**
+ * How long the model has to read one sentence. After it the sentence goes on as an instruction. Five seconds
+ * since the owner's decision B16 (1 December 2026); it was 2.5. From `NOTCH_INTENT_MOMENT_MS` on the notch
+ * says "One moment" while it waits (./asks.ts).
+ */
+export const NOTCH_INTENT_READ_MS = 5000;
+/** How long a reading is waited for before the notch says "One moment" (owner decision B16). */
+export const NOTCH_INTENT_MOMENT_MS = 2500;
+/** What the notch says while a reading takes longer than that. Said once for a sentence, and gone when the reading is in. */
+export const NOTCH_ONE_MOMENT = 'One moment';
 /** The most of a sentence that is put to the model. A longer one is read for what it asks for, and is no intent. */
 export const NOTCH_INTENT_READ_SAID_MAX = 600;
 /** How many sentences in a row may go unread in time before the reading rests, and for how long it does. */

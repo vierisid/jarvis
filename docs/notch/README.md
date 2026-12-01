@@ -3758,8 +3758,12 @@ other.
     every sentence, made from the table), the NAME of the app in front, the
     colleagues the sentence itself names, and the sentence, cut to 600
     letters, between marks it cannot close. Never a window's title or what
-    is in it, never a picture, never memory or mail. The smallest tier, 2.5
-    seconds, counted as `notch_intent`; a sentence that names somebody here
+    is in it, never a picture, never memory or mail. The smallest tier, 5
+    seconds (2.5 until the owner's decision B16 of 1 December 2026), counted
+    as `notch_intent`. From 2.5 seconds on the notch says "One moment": on
+    the work line of typed words, in place of the words that were heard for
+    spoken ones (Esc on it still turns them away). It is said once, and what
+    comes of the reading takes its place. A sentence that names somebody here
     keeps the eight seconds and the middle tier it had (now counted as
     `notch_intent_people`, docs/peers/README.md, 153). After the deadline,
     on a failure, with no model, or on an answer in no form, the sentence
@@ -3887,18 +3891,11 @@ What is not done, or not proven:
 
 - **The fixed words are still English, with a little Italian.** Other
   languages are now read by the model (263), so they wait for it: about 1.6
-  seconds measured for calls of this size, at most 2.5. With no model they
+  seconds measured for calls of this size, at most 5. With no model they
   go to the assistant as before.
 - **How long the reading takes on the owner's machine is not measured.** It
   is counted under `notch_intent` and logged per sentence, so that whether a
   plain English question with nothing up may skip it can be decided.
-- **No "One moment" is shown while a sentence is read.** The words stay up
-  as they were heard, and Esc turns spoken ones away, as with the reading
-  of words about people.
-- **Whether a draft that is open should give way to "settings" and "undo"
-  is not decided.** It takes whatever is said that is no question, and
-  since the bands that includes "day one" and "look around", which used to
-  be asked before it only because day one stood first.
 - **Which window is in front was not tried on a real machine.** While Home
   has the keyboard the window in front may be the notch's own, and then a
   typed "do it again" asks first even with the job's window right behind

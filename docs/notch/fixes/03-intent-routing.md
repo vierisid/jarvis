@@ -130,6 +130,10 @@ Each of these is how it is built now, and one line to change.
 - B14: "remind me at 5", "add that I'm late", "make it shorter" are still the reply's: no command of the
   notch's own has them. Only words that start with "open" are taken out for the assistant; "show me ..." and
   other instructions for the assistant still edit the draft.
+- B16: spoken, the heard words leave the notch for "One moment" at 2.5 s (the page draws no words on a line
+  that listened); typed, the work line says it. A sentence that names somebody here keeps its 8 s and also says
+  "One moment" from 2.5 s. Three sentences in a row not read in 5 s rest the reading for five minutes (it was
+  three of 2.5 s): a slow model now costs up to 15 s before the rest, not 7.5 s.
 - B14: "continue", "run it", "do it again" with a job taught are the job (a line first, or at once with its
   window in front), no longer the reply's. With no job they are the reply's, as before.
 
@@ -149,8 +153,8 @@ Each of these is how it is built now, and one line to change.
 - C4: "how do I ..." and "where is ..." with no word that points at the screen ("how do I add a page")
   point only when the reading says they are about the window in front. Before, every such question read the
   window. When the reading is late or fails, they point as before.
-- C4: no "One moment" is shown while a sentence is read (2.5 s at most), though the design asked for it from
-  0.4 s; the words stay up, as they did while people.read read.
+- C4, changed by B16: "One moment" is shown from 2.5 s (not the design's 0.4 s), and the reading is waited for
+  up to 5 s in all.
 - C4: "how do I cook rice" still reads the window and sends what is named in it when the reading is late, fails,
   or there is no reader: then it is answered by pointing, as before.
 - C4: the reading about colleagues is counted as `notch_intent_people` with up to 320 tokens out; it was
@@ -282,5 +286,8 @@ Each of these is how it is built now, and one line to change.
   "undo", "watch me", "tell Anna I'm late", "day one", "look around", "open Slack" changed; "what can you do",
   "tell Leo I'm late", "tell him I'm late", "where is the export button", "remind me at 5" added (the last
   three as they were).
-- B16 phase C ("One moment", 5 s): pending.
+- B16 phase C ("One moment", 5 s): done in "notch: a sentence not read in 2.5 s says One moment and is waited
+  for up to 5 s". `NOTCH_INTENT_READ_MS` is 5000, `NOTCH_INTENT_MOMENT_MS` 2500 (src/notch/intent-read.ts);
+  ./asks.ts shows the line. Tests with a wound clock in asks.test.ts and intent-read.test.ts. No corpus row
+  changes: the corpus answers at once.
 - B15 phase D (what the classifier sees): pending.

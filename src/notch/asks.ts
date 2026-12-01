@@ -35,7 +35,7 @@ import { NotchStageEnded } from './stage.ts';
 import type { NotchStage } from './stage.ts';
 import { pointsAtScreen, whereQuestion, type NotchPointDuring, type NotchPointed } from './point.ts';
 import { resolveIntent, type NotchAsksFor, type NotchIntent, type NotchIntentHit, type NotchSentenceAct } from './intents.ts';
-import { intentReadCut, plainQuestion, type NotchRead } from './intent-read.ts';
+import { NOTCH_INTENT_MOMENT_MS, NOTCH_ONE_MOMENT, intentReadCut, plainQuestion, type NotchRead } from './intent-read.ts';
 import { runItRequest } from './teach.ts';
 
 /** How long the words that were heard stay on the notch before they are acted on. Esc in that time turns them away. */
@@ -621,6 +621,22 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
     }
   }
 
+  /**
+   * Whether the reading of a sentence (`read`) is still out when a moment has passed (NOTCH_INTENT_MOMENT_MS):
+   * then the notch says "One moment" (owner decision B16). False as soon as `going` is over, or the reading is
+   * in, whichever is first.
+   */
+  async function momentLater(ask: Live, stage: NotchStage, going: Promise<void>): Promise<boolean> {
+    const reading = ask.reading;
+    if (!reading) return false;
+    const first = await Promise.race([
+      going.then(() => 'in' as const, () => 'in' as const),
+      reading.then(() => 'in' as const, () => 'in' as const),
+      stage.wait(NOTCH_INTENT_MOMENT_MS).then(() => 'late' as const, () => 'in' as const),
+    ]);
+    return first === 'late' && ask.got === undefined && ask.phase === 'heard';
+  }
+
   /** Something about `ask` changed: whoever is drawing it draws it again, and if nobody is, it gets its say. */
   function bump(ask: Live, fresh = false): void {
     const waiters = [...ask.waiters];
@@ -1091,7 +1107,17 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
         // Typed words need not be shown back. The work shows at once, and it starts under it.
         workId = stage.id();
         stage.put({ id: workId, kind: 'work', say: workSay(ask), steps: 0, done: 0, mood: 'work' });
-        await run(ask, stage);
+        const going = run(ask, stage);
+        // A reading that takes longer than a moment says so on the work line, once (owner decision B16). What
+        // comes of the reading then takes the line's place, or says the work again.
+        if (ask.reading && (await momentLater(ask, stage, going))) {
+          const id = workId;
+          stage.surface.update(id, { say: [NOTCH_ONE_MOMENT] });
+          await going;
+          if ((ask.phase as NotchAskState) === 'running' && workId === id) stage.surface.update(id, { say: workSay(ask) });
+          continue;
+        }
+        await going;
         continue;
       }
       switch (ask.phase) {
@@ -1188,7 +1214,16 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
             // them away: nothing was started yet. Anything else `run` does is begun before it waits.
             const going = run(ask, stage);
             if (listenId !== null && listenEsc && ask.reading) {
-              const first = await Promise.race([going.then(() => 'ran' as const), listenEsc]);
+              let first = await Promise.race([going.then(() => 'ran' as const), listenEsc, momentLater(ask, stage, going).then((late) => (late ? 'moment' as const : 'ran' as const))]);
+              if (first === 'moment' && ask.phase === 'heard') {
+                // The reading takes longer than a moment: the words make way for "One moment" (owner decision
+                // B16), said once. Esc still turns them away. What comes of the reading takes this line's place.
+                const id = stage.id();
+                listenId = null;
+                stage.put({ id, kind: 'work', say: [NOTCH_ONE_MOMENT], steps: 0, done: 0, mood: 'work' });
+                const esc = quiet(stage.answer(id, ['stop']).then(() => 'esc' as const));
+                first = await Promise.race([going.then(() => 'ran' as const), esc]);
+              }
               if (first === 'esc' && ask.phase === 'heard') {
                 turnAway(ask, 'You turned it away.');
                 await going;

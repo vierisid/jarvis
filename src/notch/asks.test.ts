@@ -2432,3 +2432,83 @@ describe('a sentence the fixed words miss is read once, before it runs', () => {
     expect(row(h)).toMatchObject({ state: 'refused' });
   });
 });
+
+// Owner decision B16 (1 December 2026): a reading not in after 2.5 s says "One moment" and is waited for up to 5 s
+// in all; one that comes in that time places the sentence. Said once, and gone when the answer comes.
+describe('"One moment" while a sentence is read', () => {
+  function slow() {
+    const ran: string[] = [];
+    let answer: (meant: { did: string; run(): void } | null) => void = () => {};
+    const h = harness({ deps: {
+      read: () => new Promise((resolve) => { answer = (meant) => resolve({ hit: meant, asksFor: null, how: 'read', ms: 0 }); }),
+    } });
+    const moments = (): number => h.pushed.filter((message) => JSON.stringify(message).includes('One moment')).length;
+    return { h, ran, moments, answer: async (meant: { did: string; run(): void } | null) => { answer(meant); await settle(); }, meant: (did: string) => ({ did, run: () => { ran.push(did); } }) };
+  }
+  const said = (h: H): string => (h.line()?.say ?? []).map((part) => (typeof part === 'string' ? part : '')).join('');
+
+  test('typed, read within 2.5 s: nothing is said', async () => {
+    const s = slow();
+    await s.h.type('impostazioni');
+    await s.h.advance(2400);
+    await s.answer(s.meant('Show the settings.'));
+    await s.h.advance(1000);
+    expect(s.moments()).toBe(0);
+    expect(s.ran).toEqual(['Show the settings.']);
+  });
+
+  test('typed, read at 4 s: "One moment" from 2.5 s on the work line, then the reading places it, and it is gone', async () => {
+    const s = slow();
+    await s.h.type('impostazioni');
+    await s.h.advance(2499);
+    expect(said(s.h)).not.toBe('One moment');
+    await s.h.advance(1);
+    expect(s.h.line()).toMatchObject({ kind: 'work' });
+    expect(said(s.h)).toBe('One moment');
+    await s.h.advance(1500);
+    await s.answer(s.meant('Show the settings.'));
+    expect(s.ran).toEqual(['Show the settings.']);
+    expect(s.h.door.texts()).toEqual([]);
+    expect(said(s.h)).not.toBe('One moment');
+    await s.h.advance(10_000);
+    expect(s.moments()).toBe(1);
+  });
+
+  test('typed, nothing read: it goes on as a turn, and the line says the work, not "One moment"', async () => {
+    const s = slow();
+    await s.h.type('summarise my week');
+    await s.h.advance(2500);
+    expect(said(s.h)).toBe('One moment');
+    await s.answer(null);
+    expect(s.h.door.texts()).toEqual(['summarise my week']);
+    expect(said(s.h)).not.toBe('One moment');
+    expect(s.moments()).toBe(1);
+  });
+
+  test('spoken: the words make way for "One moment" at 2.5 s, and the reading takes its place', async () => {
+    const s = slow();
+    await s.h.speak('t1', 'impostazioni');
+    await s.h.advance(NOTCH_HEARD_MS);
+    expect(s.h.line()).toMatchObject({ kind: 'listen' });
+    await s.h.advance(2500);
+    expect(s.h.line()).toMatchObject({ kind: 'work' });
+    expect(said(s.h)).toBe('One moment');
+    await s.answer(s.meant('Show the settings.'));
+    expect(s.ran).toEqual(['Show the settings.']);
+    expect(said(s.h)).not.toBe('One moment');
+    expect(s.moments()).toBe(1);
+  });
+
+  test('spoken: Esc on "One moment" still turns the words away, and nothing runs when the reading comes', async () => {
+    const s = slow();
+    await s.h.speak('t1', 'impostazioni');
+    await s.h.advance(NOTCH_HEARD_MS);
+    await s.h.advance(2500);
+    expect(said(s.h)).toBe('One moment');
+    await s.h.answer('stop');
+    expect(row(s.h)).toMatchObject({ state: 'dismissed' });
+    await s.answer(s.meant('Show the settings.'));
+    expect(s.ran).toEqual([]);
+    expect(s.h.door.texts()).toEqual([]);
+  });
+});
