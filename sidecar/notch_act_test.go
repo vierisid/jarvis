@@ -1595,11 +1595,14 @@ func TestNotchActKeysTypeTable(t *testing.T) {
 	in := actIn(0x10, 100, 800, 600)
 	behind := actIn(0x11, 100, 640, 480)
 	admin := func() *actWorld { w := actDesk(); w.wins[0].elevated = true; return w }
+	adminBehind := func() *actWorld { w := actDesk(); w.wins[1].elevated = true; return w }
 	failing := func() *actWorld { w := actDesk(); w.keysFail = true; w.typeFail = true; return w }
 	actCheck(t, []actRow{
 		{name: "keys in the window in front", world: actDesk, act: notchAct{Do: "keys", Win: in, Keys: "ctrl,s"},
 			win: actOK().doing("keys ctrl,s")},
 		{name: "keys for a window behind", world: actDesk, act: notchAct{Do: "keys", Win: behind, Keys: "ctrl,s"},
+			win: actRefused("keys", "front")},
+		{name: "keys for a window behind that runs as administrator: it is not in front, first", world: adminBehind, act: notchAct{Do: "keys", Win: behind, Keys: "ctrl,s"},
 			win: actRefused("keys", "front")},
 		{name: "keys for a window run as administrator: Windows cannot send them", world: admin, act: notchAct{Do: "keys", Win: in, Keys: "ctrl,s"},
 			win: actRefused("keys", "elevated"),
