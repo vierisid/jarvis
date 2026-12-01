@@ -10,7 +10,8 @@ import { attachNotchLostLines, notchLostWhere, type NotchLostWhere } from '../lo
 import { NOTCH_FUSE_SEEN_MS, notchRuled, parseNotchToPage, type NotchAnswerAct, type NotchBlock, type NotchLine, type NotchPart, type NotchToPage } from '../protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from '../surface.ts';
 import { MAIL_WHY_DRAFT_THERE, type MailReplyPlan, type MailReplySession, type MailStep, type Mailbox } from './mailbox.ts';
-import { MAIL_FUSE_MS, MAIL_SLOT_FUSE_MS, MAIL_SLOT_PAPER_COLUMNS, MAIL_SLOT_PAPER_ROWS, MAIL_STEER_KEYS_MS, MAIL_STEER_SAID_MS, attachNotchMail, mailDraftBlocks, mailPaperRows, mailSlotBlocks, mailSlotRows, mailSteer, mailToneFacts } from './notch.ts';
+import { MAIL_FUSE_MS, MAIL_SLOT_FUSE_MS, MAIL_SLOT_PAPER_COLUMNS, MAIL_SLOT_PAPER_ROWS, MAIL_STEER_KEYS_MS, MAIL_STEER_SAID_MS, attachNotchMail, mailDraftBlocks, mailPaperRows, mailSlotBlocks, mailSlotRows, mailSteer, mailToneFacts, type NotchMailDeps } from './notch.ts';
+import type { NotchIntent } from '../intents.ts';
 import type { MailCalendarEvent } from './proposer.ts';
 import { MailStore, mailProposalId, type MailProposalRow } from './store.ts';
 import { mailPerson } from './thread.ts';
@@ -61,6 +62,8 @@ function harness(rows: MailProposalRow[], options: {
   redraftNow?: (before: MailProposalRow) => MailProposalRow | null;
   /** The replies as a brain before this one left them: the same database, after a restart. */
   db?: Database;
+  /** The notch's own commands, as the table has them (../intents.ts, `notchOwnFirst`). */
+  own?: NotchMailDeps['own'];
 } = {}) {
   let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
   const pushed: NotchToPage[] = [];
@@ -143,6 +146,7 @@ function harness(rows: MailProposalRow[], options: {
     inGmail: options.inGmail,
     monthRead: options.monthRead,
     calendar: options.calendar,
+    own: options.own,
     zone: 'UTC',
     actions,
     now: () => AT + 10_000 + now,
@@ -2114,6 +2118,34 @@ describe('the owner steers what a reply says', () => {
     expect(h.plans).toEqual([]);
     expect(came).toEqual(['Stopped: closed the reply\'s draft; the reply is kept.']);
     expect(h.said()).toBe('Closed the reply to Leo. It is kept.');
+  });
+
+  // Owner decision B14 (1 December 2026): with a draft open the notch's own commands, what it opens, and
+  // "open ..." come first; the rest still edits the draft.
+  test('with a draft open, the notch\'s own words and "open ..." are not what the reply is to say; the rest is', async () => {
+    const asked: string[] = [];
+    const own = (text: string) => {
+      asked.push(text);
+      const people = /^tell (Anna|Leo) /i.exec(text);
+      if (people) return { id: 'people.say', feature: 'people', band: 'command' } as NotchIntent;
+      return ['settings', 'undo', 'day one'].includes(text) ? ({ id: 'x', feature: 'prefs', band: 'open' } as NotchIntent) : null;
+    };
+    const h = harness([sure()], { own });
+    await h.arrive();
+    await h.answer('yes');
+    const keys = await takenAway(h);
+    for (const words of ['settings', 'undo', 'day one', 'open Slack', 'please open the Q3 deck', "tell Anna I'm late"]) expect([words, h.mail.route(words, keys)]).toEqual([words, null]);
+    // The reply is to Leo: a word for him is what the reply is to say, as before. So is anything else.
+    for (const words of ["tell Leo I'm late", 'decline it, we are full until January', 'remind me at 5', 'openly say no']) expect([words, h.mail.route(words, keys)?.did]).toEqual([words, 'Write the reply again, as told.']);
+    expect(asked).toContain('settings');
+  });
+
+  test('without the table (a notch built without it) the draft takes those words, as before', async () => {
+    const h = harness([sure()]);
+    await h.arrive();
+    await h.answer('yes');
+    const keys = await takenAway(h);
+    expect(h.mail.route('settings', keys)?.did).toBe('Write the reply again, as told.');
   });
 
   test('what is said is about the draft only while it is open, or was a moment ago', async () => {

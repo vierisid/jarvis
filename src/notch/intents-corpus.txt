@@ -382,18 +382,31 @@ send this to Leo => people: Show Leo what was circled.
 do it => read+turn
 
 # ---------------------------------------------------------------------------------------------------------------
-# A draft of a reply is open, and the talk keys take it off the notch: what is said is what the reply is to say.
-# Whether "settings", "undo" and "continue" should rank above the draft is an open question (design, decision 9):
-# these rows are pinned and not marked.
+# A draft of a reply to Leo is open, and the talk keys take it off the notch: what is said is what the reply is to
+# say, but for the notch's own commands, what it opens, "open ..." and questions, which come first (owner decision
+# B14, 1 December 2026). A word for somebody the reply is to ("tell Leo ...") is still the reply's.
 # ---------------------------------------------------------------------------------------------------------------
 @ route draft spoken
 decline it, we are full until January => mail: Write the reply again, as told.
-settings => mail: Write the reply again, as told.
-undo => mail: Write the reply again, as told.
+# Changed by B14: these were what the reply was to say.
+settings => prefs: Show the settings.
+undo => teach: Took back my last paste.
+what can you do => canDo: Show what the notch can do.
+watch me => teach: Began watching what you show me.
+# Anna is not who the reply is to: a word to Anna, under its own fuse (changed by B14).
+tell Anna I'm late => people: Tell Anna: I'm late
+# Leo is: what the reply is to say, as before. "Him" names nobody the notch knows.
+tell Leo I'm late => mail: Write the reply again, as told.
+tell him I'm late => mail: Write the reply again, as told.
+# Nothing of the notch's own has "continue" with no job taught: the reply's, as before.
 continue => mail: Write the reply again, as told.
 do it => read+turn
-tell Anna I'm late => mail: Write the reply again, as told.
 what did he ask for? => read+turn
+# "Open ..." is for the assistant (changed by B14); a question was never the reply's.
+open Slack => read+turn
+where is the export button => point(where; list and picture of the window to the model)+turn
+# Not a command of the notch's own: still what the reply is to say (owner to confirm).
+remind me at 5 => mail: Write the reply again, as told.
 # Not marked, not decided: the draft's own key says "send", and rule 206 of docs/notch/README.md counts "send it" and
 # "do it" as a yes to the line that is up. Mail reads what is said over its own lines and takes neither (said.ts
 # leaves mail lines alone, on purpose), so both go to the assistant. Whether a mail may be sent by voice is the
@@ -408,11 +421,10 @@ pause => pause: Stopped everything.
 stop => mail: Asked to turn the reply down, as Esc on its draft does.
 stop it => mail: Asked to turn the reply down, as Esc on its draft does.
 stop sending me those emails => mail: Write the reply again, as told.
-# Changed by the bands, and not marked: "day one" and "look around" used to be asked before the draft, by the
-# accident of the old order, and "settings" after it. Now everything that opens something stands below what is
-# up, so all three are what the reply is to say. Decision 9 settles them together.
-day one => mail: Write the reply again, as told.
-look around => mail: Write the reply again, as told.
+# "Day one" and "look around" open something of the notch's own: they come before the draft (B14), as they did by
+# the accident of the old order until C3 made them the reply's.
+day one => dayOne: Start day one.
+look around => dayOne: Look around.
 
 # ---------------------------------------------------------------------------------------------------------------
 # An offer is up ("Every day at 9:00, send me the news." / make agent), and the talk keys are held over it.

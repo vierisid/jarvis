@@ -25,7 +25,8 @@ import type { MailBrowser } from './browser.ts';
 import { browserCalendar } from './calendar.ts';
 import { browserDriveSearch } from './drive.ts';
 import { browserMailbox, type Mailbox, type MailStep } from './mailbox.ts';
-import { attachNotchMail, type NotchMail } from './notch.ts';
+import { attachNotchMail, type NotchMail, type NotchMailDeps } from './notch.ts';
+import { notchOwnFirst } from '../intents.ts';
 import { googlePage } from './page.ts';
 import type { MailCalendarEvent, MailThink } from './proposer.ts';
 import { sendMail } from './send.ts';
@@ -45,6 +46,8 @@ const GMAIL = 'mail.google.com';
 
 export interface NotchMailLayerDeps {
   db: Database;
+  /** The notch's own command or thing to open that some words are (./notch.ts, `own`). */
+  own?: NotchMailDeps['own'];
   /** The notch's own tab in a connected desktop app, or null when no desktop app has one. */
   tab(): MailBrowser | null;
   /** The mailbox through a connection, when one that reads threads exists. */
@@ -214,7 +217,7 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     waitMs: deps.waitMs,
     log,
   });
-  mail = attachNotchMail(inbox, { store, watch, mailbox, inGmail: () => inGmail, monthRead: () => sweptOnce, calendar, zone: deps.zone, actions: deps.actions, now, log });
+  mail = attachNotchMail(inbox, { store, watch, mailbox, inGmail: () => inGmail, monthRead: () => sweptOnce, calendar, zone: deps.zone, actions: deps.actions, own: deps.own, now, log });
 
   const timers: ReturnType<typeof setInterval>[] = [];
   let first: ReturnType<typeof setTimeout> | null = null;
@@ -319,7 +322,9 @@ export function notchMailFeature(given: (Omit<NotchMailLayerDeps, 'paused' | 'lo
     id: 'mail',
     make(ctx) {
       if (!given) return null;
-      const api = attachMailLayer(ctx.inbox, { ...given, paused: () => ctx.paused(), log: ctx.log });
+      // With a draft open the notch's own commands come first (owner decision B14): the table is asked when the
+      // words come, as it stands then.
+      const api = attachMailLayer(ctx.inbox, { ...given, paused: () => ctx.paused(), log: ctx.log, own: (text, how) => notchOwnFirst(ctx.all.intents(), text, how) });
       return { api, intents: () => api.mail.intents(), stop: () => api.stop() };
     },
   };

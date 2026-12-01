@@ -84,7 +84,7 @@ import { MAIL_SLOT_LEAST_AHEAD_MS, mailSlotFree, mailSlotWords, type MailRowSlot
 import type { MailProposalRow, MailStore, MailTone } from './store.ts';
 import { mailFirstName, type MailPerson } from './thread.ts';
 import type { MailLook, MailWatch } from './watch.ts';
-import { routeByIntents, type NotchIntent, type NotchIntentHit } from '../intents.ts';
+import { routeByIntents, saidIn, type NotchIntent, type NotchIntentHit } from '../intents.ts';
 
 /** How long the owner has to take a yes back before the reply goes out. */
 export const MAIL_FUSE_MS = 5000;
@@ -189,6 +189,12 @@ export interface NotchMailDeps {
   zone?: string;
   /** Where a reply that went, did not go or may have gone is written down (../actions.ts). */
   actions?: NotchActions | null;
+  /**
+   * The notch's own command or thing to open that these words are, if any (../intents.ts, `notchOwnFirst`).
+   * With a draft open those come first (owner decision B14): such words are not what the reply is to say. Not
+   * given: the draft takes them, as before.
+   */
+  own?: (text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }) => NotchIntent | null;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -982,6 +988,21 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
       },
     };
   }
+  /**
+   * Whether these words, said with a draft open, are the notch's own and not what the reply is to say (owner
+   * decision B14): "open ..." (something to open, for the assistant), or one of the notch's own commands or
+   * things to open ("settings", "undo", "day one", "tell Anna I'm late"). Questions ("where is ...", "how do
+   * I ...") never were the draft's (`mailSteer`). One exception: a word for somebody this reply is to ("tell
+   * Leo I'm running late", with the draft to Leo) is what the reply is to say, as it was.
+   */
+  function notchFirst(said: string, how: { source: 'spoken' | 'typed' | 'offered'; at: number } | undefined, row: MailProposalRow): boolean {
+    if (/^(?:please\s+)?open\b/i.test(said)) return true;
+    const own = deps.own?.(said, how) ?? null;
+    if (!own) return false;
+    if (own.feature !== 'people') return true;
+    const to = [row.who, ...row.to];
+    return !to.some((person) => saidIn(said, person.name) || saidIn(said, mailFirstName(person)));
+  }
   function steer(text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): { did: string; run(): void } | null {
     const hand = inHand;
     if (!hand || !mailSteer(text)) return null;
@@ -999,6 +1020,7 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
     const said = text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
     const row = store.proposal(hand.id);
     if (!said || !row || row.state !== 'ready') return null;
+    if (notchFirst(said, how, row)) return null;
     return {
       did: 'Write the reply again, as told.',
       run: () => {

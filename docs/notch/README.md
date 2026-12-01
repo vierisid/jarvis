@@ -2061,8 +2061,14 @@ applied).
     things the notch does itself): the reply is written again with it and
     comes back up, with "You told me: ..." under it. That holds while the
     draft is open and for 45 seconds after it left the notch for the keys.
-    A question is not a turn, and neither is a bare yes or no. Nothing is
-    sent by saying it: the draft still waits for its yes. The writer is
+    A question is not a turn, and neither is a bare yes or no. Nor, since
+    the owner's decision B14 of 1 December 2026, are the notch's own
+    commands and what it opens ("settings", "undo", "watch me", "day one",
+    "tell Anna I'm late") or "open ...": those come first and do what they
+    do anywhere (`notchOwnFirst`). A word for somebody the reply is to
+    ("tell Leo I'm late", with the draft to Leo) is still what the reply
+    is to say. Nothing is sent by saying it: the draft still waits for its
+    yes. The writer is
     told that what the owner said is theirs to decide and may turn the
     reply round, and that a decision which is the owner's alone (to accept
     or turn down an offer, a proposal, a price) is never made silently: it
@@ -2989,7 +2995,8 @@ an instruction like any other, and the line waits in the count as before.
     what was said is written in "What you asked", as "Picked ... on the
     line that was up", and what was said reaches no log.
 210. **Mail reads what is said over its own lines.** A draft that is open
-    takes what the reply is to say, as before. The line of free times
+    takes what the reply is to say, as before, but for the notch's own
+    commands, what it opens and "open ..." (B14, above). The line of free times
     takes the time: "Friday at ten works" picks it and it is sent as a
     press would send it, with the same question to the calendar first.
 

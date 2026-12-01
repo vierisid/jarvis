@@ -301,6 +301,15 @@ export function matchingIntents(table: readonly NotchIntent[], text: string, how
   return table.filter((intent) => asked(intent, how) && intent.match(text, how) !== null);
 }
 
+/**
+ * The first of the notch's own commands, and of what it opens, that takes these words (bands `command` and
+ * `open`), or null. With a mail draft open these come before the draft (owner decision B14, 1 December 2026):
+ * ./mail/notch.ts asks this before it takes words as what the reply is to say.
+ */
+export function notchOwnFirst(table: readonly NotchIntent[], text: string, how?: NotchIntentHow): NotchIntent | null {
+  return table.find((intent) => (intent.band === 'command' || intent.band === 'open') && asked(intent, how) && intent.match(text, how) !== null) ?? null;
+}
+
 /** A part's own `route`: the first of its intents that takes the words. */
 export function routeByIntents(list: readonly NotchIntent[], text: string, how?: NotchIntentHow): NotchIntentHit | null {
   const hit = resolveIntent(list, text, how);

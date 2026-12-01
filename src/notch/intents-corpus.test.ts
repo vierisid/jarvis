@@ -61,7 +61,7 @@ import { notchPauseWords } from './pause.ts';
 import { attachNotchPrefs } from './prefs.ts';
 import type { NotchLine, NotchWord } from './protocol.ts';
 import { attachNotchPut } from './put.ts';
-import { NOTCH_INTENT_ACTS_GUARDED, NOTCH_INTENT_BANDS, matchingIntents, type NotchIntent } from './intents.ts';
+import { NOTCH_INTENT_ACTS_GUARDED, NOTCH_INTENT_BANDS, matchingIntents, notchOwnFirst, type NotchIntent } from './intents.ts';
 import { notchIntents, notchRead, notchSide, type NotchSideRouters } from './real.ts';
 import { createNotchIntentReader, intentReadSystem } from './intent-read.ts';
 import { attachNotchSaid, saidWhen, saidWords } from './said.ts';
@@ -268,6 +268,8 @@ async function world(contexts: ReadonlySet<Context>) {
     },
     mailbox: () => null,
     zone: 'UTC',
+    // As ./mail/attach.ts gives it: the notch's own commands come before a draft (owner decision B14).
+    own: (text, how) => notchOwnFirst(notchIntents(routers), text, how),
     log: quiet,
   });
 
@@ -663,7 +665,7 @@ const ROWS: Record<string, [number, number]> = {
   '@ route job reply spoken': [4, 0],
   '@ route reply': [15, 0],
   '@ route held': [8, 0],
-  '@ route draft spoken': [15, 0],
+  '@ route draft spoken': [22, 0],
   '@ route line spoken': [15, 0],
   '@ route line job spoken': [6, 0],
   '@ route choice spoken': [9, 0],
@@ -682,7 +684,7 @@ const ROWS: Record<string, [number, number]> = {
   '@ when word-day': [6, 0],
   '@ when word-free': [2, 0],
 };
-const TOTALS = { routing: 336, routingWrong: 0, times: 121, timesWrong: 0 };
+const TOTALS = { routing: 343, routingWrong: 0, times: 121, timesWrong: 0 };
 
 const read = corpus();
 /** For every routing row, the intents that matched its sentence when it was decided, the one that took it first. */

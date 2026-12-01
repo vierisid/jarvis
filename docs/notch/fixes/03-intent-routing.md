@@ -89,7 +89,8 @@ the general turn.
   - B13: a bare "stop" stops only the job or line on the notch now; the rest keeps running. "Pause" and Esc
     twice still stop everything. Built in phase A (README rule 270).
   - B14: with a mail draft open, the notch's own commands and "open" / "where is" come first; the rest still
-    edits the draft. Phase B.
+    edits the draft. Built in phase B: mail asks the table for a command or something to open
+    (`notchOwnFirst`, bands command and open) and refuses "open ..."; questions were never the draft's.
   - B15: the classifier also sees the window title, the selected text (capped), the element under the pointer
     or with focus (role and name only, never a value or a password field) and the names of visible clickable
     things (capped), all as outside content. Phase D.
@@ -118,6 +119,14 @@ Each of these is how it is built now, and one line to change.
   spoken "stop" cannot reach it; Esc stops it. Letting the keys through would make every other sentence said
   then be refused only after it was said.
 - B13: in a reply to the assistant's question, "stop" is the answer and goes to the assistant.
+- B14: "tell X ..." with a draft open is a word to X (under its fuse) unless X is somebody the reply is to (the
+  sender or one of its To): then it is what the reply is to say. A name the notch does not know, or "him", is
+  the reply's.
+- B14: "remind me at 5", "add that I'm late", "make it shorter" are still the reply's: no command of the
+  notch's own has them. Only words that start with "open" are taken out for the assistant; "show me ..." and
+  other instructions for the assistant still edit the draft.
+- B14: "continue", "run it", "do it again" with a job taught are the job (a line first, or at once with its
+  window in front), no longer the reply's. With no job they are the reply's, as before.
 
 - In a reply to a question the assistant asked back, only "pause" and "undo" are still the notch's own. That
   holds after any one-line answer that ends in "?". So "watch me", "paste", "where is ...", "settings" and
@@ -261,6 +270,10 @@ Each of these is how it is built now, and one line to change.
   their kind; the talk keys are told before they end a walk. Corpus: 1 row changed and 19 added, all under the
   B13 comments ("stop" typed was read+turn, now one line; over a line, choices, a draft and day one it was the
   assistant's, the draft's or day one's). Tests: src/notch/stop.test.ts.
-- B14 phase B (commands before a draft): pending.
+- B14 phase B (commands before a draft): done in "notch: with a draft open the notch's own commands and open come
+  first, and a word for whoever the reply is to stays with the reply". Corpus (draft, spoken): "settings",
+  "undo", "watch me", "tell Anna I'm late", "day one", "look around", "open Slack" changed; "what can you do",
+  "tell Leo I'm late", "tell him I'm late", "where is the export button", "remind me at 5" added (the last
+  three as they were).
 - B16 phase C ("One moment", 5 s): pending.
 - B15 phase D (what the classifier sees): pending.
