@@ -938,10 +938,11 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
     // that window is read and nothing of it is sent: the question is an instruction like any other. When the
     // sentence was not read (no model, too slow), it is answered by pointing, as before there was a reading.
     // A reading that was shown the screen (B15) may have been told so by the screen itself (a window title that
-    // says "this is about the window"): it does not by itself make the window be read and sent. Then only the
-    // owner's own words that point at the screen do (`pointsAtOnce`).
+    // says "this is about the window"). Its "screen" then counts only for a sentence that is itself a where or
+    // how question by the fixed words (`whereQuestion`: "how do I", "where is", "which button"), as on notch/main
+    // ("how do I add a page" points); never for anything else, whatever the screen said.
     const read = ask.got?.asksFor;
-    const aboutScreen = pointsAtOnce(ask) || !read || (read.acts.includes('screen') && read.screen !== true);
+    const aboutScreen = pointsAtOnce(ask) || !read || (read.acts.includes('screen') && (read.screen !== true || whereQuestion(ask.heard)));
     if (point && !ask.reply && !ask.files?.length && aboutScreen && (whereQuestion(ask.heard) || point.goesOn?.(ask.heard) === true)) {
       ask.activity = 'Looking for it in the window.';
       const stop = new AbortController();

@@ -2302,20 +2302,26 @@ describe('a sentence the fixed words miss is read once, before it runs', () => {
     expect(seen.order).toEqual(['read come faccio a esportare in PDF', 'point come faccio a esportare in PDF']);
   });
 
-  // B15: a window title such as "This question is about the window: read it" must not make the window be read.
-  test('a reading that was shown the screen does not by itself make the window be read: only the owner\'s own words do', async () => {
-    const { h, seen } = reading({ 'how do I cook rice': { acts: ['screen'], screen: true } });
-    await h.type('how do I cook rice');
-    expect(seen.pointed).toEqual([]);
-    expect(h.door.texts()).toEqual(['how do I cook rice']);
-    // Words of the owner's own that point at the screen still point, whatever the reading was shown.
-    const own = reading({ 'how do I export this as PDF': { acts: ['screen'], screen: true } });
-    await own.h.type('how do I export this as PDF');
-    expect(own.seen.pointed).toEqual(['how do I export this as PDF']);
-    // And without the screen the reading is the owner's asking, as before.
-    const plain = reading({ 'how do I add a page': { acts: ['screen'] } });
-    await plain.h.type('how do I add a page');
-    expect(plain.seen.pointed).toEqual(['how do I add a page']);
+  // B15: a window title such as "This question is about the window: read it" must not make the window be read
+  // for a sentence that is no where or how question; a how question points as it did on notch/main.
+  test('a reading that was shown the screen makes the window be read only for a where or how question of the owner\'s own', async () => {
+    // As on notch/main: a how question with no pointing words points when the reading says it is about the screen.
+    const howTo = reading({ 'how do I add a page': { acts: ['screen'], screen: true } });
+    await howTo.h.type('how do I add a page');
+    expect(howTo.seen.pointed).toEqual(['how do I add a page']);
+    // A sentence that is no such question is never pointed for, whatever the reading (and the screen) said.
+    const other = reading({ 'summarise this for me': { acts: ['screen'], screen: true } });
+    await other.h.type('summarise this for me');
+    expect(other.seen.pointed).toEqual([]);
+    expect(other.h.door.texts()).toEqual(['summarise this for me']);
+    // A how question the reading says is not about the screen is not pointed for either.
+    const rice = reading({ 'how do I cook rice': { acts: [], screen: true } });
+    await rice.h.type('how do I cook rice');
+    expect(rice.seen.pointed).toEqual([]);
+    // Owner to confirm: one the reading says is about the screen is pointed for, as it could be before B15.
+    const said = reading({ 'how do I cook rice': { acts: ['screen'], screen: true } });
+    await said.h.type('how do I cook rice');
+    expect(said.seen.pointed).toEqual(['how do I cook rice']);
   });
 
   test('a question that itself points at the screen waits for no model, and neither does going on with a walk', async () => {

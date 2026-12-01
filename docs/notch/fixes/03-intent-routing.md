@@ -137,6 +137,9 @@ Each of these is how it is built now, and one line to change.
 - B15: the window is read on every sentence the fixed words miss, where the app's name may be given (the
   privacy cost the design had avoided, A8). Only the title and clickable names leave, never values; never with
   screen reading off, looking away, or the bare desktop; never for a sentence that names a colleague.
+- B15: "how do I cook rice" reads the window and points when the reading says it is about the screen (now with
+  the window's title and clickable names in front of the model). It could before B15 too, on the model's own
+  call; a window title can now push that call, but only for a sentence that is a where or how question.
 - B15: a reading shown the screen covers an act only where the owner's own words also ask for it with no model
   (the fixed-word reader): in Italian or unusual wording that can mean one question more.
 - B16: spoken, the heard words leave the notch for "One moment" at 2.5 s (the page draws no words on a line
@@ -310,6 +313,8 @@ Each of these is how it is built now, and one line to change.
   tokens) with 40 names of 60 letters, on a question of about 2,400 characters plus the table's rules: roughly
   +35% typical, up to about double, on the low tier, for every sentence the fixed words miss. Latency: the
   window read runs before the model is asked, at most 0.7 s. No corpus row changes: the corpus has no screen.
-  After review: a reading shown the screen no longer makes the window be read and sent for pointing by itself
-  (only the owner's own words that point at the screen do), in "notch: what the screen told a reading does not
-  make the window be read, and its privacy gates are pinned".
+  After review, in "notch: what the screen told a reading does not make the window be read, and its privacy gates
+  are pinned" and "notch: a screen reading points only for a where or how question, as on notch/main": a
+  reading shown the screen makes the window be read for pointing only when the sentence is itself a where or
+  how question by the fixed words (`whereQuestion`), as notch/main did ("how do I add a page" points there and
+  here); never for any other sentence.
