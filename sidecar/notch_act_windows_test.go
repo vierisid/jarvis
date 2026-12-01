@@ -65,13 +65,14 @@ func TestNotchActWindowsPlatform(t *testing.T) {
 	}
 
 	// The pixels come through the look's copy, made red, green, blue.
-	prev := notchLookHands
-	defer func() { notchLookHands = prev }()
-	notchLookHands = nil
+	// The hands are the session's (notch_session.go).
+	prev := notchSessionNow.Load()
+	defer notchSessionNow.Store(prev)
+	setNotchLookHands(nil)
 	if _, _, _, ok := p.Pixels(lookRect{0, 0, 4, 4}); ok {
 		t.Error("pixels without the look's hands")
 	}
-	notchLookHands = actShotHands{&fakeHands{}}
+	setNotchLookHands(actShotHands{&fakeHands{}})
 	px, w, h, ok := p.Pixels(lookRect{10, 20, 3, 2})
 	if !ok || w != 3 || h != 2 || len(px) != 6 {
 		t.Fatalf("pixels: %v %dx%d %v", ok, w, h, len(px))
