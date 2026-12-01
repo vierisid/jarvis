@@ -824,6 +824,26 @@ describe('a reply that offers a time, with free times from the calendar', () => 
         expect(h.did).toEqual(['write', 'discard']);
       });
 
+      // B13: a bare "stop" is what Esc is here too.
+      test('a bare "stop" on the line that came back after a pick was taken back keeps the reply, as Esc there does', async () => {
+        const h = await picked();
+        await h.answer('undo');
+        await h.answer('done');
+        expect(h.said()).toBe('Leo asked to move Thursday. Offer a slot?');
+        const keys = h.at();
+        h.inbox.add({ id: 'talk', subject: 'talk', class: 'person', speaks: true, urgent: true, asked: true, once: true, title: () => ['Listening'], play: async (stage) => { await stage.offer(['Listening'], 'ok'); return 'settled'; } });
+        await settle();
+        const route = h.mail.route('stop', { source: 'spoken', at: keys });
+        expect(route?.did).toBe('Asked to close the reply\'s times and keep the reply.');
+        await h.answer('yes');
+        const came: string[] = [];
+        route!.run((did) => came.push(did));
+        await settle();
+        expect(h.store.proposal(ID)!.state).toBe('ready');
+        expect(came).toEqual(['Stopped: closed the reply\'s times; the reply is kept.']);
+        expect(h.said()).toBe('Closed the reply to Leo. It is kept.');
+      });
+
       test('on the line as it first comes it is still a no', async () => {
         const h = harness([offers()]);
         await h.arrive();
@@ -1977,6 +1997,15 @@ describe('keeping the notch in line with the replies that wait', () => {
 // don't want to accept that proposal, but the draft was a draft that would
 // accept the proposal. So I want a way for me to steer the draft, and that's
 // very important."
+/** The notch's own words as the table has them, for the draft to ask (B14): a stand-in that knows a few. */
+const tableLike = (asked: string[]) => (text: string): NotchIntent | null => {
+  asked.push(text);
+  if (/^tell (Anna|Leo|Vera|Marta) /i.test(text)) return { id: 'people.say', feature: 'people', band: 'command' } as NotchIntent;
+  if (/^undo\b/i.test(text)) return { id: 'teach.undo', feature: 'teach', band: 'command' } as NotchIntent;
+  if (/^watch me$|show you how/i.test(text)) return { id: 'teach.watch', feature: 'teach', band: 'command' } as NotchIntent;
+  return ['settings', 'day one'].includes(text) ? ({ id: 'x', feature: 'prefs', band: 'open' } as NotchIntent) : null;
+};
+
 describe('the owner steers what a reply says', () => {
   /** A reply Jarvis was sure of: nothing missing, nothing told. It says yes. */
   const sure = (): MailProposalRow => row({ missing: '', time: null, draft: 'Hi Leo,\nHappy to go ahead with the proposal.\nSam' });
@@ -2075,6 +2104,38 @@ describe('the owner steers what a reply says', () => {
     expect(h.said()).toBe('Turned down the reply to Leo. Nothing was sent.');
   });
 
+  // Round 3 of the review: an urgent line (an approval) took the notch from the reply, and two seconds later the
+  // keys went down over that approval. "Stop" is about the approval, not the reply.
+  test('a bare "stop" with keys pressed after something else took a reply\'s line off is not about the reply', async () => {
+    const urgent = (h: ReturnType<typeof harness>): void => {
+      h.inbox.add({ id: 'approval', subject: 'approval', class: 'person', speaks: true, urgent: true, asked: true, title: () => ['May I?'], play: async (stage) => { await stage.offer(['May I run this command?'], 'approve', { fold: 0 }); return 'settled'; } });
+    };
+    // The line that offers the draft.
+    const offer = harness([sure()]);
+    await offer.arrive();
+    expect(offer.said()).toBe('You have not replied to Leo. I drafted a reply.');
+    urgent(offer);
+    await settle();
+    await offer.advance(2000);
+    expect(offer.mail.route('stop', { source: 'spoken', at: offer.at() })).toBeNull();
+    // The draft.
+    const draft = harness([sure()]);
+    await draft.arrive();
+    await draft.answer('yes');
+    urgent(draft);
+    await settle();
+    await draft.advance(2000);
+    expect(draft.mail.route('stop', { source: 'spoken', at: draft.at() })).toBeNull();
+    expect(draft.store.proposal(sure().id)!.state).toBe('ready');
+    // The keys that took it off, a moment before it left: about the reply.
+    const took = harness([sure()]);
+    await took.arrive();
+    const keys = took.at();
+    urgent(took);
+    await settle();
+    expect(took.mail.route('stop', { source: 'spoken', at: keys })).not.toBeNull();
+  });
+
   test('a bare "stop" is about the reply only when said with the keys that took it off: typed, or with later keys, it is not', async () => {
     const h = harness([sure()]);
     await h.arrive();
@@ -2124,20 +2185,37 @@ describe('the owner steers what a reply says', () => {
   // "open ..." come first; the rest still edits the draft.
   test('with a draft open, the notch\'s own words and "open ..." are not what the reply is to say; the rest is', async () => {
     const asked: string[] = [];
-    const own = (text: string) => {
-      asked.push(text);
-      const people = /^tell (Anna|Leo) /i.exec(text);
-      if (people) return { id: 'people.say', feature: 'people', band: 'command' } as NotchIntent;
-      return ['settings', 'undo', 'day one'].includes(text) ? ({ id: 'x', feature: 'prefs', band: 'open' } as NotchIntent) : null;
-    };
-    const h = harness([sure()], { own });
+    const h = harness([sure()], { own: tableLike(asked) });
     await h.arrive();
     await h.answer('yes');
     const keys = await takenAway(h);
-    for (const words of ['settings', 'undo', 'day one', 'open Slack', 'please open the Q3 deck', "tell Anna I'm late"]) expect([words, h.mail.route(words, keys)]).toEqual([words, null]);
-    // The reply is to Leo: a word for him is what the reply is to say, as before. So is anything else.
-    for (const words of ["tell Leo I'm late", 'decline it, we are full until January', 'remind me at 5', 'openly say no']) expect([words, h.mail.route(words, keys)?.did]).toEqual([words, 'Write the reply again, as told.']);
+    for (const words of ['settings', 'undo', 'Undo.', 'day one', 'watch me', 'open Slack', 'please open the Q3 deck', "tell Vera I'm late"]) expect([words, h.mail.route(words, keys)]).toEqual([words, null]);
+    // The reply is to Leo, with Anna in Cc: a word for either is what the reply is to say, as before. So is
+    // "undo that", "I'll show you how it works", how the reply opens, and anything else.
+    for (const words of ["tell Leo I'm late", "tell Anna I'm late", 'undo that', "I'll show you how it works on Thursday", 'open with a thank you for the deck', 'open by saying sorry for the delay', 'decline it, we are full until January', 'remind me at 5', 'openly say no']) {
+      expect([words, h.mail.route(words, keys)?.did]).toEqual([words, 'Write the reply again, as told.']);
+    }
     expect(asked).toContain('settings');
+  });
+
+  test('"tell X": X is somebody the reply is to when X wrote it, is in its To or Cc, or is the first part of one of their addresses', async () => {
+    const marta = mailPerson('Marta Neri', 'marta@lumen.example');
+    const leonardo = mailPerson('Leonardo Rossi', 'leo.rossi@lumen.example');
+    // Leo wrote, and the reply goes to Marta: a word for Leo or Marta is the reply's, for Vera it is not.
+    const sent = harness([sure()].map((one) => ({ ...one, to: [marta], cc: [] })), { own: tableLike([]) });
+    await sent.arrive();
+    await sent.answer('yes');
+    const keys = await takenAway(sent);
+    expect(sent.mail.route("tell Leo I'm late", keys)?.did).toBe('Write the reply again, as told.');
+    expect(sent.mail.route("tell Marta I'm late", keys)?.did).toBe('Write the reply again, as told.');
+    expect(sent.mail.route("tell Anna I'm late", keys)).toBeNull();
+    // Leonardo wrote from leo.rossi@: "tell Leo" is about him.
+    const named = harness([sure()].map((one) => ({ ...one, who: leonardo, to: [leonardo], cc: [] })), { own: tableLike([]) });
+    await named.arrive();
+    await named.answer('yes');
+    const keys2 = await takenAway(named);
+    expect(named.mail.route("tell Leo I'm running late", keys2)?.did).toBe('Write the reply again, as told.');
+    expect(named.mail.route("tell Anna I'm running late", keys2)).toBeNull();
   });
 
   test('without the table (a notch built without it) the draft takes those words, as before', async () => {

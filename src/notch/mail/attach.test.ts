@@ -12,6 +12,9 @@ import { NUDGE_SENT_ASKS, NUDGE_SENT_WAIT_MS, NUDGE_UNSURE, attachMailLayer, sen
 import { MAIL_WHY_DRAFT_THERE, type MailReplySession, type MailStep } from './mailbox.ts';
 import type { MailBrowser } from './browser.ts';
 import { MailSignedOut } from './tab.ts';
+import type { NotchIntent } from '../intents.ts';
+import { mailProposalId } from './store.ts';
+import { mailPerson } from './thread.ts';
 
 const T1 = '19a1b2c3d4e5f601';
 const NOW = Date.UTC(2026, 10, 14, 9, 0);
@@ -205,3 +208,40 @@ describe('a nudge is sent once', () => {
     expect(b.did).toEqual(['new mail']);
   });
 });
+
+// Owner decision B14: the layer hands the notch's own commands to the mail part, so that they come before a draft.
+describe('the mail layer hands the notch\'s own words to the draft', () => {
+  test('a draft open, the words the table says are the notch\'s own are not what the reply is to say', async () => {
+    let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
+    const surface = new NotchSurface({ dispatchRPC: () => Promise.resolve({}), onEvent(listener) { onEvent = listener; }, onSidecarDisconnected() {} }, () => {});
+    const page = (message: unknown): void => onEvent('pc', { event_type: NOTCH_MESSAGE_EVENT, payload: { message } });
+    page({ type: 'hello', v: 2 });
+    const inbox = new NotchInbox(surface, { log: () => {} });
+    const asked: string[] = [];
+    const layer = attachMailLayer(inbox, {
+      db: new Database(':memory:'), tab: () => null, think: async () => ({ content: '{}', model: 'm', input: 1, output: 1, cached: 0 }),
+      now: () => Date.now(), zone: 'UTC', log: () => {}, noClock: true,
+      own: (text) => { asked.push(text); return text === 'settings' ? ({ id: 'prefs.settings', feature: 'prefs', band: 'open' } as NotchIntent) : null; },
+    });
+    const leo = mailPerson('Leo Bianchi', 'leo@lumen.example');
+    const at = Date.now() - 60_000;
+    layer.store.put({
+      id: mailProposalId(T1, at), thread: T1, messageAt: at, state: 'ready', who: leo, subject: 'Deck', to: [leo], cc: [],
+      draft: 'Hi Leo,\nYes.\nSam', time: null, missing: '', lookFor: '', found: null, tone: '', told: '', about: '',
+      model: 'm', tokensIn: 1, tokensOut: 1, createdAt: at + 1, updatedAt: at + 1, sentAt: null,
+    });
+    await layer.mail.arrived();
+    await settle();
+    page({ type: 'answer', id: surface.current().line!.id, act: 'yes', n: 1 });
+    await settle();
+    expect(surface.current().line?.kind).toBe('sheet');
+    const keys = { source: 'spoken' as const, at: Date.now() };
+    inbox.add({ id: 'talk', subject: 'talk', class: 'person', speaks: true, urgent: true, once: true, asked: true, title: () => ['Listening'], play: async (stage) => { await stage.wait(1000); return 'settled'; } });
+    await settle();
+    expect(layer.mail.route('settings', keys)).toBeNull();
+    expect(asked).toContain('settings');
+    expect(layer.mail.route('make it shorter', keys)?.did).toBe('Write the reply again, as told.');
+    layer.stop();
+  });
+});
+

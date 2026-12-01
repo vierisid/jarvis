@@ -141,6 +141,22 @@ export const MAIL_STEER_SAID_MS = 45_000;
 export const MAIL_STEER_KEYS_MS = 3000;
 
 /**
+ * For a bare "stop" (owner decision B13): how long after a reply's line left the notch the talk keys may have
+ * gone down for the stop to be about that line. Only the keys that took it off: they go down before it leaves,
+ * and the line leaves a moment later. Keys pressed once something else (an approval, a meeting) had taken the
+ * notch are about that, not about the reply.
+ */
+export const MAIL_STOP_KEYS_MS = 300;
+
+/** With a draft open, the only ways of saying "undo" and "watch me" that are the notch's own and not the reply's. */
+const MAIL_BARE_UNDO: ReadonlySet<string> = new Set(['undo']);
+const MAIL_BARE_WATCH: ReadonlySet<string> = new Set(['watch me', 'watch me do it', 'let me show you', 'guardami']);
+/** Said words as compared with those: small letters, no marks. */
+const plainSaid = (said: string): string => said.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
+/** The first part of an address, as a name: "leo.bianchi@x" is "leo". Empty when there is none. */
+const mailAddressName = (address: string | undefined): string => (address ?? '').split('@')[0]!.split(/[._+-]/)[0] ?? '';
+
+/**
  * Whether what was said, with a draft in hand, is what the reply is to say:
  * "decline it, we are full until January". A question is not ("what did he
  * ask for?"), and neither is a bare yes or no, which is nobody's sentence
@@ -191,8 +207,8 @@ export interface NotchMailDeps {
   actions?: NotchActions | null;
   /**
    * The notch's own command or thing to open that these words are, if any (../intents.ts, `notchOwnFirst`).
-   * With a draft open those come first (owner decision B14): such words are not what the reply is to say. Not
-   * given: the draft takes them, as before.
+   * With a draft open those come first (owner decision B14): such words are not what the reply is to say, and
+   * neither is "open ...". Not given: the draft takes everything, "open ..." too, as before.
    */
   own?: (text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }) => NotchIntent | null;
   now?: () => number;
@@ -948,7 +964,7 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
   function stopDraft(text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): NotchIntentHit | null {
     if (!stopWord(text) || !how || how.source !== 'spoken') return null;
     const left = (up: { showing: boolean; leftAt: number } | null): boolean =>
-      up !== null && !up.showing && now() - up.leftAt < MAIL_STEER_SAID_MS && how.at <= up.leftAt + MAIL_STEER_KEYS_MS;
+      up !== null && !up.showing && now() - up.leftAt < MAIL_STEER_SAID_MS && how.at <= up.leftAt + MAIL_STOP_KEYS_MS;
     const hand = inHand;
     const slots = slotsUp;
     const offer = offerUp;
@@ -996,12 +1012,22 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
    * Leo I'm running late", with the draft to Leo) is what the reply is to say, as it was.
    */
   function notchFirst(said: string, how: { source: 'spoken' | 'typed' | 'offered'; at: number } | undefined, row: MailProposalRow): boolean {
-    if (/^(?:please\s+)?open\b/i.test(said)) return true;
-    const own = deps.own?.(said, how) ?? null;
+    // No table (a notch built without it): the draft takes everything, as before B14.
+    if (!deps.own) return false;
+    // Something to open: "open Slack", "open the Q3 deck". Not "open with a thank you", "open by saying sorry",
+    // which say how the reply is to begin.
+    if (/^(?:please\s+)?open\s+(?!(?:with|by|on|up)\b)\S/i.test(said)) return true;
+    const own = deps.own(said, how);
     if (!own) return false;
+    // A sentence about the reply that the notch's own loose words would take: only the bare words are the
+    // notch's ("undo", "watch me"). "Undo that" and "I'll show you how it works on Thursday" are the reply's.
+    if (own.id === 'teach.undo') return MAIL_BARE_UNDO.has(plainSaid(said));
+    if (own.id === 'teach.watch') return MAIL_BARE_WATCH.has(plainSaid(said));
     if (own.feature !== 'people') return true;
-    const to = [row.who, ...row.to];
-    return !to.some((person) => saidIn(said, person.name) || saidIn(said, mailFirstName(person)));
+    // A word for somebody this reply is to (who wrote, To or Cc) is what the reply is to say. The people of the
+    // organisation carry no address here: an address is matched by its first part ("leo@..." is Leo).
+    const to = [row.who, ...row.to, ...row.cc];
+    return !to.some((person) => [person.name, mailFirstName(person), mailAddressName(person.address)].some((name) => name !== '' && saidIn(said, name)));
   }
   function steer(text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): { did: string; run(): void } | null {
     const hand = inHand;

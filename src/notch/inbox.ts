@@ -585,6 +585,7 @@ export class NotchInbox {
     const playing = this.playing;
     if (!playing) return null;
     this.playing = null;
+    playing.stage.cutOff();
     playing.stage.stop();
     this.clear(playing.stage);
     return playing;

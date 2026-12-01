@@ -17,9 +17,13 @@ export class NotchStageEnded extends Error {}
 /**
  * Why a strict answer said before a script began (a bare "stop", ./said.ts) was not taken: the first line the
  * script put up again was another (`moved`), that line never asked for such an answer (`deaf`), the script
- * ended first (`ended`), or the line took it and only left the notch, what it showed going on (`leaves`).
+ * ended first (`ended`), the line took it and only left the notch, what it showed going on (`leaves`), or
+ * something else took the notch before the line asked for it (`cut`).
  */
-export type NotchStageSaidEnd = 'moved' | 'deaf' | 'ended' | 'leaves';
+export type NotchStageSaidEnd = 'moved' | 'deaf' | 'ended' | 'leaves' | 'cut';
+
+/** How long a bare "stop" waits for the line it met to ask for the Esc before it is said not to have taken it. */
+export const NOTCH_STOP_WAIT_MS = 60_000;
 
 export interface NotchClock {
   setTimeout(fn: () => void, ms: number): unknown;
@@ -147,8 +151,9 @@ export class NotchStage {
   /** Ends the script: every wait it is in, or enters later, fails with NotchStageEnded. */
   stop(): void {
     this.stopped = true;
-    // Its line was up and never asked for the stop: it did not take it. Never up again: it ended first.
-    this.dropSaid(this.said?.line ? 'deaf' : 'ended');
+    // Something else took the notch while the line was up and had not asked yet: interrupted. The script ended
+    // with its line up and never asked: it did not take it. Never up again: it ended first.
+    this.dropSaid(!this.said?.line ? 'ended' : this.cut ? 'cut' : 'deaf');
     for (const timer of this.timers) this.clock.clearTimeout(timer);
     this.timers.clear();
     // A wait for time fails like any other wait. It used to be left as it was, with its timer
@@ -265,6 +270,9 @@ export class NotchStage {
     }
     if (!this.saidTo(line, said.reads)) { this.dropSaid('moved'); return; }
     said.line = line.id;
+    // A line that neither asks nor goes is not waited for for ever.
+    const timer = this.clock.setTimeout(() => { this.timers.delete(timer); if (this.said === said) this.dropSaid('deaf'); }, NOTCH_STOP_WAIT_MS);
+    this.timers.add(timer);
     const next = said.answers[0];
     if (!next) return;
     const answer: NotchAnswer = { type: 'answer', id: line.id, ...next };
@@ -300,6 +308,14 @@ export class NotchStage {
     said.answers.shift();
     if (said.answers.length === 0) this.said = null;
     return { type: 'answer', id, ...next };
+  }
+
+  /** Something else took the notch from this script (./inbox.ts, `halt`): it did not end by itself. */
+  private cut = false;
+
+  /** Told by the inbox just before it stops this stage because something else takes the notch. */
+  cutOff(): void {
+    this.cut = true;
   }
 
   /** Lines on which Esc only takes the line away, and what it shows goes on (`leaves`). */

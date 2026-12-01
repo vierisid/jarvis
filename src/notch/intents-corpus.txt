@@ -407,6 +407,12 @@ open Slack => read+turn
 where is the export button => point(where; list and picture of the window to the model)+turn
 # Not a command of the notch's own: still what the reply is to say (owner to confirm).
 remind me at 5 => mail: Write the reply again, as told.
+# How the reply begins, not something to open; and with a draft open only the bare "undo" and "watch me" are the
+# notch's own, so these are the reply's too (owner to confirm).
+open with a thank you for the deck => mail: Write the reply again, as told.
+open by saying sorry for the delay => mail: Write the reply again, as told.
+undo that => mail: Write the reply again, as told.
+I'll show you how it works on Thursday => mail: Write the reply again, as told.
 # Not marked, not decided: the draft's own key says "send", and rule 206 of docs/notch/README.md counts "send it" and
 # "do it" as a yes to the line that is up. Mail reads what is said over its own lines and takes neither (said.ts
 # leaves mail lines alone, on purpose), so both go to the assistant. Whether a mail may be sent by voice is the

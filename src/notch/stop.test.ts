@@ -18,7 +18,7 @@ import { NOTCH_NAME } from './name.ts';
 import { notchPauseWords } from './pause.ts';
 import type { NotchLine } from './protocol.ts';
 import { NOTCH_SAID_KEYS_MS, NOTCH_STOP_NOTHING, attachNotchSaid, stopWord } from './said.ts';
-import type { NotchStage } from './stage.ts';
+import { NOTCH_STOP_WAIT_MS, type NotchStage } from './stage.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from './surface.ts';
 
 const settle = async (): Promise<void> => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
@@ -316,7 +316,7 @@ describe('a bare "stop" that does not stop: said so, never claimed', () => {
     let running = true;
     h.inbox.add(thing('looking', async (stage) => {
       stage.put({ id: stage.id(), kind: 'work', say: ['Looking them up in your mail...'], steps: 0, done: 0 });
-      await stage.wait(60_000);
+      await stage.wait(30_000);
       running = false;
       stage.put({ id: stage.id(), kind: 'say', say: ['Found two of them.'], ms: 2000 });
       await stage.wait(2000);
@@ -327,7 +327,7 @@ describe('a bare "stop" that does not stop: said so, never claimed', () => {
     // Nothing is known yet: nothing is said, nothing is claimed.
     expect(running).toBe(true);
     expect(h.did()).toEqual(['Asked to stop the work that was on the notch.']);
-    await h.advance(60_000);
+    await h.advance(30_000);
     expect(running).toBe(false);
     expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: its line did not take the stop.']);
     expect(h.logs.some((one) => one.includes('stopped nothing: deaf'))).toBe(true);
@@ -358,6 +358,112 @@ describe('a bare "stop" that does not stop: said so, never claimed', () => {
     await settle();
     expect(stopped).toBe(true);
     expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Stopped the work that was on the notch.']);
+    h.stop();
+  });
+
+  test('a line that neither asks nor goes is not waited on for ever: after a minute it is said not to have taken the stop', async () => {
+    const h = harness();
+    h.inbox.add(thing('stuck', async (stage) => {
+      stage.put({ id: stage.id(), kind: 'work', say: ['Waiting on the server...'], steps: 0, done: 0 });
+      await new Promise(() => {});
+      return 'settled';
+    }));
+    await settle();
+    await h.speak('stop');
+    await h.advance(NOTCH_STOP_WAIT_MS - 1000);
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.']);
+    await h.advance(1000);
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: its line did not take the stop.']);
+    h.stop();
+  });
+
+  test('a thing that ends before it shows its line again: "ended before I got to it", not "did not take it"', async () => {
+    const h = harness();
+    let round = 0;
+    h.inbox.add(thing('brief', async (stage) => {
+      round++;
+      if (round > 1) return 'settled';
+      const line = stage.id();
+      stage.put({ id: line, kind: 'work', say: ['Working on it...'], steps: 0, done: 0 });
+      await stage.answer(line, ['stop']);
+      return 'settled';
+    }));
+    await settle();
+    await h.speak('stop');
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: it ended first.']);
+    expect(h.text()).toBe('"Working on it..." ended before I got to it: nothing was stopped.');
+    h.stop();
+  });
+
+  test('a stop whose line is taken off again by the talk keys before it asked is said to be interrupted', async () => {
+    const h = harness();
+    let round = 0;
+    h.inbox.add(thing('slow', async (stage) => {
+      round++;
+      const line = stage.id();
+      stage.put({ id: line, kind: 'work', say: ['Working on it...'], steps: 0, done: 0 });
+      if (round > 1) await new Promise<void>(() => {});
+      await stage.answer(line, ['stop']);
+      return 'settled';
+    }));
+    await settle();
+    await h.speak('stop');
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.']);
+    // The keys again, over the line that was brought back: it is taken off before it asked for the stop.
+    h.keys();
+    await settle();
+    const rows = h.ledger.recent(2);
+    expect(rows[1]!.did).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: something else took the notch before it took the stop.']);
+    h.stop();
+  });
+
+  test('whoever is told what came of a stop cannot break the stage: it ends, and the line still has its answer', async () => {
+    const h = harness();
+    const got: string[] = [];
+    h.inbox.add(thing('took', async (stage) => {
+      const line = stage.id();
+      stage.put({ id: line, kind: 'work', say: ['Working on it...'], steps: 0, done: 0 });
+      got.push((await stage.answer(line, ['stop'])).act);
+      return 'settled';
+    }));
+    await settle();
+    const throws = (): void => { throw new Error('told badly'); };
+    // Taken: the answer still arrives.
+    expect(h.inbox.replay('took', 'work|*', [{ act: 'stop' }], throws)).toBe(false);
+    h.inbox.remove('took');
+    h.inbox.add(thing('took2', async (stage) => {
+      const line = stage.id();
+      stage.put({ id: line, kind: 'work', say: ['Working on it...'], steps: 0, done: 0 });
+      got.push((await stage.answer(line, ['stop'])).act);
+      return 'settled';
+    }));
+    await settle();
+    // Brought back with a stop by hand, as said.ts does, with a teller that throws.
+    const talk = h.keys();
+    await settle();
+    h.asks.dropped(talk);
+    await h.advance(0);
+    expect(h.inbox.replay('took2', 'work|*', [{ act: 'stop' }], throws)).toBe(true);
+    await settle();
+    expect(got).toEqual(['stop']);
+    // Not taken, and the stage is stopped: its stopping does not throw.
+    let round = 0;
+    h.inbox.add(thing('never', async (stage) => {
+      round++;
+      if (round > 1) await new Promise(() => {});
+      const line = stage.id();
+      stage.put({ id: line, kind: 'work', say: ['Working on it...'], steps: 0, done: 0 });
+      await stage.answer(line, ['stop']);
+      return 'settled';
+    }));
+    await settle();
+    const talk2 = h.keys();
+    await settle();
+    h.asks.dropped(talk2);
+    await h.advance(0);
+    expect(h.inbox.replay('never', 'work|*', [{ act: 'stop' }], throws)).toBe(true);
+    await settle();
+    expect(() => h.inbox.stop()).not.toThrow();
     h.stop();
   });
 

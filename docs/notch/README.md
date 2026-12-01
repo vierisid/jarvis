@@ -2064,9 +2064,12 @@ applied).
     A question is not a turn, and neither is a bare yes or no. Nor, since
     the owner's decision B14 of 1 December 2026, are the notch's own
     commands and what it opens ("settings", "undo", "watch me", "day one",
-    "tell Anna I'm late") or "open ...": those come first and do what they
-    do anywhere (`notchOwnFirst`). A word for somebody the reply is to
-    ("tell Leo I'm late", with the draft to Leo) is still what the reply
+    "tell Anna I'm late") or "open <something>": those come first and do
+    what they do anywhere (`notchOwnFirst`). Only the bare "undo" and "watch
+    me" count there: "undo that" and "I'll show you how it works" are the
+    reply's, and so are "open with ..." and "open by ...". A word for
+    somebody the reply is to (who wrote it, its To or Cc, or the first part
+    of their address: "tell Leo" for leo.rossi@) is still what the reply
     is to say. Nothing is sent by saying it: the draft still waits for its
     yes. The writer is
     told that what the owner said is theirs to decide and may turn the
@@ -3852,15 +3855,19 @@ other.
       brought back and its first line has the Esc: stopped, turned down,
       closed with its no. An approval is a no, as Esc is.
     - A reply's lines (its draft, the line that offers it, its line of
-      free times): Esc there is a no, so the reply is turned down and
+      free times), when the talk keys that took them off are the ones it
+      was said with (keys pressed after an approval had taken the notch
+      are about the approval): Esc there is a no, so the reply is turned down and
       nothing is sent; on a draft opened from the list, or any line of a
       reply whose pick was taken back, Esc closes it and the reply is kept.
       Said in one line either way.
     - What it did is written down only once the line took it, whenever
-      its script asks for the Esc (there is no time limit). When it did
+      its script asks for the Esc, within a minute. When it did
       not, one line says why, and nothing claims a stop: the thing had
       ended or moved on; its line went, or its script ended, without
-      asking for the Esc ("did not take the stop"); Esc there only takes
+      asking for the Esc, or a minute passed ("did not take the stop");
+      something else took the notch first ("was interrupted"); Esc there
+      only takes
       the line away and the thing
       goes on (a file being sent, an answer waited for); or it was shown
       without being an item and left the notch when the keys went down

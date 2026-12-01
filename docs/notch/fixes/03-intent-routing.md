@@ -120,8 +120,13 @@ Each of these is how it is built now, and one line to change.
   then be refused only after it was said.
 - B13: in a reply to the assistant's question, "stop" is the answer and goes to the assistant.
 - B14: "tell X ..." with a draft open is a word to X (under its fuse) unless X is somebody the reply is to (the
-  sender or one of its To): then it is what the reply is to say. A name the notch does not know, or "him", is
-  the reply's.
+  sender, its To or Cc, or the first part of one of their addresses, as the organisation's people carry no
+  address): then it is what the reply is to say. A name the notch does not know, or "him", is the reply's.
+- B14: with a draft open only the bare "undo" and the exact "watch me" phrases ("watch me", "watch me do it",
+  "let me show you", "guardami") are the notch's; "undo that" and "I'll show you how it works on Thursday" are
+  the reply's. "Open with ..." / "open by ..." are the reply's too.
+- B13: a stop whose line neither asks for the Esc nor goes is given up after a minute ("did not take the stop").
+  One whose line was taken off by something else before it asked says it was interrupted.
 - B14: "remind me at 5", "add that I'm late", "make it shorter" are still the reply's: no command of the
   notch's own has them. Only words that start with "open" are taken out for the assistant; "show me ..." and
   other instructions for the assistant still edit the draft.
@@ -270,6 +275,8 @@ Each of these is how it is built now, and one line to change.
   their kind; the talk keys are told before they end a walk. Corpus: 1 row changed and 19 added, all under the
   B13 comments ("stop" typed was read+turn, now one line; over a line, choices, a draft and day one it was the
   assistant's, the draft's or day one's). Tests: src/notch/stop.test.ts.
+- Review round 3 of B13/B14: done in "notch: a reply's stop needs the keys that took its line off, undo that and
+  open with stay with a draft, and a stop that is not taken is said within a minute".
 - B14 phase B (commands before a draft): done in "notch: with a draft open the notch's own commands and open come
   first, and a word for whoever the reply is to stays with the reply". Corpus (draft, spoken): "settings",
   "undo", "watch me", "tell Anna I'm late", "day one", "look around", "open Slack" changed; "what can you do",
