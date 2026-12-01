@@ -6,6 +6,7 @@ import type { BriefChatEvent, BriefChatPayload, BriefTurnRef, BriefTurnState } f
 import { NOTCH_HEARD_MS, NOTCH_NOT_CAUGHT, NotchFilesNotKept, answerShape, attachNotchAsks, ledgerDetail, ledgerWord, plainLines, rememberSentence } from './asks.ts';
 import type { NotchAskFile, NotchAsksDeps, NotchRemembered, NotchTurnDoor } from './asks.ts';
 import { NotchInbox } from './inbox.ts';
+import type { NotchAsksFor } from './intents.ts';
 import type { NotchItem } from './inbox.ts';
 import { NotchLedger } from './ledger.ts';
 import { isUnusedStanding } from '../authority/standing.ts';
@@ -2546,5 +2547,20 @@ describe('"One moment" while a sentence is read', () => {
     await s.answer(s.meant('Show the settings.'));
     expect(s.ran).toEqual([]);
     expect(s.h.door.texts()).toEqual([]);
+  });
+});
+
+// Owner decision B15: a reading that was shown the screen can be steered by it, so it never widens what the
+// owner's words cover in the turn they make.
+describe('what the words cover, when the reading was shown the screen', () => {
+  const turnWith = async (text: string, asksFor: NotchAsksFor) => {
+    const h = harness({ deps: { read: () => Promise.resolve({ hit: null, asksFor, how: 'read' as const, ms: 0 }) } });
+    await h.type(text);
+    return h.door.covers()[0];
+  };
+  test('a send the page put in the reading is not covered; one the owner asked for is', async () => {
+    expect(await turnWith('summarise this page', { acts: ['send'], by: 'reading', screen: true })).toEqual([]);
+    expect(await turnWith('summarise this page', { acts: ['send'], by: 'reading' })).toEqual(['send']);
+    expect(await turnWith('email Anna a summary of this page', { acts: ['send'], by: 'reading', screen: true })).toEqual(['send']);
   });
 });

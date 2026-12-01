@@ -570,8 +570,9 @@ export function ledgerDetail(row: NotchAskRow): NotchBlock[] {
 /**
  * What the owner's sentence asks for, as the reading of it said (./intents.ts, `NotchAsksFor`), for what his
  * words cover (authority/words-cover.ts, `read`). The reading is the owner's asking: the model reads his own
- * sentence and nothing else (no page, no file, no window), so what it says the sentence asks for is what he
- * asked for. An instruction put inside his own sentence is his sentence. Placed by an intent, the acts are
+ * sentence and, since B15, the window's title and clickable names as outside content; a reading that saw them
+ * is marked, and then counts only where his own words ask for it too (below), so what it says the sentence
+ * asks for is never more than what he asked for. An instruction put inside his own sentence is his sentence. Placed by an intent, the acts are
  * that intent's own; read by the model, its list. A sentence that only asks something keeps nothing but the
  * screen, as point 3 allowed (a question is never a send). Null: not read (no reader, late, failed, resting),
  * and the deterministic reader decides as before.
@@ -579,7 +580,14 @@ export function ledgerDetail(row: NotchAskRow): NotchBlock[] {
 export function sentenceAsks(text: string, asksFor: NotchAsksFor | null): readonly NotchSentenceAct[] | null {
   // A sentence cut to fit the model's question was not read whole: the deterministic reader reads all of it.
   if (!asksFor || intentReadCut(text)) return null;
-  return plainQuestion(text) ? asksFor.acts.filter((act) => act === 'screen') : asksFor.acts;
+  const acts = plainQuestion(text) ? asksFor.acts.filter((act) => act === 'screen') : asksFor.acts;
+  // A reading that was shown the screen (B15) is not the owner's asking alone: an act that reaches out or runs
+  // code counts only when the owner's own words, read with no model, ask for it too. It can narrow, never widen.
+  if (asksFor.screen) {
+    const own = readActs(text);
+    return acts.filter((act) => !(OWNER_ACTS as readonly string[]).includes(act) || (own as readonly string[]).includes(act));
+  }
+  return acts;
 }
 
 export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAsks {

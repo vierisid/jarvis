@@ -3757,8 +3757,22 @@ other.
     what kinds of act does it ask for. The model sees the rules (the same for
     every sentence, made from the table), the NAME of the app in front, the
     colleagues the sentence itself names, and the sentence, cut to 600
-    letters, between marks it cannot close. Never a window's title or what
-    is in it, never a picture, never memory or mail. The smallest tier, 5
+    letters, between marks it cannot close. Since the owner's decision B15
+    (1 December 2026) also the window's title and the names of the things
+    in it that can be clicked (enabled and on the screen; at most 40, 60
+    letters each; the title 120), read on the person's machine as for "where
+    is" (`notch.window`, waited for 0.7 s at most), and only where the app's
+    name is given: watching on, screen reading on, not looking away for a
+    password, a bank or an app on the never list, not the bare desktop.
+    They go in as outside content, between the marks for it, and the model
+    is told they only say what "this" or "here" mean and never add an act.
+    A reading that was shown them is marked (`NotchAsksFor.screen`): what it
+    says the sentence asks for then counts toward what the owner's words
+    cover only where his own words, read with no model, ask for it too
+    (`sentenceAsks`), so a page can narrow it and never widen it. Not for a
+    sentence that names somebody here: what goes to a colleague is never
+    made of the screen. Never a field's value, never a picture, never memory
+    or mail. The smallest tier, 5
     seconds (2.5 until the owner's decision B16 of 1 December 2026), counted
     as `notch_intent`. From 2.5 seconds on the notch says "One moment": on
     the work line of typed words, and for spoken ones "One moment: <the

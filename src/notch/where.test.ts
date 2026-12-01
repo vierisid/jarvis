@@ -216,6 +216,24 @@ describe('the resting notch shows where you are, and whether it is looking', () 
     expect(h.where.mayKeep('pc', 'notepad')).toBe(true);
   });
 
+  // Owner decision B15: the reading of a sentence is told the window's title too, as outside content.
+  test('the title of the window in front, under the same rule as the app, and never while it looks away', () => {
+    const h = harness();
+    expect(h.where.frontTitle()).toBeNull();
+    h.tell({ ...notepad, title: 'notes.txt - Notepad' }, true);
+    expect(h.where.frontTitle()).toBe('notes.txt - Notepad');
+    h.tell({ ...notepad, app: 'chrome', name: 'Google Chrome', title: 'My Bank', look: 'bank' });
+    expect(h.where.frontTitle()).toBeNull();
+    h.tell({ ...notepad, title: 'login', look: 'password' });
+    expect(h.where.frontTitle()).toBeNull();
+    h.tell({ ...notepad, title: 'notes.txt - Notepad' });
+    h.sleep(true);
+    expect(h.where.frontTitle()).toBeNull();
+    h.sleep(false);
+    h.setWatching(false);
+    expect(h.where.frontTitle()).toBeNull();
+  });
+
   // What a question that does not say what it is about is about (pass 9).
   test('says which app is in front, and the site, only while it is watching it', () => {
     const h = harness();

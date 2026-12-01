@@ -93,7 +93,11 @@ the general turn.
     (`notchOwnFirst`, bands command and open) and refuses "open ..."; questions were never the draft's.
   - B15: the classifier also sees the window title, the selected text (capped), the element under the pointer
     or with focus (role and name only, never a value or a password field) and the names of visible clickable
-    things (capped), all as outside content. Phase D.
+    things (capped), all as outside content. Built in phase D for what the desktop app reports today: the
+    title (from where it is, `frontTitle`) and the names of what can be clicked (`notch.window`). Not built,
+    because the desktop app does not report them: the selected text, and the element under the pointer or with
+    the keyboard (the window read has `focusable`, not which one has the focus; nothing reads the selection).
+    Each needs a sidecar change: a `selection` and a `focus` (role, name, secure) in `notch.window`.
   - B16: a classifier not done in 2.5 s shows "One moment" and is waited for up to 5 s in all, then falls back
     as before. Phase C.
   - B17: plain questions do not skip the classifier yet: measure first. Not built.
@@ -130,6 +134,11 @@ Each of these is how it is built now, and one line to change.
 - B14: "remind me at 5", "add that I'm late", "make it shorter" are still the reply's: no command of the
   notch's own has them. Only words that start with "open" are taken out for the assistant; "show me ..." and
   other instructions for the assistant still edit the draft.
+- B15: the window is read on every sentence the fixed words miss, where the app's name may be given (the
+  privacy cost the design had avoided, A8). Only the title and clickable names leave, never values; never with
+  screen reading off, looking away, or the bare desktop; never for a sentence that names a colleague.
+- B15: a reading shown the screen covers an act only where the owner's own words also ask for it with no model
+  (the fixed-word reader): in Italian or unusual wording that can mean one question more.
 - B16: spoken, the heard words leave the notch for "One moment" at 2.5 s (the page draws no words on a line
   that listened); typed, the work line says it. A sentence that names somebody here keeps its 8 s and also says
   "One moment" from 2.5 s. Three sentences in a row not read in 5 s rest the reading for five minutes (it was
@@ -292,4 +301,12 @@ Each of these is how it is built now, and one line to change.
   changes: the corpus answers at once. After review, in "notch: Esc on a typed One moment turns it away, a
   reading after switch-off starts nothing, and spoken One moment shows its words": typed Esc, switch-off,
   the words beside the spoken moment, and address parts that name nobody (team@, info@) are no recipient.
-- B15 phase D (what the classifier sees): pending.
+- B15 phase D (what the classifier sees): done in "notch: the reading of a sentence sees the window's title and
+  what can be clicked in it, as outside content that can never widen what the words cover"
+  (src/notch/intent-read.ts `intentReadScreen`, `NotchAsksFor.screen`; src/notch/real.ts `notchScreenThings`,
+  NOTCH_SCREEN_READ_MS; src/notch/where.ts `frontTitle`; src/daemon/notch-asks.ts `window`; tests in
+  src/notch/intent-screen.test.ts). Cost: the question grows by about 1,000 characters (about 250 tokens) for
+  a typical window (Excel's ribbon: title and 20 names), and by at most about 3,400 characters (about 850
+  tokens) with 40 names of 60 letters, on a question of about 2,400 characters plus the table's rules: roughly
+  +35% typical, up to about double, on the low tier, for every sentence the fixed words miss. Latency: the
+  window read runs before the model is asked, at most 0.7 s. No corpus row changes: the corpus has no screen.

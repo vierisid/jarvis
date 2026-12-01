@@ -257,7 +257,16 @@ export const NOTCH_SENTENCE_ACTS: readonly NotchSentenceAct[] = ['send', 'comman
  * Null, or not there: the sentence was not read (no model, too slow, a reply, an answer that was none). Then
  * its words cover nothing, and whoever asks has to treat it as it did before there was a reading.
  */
-export interface NotchAsksFor { acts: readonly NotchSentenceAct[]; by: 'intent' | 'reading' }
+export interface NotchAsksFor {
+  acts: readonly NotchSentenceAct[];
+  by: 'intent' | 'reading';
+  /**
+   * The model was shown what is on the screen beside the sentence (owner decision B15). What it says the
+   * sentence asks for may then come from the screen and not from the owner: it can only narrow what his
+   * words cover, never widen it (./asks.ts, `sentenceAsks`).
+   */
+  screen?: true;
+}
 
 /** A part that has words of its own. */
 export interface NotchIntentSource { intents(): readonly NotchIntent[] }

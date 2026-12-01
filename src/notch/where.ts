@@ -118,6 +118,12 @@ export interface NotchWhere {
    */
   front(): { name: string; site: string } | null;
   /**
+   * The title of the window in front, under the same rule as `front`, for the reading of a sentence the fixed
+   * words missed (owner decision B15, 1 December 2026), which is told it as outside content. Null when
+   * `front` is, and empty while it looks away (a password, a bank).
+   */
+  frontTitle(): string | null;
+  /**
    * Whether the person is on the bare desktop: the system's own shell is in
    * front, and no window of a program. Null when what is in front is not
    * known. Day one asks, so that its "where is" has something to point at.
@@ -418,6 +424,11 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
       const now = here();
       if (deps.asleep() || face() !== 'idle' || !now?.app || !now.name) return null;
       return { name: now.name, site: now.site };
+    },
+    frontTitle() {
+      const now = here();
+      if (deps.asleep() || face() !== 'idle' || !now?.app || !now.name || now.look) return null;
+      return now.title || null;
     },
     onDesktop() {
       const now = here();

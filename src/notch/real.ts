@@ -67,7 +67,7 @@ import { notchDayOneFeature, type NotchDayOne, type NotchDayOneDeps } from './da
 import { notchCanDoFeature } from './cando.ts';
 import { notchSaidFeature } from './said.ts';
 import { whereQuestion } from './point.ts';
-import { createNotchIntentReader, type IntentReadPeople, type NotchIntentReader, type NotchIntentReaderDeps, type NotchRead } from './intent-read.ts';
+import { createNotchIntentReader, type IntentReadPeople, type NotchIntentReader, type NotchIntentReaderDeps, type NotchRead, type NotchScreen } from './intent-read.ts';
 import { createNotchRegistry } from './registry.ts';
 
 export { NOTCH_TICK_FAILURE_SAID_MS } from './registry.ts';
@@ -168,6 +168,11 @@ export interface NotchRealDeps {
      * such sentences before. Not given: only words about people are read, by `peers.think`.
      */
     readIntent?: NotchIntentReaderDeps['think'];
+    /**
+     * Reads the window in front on the machine the person is at (the desktop app's `notch.window`), for what
+     * the reading of a sentence is told of it (B15). Null when it cannot be read or screen reading is off.
+     */
+    window?: () => Promise<unknown | null>;
     /** Puts an approval in plain words, from its tool and arguments alone. */
     describeApproval?: (request: ApprovalRequest) => Promise<string | null>;
     /** What on the screen an approval would land on, as that machine reads it now. Shown to the person only. */
@@ -399,8 +404,42 @@ export interface NotchReadParts {
   routers?: NotchSideRouters;
   /** The table itself, where it is put together elsewhere (the notch's registry): asked in place of `routers`. */
   table?: () => NotchIntent[];
-  /** The name of the app in front, when the notch is looking at it. The name, and nothing else of the window. */
+  /** The name of the app in front, when the notch is looking at it. */
   app?: () => string | null;
+  /**
+   * What else of the window in front the reading is told (owner decision B15): its title and the names of what
+   * can be clicked in it, as outside content. Null, or not given: nothing. Only when the notch is looking, and
+   * never while it looks away (a password, a bank, an app on the never list). Waited for at most
+   * NOTCH_SCREEN_READ_MS; what is not in by then is left out.
+   */
+  screen?: () => Promise<NotchScreen | null> | NotchScreen | null;
+}
+
+/** How long the reading waits for the window in front to be read before it goes on without it (B15). */
+export const NOTCH_SCREEN_READ_MS = 700;
+
+/** The kinds of thing in a window that can be clicked, as the desktop app names them. */
+const CLICKABLE: ReadonlySet<string> = new Set(['Button', 'MenuItem', 'Hyperlink', 'TabItem', 'CheckBox', 'RadioButton', 'SplitButton', 'ComboBox', 'ListItem', 'TreeItem', 'MenuBarItem', 'AXButton', 'AXMenuItem', 'AXLink', 'AXTab', 'AXCheckBox', 'AXRadioButton', 'AXPopUpButton', 'AXMenuBarItem', 'AXMenuButton']);
+
+/**
+ * The names of what can be clicked in a window as the desktop app reads it (`notch.window`): enabled, on the
+ * screen, named. Nothing when it looks away (`{away}`) or the read is in no form. Never a field's value: the
+ * read carries none, and only names are taken.
+ */
+export function notchScreenThings(read: unknown): string[] {
+  if (!read || typeof read !== 'object' || 'away' in read) return [];
+  const elements = (read as { elements?: unknown }).elements;
+  if (!Array.isArray(elements)) return [];
+  const names: string[] = [];
+  for (const one of elements) {
+    if (!one || typeof one !== 'object') continue;
+    const element = one as { name?: unknown; control_type?: unknown; enabled?: unknown; offscreen?: unknown };
+    if (typeof element.name !== 'string' || typeof element.control_type !== 'string') continue;
+    if (!CLICKABLE.has(element.control_type) || element.enabled === false || element.offscreen === true) continue;
+    const name = element.name.trim();
+    if (name) names.push(name);
+  }
+  return names;
 }
 
 /**
@@ -428,7 +467,17 @@ export function notchRead(parts: NotchReadParts, text: string, how?: NotchAskHow
   if (parts.reader.resting(people && people.names.length > 0 ? 'people' : 'small')) return null;
   let app: string | null = null;
   try { app = parts.app?.() ?? null; } catch { app = null; }
-  return parts.reader.read({ text, how, table: parts.table ? parts.table() : notchIntents(parts.routers!), app, people });
+  const table = parts.table ? parts.table() : notchIntents(parts.routers!);
+  const reader = parts.reader;
+  // The screen is not read for a sentence that names somebody here: nothing of it goes into words for them.
+  if (!parts.screen || (people && people.names.length > 0)) return reader.read({ text, how, table, app, people });
+  let asked: Promise<NotchScreen | null> | NotchScreen | null;
+  try { asked = parts.screen(); } catch { asked = null; }
+  const screen = Promise.race([
+    Promise.resolve(asked).catch(() => null),
+    new Promise<null>((resolve) => { const timer = setTimeout(() => resolve(null), NOTCH_SCREEN_READ_MS); (timer as { unref?: () => void }).unref?.(); }),
+  ]);
+  return screen.then((seen) => reader.read({ text, how, table, app, people, screen: seen }));
 }
 
 /**
@@ -577,6 +626,15 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
       teach, people, reader: intentReader,
       table: () => registry.all.intents(),
       app: () => (where && where.onDesktop() !== true ? where.front()?.name ?? null : null),
+      // And, since the owner's decision B15, the window's title and the names of what can be clicked in it: only
+      // where the app's name is given (looking, not looking away, not the bare desktop).
+      screen: () => {
+        if (!where || where.onDesktop() === true || !where.front()) return null;
+        const title = where.frontTitle();
+        const window = deps.asks?.window;
+        if (!window) return title ? { title } : null;
+        return window().then((read) => ({ title, things: notchScreenThings(read) }), () => (title ? { title } : null));
+      },
     }, text, how),
     raiseApproval: (approvalId) => approvals.raise(approvalId),
     stillFor: () => presence?.stillFor() ?? 0,

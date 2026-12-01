@@ -293,8 +293,8 @@ function turnDoor(transport: BriefChatTransport, db: Database, attachments: () =
       // `asksFor`: what the sentence asks for, as the reading of it said (notch/intents.ts, `NotchAsksFor`). It
       // has already done its work when it arrives here: what the owner's words cover was read from it where the
       // turn's standing was made (notch/asks.ts, `sentenceAsks`, into `wordsCover`'s `read`), and the standing
-      // carries that. The reading is the owner's asking: the model reads his own sentence and never outside
-      // content, so what it says the sentence asks for is what he asked for, and an instruction put inside his
+      // carries that. The reading is the owner's asking: the model reads his own sentence, and what it was shown
+      // of the screen (B15) can only narrow what it says he asked for (`sentenceAsks`), and an instruction put inside his
       // own sentence is his sentence. Placed by an intent, the acts are that intent's own; read by the model,
       // its list (at most the four kinds count). Not read: the deterministic reader decides. It stops here.
       const { files, asksFor: _asksFor, ...rest } = turn;
@@ -408,6 +408,14 @@ export function notchAskDeps(options: NotchAskOptions): NonNullable<NotchRealDep
     readIntent: (messages, more) => runWithOrigin('user', async () =>
       (await options.llm().chatTier(more.tier === 'people' ? 'medium' : 'low', more.tier === 'people' ? 'notch_intent_people' : 'notch_intent', messages,
         { max_tokens: more.tier === 'people' ? 320 : 200, temperature: 0, signal: more.signal })).content),
+    // What the reading is told of the window in front besides the app's name (owner decision B15): read on the
+    // person's machine, as for "where is", and never with screen reading switched off. The desktop app reads
+    // nothing where it looks away. Short: the reading does not wait long for it.
+    async window() {
+      const at = machine();
+      if (!at || !isScreenCaptureEnabled()) return null;
+      return at.manager.dispatchRPC(at.id, 'notch.window', {}, { initial: 1500, max: 1500 });
+    },
     // "Where is…?" (pass 9): the window the person is in is read on their
     // machine, a model picks the element that answers, and that machine draws
     // a ring round it. Nothing is read with watching switched off.
