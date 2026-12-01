@@ -2224,6 +2224,19 @@ describe('the owner steers what a reply says', () => {
     await h.answer('yes');
     const keys = await takenAway(h);
     expect(h.mail.route('settings', keys)?.did).toBe('Write the reply again, as told.');
+    // "Open ..." too: with no table nothing is taken out of the draft.
+    expect(h.mail.route('open Slack', keys)?.did).toBe('Write the reply again, as told.');
+  });
+
+  test('"tell X" does not take a name out of an address part that names nobody (team@, info@, hi@)', async () => {
+    const team = mailPerson('Lumen', 'team@lumen.example');
+    const h = harness([sure()].map((one) => ({ ...one, who: team, to: [team], cc: [] })), { own: (text) => (/^tell /i.test(text) ? ({ id: 'people.say', feature: 'people', band: 'command' } as NotchIntent) : null) });
+    await h.arrive();
+    await h.answer('yes');
+    const keys = await takenAway(h);
+    // "Team" is no colleague of the reply's, so the word goes to the team of the organisation, not into the reply.
+    expect(h.mail.route("tell team I'm late", keys)).toBeNull();
+    expect(h.mail.route("tell Lumen I'm late", keys)?.did).toBe('Write the reply again, as told.');
   });
 
   test('what is said is about the draft only while it is open, or was a moment ago', async () => {

@@ -2445,7 +2445,7 @@ describe('"One moment" while a sentence is read', () => {
     const moments = (): number => h.pushed.filter((message) => JSON.stringify(message).includes('One moment')).length;
     return { h, ran, moments, answer: async (meant: { did: string; run(): void } | null) => { answer(meant); await settle(); }, meant: (did: string) => ({ did, run: () => { ran.push(did); } }) };
   }
-  const said = (h: H): string => (h.line()?.say ?? []).map((part) => (typeof part === 'string' ? part : '')).join('');
+  const said = (h: H): string => (h.line()?.say ?? []).map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('');
 
   test('typed, read within 2.5 s: nothing is said', async () => {
     const s = slow();
@@ -2492,11 +2492,47 @@ describe('"One moment" while a sentence is read', () => {
     expect(s.h.line()).toMatchObject({ kind: 'listen' });
     await s.h.advance(2500);
     expect(s.h.line()).toMatchObject({ kind: 'work' });
-    expect(said(s.h)).toBe('One moment');
+    // With the words it waits on.
+    expect(said(s.h)).toBe('One moment: impostazioni');
     await s.answer(s.meant('Show the settings.'));
     expect(s.ran).toEqual(['Show the settings.']);
-    expect(said(s.h)).not.toBe('One moment');
+    expect(said(s.h)).not.toContain('One moment');
     expect(s.moments()).toBe(1);
+  });
+
+  test('spoken: a long sentence is shown cut, with the moment', async () => {
+    const s = slow();
+    const long = 'please find the folder with the invoices from last spring and put it somewhere I can see it';
+    await s.h.speak('t1', long);
+    await s.h.advance(NOTCH_HEARD_MS);
+    await s.h.advance(2500);
+    expect(said(s.h).startsWith('One moment: please find the folder')).toBe(true);
+    expect(said(s.h).length).toBeLessThan('One moment: '.length + 64);
+  });
+
+  test('typed: Esc on "One moment" turns the words away; a reading that then comes runs nothing, and no turn starts', async () => {
+    for (const reading of ['settings', 'none'] as const) {
+      const s = slow();
+      await s.h.type('impostazioni');
+      await s.h.advance(2600);
+      expect(said(s.h)).toBe('One moment');
+      await s.h.answer('stop');
+      expect(row(s.h)).toMatchObject({ state: 'dismissed' });
+      await s.answer(reading === 'settings' ? s.meant('Show the settings.') : null);
+      expect([reading, s.ran, s.h.door.texts()]).toEqual([reading, [], []]);
+    }
+  });
+
+  test('switched off while it is read: a reading that comes after runs nothing, and no turn starts', async () => {
+    for (const reading of ['settings', 'none'] as const) {
+      const s = slow();
+      await s.h.type('impostazioni');
+      await s.h.advance(1000);
+      s.h.asks.stop();
+      s.h.inbox.stop();
+      await s.answer(reading === 'settings' ? s.meant('Show the settings.') : null);
+      expect([reading, s.ran, s.h.door.texts()]).toEqual([reading, [], []]);
+    }
   });
 
   test('spoken: Esc on "One moment" still turns the words away, and nothing runs when the reading comes', async () => {
@@ -2504,7 +2540,7 @@ describe('"One moment" while a sentence is read', () => {
     await s.h.speak('t1', 'impostazioni');
     await s.h.advance(NOTCH_HEARD_MS);
     await s.h.advance(2500);
-    expect(said(s.h)).toBe('One moment');
+    expect(said(s.h)).toBe('One moment: impostazioni');
     await s.h.answer('stop');
     expect(row(s.h)).toMatchObject({ state: 'dismissed' });
     await s.answer(s.meant('Show the settings.'));

@@ -591,6 +591,8 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
   const byTurn = new Map<string, Live>();
   let unlisten: (() => void) | null = null;
   let tells = 0;
+  /** Asking was switched off (`stop`): nothing more is claimed or run. */
+  let stopped = false;
   // Old rows go: the ledger is a record of what was asked, not an archive.
   try { ledger.prune(); } catch (error) { log(`[notch] the ledger could not be pruned: ${error instanceof Error ? error.message : String(error)}`); }
 
@@ -737,7 +739,7 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
    * the row, and only then starts anything.
    */
   async function run(ask: Live, stage?: NotchStage): Promise<void> {
-    if (ask.phase !== 'heard') return;
+    if (ask.phase !== 'heard' || stopped) return;
     ask.began ??= Date.now();
     if (deps.paused?.()) { refuse(ask, 'Everything is stopped. Wake me first.'); return; }
     // Words the notch acts on itself. No model is asked, so none is needed,
@@ -761,7 +763,8 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
       if (ask.reading) {
         ask.got = await ask.reading.catch(() => null);
         side = ask.got?.hit ?? null;
-        if (ask.phase !== 'heard') return;
+        // Turned away while it was read, or the notch was switched off meanwhile: nothing is started.
+        if (ask.phase !== 'heard' || stopped) return;
         if (deps.paused?.()) { refuse(ask, 'Everything is stopped. Wake me first.'); return; }
       }
     }
@@ -1113,6 +1116,14 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
         if (ask.reading && (await momentLater(ask, stage, going))) {
           const id = workId;
           stage.surface.update(id, { say: [NOTCH_ONE_MOMENT] });
+          // Esc on it turns the words away, as on the spoken words: nothing was started yet.
+          const esc = quiet(stage.answer(id, ['stop']).then(() => 'esc' as const));
+          const first = await Promise.race([going.then(() => 'ran' as const), esc]);
+          if (first === 'esc' && ask.phase === 'heard') {
+            turnAway(ask, 'You turned it away.');
+            await going;
+            return 'settled';
+          }
           await going;
           if ((ask.phase as NotchAskState) === 'running' && workId === id) stage.surface.update(id, { say: workSay(ask) });
           continue;
@@ -1220,7 +1231,8 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
                 // B16), said once. Esc still turns them away. What comes of the reading takes this line's place.
                 const id = stage.id();
                 listenId = null;
-                stage.put({ id, kind: 'work', say: [NOTCH_ONE_MOMENT], steps: 0, done: 0, mood: 'work' });
+                // With what was heard, so that the owner sees what is waited on.
+                stage.put({ id, kind: 'work', say: [`${NOTCH_ONE_MOMENT}: `, em(shortened(ask.heard, 60))], steps: 0, done: 0, mood: 'work' });
                 const esc = quiet(stage.answer(id, ['stop']).then(() => 'esc' as const));
                 first = await Promise.race([going.then(() => 'ran' as const), esc]);
               }
@@ -1711,6 +1723,8 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
       }
     },
     stop() {
+      // Switched off: a reading that comes in later starts nothing (`run`).
+      stopped = true;
       clearInterval(watch);
       unlisten?.();
       unlisten = null;

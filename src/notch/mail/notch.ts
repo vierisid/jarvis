@@ -154,7 +154,15 @@ const MAIL_BARE_WATCH: ReadonlySet<string> = new Set(['watch me', 'watch me do i
 /** Said words as compared with those: small letters, no marks. */
 const plainSaid = (said: string): string => said.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/\s+/g, ' ').trim();
 /** The first part of an address, as a name: "leo.bianchi@x" is "leo". Empty when there is none. */
-const mailAddressName = (address: string | undefined): string => (address ?? '').split('@')[0]!.split(/[._+-]/)[0] ?? '';
+const mailAddressName = (address: string | undefined): string => {
+  const first = ((address ?? '').split('@')[0]!.split(/[._+-]/)[0] ?? '').toLowerCase();
+  return MAIL_ADDRESS_NOT_NAMES.has(first) ? '' : first;
+};
+/** First parts of an address that name nobody: "tell me", "tell the team" are no word for whoever writes from them. */
+const MAIL_ADDRESS_NOT_NAMES: ReadonlySet<string> = new Set([
+  'hi', 'hello', 'hey', 'me', 'my', 'you', 'us', 'we', 'the', 'team', 'info', 'support', 'help', 'contact', 'admin',
+  'noreply', 'no', 'reply', 'mail', 'email', 'office', 'sales', 'billing', 'accounts', 'news', 'notifications', 'all',
+]);
 
 /**
  * Whether what was said, with a draft in hand, is what the reply is to say:

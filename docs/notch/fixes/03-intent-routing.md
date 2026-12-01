@@ -289,5 +289,7 @@ Each of these is how it is built now, and one line to change.
 - B16 phase C ("One moment", 5 s): done in "notch: a sentence not read in 2.5 s says One moment and is waited
   for up to 5 s". `NOTCH_INTENT_READ_MS` is 5000, `NOTCH_INTENT_MOMENT_MS` 2500 (src/notch/intent-read.ts);
   ./asks.ts shows the line. Tests with a wound clock in asks.test.ts and intent-read.test.ts. No corpus row
-  changes: the corpus answers at once.
+  changes: the corpus answers at once. After review, in "notch: Esc on a typed One moment turns it away, a
+  reading after switch-off starts nothing, and spoken One moment shows its words": typed Esc, switch-off,
+  the words beside the spoken moment, and address parts that name nobody (team@, info@) are no recipient.
 - B15 phase D (what the classifier sees): pending.

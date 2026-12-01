@@ -3761,9 +3761,11 @@ other.
     is in it, never a picture, never memory or mail. The smallest tier, 5
     seconds (2.5 until the owner's decision B16 of 1 December 2026), counted
     as `notch_intent`. From 2.5 seconds on the notch says "One moment": on
-    the work line of typed words, in place of the words that were heard for
-    spoken ones (Esc on it still turns them away). It is said once, and what
-    comes of the reading takes its place. A sentence that names somebody here
+    the work line of typed words, and for spoken ones "One moment: <the
+    words>" (cut to 60 letters) in place of the line that listened. Esc on
+    it turns the words away either way, and a reading that comes after that,
+    or after the notch was switched off, starts nothing. It is said once,
+    and what comes of the reading takes its place. A sentence that names somebody here
     keeps the eight seconds and the middle tier it had (now counted as
     `notch_intent_people`, docs/peers/README.md, 153). After the deadline,
     on a failure, with no model, or on an answer in no form, the sentence
