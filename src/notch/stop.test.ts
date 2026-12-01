@@ -1,8 +1,11 @@
 /**
  * A bare "stop" (owner decision B13, 1 December 2026): it stops only the job or the line that was on the notch
  * when it was said, as one Esc on that line would, and leaves everything else running. "Pause" and Esc twice
- * still stop everything. Real inbox, surface, stage, asks and said; only the turn store and the jobs are
- * stand-ins.
+ * still stop everything. What it did is written down only once the line took it: a line that does not stop by
+ * an Esc, or that had gone, is said so, and never "nothing was there" when something was.
+ *
+ * Real inbox, surface, stage, asks and said; the things that are stopped are small scripts like the product's
+ * own (a job's work line, a fuse, a letter, an approval, a script shown with `present`).
  */
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
@@ -11,12 +14,14 @@ import { attachNotchAsks, type NotchTurnDoor } from './asks.ts';
 import { NotchInbox, type NotchItem } from './inbox.ts';
 import { resolveIntent } from './intents.ts';
 import { NotchLedger } from './ledger.ts';
+import { NOTCH_NAME } from './name.ts';
 import { notchPauseWords } from './pause.ts';
 import type { NotchLine } from './protocol.ts';
-import { NOTCH_STOP_NOTHING, attachNotchSaid, stopWord } from './said.ts';
+import { NOTCH_SAID_KEYS_MS, NOTCH_STOP_NOTHING, attachNotchSaid, stopWord } from './said.ts';
+import type { NotchStage } from './stage.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from './surface.ts';
 
-const settle = async (): Promise<void> => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
+const settle = async (): Promise<void> => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
 
 function harness() {
   const logs: string[] = [];
@@ -32,7 +37,7 @@ function harness() {
     setTimeout: (fn: () => void, ms: number) => { const timer = { fn, at: now + ms }; timers.push(timer); return timer; },
     clearTimeout: (handle: unknown) => { const at = timers.indexOf(handle as { fn: () => void; at: number }); if (at >= 0) timers.splice(at, 1); },
   };
-  const surface = new NotchSurface(port, (line) => logs.push(line));
+  const surface = new NotchSurface(port, (line) => logs.push(line), () => now, clock);
   const db = new Database(':memory:');
   const ledger = new NotchLedger(db);
   const turns: { text: string }[] = [];
@@ -46,7 +51,10 @@ function harness() {
   };
   let asks!: ReturnType<typeof attachNotchAsks>;
   const inbox = new NotchInbox(surface, { clock, log: (line) => logs.push(line), home: (stage) => asks.home(stage) });
-  const said = attachNotchSaid({ inbox, line: () => surface.current().line, skip: (item) => item.startsWith('ask:'), log: (line) => logs.push(line) });
+  const said = attachNotchSaid({
+    inbox, line: () => surface.current().line, skip: (item) => item.startsWith('ask:'), log: (line) => logs.push(line),
+    esc: (id, act) => surface.answerAsEsc(id, act),
+  });
   const emergency = { state: 'normal' as 'normal' | 'paused', getState: () => emergency.state, pause: () => { emergency.state = 'paused'; } };
   const table = [...notchPauseWords(emergency, () => {}).intents(), ...said.intents()].sort((a, b) => (a.band === 'control' ? 0 : 1) - (b.band === 'control' ? 0 : 1));
   asks = attachNotchAsks(inbox, {
@@ -61,8 +69,8 @@ function harness() {
   const line = (): NotchLine | null => surface.current().line;
   const text = (): string => (line()?.say ?? []).map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('');
   let talks = 0;
-  return {
-    inbox, ledger, turns, logs, line, text, emergency, fromPage, asks,
+  const h = {
+    inbox, ledger, turns, logs, line, text, emergency, fromPage, asks, said,
     async advance(ms: number): Promise<void> {
       now += ms;
       for (const timer of [...timers].filter((t) => t.at <= now)) {
@@ -71,30 +79,37 @@ function harness() {
       }
       await settle();
     },
-    async speak(words: string): Promise<void> {
+    /** The keys go down over what is on the notch. */
+    keys(): string {
       const talk = `t${++talks}`;
       asks.listen(talk);
+      return talk;
+    },
+    /** The keys come up, and the words arrive. */
+    async words(talk: string, words: string): Promise<void> {
       await settle();
       asks.released(talk);
       await settle();
       asks.words(talk, words);
       await settle();
-      await this.advance(0);
-      await this.advance(0);
+      await h.advance(0);
+      await h.advance(0);
     },
+    async speak(words: string): Promise<void> { await h.words(h.keys(), words); },
     async type(words: string): Promise<void> {
       fromPage({ type: 'open' });
       await settle();
       if (line()?.kind !== 'ask') throw new Error(`Home is not open: ${line()?.kind}`);
       fromPage({ type: 'answer', id: line()!.id, act: 'ask', text: words });
       await settle();
-      await this.advance(0);
-      await this.advance(0);
+      await h.advance(0);
+      await h.advance(0);
     },
-    /** What the ledger says of the last thing said or typed. */
+    /** What the ledger says of the last thing said or typed: what it was asked to do, then what came of it. */
     did: (): string[] => ledger.recent(1)[0]?.did ?? [],
     stop: () => asks.stop(),
   };
+  return h;
 }
 
 /**
@@ -119,9 +134,13 @@ function job(id: string) {
   return { item, state };
 }
 
+/** A thing that plays as an item, with a script of its own. */
+const thing = (id: string, play: (stage: NotchStage) => Promise<'settled' | 'waits'>): NotchItem =>
+  ({ id, subject: id, class: 'person', speaks: true, urgent: true, asked: true, title: () => [id], play });
+
 describe('the word', () => {
   test('a bare "stop", with a little around it, and nothing more', () => {
-    for (const words of ['stop', 'Stop.', 'stop!', 'STOP', 'stop it', 'stop that', 'stop this', 'ok stop', 'no, stop', 'stop please', 'jarvis stop', 'fermati', 'basta']) expect([words, stopWord(words)]).toEqual([words, true]);
+    for (const words of ['stop', 'Stop.', 'stop!', 'STOP', 'stop it', 'stop that', 'stop this', 'ok stop', 'hey stop', 'no, stop', 'stop please', 'jarvis stop', `${NOTCH_NAME} stop`, `stop ${NOTCH_NAME.toLowerCase()}`, 'fermati', 'basta']) expect([words, stopWord(words)]).toEqual([words, true]);
     for (const words of ['stop sending me those emails', 'stop the music', 'stop everything', 'pause', 'stop it now and tell me why', 'stopwatch', 'don\'t stop', 'stop the timer', 'stops']) expect([words, stopWord(words)]).toEqual([words, false]);
   });
 });
@@ -133,57 +152,117 @@ describe('a bare "stop" said over what is on the notch', () => {
     const shown = job('shown');
     h.inbox.add(other.item);
     await settle();
-    // The other job had the notch first: it goes on running out of sight once the shown one comes.
     h.inbox.add(shown.item);
     await settle();
-    expect(h.line()).toMatchObject({ kind: 'work' });
     expect(h.text()).toContain('shown');
     await h.speak('stop');
     expect(shown.state).toEqual({ running: false, stoppedBy: 'stop' });
     expect(other.state.running).toBe(true);
-    expect(h.did()).toEqual(['Stopped the work that was on the notch.']);
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Stopped the work that was on the notch.']);
     expect(h.turns).toEqual([]);
     // Nothing of what was said reaches the log, only what kind of line it was.
-    expect(h.logs.filter((one) => one.includes('"stop" was said'))).toEqual(['[notch] "stop" was said over a line (work): it is stopped']);
+    expect(h.logs.filter((one) => one.includes('"stop" was said'))).toEqual(['[notch] "stop" was said over a line (work): it took the stop']);
     h.stop();
   });
 
-  test('over a fuse: what was about to go is taken back, as with one Esc', async () => {
+  test('over a fuse that burns (stage.fuse): taken back at once, before it runs out, and a page that says it ran out later is too late', async () => {
     const h = harness();
-    const went: boolean[] = [];
-    h.inbox.add({
-      id: 'word', subject: 'word', class: 'person', speaks: true, urgent: true, asked: true, title: () => ['To Leo'],
-      play: async (stage) => { went.push(await stage.send(['Telling Leo: running late.'], 3000)); return 'settled'; },
-    });
+    const went: string[] = [];
+    h.inbox.add(thing('word', async (stage) => { went.push(await stage.fuse(['Telling Leo: running late.'], 3000)); return 'settled'; }));
+    await settle();
+    const fuse = h.line();
+    expect(fuse).toMatchObject({ kind: 'send' });
+    // The fuse burns: nothing takes the notch from it, the listening neither. The words are done all the same.
+    await h.speak('stop');
+    expect(went).toEqual(['undo']);
+    expect(h.did()).toEqual(['Asked to take back what was about to go.', 'Stopped: took back what was about to go.']);
+    // The page had it still burning, and says it ran out: that is late, and nothing goes.
+    h.fromPage({ type: 'answer', id: fuse!.id, act: 'done', n: 9 });
+    await settle();
+    expect(went).toEqual(['undo']);
+    h.stop();
+  });
+
+  test('over a letter under its fuse, shown with present: taken back, nothing goes', async () => {
+    const h = harness();
+    const went: string[] = [];
+    h.inbox.present('people-file', async (stage) => { went.push(await stage.letter(['Sending Leo the deck.'], 3000, [{ kind: 'note', say: ['deck.pdf'] }])); });
     await settle();
     expect(h.line()).toMatchObject({ kind: 'send' });
     await h.speak('stop it');
-    expect(went).toEqual([false]);
-    expect(h.did()).toEqual(['Stopped: took back what was about to go.']);
+    expect(went).toEqual(['undo']);
+    expect(h.did()).toEqual(['Asked to take back what was about to go.', 'Stopped: took back what was about to go.']);
+    h.stop();
+  });
+
+  test('a fuse that ran out while the words were said is not claimed: "too late" is said', async () => {
+    const h = harness();
+    const went: string[] = [];
+    h.inbox.add(thing('word', async (stage) => { went.push(await stage.fuse(['Telling Leo: running late.'], 3000)); return 'settled'; }));
+    await settle();
+    const fuse = h.line()!;
+    const talk = h.keys();
+    await settle();
+    h.fromPage({ type: 'answer', id: fuse.id, act: 'done', n: 1 });
+    await settle();
+    expect(went).toEqual(['done']);
+    await h.words(talk, 'stop');
+    expect(h.did()).toEqual(['Asked to take back what was about to go.', 'Could not stop: the fuse had already ended.']);
+    expect(h.text()).toBe('Too late: the fuse on "Telling Leo: running late." had already ended.');
     h.stop();
   });
 
   test('over an offer: it is turned down, as with one Esc', async () => {
     const h = harness();
     const answers: string[] = [];
-    h.inbox.add({
-      id: 'offer', subject: 'offer', class: 'person', speaks: true, urgent: true, asked: true, title: () => ['An offer'],
-      play: async (stage) => { answers.push((await stage.offer(['Every day at 9:00, send me the news.'], 'make agent', { fold: 0 })).act); return 'settled'; },
-    });
+    h.inbox.add(thing('offer', async (stage) => { answers.push((await stage.offer(['Every day at 9:00, send me the news.'], 'make agent', { fold: 0 })).act); return 'settled'; }));
     await settle();
     await h.speak('stop that');
     expect(answers).toEqual(['no']);
-    expect(h.did()).toEqual(['Stopped: turned down the line that was up.']);
+    expect(h.did()).toEqual(['Asked to turn down the line that was up.', 'Stopped: turned down the line that was up.']);
+    h.stop();
+  });
+
+  test('over an approval: it is a no, as Esc is, and nothing is approved', async () => {
+    const h = harness();
+    const answers: string[] = [];
+    let approved = false;
+    h.inbox.add(thing('approval:1', async (stage) => {
+      const got = await stage.sheet(['May I run this command?'], [{ kind: 'code', text: 'rm -rf build' } as never], { yes: 'approve' });
+      answers.push(got.act);
+      if (got.act === 'yes') approved = true;
+      return 'settled';
+    }));
+    await settle();
+    expect(h.line()).toMatchObject({ kind: 'sheet' });
+    await h.speak('stop');
+    expect(answers).toEqual(['no']);
+    expect(approved).toBe(false);
+    expect(h.did()).toEqual(['Asked to close the sheet that was up.', 'Stopped: closed the sheet that was up.']);
+    h.stop();
+  });
+
+  test('over a draft-like sheet with a send key: a no, and nothing is sent', async () => {
+    const h = harness();
+    const answers: string[] = [];
+    let sent = false;
+    h.inbox.add(thing('draft', async (stage) => {
+      const got = await stage.sheet(['Reply to Leo'], [{ kind: 'paper', lines: [['Hi Leo, yes.']] }], { yes: 'send' });
+      answers.push(got.act);
+      if (got.act === 'yes') sent = true;
+      return 'settled';
+    }));
+    await settle();
+    await h.speak('stop');
+    expect(answers).toEqual(['no']);
+    expect(sent).toBe(false);
     h.stop();
   });
 
   test('a line whose own choice is "Stop it" gets that choice, as before, and is not turned down', async () => {
     const h = harness();
     const answers: string[] = [];
-    h.inbox.add({
-      id: 'server', subject: 'server', class: 'person', speaks: true, urgent: true, asked: true, title: () => ['The server'],
-      play: async (stage) => { const got = await stage.choose(['Your server is on.'], ['Stop it', 'Leave it on'], { fold: 0 }); answers.push(`${got.act} ${got.option ?? ''}`.trim()); return 'settled'; },
-    });
+    h.inbox.add(thing('server', async (stage) => { const got = await stage.choose(['Your server is on.'], ['Stop it', 'Leave it on'], { fold: 0 }); answers.push(`${got.act} ${got.option ?? ''}`.trim()); return 'settled'; }));
     await settle();
     await h.speak('stop it');
     expect(answers).toEqual(['pick Stop it']);
@@ -201,23 +280,179 @@ describe('a bare "stop" said over what is on the notch', () => {
     expect(h.turns.map((one) => one.text)).toEqual(['stop sending me those emails']);
     h.stop();
   });
+});
 
-  test('what ended as the keys went down (a walk does) is not stopped twice, and no line says there was nothing', async () => {
+describe('a bare "stop" that does not stop: said so, never claimed', () => {
+  test('work whose script does not wait for an Esc: "does not stop from the notch", and it goes on', async () => {
+    const h = harness();
+    let running = true;
+    h.inbox.add(thing('looking', async (stage) => {
+      stage.put({ id: stage.id(), kind: 'work', say: ['Looking them up in your mail...'], steps: 0, done: 0 });
+      await stage.wait(60_000);
+      running = false;
+      return 'settled';
+    }));
+    await settle();
+    await h.speak('stop');
+    expect(running).toBe(true);
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: it does not stop from the notch.']);
+    expect(h.text()).toBe('"Looking them up in your mail..." does not stop from the notch: nothing was stopped. "Pause" stops everything.');
+    h.stop();
+  });
+
+  test('work on which Esc only leaves the line (a file being sent): not written down as stopped', async () => {
+    const h = harness();
+    let left = false;
+    h.inbox.add(thing('file', async (stage) => {
+      const line = stage.id();
+      stage.put({ id: line, kind: 'work', say: ['Sending Leo that one file...'], steps: 0, done: 0 });
+      stage.leaves(line);
+      await stage.answer(line, ['stop', 'no']);
+      left = true;
+      return 'settled';
+    }));
+    await settle();
+    await h.speak('stop');
+    expect(left).toBe(true);
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: it only left the notch, and goes on.']);
+    expect(h.text()).toBe('"Sending Leo that one file..." left the notch and goes on: it does not stop from the notch. "Pause" stops everything.');
+    h.stop();
+  });
+
+  test('work shown with present: the talk keys took it off, and it is said so, never "nothing on the notch"', async () => {
+    const h = harness();
+    h.inbox.present('agents', async (stage) => {
+      stage.put({ id: stage.id(), kind: 'work', say: ['Building it. This can take a couple of minutes.'], steps: 0, done: 0 });
+      await stage.wait(120_000);
+    });
+    await settle();
+    await h.speak('stop');
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: it left the notch when the talk keys went down, and goes on.']);
+    expect(h.text()).toContain('"Building it. This can take a couple of minutes." left the notch when you spoke');
+    expect(h.text()).not.toBe(NOTCH_STOP_NOTHING);
+    h.stop();
+  });
+
+  test('a stop over work A is not given to a later work line B of the same thing', async () => {
+    const h = harness();
+    const stops: string[] = [];
+    let round = 0;
+    h.inbox.add(thing('two', async (stage) => {
+      round++;
+      // Brought back, it first says something, and then shows other work.
+      if (round > 1) await stage.say(['Moving on to the next part.'], 10);
+      const line = stage.id();
+      stage.put({ id: line, kind: 'work', say: [round === 1 ? 'Part A' : 'Part B'], steps: 0, done: 0 });
+      const got = await stage.answer(line, ['stop']);
+      stops.push(`${round} ${got.act}`);
+      return 'settled';
+    }));
+    await settle();
+    await h.speak('stop');
+    await h.advance(20);
+    expect(stops).toEqual([]);
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: it had moved on.']);
+    h.stop();
+  });
+
+  test('what ended between the keys and the words (a walk does) is said to have ended, and nothing more', async () => {
     const h = harness();
     const shown = job('shown');
     h.inbox.add(shown.item);
     await settle();
-    // Gone between the keys and the words.
-    h.asks.listen('w');
+    const talk = h.keys();
     await settle();
     h.inbox.remove('shown');
-    h.asks.released('w');
+    await h.words(talk, 'stop');
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: it had ended already.']);
+    expect(h.text()).toMatch(/^"shown: row \d of 9" had ended already: nothing more to stop\.$/);
+    h.stop();
+  });
+});
+
+describe('which line a "stop" is about', () => {
+  test('typed, it is never about the line the talk keys were last pressed over, even a moment later', async () => {
+    const h = harness();
+    const shown = job('shown');
+    h.inbox.add(shown.item);
     await settle();
-    h.asks.words('w', 'stop');
+    // The keys go down over the job and are let go with nothing said: the job comes back.
+    const talk = h.keys();
+    await settle();
+    h.asks.dropped(talk);
+    await h.advance(0);
+    // Typed a moment later (the job's line is up, so a stand-in types into nothing: the words come as typed).
+    h.asks.typed('stop');
     await h.advance(0);
     await h.advance(0);
-    expect(h.did()).toEqual(['What was on the notch had ended already.']);
-    expect(h.text()).not.toBe(NOTCH_STOP_NOTHING);
+    expect(shown.state.running).toBe(true);
+    expect(h.did()).toEqual(['Nothing was on the notch to stop.']);
+    h.stop();
+  });
+
+  test('spoken, only with the keys that were pressed over the line: not more than 3 s apart', () => {
+    const h = harness();
+    const intent = h.said.intents().find((one) => one.id === 'said.stop')!;
+    const lines: NotchLine[] = [{ id: 'w', kind: 'work', say: ['Part A'], steps: 0, done: 0 }];
+    // A said line made by hand: an item on the notch with a work line.
+    const inbox = { showing: () => 'job', replay: () => true, onNotch: () => ({ item: 'job' }) };
+    const said = attachNotchSaid({ inbox, line: () => lines[0]!, now: () => 1000, log: () => {} });
+    said.keys();
+    const stop = said.intents().find((one) => one.id === 'said.stop')!;
+    expect(stop.match('stop', { source: 'spoken', at: 1000 + NOTCH_SAID_KEYS_MS })?.did).toBe('Asked to stop the work that was on the notch.');
+    expect(stop.match('stop', { source: 'spoken', at: 1000 + NOTCH_SAID_KEYS_MS + 1 })?.did).toBe('Nothing was on the notch to stop.');
+    expect(stop.match('stop', { source: 'typed', at: 1000 })?.did).toBe('Nothing was on the notch to stop.');
+    expect(intent.id).toBe('said.stop');
+  });
+
+  test('once a stop is done, the line is forgotten: what is said next over it is not about it', () => {
+    const replays: string[] = [];
+    const offer: NotchLine = { id: 'o', kind: 'offer', say: ['Every day at 9:00, send me the news.'], yes: 'make agent' };
+    const inbox = { showing: () => 'offer', replay: (id: string) => { replays.push(id); return true; }, onNotch: () => ({ item: 'offer' }) };
+    const said = attachNotchSaid({ inbox, line: () => null, now: () => 1000, log: () => {} });
+    let up: NotchLine | null = offer;
+    const keyed = attachNotchSaid({ inbox, line: () => up, now: () => 1000, log: () => {} });
+    keyed.keys();
+    up = null;
+    const [, answer, stop] = keyed.intents();
+    const how = { source: 'spoken' as const, at: 1000 };
+    stop!.match('stop', how)!.run();
+    expect(replays).toEqual(['offer']);
+    // "not now" would have answered the offer: after the stop it is about nothing.
+    expect(answer!.match('not now', how)).toBeNull();
+    expect(stop!.match('stop', how)?.did).toBe('Nothing was on the notch to stop.');
+    expect(said.intents().length).toBe(3);
+  });
+
+  test('a fuse still on the notch that will not take the Esc (a page already said it ran out) is "too late", never "taken back"', () => {
+    const fuse: NotchLine = { id: 'f', kind: 'send', say: ['Telling Leo: running late.'], ms: 3000 };
+    const told: string[] = [];
+    const asked: string[] = [];
+    const said = attachNotchSaid({
+      inbox: { showing: () => 'word', replay: () => true, onNotch: () => ({ item: 'word' }), add: (item) => { told.push(String(item.title()[0])); } },
+      line: () => fuse, now: () => 1000, log: () => {},
+      esc: (id, act) => { asked.push(`${id} ${act}`); return false; },
+    });
+    said.keys();
+    const stop = said.intents().find((one) => one.id === 'said.stop')!;
+    const came: string[] = [];
+    stop.match('stop', { source: 'spoken', at: 1000 })!.run((did) => came.push(did));
+    expect(asked).toEqual(['f undo']);
+    expect(came).toEqual(['Could not stop: the fuse had already ended.']);
+    expect(told).toEqual(['Too late: the fuse on "Telling Leo: running late." had already ended.']);
+  });
+
+  test('keys refused while an instruction runs are not told the line: the one the keys before them were pressed over still counts', async () => {
+    const h = harness();
+    await h.type('summarise my week');
+    expect(h.turns.map((one) => one.text)).toEqual(['summarise my week']);
+    let told = 0;
+    const keys = h.said.keys.bind(h.said);
+    h.said.keys = () => { told++; keys(); };
+    const refused = h.asks.listen('refused');
+    await settle();
+    expect(h.ledger.get(refused)?.state).toBe('refused');
+    expect(told).toBe(0);
     h.stop();
   });
 });

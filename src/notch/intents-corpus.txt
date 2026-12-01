@@ -401,10 +401,12 @@ what did he ask for? => read+turn
 send it => read+turn
 yes => read+turn
 pause => pause: Stopped everything.
-# A bare "stop" closes the draft as one Esc does (B13): the reply is kept. "Stop" went to the assistant (mail
-# leaves it alone), "stop it" was what the reply was to say: both changed.
-stop => said: Stopped: closed the sheet that was up.
-stop it => said: Stopped: closed the sheet that was up.
+# A bare "stop" does to the draft what one Esc on it does (B13). This draft is an offered reply's, so Esc on it is
+# a no: the reply is turned down and nothing is sent (mail/notch.ts, `mail.stop`). On a draft opened from the list
+# Esc closes it and keeps the reply, and so does "stop". "Stop" went to the assistant (mail leaves it alone),
+# "stop it" was what the reply was to say: both changed. What came of it is written down after (ledger, `cameOf`).
+stop => mail: Asked to turn the reply down, as Esc on its draft does.
+stop it => mail: Asked to turn the reply down, as Esc on its draft does.
 stop sending me those emails => mail: Write the reply again, as told.
 # Changed by the bands, and not marked: "day one" and "look around" used to be asked before the draft, by the
 # accident of the old order, and "settings" after it. Now everything that opens something stands below what is
@@ -427,9 +429,10 @@ yes => read+turn
 open the Friday report => read+turn
 settings => prefs: Show the settings.
 pause => pause: Stopped everything.
-# A bare "stop" turns the offer down, as one Esc does (B13). It used to go to the assistant.
-stop => said: Stopped: turned down the line that was up.
-stop that => said: Stopped: turned down the line that was up.
+# A bare "stop" turns the offer down, as one Esc does (B13). It used to go to the assistant. The row says what it
+# was asked to do: whether the line took it is written down after, and said when it did not.
+stop => said: Asked to turn down the line that was up.
+stop that => said: Asked to turn down the line that was up.
 # With no job that these words could mean, they are read as a new time for the offer, as they always were.
 do 3 more => said: Changed the line that was up: day at 15:00.
 do it at 5 => said: Changed the line that was up: day at 17:00.
@@ -458,7 +461,7 @@ watch me => teach: Began watching what you show me.
 tell Anna => people: Tell Anna something.
 pause => pause: Stopped everything.
 # A bare "stop" turns the choices down, as one Esc does (B13). It used to go to the assistant.
-stop => said: Stopped: turned down the line that was up.
+stop => said: Asked to turn down the line that was up.
 # Nothing else has these words here, so they pick the choice.
 continue => said: Picked "Continue" on the line that was up.
 the second one => said: Picked "Watch me" on the line that was up.
@@ -479,7 +482,7 @@ tell Anna I'm late => dayOne: Told Pillow what they do, on day one.
 # The control word stands before everything, also before what day one waits to hear.
 pause => pause: Stopped everything.
 # And so does a bare "stop" (B13): it does to day one's line what one Esc does. It used to be day one's answer.
-stop => said: Stopped: turned down the line that was up.
+stop => said: Asked to turn down the line that was up.
 
 # ---------------------------------------------------------------------------------------------------------------
 # Said, with nothing up.

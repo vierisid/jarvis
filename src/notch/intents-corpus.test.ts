@@ -324,7 +324,7 @@ async function world(contexts: ReadonlySet<Context>) {
   const prefs = attachNotchPrefs({ inbox, settings, setSound: quiet, log: quiet });
   const moves = attachNotchMoves({ inbox, resting: () => surface.resting(), log: quiet });
   const canDo = attachNotchCanDo({ inbox });
-  const saidLine = attachNotchSaid({ inbox, line, skip: (item) => item.startsWith('ask:'), log: quiet, jobWords: (text) => teach.begins(text) });
+  const saidLine = attachNotchSaid({ inbox, line, skip: (item) => item.startsWith('ask:'), log: quiet, jobWords: (text) => teach.begins(text), esc: (id, act) => surface.answerAsEsc(id, act) });
 
   // The organisation: this one is Vera's, and it talks to Leo's, Anna's and Sam's.
   let people: ReturnType<typeof attachNotchPeople> | null = null;
@@ -805,12 +805,13 @@ describe('the table of intents, as the parts hand it over', () => {
     'cando.open': 'open none acts',
     'said.answer': 'said answer acts',
     'said.stop': 'control answer acts',
+    'mail.stop': 'control answer acts',
   };
   /**
    * Intents that answer what is up on the notch: their examples are the rows of the sections that put it up. And
    * a job that changes hands, which needs a chase under way that no state here has (./people.test.ts has those).
    */
-  const ELSEWHERE = new Set(['dayone.answer', 'mail.slot', 'mail.steer', 'put.answer', 'teach.done', 'said.yes', 'said.answer', 'people.job']);
+  const ELSEWHERE = new Set(['dayone.answer', 'mail.slot', 'mail.steer', 'mail.stop', 'put.answer', 'teach.done', 'said.yes', 'said.answer', 'people.job']);
 
   test('every intent is in it once, and says where it stands, what kind of act it is and whether it acts at once', async () => {
     const made = await world(new Set(['job', 'held']));
@@ -888,7 +889,7 @@ describe('the table of intents, as the parts hand it over', () => {
       const table = made.table();
       const bands = table.map((one) => one.band);
       expect(bands).toEqual([...bands].sort((a, b) => NOTCH_INTENT_BANDS.indexOf(a) - NOTCH_INTENT_BANDS.indexOf(b)));
-      expect(table.filter((one) => one.band === 'control').map((one) => one.id)).toEqual(['pause.all', 'said.stop']);
+      expect(table.filter((one) => one.band === 'control').map((one) => one.id)).toEqual(['pause.all', 'mail.stop', 'said.stop']);
       // What is up stands before every command: the yes to an offer before the job that "do it" could mean.
       expect(table.findIndex((one) => one.id === 'said.yes')).toBeLessThan(table.findIndex((one) => one.id === 'teach.run'));
       // And only that: everything else said over a line is asked last, after every command and everything that opens.

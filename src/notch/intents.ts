@@ -156,8 +156,12 @@ export const NOTCH_INTENT_BANDS: readonly NotchIntentBand[] = ['control', 'up', 
  */
 export interface NotchIntentHow { source: 'spoken' | 'typed' | 'offered' | 'shown'; at: number; reply?: boolean; read?: boolean }
 
-/** What an intent would do with a sentence: what the ledger says was done, and the doing. Nothing happens until `run`. */
-export interface NotchIntentHit { did: string; run(): void }
+/**
+ * What an intent would do with a sentence: what the ledger says was done, and the doing. Nothing happens until
+ * `run`. `done`, when given, is told what came of it when that is only known after the doing (a bare "stop":
+ * whether the line it was said over took it): the ledger writes it beside `did`.
+ */
+export interface NotchIntentHit { did: string; run(done?: (did: string) => void): void }
 
 export interface NotchIntent {
   /** `<part>.<what>`, as in 'teach.run'. Never changed once it is out: it is what is kept on an instruction. */
@@ -184,6 +188,12 @@ export interface NotchIntent {
   over?: readonly string[] | 'any';
   /** Still asked when the words are the reply to a question the assistant asked back: the control word, and the take-back. */
   inReply?: boolean;
+  /**
+   * Done as soon as the words are in, also when the notch is not free for the instruction's own line: a fuse
+   * that burns keeps everything else off the notch, and a bare "stop" said over it must take it back before it
+   * runs out (./said.ts). Only `said.stop`.
+   */
+  now?: true;
   /** The fast path: the part's own fixed words. Null when the sentence is not this intent now. */
   match(text: string, how?: NotchIntentHow): NotchIntentHit | null;
   /**
@@ -278,7 +288,7 @@ export function resolveIntent(table: readonly NotchIntent[], text: string, how?:
   for (const intent of table) {
     if (!asked(intent, how)) continue;
     const hit = intent.match(text, how);
-    if (hit) return { intent, did: hit.did, run: () => hit.run() };
+    if (hit) return { intent, did: hit.did, run: (done) => hit.run(done) };
   }
   return null;
 }
@@ -294,5 +304,5 @@ export function matchingIntents(table: readonly NotchIntent[], text: string, how
 /** A part's own `route`: the first of its intents that takes the words. */
 export function routeByIntents(list: readonly NotchIntent[], text: string, how?: NotchIntentHow): NotchIntentHit | null {
   const hit = resolveIntent(list, text, how);
-  return hit ? { did: hit.did, run: hit.run } : null;
+  return hit ? { did: hit.did, run: (done) => hit.run(done) } : null;
 }

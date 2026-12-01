@@ -35,7 +35,9 @@
  */
 import type { NotchFeatureDef } from './feature.ts';
 import type { NotchAnswerAct, NotchBlock, NotchLine, NotchPart, NotchWord } from './protocol.ts';
-import type { NotchStage } from './stage.ts';
+import type { NotchItem } from './inbox.ts';
+import { NOTCH_NAME } from './name.ts';
+import type { NotchStageSaidEnd } from './stage.ts';
 import { routeByIntents, type NotchIntent } from './intents.ts';
 import { sayDays, whenSaid, whenWords } from './when.ts';
 
@@ -299,34 +301,71 @@ export const NOTCH_SAID_KEYS_MS = 3000;
  * it had (an instruction for the assistant) until the owner says otherwise.
  */
 export function stopWord(text: string): boolean {
-  return /^(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|no|now)[,\s]+)*(?:stop(?:\s+(?:it|that|this))?|fermati|basta)(?:[,\s]+(?:please|now|jarvis|pillow|per favore|subito))?[\s.!]*$/i.test(text.trim());
+  return STOP_WORD.test(text.trim());
 }
+const NAMES = `jarvis|${NOTCH_NAME.toLowerCase()}`;
+const STOP_WORD = new RegExp(`^(?:(?:ok(?:ay)?|hey|${NAMES}|please|no|now)[,\\s]+)*(?:stop(?:\\s+(?:it|that|this))?|fermati|basta)(?:[,\\s]+(?:please|now|${NAMES}|per favore|subito))?[\\s.!]*$`, 'i');
 
 /**
  * What a bare "stop" gives the line it was said over: what one Esc gives that kind of line (the page's `escTo`,
  * ui/src/notch/surface/core.ts). A line of choices or an offer is turned down, a sheet closed with its no, work
  * stopped, a fuse taken back. A result that only says something, and the listening, have nothing to stop.
  */
-const STOPS: Partial<Record<NotchLine['kind'], NotchSaid['act']>> = { offer: 'no', sheet: 'no', work: 'stop', send: 'undo' };
+const STOPS: Partial<Record<NotchLine['kind'], 'no' | 'stop' | 'undo'>> = { offer: 'no', sheet: 'no', work: 'stop', send: 'undo' };
 
 /**
  * How the line a "stop" is given to is known when it is shown again: an offer or a sheet as it read (it must be
  * the very line), work and a fuse by their kind alone (work says how far it has come, and that changes while it
- * runs; a fuse is lit again). Read by ./stage.ts.
+ * runs). Read by ./stage.ts, which gives it only to the first line the thing puts up again, and to no later one.
  */
 export function notchStopReads(line: NotchLine): string {
   return line.kind === 'work' || line.kind === 'send' ? `${line.kind}|*` : notchLineReads(line);
 }
 
-/** What the ledger says a bare "stop" did, by the kind of line it was said over. */
+/** What the ledger says a bare "stop" did, once the line it was said over took it. */
 const STOPPED: Partial<Record<NotchLine['kind'], string>> = {
   offer: 'Stopped: turned down the line that was up.',
   sheet: 'Stopped: closed the sheet that was up.',
   work: 'Stopped the work that was on the notch.',
   send: 'Stopped: took back what was about to go.',
 };
+/** What the ledger says a bare "stop" was asked to do, before it is known whether the line took it. */
+const ASKED: Partial<Record<NotchLine['kind'], string>> = {
+  offer: 'Asked to turn down the line that was up.',
+  sheet: 'Asked to close the sheet that was up.',
+  work: 'Asked to stop the work that was on the notch.',
+  send: 'Asked to take back what was about to go.',
+};
 /** Said when "stop" finds nothing on the notch to stop. One line, and nothing is stopped. */
 export const NOTCH_STOP_NOTHING = 'Nothing on the notch to stop. "Pause" stops everything.';
+
+/** A line, in a few words, as a "stop" that could not stop it names it. */
+const named = (line: NotchLine): string => {
+  const said = text(line.say).replace(/\s+/g, ' ').trim();
+  return said.length > 48 ? `${said.slice(0, 47).trimEnd()}...` : said || 'That';
+};
+
+/**
+ * What a bare "stop" that did not stop what it was said over says: the ledger's words, and the one line the
+ * owner is told. Nothing in them claims a stop that did not happen.
+ */
+export function notchStopMissed(line: NotchLine, why: NotchStageSaidEnd | 'late' | 'gone' | 'unreached' | 'left'): { did: string; say: string } {
+  const what = `"${named(line)}"`;
+  switch (why) {
+    case 'late': return line.kind === 'send'
+      ? { did: 'Could not stop: the fuse had already ended.', say: `Too late: the fuse on ${what} had already ended.` }
+      : { did: 'Could not stop: it had been answered already.', say: `${what} had been answered already: nothing was stopped.` };
+    case 'gone': return { did: 'Could not stop: it had ended already.', say: `${what} had ended already: nothing more to stop.` };
+    case 'moved': return { did: 'Could not stop: it had moved on.', say: `${what} had moved on when I got to it: nothing was stopped.` };
+    case 'deaf': return { did: 'Could not stop: it does not stop from the notch.', say: `${what} does not stop from the notch: nothing was stopped. "Pause" stops everything.` };
+    case 'leaves': return { did: 'Could not stop: it only left the notch, and goes on.', say: `${what} left the notch and goes on: it does not stop from the notch. "Pause" stops everything.` };
+    case 'ended': return { did: 'Could not stop: it ended first.', say: `${what} ended before I got to it: nothing was stopped.` };
+    case 'unreached': return { did: 'Could not stop: it could not be brought back.', say: `I could not reach ${what}: nothing was stopped. Esc on its line, or "pause" for everything.` };
+    case 'left': return line.kind === 'work'
+      ? { did: 'Could not stop: it left the notch when the talk keys went down, and goes on.', say: `${what} left the notch when you spoke and goes on out of sight: I cannot stop it from here. "Pause" stops everything.` }
+      : { did: 'Could not stop: it left the notch when the talk keys went down, unanswered.', say: `${what} left the notch when you spoke: nothing was answered.` };
+  }
+}
 
 export interface NotchSaidLine {
   /** The talk keys went down: the line that is on the notch now is the one they may be about. */
@@ -350,9 +389,16 @@ export interface NotchSaidDeps {
    * was up. Not given: a "stop" with nothing up says nothing.
    */
   inbox: {
-    showing(): string | null; replay(id: string, reads: string, answers: readonly NotchSaid[]): boolean;
-    has?(id: string): boolean; present?(name: string, script: (stage: NotchStage) => Promise<void>): boolean;
+    showing(): string | null;
+    replay(id: string, reads: string, answers: readonly NotchSaid[], taken?: (took: boolean, why?: NotchStageSaidEnd) => void): boolean;
+    has?(id: string): boolean;
+    /** Whose line is on the notch: an item's, or a script's that is not an item (./inbox.ts, `onNotch`). */
+    onNotch?(): { item: string } | { present: string } | null;
+    /** Puts the one line a "stop" says on the notch, at once. */
+    add?(item: NotchItem): void;
   };
+  /** The brain's own Esc on the line that is up (./surface.ts, `answerAsEsc`): a fuse that still burns is taken back by it. */
+  esc?: (id: string, act: 'no' | 'stop' | 'undo') => boolean;
   /** The line on the notch now. */
   line(): NotchLine | null;
   /** Items whose lines are not read here: an instruction's own (./asks.ts reads a spoken reply to its question itself). */
@@ -385,7 +431,13 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
    * (`STOPS`), whoever's it is, a mail's and an instruction's too. Not an instruction's question: what is said
    * while that is up is its reply.
    */
-  let onScreen: { item: string; line: NotchLine; at: number } | null = null;
+  let onScreen: { item: string | null; present: string | null; line: NotchLine; at: number } | null = null;
+  let tells = 0;
+  /** The one line a "stop" says, put on the notch at once (it takes the notch from what is up, but a fuse). */
+  const tell = (say: string): void => {
+    const id = `said-stop-${++tells}`;
+    deps.inbox.add?.({ id, subject: id, class: 'person', speaks: true, urgent: true, once: true, asked: true, title: () => [say], play: async (stage) => { await stage.say([say], 4200, { mood: 'careful' }); return 'settled'; } });
+  };
   /** What was said, as answers to the line the keys were pressed over. Null when it is not about that line. */
   const about = (text: string, how?: { source: string; at: number }): { was: NonNullable<typeof up>; answers: NotchSaid[] } | null => {
     const was = up;
@@ -443,7 +495,9 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
     id: 'said.stop', feature: 'said', says: 'a bare "stop" stops only the job or the line that is on the notch now, as one Esc on it does', band: 'control', act: 'answer', first: 'acts',
     examples: ['stop', 'stop it', 'stop that'],
     never: ['stop sending me those emails', 'stop the music', 'stop everything', 'pause'],
-    over: ['dayone.answer', 'mail.steer'],
+    over: ['dayone.answer'],
+    // Over a fuse that burns it cannot wait for the notch: the fuse would run out first.
+    now: true,
     match(text, how) {
       if (!stopWord(text) || (how && how.source !== 'spoken' && how.source !== 'typed')) return null;
       // A line whose own choice or key is these words ("Stop it" or "Leave it on") is answered with that
@@ -454,19 +508,47 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
       if (!was || !act) {
         return {
           did: 'Nothing was on the notch to stop.',
-          run: () => { deps.inbox.present?.('stop-nothing', (stage) => stage.say([NOTCH_STOP_NOTHING], 3600, { mood: 'careful' })); },
+          run: () => { tell(NOTCH_STOP_NOTHING); },
         };
       }
-      // It ended while the words were said (a walk ends as the talk keys go down): there is nothing more to stop.
-      if (deps.inbox.has && !deps.inbox.has(was.item)) return { did: 'What was on the notch had ended already.', run: () => { if (onScreen === was) onScreen = null; } };
+      const missed = (done: ((did: string) => void) | undefined, why: Parameters<typeof notchStopMissed>[1]): void => {
+        const said = notchStopMissed(was.line, why);
+        done?.(said.did);
+        // Which kind of line and why, never what was said.
+        log(`[notch] "stop" was said over a line (${was.line.kind}) and stopped nothing: ${why}`);
+        tell(said.say);
+      };
+      const forget = (): void => {
+        if (onScreen === was) onScreen = null;
+        if (up?.item !== undefined && up.item === was.item) up = null;
+      };
       return {
-        did: STOPPED[was.line.kind] ?? 'Stopped what was on the notch.',
-        run: () => {
-          if (onScreen === was) onScreen = null;
-          if (up?.item === was.item) up = null;
-          // Which kind of line, never what was said.
-          if (deps.inbox.replay(was.item, notchStopReads(was.line), [{ act }])) log(`[notch] "stop" was said over a line (${was.line.kind}): it is stopped`);
-          else log(`[notch] "stop" was said over a line (${was.line.kind}), and it could not be brought back: it is where it was`);
+        did: ASKED[was.line.kind]!,
+        run: (done) => {
+          forget();
+          // Still on the notch: a fuse that burns is not taken off by the talk keys. It is given the Esc now, before
+          // it can run out.
+          if (deps.line()?.id === was.line.id) {
+            if (deps.esc?.(was.line.id, act)) {
+              // A fuse that is answered is taken back. Anything else had the Esc it would have had from a key:
+              // what that does is the line's own, and is not known here.
+              done?.(was.line.kind === 'send' ? STOPPED.send! : 'Gave the line on the notch the Esc.');
+              log(`[notch] "stop" was said over a line (${was.line.kind}): it had the Esc on the notch`);
+            } else missed(done, 'late');
+            return;
+          }
+          // A fuse is never taken off by the talk keys: one that is not up now has ended, gone out or not.
+          if (was.line.kind === 'send') { missed(done, 'late'); return; }
+          // Something that is not an item cannot be brought back: the talk keys ended it.
+          if (was.item === null) { missed(done, 'left'); return; }
+          if (deps.inbox.has && !deps.inbox.has(was.item)) { missed(done, 'gone'); return; }
+          const brought = deps.inbox.replay(was.item, notchStopReads(was.line), [{ act }], (took, why) => {
+            if (took) {
+              done?.(STOPPED[was.line.kind]!);
+              log(`[notch] "stop" was said over a line (${was.line.kind}): it took the stop`);
+            } else missed(done, why ?? 'ended');
+          });
+          if (!brought) missed(done, 'unreached');
         },
       };
     },
@@ -479,7 +561,11 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
       up = item && line && (line.kind === 'offer' || line.kind === 'sheet') && line.src !== 'mail' && !deps.skip?.(item)
         ? { item, line: structuredClone(line), at: now() }
         : null;
-      onScreen = item && line && STOPS[line.kind] ? { item, line: structuredClone(line), at: now() } : null;
+      const whose = deps.inbox.onNotch ? deps.inbox.onNotch() : item ? { item } : null;
+      // An instruction's question takes what is said as its reply (./asks.ts): that is not a line to stop.
+      onScreen = whose && line && STOPS[line.kind]
+        ? { item: 'item' in whose ? whose.item : null, present: 'present' in whose ? whose.present : null, line: structuredClone(line), at: now() }
+        : null;
     },
     route: (text, how) => routeByIntents(intents, text, how),
     intents: () => intents,
@@ -496,7 +582,10 @@ export function notchSaidFeature(more: Pick<NotchSaidDeps, 'jobWords'> = {}): No
   return {
     id: 'said',
     make(ctx) {
-      const api = attachNotchSaid({ inbox: ctx.inbox, line: () => ctx.surface.current().line, skip: (item) => item.startsWith('ask:'), log: ctx.log, ...more });
+      const api = attachNotchSaid({
+        inbox: ctx.inbox, line: () => ctx.surface.current().line, skip: (item) => item.startsWith('ask:'), log: ctx.log, ...more,
+        esc: (id, act) => ctx.surface.answerAsEsc(id, act),
+      });
       return { api, intents: () => api.intents() };
     },
   };

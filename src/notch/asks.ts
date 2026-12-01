@@ -728,7 +728,7 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
     // and what is running does not stand in their way: "done" is said while
     // a showing runs, "undo that" after a job. They are claimed like anything
     // else, so they too happen once.
-    let side: { did: string; run(): void } | null = !ask.files?.length ? sided(ask) : null;
+    let side: NotchSided | null = !ask.files?.length ? sided(ask) : null;
     // A sentence that is none of the fixed words: read by the model, once (./intent-read.ts). When it is one
     // of the things the notch does itself, said another way, it is then done by the notch like the others.
     // Nothing is claimed while it reads, so the person can still turn it away or say something else; and
@@ -760,11 +760,15 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
       // It runs when the line that carried these words has left the notch: what it opens (the settings, a
       // sheet, day one) cannot take the notch from under that line, and was refused, so nothing opened.
       // And it is the person's own doing: on a call that is not listened to, what it opens is not held back.
-      inbox.after(() => {
-        try { inbox.own(() => { side.run(); }); } catch (error) {
+      const doing = (): void => {
+        try { inbox.own(() => { side.run((came) => ledger.cameOf(ask.id, came)); }); } catch (error) {
           log(`[notch] something the notch does itself failed: ${error instanceof Error ? error.message : String(error)}`);
         }
-      });
+      };
+      // A bare "stop" whose own line could not have the notch (a fuse burns there): done now, while the fuse
+      // still burns, and its line is not waited for (./intents.ts, `now`).
+      if (ask.routed?.intent?.now && inbox.showing() !== itemId(ask.id)) { inbox.remove(itemId(ask.id)); forget(ask); doing(); return; }
+      inbox.after(doing);
       return;
     }
     if (!deps.modelReady()) { refuse(ask, 'no_model'); return; }
@@ -1552,11 +1556,8 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
         deps.attention?.();
         return refused;
       }
-      // Before the listening takes the notch, and before a walk is ended by these keys: the line it takes it
-      // from may be what is talked about ("stop" said over the walk is about the walk).
-      try { deps.keys?.(); } catch { /* what is said is then an instruction like any other */ }
-      endWalks();
-      const running = [...live.values()].find((other) => other.phase === 'running');
+      // A walk is running too, and is ended by these keys below: it is no reason to refuse them.
+      const running = [...live.values()].find((other) => other.phase === 'running' && !other.walk);
       if (running) {
         const refused = crypto.randomUUID();
         ledger.open(refused, 'spoken');
@@ -1564,6 +1565,12 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
         deps.attention?.();
         return refused;
       }
+      // Before the listening takes the notch, and before a walk is ended by these keys: the line it takes it
+      // from may be what is talked about ("stop" said over the walk is about the walk). Not for keys that were
+      // refused: nothing they would have said is heard, and the line the keys before them were pressed over is
+      // still the one that counts.
+      try { deps.keys?.(); } catch { /* what is said is then an instruction like any other */ }
+      endWalks();
       replaceEarlier('A new recording took its place.');
       const id = crypto.randomUUID();
       ledger.open(id, 'spoken');
@@ -1590,6 +1597,9 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
       if (more?.cut) ask.cut = true;
       if (more?.files?.length) ask.files = more.files;
       bump(ask);
+      // Kept off the notch (a fuse burns there, and nothing takes the notch from it): a bare "stop" is not left
+      // to wait until the fuse has run out. It is done now (./intents.ts, `now`).
+      if (!ask.cut && !ask.files?.length && inbox.showing() !== itemId(ask.id) && sided(ask)?.intent?.now) void run(ask);
     },
     nothing(talkId, why) {
       const ask = ofTalk(talkId);

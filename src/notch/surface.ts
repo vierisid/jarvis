@@ -627,6 +627,34 @@ export class NotchSurface {
     folded.timer = this.timers.setTimeout(() => { if (this.folded === folded) this.foldedNow(); }, NOTCH_FOLD_GRACE_MS);
   }
 
+  /**
+   * The brain gives the line `id` the answer one Esc on a page would give it, for a bare "stop" said over it
+   * (./said.ts): an undo on a fuse that still burns, a no on an offer or a sheet, a stop on work. Taken as a
+   * page's answer is, by the same rules: every page is told the line is answered (or is at rest), and whoever
+   * waits on the line hears it. False, and nothing done, when that line is not up any more, another answer
+   * already holds it (a fuse whose window a page said ran out), or it takes no such answer.
+   */
+  answerAsEsc(id: string, act: 'no' | 'stop' | 'undo'): boolean {
+    const line = this.line;
+    if (!line || line.id !== id || this.held !== null) return false;
+    const after = notchAfter(line, act);
+    if (after === undefined) return false;
+    const answer: NotchAnswer = { type: 'answer', id, act };
+    if (after === 'hold') {
+      this.held = answer;
+      if (this.fold?.id === line.id) this.endFold();
+      this.push({ type: 'patch', line: this.lineNow() });
+    } else {
+      this.line = null;
+      this.held = null;
+      this.endFold();
+      this.hands.clear();
+      this.push({ type: 'patch', line: null });
+    }
+    for (const listener of this.answerListeners) listener(answer);
+    return true;
+  }
+
   /** The offer that was folded is heard of as folded now, if it has not been yet. */
   private foldedNow(): void {
     const folded = this.folded;

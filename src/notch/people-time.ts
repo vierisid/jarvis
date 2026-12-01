@@ -177,6 +177,7 @@ export function attachNotchPeopleTime(deps: NotchPeopleTimeDeps): NotchPeopleTim
       const wait = stage.id();
       stage.put({ id: wait, kind: 'work', say: ['Waiting for ', em(theirs(to)), '…'], steps: 0, done: 0, mood: 'work', who: to.name });
       // Esc leaves the line. The answer still comes, as news.
+      stage.leaves(wait);
       const left = stage.answer(wait, ['stop', 'no']).then(() => 'left' as const, () => 'left' as const);
       const got = await Promise.race([answer, left]);
       waiting.delete(id);

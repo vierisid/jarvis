@@ -14,6 +14,13 @@ import { notchLineReads, type NotchSaid } from './said.ts';
 /** Thrown inside a script when its stage has ended: something else took the notch. */
 export class NotchStageEnded extends Error {}
 
+/**
+ * Why a strict answer said before a script began (a bare "stop", ./said.ts) was not taken: the first line the
+ * script put up again was another (`moved`), that line never asked for such an answer (`deaf`), the script
+ * ended first (`ended`), or the line took it and only left the notch, what it showed going on (`leaves`).
+ */
+export type NotchStageSaidEnd = 'moved' | 'deaf' | 'ended' | 'leaves';
+
 export interface NotchClock {
   setTimeout(fn: () => void, ms: number): unknown;
   clearTimeout(handle: unknown): void;
@@ -83,9 +90,20 @@ export class NotchStage {
    * their line had left the notch for the listening. The first line that
    * takes an answer gets them, one after the other, if it reads as the line
    * they were said to. If it is another line they are dropped, and it waits
-   * for the person like any line.
+   * for the person like any line. A bare "stop" (`taken`) is stricter: only
+   * the first line the script puts up can have it (`strictSaid`).
    */
-  private said: { reads: string; answers: NotchSaid[]; line: string | null } | null = null;
+  private said: { reads: string; answers: NotchSaid[]; line: string | null; taken?: (took: boolean, why?: NotchStageSaidEnd) => void } | null = null;
+
+  /**
+   * What was said is given up: it is not given to any line. Whoever said it (a bare "stop") is told it was not
+   * taken.
+   */
+  private dropSaid(why: NotchStageSaidEnd): void {
+    const said = this.said;
+    this.said = null;
+    said?.taken?.(false, why);
+  }
 
   /**
    * `prefix` and `name` make the ids of this stage's lines. `unasked` says the
@@ -128,6 +146,7 @@ export class NotchStage {
   /** Ends the script: every wait it is in, or enters later, fails with NotchStageEnded. */
   stop(): void {
     this.stopped = true;
+    this.dropSaid('ended');
     for (const timer of this.timers) this.clock.clearTimeout(timer);
     this.timers.clear();
     // A wait for time fails like any other wait. It used to be left as it was, with its timer
@@ -189,9 +208,11 @@ export class NotchStage {
       this.unasked = false;
       // It came by itself: it comes in along the edge, and takes no yes for its first moment.
       this.surface.show({ ...line, unasked: true, arrive: line.arrive ?? comes ?? notchArrival(line) });
+      this.strictSaid(line);
       return;
     }
     this.surface.show(line);
+    this.strictSaid(line);
   }
 
   wait(ms: number): Promise<void> {
@@ -208,27 +229,92 @@ export class NotchStage {
     });
   }
 
-  /** What was said to a line that reads as `reads`, before this script began: given to that line when it is up again. */
-  expectSaid(reads: string, answers: readonly NotchSaid[]): void {
-    this.said = answers.length > 0 ? { reads, answers: [...answers], line: null } : null;
+  /**
+   * What was said to a line that reads as `reads`, before this script began: given to that line when it is up
+   * again. `taken` (a bare "stop", ./said.ts) makes it strict, and says what came of it: the first line this
+   * script puts up must be the line it was said to (by its kind alone, for work and a fuse: `|*`), or it is
+   * given up; and that line must ask for the answer at once, or it is given up too (a line whose script does
+   * not wait for an Esc does not stop by one either). `taken(true)` once the line had it, `taken(false)` when
+   * it was given up, or the stage ended first.
+   */
+  expectSaid(reads: string, answers: readonly NotchSaid[], taken?: (took: boolean, why?: NotchStageSaidEnd) => void): void {
+    this.said = answers.length > 0 ? { reads, answers: [...answers], line: null, ...(taken ? { taken } : {}) } : null;
+  }
+
+  /** Whether `line` is the line that what was said was said to, as it first comes up again. */
+  private saidTo(line: NotchLine, reads: string): boolean {
+    return reads.endsWith('|*') ? line.kind === reads.slice(0, -2) : notchLineReads(line) === reads;
+  }
+
+  /**
+   * A strict answer (`taken`) meets the first line this script puts up. That line is it, or the answer is given
+   * up. When it is, the line has a moment to ask for the answer: a wait that was set before the line came up
+   * hears it now; one that comes in the same moment hears it from `answer`; a line that is never asked about
+   * gives it up.
+   */
+  private strictSaid(line: NotchLine): void {
+    const said = this.said;
+    if (!said?.taken || said.line !== null) return;
+    if (!this.saidTo(line, said.reads)) { this.dropSaid('moved'); return; }
+    said.line = line.id;
+    void (async () => {
+      for (let hop = 0; hop < 8; hop++) await Promise.resolve();
+      if (this.said !== said) return;
+      const next = said.answers[0];
+      if (next) {
+        const answer: NotchAnswer = { type: 'answer', id: line.id, ...next };
+        for (const waiter of [...this.waiters]) {
+          if (!waiter.take(answer)) continue;
+          this.lastSaid = true;
+          said.answers.shift();
+          if (said.answers.length === 0) { this.said = null; this.tookSaid(said, line.id); }
+          return;
+        }
+      }
+      this.dropSaid('deaf');
+    })();
   }
 
   /** The next of what was said, if the line `id` is the one it was said to and takes such an answer. */
   private nextSaid(id: string, acts?: NotchAnswerAct[]): NotchAnswer | null {
     const said = this.said;
     const line = this.surface.current().line;
+    if (!said || !line || line.id !== id) return null;
+    // A strict answer (a bare "stop") goes to the one line it met (`strictSaid`), and to no other.
+    if (said.taken) {
+      const next = said.answers[0];
+      if (said.line !== id || !next) return null;
+      if (acts && !acts.includes(next.act)) { this.dropSaid('deaf'); return null; }
+      said.answers.shift();
+      if (said.answers.length === 0) { this.said = null; this.tookSaid(said, id); }
+      return { type: 'answer', id, ...next };
+    }
     // A line that only says something, or shows work, is not what was answered: what was said waits for the next.
-    // A bare "stop" said over work or a fuse (./said.ts, `notchStopReads`) is for the first line of that kind.
-    const kindOnly = said?.reads.endsWith('|*') ? said.reads.slice(0, -2) : null;
-    const takes = (kind: NotchLine['kind']): boolean => kind === 'offer' || kind === 'sheet' || (kindOnly !== null && (kind === 'work' || kind === 'send'));
-    if (!said || !line || line.id !== id || !takes(line.kind)) return null;
-    const mine = said.line === null ? (kindOnly !== null ? line.kind === kindOnly : notchLineReads(line) === said.reads) : said.line === id;
+    if (line.kind !== 'offer' && line.kind !== 'sheet') return null;
+    const mine = said.line === null ? notchLineReads(line) === said.reads : said.line === id;
     const next = said.answers[0];
     if (!mine || !next || (acts && !acts.includes(next.act))) { this.said = null; return null; }
     said.line = id;
     said.answers.shift();
     if (said.answers.length === 0) this.said = null;
     return { type: 'answer', id, ...next };
+  }
+
+  /** Lines on which Esc only takes the line away, and what it shows goes on (`leaves`). */
+  private readonly leaving = new Set<string>();
+
+  /**
+   * On the line `id` Esc only takes the line away: what it shows goes on (a file that is being sent, an answer
+   * that is waited for). Said by its script before it waits for the Esc. A bare "stop" said over it is then not
+   * written down as a stop (./said.ts).
+   */
+  leaves(id: string): void {
+    this.leaving.add(id);
+  }
+
+  /** A strict answer reached the line `id`: whoever said it is told whether that stopped anything. */
+  private tookSaid(said: NonNullable<typeof this.said>, id: string): void {
+    if (this.leaving.has(id)) said.taken?.(false, 'leaves'); else said.taken?.(true);
   }
 
   /** Whether the last answer a script was handed was given in words. */

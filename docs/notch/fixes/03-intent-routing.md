@@ -104,8 +104,14 @@ Each of these is how it is built now, and one line to change.
   the notch to stop. "Pause" stops everything.", and stops nothing. Before, it went to the assistant.
 - B13: "stop it", "stop that", "stop this", "fermati" and "basta" are the same word as "stop". "Stop
   everything" is still an instruction for the assistant, not a pause.
-- B13: "stop" is what one Esc does to the line: over an offer or a mail draft it is a no (the draft is kept),
-  over a fuse an undo, over work a stop. Over an approval it is a no, as Esc is.
+- B13: "stop" is what one Esc does to the line: over an offer a no, over a fuse an undo (at once, while it
+  burns), over work a stop. Over an offered reply's mail draft it turns the reply down (Esc there is a no);
+  over a draft opened from the list it closes it and keeps the reply.
+- B13: over an approval "stop" is a no, as Esc is. A single spoken word can now deny an approval, so a
+  speech-to-text that hears "stop" in noise denies it (a bare "no" is not taken for that reason).
+- B13: a line shown without being an item (`present`: "Waiting for Leo...", "Building it...") is taken off
+  the notch by the talk keys and cannot be reached afterwards: "stop" says it goes on out of sight and points
+  at "pause". Stopping it would need the talk keys to leave such a line up while they are held.
 - B13: while an instruction of the assistant runs, the talk keys are still refused at the first key, so a
   spoken "stop" cannot reach it; Esc stops it. Letting the keys through would make every other sentence said
   then be refused only after it was said.
@@ -243,7 +249,10 @@ Each of these is how it is built now, and one line to change.
 - Review of B12: done in "notch: what the afternoon hint says to say keeps the schedule's days, and a time said
   whole is the owner's own".
 - B13 phase A (a bare "stop"): done in "notch: a bare stop stops only the job or line on the notch, as one Esc
-  does". `said.stop` (control band) in src/notch/said.ts; ./stage.ts gives a "stop" to work and a fuse by
+  does", and after review in "notch: stop takes back a burning fuse at once, says what it really stopped, and
+  does to a draft what Esc does". The review found: a fuse burns on through the talk keys, so "stop" waited
+  until it had run out; lines shown with `present` were taken for nothing on the notch; and "Stopped" was
+  written before anything stopped. `said.stop` (control band) in src/notch/said.ts; ./stage.ts gives a "stop" to work and a fuse by
   their kind; the talk keys are told before they end a walk. Corpus: 1 row changed and 19 added, all under the
   B13 comments ("stop" typed was read+turn, now one line; over a line, choices, a draft and day one it was the
   assistant's, the draft's or day one's). Tests: src/notch/stop.test.ts.

@@ -3827,26 +3827,43 @@ other.
     word as it stood. A sentence typed into a word that takes one is kept
     as it was typed.
 270. **A bare "stop" stops only what is on the notch** (owner decision
-    B13, 1 December 2026; `said.stop` in `src/notch/said.ts`). "Stop",
-    "stop it", "stop that", "stop this" (with "ok", "no", "please", "now"
-    or the notch's name around it; Italian "fermati", "basta"), said or
-    typed and nothing else in the sentence. It does to the line that was on
-    the notch when the talk keys went down what one Esc does to it: work
-    (a job in view, a walk) is stopped, a fuse is taken back, an offer or a
-    line of choices is turned down, a sheet (a mail draft too) is closed
-    with its no. Everything else keeps running. It stands with "pause",
-    before a draft and before what day one waits to hear. A line whose own
-    choice or key is the same words ("Stop it" on the server's line) gets
-    that choice. With nothing on the notch (keys pressed at rest, over a
-    result that only says something, or typed into Home) one line says
-    "Nothing on the notch to stop. "Pause" stops everything." and nothing
-    is stopped. A walk ends as the talk keys go down, so "stop" said over
-    one finds it ended and says nothing more. In a reply to the
-    assistant's question "stop" is the answer, and goes to it. While an
-    instruction of the assistant runs, the talk keys are refused at the
-    first key as before, so it is stopped with Esc, not by voice. "Stop
-    everything", "stop the music" and "stop sending me those emails" are
-    instructions.
+    B13, 1 December 2026; `said.stop` in `src/notch/said.ts`, and
+    `mail.stop` for a mail draft). "Stop", "stop it", "stop that", "stop
+    this" (with "ok", "hey", "no", "please", "now" or the notch's name
+    around it; Italian "fermati", "basta"), said or typed and nothing else
+    in the sentence. It does to the line that was on the notch when the
+    talk keys went down what one Esc does to it, and nothing else: what
+    runs elsewhere keeps running. It stands with "pause", before a draft
+    and before what day one waits to hear.
+    - A fuse that burns keeps the notch (nothing takes it from a fuse), so
+      "stop" over one is done the moment the words are in, not after the
+      fuse: the brain gives the fuse the Esc itself and it is taken back
+      before it runs out. A fuse that ran out while the words were said is
+      not claimed: "Too late: the fuse on ... had already ended."
+    - Work (a job in view, an instruction's walk), an offer, a line of
+      choices and a sheet left the notch for the listening; the thing is
+      brought back and its first line has the Esc: stopped, turned down,
+      closed with its no. An approval is a no, as Esc is.
+    - A mail draft: on an offered reply's draft Esc is a no, so the reply
+      is turned down and nothing is sent; on a draft opened from the list
+      Esc closes it and the reply is kept. Said in one line either way.
+    - What it did is written down only once the line took it. When it did
+      not, one line says why, and nothing claims a stop: the thing had
+      ended or moved on; its line does not stop by an Esc ("does not stop
+      from the notch"); Esc there only takes the line away and the thing
+      goes on (a file being sent, an answer waited for); or it was shown
+      without being an item and left the notch when the keys went down
+      (it goes on out of sight). "Pause" stops everything.
+    - A line whose own choice or key is the same words ("Stop it" on the
+      server's line) gets that choice.
+    - With nothing on the notch (keys pressed at rest, over a result that
+      only says something, or typed into Home) one line says "Nothing on
+      the notch to stop. "Pause" stops everything." and nothing is
+      stopped. In a reply to the assistant's question "stop" is the
+      answer, and goes to it. While an instruction of the assistant runs
+      the talk keys are refused at the first key as before, so it is
+      stopped with Esc, not by voice. "Stop everything", "stop the music"
+      and "stop sending me those emails" are instructions.
 
 What is not done, or not proven:
 

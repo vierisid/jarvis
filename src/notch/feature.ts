@@ -138,7 +138,7 @@ export interface NotchTick extends NotchTickOptions {
  * (`setPark`) are the where's and the around's. The eye is not here: it is
  * claimed (`NotchContext.eye`).
  */
-export type NotchFeatureSurface = Pick<NotchSurface, 'resting' | 'current' | 'setSound' | 'onStop' | 'setFace' | 'act' | 'gulp' | 'setMouth' | 'onDrag' | 'setWhere' | 'setPark'>;
+export type NotchFeatureSurface = Pick<NotchSurface, 'resting' | 'current' | 'setSound' | 'onStop' | 'setFace' | 'act' | 'gulp' | 'setMouth' | 'onDrag' | 'setWhere' | 'setPark' | 'answerAsEsc'>;
 
 /**
  * What a feature may give to what the registry gathers, each where `NOTCH_ORDER` puts it. Every member is asked

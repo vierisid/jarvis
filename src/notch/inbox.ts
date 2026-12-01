@@ -131,6 +131,8 @@ interface Playing {
   /** Null for what is not an item: home, and the list of what waits. */
   entry: Entry | null;
   stage: NotchStage;
+  /** What a script that is not an item was put on the notch as (`present`'s name). */
+  name?: string;
   round: Round | null;
   /** What the script asked to have played when it has ended. */
   then?: Entry;
@@ -334,6 +336,17 @@ export class NotchInbox {
   }
 
   /**
+   * Whose line is on the notch now: the item's id, or for a script that is not an item (`present`) the name it
+   * was put on as. Null when nothing plays. For a bare "stop" (./said.ts): what it is said over.
+   */
+  onNotch(): { item: string } | { present: string } | null {
+    const playing = this.playing;
+    if (!playing) return null;
+    if (playing.entry) return { item: playing.entry.item.id };
+    return playing.name !== undefined ? { present: playing.name } : null;
+  }
+
+  /**
    * Keeps everything in the count for as long as `reason` holds: nothing
    * speaks up, and what is on the notch goes back to waiting. With `own`,
    * what the person asked for themselves is not kept back (`heldBack`).
@@ -410,7 +423,7 @@ export class NotchInbox {
     // Held: only the hold's own line, and, under a hold that lets the person's own things through, what they
     // themselves set off (`own`).
     if (this.holds.size > 0 && how.held !== true && !(this.owning > 0 && !this.hardHeld())) return false;
-    this.run({ entry: null, stage: this.stage(name, false), round: null }, async (stage) => {
+    this.run({ entry: null, stage: this.stage(name, false), round: null, name }, async (stage) => {
       await script(stage);
       return 'waits';
     });
@@ -425,12 +438,12 @@ export class NotchInbox {
    * the person as ever. False when the item is gone or the notch is not
    * free: then nothing was done, and the item waits where it was.
    */
-  replay(id: string, reads: string, answers: readonly NotchSaid[]): boolean {
+  replay(id: string, reads: string, answers: readonly NotchSaid[], taken?: (took: boolean) => void): boolean {
     const entry = this.entries.find((one) => one.item.id === id);
     if (this.stopped || !entry || this.playing || this.options.busy?.() || this.surface.listening() === 0) return false;
     // Under a hold that lets the person's own things through (a call that is not listened to), this is one of them.
     for (const reason of this.holds) if (!this.soft.has(reason)) return false;
-    this.start(entry, { unasked: false }, null, { reads, answers });
+    this.start(entry, { unasked: false }, null, { reads, answers, ...(taken ? { taken } : {}) });
     return true;
   }
 
@@ -466,10 +479,10 @@ export class NotchInbox {
     return new NotchStage(this.surface, this.clock, `${safe}-${++this.plays}`, { prefix: 'item', unasked });
   }
 
-  private start(entry: Entry, how: { unasked: boolean }, round: Round | null, said?: { reads: string; answers: readonly NotchSaid[] }): void {
+  private start(entry: Entry, how: { unasked: boolean }, round: Round | null, said?: { reads: string; answers: readonly NotchSaid[]; taken?: (took: boolean) => void }): void {
     entry.missed = false;
     const stage = this.stage(entry.item.id, how.unasked && entry.item.asked !== true);
-    if (said) stage.expectSaid(said.reads, said.answers);
+    if (said) stage.expectSaid(said.reads, said.answers, said.taken);
     this.run({ entry, stage, round }, async (stage) => {
       if (entry.item.check && !(await entry.item.check())) return 'gone';
       if (stage.ended()) throw new NotchStageEnded();

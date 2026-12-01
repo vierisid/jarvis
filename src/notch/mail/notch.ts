@@ -75,7 +75,7 @@ import { notchSayLost, playDecidable } from '../decide.ts';
 import { NOTCH_NAME } from '../name.ts';
 import type { NotchInbox, NotchItem, NotchItemEnd } from '../inbox.ts';
 import type { NotchBlock, NotchPart } from '../protocol.ts';
-import { saidOption } from '../said.ts';
+import { saidOption, stopWord } from '../said.ts';
 import { NotchStageEnded, type NotchStage } from '../stage.ts';
 import type { Mailbox, MailReplyPlan } from './mailbox.ts';
 import type { MailCalendarEvent } from './proposer.ts';
@@ -84,7 +84,7 @@ import { MAIL_SLOT_LEAST_AHEAD_MS, mailSlotFree, mailSlotWords, type MailRowSlot
 import type { MailProposalRow, MailStore, MailTone } from './store.ts';
 import { mailFirstName, type MailPerson } from './thread.ts';
 import type { MailLook, MailWatch } from './watch.ts';
-import { routeByIntents, type NotchIntent } from '../intents.ts';
+import { routeByIntents, type NotchIntent, type NotchIntentHit } from '../intents.ts';
 
 /** How long the owner has to take a yes back before the reply goes out. */
 export const MAIL_FUSE_MS = 5000;
@@ -217,7 +217,7 @@ export interface NotchMail {
    * are what the reply is to say, and it is written again. Null when no
    * draft is in hand, or the words are a question.
    */
-  route(text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): { did: string; run(): void } | null;
+  route(text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): NotchIntentHit | null;
   /** Its words, as intents of the one table (./intents.ts). `route` is the first of them that takes a sentence. */
   intents(): readonly NotchIntent[];
 }
@@ -313,7 +313,7 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
   const seen = new Set<string>();
   const unseen = (): MailProposalRow[] => store.ready().filter((row) => !seen.has(row.id));
   /** The draft that is open on the notch, or was until a moment ago: what is said then is about it. */
-  let inHand: { id: string; showing: boolean; leftAt: number } | null = null;
+  let inHand: { id: string; showing: boolean; leftAt: number; keep?: boolean } | null = null;
   /**
    * Replies on which Send was pressed and that nothing confirmed: since when, and the words that
    * were sent. Before such a reply is sent again the mailbox is asked whether it went. Kept for as
@@ -486,7 +486,8 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
       return true;
     };
     // This draft is in hand: what is said with the talk keys while it is open is about it (`route`).
-    const mine = { id, showing: true, leftAt: 0 };
+    // `keep`: Esc on it closes it and keeps the reply. Otherwise Esc is a no to the reply (a bare "stop" too).
+    const mine = { id, showing: true, leftAt: 0, keep: keep !== undefined };
     inHand = mine;
     /** The owner answered the draft: sent, closed or turned down. It is in hand no more. */
     let closed = false;
@@ -524,7 +525,7 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
     }
     } finally {
       // Taken off the notch by something else (the talk keys, above all): still in hand for a moment.
-      if (inHand === mine) inHand = closed ? null : { id, showing: false, leftAt: now() };
+      if (inHand === mine) inHand = closed ? null : { id, showing: false, leftAt: now(), keep: mine.keep };
     }
     }
 
@@ -918,6 +919,43 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
     }
     return null;
   }
+  /**
+   * A bare "stop" said with the talk keys that took a draft off the notch (owner decision B13): what one Esc
+   * on that draft does. On a draft the owner opened himself (or one the sheet says Esc keeps), it is closed and
+   * the reply is kept. On the draft of a reply that was offered, Esc is a no: the reply is turned down. Said so
+   * in one line either way, since nothing on the notch shows it.
+   */
+  function stopDraft(text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): NotchIntentHit | null {
+    const hand = inHand;
+    if (!hand || hand.showing || !stopWord(text)) return null;
+    if (now() - hand.leftAt >= MAIL_STEER_SAID_MS || !how || how.source !== 'spoken' || how.at > hand.leftAt + MAIL_STEER_KEYS_MS) return null;
+    return {
+      did: hand.keep ? 'Asked to close the draft and keep the reply.' : 'Asked to turn the reply down, as Esc on its draft does.',
+      run: (done?: (did: string) => void) => {
+        if (inHand === hand) inHand = null;
+        const row = store.proposal(hand.id);
+        const tellOnce = (say: string): void => { inbox.present('mail-stop', async (stage) => { await stage.say([say], 3600, { mood: 'careful', src: 'mail' }); }); };
+        if (row?.state !== 'ready') {
+          done?.('Could not stop: the reply had been answered already.');
+          tellOnce('That reply had been answered already: nothing was changed.');
+          return;
+        }
+        const who = mailFirstName(row.who);
+        if (hand.keep) {
+          done?.('Stopped: closed the draft; the reply is kept.');
+          log('[notch] "stop" was said over a draft: closed, the reply is kept');
+          tellOnce(`Closed the reply to ${who}. It is kept.`);
+          return;
+        }
+        seen.add(hand.id);
+        decline(hand.id);
+        sync();
+        done?.('Stopped: the reply was turned down, as Esc on its draft does.');
+        log('[notch] "stop" was said over an offered draft: the reply is turned down');
+        tellOnce(`Turned down the reply to ${who}. Nothing was sent.`);
+      },
+    };
+  }
   function steer(text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): { did: string; run(): void } | null {
     const hand = inHand;
     if (!hand || !mailSteer(text)) return null;
@@ -946,6 +984,13 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
   }
 
   const intents: NotchIntent[] = [{
+    // A bare "stop" said over the draft (B13): what Esc on it does, before the stop of the line in ./said.ts,
+    // which cannot reach a draft once the talk keys took it off (the reply's offer comes back first).
+    id: 'mail.stop', feature: 'mail', says: 'a bare "stop" said over a draft does what Esc on it does: closes it, or turns the reply down', band: 'control', act: 'answer', first: 'acts',
+    examples: ['stop'],
+    over: ['said.stop', 'mail.steer'],
+    match: stopDraft,
+  }, {
     // The reply is written with that time and shown under its fuse, which can be taken back.
     id: 'mail.slot', feature: 'mail', says: 'a time said over the line of free times picks it for the reply', band: 'up', act: 'send', first: 'fuse',
     examples: ['Friday at ten works'],
@@ -959,6 +1004,6 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
     over: 'any',
     match: steer,
   }];
-  const route = (text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): { did: string; run(): void } | null => routeByIntents(intents, text, how);
+  const route = (text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): NotchIntentHit | null => routeByIntents(intents, text, how);
   return { sync, arrived, speak, newSince: (at) => unseen().filter((row) => row.createdAt >= at).length, told, homeRow, open, route, intents: () => intents };
 }

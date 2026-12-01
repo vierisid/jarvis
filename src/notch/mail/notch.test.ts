@@ -2011,6 +2011,50 @@ describe('the owner steers what a reply says', () => {
     expect(h.plans[0]!.text).toBe('Hi Leo,\nDecline it, we are full until January..\nSam');
   });
 
+  // Owner decision B13 (1 December 2026): a bare "stop" does to the draft what one Esc on it does.
+  test('a bare "stop" said over an offered reply\'s draft is Esc on it: the reply is turned down, nothing is sent, and it is said', async () => {
+    const h = harness([sure()]);
+    await h.arrive();
+    await h.answer('yes');
+    expect(h.line()).toMatchObject({ kind: 'sheet', yes: 'send' });
+    expect((h.line() as { no?: string }).no).toBeUndefined();
+    const keys = await takenAway(h);
+    // Not words for the reply ("stop it" was, before): the stop is a control word, and stands before them.
+    expect(h.mail.intents().filter((one) => one.match('stop it', keys) !== null).map((one) => `${one.id} ${one.band}`)).toEqual(['mail.stop control', 'mail.steer up']);
+    const route = h.mail.route('stop', keys);
+    expect(route?.did).toBe('Asked to turn the reply down, as Esc on its draft does.');
+    expect(h.store.proposal(sure().id)!.state).toBe('ready');
+    const came: string[] = [];
+    route!.run((did) => came.push(did));
+    await h.advance(0);
+    expect(h.store.proposal(sure().id)!.state).toBe('declined');
+    expect(h.plans).toEqual([]);
+    expect(h.redrafts).toEqual([]);
+    expect(came).toEqual(['Stopped: the reply was turned down, as Esc on its draft does.']);
+    expect(h.said()).toBe('Turned down the reply to Leo. Nothing was sent.');
+    // In hand no more.
+    expect(h.mail.route('stop', keys)).toBeNull();
+  });
+
+  test('a bare "stop" said over a draft opened from the list closes it and keeps the reply, as Esc there does', async () => {
+    const other = row({ id: mailProposalId(T2, AT - 1000), thread: T2, messageAt: AT - 1000, who: anna, subject: 'Invoice 114', cc: [], to: [anna], draft: 'Hi Anna,\nPaid today.\nSam', time: null, missing: '' });
+    const h = harness([sure(), other]);
+    await h.open();
+    await h.answer('yes');
+    await h.answer('go', { row: T1 });
+    expect(h.line()).toMatchObject({ kind: 'sheet', no: 'back' });
+    const keys = await takenAway(h);
+    const route = h.mail.route('stop', keys);
+    expect(route?.did).toBe('Asked to close the draft and keep the reply.');
+    const came: string[] = [];
+    route!.run((did) => came.push(did));
+    await h.advance(0);
+    expect(h.store.proposal(sure().id)!.state).toBe('ready');
+    expect(h.plans).toEqual([]);
+    expect(came).toEqual(['Stopped: closed the draft; the reply is kept.']);
+    expect(h.said()).toBe('Closed the reply to Leo. It is kept.');
+  });
+
   test('what is said is about the draft only while it is open, or was a moment ago', async () => {
     const h = harness([sure()]);
     // No draft is open: the same words are an instruction like any other.

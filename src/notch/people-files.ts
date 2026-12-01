@@ -378,6 +378,7 @@ export function attachNotchPeopleFiles(deps: NotchPeopleFilesDeps): NotchPeopleF
       try {
         const line = stage.id();
         stage.put({ id: line, kind: 'work', say: ['Sending ', em(to.name), ' that one file…'], steps: 0, done: 0, mood: 'work', who: to.name });
+        stage.leaves(line);
         const left = stage.answer(line, ['stop', 'no']).then(() => true, () => true);
         if (await Promise.race([untilEnded(id).then(() => false), left])) return;
         const state = store.fileOf(id)?.state;

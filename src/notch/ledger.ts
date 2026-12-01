@@ -180,6 +180,16 @@ export class NotchLedger {
     this.db.run('UPDATE notch_asks SET did = ? WHERE id = ?', [JSON.stringify([...row.did, sentence]), id]);
   }
 
+  /**
+   * What came of something the notch did itself, known only after the row was done (a bare "stop": whether the
+   * line it was said over took it). Written beside what was done, and as the row's answer.
+   */
+  cameOf(id: string, sentence: string): void {
+    const row = this.get(id);
+    if (!row || row.state !== 'done' || row.did.at(-1) === sentence || row.did.length >= 40) return;
+    this.db.run('UPDATE notch_asks SET did = ?, answer = ? WHERE id = ?', [JSON.stringify([...row.did, sentence]), sentence.slice(0, 2000), id]);
+  }
+
   /** What a running row was understood as. */
   understood(id: string, understood: string): void {
     this.db.run("UPDATE notch_asks SET understood = ? WHERE id = ? AND state = 'running'", [understood.slice(0, 500), id]);
