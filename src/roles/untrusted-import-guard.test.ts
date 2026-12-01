@@ -116,6 +116,14 @@ describe('the privileges in roles/untrusted.ts stay where they were argued for',
       // owner's desktop, cut to a fixed length before it is framed into the
       // prompt that asks for one line about each file.
       'notch/files.ts',
+      // The notch's reading of a sentence the fixed words missed (owner decision
+      // B15): the window's title and the names of what can be clicked in it,
+      // framed into the prompt of one bounded question. Capped before the frame
+      // (intentReadScreen): the title to 120 characters, at most 40 names of 60
+      // each, the question's own marks and control characters stripped. The
+      // answer is a JSON reading, and one that saw the screen never widens what
+      // the owner's words cover.
+      'notch/intent-read.ts',
       // The notch's mail proposer: a thread, a calendar and the owner's own
       // mails, each cut to its own limit before it is framed into the prompt.
       'notch/mail/proposer.ts',
