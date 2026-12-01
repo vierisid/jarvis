@@ -357,7 +357,7 @@ export function notchStopMissed(line: NotchLine, why: NotchStageSaidEnd | 'late'
       : { did: 'Could not stop: it had been answered already.', say: `${what} had been answered already: nothing was stopped.` };
     case 'gone': return { did: 'Could not stop: it had ended already.', say: `${what} had ended already: nothing more to stop.` };
     case 'moved': return { did: 'Could not stop: it had moved on.', say: `${what} had moved on when I got to it: nothing was stopped.` };
-    case 'deaf': return { did: 'Could not stop: it does not stop from the notch.', say: `${what} does not stop from the notch: nothing was stopped. "Pause" stops everything.` };
+    case 'deaf': return { did: 'Could not stop: its line did not take the stop.', say: `${what} did not take the stop: nothing was stopped. "Pause" stops everything.` };
     case 'leaves': return { did: 'Could not stop: it only left the notch, and goes on.', say: `${what} left the notch and goes on: it does not stop from the notch. "Pause" stops everything.` };
     case 'ended': return { did: 'Could not stop: it ended first.', say: `${what} ended before I got to it: nothing was stopped.` };
     case 'unreached': return { did: 'Could not stop: it could not be brought back.', say: `I could not reach ${what}: nothing was stopped. Esc on its line, or "pause" for everything.` };

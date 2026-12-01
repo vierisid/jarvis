@@ -212,6 +212,34 @@ describe('a bare "stop" said over what is on the notch', () => {
     h.stop();
   });
 
+  test('a page that said the fuse ran out a moment before the words: the line is still up, held, and nothing is taken back', async () => {
+    const h = harness();
+    const went: string[] = [];
+    let sending = true;
+    h.inbox.add(thing('word', async (stage) => {
+      went.push(await stage.fuse(['Telling Leo: running late.'], 3000));
+      // It goes out now: the line stays up, answered, while it is sent.
+      await stage.wait(5000);
+      sending = false;
+      return 'settled';
+    }));
+    await settle();
+    const fuse = h.line()!;
+    const talk = h.keys();
+    await settle();
+    h.asks.released(talk);
+    await settle();
+    // The page says the fuse ran out, and the words arrive in the same moment: the fuse still counts as burning.
+    h.fromPage({ type: 'answer', id: fuse.id, act: 'done', n: 1 });
+    h.asks.words(talk, 'stop');
+    await settle();
+    await h.advance(0);
+    expect(went).toEqual(['done']);
+    expect(sending).toBe(true);
+    expect(h.did()).toEqual(['Asked to take back what was about to go.', 'Could not stop: the fuse had already ended.']);
+    h.stop();
+  });
+
   test('over an offer: it is turned down, as with one Esc', async () => {
     const h = harness();
     const answers: string[] = [];
@@ -283,20 +311,74 @@ describe('a bare "stop" said over what is on the notch', () => {
 });
 
 describe('a bare "stop" that does not stop: said so, never claimed', () => {
-  test('work whose script does not wait for an Esc: "does not stop from the notch", and it goes on', async () => {
+  test('work whose script never asks for an Esc: nothing is claimed while it runs, and when its line goes it is said the stop was not taken', async () => {
     const h = harness();
     let running = true;
     h.inbox.add(thing('looking', async (stage) => {
       stage.put({ id: stage.id(), kind: 'work', say: ['Looking them up in your mail...'], steps: 0, done: 0 });
       await stage.wait(60_000);
       running = false;
+      stage.put({ id: stage.id(), kind: 'say', say: ['Found two of them.'], ms: 2000 });
+      await stage.wait(2000);
       return 'settled';
     }));
     await settle();
     await h.speak('stop');
+    // Nothing is known yet: nothing is said, nothing is claimed.
     expect(running).toBe(true);
-    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: it does not stop from the notch.']);
-    expect(h.text()).toBe('"Looking them up in your mail..." does not stop from the notch: nothing was stopped. "Pause" stops everything.');
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.']);
+    await h.advance(60_000);
+    expect(running).toBe(false);
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Could not stop: its line did not take the stop.']);
+    expect(h.logs.some((one) => one.includes('stopped nothing: deaf'))).toBe(true);
+    h.stop();
+  });
+
+  test('a line that asks for its Esc only after waiting on something still takes the stop: there is no time limit', async () => {
+    const h = harness();
+    let stopped = false;
+    let ready!: () => void;
+    let round = 0;
+    h.inbox.add(thing('slow', async (stage) => {
+      round++;
+      const line = stage.id();
+      stage.put({ id: line, kind: 'work', say: ['Working on it...'], steps: 0, done: 0 });
+      // Brought back by the stop, it first waits on something of its own before it asks.
+      if (round > 1) await new Promise<void>((resolve) => { ready = resolve; });
+      await stage.answer(line, ['stop']);
+      stopped = true;
+      return 'settled';
+    }));
+    await settle();
+    await h.speak('stop');
+    for (let hop = 0; hop < 5; hop++) await h.advance(1000);
+    expect(stopped).toBe(false);
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.']);
+    ready();
+    await settle();
+    expect(stopped).toBe(true);
+    expect(h.did()).toEqual(['Asked to stop the work that was on the notch.', 'Stopped the work that was on the notch.']);
+    h.stop();
+  });
+
+  test('a notch switched off while a stop waits for its line puts nothing on it on its way down', async () => {
+    const h = harness();
+    let round = 0;
+    h.inbox.add(thing('later', async (stage) => {
+      round++;
+      if (round > 1) await stage.wait(10_000);
+      const line = stage.id();
+      stage.put({ id: line, kind: 'work', say: ['Working on it...'], steps: 0, done: 0 });
+      await stage.answer(line, ['stop']);
+      return 'settled';
+    }));
+    await settle();
+    await h.speak('stop');
+    expect(h.inbox.showing()).toBe('later');
+    h.inbox.stop();
+    await settle();
+    expect(h.line()).toBeNull();
+    expect(h.inbox.showing()).toBeNull();
     h.stop();
   });
 
@@ -442,6 +524,38 @@ describe('which line a "stop" is about', () => {
     expect(told).toEqual(['Too late: the fuse on "Telling Leo: running late." had already ended.']);
   });
 
+  test('the Esc on the notch is given only to the very line the keys were pressed over: another line of the same kind is not touched', () => {
+    const captured: NotchLine = { id: 'o1', kind: 'offer', say: ['Every day at 9:00, send me the news.'], yes: 'make agent' };
+    const other: NotchLine = { id: 'o2', kind: 'offer', say: ['Every day at 9:00, send me the news.'], yes: 'make agent' };
+    let up = captured;
+    const escs: string[] = [];
+    const replays: string[] = [];
+    const said = attachNotchSaid({
+      inbox: { showing: () => 'offer', replay: (id) => { replays.push(id); return true; }, onNotch: () => ({ item: 'offer' }), has: () => true, add: () => {} },
+      line: () => up, now: () => 1000, log: () => {},
+      esc: (id, act) => { escs.push(`${id} ${act}`); return true; },
+    });
+    said.keys();
+    up = other;
+    const stop = said.intents().find((one) => one.id === 'said.stop')!;
+    stop.match('stop', { source: 'spoken', at: 1000 })!.run();
+    expect(escs).toEqual([]);
+    expect(replays).toEqual(['offer']);
+  });
+
+  test('a line other than a fuse that took the Esc on the notch is not said to be "taken back"', () => {
+    const offer: NotchLine = { id: 'o1', kind: 'offer', say: ['Every day at 9:00, send me the news.'], yes: 'make agent' };
+    const said = attachNotchSaid({
+      inbox: { showing: () => 'offer', replay: () => true, onNotch: () => ({ item: 'offer' }), add: () => {} },
+      line: () => offer, now: () => 1000, log: () => {},
+      esc: () => true,
+    });
+    said.keys();
+    const came: string[] = [];
+    said.intents().find((one) => one.id === 'said.stop')!.match('stop', { source: 'spoken', at: 1000 })!.run((did) => came.push(did));
+    expect(came).toEqual(['Gave the line on the notch the Esc.']);
+  });
+
   test('keys refused while an instruction runs are not told the line: the one the keys before them were pressed over still counts', async () => {
     const h = harness();
     await h.type('summarise my week');
@@ -483,5 +597,46 @@ describe('a bare "stop" with nothing on the notch', () => {
     await h.speak('stop');
     expect(h.ledger.recent(1)[0]).toMatchObject({ state: 'refused' });
     h.stop();
+  });
+});
+
+describe('the brain\'s own Esc on the notch (surface.answerAsEsc)', () => {
+  function surfaceUp(line: NotchLine) {
+    let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
+    const surface = new NotchSurface({ dispatchRPC: () => Promise.resolve({ pushed: true }), onEvent(listener) { onEvent = listener; }, onSidecarDisconnected() {} }, () => {});
+    onEvent('pc', { event_type: NOTCH_MESSAGE_EVENT, payload: { message: { type: 'hello', v: 2 } } });
+    const heard: string[] = [];
+    surface.onAnswer((answer) => heard.push(`${answer.id} ${answer.act}`));
+    surface.show(line);
+    const page = (message: unknown): void => onEvent('pc', { event_type: NOTCH_MESSAGE_EVENT, payload: { message } });
+    return { surface, heard, page };
+  }
+  const fuse: NotchLine = { id: 'f', kind: 'send', say: ['Telling Leo.'], ms: 3000 };
+
+  test('only the line that is up, by its name', () => {
+    const s = surfaceUp(fuse);
+    expect(s.surface.answerAsEsc('g', 'undo')).toBe(false);
+    expect(s.heard).toEqual([]);
+    expect(s.surface.answerAsEsc('f', 'undo')).toBe(true);
+    expect(s.heard).toEqual(['f undo']);
+  });
+
+  test('not a line another answer already holds: a fuse a page said ran out stays gone out', () => {
+    const s = surfaceUp(fuse);
+    s.page({ type: 'answer', id: 'f', act: 'done', n: 1 });
+    expect(s.heard).toEqual(['f done']);
+    expect(s.surface.answerAsEsc('f', 'undo')).toBe(false);
+    expect(s.heard).toEqual(['f done']);
+    // And once taken back, not twice.
+    const t = surfaceUp(fuse);
+    expect(t.surface.answerAsEsc('f', 'undo')).toBe(true);
+    expect(t.surface.answerAsEsc('f', 'undo')).toBe(false);
+    expect(t.heard).toEqual(['f undo']);
+  });
+
+  test('not an answer the line does not take', () => {
+    const s = surfaceUp({ id: 'r', kind: 'say', say: ['Done.'], ms: 2000 });
+    expect(s.surface.answerAsEsc('r', 'stop')).toBe(false);
+    expect(s.heard).toEqual([]);
   });
 });

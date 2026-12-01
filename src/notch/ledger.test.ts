@@ -15,6 +15,25 @@ describe('the ledger of what was asked on the notch', () => {
     expect(l.open('b', 'spoken')).toMatchObject({ state: 'listening', heard: '' });
   });
 
+  test('what came of something the notch did itself is written only on a row that is done (a bare "stop")', () => {
+    const { ledger: l } = ledger();
+    l.open('a', 'spoken');
+    l.heard('a', 'stop');
+    l.claim('a', 'notch');
+    l.did('a', 'Asked to stop the work that was on the notch.');
+    // Still running: not yet.
+    l.cameOf('a', 'Stopped the work that was on the notch.');
+    expect(l.get('a')!.did).toEqual(['Asked to stop the work that was on the notch.']);
+    l.finish('a', 'done', { answer: 'Asked to stop the work that was on the notch.' });
+    l.cameOf('a', 'Stopped the work that was on the notch.');
+    expect(l.get('a')).toMatchObject({ did: ['Asked to stop the work that was on the notch.', 'Stopped the work that was on the notch.'], answer: 'Stopped the work that was on the notch.' });
+    // A row that failed or was turned away is not written to.
+    l.open('b', 'typed', 'stop');
+    l.refused('b', 'Everything is stopped. Wake me first.');
+    l.cameOf('b', 'Stopped the work that was on the notch.');
+    expect(l.get('b')!.did).toEqual([]);
+  });
+
   test('a row is claimed exactly once', () => {
     const { ledger: l } = ledger();
     l.open('a', 'typed', 'send it');

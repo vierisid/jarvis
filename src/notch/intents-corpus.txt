@@ -402,8 +402,8 @@ send it => read+turn
 yes => read+turn
 pause => pause: Stopped everything.
 # A bare "stop" does to the draft what one Esc on it does (B13). This draft is an offered reply's, so Esc on it is
-# a no: the reply is turned down and nothing is sent (mail/notch.ts, `mail.stop`). On a draft opened from the list
-# Esc closes it and keeps the reply, and so does "stop". "Stop" went to the assistant (mail leaves it alone),
+# a no: the reply is turned down and nothing is sent (mail/notch.ts, `mail.stop`), as over the line that offers it
+# and its line of times. On a draft opened from the list Esc closes it and keeps the reply, and so does "stop". "Stop" went to the assistant (mail leaves it alone),
 # "stop it" was what the reply was to say: both changed. What came of it is written down after (ledger, `cameOf`).
 stop => mail: Asked to turn the reply down, as Esc on its draft does.
 stop it => mail: Asked to turn the reply down, as Esc on its draft does.

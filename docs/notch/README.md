@@ -3844,13 +3844,17 @@ other.
       choices and a sheet left the notch for the listening; the thing is
       brought back and its first line has the Esc: stopped, turned down,
       closed with its no. An approval is a no, as Esc is.
-    - A mail draft: on an offered reply's draft Esc is a no, so the reply
-      is turned down and nothing is sent; on a draft opened from the list
-      Esc closes it and the reply is kept. Said in one line either way.
-    - What it did is written down only once the line took it. When it did
+    - A reply's lines (its draft, the line that offers it, its line of
+      free times): Esc there is a no, so the reply is turned down and
+      nothing is sent; on a draft opened from the list, or any line of a
+      reply whose pick was taken back, Esc closes it and the reply is kept.
+      Said in one line either way.
+    - What it did is written down only once the line took it, whenever
+      its script asks for the Esc (there is no time limit). When it did
       not, one line says why, and nothing claims a stop: the thing had
-      ended or moved on; its line does not stop by an Esc ("does not stop
-      from the notch"); Esc there only takes the line away and the thing
+      ended or moved on; its line went, or its script ended, without
+      asking for the Esc ("did not take the stop"); Esc there only takes
+      the line away and the thing
       goes on (a file being sent, an answer waited for); or it was shown
       without being an item and left the notch when the keys went down
       (it goes on out of sight). "Pause" stops everything.

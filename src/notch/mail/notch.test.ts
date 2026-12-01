@@ -1422,6 +1422,26 @@ describe('a reply that offers a time, with free times from the calendar', () => 
     expect(h.mail.route('Monday at three', { source: 'spoken', at: keys })).toBeNull();
   });
 
+  // Owner decision B13: a bare "stop" over the line of times is what Esc on it is, a no to the reply.
+  test('a bare "stop" said with the talk keys over the line of times turns the reply down, as Esc there does', async () => {
+    const h = harness([offers()]);
+    await h.arrive();
+    expect(h.said()).toBe('Leo asked to move Thursday. Offer a slot?');
+    const keys = h.at();
+    h.inbox.add({ id: 'talk', subject: 'talk', class: 'person', speaks: true, urgent: true, asked: true, once: true, title: () => ['Listening'], play: async (stage) => { await stage.offer(['Listening'], 'ok'); return 'settled'; } });
+    await settle();
+    const route = h.mail.route('stop', { source: 'spoken', at: keys });
+    expect(route?.did).toBe('Asked to turn the reply down, as Esc on its line of times does.');
+    await h.answer('yes');
+    const came: string[] = [];
+    route!.run((did) => came.push(did));
+    await settle();
+    expect(h.store.proposal(row().id)!.state).toBe('declined');
+    expect(h.plans).toEqual([]);
+    expect(came).toEqual(['Stopped: the reply was turned down, as Esc on its line of times does.']);
+    expect(h.said()).toBe('Turned down the reply to Leo. Nothing was sent.');
+  });
+
   test('what is said over the line that names none of its times is not a pick, and neither is anything typed or said later', async () => {
     const h = harness([offers()]);
     await h.arrive();
@@ -2036,6 +2056,47 @@ describe('the owner steers what a reply says', () => {
     expect(h.mail.route('stop', keys)).toBeNull();
   });
 
+  test('a bare "stop" said over the line that offers the draft turns the reply down, as Esc there does', async () => {
+    const h = harness([sure()]);
+    await h.arrive();
+    expect(h.said()).toBe('You have not replied to Leo. I drafted a reply.');
+    const keys = await takenAway(h);
+    const route = h.mail.route('stop', keys);
+    expect(route?.did).toBe('Asked to turn the reply down, as Esc on the line that offers it does.');
+    const came: string[] = [];
+    route!.run((did) => came.push(did));
+    await h.advance(0);
+    expect(h.store.proposal(sure().id)!.state).toBe('declined');
+    expect(came).toEqual(['Stopped: the reply was turned down, as Esc on the line that offers it does.']);
+    expect(h.said()).toBe('Turned down the reply to Leo. Nothing was sent.');
+  });
+
+  test('a bare "stop" is about the reply only when said with the keys that took it off: typed, or with later keys, it is not', async () => {
+    const h = harness([sure()]);
+    await h.arrive();
+    await h.answer('yes');
+    const keys = await takenAway(h);
+    expect(h.mail.route('stop', { source: 'typed', at: keys.at })).toBeNull();
+    expect(h.mail.route('stop')).toBeNull();
+    expect(h.mail.route('stop', { source: 'spoken', at: h.at() + MAIL_STEER_KEYS_MS + 1 })).toBeNull();
+    expect(h.mail.route('stop', keys)).not.toBeNull();
+  });
+
+  test('a reply answered elsewhere before the stop ran is not turned down again, and that is said', async () => {
+    const h = harness([sure()]);
+    await h.arrive();
+    await h.answer('yes');
+    const keys = await takenAway(h);
+    const route = h.mail.route('stop', keys)!;
+    h.store.move(sure().id, 'ready', 'sent', h.at());
+    const came: string[] = [];
+    route.run((did) => came.push(did));
+    await h.advance(0);
+    expect(h.store.proposal(sure().id)!.state).toBe('sent');
+    expect(came).toEqual(['Could not stop: the reply had been answered already.']);
+    expect(h.said()).toBe('That reply had been answered already: nothing was changed.');
+  });
+
   test('a bare "stop" said over a draft opened from the list closes it and keeps the reply, as Esc there does', async () => {
     const other = row({ id: mailProposalId(T2, AT - 1000), thread: T2, messageAt: AT - 1000, who: anna, subject: 'Invoice 114', cc: [], to: [anna], draft: 'Hi Anna,\nPaid today.\nSam', time: null, missing: '' });
     const h = harness([sure(), other]);
@@ -2045,13 +2106,13 @@ describe('the owner steers what a reply says', () => {
     expect(h.line()).toMatchObject({ kind: 'sheet', no: 'back' });
     const keys = await takenAway(h);
     const route = h.mail.route('stop', keys);
-    expect(route?.did).toBe('Asked to close the draft and keep the reply.');
+    expect(route?.did).toBe('Asked to close the reply\'s draft and keep the reply.');
     const came: string[] = [];
     route!.run((did) => came.push(did));
     await h.advance(0);
     expect(h.store.proposal(sure().id)!.state).toBe('ready');
     expect(h.plans).toEqual([]);
-    expect(came).toEqual(['Stopped: closed the draft; the reply is kept.']);
+    expect(came).toEqual(['Stopped: closed the reply\'s draft; the reply is kept.']);
     expect(h.said()).toBe('Closed the reply to Leo. It is kept.');
   });
 

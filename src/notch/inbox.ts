@@ -276,8 +276,10 @@ export class NotchInbox {
    */
   stop(): void {
     if (this.stopped) return;
-    this.halt();
+    // Stopped first: what the halted script is told on its way down (a "stop" that never reached its line)
+    // must not put anything on a notch that is being taken away.
     this.stopped = true;
+    this.halt();
     this.afterwards = [];
   }
 

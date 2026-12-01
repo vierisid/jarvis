@@ -102,7 +102,8 @@ export class NotchStage {
   private dropSaid(why: NotchStageSaidEnd): void {
     const said = this.said;
     this.said = null;
-    said?.taken?.(false, why);
+    // Whoever is told must not break the stage, which may be on its way down.
+    try { said?.taken?.(false, why); } catch { /* told, or not: the stage goes on either way */ }
   }
 
   /**
@@ -146,7 +147,8 @@ export class NotchStage {
   /** Ends the script: every wait it is in, or enters later, fails with NotchStageEnded. */
   stop(): void {
     this.stopped = true;
-    this.dropSaid('ended');
+    // Its line was up and never asked for the stop: it did not take it. Never up again: it ended first.
+    this.dropSaid(this.said?.line ? 'deaf' : 'ended');
     for (const timer of this.timers) this.clock.clearTimeout(timer);
     this.timers.clear();
     // A wait for time fails like any other wait. It used to be left as it was, with its timer
@@ -247,32 +249,32 @@ export class NotchStage {
   }
 
   /**
-   * A strict answer (`taken`) meets the first line this script puts up. That line is it, or the answer is given
-   * up. When it is, the line has a moment to ask for the answer: a wait that was set before the line came up
-   * hears it now; one that comes in the same moment hears it from `answer`; a line that is never asked about
-   * gives it up.
+   * A strict answer (`taken`) meets the lines this script puts up. The first is it, or the answer is given up
+   * (`moved`). That line has it when its script asks for it, whenever that is: a wait that was set before the
+   * line came up hears it at once, a later one from `answer`. There is no time limit: a script may wait on
+   * something before it asks. If another line takes that line's place, or the script ends, before it was asked
+   * for, the line did not take it (`deaf`). Nothing is said of a stop until one of these is known.
    */
   private strictSaid(line: NotchLine): void {
     const said = this.said;
-    if (!said?.taken || said.line !== null) return;
+    if (!said?.taken) return;
+    if (said.line !== null) {
+      // Another line took the place of the one it was said to, which never asked for it.
+      if (said.line !== line.id) this.dropSaid('deaf');
+      return;
+    }
     if (!this.saidTo(line, said.reads)) { this.dropSaid('moved'); return; }
     said.line = line.id;
-    void (async () => {
-      for (let hop = 0; hop < 8; hop++) await Promise.resolve();
-      if (this.said !== said) return;
-      const next = said.answers[0];
-      if (next) {
-        const answer: NotchAnswer = { type: 'answer', id: line.id, ...next };
-        for (const waiter of [...this.waiters]) {
-          if (!waiter.take(answer)) continue;
-          this.lastSaid = true;
-          said.answers.shift();
-          if (said.answers.length === 0) { this.said = null; this.tookSaid(said, line.id); }
-          return;
-        }
-      }
-      this.dropSaid('deaf');
-    })();
+    const next = said.answers[0];
+    if (!next) return;
+    const answer: NotchAnswer = { type: 'answer', id: line.id, ...next };
+    for (const waiter of [...this.waiters]) {
+      if (!waiter.take(answer)) continue;
+      this.lastSaid = true;
+      said.answers.shift();
+      if (said.answers.length === 0) { this.said = null; this.tookSaid(said, line.id); }
+      return;
+    }
   }
 
   /** The next of what was said, if the line `id` is the one it was said to and takes such an answer. */
@@ -314,7 +316,9 @@ export class NotchStage {
 
   /** A strict answer reached the line `id`: whoever said it is told whether that stopped anything. */
   private tookSaid(said: NonNullable<typeof this.said>, id: string): void {
-    if (this.leaving.has(id)) said.taken?.(false, 'leaves'); else said.taken?.(true);
+    try {
+      if (this.leaving.has(id)) said.taken?.(false, 'leaves'); else said.taken?.(true);
+    } catch { /* told, or not: the script has its answer either way */ }
   }
 
   /** Whether the last answer a script was handed was given in words. */

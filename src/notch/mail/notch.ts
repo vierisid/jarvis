@@ -329,6 +329,8 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
   const tookBack = new Set<string>();
   /** The line of free times that is on the notch, or was until the talk keys took it off: a time said then picks one. */
   let slotsUp: { id: string; says: string[]; showing: boolean; leftAt: number } | null = null;
+  /** The line that offers a reply's draft ("I drafted a reply"), on the notch or until the talk keys took it off: a bare "stop" then is Esc on it. */
+  let offerUp: { id: string; showing: boolean; leftAt: number } | null = null;
 
   const decline = (id: string): NotchItemEnd => {
     store.move(id, 'ready', 'declined', now());
@@ -461,7 +463,17 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
         break;
       }
       if (!offering && !long) {
-        const first = await unlessGone(stage.offer([...source('you', 'You'), ' have not replied to ', em(who), '. I drafted a reply.'], 'show', { src: 'mail' }));
+        const up = { id, showing: true, leftAt: 0 };
+        offerUp = up;
+        let first: Awaited<ReturnType<NotchStage['offer']>> | typeof GONE;
+        try {
+          first = await unlessGone(stage.offer([...source('you', 'You'), ' have not replied to ', em(who), '. I drafted a reply.'], 'show', { src: 'mail' }));
+        } catch (error) {
+          // Taken off the notch by something else (the talk keys, above all): a bare "stop" said then is Esc on it.
+          if (offerUp === up) offerUp = error instanceof NotchStageEnded ? { ...up, showing: false, leftAt: now() } : null;
+          throw error;
+        }
+        if (offerUp === up) offerUp = null;
         if (first === GONE) return movedOn();
         if (first.act === 'fold') return 'waits';
         if (first.act === 'no') return tookBack.has(id) ? 'waits' : decline(id);
@@ -920,20 +932,34 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
     return null;
   }
   /**
-   * A bare "stop" said with the talk keys that took a draft off the notch (owner decision B13): what one Esc
-   * on that draft does. On a draft the owner opened himself (or one the sheet says Esc keeps), it is closed and
-   * the reply is kept. On the draft of a reply that was offered, Esc is a no: the reply is turned down. Said so
-   * in one line either way, since nothing on the notch shows it.
+   * A bare "stop" said with the talk keys that took a reply's line off the notch (owner decision B13): what one
+   * Esc on that line does. Three lines: the draft, the line that offers it ("I drafted a reply"), and the line
+   * of free times. On the draft of a reply the owner opened himself (or one the sheet says Esc keeps), and on
+   * any line of a reply whose pick was taken back, Esc closes it and the reply is kept. Anywhere else on these
+   * lines Esc is a no: the reply is turned down. Said in one line either way, since nothing on the notch shows
+   * it. Only what was said with those keys: typed, or said later, it is not about the reply.
    */
   function stopDraft(text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): NotchIntentHit | null {
+    if (!stopWord(text) || !how || how.source !== 'spoken') return null;
+    const left = (up: { showing: boolean; leftAt: number } | null): boolean =>
+      up !== null && !up.showing && now() - up.leftAt < MAIL_STEER_SAID_MS && how.at <= up.leftAt + MAIL_STEER_KEYS_MS;
     const hand = inHand;
-    if (!hand || hand.showing || !stopWord(text)) return null;
-    if (now() - hand.leftAt >= MAIL_STEER_SAID_MS || !how || how.source !== 'spoken' || how.at > hand.leftAt + MAIL_STEER_KEYS_MS) return null;
+    const slots = slotsUp;
+    const offer = offerUp;
+    const what: { id: string; line: 'draft' | 'offer' | 'times'; keep: boolean } | null =
+      hand && left(hand) ? { id: hand.id, line: 'draft', keep: hand.keep === true || tookBack.has(hand.id) }
+        : slots && left(slots) ? { id: slots.id, line: 'times', keep: tookBack.has(slots.id) }
+          : offer && left(offer) ? { id: offer.id, line: 'offer', keep: tookBack.has(offer.id) }
+            : null;
+    if (!what) return null;
+    const on = what.line === 'draft' ? 'its draft' : what.line === 'times' ? 'its line of times' : 'the line that offers it';
     return {
-      did: hand.keep ? 'Asked to close the draft and keep the reply.' : 'Asked to turn the reply down, as Esc on its draft does.',
+      did: what.keep ? `Asked to close the reply's ${what.line === 'times' ? 'times' : what.line} and keep the reply.` : `Asked to turn the reply down, as Esc on ${on} does.`,
       run: (done?: (did: string) => void) => {
-        if (inHand === hand) inHand = null;
-        const row = store.proposal(hand.id);
+        if (inHand === hand && what.line === 'draft') inHand = null;
+        if (slotsUp === slots && what.line === 'times') slotsUp = null;
+        if (offerUp === offer && what.line === 'offer') offerUp = null;
+        const row = store.proposal(what.id);
         const tellOnce = (say: string): void => { inbox.present('mail-stop', async (stage) => { await stage.say([say], 3600, { mood: 'careful', src: 'mail' }); }); };
         if (row?.state !== 'ready') {
           done?.('Could not stop: the reply had been answered already.');
@@ -941,17 +967,17 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
           return;
         }
         const who = mailFirstName(row.who);
-        if (hand.keep) {
-          done?.('Stopped: closed the draft; the reply is kept.');
-          log('[notch] "stop" was said over a draft: closed, the reply is kept');
+        if (what.keep) {
+          done?.(`Stopped: closed the reply's ${what.line === 'times' ? 'times' : what.line}; the reply is kept.`);
+          log(`[notch] "stop" was said over a reply's ${what.line}: closed, the reply is kept`);
           tellOnce(`Closed the reply to ${who}. It is kept.`);
           return;
         }
-        seen.add(hand.id);
-        decline(hand.id);
+        seen.add(what.id);
+        decline(what.id);
         sync();
-        done?.('Stopped: the reply was turned down, as Esc on its draft does.');
-        log('[notch] "stop" was said over an offered draft: the reply is turned down');
+        done?.(`Stopped: the reply was turned down, as Esc on ${on} does.`);
+        log(`[notch] "stop" was said over a reply's ${what.line}: the reply is turned down`);
         tellOnce(`Turned down the reply to ${who}. Nothing was sent.`);
       },
     };

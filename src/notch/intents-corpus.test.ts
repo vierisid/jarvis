@@ -896,6 +896,8 @@ describe('the table of intents, as the parts hand it over', () => {
       expect(table.at(-1)?.id).toBe('said.answer');
       expect(table.filter((one) => one.band === 'said').map((one) => one.id)).toEqual(['said.answer']);
       expect(table.filter((one) => one.inReply).map((one) => one.id)).toEqual(['pause.all', 'teach.undo']);
+      // Only a bare "stop" is done before its own line has the notch: a fuse would run out first (B13).
+      expect(table.filter((one) => one.now).map((one) => one.id)).toEqual(['said.stop']);
     } finally { made.stop(); }
   });
 
