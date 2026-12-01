@@ -317,9 +317,6 @@ the shared seams.
   through the real connection against a fake brain; on a Windows 11 desktop
   the real where, around and look were switched on and off three times and
   every thread was seen to have ended. The Mac change is compiled only by
-  the macOS runner. Found on the way (not changed): once the real where has
-  read a window, the icon thread has no COM window of its own, which
-  TestWhereIconThreadAnswersItsWindow expects; true on notch/main too.
   the macOS runner. What stays for the life of the program, idle with the
   notch off: the icon thread and the UI Automation thread (Windows), the
   look's reader goroutine, the Mac look's hands (README rule 51).
