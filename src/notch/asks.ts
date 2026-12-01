@@ -937,7 +937,11 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
     // reading said whether it is about the window in front. When it is not ("how do I cook rice"), nothing of
     // that window is read and nothing of it is sent: the question is an instruction like any other. When the
     // sentence was not read (no model, too slow), it is answered by pointing, as before there was a reading.
-    const aboutScreen = pointsAtOnce(ask) || !ask.got?.asksFor || ask.got.asksFor.acts.includes('screen');
+    // A reading that was shown the screen (B15) may have been told so by the screen itself (a window title that
+    // says "this is about the window"): it does not by itself make the window be read and sent. Then only the
+    // owner's own words that point at the screen do (`pointsAtOnce`).
+    const read = ask.got?.asksFor;
+    const aboutScreen = pointsAtOnce(ask) || !read || (read.acts.includes('screen') && read.screen !== true);
     if (point && !ask.reply && !ask.files?.length && aboutScreen && (whereQuestion(ask.heard) || point.goesOn?.(ask.heard) === true)) {
       ask.activity = 'Looking for it in the window.';
       const stop = new AbortController();

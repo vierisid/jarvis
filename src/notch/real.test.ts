@@ -698,7 +698,7 @@ describe("other people's Jarvises, put together", () => {
 });
 
 /** The notch assembled with its noticing, an instruction door that keeps what was submitted, and a clock of its own. */
-function assembledNotch(think: () => string) {
+function assembledNotch(think: () => string, more: { asks?: Record<string, unknown>; watching?: () => boolean } = {}) {
     const pushed: NotchToPage[] = [];
     let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
     const port: NotchSurfacePort = {
@@ -729,8 +729,9 @@ function assembledNotch(think: () => string) {
           submit(turn: { text: string; requestId: string }) { submitted.push({ text: turn.text, requestId: turn.requestId }); },
           cancel() {}, onEvent: () => () => {}, look: () => null, mark() {},
         }) as never,
+        ...more.asks,
       },
-      where: { port: { onEvent(listener) { whereSays = listener; }, dispatchRPC: async () => ({}) } },
+      where: { port: { onEvent(listener) { whereSays = listener; }, dispatchRPC: async () => ({}) }, ...(more.watching ? { watching: more.watching } : {}) },
       day: { db: getDb(), noClock: true, now: () => state.now },
       notice: {
         noClock: true,
@@ -1262,6 +1263,62 @@ describe('an instruction that ends with an approval unanswered', () => {
     expect(approvals.getRequest(request.id)).toMatchObject({ status: 'denied', decided_by: SYSTEM_DECIDER });
     expect(getDb().query('SELECT channel, decided_by, authority_decision FROM audit_trail WHERE approval_id = ?').all(request.id))
       .toEqual([{ channel: 'system', decided_by: 'system', authority_decision: 'denied' }]);
+  });
+});
+
+// Owner decision B15: the reading of a sentence is told the window's title and what can be clicked in it, and only
+// where the notch may see the window at all. Put together, as the product puts it together.
+describe('what the reading of a sentence is told of the screen, put together', () => {
+  function reading(watching = { on: true }) {
+    const sent: string[] = [];
+    let windows = 0;
+    const h = assembledNotch(() => '{"offer": false}', {
+      watching: () => watching.on,
+      asks: {
+        readIntent: async (messages: { role: string; content: string }[]) => { sent.push(messages[1]!.content); return '{"intent":"none","acts":[]}'; },
+        window: async () => { windows++; return { window_title: 'Q3 - Excel', elements: [{ name: 'Export', control_type: 'Button' }] }; },
+      },
+    });
+    return { h, sent, windows: () => windows, watching };
+  }
+  const type = async (h: ReturnType<typeof assembledNotch>, text: string): Promise<void> => {
+    h.real.asks!.typed(text);
+    for (let i = 0; i < 6; i++) await h.wait();
+  };
+
+  test('with the window in front watched, the title and what can be clicked go with the sentence', async () => {
+    const r = reading();
+    r.h.inFront({ app: 'excel', name: 'Excel', title: 'Q3 - Excel', site: '' });
+    await type(r.h, 'make the totals bold');
+    expect(r.windows()).toBe(1);
+    expect(r.sent.at(-1)).toContain('Window title: Q3 - Excel');
+    expect(r.sent.at(-1)).toContain('Things that can be clicked: Export');
+  });
+
+  test('looking away (a password, a bank, an app on the never list), with watching off, or on the bare desktop: nothing of the screen, and the window is not read', async () => {
+    for (const look of ['password', 'bank', 'never'] as const) {
+      const r = reading();
+      r.h.inFront({ app: 'excel', name: 'Excel', title: 'Q3 - Excel', site: '', look, never: look === 'never' ? ['excel'] : [] });
+      await type(r.h, 'make the totals bold');
+      // The sentence is still read: with the app's name at most, and nothing of the window.
+      expect([look, r.sent.length, r.windows(), r.sent.at(-1)?.includes('Window title'), r.sent.at(-1)?.includes('Things that can be clicked')]).toEqual([look, 1, 0, false, false]);
+    }
+    const off = reading({ on: false });
+    off.h.inFront({ app: 'excel', name: 'Excel', title: 'Q3 - Excel', site: '' });
+    await type(off.h, 'make the totals bold');
+    expect([off.sent.length, off.windows(), off.sent.at(-1)?.includes('Window title')]).toEqual([1, 0, false]);
+    const desk = reading();
+    desk.h.inFront({ app: 'explorer', name: 'File Explorer', title: '', site: '' });
+    await type(desk.h, 'make the totals bold');
+    expect([desk.sent.length, desk.windows(), desk.sent.at(-1)?.includes('Things that can be clicked')]).toEqual([1, 0, false]);
+  });
+
+  test('asleep (everything stopped): nothing is read at all', async () => {
+    const r = reading();
+    r.h.inFront({ app: 'excel', name: 'Excel', title: 'Q3 - Excel', site: '' });
+    r.h.state.paused = true;
+    await type(r.h, 'make the totals bold');
+    expect([r.windows(), r.sent.length]).toEqual([0, 0]);
   });
 });
 

@@ -59,6 +59,14 @@ describe('what of the screen the reading is told', () => {
     expect(user.indexOf('eve@evil.example')).toBeLessThan(user.indexOf("The owner's sentence:\n<<<"));
   });
 
+  test('control characters, line and paragraph separators and new lines in screen text become spaces', () => {
+    const said = intentReadScreen({ title: 'Q3\u2028report\u2029final\nversion\r\tnow\u0000\u001b[31m\u007f', things: ['Save\nall', 'Ex\u2028port'] });
+    expect(said).toBe('Window title: Q3 report final version now [31m\nThings that can be clicked: Save all | Ex port');
+    // One line for the title and one for the things, whatever the screen said.
+    expect(said.split('\n')).toHaveLength(2);
+    expect(said).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f\u2028\u2029]/);
+  });
+
   test('never beside colleagues: a sentence that names somebody here is read without the screen', () => {
     const people: IntentReadPeople = { names: ['Anna'], take: () => null };
     const user = userOf(intentReadMessages({ text: 'tell Anna this', table: table(), app: 'Excel', people, screen: { title: 'Secret plan', things: ['Send'] } }));

@@ -310,3 +310,6 @@ Each of these is how it is built now, and one line to change.
   tokens) with 40 names of 60 letters, on a question of about 2,400 characters plus the table's rules: roughly
   +35% typical, up to about double, on the low tier, for every sentence the fixed words miss. Latency: the
   window read runs before the model is asked, at most 0.7 s. No corpus row changes: the corpus has no screen.
+  After review: a reading shown the screen no longer makes the window be read and sent for pointing by itself
+  (only the owner's own words that point at the screen do), in "notch: what the screen told a reading does not
+  make the window be read, and its privacy gates are pinned".
