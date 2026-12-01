@@ -319,7 +319,8 @@ describe('what is said over a line, as intents of the one table', () => {
 
   test('a plain yes is one intent, which stands with what is up; everything else is another, which is asked last', () => {
     const h = over(sched);
-    expect(h.intents.map((one) => [one.id, one.band, one.act])).toEqual([['said.yes', 'up', 'answer'], ['said.answer', 'said', 'answer']]);
+    // And a bare "stop", a control word (owner decision B13): see "a bare stop" below.
+    expect(h.intents.map((one) => [one.id, one.band, one.act])).toEqual([['said.yes', 'up', 'answer'], ['said.answer', 'said', 'answer'], ['said.stop', 'control', 'answer']]);
     for (const words of ['do it', 'yes do it', 'go ahead', 'ok do it', 'please do']) expect([words, h.yes(words), h.answer(words)]).toEqual([words, 'Said yes to the line that was up.', null]);
     // The word on the line's own key is a yes too, and is asked last: another part may have that very word.
     expect([h.yes('make agent'), h.answer('make agent')]).toEqual([null, 'Said yes to the line that was up.']);

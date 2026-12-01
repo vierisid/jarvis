@@ -85,12 +85,31 @@ the general turn.
   sentence, "at 12", "noon" and a clock's writing ("06:00", "16:30") are as written. Not changed: what is
   said over a line or typed into a lit word draws the read time lit ("day at 18:00") with no hint; the
   classifier's reading of a sentence in another language carries no guess. The corpus rows are marked.
-- Not decided yet, so pinned in the corpus and not marked: "stop" as a control word, whether open intents and commands rank above an open mail draft ("pause" does, since C3), what
-  the classifier may see of the screen beyond the app's name, what a sentence that could not be read in time
-  may do.
+- Routing answers, 1 December 2026 (questions in .claude/notch-fixes/routing-questions-2026-11-30.md):
+  - B13: a bare "stop" stops only the job or line on the notch now; the rest keeps running. "Pause" and Esc
+    twice still stop everything. Built in phase A (README rule 270).
+  - B14: with a mail draft open, the notch's own commands and "open" / "where is" come first; the rest still
+    edits the draft. Phase B.
+  - B15: the classifier also sees the window title, the selected text (capped), the element under the pointer
+    or with focus (role and name only, never a value or a password field) and the names of visible clickable
+    things (capped), all as outside content. Phase D.
+  - B16: a classifier not done in 2.5 s shows "One moment" and is waited for up to 5 s in all, then falls back
+    as before. Phase C.
+  - B17: plain questions do not skip the classifier yet: measure first. Not built.
 ## Owner to confirm
 
 Each of these is how it is built now, and one line to change.
+
+- B13: "stop" with nothing on the notch (keys pressed at rest, or typed into Home) says one line, "Nothing on
+  the notch to stop. "Pause" stops everything.", and stops nothing. Before, it went to the assistant.
+- B13: "stop it", "stop that", "stop this", "fermati" and "basta" are the same word as "stop". "Stop
+  everything" is still an instruction for the assistant, not a pause.
+- B13: "stop" is what one Esc does to the line: over an offer or a mail draft it is a no (the draft is kept),
+  over a fuse an undo, over work a stop. Over an approval it is a no, as Esc is.
+- B13: while an instruction of the assistant runs, the talk keys are still refused at the first key, so a
+  spoken "stop" cannot reach it; Esc stops it. Letting the keys through would make every other sentence said
+  then be refused only after it was said.
+- B13: in a reply to the assistant's question, "stop" is the answer and goes to the assistant.
 
 - In a reply to a question the assistant asked back, only "pause" and "undo" are still the notch's own. That
   holds after any one-line answer that ends in "?". So "watch me", "paste", "where is ...", "settings" and
@@ -223,3 +242,11 @@ Each of these is how it is built now, and one line to change.
   afternoon)", and 3 rows were added (at 6, at 7, at 06:00): 38 rows, times 121.
 - Review of B12: done in "notch: what the afternoon hint says to say keeps the schedule's days, and a time said
   whole is the owner's own".
+- B13 phase A (a bare "stop"): done in "notch: a bare stop stops only the job or line on the notch, as one Esc
+  does". `said.stop` (control band) in src/notch/said.ts; ./stage.ts gives a "stop" to work and a fuse by
+  their kind; the talk keys are told before they end a walk. Corpus: 1 row changed and 19 added, all under the
+  B13 comments ("stop" typed was read+turn, now one line; over a line, choices, a draft and day one it was the
+  assistant's, the draft's or day one's). Tests: src/notch/stop.test.ts.
+- B14 phase B (commands before a draft): pending.
+- B16 phase C ("One moment", 5 s): pending.
+- B15 phase D (what the classifier sees): pending.

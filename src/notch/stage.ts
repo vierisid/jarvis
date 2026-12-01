@@ -218,8 +218,11 @@ export class NotchStage {
     const said = this.said;
     const line = this.surface.current().line;
     // A line that only says something, or shows work, is not what was answered: what was said waits for the next.
-    if (!said || !line || line.id !== id || (line.kind !== 'offer' && line.kind !== 'sheet')) return null;
-    const mine = said.line === null ? notchLineReads(line) === said.reads : said.line === id;
+    // A bare "stop" said over work or a fuse (./said.ts, `notchStopReads`) is for the first line of that kind.
+    const kindOnly = said?.reads.endsWith('|*') ? said.reads.slice(0, -2) : null;
+    const takes = (kind: NotchLine['kind']): boolean => kind === 'offer' || kind === 'sheet' || (kindOnly !== null && (kind === 'work' || kind === 'send'));
+    if (!said || !line || line.id !== id || !takes(line.kind)) return null;
+    const mine = said.line === null ? (kindOnly !== null ? line.kind === kindOnly : notchLineReads(line) === said.reads) : said.line === id;
     const next = said.answers[0];
     if (!mine || !next || (acts && !acts.includes(next.act))) { this.said = null; return null; }
     said.line = id;

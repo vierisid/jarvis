@@ -1552,6 +1552,9 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
         deps.attention?.();
         return refused;
       }
+      // Before the listening takes the notch, and before a walk is ended by these keys: the line it takes it
+      // from may be what is talked about ("stop" said over the walk is about the walk).
+      try { deps.keys?.(); } catch { /* what is said is then an instruction like any other */ }
       endWalks();
       const running = [...live.values()].find((other) => other.phase === 'running');
       if (running) {
@@ -1561,8 +1564,6 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
         deps.attention?.();
         return refused;
       }
-      // Before the listening takes the notch: the line it takes it from may be what is talked about.
-      try { deps.keys?.(); } catch { /* what is said is then an instruction like any other */ }
       replaceEarlier('A new recording took its place.');
       const id = crypto.randomUUID();
       ledger.open(id, 'spoken');

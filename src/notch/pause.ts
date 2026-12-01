@@ -44,8 +44,8 @@ const HOLD = 'stopped';
 
 /**
  * "Pause", said or typed, and nothing else in the sentence: everything is stopped, as with Esc twice. English
- * and Italian. "Pause the music" and "stop" are not this: the first is an instruction, and whether "stop" is a
- * control word is not decided.
+ * and Italian. "Pause the music" and "stop" are not this: the first is an instruction, and a bare "stop" stops
+ * only what is on the notch (./said.ts, `said.stop`; owner decision B13).
  */
 export function pauseWord(text: string): boolean {
   return /^(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|now)[,\s]+)*(?:pause|pause (?:everything|it all|jarvis|pillow|yourself)|pausa|pausa tutto|metti(?:ti)? in pausa)(?:[,\s]+(?:please|now|per favore))?[\s.!]*$/i.test(text.trim());

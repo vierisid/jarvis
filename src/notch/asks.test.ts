@@ -1537,6 +1537,21 @@ describe('a question about where something is', () => {
     expect(again.said()).not.toContain('I am still on the last thing');
   });
 
+  test('the talk keys are told before they end a walk: a bare "stop" said then is about the walk (owner decision B13)', async () => {
+    let signal: AbortSignal | undefined;
+    const seen: (string | null)[] = [];
+    let h!: H;
+    h = harness({ deps: {
+      point: (_question, how) => { signal = how?.signal; return new Promise(() => {}); },
+      keys: () => { seen.push(`${h.inbox.showing()} ${h.line()?.kind ?? 'nothing'} ${signal?.aborted ? 'ended' : 'walking'}`); },
+    } });
+    await h.type('How do I add an audio input capture?');
+    h.asks.listen('talk-1');
+    await settle();
+    expect(seen).toEqual([expect.stringMatching(/^ask:.+ work walking$/)]);
+    expect(signal?.aborted).toBe(true);
+  });
+
   test('stopped while the window is read: nothing is pointed at afterwards and no turn starts', async () => {
     let tell: (pointed: { ok: true; said: string } | null) => void = () => {};
     const h = harness({ deps: { point: () => new Promise((resolve) => { tell = resolve; }) } });

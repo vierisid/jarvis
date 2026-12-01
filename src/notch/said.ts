@@ -35,12 +35,14 @@
  */
 import type { NotchFeatureDef } from './feature.ts';
 import type { NotchAnswerAct, NotchBlock, NotchLine, NotchPart, NotchWord } from './protocol.ts';
+import type { NotchStage } from './stage.ts';
 import { routeByIntents, type NotchIntent } from './intents.ts';
 import { sayDays, whenSaid, whenWords } from './when.ts';
 
 /** One answer to a line, as the page would have sent it, without the line's id. */
 export interface NotchSaid {
-  act: Extract<NotchAnswerAct, 'yes' | 'no' | 'pick' | 'word'>;
+  /** `stop` and `undo` only from a bare "stop" (`stopWord`): what one Esc gives a line of work and a fuse. */
+  act: Extract<NotchAnswerAct, 'yes' | 'no' | 'pick' | 'word' | 'stop' | 'undo'>;
   option?: string;
   index?: number;
   word?: string;
@@ -288,6 +290,44 @@ export function saidAbout(line: NotchLine, said: string): NotchSaid[] | null {
 /** How far apart the keys going down and the line being remembered may be, for what was said to be about that line. */
 export const NOTCH_SAID_KEYS_MS = 3000;
 
+/**
+ * A bare "stop", said or typed, and nothing else in the sentence (owner decision B13, 1 December 2026): it stops
+ * the one thing that was on the notch, and leaves the rest running. "Stop it", "stop that" and "stop this" are
+ * the same word: "it" is the thing on the notch. A few small words around it ("ok", "no", "please", "now", the
+ * notch's name) are let in, as for "pause". Italian "fermati" and "basta". "Stop sending me those emails", "stop
+ * the music" and "stop everything" are not this: the first two are instructions, and the last keeps the meaning
+ * it had (an instruction for the assistant) until the owner says otherwise.
+ */
+export function stopWord(text: string): boolean {
+  return /^(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|no|now)[,\s]+)*(?:stop(?:\s+(?:it|that|this))?|fermati|basta)(?:[,\s]+(?:please|now|jarvis|pillow|per favore|subito))?[\s.!]*$/i.test(text.trim());
+}
+
+/**
+ * What a bare "stop" gives the line it was said over: what one Esc gives that kind of line (the page's `escTo`,
+ * ui/src/notch/surface/core.ts). A line of choices or an offer is turned down, a sheet closed with its no, work
+ * stopped, a fuse taken back. A result that only says something, and the listening, have nothing to stop.
+ */
+const STOPS: Partial<Record<NotchLine['kind'], NotchSaid['act']>> = { offer: 'no', sheet: 'no', work: 'stop', send: 'undo' };
+
+/**
+ * How the line a "stop" is given to is known when it is shown again: an offer or a sheet as it read (it must be
+ * the very line), work and a fuse by their kind alone (work says how far it has come, and that changes while it
+ * runs; a fuse is lit again). Read by ./stage.ts.
+ */
+export function notchStopReads(line: NotchLine): string {
+  return line.kind === 'work' || line.kind === 'send' ? `${line.kind}|*` : notchLineReads(line);
+}
+
+/** What the ledger says a bare "stop" did, by the kind of line it was said over. */
+const STOPPED: Partial<Record<NotchLine['kind'], string>> = {
+  offer: 'Stopped: turned down the line that was up.',
+  sheet: 'Stopped: closed the sheet that was up.',
+  work: 'Stopped the work that was on the notch.',
+  send: 'Stopped: took back what was about to go.',
+};
+/** Said when "stop" finds nothing on the notch to stop. One line, and nothing is stopped. */
+export const NOTCH_STOP_NOTHING = 'Nothing on the notch to stop. "Pause" stops everything.';
+
 export interface NotchSaidLine {
   /** The talk keys went down: the line that is on the notch now is the one they may be about. */
   keys(): void;
@@ -304,8 +344,15 @@ export interface NotchSaidDeps {
    * word of the line is read out of them. With no job to mean they are read as ever. Not given: as ever.
    */
   jobWords?: (text: string) => boolean;
-  /** The item on the notch, and a way to bring one back with its answer (./inbox.ts). */
-  inbox: { showing(): string | null; replay(id: string, reads: string, answers: readonly NotchSaid[]): boolean };
+  /**
+   * The item on the notch, and a way to bring one back with its answer (./inbox.ts). `has` and `present` are
+   * for a bare "stop": whether the thing it was said over still waits, and the one line it says when nothing
+   * was up. Not given: a "stop" with nothing up says nothing.
+   */
+  inbox: {
+    showing(): string | null; replay(id: string, reads: string, answers: readonly NotchSaid[]): boolean;
+    has?(id: string): boolean; present?(name: string, script: (stage: NotchStage) => Promise<void>): boolean;
+  };
   /** The line on the notch now. */
   line(): NotchLine | null;
   /** Items whose lines are not read here: an instruction's own (./asks.ts reads a spoken reply to its question itself). */
@@ -333,6 +380,12 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
   const now = deps.now ?? Date.now;
   const log = deps.log ?? ((line: string) => console.log(line));
   let up: { item: string; line: NotchLine; at: number } | null = null;
+  /**
+   * What was on the notch when the talk keys went down, for a bare "stop": any line that one Esc would stop
+   * (`STOPS`), whoever's it is, a mail's and an instruction's too. Not an instruction's question: what is said
+   * while that is up is its reply.
+   */
+  let onScreen: { item: string; line: NotchLine; at: number } | null = null;
   /** What was said, as answers to the line the keys were pressed over. Null when it is not about that line. */
   const about = (text: string, how?: { source: string; at: number }): { was: NonNullable<typeof up>; answers: NotchSaid[] } | null => {
     const was = up;
@@ -352,6 +405,12 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
   });
   /** A plain yes: one of the fixed ways of saying it, and not the word on the line's own key. */
   const plainYes = (text: string, answers: readonly NotchSaid[]): boolean => answers.length === 1 && answers[0]!.act === 'yes' && YES.has(saidWords(text).join(' '));
+  /** What a bare "stop" stops: the line the keys were pressed over, with these words. Typed: nothing (see `stop`). */
+  const stopping = (how?: { source: string; at: number }): NonNullable<typeof onScreen> | null => {
+    const was = onScreen;
+    if (!was || !how || how.source !== 'spoken' || Math.abs(how.at - was.at) > NOTCH_SAID_KEYS_MS) return null;
+    return was;
+  };
   // What an answer sets off is the line's own: the line was shown, and this is its answer.
   const intents: NotchIntent[] = [{
     // "Do it" over an offer is the yes to it, also when a job was once shown that "do it" could mean (rule 206).
@@ -376,6 +435,41 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
       const changes = found.answers.length === 0 || found.answers[0]!.act === 'word';
       return changes && deps.jobWords?.(text) === true ? null : hit(found);
     },
+  }, {
+    // A bare "stop" (owner decision B13, 1 December 2026). It stands with "pause", before what is up: over a
+    // draft or day one's question it is not words for them. It stops only what was on the notch when it was
+    // said, as one Esc on that line would, and nothing else: what runs elsewhere keeps running. Typed, it is
+    // typed into Home, where nothing else is on the notch; a reply to the assistant's question is the answer.
+    id: 'said.stop', feature: 'said', says: 'a bare "stop" stops only the job or the line that is on the notch now, as one Esc on it does', band: 'control', act: 'answer', first: 'acts',
+    examples: ['stop', 'stop it', 'stop that'],
+    never: ['stop sending me those emails', 'stop the music', 'stop everything', 'pause'],
+    over: ['dayone.answer', 'mail.steer'],
+    match(text, how) {
+      if (!stopWord(text) || (how && how.source !== 'spoken' && how.source !== 'typed')) return null;
+      // A line whose own choice or key is these words ("Stop it" or "Leave it on") is answered with that
+      // choice, as before: that is said over it below (`said.answer`), and is not turned down here.
+      if (about(text, how)) return null;
+      const was = stopping(how);
+      const act = was ? STOPS[was.line.kind] : undefined;
+      if (!was || !act) {
+        return {
+          did: 'Nothing was on the notch to stop.',
+          run: () => { deps.inbox.present?.('stop-nothing', (stage) => stage.say([NOTCH_STOP_NOTHING], 3600, { mood: 'careful' })); },
+        };
+      }
+      // It ended while the words were said (a walk ends as the talk keys go down): there is nothing more to stop.
+      if (deps.inbox.has && !deps.inbox.has(was.item)) return { did: 'What was on the notch had ended already.', run: () => { if (onScreen === was) onScreen = null; } };
+      return {
+        did: STOPPED[was.line.kind] ?? 'Stopped what was on the notch.',
+        run: () => {
+          if (onScreen === was) onScreen = null;
+          if (up?.item === was.item) up = null;
+          // Which kind of line, never what was said.
+          if (deps.inbox.replay(was.item, notchStopReads(was.line), [{ act }])) log(`[notch] "stop" was said over a line (${was.line.kind}): it is stopped`);
+          else log(`[notch] "stop" was said over a line (${was.line.kind}), and it could not be brought back: it is where it was`);
+        },
+      };
+    },
   }];
   return {
     keys() {
@@ -385,6 +479,7 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
       up = item && line && (line.kind === 'offer' || line.kind === 'sheet') && line.src !== 'mail' && !deps.skip?.(item)
         ? { item, line: structuredClone(line), at: now() }
         : null;
+      onScreen = item && line && STOPS[line.kind] ? { item, line: structuredClone(line), at: now() } : null;
     },
     route: (text, how) => routeByIntents(intents, text, how),
     intents: () => intents,

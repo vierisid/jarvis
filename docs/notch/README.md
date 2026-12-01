@@ -3697,7 +3697,7 @@ other.
     (`pauseWord`, `src/notch/pause.ts`). It needs no model, it stands before
     a draft that is open and before what day one waits to hear, and with
     "undo" it is still the notch's own in a reply. "Pause the music" is an
-    instruction. "Stop" is not a control word: that is not decided.
+    instruction. A bare "stop" stops less: rule 270.
 261. **Every intent says what kind of act it is.** None, answer, screen,
     send, create, command, install or settings (`act`, described at the top
     of `intents.ts`), and whether it acts at once, waits for a yes or goes
@@ -3826,6 +3826,27 @@ other.
     by the field and answers nothing, so a line is never answered with the
     word as it stood. A sentence typed into a word that takes one is kept
     as it was typed.
+270. **A bare "stop" stops only what is on the notch** (owner decision
+    B13, 1 December 2026; `said.stop` in `src/notch/said.ts`). "Stop",
+    "stop it", "stop that", "stop this" (with "ok", "no", "please", "now"
+    or the notch's name around it; Italian "fermati", "basta"), said or
+    typed and nothing else in the sentence. It does to the line that was on
+    the notch when the talk keys went down what one Esc does to it: work
+    (a job in view, a walk) is stopped, a fuse is taken back, an offer or a
+    line of choices is turned down, a sheet (a mail draft too) is closed
+    with its no. Everything else keeps running. It stands with "pause",
+    before a draft and before what day one waits to hear. A line whose own
+    choice or key is the same words ("Stop it" on the server's line) gets
+    that choice. With nothing on the notch (keys pressed at rest, over a
+    result that only says something, or typed into Home) one line says
+    "Nothing on the notch to stop. "Pause" stops everything." and nothing
+    is stopped. A walk ends as the talk keys go down, so "stop" said over
+    one finds it ended and says nothing more. In a reply to the
+    assistant's question "stop" is the answer, and goes to it. While an
+    instruction of the assistant runs, the talk keys are refused at the
+    first key as before, so it is stopped with Esc, not by voice. "Stop
+    everything", "stop the music" and "stop sending me those emails" are
+    instructions.
 
 What is not done, or not proven:
 
@@ -3870,6 +3891,7 @@ machines with a code, "Tell Leo ...", "Ask Leo: Thursday or Friday?". It is dark
 | Esc | Esc | only while the notch has something on it, and never with a modifier |
 | Look | hold the talk pair, then click or draw with the mouse | the pair down alone, from the first moment; the press and its letting go are kept from the app in front (75) |
 | Stop everything | Esc twice, or "pause" said or typed (260) | the second within 0.4 s of one that was taken |
+| Stop what is on the notch | Esc, or a bare "stop" said or typed (270) | Esc as above; "stop" alone in the sentence |
 
 - A pair is two different modifier keys. Left and right are the same key.
   AltGr is never Ctrl and never Alt.

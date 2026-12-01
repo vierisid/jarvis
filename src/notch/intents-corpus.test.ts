@@ -652,7 +652,7 @@ const WHEN: Record<string, (text: string) => string> = {
 
 /** [rows, rows marked wrong] of each section of the file. */
 const ROWS: Record<string, [number, number]> = {
-  '@ route': [141, 0],
+  '@ route': [150, 0],
   '@ route job': [37, 0],
   '@ route job front': [8, 0],
   '@ route shown': [5, 0],
@@ -661,15 +661,15 @@ const ROWS: Record<string, [number, number]> = {
   '@ route job reply': [22, 0],
   '@ route job front reply': [2, 0],
   '@ route job reply spoken': [4, 0],
-  '@ route reply': [14, 0],
+  '@ route reply': [15, 0],
   '@ route held': [8, 0],
-  '@ route draft spoken': [12, 0],
-  '@ route line spoken': [13, 0],
+  '@ route draft spoken': [15, 0],
+  '@ route line spoken': [15, 0],
   '@ route line job spoken': [6, 0],
-  '@ route choice spoken': [8, 0],
+  '@ route choice spoken': [9, 0],
   '@ route choice job spoken': [2, 0],
-  '@ route dayone spoken': [5, 0],
-  '@ route spoken': [6, 0],
+  '@ route dayone spoken': [6, 0],
+  '@ route spoken': [8, 0],
   '@ route job spoken': [1, 0],
   '@ route browser': [8, 0],
   '@ route alone': [9, 0],
@@ -682,7 +682,7 @@ const ROWS: Record<string, [number, number]> = {
   '@ when word-day': [6, 0],
   '@ when word-free': [2, 0],
 };
-const TOTALS = { routing: 317, routingWrong: 0, times: 121, timesWrong: 0 };
+const TOTALS = { routing: 336, routingWrong: 0, times: 121, timesWrong: 0 };
 
 const read = corpus();
 /** For every routing row, the intents that matched its sentence when it was decided, the one that took it first. */
@@ -804,6 +804,7 @@ describe('the table of intents, as the parts hand it over', () => {
     'moves.open': 'open none acts',
     'cando.open': 'open none acts',
     'said.answer': 'said answer acts',
+    'said.stop': 'control answer acts',
   };
   /**
    * Intents that answer what is up on the notch: their examples are the rows of the sections that put it up. And
@@ -834,7 +835,7 @@ describe('the table of intents, as the parts hand it over', () => {
       // One intent is let off the rule, and says why: an eye is kept at once, as it always was.
       expect(made.table().filter((one) => one.alone !== undefined).map((one) => one.id)).toEqual(['standing.eye']);
       // An answer to a line is never "nothing": whoever reads the act has to ask what the line was about.
-      expect(made.table().filter((one) => one.feature === 'said').map((one) => one.act)).toEqual(['answer', 'answer']);
+      expect(made.table().filter((one) => one.feature === 'said').map((one) => one.act)).toEqual(['answer', 'answer', 'answer']);
     } finally { made.stop(); }
   });
 
@@ -844,7 +845,7 @@ describe('the table of intents, as the parts hand it over', () => {
       const table = made.table();
       const marked = table.filter((one) => (one.never ?? []).length > 0);
       // The wrong captures the review found, each on the intent that made it.
-      expect(marked.map((one) => one.id).sort()).toEqual(['agents.make', 'pause.all', 'people.time', 'teach.run']);
+      expect(marked.map((one) => one.id).sort()).toEqual(['agents.make', 'pause.all', 'people.time', 'said.stop', 'teach.run']);
       const taken: string[] = [];
       for (const one of marked) for (const sentence of one.never!) if (one.match(sentence) !== null) taken.push(`${one.id} takes ${JSON.stringify(sentence)}`);
       expect(taken).toEqual([]);
@@ -887,7 +888,7 @@ describe('the table of intents, as the parts hand it over', () => {
       const table = made.table();
       const bands = table.map((one) => one.band);
       expect(bands).toEqual([...bands].sort((a, b) => NOTCH_INTENT_BANDS.indexOf(a) - NOTCH_INTENT_BANDS.indexOf(b)));
-      expect(table.filter((one) => one.band === 'control').map((one) => one.id)).toEqual(['pause.all']);
+      expect(table.filter((one) => one.band === 'control').map((one) => one.id)).toEqual(['pause.all', 'said.stop']);
       // What is up stands before every command: the yes to an offer before the job that "do it" could mean.
       expect(table.findIndex((one) => one.id === 'said.yes')).toBeLessThan(table.findIndex((one) => one.id === 'teach.run'));
       // And only that: everything else said over a line is asked last, after every command and everything that opens.

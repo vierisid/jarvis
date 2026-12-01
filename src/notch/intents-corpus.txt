@@ -79,8 +79,19 @@ undo that => teach: Took back my last paste.
 done => read+turn
 that's it => read+turn
 watch me => teach: Began watching what you show me.
-# "stop" is not marked: whether it becomes a control word is not decided. Today it is an instruction to the assistant.
-stop => read+turn
+# A bare "stop" stops only what is on the notch (owner decision B13, 1 December 2026). Typed into Home nothing else
+# is on the notch: it says so in one line and stops nothing. It used to go to the assistant (read+turn): changed.
+stop => said: Nothing was on the notch to stop.
+stop it => said: Nothing was on the notch to stop.
+stop that => said: Nothing was on the notch to stop.
+Stop. => said: Nothing was on the notch to stop.
+ok, stop => said: Nothing was on the notch to stop.
+fermati => said: Nothing was on the notch to stop.
+# More than the word: an instruction, as before. "Stop everything" keeps its meaning too (owner to confirm).
+stop sending me those emails => read+turn
+stop the music => read+turn
+stop everything => read+turn
+stop it now and tell me why => read+turn
 pause => pause: Stopped everything.
 pause everything => pause: Stopped everything.
 # The word is the whole sentence: with anything else in it, it is an instruction.
@@ -354,6 +365,8 @@ remember that Leo likes tea => turn
 where is the export button => turn
 how do I cook rice => turn
 pause => pause: Stopped everything.
+# A bare "stop" in a reply is the answer to the question: it goes to the assistant that asked.
+stop => turn
 
 # ---------------------------------------------------------------------------------------------------------------
 # A thing that was circled is held.
@@ -388,6 +401,11 @@ what did he ask for? => read+turn
 send it => read+turn
 yes => read+turn
 pause => pause: Stopped everything.
+# A bare "stop" closes the draft as one Esc does (B13): the reply is kept. "Stop" went to the assistant (mail
+# leaves it alone), "stop it" was what the reply was to say: both changed.
+stop => said: Stopped: closed the sheet that was up.
+stop it => said: Stopped: closed the sheet that was up.
+stop sending me those emails => mail: Write the reply again, as told.
 # Changed by the bands, and not marked: "day one" and "look around" used to be asked before the draft, by the
 # accident of the old order, and "settings" after it. Now everything that opens something stands below what is
 # up, so all three are what the reply is to say. Decision 9 settles them together.
@@ -409,6 +427,9 @@ yes => read+turn
 open the Friday report => read+turn
 settings => prefs: Show the settings.
 pause => pause: Stopped everything.
+# A bare "stop" turns the offer down, as one Esc does (B13). It used to go to the assistant.
+stop => said: Stopped: turned down the line that was up.
+stop that => said: Stopped: turned down the line that was up.
 # With no job that these words could mean, they are read as a new time for the offer, as they always were.
 do 3 more => said: Changed the line that was up: day at 15:00.
 do it at 5 => said: Changed the line that was up: day at 17:00.
@@ -436,6 +457,8 @@ undo it => teach: Took back my last paste.
 watch me => teach: Began watching what you show me.
 tell Anna => people: Tell Anna something.
 pause => pause: Stopped everything.
+# A bare "stop" turns the choices down, as one Esc does (B13). It used to go to the assistant.
+stop => said: Stopped: turned down the line that was up.
 # Nothing else has these words here, so they pick the choice.
 continue => said: Picked "Continue" on the line that was up.
 the second one => said: Picked "Watch me" on the line that was up.
@@ -455,6 +478,8 @@ settings => dayOne: Told Pillow what they do, on day one.
 tell Anna I'm late => dayOne: Told Pillow what they do, on day one.
 # The control word stands before everything, also before what day one waits to hear.
 pause => pause: Stopped everything.
+# And so does a bare "stop" (B13): it does to day one's line what one Esc does. It used to be day one's answer.
+stop => said: Stopped: turned down the line that was up.
 
 # ---------------------------------------------------------------------------------------------------------------
 # Said, with nothing up.
@@ -466,6 +491,9 @@ remember that Leo likes tea => remember: Leo likes tea
 settings => prefs: Show the settings.
 pause => pause: Stopped everything.
 yes do it => read+turn
+# Nothing was up when the keys went down: one line says so, and nothing is stopped (B13).
+stop => said: Nothing was on the notch to stop.
+stop the timer => read+turn
 
 @ route job spoken
 do it => teach: Did the job again. (a line first)
