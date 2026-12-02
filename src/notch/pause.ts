@@ -18,7 +18,7 @@
 import type { EmergencyState } from '../authority/emergency.ts';
 import type { NotchFeatureDef } from './feature.ts';
 import type { NotchInbox } from './inbox.ts';
-import type { NotchIntent, NotchIntentSource } from './intents.ts';
+import { notchPlainCommand, type NotchIntent, type NotchIntentSource } from './intents.ts';
 import type { NotchMood } from './protocol.ts';
 import type { NotchSurface } from './surface.ts';
 
@@ -48,7 +48,10 @@ const HOLD = 'stopped';
  * only what is on the notch (./said.ts, `said.stop`; owner decision B13).
  */
 export function pauseWord(text: string): boolean {
-  return /^(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|now)[,\s]+)*(?:pause|pause (?:everything|it all|jarvis|pillow|yourself)|pausa|pausa tutto|metti(?:ti)? in pausa)(?:[,\s]+(?:please|now|per favore))?[\s.!]*$/i.test(text.trim());
+  if (/^(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|now)[,\s]+)*(?:pause|pause (?:everything|it all|jarvis|pillow|yourself)|pausa|pausa tutto|metti(?:ti)? in pausa)(?:[,\s]+(?:please|now|per favore))?[\s.!]*$/i.test(text.trim())) return true;
+  // And said as people say it: "can you pause", "ok so pause", "I need you to pause", "pause now thanks",
+  // "would you mind pausing", "pause everything for now". Still nothing else in the sentence.
+  return /^(?:pause|pausing|paus(?:e|ing) (?:everything|it all|all|jarvis|pillow|yourself)|pausa|pausa tutto|metti(?:ti)? in pausa)$/i.test(notchPlainCommand(text));
 }
 
 /**

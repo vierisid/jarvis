@@ -44,7 +44,7 @@ import type { NotchInbox } from './inbox.ts';
 import { actRefusal, type NotchJobHands, type NotchJobs, type NotchPut as NotchPutPlace } from './jobs.ts';
 import { lookCount, type NotchLooked, type NotchThing } from './look.ts';
 import type { NotchPart, NotchWord } from './protocol.ts';
-import { routeByIntents, type NotchIntent } from './intents.ts';
+import { notchPlainCommand, routeByIntents, type NotchIntent } from './intents.ts';
 
 /** How long a thing that was shown is held. */
 export const NOTCH_HOLD_MS = 90_000;
@@ -187,12 +187,17 @@ export function putForm(text: string): NotchPutForm | null {
  * ("paste here").
  */
 export function putRequest(text: string): boolean {
-  const said = text.trim().replace(/[.!]+$/, '');
-  if (!said || said.split(/\s+/).length > 14) return false;
+  const whole = text.trim().replace(/[.!]+$/, '');
+  if (!whole || whole.split(/\s+/).length > 14) return false;
   const thing = '(?:it|this|that|them|these|those|the (?:table|rows?|numbers?|figures?|text|list|cells?|selection|lines?|names?|values?|data))';
-  return new RegExp(`^${LEAD}(?:put|paste|drop|insert|place)\\s+${thing}\\b`, 'i').test(said)
-    || new RegExp(`^${LEAD}(?:put|paste|drop|insert|place)(?:\\s+(?:here|there|in here|right here))?$`, 'i').test(said)
-    || new RegExp(`^${LEAD}(?:mettilo|mettila|mettili|incollalo|incollala|incollali)\\b`, 'i').test(said);
+  const here = '(?:here|there|in here|right here)';
+  // As it was said, and with the polite words around it taken off: "can you put it here", "could you paste
+  // that here please", "would you paste it for me". "Stick it here", "pop it in here" and "I want it here"
+  // are the same thing said another way.
+  return [whole, notchPlainCommand(whole)].some((said) => new RegExp(`^${LEAD}(?:put|paste|drop|insert|place|stick|pop)\\s+${thing}\\b`, 'i').test(said)
+    || new RegExp(`^${LEAD}(?:put|paste|drop|insert|place)(?:\\s+${here})?$`, 'i').test(said)
+    || new RegExp(`^${LEAD}i (?:want|need) ${thing} ${here}$`, 'i').test(said)
+    || new RegExp(`^${LEAD}(?:mettilo|mettila|mettili|incollalo|incollala|incollali)\\b`, 'i').test(said));
 }
 
 /** A few words that only answer "put it here?": a yes, or the form alone ("as a list"). */

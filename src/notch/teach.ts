@@ -34,7 +34,7 @@ import {
 import type { NotchBlock, NotchPart, NotchWord } from './protocol.ts';
 import { findRounds, roundsApps, roundsCopy, roundsToDo, watchKeysOk, type Rounds, type WatchStep } from './rounds.ts';
 import { NotchStageEnded, type NotchStage } from './stage.ts';
-import { readAs, routeByIntents, type NotchIntent } from './intents.ts';
+import { notchPlainCommand, readAs, routeByIntents, type NotchIntent } from './intents.ts';
 import { nextWhen, readWhen, sayWhen, type NotchWhen } from './when.ts';
 
 /** How long a teaching may last. The desktop app takes its hooks out at the same time by itself. */
@@ -136,7 +136,10 @@ export function runItRequest(text: string): { count: number | null } | null {
 
 /** "Undo", "undo that", "take it back": the last thing Jarvis pasted is taken back. */
 export function undoRequest(text: string): boolean {
-  return new RegExp(`^${LEAD}(?:undo|take (?:it|that) back|annulla)(?: (?:it|that|this|the paste|my paste|your paste|the last (?:one|thing|paste)))?[\\s.!]*$`, 'i').test(text.trim());
+  if (new RegExp(`^${LEAD}(?:undo|take (?:it|that) back|annulla)(?: (?:it|that|this|the paste|my paste|your paste|the last (?:one|thing|paste)))?[\\s.!]*$`, 'i').test(text.trim())) return true;
+  // And said as people say it: "can you undo that", "oops undo", "undo that please", "I want to undo that",
+  // "would you undo that for me", "revert that", "undo what you just did".
+  return /^(?:undo|revert|take (?:it|that) back|annulla)(?: (?:it|that|this|the paste|my paste|your paste|the last (?:one|thing|paste)|what you (?:just )?did))?$/i.test(notchPlainCommand(text));
 }
 
 /** When a job is done by the week: on its days, at a time. The one type for a time (./when.ts). */

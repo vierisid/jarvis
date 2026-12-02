@@ -297,6 +297,9 @@ describe('the form a thing is put in', () => {
     expect(putForm('put it here')).toBeNull();
     for (const said of ['Put it here', 'put that here as a table', 'Paste it into the doc', 'Okay, put this in my document as a table', 'insert it here', 'mettilo qui']) expect(putRequest(said)).toBe(true);
     for (const said of ['What does this put option do', 'I put it there yesterday', 'Can you summarise the table', '']) expect(putRequest(said)).toBe(false);
+    // Said as people say it (the audit of 1 December 2026: six of fourteen ordinary ways went to the assistant).
+    for (const said of ['can you put it here', 'could you paste that here please', 'I want it here', 'stick it here', 'would you paste it for me', 'pop it in here', 'Pillow, paste it']) expect([said, putRequest(said)]).toEqual([said, true]);
+    for (const said of ['can you put a reminder in for tomorrow', 'I want a coffee here', 'stick around', 'pop over to the settings', 'can you place an order for paper', 'could you put a meeting with Sam on my calendar']) expect([said, putRequest(said)]).toEqual([said, false]);
     // The verb alone is not enough: for a minute and a half after any look these pasted what had been looked
     // at into the window in front, with no question (the audit, 17 November 2026).
     for (const said of ['put a meeting with Sam on my calendar for Friday', 'Place an order for more paper', 'insert a row above', 'Drop Anna a note', 'paste the link from Leo into the chat', 'put the kettle on']) {

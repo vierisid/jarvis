@@ -201,7 +201,18 @@ describe('pass 12: the stop is seen as well as said', () => {
 describe('"pause", typed or said', () => {
   test('the word is the whole of the sentence, in English and Italian', () => {
     for (const said of ['pause', 'Pause.', 'PAUSE!', 'pause everything', 'Jarvis, pause', 'ok pause please', 'pause yourself', 'pausa', 'Pausa tutto', 'mettiti in pausa', 'metti in pausa, per favore']) expect([said, pauseWord(said)]).toEqual([said, true]);
-    for (const said of ['', 'stop', 'pause the music', 'pause the video and tell me what he said', 'pause for a second', 'can you pause', 'do not pause', 'pauses', 'pausa pranzo', 'unpause', 'pause it', 'what does pause do?']) expect([said, pauseWord(said)]).toEqual([said, false]);
+    for (const said of ['', 'stop', 'pause the music', 'pause the video and tell me what he said', 'pause for a second', 'do not pause', 'pauses', 'pausa pranzo', 'unpause', 'pause it', 'what does pause do?']) expect([said, pauseWord(said)]).toEqual([said, false]);
+  });
+
+  // The owner, 25 November 2026: a command has to work however it is said. "Can you pause" was held to be no
+  // pause (it stood in the list above until 2 December 2026): of fourteen ordinary ways to say it eleven went to
+  // the assistant, and no model reads this word (the audit of 1 December 2026). The polite words around it are
+  // let in now. It is still the whole of the sentence: nothing that says what to pause.
+  test('said as people say it, with polite words around it, it is still the word', () => {
+    for (const said of ['can you pause', 'Could you please pause everything?', 'ok so pause', 'pause now thanks', 'I need you to pause', 'would you mind pausing', 'pause everything for now', 'hold on, pause',
+      'Pillow, pause', 'um pause', 'just pause', 'pause, please', 'hey pause for me', 'per favore, pausa']) expect([said, pauseWord(said)]).toEqual([said, true]);
+    for (const said of ['can you pause the video', 'could you pause the upload please', 'pause and then send it', "don't pause", 'can you not pause', 'pause for a second and think about it', 'would you pause the music for me',
+      'I need you to pause the campaign', 'pause it']) expect([said, pauseWord(said)]).toEqual([said, false]);
   });
 
   test('it is the control word of the table: before everything, still asked in a reply, and nothing happens until it is run', () => {

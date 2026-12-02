@@ -3776,6 +3776,24 @@ other.
     a draft that is open and before what day one waits to hear, and with
     "undo" it is still the notch's own in a reply. "Pause the music" is an
     instruction. A bare "stop" stops less: rule 270.
+    Since 2 December 2026 the polite words people say around a command of
+    a few fixed words are let in (`notchPlainCommand` in
+    `src/notch/intents.ts`): "can you pause", "ok so pause", "I need you
+    to pause", "pause now thanks", "would you mind pausing" are the word,
+    and so are "can you undo that", "oops undo", "revert that" for the
+    last paste (`undoRequest`), "can you put it here", "would you paste it
+    for me", "stick it here", "I want it here" for a thing that is held
+    (`putRequest`), and "can you remember that ...", "Pillow, remember
+    that ...", "note that ...", "keep in mind that ...", "don't forget
+    that ...", "..., remember that" for a fact to keep
+    (`rememberSentence`). The owner, 25 November 2026: a command has to
+    work however it is said; none of these four has a model under it, and
+    most ordinary ways of saying them went to the assistant (the audit of
+    1 December 2026). What is left has still to be the command and nothing
+    else: "can you pause the music", "undo my changes to the report" and
+    "can you remember where I put the keys" are instructions. "Can you
+    pause" had been held to be no pause on 26 November; that row of the
+    test was changed with this.
 261. **Every intent says what kind of act it is.** None, answer, screen,
     send, create, command, install or settings (`act`, described at the top
     of `intents.ts`), and whether it acts at once, waits for a yes or goes

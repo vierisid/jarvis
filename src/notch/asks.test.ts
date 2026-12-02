@@ -757,6 +757,13 @@ describe('"Remember that"', () => {
     expect(rememberSentence('Do you remember that call?')).toBeNull();
     expect(rememberSentence('Remember that?')).toBeNull();
     expect(rememberSentence('What do you remember about Anna')).toBeNull();
+    // Said as people say it (the audit of 1 December 2026: only "remember that" and "please remember that" were this).
+    for (const said of ['can you remember that Anna prefers calls', 'could you please remember that Anna prefers calls', 'Pillow, remember that Anna prefers calls', 'hey remember Anna prefers calls',
+      'I want you to remember that Anna prefers calls', 'note that Anna prefers calls', 'keep in mind that Anna prefers calls', "don't forget that Anna prefers calls", 'make a note that Anna prefers calls',
+      'Anna prefers calls, remember that']) expect([said, rememberSentence(said)]).toEqual([said, 'Anna prefers calls']);
+    // What asks, or is a thing to do, is still no fact to keep.
+    for (const said of ['can you remember where I put the keys', 'do you remember what Anna said', 'note the time', "don't forget to send it", 'can you remember to call Anna', 'keep in mind what I said',
+      'save that Anna prefers calls']) expect([said, rememberSentence(said)]).toEqual([said, null]);
   });
 });
 

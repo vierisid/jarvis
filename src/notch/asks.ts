@@ -452,11 +452,19 @@ export function shortened(text: string, max: number): string {
  * Null for anything that is not a plain request to remember one thing.
  */
 export function rememberSentence(text: string): string | null {
-  const match = /^\s*(?:please\s+|jarvis[,\s]+|per favore\s+)?(?:remember|ricorda(?:ti)?)[,:]?\s+(?:that\s+|this:\s*|che\s+)?(.+?)\s*$/is.exec(text);
+  // The polite words in front of it are let in ("can you remember that ...", "Pillow, remember that ...", "ok so
+  // remember that ...", "I want you to remember that ..."), and so are the other ways to say it: "note that",
+  // "keep in mind that", "make a note that", "don't forget that", and the fact first: "Anna prefers calls,
+  // remember that". Only "remember that" and "please remember that" were, and nothing else read the sentence.
+  const lead = "(?:(?:please|ok(?:ay)?|so|hey|jarvis|pillow|can you|could you|would you|will you|i want you to|i need you to|i(?:'d| would) like you to|per favore)[,\\s]+)*";
+  const said = text.replace(/[\u2019`\u00b4]/g, "'");
+  const match = new RegExp(`^\\s*${lead}(?:(?:remember|ricorda(?:ti)?)[,:]?\\s+(?:that\\s+|this:\\s*|che\\s+)?|(?:note|keep in mind|make a note|do(?:n't| not) forget)[,:]?\\s+that\\s+)(.+?)\\s*$`, 'is').exec(said)
+    ?? /^\s*(.+?),\s*(?:please\s+)?remember (?:that|this)[\s.!]*$/is.exec(said);
   if (!match) return null;
   const what = match[1]!.replace(/[.!\s]+$/, '').trim();
-  // "Remember to call Anna" is a job, not a fact, and a question is not one either.
-  if (!what || /^(to|di)\s/i.test(what) || what.endsWith('?')) return null;
+  // "Remember to call Anna" is a job, not a fact, and a question is not one either: "can you remember where I
+  // put the keys" asks, it does not tell.
+  if (!what || /^(to|di)\s/i.test(what) || what.endsWith('?') || /^(?:what|where|when|who|whom|whose|why|how|if|whether|which)\b/i.test(what)) return null;
   // Something tied to a time ("I have a meeting tomorrow at 3") is not a
   // fact to keep for good: saved as one it would be believed next month, and
   // nothing would remind anybody. It goes to the agent like any other ask.

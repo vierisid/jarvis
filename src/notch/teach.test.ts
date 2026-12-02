@@ -86,6 +86,10 @@ describe('what is said to start, to end and to run a showing', () => {
   test('"undo that" is taking a paste back, and not undoing anything else', () => {
     for (const said of ['Undo', 'undo that', 'Undo the paste.', 'take it back', 'Jarvis, undo that', 'annulla']) expect(undoRequest(said)).toBe(true);
     for (const said of ['Undo the last commit', 'undo my changes to the deck', 'take it back to the shop', '']) expect(undoRequest(said)).toBe(false);
+    // Said as people say it (the audit of 1 December 2026: ten of fourteen ordinary ways went to the assistant).
+    for (const said of ['can you undo that', 'could you please undo that', 'undo that please', 'oops undo', 'I want to undo that', 'revert that', 'undo what you just did', 'take that back please', 'undo it thanks',
+      'would you undo that for me', 'Pillow, undo']) expect([said, undoRequest(said)]).toEqual([said, true]);
+    for (const said of ['can you undo my changes to the report', 'how do I undo', 'undo send', "don't undo that", 'revert the file to yesterday', 'can you undo the last commit in git']) expect([said, undoRequest(said)]).toEqual([said, false]);
   });
 });
 

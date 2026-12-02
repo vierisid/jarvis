@@ -320,6 +320,25 @@ export function notchOwnFirst(table: readonly NotchIntent[], text: string, how?:
 }
 
 /** A part's own `route`: the first of its intents that takes the words. */
+/** Words that only ask politely, in front of a command of a few fixed words. */
+const POLITE_LEAD = /^(?:(?:ok(?:ay)?|so|um+|uh+|er+|oops|hey|hi|right|well|now|and|then|just|please|kindly|actually|jarvis|pillow|hold on|wait|can you|could you|would you mind|would you|will you|can we|could we|i need you to|i want you to|i(?:'d| would) like you to|i need to|i want to|i(?:'d| would) like to|go ahead and|per favore|puoi|potresti)[,\s]+)+/i;
+/** And behind it. */
+const POLITE_TAIL = /(?:[,\s]+(?:please|thanks|thank you|for me|now|right now|for now|per favore|grazie))+$/i;
+
+/**
+ * A command with the polite words around it taken off: "can you pause", "ok so pause" and "pause now thanks"
+ * are "pause"; "could you please undo that" is "undo that"; "would you paste it for me" is "paste it".
+ *
+ * For the commands that are a few fixed words (pause, undo, put it here): what is left still has to be those
+ * words and nothing else, so "can you pause the music" stays an instruction. Until 2 December 2026 each of
+ * them let in three or four small words of its own, and of fourteen ordinary ways to say "pause" eleven went
+ * to the assistant, with no model under them to read it either (the audit of 1 December 2026).
+ */
+export function notchPlainCommand(text: string): string {
+  const said = text.trim().replace(/[\u2019`\u00b4]/g, "'").replace(/\s+/g, ' ').replace(/[\s.!?]+$/, '');
+  return said.replace(POLITE_LEAD, '').replace(POLITE_TAIL, '').replace(/[\s,.!?]+$/, '').trim();
+}
+
 export function routeByIntents(list: readonly NotchIntent[], text: string, how?: NotchIntentHow): NotchIntentHit | null {
   const hit = resolveIntent(list, text, how);
   return hit ? { did: hit.did, run: (done) => hit.run(done) } : null;

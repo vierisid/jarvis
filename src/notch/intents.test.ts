@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { matchingIntents, notchIntentTable, resolveIntent, routeByIntents, type NotchIntent } from './intents.ts';
+import { matchingIntents, notchIntentTable, notchPlainCommand, resolveIntent, routeByIntents, type NotchIntent } from './intents.ts';
 
 /** An intent that takes a sentence when it begins with `word`, and counts how often it was asked and run. */
 function intent(id: string, word: string, more: Partial<NotchIntent> = {}): NotchIntent & { asked: number; ran: number } {
@@ -85,5 +85,18 @@ describe('the table of intents', () => {
     hit!.run();
     expect(b.ran).toBe(1);
     expect(routeByIntents([a, b], 'neither')).toBeNull();
+  });
+});
+
+// The polite words around a command of a few fixed words (2 December 2026).
+describe('a command with the polite words around it taken off', () => {
+  test('what is left is the command, and what says more than the command stays as it is', () => {
+    for (const [said, plain] of [
+      ['can you pause', 'pause'], ['Could you please pause everything?', 'pause everything'], ['ok so pause', 'pause'], ['pause now thanks', 'pause'], ['I need you to pause', 'pause'],
+      ['hold on, pause', 'pause'], ['Pillow, pause', 'pause'], ['um pause', 'pause'], ['would you undo that for me', 'undo that'], ['oops undo', 'undo'], ['I want to undo that', 'undo that'],
+      ['would you paste it for me', 'paste it'], ['could you paste that here please', 'paste that here'], ['pause', 'pause'], ['  Undo that.  ', 'Undo that'],
+      // What says more than a command of a few words is left with it.
+      ['can you pause the music', 'pause the music'], ['please send Leo the deck now', 'send Leo the deck'], ['', ''],
+    ] as const) expect([said, notchPlainCommand(said)]).toEqual([said, plain]);
   });
 });
