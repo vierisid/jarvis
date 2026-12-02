@@ -9,7 +9,7 @@
  * `usejarvis_collab` block, and the notch is on, hosting does those parts:
  *
  *   - THE ENGINE is the one that comes with Jarvis (`collab-jarvis`,
- *     installed with the brain), unless hosting names another
+ *     ./connector/main.ts), unless hosting names another
  *     (`engine_path`). It talks through hosting's relays (`server_url`), and
  *     is never downloaded here.
  *   - SIGNING IN is done by the brain, with no browser and no question. The

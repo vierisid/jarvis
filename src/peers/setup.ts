@@ -106,7 +106,7 @@ export interface PeerSetupOptions {
   /**
    * The engine that comes with Jarvis (./engine-process.ts, bundledEnginePath). With it nothing is
    * downloaded or built for this machine: it talks to whichever server it is told, and every kind of
-   * machine that joins has one too. Without it (a checkout where it is not installed) an engine is
+   * machine that joins has one too. Without it (a checkout without the collab core installed) an engine is
    * downloaded from the organisation's server as before.
    */
   bundled?: string | null;

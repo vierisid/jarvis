@@ -90,16 +90,19 @@ export function engineEnv(base: Record<string, string | undefined>, dataDir: str
 }
 
 /**
- * The engine that comes with Jarvis: the collab connector made for it
- * (`@collab-mcp/connector-jarvis`, its `collab-jarvis` program), installed
- * with the brain as one of its packages. Null when it is not installed.
+ * The engine that comes with Jarvis: `collab-jarvis` (./connector/main.ts),
+ * Jarvis's own collab connector, built on the shared collab connector code
+ * (`@collab-mcp/connector-core` and the packages under it, pinned in
+ * package.json). Null when its file or that code is not installed.
  */
-export const BUNDLED_ENGINE_PACKAGE = '@collab-mcp/connector-jarvis';
+export const ENGINE_CORE_PACKAGE = '@collab-mcp/connector-core';
 
-export function bundledEnginePath(from: string = import.meta.dir): string | null {
+export function bundledEnginePath(dir: string = join(import.meta.dir, 'connector')): string | null {
+  const main = join(dir, 'main.ts');
+  if (!existsSync(main)) return null;
   try {
-    const main = join(dirname(Bun.resolveSync(BUNDLED_ENGINE_PACKAGE, from)), 'main.ts');
-    return existsSync(main) ? main : null;
+    Bun.resolveSync(ENGINE_CORE_PACKAGE, dir);
+    return main;
   } catch {
     return null;
   }

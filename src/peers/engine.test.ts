@@ -414,34 +414,40 @@ describe('the engine, kept up', () => {
 
 describe('the engine that comes with Jarvis', () => {
   test('a script is run by the brain\'s own Bun, reading no .env; a program as it is', () => {
-    expect(engineCommand('/opt/jarvis/1/node_modules/@collab-mcp/connector-jarvis/src/main.ts', '/usr/local/bin/bun'))
-      .toEqual(['/usr/local/bin/bun', '--no-env-file', '/opt/jarvis/1/node_modules/@collab-mcp/connector-jarvis/src/main.ts']);
+    expect(engineCommand('/opt/jarvis/1/src/peers/connector/main.ts', '/usr/local/bin/bun'))
+      .toEqual(['/usr/local/bin/bun', '--no-env-file', '/opt/jarvis/1/src/peers/connector/main.ts']);
     expect(engineCommand('/opt/collab/main.js', '/b')).toEqual(['/b', '--no-env-file', '/opt/collab/main.js']);
     expect(engineCommand('/opt/jarvis-collab/bin/collab-claude', '/b')).toEqual(['/opt/jarvis-collab/bin/collab-claude']);
   });
 
-  test('is found where it is installed, and is null where it is not', () => {
+  test('is found where it is, and is null without its file or without the collab core', () => {
     const roots: string[] = [];
-    const installed = (withMain: boolean): string => {
+    // Each case in a folder of its own: Bun remembers a failed lookup per folder.
+    const connector = (withMain: boolean, withCore: boolean): string => {
       const root = mkdtempSync(join(tmpdir(), 'peers-bundled-'));
       roots.push(root);
-      const pkg = join(root, 'node_modules', '@collab-mcp', 'connector-jarvis');
-      mkdirSync(join(pkg, 'src'), { recursive: true });
-      writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@collab-mcp/connector-jarvis', type: 'module', exports: { '.': './src/index.ts' } }));
-      writeFileSync(join(pkg, 'src', 'index.ts'), 'export {};\n');
-      if (withMain) writeFileSync(join(pkg, 'src', 'main.ts'), 'export {};\n');
-      return root;
+      const dir = join(root, 'connector');
+      mkdirSync(dir, { recursive: true });
+      if (withMain) writeFileSync(join(dir, 'main.ts'), 'export {};\n');
+      if (withCore) {
+        const pkg = join(root, 'node_modules', '@collab-mcp', 'connector-core');
+        mkdirSync(join(pkg, 'src'), { recursive: true });
+        writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@collab-mcp/connector-core', type: 'module', exports: { '.': './src/index.ts' } }));
+        writeFileSync(join(pkg, 'src', 'index.ts'), 'export {};\n');
+      }
+      return dir;
     };
     try {
-      const whole = installed(true);
-      const half = installed(false);
-      const none = mkdtempSync(join(tmpdir(), 'peers-bundled-'));
-      roots.push(none);
-      expect(bundledEnginePath(whole)).toBe(join(whole, 'node_modules', '@collab-mcp', 'connector-jarvis', 'src', 'main.ts'));
-      expect(bundledEnginePath(half)).toBeNull();
-      expect(bundledEnginePath(none)).toBeNull();
+      const whole = connector(true, true);
+      expect(bundledEnginePath(whole)).toBe(join(whole, 'main.ts'));
+      expect(bundledEnginePath(connector(false, true))).toBeNull();
+      expect(bundledEnginePath(connector(true, false))).toBeNull();
     } finally {
       for (const root of roots) rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test('this checkout has it', () => {
+    expect(bundledEnginePath()).toBe(join(import.meta.dir, 'connector', 'main.ts'));
   });
 });

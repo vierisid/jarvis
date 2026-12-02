@@ -132,7 +132,7 @@ describe('joining', () => {
   });
 });
 
-const BUNDLED = '/opt/jarvis/1.0.0/node_modules/@collab-mcp/connector-jarvis/src/main.ts';
+const BUNDLED = '/opt/jarvis/1.0.0/src/peers/connector/main.ts';
 const noNetwork = (asked: string[]) => (async (url: string) => { asked.push(String(url)); throw new Error('no network'); }) as unknown as typeof fetch;
 
 describe('the engine that comes with Jarvis', () => {

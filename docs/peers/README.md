@@ -1327,26 +1327,36 @@ What happens:
 
 The engine used to be the collab connector made for Claude Code (`collab-claude`): taken from the
 organisation's server when joining, built by the host when making one, and put on hosted machines
-by hand. It is now a connector of Jarvis's own, `collab-jarvis` (`@collab-mcp/connector-jarvis`),
-made in the collab repository's clients next to the other connectors, on the same shared core
-(`connector-core`, `client-core`). Everything Jarvis relied on is in that core: the tools, the
+by hand. It is now a connector of Jarvis's own, `collab-jarvis`, in this repository
+(`src/peers/connector/`), on the same shared core as the other collab connectors
+(`@collab-mcp/connector-core`, `cli`, `client-core`, published from the collab repository's
+clients and pinned in `package.json`). Everything Jarvis relied on is in that core: the tools, the
 dialogs only the person answers, the sign-in, the trust of hosting's vouches, the file keystore.
 What is Jarvis's own is small: a profile (no hooks, no plugin, dialogs always go to the person)
 and a notice of its own when something arrives, `notifications/jarvis/arrival`, with identifiers
 only (the Claude Code connector's `claude/channel` notice is still heard from an engine named by
 hand).
 
-It is one of the brain's packages, so it is installed with the brain (`npm` / `bun install`, and
-on hosted machines `install-version`, root-owned in the brain's own folder). The brain runs it
-with the Bun it runs on: `bun --no-env-file <its main.ts> mcp`, and the reads the same way
-(`engineCommand` in `src/peers/engine-process.ts`). Where it is found: `bundledEnginePath()`.
+It is part of the brain's source and its core is one of the brain's packages, so it is installed
+with the brain (`npm` / `bun install`, and on hosted machines `install-version`, root-owned in the
+brain's own folder). The brain runs it with the Bun it runs on:
+`bun --no-env-file src/peers/connector/main.ts mcp`, and the reads the same way (`engineCommand`
+in `src/peers/engine-process.ts`). Where it is found: `bundledEnginePath()`, which also checks that
+the core is installed.
+
+The core is developed in the collab repository and moves here only by changing the pinned
+versions; a change of its API shows up when they are bumped, in `src/peers/connector/` and its
+test. Until the core packages are on npm, `package.json` names them as `link:` dependencies: run
+`bun link` in each of `<collab-mcp>/clients/packages/{connector-core,cli,client-core,protocol}`,
+then `bun install`. The root license check (`scripts/check-root-licenses.ts`) fails while they
+are linked from outside the tree, and the third-party notices list them once they are published.
 
 | Case | Engine |
 |---|---|
 | `JARVIS_PEERS_ENGINE` set | that one, as before |
 | managed, `engine_path` in the block | that one |
 | otherwise | the one that comes with Jarvis |
-| not installed (a checkout without it) | the old way: taken from the organisation's server |
+| core not installed | the old way: taken from the organisation's server |
 
 With it, joining downloads nothing: the address is remembered and the engine is started again,
 told that server. Making an organisation builds nothing: the engine is started again told its own
