@@ -1113,6 +1113,16 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
     let listenId: string | null = null;
     let listenEsc: Promise<'esc'> | null = null;
     let workId: string | null = null;
+    /**
+     * The Esc on a work line, waited for once for as long as that line is up. Two waits on one line take turns:
+     * the one that was left over from the reading took the Esc that was meant to stop the turn, and it took a
+     * second Esc to stop it.
+     */
+    let workStop: { id: string; got: Promise<'stop'> } | null = null;
+    const stopOn = (id: string): Promise<'stop'> => {
+      if (workStop?.id !== id) workStop = { id, got: quiet(stage.answer(id, ['stop']).then(() => 'stop' as const)) };
+      return workStop.got;
+    };
     for (;;) {
       if (ask.source !== 'spoken' && ask.phase === 'heard') {
         // Words the notch acts on itself show what they set off, not a line of work.
@@ -1124,15 +1134,22 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
         workId = stage.id();
         stage.put({ id: workId, kind: 'work', say: workSay(ask), steps: 0, done: 0, mood: 'work' });
         const going = run(ask, stage);
-        // A reading that takes longer than a moment says so on the work line, once (owner decision B16). What
-        // comes of the reading then takes the line's place, or says the work again.
-        if (ask.reading && (await momentLater(ask, stage, going))) {
+        if (ask.reading) {
           const id = workId;
-          stage.surface.update(id, { say: [NOTCH_ONE_MOMENT] });
-          // Esc on it turns the words away, as on the spoken words: nothing was started yet.
-          const esc = quiet(stage.answer(id, ['stop']).then(() => 'esc' as const));
-          const first = await Promise.race([going.then(() => 'ran' as const), esc]);
-          if (first === 'esc' && ask.phase === 'heard') {
+          // Esc on the work line while the sentence is read turns the words away, as on the spoken words:
+          // nothing was started yet. From the first moment, not only once "One moment" is up: an Esc in the
+          // first 2.5 s was heard by nobody, and what the reading made of the sentence was set off all the same
+          // (the audit of 1 December 2026).
+          const esc = stopOn(id);
+          const ran = going.then(() => 'ran' as const);
+          let first = await Promise.race([ran, esc, momentLater(ask, stage, going).then((late) => (late ? 'moment' as const : 'ran' as const))]);
+          if (first === 'moment' && ask.phase === 'heard') {
+            // A reading that takes longer than a moment says so on the work line, once (owner decision B16).
+            // What comes of the reading then takes the line's place, or says the work again.
+            stage.surface.update(id, { say: [NOTCH_ONE_MOMENT] });
+            first = await Promise.race([ran, esc]);
+          }
+          if (first === 'stop' && ask.phase === 'heard') {
             turnAway(ask, 'You turned it away.');
             await going;
             return 'settled';
@@ -1273,7 +1290,7 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
             stage.surface.update(id, { say: workSay(ask) });
           }
           workId = null;
-          const stop = quiet(stage.answer(id, ['stop']).then(() => 'stop' as const));
+          const stop = stopOn(id);
           while (ask.phase === 'running') {
             const what = await Promise.race([stop, changed(ask)]);
             if (what === 'stop') {

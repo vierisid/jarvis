@@ -3792,7 +3792,14 @@ other.
     the work line of typed words, and for spoken ones "One moment: <the
     words>" (cut to 60 letters) in place of the line that listened. Esc on
     it turns the words away either way, and a reading that comes after that,
-    or after the notch was switched off, starts nothing. It is said once,
+    or after the notch was switched off, starts nothing. For typed words
+    Esc does that from the first moment the work line is up, not only once
+    "One moment" is on it (since 2 December 2026: an Esc in the first 2.5
+    seconds was heard by nobody, and what the reading made of the sentence
+    was set off). The Esc on a work line is waited for once for as long as
+    that line is up (`stopOn` in `src/notch/asks.ts`): the wait left over
+    from the reading took the Esc meant to stop the turn that followed, and
+    it took a second one. It is said once,
     and what comes of the reading takes its place. A sentence that names somebody here
     keeps the eight seconds and the middle tier it had (now counted as
     `notch_intent_people`, docs/peers/README.md, 153). After the deadline,

@@ -2546,6 +2546,38 @@ describe('"One moment" while a sentence is read', () => {
     }
   });
 
+  // The audit of 1 December 2026: Esc on the typed "On it: ..." in the first 2.5 s was heard by nobody, and what the
+  // reading then made of the sentence (a word to a colleague) was set off all the same.
+  test('typed: Esc on the work line before "One moment" turns the words away too', async () => {
+    for (const reading of ['settings', 'none'] as const) {
+      const s = slow();
+      await s.h.type('impostazioni');
+      await s.h.advance(1000);
+      expect(s.h.line()).toMatchObject({ kind: 'work' });
+      expect(said(s.h)).not.toBe('One moment');
+      await s.h.answer('stop');
+      expect([reading, row(s.h).state]).toEqual([reading, 'dismissed']);
+      expect(s.h.line()).toBeNull();
+      await s.answer(reading === 'settings' ? s.meant('Show the settings.') : null);
+      await s.h.advance(3000);
+      expect([reading, s.ran, s.h.door.texts(), s.moments()]).toEqual([reading, [], [], 0]);
+    }
+  });
+
+  test('typed: once the reading is in and the turn runs, one Esc on its line stops the turn', async () => {
+    for (const after of [1000, 2600]) {
+      const s = slow();
+      await s.h.type('summarise my week');
+      await s.h.advance(after);
+      await s.answer(null);
+      expect([after, s.h.door.texts()]).toEqual([after, ['summarise my week']]);
+      expect(s.h.line()).toMatchObject({ kind: 'work' });
+      // One Esc, not two: the wait for an Esc during the reading must not swallow this one.
+      await s.h.answer('stop');
+      expect([after, [...s.h.door.turns.values()][0]!.state]).toEqual([after, 'cancelled']);
+    }
+  });
+
   test('switched off while it is read: a reading that comes after runs nothing, and no turn starts', async () => {
     for (const reading of ['settings', 'none'] as const) {
       const s = slow();
