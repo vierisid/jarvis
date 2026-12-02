@@ -19,7 +19,7 @@ import type { Database } from 'bun:sqlite';
 import type { NotchActions } from '../actions.ts';
 import type { NotchInbox } from '../inbox.ts';
 import type { NotchFeatureDef } from '../feature.ts';
-import type { StandingMail } from '../standing.ts';
+import type { StandingLookFrom, StandingMail } from '../standing.ts';
 import { firstWay } from '../ways.ts';
 import type { MailBrowser } from './browser.ts';
 import { browserCalendar } from './calendar.ts';
@@ -33,7 +33,7 @@ import { sendMail } from './send.ts';
 import { MailStore, type MailProposalRow } from './store.ts';
 import { MailTabTurn } from './tab.ts';
 import { mailFirstName, type MailPerson, type MailThread } from './thread.ts';
-import { MailWatch, type MailLookKind, type MailReader } from './watch.ts';
+import { MAIL_RECENT_DAYS, MailWatch, type MailLookKind, type MailReader } from './watch.ts';
 
 export const MAIL_GLANCE_MS = 60 * 1000;
 export const MAIL_RECENT_MS = 5 * 60 * 1000;
@@ -158,6 +158,47 @@ export async function sendNudge(
   return box.write({ to: plan.address, ...(also.length > 0 ? { also } : {}), subject: plan.subject, text: plan.text });
 }
 
+/** How many threads with mail from one person are read before a step of a chase: the newest. */
+export const CHASE_LOOK_THREADS = 6;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Before a chase writes again: everything each person wrote since their
+ * chase began is searched for and read in full, and told as any reading is,
+ * so that an answer ends the chase. A glance lists the top of the last two
+ * days: an answer older than that (the lid was closed over a weekend) was
+ * not in it, and the follow-up went to someone who had answered three days
+ * before (the audit of 1 December 2026).
+ *
+ * False when it could not be done: no way to the mailbox, a search that did
+ * not answer, or a thread of theirs that could not be read. Then nothing is
+ * known about an answer, and the step waits.
+ */
+export async function lookForAnswers(box: Pick<Mailbox, 'reader' | 'search'> | null, from: readonly StandingLookFrom[], now: () => number, read: (threads: MailThread[]) => void, log: (line: string) => void): Promise<boolean> {
+  if (from.length === 0) return true;
+  try {
+    const reader = await box?.reader();
+    if (!box || !reader) return false;
+    for (const one of from) {
+      const address = one.address.trim().toLowerCase();
+      // Only what is an address goes into the search: it is put in Gmail's own search field.
+      if (!/^[^\s@(){}"]+@[^\s@(){}"]+$/.test(address)) return false;
+      const days = Math.max(1, Math.ceil((now() - one.since) / DAY_MS) + 1);
+      const rows = (await box.search(`from:${address} newer_than:${days}d`, 1)).slice(0, CHASE_LOOK_THREADS);
+      if (rows.length === 0) continue;
+      const threads = await reader.read(rows);
+      read(threads);
+      // One of their threads could not be read: whether they answered in it is not known.
+      if (rows.some((row) => !threads.some((thread) => thread.id === row.id))) return false;
+    }
+    return true;
+  } catch (error) {
+    // The kind of failure only: what a page said is not written down.
+    log(`[notch] the look before a step of a chase failed (${error instanceof Error ? error.name : 'error'})`);
+    return false;
+  }
+}
+
 export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): NotchMailLayer {
   const now = deps.now ?? Date.now;
   const log = deps.log ?? ((line: string) => console.log(line));
@@ -242,8 +283,12 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     first = setTimeout(() => { void look('recent').then(() => look('sweep')); }, MAIL_FIRST_LOOK_MS);
     first.unref?.();
     let ticks = 0;
+    let tickedAt = now();
     const every = setInterval(() => {
       ticks++;
+      // The laptop slept for longer than the short looks reach back: the month is gone through again.
+      if (now() - tickedAt > MAIL_RECENT_DAYS * DAY_MS) monthDue = true;
+      tickedAt = now();
       if (ticks % Math.round(MAIL_SWEEP_MS / MAIL_GLANCE_MS) === 0) monthDue = true;
       const recent = ticks % Math.round(MAIL_RECENT_MS / MAIL_GLANCE_MS) === 0;
       // A look that is under way is the one that is waited for: asking again while the month is read changes nothing.
@@ -275,7 +320,11 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     standing: {
       onRead: (listener) => { readListeners.push(listener); },
       owner: () => mailFirstName({ name: watch.name(), address: '' }),
-      look: async () => { await look('glance'); },
+      look: async (from) => {
+        const top = await look('glance');
+        if (top.failed) return false;
+        return lookForAnswers(mailbox(), from ?? [], now, (threads) => { for (const listener of readListeners) listener(threads); }, log);
+      },
       async find(who) {
         const box = mailbox();
         const reader = await box?.reader();

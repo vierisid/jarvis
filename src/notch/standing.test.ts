@@ -6,7 +6,7 @@ import { attachNotchLostLines, notchLostWhere, type NotchLostWhere } from './los
 import type { MailThread } from './mail/thread.ts';
 import type { NotchBlock, NotchLine, NotchPart, NotchToPage } from './protocol.ts';
 import {
-  NOTCH_AUTO_REPLY_MS, NOTCH_CHASE_FUSE_MS, NOTCH_CHASE_LOOK_FRESH_MS, NOTCH_CHASE_WAIT_MIN_MS, NotchStandingStore, attachNotchStanding, chaseAutoReply, chaseBy, chaseDay, chaseMail, chaseRequest, chaseSubject, eyeRequest, mailAutoReply,
+  NOTCH_AUTO_REPLY_MS, NOTCH_CHASE_FUSE_MS, NOTCH_CHASE_LOOK_FRESH_MS, NOTCH_CHASE_LOOK_WAIT_MS, NOTCH_CHASE_WAIT_MIN_MS, NOTCH_STANDING_SLACK_MS, NotchStandingStore, attachNotchStanding, chaseAutoReply, chaseBy, chaseDay, chaseMail, chaseRequest, chaseSubject, eyeRequest, mailAutoReply,
   type StandingMail, type StandingPerson,
 } from './standing.ts';
 import { NotchStage } from './stage.ts';
@@ -54,6 +54,8 @@ function harness(options: {
   db?: Database;
   /** Called while a mail is on its way, with how many have been handed to the mailbox. */
   onSend?: (n: number) => void;
+  /** Whether the look before a step gets through now: 'no' says it did not, 'throws' is a mailbox that fails. */
+  look?: () => 'yes' | 'no' | 'throws';
 } = {}) {
   let toSurface: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
   const pushed: NotchToPage[] = [];
@@ -79,6 +81,8 @@ function harness(options: {
   const asked: { text: string; thread: string | null; since: number }[] = [];
   let read: (threads: MailThread[]) => void = () => {};
   let looks = 0;
+  /** Whose mail each look before a step was told to look for, and since when. */
+  const lookedFor: { address: string; since: number }[][] = [];
   /** A mail that arrives while the mailbox is being looked at. */
   let arriving: MailThread[] = [];
   const mail: StandingMail = {
@@ -90,7 +94,15 @@ function harness(options: {
     },
     async send(plan) { sent.push(plan); options.onSend?.(sent.length); return answers.shift() ?? { ok: true }; },
     async went(plan, since) { asked.push({ text: plan.text, thread: plan.thread, since }); return wentAnswers.length > 1 ? wentAnswers.shift()! : wentAnswers.length === 1 ? wentAnswers[0]! : false; },
-    async look() { looks++; const came = arriving; arriving = []; if (came.length) read(came); },
+    async look(from) {
+      looks++;
+      lookedFor.push([...(from ?? [])]);
+      const through = options.look?.() ?? 'yes';
+      if (through === 'throws') throw new Error('the page did not answer');
+      if (through === 'no') return false;
+      const came = arriving; arriving = []; if (came.length) read(came);
+      return true;
+    },
     owner: () => options.ownerNow?.() ?? options.owner ?? 'Vieri',
   };
   const eyes: boolean[] = [];
@@ -133,7 +145,7 @@ function harness(options: {
   };
   return {
     standing, sent, asked, eyes, logs, line, said, pass, speak, reply, inbox, actions, db, surface,
-    fired: () => fired, looks: () => looks,
+    fired: () => fired, looks: () => looks, lookedFor,
     arrives: (...threads: MailThread[]) => { read(threads); },
     arriving: (...threads: MailThread[]) => { arriving = threads; },
     now: () => now, advance: (ms: number) => { now += ms; },
@@ -699,6 +711,87 @@ describe('until it is done', () => {
       expect(h.said()).toBe('2 nudges and nothing from Sam. What now?');
       expect(h.standing.chase('c1')).toMatchObject({ state: 'stuck', stuck: null });
     });
+  });
+
+  // The audit of 1 December 2026: the look before a step was the top of the last two days, so someone who had
+  // answered on Friday was written to again on Monday; and a look that failed was taken for one that found nothing.
+  test('before a step, everything they wrote since the chase began is looked for, and an answer found there ends it', async () => {
+    const h = harness({ waitMs: 2 * 60_000 });
+    await started(h);
+    const began = h.standing.handable()[0]!;
+    await h.pass(9000);
+    h.advance(3 * 24 * HOUR);
+    // What that look reads: Sam's answer of three days ago.
+    h.arriving(thread(SAM.address, h.now() - 3 * 24 * HOUR + 60_000));
+    await h.standing.tick();
+    await settle();
+    expect(h.lookedFor).toEqual([[{ address: SAM.address, since: h.standing.chase(began.id)!.createdAt - NOTCH_STANDING_SLACK_MS }]]);
+    expect(h.sent.length).toBe(1);
+    expect(h.standing.chase(began.id)).toMatchObject({ state: 'done', nudges: 1 });
+  });
+
+  for (const fails of ['no', 'throws'] as const) {
+    test(`a look that did not get through (${fails}) is no look: the step waits, and after ten minutes the chase asks`, async () => {
+      let through: 'yes' | 'no' | 'throws' = 'yes';
+      const h = harness({ waitMs: 2 * 60_000, look: () => through });
+      await started(h);
+      const id = h.standing.handable()[0]!.id;
+      await h.pass(9000);
+      h.advance(2 * 60_000);
+      through = fails;
+      await h.standing.tick();
+      await settle();
+      // Nothing went, nothing is asked, and the step is still due.
+      expect(h.sent.length).toBe(1);
+      expect(h.line()).toBeNull();
+      expect(h.standing.chase(id)).toMatchObject({ state: 'on', nudges: 1 });
+      expect(h.logs).toContain('[notch] the look before a step of a chase did not get through: the step waits');
+      // It is tried again at every tick, and for ten minutes that is all.
+      h.advance(NOTCH_CHASE_LOOK_WAIT_MS - 30_000);
+      await h.standing.tick();
+      await settle();
+      expect(h.sent.length).toBe(1);
+      expect(h.line()).toBeNull();
+      h.advance(30_000);
+      await h.standing.tick();
+      await settle();
+      expect(h.sent.length).toBe(1);
+      expect(h.said()).toBe('I could not send Sam the follow-up: I cannot see whether Sam answered. What now?');
+      expect(h.standing.chase(id)).toMatchObject({ state: 'stuck', nudges: 1 });
+      expect(h.standing.chase(id)!.steps.at(-1)!.text).toBe('I could not look in your mail whether Sam answered, so the follow-up was not sent.');
+      // "Try again", and the mailbox answers: it looks, finds nothing from Sam, and the follow-up goes once.
+      through = 'yes';
+      await h.reply('yes');
+      if (h.line()?.kind === 'send') await h.reply('done');
+      await settle();
+      expect(h.sent.length).toBe(2);
+      expect(h.standing.chase(id)).toMatchObject({ state: 'on', nudges: 2 });
+    });
+  }
+
+  test('a look that gets through again before the ten minutes are over: the follow-up goes, and the wait is forgotten', async () => {
+    let through: 'yes' | 'no' = 'no';
+    const h = harness({ waitMs: 2 * 60_000, look: () => through });
+    await started(h);
+    const id = h.standing.handable()[0]!.id;
+    await h.pass(9000);
+    h.advance(2 * 60_000);
+    await h.standing.tick();
+    h.advance(60_000);
+    through = 'yes';
+    await h.standing.tick();
+    await settle();
+    expect(h.sent.length).toBe(2);
+    expect(h.standing.chase(id)).toMatchObject({ state: 'on', nudges: 2 });
+    // The next step's look fails once, nine minutes of waiting are not added to the old ones.
+    h.advance(2 * 60_000);
+    through = 'no';
+    await h.standing.tick();
+    h.advance(NOTCH_CHASE_LOOK_WAIT_MS - 60_000);
+    await h.standing.tick();
+    await settle();
+    expect(h.line()).toBeNull();
+    expect(h.standing.chase(id)).toMatchObject({ state: 'on', nudges: 2 });
   });
 
   test('a quiet follow-up, then it comes back only because it is stuck, and each choice does what it says', async () => {

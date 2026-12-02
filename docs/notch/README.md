@@ -1976,7 +1976,16 @@ applied).
     fuse burns when a chase is taken from somebody (`begin`).
 117. **The answer is looked for before every step.** Before the follow-up
     goes, the mailbox is looked at (`StandingMail.look`): nothing is sent
-    to someone who has just answered. A step is quiet: written in the
+    to someone who has answered. Since 2 December 2026 that look is the
+    top of the last two days and then everything the person wrote since
+    the chase began, searched for and read in full (`lookForAnswers` in
+    `src/notch/mail/attach.ts`, the newest `CHASE_LOOK_THREADS` threads):
+    the top alone missed an answer of Friday on a Monday, after a weekend
+    with the lid closed, and the follow-up went. A look that did not get
+    through is no look: the step waits and is tried at every tick, and
+    after ten minutes (`NOTCH_CHASE_LOOK_WAIT_MS`) the chase asks, as one
+    whose mail could not go: "I could not send Sam the follow-up: I cannot
+    see whether Sam answered. What now?". A step is quiet: written in the
     chase's log, not said. After the second mail it comes back and asks:
     call them (handed back, and nothing more is written), wait until
     Monday, or let it go. An answer says "Done." once, also while it was

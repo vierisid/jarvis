@@ -199,11 +199,22 @@ export interface StandingMail {
    * is sent a second time.
    */
   went(plan: { address: string; thread: string | null; subject: string; text: string }, since: number): Promise<boolean | null>;
-  /** Looks at the top of the mailbox now, so that an answer that has just come is heard of before the next step. */
-  look(): Promise<void>;
+  /**
+   * Looks at the mailbox now, so that an answer that has come is heard of
+   * before the next step. `from`: the people whose every mail since a moment
+   * is looked for and read in full, however long ago it came. The top of the
+   * last two days is not enough: someone who answered on Friday was written
+   * to again on Monday, after a weekend with the lid closed (the audit of 1
+   * December 2026). False when the look did not get through: then nothing is
+   * known, and the step waits.
+   */
+  look(from?: readonly StandingLookFrom[]): Promise<boolean | void>;
   /** The owner's first name, for signing. '' when it is not known yet. */
   owner(): string;
 }
+
+/** Whose mail is looked for before a step, and since when. */
+export interface StandingLookFrom { address: string; since: number }
 
 /** `handed`: somebody else took it, with its history (./people-jobs.ts). It is not done and not dropped, and it can come back. */
 export type NotchChaseState = 'on' | 'stuck' | 'done' | 'dropped' | 'handed';
@@ -232,6 +243,12 @@ export interface NotchChaseUnsure { since: number; text: string }
 
 /** How long a look that did not find the mail holds before the mail is sent: after that it is looked for again. */
 export const NOTCH_CHASE_LOOK_FRESH_MS = 60_000;
+/**
+ * How long a step waits for a look that does not get through, before the
+ * chase asks what now. A mailbox that does not answer once answers the next
+ * time; one that has not for ten minutes is said.
+ */
+export const NOTCH_CHASE_LOOK_WAIT_MS = 10 * 60_000;
 
 export interface NotchEye {
   id: string;
@@ -1054,6 +1071,28 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
   let ticking = false;
   /** Chases whose follow-up came due while there was no connection. */
   const heldOffline = new Set<string>();
+  /** Since when the look before a chase's step has not got through. */
+  const unseenSince = new Map<string, number>();
+  /**
+   * The look before a step did not get through: whether they answered is not
+   * known, so nothing is sent. The step waits for a look that works, and a
+   * chase that has waited long asks what now, as one whose mail could not go.
+   */
+  function notSeen(due: readonly NotchChase[]): void {
+    for (const was of due) {
+      const chase = store.chase(was.id);
+      if (!chase || chase.state !== 'on') { unseenSince.delete(was.id); continue; }
+      const since = unseenSince.get(chase.id) ?? now();
+      unseenSince.set(chase.id, since);
+      if (now() - since < NOTCH_CHASE_LOOK_WAIT_MS) continue;
+      unseenSince.delete(chase.id);
+      const which = chase.nudges === 0 ? 'the first mail' : 'the follow-up';
+      step(chase, `I could not look in your mail whether ${first(chase.name)} answered, so ${which} was not sent.`);
+      store.putChase(chase);
+      chaseStuck(chase, { kind: 'send', why: `I cannot see whether ${first(chase.name)} answered` });
+    }
+    log('[notch] the look before a step of a chase did not get through: the step waits');
+  }
   async function tick(): Promise<void> {
     if (stopped) return;
     if (unshown.size > 0 && deps.inbox.showing() === null) {
@@ -1074,8 +1113,12 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
         for (const chase of due) heldOffline.add(chase.id);
         return;
       }
-      // The outcome is checked before every step: nothing is sent to someone who has just answered.
-      try { await deps.mail.look(); } catch { /* without a look the step waits for the next one */ return; }
+      // The outcome is checked before every step: nothing is sent to someone who has answered. All they wrote
+      // since their chase began is looked for, and a look that did not get through is no look: the step waits.
+      let seen = false;
+      try { seen = (await deps.mail.look(due.map((chase) => ({ address: chase.address, since: chase.createdAt - NOTCH_STANDING_SLACK_MS })))) !== false; } catch { /* as a look that did not get through */ }
+      if (!seen) { notSeen(due); return; }
+      for (const chase of due) unseenSince.delete(chase.id);
       for (const was of due) {
         if (stopped || deps.paused?.()) return;
         const chase = store.chase(was.id);

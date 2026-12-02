@@ -8,7 +8,11 @@ import { Database } from 'bun:sqlite';
 import { NotchInbox } from '../inbox.ts';
 import type { NotchLine, NotchToPage } from '../protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from '../surface.ts';
-import { NUDGE_SENT_ASKS, NUDGE_SENT_WAIT_MS, NUDGE_UNSURE, attachMailLayer, sendNudge } from './attach.ts';
+import { CHASE_LOOK_THREADS, NUDGE_SENT_ASKS, NUDGE_SENT_WAIT_MS, NUDGE_UNSURE, attachMailLayer, lookForAnswers, sendNudge } from './attach.ts';
+import { attachNotchStanding, type StandingMail } from '../standing.ts';
+import { MailStore } from './store.ts';
+import type { MailMessage, MailThread } from './thread.ts';
+import { MailWatch, type MailListed, type MailReader } from './watch.ts';
 import { MAIL_WHY_DRAFT_THERE, type MailReplySession, type MailStep } from './mailbox.ts';
 import type { MailBrowser } from './browser.ts';
 import { MailSignedOut } from './tab.ts';
@@ -245,3 +249,174 @@ describe('the mail layer hands the notch\'s own words to the draft', () => {
   });
 });
 
+
+// The audit of 1 December 2026. A glance lists the top of the last two days, and it was the only look before
+// a chase wrote again: someone who had answered on Friday got "Following up on my note below" on Monday.
+describe('the look before a chase writes again', () => {
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  const sam = mailPerson('Sam Rivers', 'sam@northwind.example');
+  const me = mailPerson('Vera Bianchi', 'vera@lumen.example');
+  const row = (id: string): MailListed => ({ id, subject: 'The contract', count: 2, draft: false, people: [me, sam] });
+  const answer = (id: string, at: number): MailThread => ({ id, subject: 'The contract', messages: [{ from: sam, to: [me], cc: [], at, text: 'Yes, we sign.' }] });
+
+  function box(more: { found?: MailListed[]; unread?: string[]; search?: 'throws'; reader?: 'none' } = {}) {
+    const searched: string[] = [];
+    const reads: string[][] = [];
+    const reader: MailReader = {
+      owner: async () => me.address,
+      list: async () => [],
+      read: async (rows) => { reads.push(rows.map((one) => one.id)); return rows.filter((one) => !more.unread?.includes(one.id)).map((one) => answer(one.id, NOW - 3 * DAY)); },
+    };
+    return {
+      searched, reads,
+      reader: async () => (more.reader === 'none' ? null : reader),
+      search: async (query: string) => { searched.push(query); if (more.search === 'throws') throw new Error('the page did not answer'); return more.found ?? []; },
+    };
+  }
+  const look = async (b: ReturnType<typeof box> | null, from = [{ address: sam.address, since: NOW - 4 * DAY }]) => {
+    const told: MailThread[] = [];
+    const logs: string[] = [];
+    const through = await lookForAnswers(b, from, () => NOW, (threads) => { told.push(...threads); }, (line) => { logs.push(line); });
+    return { through, told: told.map((one) => one.id), logs };
+  };
+
+  test('everything they wrote since the chase began is searched for, read in full and told', async () => {
+    const b = box({ found: [row('a1'), row('a2')] });
+    expect(await look(b)).toEqual({ through: true, told: ['a1', 'a2'], logs: [] });
+    // Four days back and one more: the day the chase began is inside it.
+    expect(b.searched).toEqual(['from:sam@northwind.example newer_than:5d']);
+    expect(b.reads).toEqual([['a1', 'a2']]);
+  });
+
+  test('nothing from them: the look got through, and nothing is read', async () => {
+    const b = box();
+    expect(await look(b)).toEqual({ through: true, told: [], logs: [] });
+    expect(b.reads).toEqual([]);
+  });
+
+  test('the newest threads only, and nobody to look for is a look that got through', async () => {
+    const b = box({ found: Array.from({ length: CHASE_LOOK_THREADS + 3 }, (_one, at) => row(`t${at}`)) });
+    expect((await look(b)).told.length).toBe(CHASE_LOOK_THREADS);
+    expect(await look(null, [])).toEqual({ through: true, told: [], logs: [] });
+  });
+
+  test('no way to the mailbox, a search that fails, or a thread of theirs that could not be read: it did not get through', async () => {
+    expect((await look(null)).through).toBe(false);
+    expect((await look(box({ reader: 'none' }))).through).toBe(false);
+    // What the page said is not written down: the kind of failure only.
+    expect(await look(box({ search: 'throws' }))).toEqual({ through: false, told: [], logs: ['[notch] the look before a step of a chase failed (Error)'] });
+    // What could be read is still told: an answer in it ends the chase all the same.
+    expect(await look(box({ found: [row('a1'), row('a2')], unread: ['a2'] }))).toEqual({ through: false, told: ['a1'], logs: [] });
+    // What is no address is not put in Gmail's search field.
+    const odd = box({ found: [row('a1')] });
+    expect((await look(odd, [{ address: 'sam@northwind.example OR from:anyone', since: NOW - DAY }])).through).toBe(false);
+    expect(odd.searched).toEqual([]);
+  });
+
+  test('the layer gives the chase this look: with no way to the mailbox it did not get through', async () => {
+    const h = harness(null, () => '{}');
+    expect(await h.layer.standing.look([{ address: sam.address, since: NOW - DAY }])).toBe(false);
+    expect(await h.layer.standing.look([])).toBe(true);
+    h.layer.stop();
+  });
+
+  /** The real watcher and the real chase, joined as the layer joins them, over a mailbox that answers as Gmail's "newer_than" does. */
+  function weekend() {
+    let now = new Date(2026, 10, 19, 10, 0, 0).getTime();
+    let fails = false;
+    const T = 'aaaaaaaaaaaaaaaa';
+    const thread: MailThread = { id: T, subject: 'The contract', messages: [{ from: me, to: [sam], cc: [], at: now - 7 * DAY, text: 'Here is the contract.' }] };
+    const listed = (): MailListed => ({ id: T, subject: thread.subject, count: thread.messages.length, draft: false, people: [me, sam] });
+    const within = (days: number, from?: string): MailListed[] => (thread.messages.some((entry) => entry.at >= now - days * DAY && (!from || entry.from.address === from)) ? [listed()] : []);
+    const reader: MailReader = {
+      owner: async () => me.address,
+      list: async (days) => { if (fails) throw new Error('the page did not answer'); return within(days); },
+      read: async (rows) => rows.flatMap((one) => (one.id === T ? [structuredClone(thread)] : [])),
+    };
+    const mailbox = {
+      reader: async () => reader,
+      search: async (query: string) => { if (fails) throw new Error('the page did not answer'); const found = /^from:(\S+) newer_than:(\d+)d$/.exec(query)!; return within(Number(found[2]), found[1]); },
+    };
+    const listeners: ((threads: MailThread[]) => void)[] = [];
+    const tell = (threads: MailThread[]): void => { for (const listener of listeners) listener(threads); };
+    const watch = new MailWatch({
+      reader: async () => ({ reader, through: 'browser' }), store: new MailStore(new Database(':memory:')),
+      think: async () => ({ content: JSON.stringify({ needs_reply: false, why: 'x' }), model: 'm', input: 1, output: 1, cached: 0 }),
+      read: tell, now: () => now, zone: 'UTC', log: () => {},
+    });
+    let toSurface: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
+    const surface = new NotchSurface({ dispatchRPC: () => Promise.resolve({}), onEvent(listener) { toSurface = listener; }, onSidecarDisconnected() {} }, () => {});
+    let n = 0;
+    const page = (message: Record<string, unknown>): void => toSurface('pc', { event_type: NOTCH_MESSAGE_EVENT, payload: { message: message.type === 'answer' ? { ...message, n: ++n } : message } });
+    page({ type: 'hello', v: 2 });
+    const timers: { fn: () => void; at: number }[] = [];
+    const inbox = new NotchInbox(surface, { log: () => {}, clock: {
+      setTimeout: (fn: () => void, ms: number) => { const timer = { fn, at: now + ms }; timers.push(timer); return timer; },
+      clearTimeout: (handle: unknown) => { const at = timers.indexOf(handle as { fn: () => void; at: number }); if (at >= 0) timers.splice(at, 1); },
+    } });
+    const sent: string[] = [];
+    const write = (from: typeof me, text: string): void => { thread.messages.push({ from, to: [from === me ? sam : me], cc: [], at: now, text } satisfies MailMessage); };
+    const mail: StandingMail = {
+      onRead: (listener) => { listeners.push(listener); },
+      find: async () => ({ name: sam.name, address: sam.address, thread: { id: T, subject: thread.subject } }),
+      send: async (plan) => { sent.push(plan.text.split('\n')[2]!); write(me, plan.text); return { ok: true }; },
+      went: async () => false,
+      // As the layer does it: the glance, and then all they wrote since the chase began.
+      look: async (from) => ((await watch.look('glance')).failed ? false : lookForAnswers(mailbox, from ?? [], () => now, tell, () => {})),
+      owner: () => 'Vera',
+    };
+    const standing = attachNotchStanding({ inbox, db: new Database(':memory:'), mail, now: () => now, eye: () => {}, log: () => {} });
+    const reply = async (act: string): Promise<void> => { page({ type: 'answer', id: surface.current().line!.id, act }); await settle(); };
+    return {
+      standing, sent, watch,
+      later: (ms: number) => { now += ms; },
+      samAnswers: () => write(sam, 'Yes, we sign. Contract attached.'),
+      fail: (on: boolean) => { fails = on; },
+      async begin(): Promise<void> { standing.route("Get Sam's answer on the contract by Tuesday")!.run(); await settle(); await reply('yes'); await reply('done'); },
+    };
+  }
+
+  test('Sam answers on Friday, the lid is closed until Monday: the Monday step finds the answer and writes nothing', async () => {
+    const w = weekend();
+    await w.begin();
+    expect(w.sent.length).toBe(1);
+    w.later(60_000); await w.watch.look('glance');
+    // Thursday evening the lid is closed. Friday 16:00 Sam answers. Monday 09:00 the lid opens, and the chase's clock runs first.
+    w.later(30 * HOUR - 60_000);
+    w.samAnswers();
+    w.later(2 * DAY + 17 * HOUR);
+    await w.standing.tick();
+    await settle();
+    expect({ state: w.standing.store.chases()[0]!.state, mails: w.sent.length }).toEqual({ state: 'done', mails: 1 });
+  });
+
+  test('the mailbox does not answer when the step is due: nothing is sent on a look that did not happen', async () => {
+    const w = weekend();
+    await w.begin();
+    w.later(60_000); await w.watch.look('glance');
+    w.later(44 * HOUR);
+    w.samAnswers();
+    w.later(60_000);
+    w.fail(true);
+    await w.standing.tick();
+    await settle();
+    expect({ state: w.standing.store.chases()[0]!.state, mails: w.sent.length }).toEqual({ state: 'on', mails: 1 });
+    // It answers again: the answer is found, and still nothing is sent.
+    w.fail(false);
+    w.later(30_000);
+    await w.standing.tick();
+    await settle();
+    expect({ state: w.standing.store.chases()[0]!.state, mails: w.sent.length }).toEqual({ state: 'done', mails: 1 });
+  });
+
+  test('and with no answer from Sam, the follow-up goes as before', async () => {
+    const w = weekend();
+    await w.begin();
+    w.later(4 * DAY);
+    await w.standing.tick();
+    await settle();
+    expect({ state: w.standing.store.chases()[0]!.state, mails: w.sent.length }).toEqual({ state: 'on', mails: 2 });
+    expect(w.sent[1]).toContain('Following up on my note below.');
+  });
+});
