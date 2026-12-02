@@ -3734,7 +3734,27 @@ other.
     started again. Otherwise the notch asks "Do <the job> again?" and waits
     for the yes. A job that deletes is asked about once, not twice. Run from
     its own row in Home, or at its time and on a yes, it is done as before:
-    the press is the asking.
+    the press is the asking. Since 2 December 2026:
+    - The three minutes are counted on a clock that only goes forward
+      (`ticks` in `src/notch/teach.ts`, `notchForwardNow` in
+      `src/notch/stage.ts`), from when this run of the brain was shown the
+      job. On the wall clock, which the owner's machine sets back under
+      running programs, a job counted as just shown for as long as the
+      clock had been set back plus three minutes, and "continue" half an
+      hour later replayed it at once. The same for how long a shown thing
+      is held and how long "Put ... here?" can still be answered by a word
+      (`src/notch/put.ts`), and for a job begun by hand (`heard` in
+      `src/notch/catch.ts`). A job shown before the brain was started is
+      not "just shown".
+    - "It" in "do it again" is the job that was last shown or last done,
+      whichever came later (`lastJob`). It was the newest one ever shown:
+      with two jobs, running the older from its row and saying "do it
+      again" did the other.
+    - With a walk that stopped before its end ('Say "go on" to pick it
+      up.'), "go on", "continue" and the walk's other words go on with the
+      walk and are not asked of the table (`sided` in `src/notch/asks.ts`):
+      there they are the job that was shown, and saying what the notch had
+      just asked for replayed that job, or asked "Do ... again?".
 259. **The words for the job are the whole sentence.** After "do it", "run
     it", "continue", "do the rest" may come only how many, of what, "again"
     and a please: "on nine rows", "for the next 4", "3 more times", "again,

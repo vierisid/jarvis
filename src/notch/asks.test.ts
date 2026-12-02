@@ -14,6 +14,7 @@ import { isUnusedStanding } from '../authority/standing.ts';
 import type { NotchAnswerAct, NotchBlock, NotchLine, NotchToPage } from './protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface } from './surface.ts';
 import type { NotchSurfacePort } from './surface.ts';
+import { pointGoOn } from './point.ts';
 
 const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
@@ -2170,7 +2171,8 @@ describe('a reply to a question the assistant asked back', () => {
         },
         read: (text) => { if (scene(text)) return null; seen.read.push(text); return Promise.resolve({ hit: { did: `Read: ${text}`, run: () => { seen.ran.push(`read ${text}`); } }, asksFor: null, how: 'read' as const, ms: 0 }); },
         remember: async (what) => { seen.remembered.push(what); return { ok: true, said: 'Kept.', understood: what }; },
-        point: Object.assign(async (question: string) => { seen.pointed.push(question); return null; }, { goesOn: (text: string) => !scene(text) }),
+        // A walk stopped before its end, as the product's pointing says it: only its own words go on with it.
+        point: Object.assign(async (question: string) => { seen.pointed.push(question); return null; }, { goesOn: (text: string) => pointGoOn(text) }),
         ...more,
       },
     });
@@ -2335,6 +2337,31 @@ describe('a sentence the fixed words miss is read once, before it runs', () => {
     await h.type('where is my phone');
     expect(seen.pointed).toEqual([]);
     expect(h.door.texts()).toEqual(['how do I cook rice', 'where is my phone']);
+  });
+
+  // The audit of 1 December 2026: a walk that stopped says 'Say "go on" to pick it up.' In the table "go on" is
+  // the job that was shown, and the table was asked first: saying what the notch had just asked for replayed
+  // that job's clicks and keys, and the walk did not go on.
+  test('"go on", with a walk that stopped before its end: the walk goes on, and the table is not asked for a job', async () => {
+    for (const how of ['typed', 'spoken'] as const) {
+      const sided: string[] = [];
+      const { h, seen } = reading({}, {
+        // The table as it is with a job that was shown: "go on" is that job, done at once.
+        side: (text) => { sided.push(text); return text === 'go on' || text === 'settings' ? { did: 'Did the job again.', run: () => { seen.ran.push(`job by ${text}`); } } : null; },
+      });
+      if (how === 'typed') await h.type('go on');
+      else { h.asks.listen('talk-1'); await settle(); h.asks.released('talk-1'); await settle(); h.asks.words('talk-1', 'go on'); await settle(); await h.advance(NOTCH_HEARD_MS + 100); }
+      await settle();
+      expect([how, seen.pointed, seen.ran, sided]).toEqual([how, ['go on'], [], []]);
+      // No model was waited for either: the words are the walk's.
+      expect(seen.read).toEqual([]);
+    }
+    // Any other words of the table are still the table's, with the same walk waiting.
+    const sided: string[] = [];
+    const { h, seen } = reading({}, { side: (text) => { sided.push(text); return text === 'settings' ? { did: 'Show the settings.', run: () => { seen.ran.push('settings'); } } : null; } });
+    await h.type('settings');
+    await settle();
+    expect([seen.ran, seen.pointed, sided.includes('settings')]).toEqual([['settings'], [], true]);
   });
 
   test('a question the reading says is about the screen is answered by pointing, after the reading and not before', async () => {

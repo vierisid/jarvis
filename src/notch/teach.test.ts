@@ -174,6 +174,8 @@ function harness(options: {
   const timers: { fn: () => void; at: number }[] = [];
   // Wednesday 18 November 2026, 10:00.
   let now = new Date(2026, 10, 18, 10, 0, 0).getTime();
+  /** By how much the clock on the wall was set back under the running brain. */
+  let wallBack = 0;
   const clock = {
     setTimeout: (fn: () => void, ms: number) => { const timer = { fn, at: now + ms }; timers.push(timer); return timer; },
     clearTimeout: (handle: unknown) => { const at = timers.indexOf(handle as { fn: () => void; at: number }); if (at >= 0) timers.splice(at, 1); },
@@ -206,9 +208,11 @@ function harness(options: {
   const hearers = new Set<(interaction: RawInteraction, count: number) => void>();
   const calls: string[] = [];
   const ran: { skill: string; from: number }[] = [];
+  let saves = 0;
   let runEnd: { end: NotchJobEnd; next: number } = { end: { how: 'done' }, next: 3 };
   const teach = attachNotchTeach({
-    inbox, jobs, hands, db, now: () => now, log: () => {},
+    // The clock on the wall can be set back (`setBack`); the one that only goes forward cannot.
+    inbox, jobs, hands, db, now: () => now - wallBack, ticks: () => now, log: () => {},
     recorder: {
       async start() { calls.push('start'); if (options.start) return options.start; recording = true; return { ok: true }; },
       async stop() { calls.push('stop'); recording = false; return shownSoFar.splice(0); },
@@ -216,7 +220,9 @@ function harness(options: {
     },
     save(interactions) {
       calls.push(`save ${interactions.length}`);
-      return options.save ?? { ok: true, skill: 'shown-notepad', steps: interactions.length, notes: interactions.map((it) => it.action), apps: ['Notepad', 'Excel'] };
+      // A second job shown in the same test is another skill: "shown-notepad-2".
+      saves++;
+      return options.save ?? { ok: true, skill: saves === 1 ? 'shown-notepad' : `shown-notepad-${saves}`, steps: interactions.length, notes: interactions.map((it) => it.action), apps: ['Notepad', 'Excel'] };
     },
     describe: async () => (options.describe === undefined ? 'renames the file and saves it' : options.describe),
     forget(skill) { calls.push(`forget ${skill}`); },
@@ -256,6 +262,7 @@ function harness(options: {
     teach, jobs, sent, calls, ran, line, said, reply, pass, does, say, db, inbox, actions,
     setRunEnd: (end: { end: NotchJobEnd; next: number }) => { runEnd = end; },
     advance: (ms: number) => { now += ms; },
+    setBack: (ms: number) => { wallBack += ms; },
     now: () => now,
     acts: () => pushed.filter((message) => message.type === 'effect'),
   };
@@ -436,6 +443,66 @@ describe('a job to do again at a time of the week', () => {
     await settle();
     expect(h.line()).toBeNull();
     expect(h.ran).toEqual([]);
+  });
+
+  // The audit of 1 December 2026. "Just shown" was counted on the wall clock, which the owner's machine sets
+  // back under running programs: the job then counted as just shown for that long plus three minutes.
+  test('with the clock set back, a job shown half an hour ago is not "just shown": the words ask first', async () => {
+    const h = harness();
+    await learned(h);
+    await h.reply('no');
+    await h.pass(4000);
+    h.setBack(40 * 60_000);
+    h.advance(30 * 60_000);
+    expect(await h.say('continue')).toBe('Did the job again.');
+    await settle();
+    expect(h.said()).toBe('Do renames the file and saves it again?');
+    expect(h.ran).toEqual([]);
+    // And with the clock set forward instead, a job shown a moment ago is still just shown.
+    const ahead = harness();
+    await learned(ahead);
+    await ahead.reply('no');
+    await ahead.pass(4000);
+    ahead.setBack(-40 * 60_000);
+    expect(await ahead.say('Run it')).toBe('Did the job again.');
+    await settle();
+    expect(ahead.ran).toEqual([{ skill: 'shown-notepad', from: 0 }]);
+  });
+
+  // The audit of 1 December 2026: "it" was the newest job ever shown. With two, running the older one from its
+  // row and then saying "do it again" did the other one.
+  test('"do it again" is the job that was last done, not the newest one that was shown', async () => {
+    const h = harness();
+    await learned(h);
+    await h.reply('no');
+    await h.pass(4000);
+    await learned(h);
+    await h.reply('no');
+    await h.pass(4000);
+    // Long after both were shown.
+    await h.pass(10 * 60_000);
+    h.inbox.present('home', (stage) => h.teach.open(stage));
+    await settle();
+    expect(h.said()).toBe('Jobs you showed me: 2');
+    const now = h.line();
+    const rows = now && 'blocks' in now ? (now.blocks as { id?: string }[]) : [];
+    // The newest is the first row: the older one is run.
+    await h.reply('button', { button: 'run', row: rows[1]!.id });
+    await settle();
+    expect(h.ran).toEqual([{ skill: 'shown-notepad', from: 0 }]);
+    await h.pass(8000);
+    expect(await h.say('do it again')).toBe('Did the job again.');
+    await settle();
+    if (h.line()?.kind === 'offer') { await h.reply('yes'); await settle(); }
+    expect(h.ran).toEqual([{ skill: 'shown-notepad', from: 0 }, { skill: 'shown-notepad', from: 0 }]);
+    // A job shown after that is "it" from then on.
+    await h.pass(8000);
+    await learned(h);
+    await h.reply('no');
+    await h.pass(4000);
+    expect(await h.say('run it')).toBe('Did the job again.');
+    await settle();
+    expect(h.ran.at(-1)).toEqual({ skill: 'shown-notepad-3', from: 0 });
   });
 
   test('"no" keeps the job for when it is asked for', async () => {

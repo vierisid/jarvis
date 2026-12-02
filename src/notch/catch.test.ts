@@ -26,6 +26,8 @@ function harness(options: { left?: number | null; paused?: () => boolean; teachi
   };
   const timers: { fn: () => void; at: number }[] = [];
   let now = 1_000_000;
+  /** By how much this machine's clock on the wall was set back under the running brain. */
+  let wallBack = 0;
   const clock = {
     setTimeout: (fn: () => void, ms: number) => { const timer = { fn, at: now + ms }; timers.push(timer); return timer; },
     clearTimeout: (handle: unknown) => { const at = timers.indexOf(handle as { fn: () => void; at: number }); if (at >= 0) timers.splice(at, 1); },
@@ -55,7 +57,8 @@ function harness(options: { left?: number | null; paused?: () => boolean; teachi
   const actions = attachNotchActions(new Database(':memory:'), { log: () => {} });
   const jobs = attachNotchJobs(inbox, { db: new Database(':memory:'), hands, sleep: async () => {}, actions, log: () => {} });
   const catcher = attachNotchCatch({ onEvent(listener) { toCatch = listener; } }, {
-    inbox, jobs, hands, paused: options.paused, teaching: options.teaching, now: () => now,
+    // The clock on the wall can be set back (`setBack`); the one that only goes forward cannot.
+    inbox, jobs, hands, paused: options.paused, teaching: options.teaching, now: () => now - wallBack, ticks: () => now,
     count: options.left === undefined ? undefined : async (request) => { counted.push(request); return options.left ?? null; },
     log: (line) => logs.push(line),
   });
@@ -77,7 +80,7 @@ function harness(options: { left?: number | null; paused?: () => boolean; teachi
     await settle();
   };
   const answer = async (n: number): Promise<void> => { for (let i = 0; i < n; i++) { await settle(); waiting.shift()?.(); await settle(); } };
-  return { catcher, jobs, sent, counted, logs, tell, click, keys, row, line, said, reply, pass, answer, actions, advance: (ms: number) => { now += ms; } };
+  return { catcher, jobs, sent, counted, logs, tell, click, keys, row, line, said, reply, pass, answer, actions, advance: (ms: number) => { now += ms; }, setBack: (ms: number) => { wallBack += ms; } };
 }
 
 describe('catching a job the person does twice by hand', () => {
@@ -333,6 +336,21 @@ describe('"do the rest", said', () => {
     expect(h.line()).toMatchObject({ kind: 'work', steps: 9 });
     // What was seen before is not a job to offer again when this one ends.
     expect(h.catcher.last()).toBeNull();
+  });
+
+  // The audit of 1 December 2026: how long ago the rows were done was counted on the wall clock alone, which
+  // the owner's machine sets back under running programs.
+  test('with the clock set back, what was done by hand half an hour ago is not there to take over', async () => {
+    const h = harness({ left: 6 });
+    h.row(0);
+    h.row(1);
+    await settle();
+    expect(h.catcher.last()?.steps.length).toBe(4);
+    // The clock on the wall goes back forty minutes, and half an hour goes by with nothing done.
+    h.setBack(40 * 60_000);
+    h.advance(30 * 60_000);
+    expect(h.catcher.last()).toBeNull();
+    expect(await h.catcher.take(9)).not.toBe('started');
   });
 
   test('with nothing begun by hand there is nothing to take over', async () => {

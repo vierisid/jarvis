@@ -38,6 +38,7 @@
  * exactly what was put there.
  */
 import { notchAskedHow, type NotchActionAsked, type NotchActionOutcome, type NotchActions } from './actions.ts';
+import { notchForwardNow } from './stage.ts';
 import type { NotchFeatureDef } from './feature.ts';
 import type { NotchInbox } from './inbox.ts';
 import { actRefusal, type NotchJobHands, type NotchJobs, type NotchPut as NotchPutPlace } from './jobs.ts';
@@ -248,7 +249,11 @@ export interface NotchPutter {
 type Place = { x: number; y: number } | 'caret';
 
 export function attachNotchPut(deps: NotchPutDeps): NotchPutter {
-  const now = deps.now ?? Date.now;
+  // Every time here is "how long ago" of something this file was told itself, so it is counted on a clock
+  // that only goes forward. On the wall clock, set back under the running brain, "Put 2 rows here?" could
+  // still be answered twenty minutes after it had left the notch: a typed "yes" pasted the rows at the old
+  // place (the audit of 1 December 2026).
+  const now = deps.now ?? notchForwardNow;
   const log = deps.log ?? ((line: string) => console.log(line));
   let held: NotchHeld | null = null;
   /** "Put it here?" is up, or was a moment ago: a few words may still answer it. */

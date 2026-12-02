@@ -59,6 +59,8 @@ export interface NotchCatchDeps {
    */
   count?(request: Record<string, unknown>): Promise<number | null>;
   now?: () => number;
+  /** A clock that only goes forward, for "how long ago". Given `now` and not this (the tests), `now` is this clock too. */
+  ticks?: () => number;
   log?: (line: string) => void;
 }
 
@@ -96,6 +98,9 @@ export function countRequest(rounds: Rounds): Record<string, unknown> | null {
 export function attachNotchCatch(port: NotchCatchPort, deps: NotchCatchDeps): NotchCatch {
   const log = deps.log ?? ((line: string) => console.log(line));
   const now = deps.now ?? Date.now;
+  /** A clock that only goes forward, and when the last thing the person did was heard of on it, by desktop app. */
+  const ticks = deps.ticks ?? (deps.now ? now : () => performance.now());
+  const heard = new Map<string, number>();
   const seen = new Map<string, WatchStep[]>();
   /** Jobs whose offer was turned down or left, and when. */
   const quiet = new Map<string, number>();
@@ -116,7 +121,11 @@ export function attachNotchCatch(port: NotchCatchPort, deps: NotchCatchDeps): No
   /** The round as it stands now: the person may have done another one since it was first seen. */
   const current = (sidecarId: string): Rounds | null => {
     const rounds = findRounds(seen.get(sidecarId) ?? []);
-    return rounds && now() - rounds.at <= NOTCH_CATCH_FRESH_MS ? rounds : null;
+    // The steps carry the time of the machine they were done on, which is another clock than this one, and this
+    // one can be set back while the brain runs: by either alone, what was done an hour ago could count as
+    // just done. Nothing heard of for longer than the window is never fresh, whatever the clocks say.
+    const lately = ticks() - (heard.get(sidecarId) ?? -Infinity) <= NOTCH_CATCH_FRESH_MS;
+    return rounds && lately && now() - rounds.at <= NOTCH_CATCH_FRESH_MS ? rounds : null;
   };
 
   async function countLeft(rounds: Rounds): Promise<number | null> {
@@ -247,6 +256,7 @@ export function attachNotchCatch(port: NotchCatchPort, deps: NotchCatchDeps): No
     if (!step) return;
     const steps = seen.get(sidecarId) ?? [];
     steps.push(step);
+    if (step.kind !== 'gap') heard.set(sidecarId, ticks());
     if (steps.length > NOTCH_WATCH_KEPT) steps.splice(0, steps.length - NOTCH_WATCH_KEPT);
     seen.set(sidecarId, steps);
     if (step.kind === 'gap' || step.kind === 'typed') return;

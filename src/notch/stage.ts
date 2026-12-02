@@ -35,6 +35,14 @@ export const realNotchClock: NotchClock = {
   clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
+/**
+ * The time now on a clock that only goes forward: where the program began, and how long it has run. For "how
+ * long ago" of something a file was told itself. The clock on the wall can be set back, or forward, under a
+ * running program (a laptop that wakes, a time service that corrects it), and an age counted on it is then
+ * wrong by as much.
+ */
+export const notchForwardNow = (): number => performance.timeOrigin + performance.now();
+
 export type NotchLineExtras = Partial<Pick<NotchLine, 'mood' | 'mark' | 'who' | 'src' | 'arrive'>> & {
   /**
    * How the line comes in along the edge when it comes by itself, where that

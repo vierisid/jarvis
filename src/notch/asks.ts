@@ -720,7 +720,14 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
 
   /** What the notch does itself with these words: asked once for an instruction, and kept on it. */
   function sided(ask: Live): NotchSided | null {
-    if (ask.routed === undefined) ask.routed = deps.side?.(ask.heard, { source: ask.source, at: ask.at, ...(ask.reply ? { reply: true } : {}) }) ?? null;
+    if (ask.routed === undefined) {
+      // A walk that stopped before its end says 'Say "go on" to pick it up.' Those words go on with the walk,
+      // and are not asked of the table: there "go on" and "continue" are the job that was shown, and saying
+      // what the notch had just asked for replayed that job's clicks and keys, or asked "Do ... again?", and
+      // the walk did not go on (the audit of 1 December 2026).
+      const walk = !ask.reply && !ask.files?.length && deps.point?.goesOn?.(ask.heard) === true;
+      ask.routed = walk ? null : deps.side?.(ask.heard, { source: ask.source, at: ask.at, ...(ask.reply ? { reply: true } : {}) }) ?? null;
+    }
     return ask.routed;
   }
 

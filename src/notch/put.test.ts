@@ -60,7 +60,7 @@ describe('what is held, and what takes it', () => {
   });
 });
 
-function harness(options: { result?: NotchActResult | null | 'lost'; paused?: () => boolean; read?: (picture: Uint8Array) => Promise<string[][] | null> } = {}) {
+function harness(options: { result?: NotchActResult | null | 'lost'; paused?: () => boolean; read?: (picture: Uint8Array) => Promise<string[][] | null>; ownClock?: boolean } = {}) {
   let toSurface: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
   const pushed: NotchToPage[] = [];
   const port: NotchSurfacePort = {
@@ -95,7 +95,8 @@ function harness(options: { result?: NotchActResult | null | 'lost'; paused?: ()
   const jobs = attachNotchJobs(inbox, { db, hands, sleep: async () => {}, now: () => now, actions, log: () => {} });
   const holds: { what: string; ms: number }[] = [];
   const put = attachNotchPut({
-    inbox, jobs, hands, paused: options.paused, read: options.read, now: () => now, actions, log: () => {},
+    // `ownClock`: the clock it runs on when it is given none, as in the product.
+    inbox, jobs, hands, paused: options.paused, read: options.read, ...(options.ownClock ? {} : { now: () => now }), actions, log: () => {},
     hold: (_sidecarId, what, ms) => { holds.push({ what, ms }); },
   });
   const line = (): NotchLine | null => surface.current().line;
@@ -122,6 +123,22 @@ describe('show it a thing, then point at a place', () => {
     expect(h.put.shown('pc', looked(ROWS))).toBe(false);
     expect(h.holds).toEqual([{ what: '3 rows', ms: NOTCH_HOLD_MS }]);
     expect(h.put.held()).toMatchObject({ what: '3 rows' });
+  });
+
+  // The audit of 1 December 2026: every "how long ago" here was counted on the wall clock. Set back under the
+  // running brain, "Put 2 rows here?" could be answered twenty minutes after it had left the notch.
+  test('how long a thing is held is not counted on the clock on the wall', () => {
+    const h = harness({ ownClock: true });
+    h.put.shown('pc', looked(ROWS));
+    expect(h.put.held()).toMatchObject({ what: '3 rows' });
+    const wall = Date.now;
+    try {
+      // The wall clock jumps an hour ahead, and then two hours back: what is held is neither forgotten nor kept for it.
+      Date.now = () => wall() + 3_600_000;
+      expect(h.put.held()).toMatchObject({ what: '3 rows' });
+      Date.now = () => wall() - 7_200_000;
+      expect(h.put.held()).toMatchObject({ what: '3 rows' });
+    } finally { Date.now = wall; }
   });
 
   test('a click on a field while it is held asks, and a yes puts it there', async () => {

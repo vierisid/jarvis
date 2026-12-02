@@ -375,6 +375,11 @@ export interface NotchTeachDeps {
   catcher?: () => NotchCatch | null;
   paused?: () => boolean;
   now?: () => number;
+  /**
+   * A clock that only goes forward, for "how long ago": the one on the wall can be set back under a running
+   * program. Given `now` and not this (the tests), `now` is this clock too.
+   */
+  ticks?: () => number;
   log?: (line: string) => void;
 }
 
@@ -413,7 +418,29 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
   /** The showing under way. */
   let session: { count: number; last: string; ended: 'done' | 'gone' | null; waiters: Set<() => void>; unhear: () => void; cap: ReturnType<typeof setTimeout> | null } | null = null;
   /** The rounds of the last showing, moved on by what Jarvis did since: where "run it on nine rows" goes on from. */
-  let fresh: { rounds: Rounds; learned: string } | null = null;
+  /**
+   * How long ago something was, on a clock that only goes forward. Counted on the wall clock, a job was "just
+   * shown" for as long as that clock had been set back plus three minutes: "continue", said half an hour later
+   * in another window, replayed its clicks and keys at once (the audit of 1 December 2026; the owner's machine
+   * sets its clock back under running programs). Three minutes are three minutes.
+   */
+  const ticks = deps.ticks ?? (deps.now ? now : () => performance.now());
+  /** When each job was shown, on that clock. Only in this run of the brain: a job shown before it is not "just shown". */
+  const shownTicks = new Map<string, number>();
+  const justShown = (learned: NotchLearned): boolean => {
+    const at = shownTicks.get(learned.id);
+    return at !== undefined && ticks() - at < NOTCH_TEACH_FRESH_MS;
+  };
+  /**
+   * The job "it" is in "do it again": the one that was last shown or last done, whichever came later. It was
+   * the newest one ever shown: with two jobs, running the older one from its row and then saying "do it
+   * again" did the other, at once when its window was in front (the audit of 1 December 2026). Only of this
+   * run of the brain; before anything was shown or done in it, it is the newest job there is.
+   */
+  let lastJob: string | null = null;
+  const it = (): NotchLearned | null => (lastJob ? store.get(lastJob) ?? null : null) ?? store.all()[0] ?? null;
+  /** `since`: when the rounds were shown or last done, on the clock that only goes forward. */
+  let fresh: { rounds: Rounds; learned: string; since: number } | null = null;
   let stopped = false;
   let tells = 0;
 
@@ -451,11 +478,11 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
       async run(options) {
         const end = await plan.run(options);
         // Where the next one would begin, should the person ask for more.
-        if (fresh?.learned === learnedId) fresh = { rounds: advanceRounds(rounds, run.done, now()), learned: learnedId };
+        if (fresh?.learned === learnedId) fresh = { rounds: advanceRounds(rounds, run.done, now()), learned: learnedId, since: ticks() };
         return end;
       },
     }, asked);
-    if (began) fresh = { rounds, learned: learnedId };
+    if (began) fresh = { rounds, learned: learnedId, since: ticks() };
     return began;
   }
 
@@ -562,10 +589,11 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
         const placed = learned.placed && (onlyPlace || await windowThere(learned.placed)) ? learned.placed : null;
         const plan = placed ? placedPlan(learned, placed) : skillPlan(learned);
         if (!deps.jobs.start(plan, by)) tell(['I am in the middle of something else.']);
+        else lastJob = learned.id;
       })();
     };
     if (!effect.deletes || asked) {
-      if (!said || now() - learned.createdAt < NOTCH_TEACH_FRESH_MS) { begin(); return; }
+      if (!said || justShown(learned)) { begin(); return; }
       void (async () => {
         if (await windowInFront(learned.placed)) { begin(); return; }
         if (stopped) return;
@@ -620,6 +648,8 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
     }
     const where = saved.apps.length ? `in ${saved.apps.slice(0, 2).join(' and ')}` : 'on your screen';
     const row = store.add(saved.skill, what ?? `${saved.steps} steps ${where}`, saved.steps, teachPlaced(interactions));
+    shownTicks.set(row.id, ticks());
+    lastJob = row.id;
     log(`[notch] a job was shown and saved: ${saved.steps} step(s)`);
     const shown = findRounds(teachShapes(interactions));
     if (shown && now() - shown.at < NOTCH_TEACH_FRESH_MS) {
@@ -640,7 +670,7 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
         return;
       }
       // The rest of it is there to do now.
-      fresh = { rounds, learned: row.id };
+      fresh = { rounds, learned: row.id, since: ticks() };
       const left = await countLeft(rounds);
       const per = rounds.steps.length;
       const parts: NotchPart[] = [
@@ -778,7 +808,7 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
    */
   function runItAsked(count: number | null): void {
     if (deps.paused?.()) { tell(['Everything is stopped. Wake me first.']); return; }
-    const learned = fresh ? store.get(fresh.learned) ?? null : store.all()[0] ?? null;
+    const learned = fresh ? store.get(fresh.learned) ?? null : it();
     const what = learned ? short(learned.what, 60) : 'what you began';
     const deletes = learned ? deps.effect(learned.skill).deletes === true : false;
     const line = (): NotchPart[] => (deletes ? ['That job ', em('deletes'), ' something. Do ', em(what), ' again?'] : [learned ? 'Do ' : 'Go on with ', em(what), learned ? ' again?' : '?']);
@@ -801,7 +831,7 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
     if (deps.paused?.()) { tell(['Everything is stopped. Wake me first.']); return; }
     if (deps.jobs.busy()) { tell(['I am in the middle of something. Stop it first.']); return; }
     // The rounds of the last showing, while they are still where to go on from.
-    if (fresh && now() - fresh.rounds.at < NOTCH_TEACH_FRESH_MS) {
+    if (fresh && ticks() - fresh.since < NOTCH_TEACH_FRESH_MS) {
       let n = count;
       if (n === null) {
         n = await countLeft(fresh.rounds);
@@ -839,7 +869,7 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
       tell(['Do one by hand first, then say it again. I go on from where you are.'], 'careful', 5200);
       return;
     }
-    const [last] = store.all();
+    const last = it();
     if (!last) { tell(['I have not been shown a job yet. Say "watch me" and do it once.'], 'confused', 4600); return; }
     // By words alone: at once when it was only just shown or its window is in front, and asked about otherwise.
     // Asked already (`runItAsked`): done, as a press on its row is.
@@ -873,6 +903,7 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
           try { deps.forget(row.skill); } catch (error) { log(`[notch] a shown job's skill could not be removed: ${error instanceof Error ? error.message : String(error)}`); }
           store.remove(row.id);
           if (fresh?.learned === row.id) fresh = null;
+          if (lastJob === row.id) lastJob = null;
         }
       }
     }
