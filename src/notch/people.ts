@@ -2082,9 +2082,23 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   /** The requests whose item is on the notch right now. */
   const onNotch = new Set<string>();
 
+  /**
+   * Whether a question of the engine's is about somebody else than the one whose line would answer it. The
+   * link gives a question to the newest call that names its kind, and a question can come late: Sam's
+   * request, slow to open, was put to the line that asked about Anna's, and the yes given to Anna's words
+   * began Sam's with no question (the audit of 1 December 2026). Such a question is closed unanswered, which
+   * leaves what it was about waiting. One that names no device is taken as before.
+   */
+  const aboutSomebodyElse = (decision: PeerDecision | undefined, from: PeerPerson): boolean => {
+    if (!decision?.device || decision.device === from.id) return false;
+    log('[notch] a question of the engine was about somebody else than the line that would answer it: closed unanswered');
+    return true;
+  };
+
   /** "Sam asks me: ... Do it here?" The answer to the engine's own question about the request. */
   function approve(stage: NotchStage, from: PeerPerson, row: PeerRequestRow, waiting: Waiting) {
-    return async (): Promise<Record<string, unknown> | null> => {
+    return async (decision?: PeerDecision): Promise<Record<string, unknown> | null> => {
+      if (aboutSomebodyElse(decision, from)) return null;
       waiting.reached();
       if (waiting.over()) return null;
       const whole = row.words.length <= NOTCH_PEOPLE_REQUEST_MAX;
@@ -2118,7 +2132,8 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
 
   /** "For Sam: ... Send only that?" The answer to the engine's own question about what is about to leave. */
   function sendOnly(stage: NotchStage, from: PeerPerson, answer: string, waiting: Waiting, shown?: (asked: NotchActionAsked) => void) {
-    return async (): Promise<Record<string, unknown> | null> => {
+    return async (decision?: PeerDecision): Promise<Record<string, unknown> | null> => {
+      if (aboutSomebodyElse(decision, from)) return null;
       waiting.reached();
       if (waiting.over()) return null;
       const lines = answer.split('\n');

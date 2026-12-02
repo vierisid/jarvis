@@ -204,6 +204,12 @@ Each has a test that fails without it.
     with nothing on it for as long as the engine was silent, and a tap opened nothing.
 25. **A decision goes to the newest call that names its kind.** A call can outlive the script that
     made it (a sign-in waits minutes for the browser). The next try is answered, not the dead one.
+    A question about a request, or about an answer that is about to leave, is answered only by
+    the line of the person it names (`aboutSomebodyElse` in `src/notch/people.ts`, since 2
+    December 2026): the engine's question about Sam's request, come late, was put to the line
+    that asked about Anna's, and the yes to Anna's words began Sam's with no question; "Send it"
+    for Anna's answer sent Sam's, unseen. Such a question is closed unanswered, and what it was
+    about waits to be asked. Two requests of the same person are still told apart by nothing.
 26. **A code window does not outlive its script.** When something takes the notch while a code is
     open, the window is closed and the notch says so when it is free again.
 27. **What cannot be seen is not there.** Every format character (the marks that hide, join or

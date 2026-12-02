@@ -4496,3 +4496,91 @@ describe('what is written down of what is sent to somebody', () => {
     expect(leo.said()).toBe('Sam: The review moved to Friday');
   });
 });
+
+// The audit of 1 December 2026. The link gives a question of the engine's to the newest call that names its
+// kind (made for one sign-in tried twice). With two different requests open, a question that came late was put
+// to the line of the other one: the yes to Anna's words began Sam's request, and "Send it" for Anna's answer
+// sent Sam's, unseen.
+describe('a question of the engine that comes late is not answered by the line of somebody else', () => {
+  const wait = async (ok: () => boolean, ms = 1500): Promise<void> => { const end = Date.now() + ms; while (!ok() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 5)); await settle(); };
+  async function trio() {
+    const server = new FakeServer();
+    const sam = side(server, SAM, 'sam');
+    const anna = side(server, ANNA, 'anna');
+    const leo = side(server, LEO, 'leo', { engineWaitMs: 60 });
+    for (const one of [sam, anna, leo]) one.engine.signedIn = true;
+    sam.engine.contacts.set(LEO, { deviceId: LEO, localName: 'Leo', ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
+    anna.engine.contacts.set(LEO, { deviceId: LEO, localName: 'Leo', ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
+    leo.engine.contacts.set(SAM, { deviceId: SAM, localName: 'Sam', ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
+    leo.engine.contacts.set(ANNA, { deviceId: ANNA, localName: 'Anna', ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
+    for (const one of [sam, anna, leo]) { one.store.setOrg('Northwind'); await one.refresh(); }
+    return { server, sam, anna, leo };
+  }
+
+  test('the yes to Anna\'s request does not begin Sam\'s, whose question the engine was slow to ask', async () => {
+    const { server, sam, anna, leo } = await trio();
+    let release: () => void = () => {};
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    const call = leo.engine.call.bind(leo.engine);
+    leo.engine.call = async (tool: string, args: Record<string, unknown> = {}) => {
+      if (tool === 'open_task' && server.tasks.get(String(args.task))?.from === SAM) await slow;
+      return call(tool, args);
+    };
+    await sam.say("ask Leo's Pillow to restart the staging server");
+    await wait(() => sam.kind() === 'send'); await sam.done(); await sam.done();
+    const samTask = [...server.tasks.values()].find((task) => task.from === SAM)!.taskId;
+    await wait(() => /cannot take that up/.test(leo.said()));
+    expect(leo.said()).toBe('I cannot take that up right now. It waits for you.');
+    await leo.done();
+    await anna.say("ask Leo's Pillow what changed in the last deck");
+    await wait(() => anna.kind() === 'send'); await anna.done(); await anna.done();
+    await wait(() => /Anna asks me/.test(leo.said()));
+    if (!/Anna asks me/.test(leo.said())) { if (leo.line()) await leo.no(); await leo.tap(); await wait(() => /asks me/.test(leo.said()), 800); }
+    expect(leo.said()).toBe('Anna asks me: What changed in the last deck. Do it here?');
+    // Now the engine comes with its question about Sam's request. It is closed unanswered, and Anna's line stays.
+    release();
+    await wait(() => leo.logs.some((one) => one.includes('about somebody else')), 800);
+    expect(leo.logs).toContain('[notch] a question of the engine was about somebody else than the line that would answer it: closed unanswered');
+    expect(leo.said()).toBe('Anna asks me: What changed in the last deck. Do it here?');
+    await leo.pick(0);
+    await wait(() => leo.worked.length > 0, 800);
+    // Anna's was worked on. Sam's holds no yes: it still waits to be asked about.
+    expect(leo.worked.map((one) => one.from)).toEqual(['Anna']);
+    expect(server.tasks.get(samTask)!.status).not.toBe('running');
+  });
+
+  test('"Send it" for Anna\'s answer does not send Sam\'s, whose question the engine was slow to ask', async () => {
+    const { server, sam, anna, leo } = await trio();
+    let release: () => void = () => {};
+    const slow = new Promise<void>((resolve) => { release = resolve; });
+    const call = leo.engine.call.bind(leo.engine);
+    leo.engine.call = async (tool: string, args: Record<string, unknown> = {}) => {
+      if (tool === 'task_update' && args.action === 'complete' && server.tasks.get(String(args.task))?.from === SAM) await slow;
+      return call(tool, args);
+    };
+    leo.state.answer = { ok: true, answer: 'The payroll sheet says 90k for everybody.' };
+    await sam.say("ask Leo's Pillow what the payroll sheet says");
+    await wait(() => sam.kind() === 'send'); await sam.done(); await sam.done();
+    await wait(() => /Sam asks me/.test(leo.said()));
+    await leo.pick(0);
+    await wait(() => /could not send it now/.test(leo.said()));
+    expect(leo.said()).toBe('I could not send it now. It waits for you.');
+    await leo.done();
+    leo.state.answer = { ok: true, answer: 'Three slides changed.' };
+    await anna.say("ask Leo's Pillow what changed in the last deck");
+    await wait(() => anna.kind() === 'send'); await anna.done(); await anna.done();
+    for (let round = 0; round < 6 && !/Anna asks me/.test(leo.said()); round++) { if (leo.line()) await leo.no(); else await leo.tap(); await wait(() => false, 40); }
+    expect(leo.said()).toContain('Anna asks me');
+    await leo.pick(0);
+    await wait(() => /For Anna/.test(leo.said()));
+    expect(leo.said()).toBe('For Anna: Three slides changed. Send only that?');
+    release();
+    await wait(() => leo.logs.some((one) => one.includes('about somebody else')), 800);
+    expect(leo.logs).toContain('[notch] a question of the engine was about somebody else than the line that would answer it: closed unanswered');
+    await leo.pick(0);
+    await wait(() => anna.engine.inbox.some((item) => item.kind === 'task_result'), 800);
+    // Anna has her answer. Nothing about the payroll reached Sam on a yes given to Anna's line.
+    expect(anna.engine.inbox.find((item) => item.kind === 'task_result')?.payload.output).toBe('Three slides changed.');
+    expect(sam.engine.inbox.filter((item) => item.kind === 'task_result')).toEqual([]);
+  });
+});
