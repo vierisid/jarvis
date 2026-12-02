@@ -3304,9 +3304,32 @@ describe('a time that is free for two people', () => {
     // The same model is asked about a sentence that is no such entry, so the test would see it if it were.
     expect(reads.sam.people.read('can you sort out when Leo and I should talk about my calendar')).not.toBeNull();
     expect(reads.sam.readState.asked).toHaveLength(1);
+    // A sentence that only has "meeting", "call" or "chat" and "with Leo" in it asks for no time: the owner's free
+    // times went to Leo's machine on each of these (the audit of 1 December 2026). They are for the assistant.
+    for (const said of ['cancel my meeting with Leo tomorrow', 'I have a call with Leo at 3, what should I prepare', 'how long was my meeting with Leo yesterday',
+      'draft an agenda for the meeting with Leo', 'what did I discuss in the call with Leo', 'paste the link into the chat with Leo', 'move my 3 pm call with Leo to Friday',
+      'I need the notes from my call with Leo', 'get me the minutes of the meeting with Leo', 'book a table for my meeting with Leo', 'I want to talk about my call with Leo',
+      'did you find a time with Leo', 'how do I book a meeting with Leo', "don't book a call with Leo", 'I need an hour to prepare for the meeting with Leo',
+      'send the invite for the sync with Leo']) expect([said, routes(said)]).toEqual([said, null]);
+    // A time that is asked for is still one, said the ways it is said.
+    for (const said of ['schedule a call with Leo', 'arrange a meeting with Leo for next week', 'I want 30 minutes with Leo', "I'd like a quick chat with Leo", 'can I have half an hour with Leo',
+      "let's have a call with Leo", 'I need to find a time with Leo', 'grab a slot with Leo this week', 'Pillow, find me a time with Leo'])
+      expect([said, routes(said)]).toEqual([said, 'Find a time with Leo: 30 minutes']);
+    // And a model that reads a time into a meeting there already is, is not listened to: nothing goes to Leo.
+    for (const said of ['can we push my meeting with Leo', 'please take the call with Leo off for today']) {
+      const before = reads.sam.readState.asked.length;
+      expect([said, await reads.sam.people.read(said)]).toEqual([said, null]);
+      expect(reads.sam.readState.asked.length).toBe(before + 1);
+    }
+    expect(reads.sam.logs.join('\n')).toContain('is about a meeting there already is: not taken');
+    // A time asked for beside such a meeting is still read as one.
+    expect((await reads.sam.people.read('could we find a time for the call with Leo'))?.did).toBe('Find a time with Leo: 30 minutes');
     // Looking for a time is still that, wherever the calendar is named.
     for (const said of ['find a time with Leo in my calendar', 'look at my calendar and find a slot with Leo']) expect([said, routes(said)]).toEqual([said, 'Find a time with Leo: 30 minutes']);
     expect(peerTimeMinutes('a quick call')).toBe(30);
+    // "Half an hour" is half an hour: it has "an hour" in it, and was taken for a whole one.
+    for (const said of ['book half an hour with Leo', 'find half an hour with Leo', 'I need a half hour with Leo']) expect([said, peerTimeMinutes(said)]).toEqual([said, 30]);
+    for (const said of ['find an hour with Leo', 'book 2 hours with Leo', 'an hour and a half with Leo']) expect([said, peerTimeMinutes(said)]).toEqual([said, 60]);
     expect(peerTimeMinutes('15 minutes')).toBe(30);
     expect(peerTimeMinutes('90 min')).toBe(60);
     expect(peerTimeCalendarUrl('Leo Rossi & co', at(21, 10), 60)).toBe('https://calendar.google.com/calendar/render?action=TEMPLATE&text=Leo%20Rossi%20%26%20co&dates=20270121T100000Z/20270121T110000Z');
@@ -4227,6 +4250,30 @@ describe('a sentence read by the model', () => {
     for (let round = 0; round < 4; round++) { await settle(); await leo.people.look(); await sam.people.look(); }
     // Half an hour or an hour are the lengths the two Pillows compare: 45 minutes is asked for as an hour, as in the fixed words.
     expect(peerNoteRead(leo.engine.inbox[0]!.payload.text as string).note).toMatchObject({ kind: 'time-ask', minutes: 60 });
+  });
+
+  test('a word for several who are named together goes to nobody when the model answers for one of them', async () => {
+    const { sam, leo, anna } = await three();
+    // The audit of 1 December 2026: "Telling Leo: I'm late…" came up, and nothing said that Anna was told nothing.
+    for (const [said, says] of [
+      ["tell Leo and Anna I'm late", '{"kind":"tell","to":[1],"words":"I\'m late"}'],
+      ['let Anna and Leo know the review moved', '{"kind":"tell","to":[2],"words":"The review moved."}'],
+      ['could you check with Anna, Leo if Thursday works', '{"kind":"ask","to":[1],"words":"Does Thursday work?"}'],
+      ['I should sit down with Leo & Anna for an hour', '{"kind":"time","to":[1],"minutes":60}'],
+      ['Leo and Anna have to see what I just marked', '{"kind":"look","to":[2]}'],
+      ['the deck should go over to Leo and Anna', '{"kind":"file-to","to":[1],"what":"the deck"}'],
+    ] as const) {
+      sam.readState.says = says;
+      expect([said, await sam.hear(said)]).toEqual([said, 'nothing']);
+      expect([said, sam.line()]).toEqual([said, null]);
+    }
+    expect(sam.logs.filter((one) => one.includes('was read by the model as for fewer of them: not taken')).length).toBe(6);
+    expect(leo.engine.inbox.length + anna.engine.inbox.length).toBe(0);
+    // Somebody who is only spoken of beside the one it is for is not named together with them.
+    sam.readState.says = '{"kind":"tell","to":[1],"words":"Anna lost her keys."}';
+    expect(await sam.hear('could you let Leo know that Anna lost her keys')).toBe('read');
+    expect(sam.said()).toBe('Telling Leo: Anna lost her keys.');
+    await sam.answer('undo');
   });
 
   test('beside somebody here, a name that is nobody here: it is not read, and goes to nobody', async () => {

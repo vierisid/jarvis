@@ -154,11 +154,11 @@ export const NOTCH_PEOPLE_READ_KINDS: readonly string[] = [
   '- "file-from": the owner wants a file that the colleague has. "get me the logo from Leo", "I need the Q3 numbers from Leo", "can Leo send me the contract", "ask Leo for the latest deck".',
   '- "file-to": the owner wants a file of their own to go to the colleague. "send Leo the deck", "Leo needs the budget, send it over", "share the contract with Leo and Anna".',
   `- "do": something for the colleague's ${NOTCH_NAME} to find out or to do on the colleague's laptop. Only when their ${NOTCH_NAME}, laptop or computer is what is asked. "ask Leo's ${NOTCH_NAME} what changed in the last deck", "restart the server on Leo's laptop", "can you check on Leo's computer whether the build passed".`,
-  '- "time": a time for the owner and the colleague to meet or talk. "find half an hour with Leo", "when can Leo and I talk", "I need a call with Leo this week".',
+  '- "time": a new time is to be found for the owner and the colleague to meet or talk. "find half an hour with Leo", "when can Leo and I talk", "I need a call with Leo this week". Only when a time is asked for. A meeting or call with the colleague that there already is, is not this: to cancel or move it, to prepare for it, what was said in it, its notes, agenda or link are all "none".',
   '- "look": the owner wants the colleague to see what the owner has just circled or pointed at on the screen. "show this to Leo", "Leo should see this", "send Leo what I circled".',
 ];
 /** What is "none" of them. */
-export const NOTCH_PEOPLE_READ_NONE = 'An email, a text message or a call by another service; a calendar entry; a reminder for the owner; a question about the colleague ("what did Leo say?", "when did Leo last write?"); something to be looked up or done on the owner\'s own computer; or a sentence in which the colleague is only mentioned.';
+export const NOTCH_PEOPLE_READ_NONE = 'An email, a text message or a call by another service; a calendar entry; a meeting or a call that there already is ("cancel my meeting with Leo", "what did I discuss in the call with Leo"); a reminder for the owner; a question about the colleague ("what did Leo say?", "when did Leo last write?"); something to be looked up or done on the owner\'s own computer; or a sentence in which the colleague is only mentioned.';
 /** How the words that go to the colleague are written, and whom it can be for. */
 export const NOTCH_PEOPLE_READ_WORDS: readonly string[] = [
   '- For "tell" and "ask", "words" is the message as the colleague will read it: from the owner, said to them. Turn it to the reader. "tell Leo I love him" gives "I love you". "tell Leo his deck is great" gives "Your deck is great". "tell Leo to call me" gives "Call me." "ask Leo if he is coming tomorrow" gives "Are you coming tomorrow?" "ask Leo how he is" gives "How are you?"',
@@ -168,7 +168,7 @@ export const NOTCH_PEOPLE_READ_WORDS: readonly string[] = [
   '- For "file-from" and "file-to", "what" is the owner\'s own words for the file, without the colleague: "the Q3 numbers", "the latest deck", "budget.xlsx".',
   `- For "do", "words" is what their ${NOTCH_NAME} is to do or to find out, said to it: "Restart the server.", "What changed in the last deck?"`,
   '- For "time", "minutes" is how long it is to be, and 30 when that was not said.',
-  '- "to" is the numbers of the colleagues it is for, from the list. Only "file-to" can be for more than one. When it is also for somebody who is not in the list, or it is not clear for whom it is, the kind is "none".',
+  '- "to" is the numbers of the colleagues it is for, from the list. Only "file-to" can be for more than one. When anything else is meant for more than one of them ("tell Leo and Anna I am late"), the kind is "none": never pick one of them. When it is also for somebody who is not in the list, or it is not clear for whom it is, the kind is "none".',
 ];
 
 export const NOTCH_PEOPLE_READ_SYSTEM = [

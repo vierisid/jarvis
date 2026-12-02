@@ -602,6 +602,17 @@ time in its own calendar, filled in, to save there.
 - Half an hour or an hour, in the next seven days, on working days, nine to six. "Next month"
   and "on Saturday" are not looked for.
 - Two people. "A time with Leo and Anna" is not found.
+- Only a sentence that asks for a time: a verb that wants one ("find", "book", "set up",
+  "schedule", "I need", "can I have") and then the time as a new one ("a slot", "30 minutes",
+  "an hour", "a call"), or "when are Leo and I both free". The owner's free times go to the
+  other machine on it, so "meeting", "call" or "chat" beside "with Leo" is not enough: "cancel
+  my meeting with Leo tomorrow", "I have a call with Leo at 3, what should I prepare", "what
+  did I discuss in the call with Sam" and "paste the link into the chat with Leo" each began a
+  comparing until 2 December 2026 (`timed` in `src/notch/people.ts`). A meeting with them that
+  there already is ("my meeting with Leo", "the 3 pm call with Leo") is never a time to find by
+  the fixed words, and a model that reads one into such a sentence is not listened to unless
+  the sentence also asks for a time ("find a time for the call with Leo").
+- "Half an hour" is half an hour. It has "an hour" in it and was asked for as an hour.
 - The entry is each person's own. Nobody is invited to the other's.
 - Somebody with no calendar that Pillow can read is told so, and so is the one who asks.
 - An answer that comes after the asker's line has left arrives as news. An asking for one time
@@ -902,7 +913,10 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
 143. **It can only go to somebody the sentence names.** The model is shown those people and
      nobody else, by number. A number that is not in its list, a word for several people at
      once, or a name beside them that is nobody here ("send Leo and Bob the deck"): no reading,
-     and it goes to nobody.
+     and it goes to nobody. Nor does a reading for fewer people than the sentence names
+     together: "tell Leo and Anna I'm late", answered by the model for Leo, went to Leo alone
+     until 2 December 2026, and nothing said that Anna was told nothing (`namedWith`). Somebody
+     who is only spoken of ("let Leo know that Anna lost her keys") is not named together.
 144. **"None" is an answer.** "What did Leo say in his last email", "email Leo the invoice",
      "remind me to call Leo": the sentence is an instruction like any other and runs as one.
 145. **Words about the reader are turned to the reader.** "Tell Leo I love him" reaches Leo as "I

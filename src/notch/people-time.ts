@@ -68,7 +68,8 @@ export const isTimeNote = (note: PeerNote | null): note is PeerTimeNote => !!not
 export function peerTimeMinutes(text: string): number {
   const said = text.toLowerCase();
   const told = /\b(\d{1,3})\s*(?:min(?:ute)?s?|m)\b/.exec(said);
-  const minutes = told ? Number(told[1]) : /\b(?:an|one|1|a full)\s+hour\b|\b60\b/.test(said) ? 60 : 30;
+  // "Half an hour" has "an hour" in it, and was read as an hour: the half is looked for first.
+  const minutes = told ? Number(told[1]) : /(?<!\bhalf\s)\b(?:an|one|1|a full)\s+hour\b|\b(?:\d{1,2}|two|three)\s+hours\b|\b60\b/.test(said) ? 60 : 30;
   return minutes > 30 && PEER_TIME_MINUTES.includes(60) ? 60 : 30;
 }
 

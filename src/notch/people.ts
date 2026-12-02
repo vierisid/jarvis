@@ -1528,12 +1528,45 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     return null;
   }
 
+  /** The words for a time that is wanted: "a slot", "30 minutes", "a call". */
+  const TIME_WORD = '(?:times?|slots?|meeting|call|catch[- ]?up|sync|chat|minutes?|mins?|hour|half an hour)';
+  /** A verb that wants one: "find", "book", "set up", "I need", "can I have". */
+  const TIME_WANTS = "(?:find|get|book|schedule|set\\s*up|arrange|plan|organi[sz]e|fix|grab|need|want|(?:would|['’]d)\\s+like|(?:(?:can|could|may)\\s+(?:i|we)|let['’]?s|let\\s+us|(?:want|need|like)\\s+to)\\s+have)";
+  /** What cannot stand between that verb and the time: it makes the time one there already is ("my", "the"), or the verb's thing something else ("the notes from"). */
+  const TIME_NOT_NEW = '(?:the|my|our|your|his|her|their|its|that|this|these|those|to|from|of|for|in|into|on|at|about|after|before|during|with|and|or|not|no|if|when|what|how|why|who)';
+  /** "Find a time", "get me 30 minutes", "book a quick call": a time that is asked for, as a new one. */
+  const TIME_WANTED = `\\b${TIME_WANTS}(?:\\s+(?:me|us))?(?:\\s+(?!${TIME_NOT_NEW}\\b)[\\p{L}\\p{N}'’-]+){0,3}?\\s+${TIME_WORD}\\b`;
+  /** How one person is named in a sentence: by the whole name, and by the first when nobody else here has it. */
+  const calledAs = (one: PeerPerson, people: readonly PeerPerson[]): string[] => {
+    const first = one.name.split(' ')[0]!;
+    const alone = people.filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1;
+    return (alone && first !== one.name ? [one.name, first] : [one.name]).map((name) => `(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}'’])`);
+  };
+  /** Who is named together with somebody in a sentence: "Leo and Anna", "Anna, Leo and Sam", "Leo & Anna". */
+  const namedWith = (said: string, one: PeerPerson): PeerPerson[] => {
+    const all = others();
+    const join = '\\s*(?:,\\s*(?:(?:and|or)\\s+)?|\\s(?:and|or)\\s+|&|\\+)\\s*';
+    return all.filter((other) => other.id !== one.id && calledAs(one, all).some((a) => calledAs(other, all).some((b) => new RegExp(`${a}${join}${b}|${b}${join}${a}`, 'iu').test(said))));
+  };
+  /** "My meeting with Leo", "the 3 pm call with Leo", "tomorrow's sync with Leo": a meeting with them that there already is. */
+  const meetingThereIs = (said: string, one: PeerPerson): boolean => calledAs(one, others()).some((them) =>
+    new RegExp(`\\b(?:the|my|our|your|that|this|his|her|their|(?:today|tonight|tomorrow|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|week|month)['’]s)\\s+(?:[\\p{L}\\p{N}:.-]+\\s+){0,2}?(?:meeting|call|catch[- ]?up|sync|chat|appointment|1:1|one[- ]on[- ]one)\\s+with\\s+${them}`, 'iu').test(said));
+
   /**
    * A time that is wanted with somebody: with whom, and for how long.
    *
    *   "find a time with Leo"                "find 30 minutes with Leo this week"
    *   "when are Leo and I both free"        "set up a meeting with Leo"
    *   "book an hour with Leo"               "get a slot with Leo"
+   *
+   * Only a sentence that asks for a time to be found: a verb that wants one
+   * and then the time, as a new one ("a slot", "30 minutes", "an hour").
+   * The owner's free times go to the other machine on this, so a sentence
+   * that only has "meeting", "call" or "chat" and "with Leo" in it is not
+   * enough: "cancel my meeting with Leo tomorrow", "I have a call with Leo
+   * at 3, what should I prepare", "what did I discuss in the call with Sam"
+   * and "paste the link into the chat with Leo" each began a comparing of
+   * calendars (the audit of 1 December 2026). Those are for the assistant.
    *
    * Not a word to Leo ("ask Leo when he is free" is a question for Leo), and
    * not more than one person. And not an entry for the owner's own calendar:
@@ -1546,15 +1579,15 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     if (/^(?:(?:please|ok|okay|hey|jarvis|pillow)[,\s]+)*(?:tell|ask|message|ping|send|give|share|forward)\b/i.test(said)) return null;
     if (calendarEntry(said)) return null;
     const people = others().slice().sort((a, b) => b.name.length - a.name.length);
+    // A question about a time ("did you find a time with Leo", "how do I book a call with Leo") and a time that is not wanted ("don't book a call with Leo") ask for none.
+    const asksForNone = /^(?:(?:please|ok|okay|hey|jarvis|pillow|so|and|but)[,\s]+)*(?:did|do|does|have|has|had|was|were|is|are|am|what|why|who|whom|whose|which|how|where)\b/i.test(said) || /\b(?:don['’]?t|do\s+not|never|not|no\s+need)\b/i.test(said);
     for (const one of people) {
-      const first = one.name.split(' ')[0]!;
-      const alone = people.filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1;
-      for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) {
-        const them = `(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}'’])`;
-        const timeWord = '(?:time|times|slot|slots|meeting|call|catch[- ]?up|sync|chat|minutes?|mins?|hour|half an hour)';
-        const withThem = new RegExp(`\\b${timeWord}\\b.*\\bwith\\s+${them}`, 'iu').test(said) || new RegExp(`\\bwith\\s+${them}\\b.*\\b${timeWord}\\b`, 'iu').test(said);
+      for (const them of calledAs(one, people)) {
+        const withThem = !asksForNone && (new RegExp(`${TIME_WANTED}.*\\bwith\\s+${them}`, 'iu').test(said) || new RegExp(`\\bwith\\s+${them}\\b.*${TIME_WANTED}`, 'iu').test(said));
         const bothFree = new RegExp(`\\bwhen\\s+(?:are|am|is|can|could)\\b.*${them}.*\\b(?:free|meet|available)\\b`, 'iu').test(said);
         if (!withThem && !bothFree) continue;
+        // A meeting with them that there already is: the sentence is about that one.
+        if (meetingThereIs(said, one)) return null;
         // "A time with Leo and Anna": more than one person. Not found between two.
         if (new RegExp(`${them}\\s*(?:,|and\\b|&)\\s*(?!I\\b)\\p{Lu}`, 'u').test(said) || new RegExp(`\\p{Lu}[\\p{L}'’-]*\\s*(?:,|and\\b|&)\\s*${them}`, 'u').test(said.replace(/^when\s+(?:are|can|could)\s+/i, '').replace(/\b(?:I|me)\b/g, ''))) return null;
         return { person: one, minutes: peerTimeMinutes(said) };
@@ -1703,7 +1736,10 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       const when = timed(text);
       return when ? { did: `Find a time with ${when.person.name}: ${when.minutes} minutes`, run: () => times.find(when.person, when.minutes) } : null;
     }),
-    never: ['put a meeting with Sam on my calendar for Friday', 'add the call with Leo to my calendar'],
+    never: ['put a meeting with Sam on my calendar for Friday', 'add the call with Leo to my calendar',
+      // A meeting there already is, or one that is only spoken of: nothing asks for a time (the audit of 1 December 2026).
+      'cancel my meeting with Leo tomorrow', 'I have a call with Leo at 3, what should I prepare', 'how long was my meeting with Sam yesterday',
+      'draft an agenda for the meeting with Anna', 'what did I discuss in the call with Sam', 'paste the link into the chat with Leo'],
   },
   // A file of the owner's own that is to go to somebody: found here, and offered as a dropped one is.
   { ...sends('give', 'send somebody a file of mine', ['send Leo the deck'], (text) => {
@@ -1800,12 +1836,18 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    * the same code, with the same line and the same moment to take it back.
    * Null: it is for nobody here.
    */
-  function act(got: { read: PeopleReading; list: PeerPerson[] }): { did: string; run(): void } | null {
+  function act(got: { read: PeopleReading; list: PeerPerson[] }, text?: string): { did: string; run(): void } | null {
     const { read } = got;
     if (read.kind === 'none') return null;
     // Somebody who left the organisation while the model read is nobody.
     const people = read.to.map((at) => got.list[at]).filter((one): one is PeerPerson => !!one && others().some((other) => other.id === one.id));
     if (people.length === 0 || people.length !== read.to.length) return null;
+    // "Tell Leo and Anna I'm late", and a model that answers for Leo: a reading for fewer people than were named
+    // together goes to nobody. It went to Leo alone, and nothing said that Anna was told nothing.
+    if (text !== undefined && people.some((each) => namedWith(text, each).some((other) => !people.some((got) => got.id === other.id)))) {
+      log('[notch] a sentence about several people was read by the model as for fewer of them: not taken');
+      return null;
+    }
     const one = people[0]!;
     const theirs = `${one.name}'s ${NOTCH_NAME}`;
     if (read.kind === 'tell' || read.kind === 'ask') {
@@ -1826,6 +1868,13 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       return { did: `Send ${to} a file of mine: ${file}`, run: () => files.give(people, file) };
     }
     if (read.kind === 'time') {
+      // A meeting with them that there already is, and no time asked for beside it ("move my call with Leo", "what
+      // was said in the meeting with Leo"): no time to find, whatever the model made of it. The owner's free
+      // times would go to the other machine on it.
+      if (text !== undefined && meetingThereIs(text, one) && !new RegExp(TIME_WANTED, 'iu').test(text)) {
+        log('[notch] a sentence read as a time to find is about a meeting there already is: not taken');
+        return null;
+      }
       // Half an hour or an hour, as when it is said in the fixed words: those are the lengths the two Pillows compare.
       const minutes = peerTimeMinutes(`${read.minutes} minutes`);
       return { did: `Find a time with ${one.name}: ${minutes} minutes`, run: () => times.find(one, minutes) };
@@ -1853,7 +1902,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
         // Which form it is, never the words: what somebody is told is in no log.
         log(`[notch] a sentence about somebody was read by the model as: ${read ? read.kind : 'nothing it can be'}`);
         if (!read || read.kind === 'none') return null;
-        const hit = act({ read, list });
+        const hit = act({ read, list }, text);
         return hit ? { id: READ_AS[read.kind], did: hit.did, run: hit.run } : null;
       },
     };
@@ -1874,7 +1923,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     if (calendarEntry(text)) return null;
     const all = others();
     if (all.length === 0 || peopleNamed(text, all).length === 0) return null;
-    return reading(text).then((got) => (got ? act(got) : null));
+    return reading(text).then((got) => (got ? act(got, text) : null));
   }
 
   /**
