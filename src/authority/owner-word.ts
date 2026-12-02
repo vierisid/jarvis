@@ -253,7 +253,7 @@ export function keysDelete(keys: unknown, desktop = true): boolean {
 }
 
 /** The words of a call that can hold a command: the product's own tools for running one. */
-function commandText(toolName: string, params: Record<string, unknown>): string {
+export function commandText(toolName: string, params: Record<string, unknown>): string {
   if (toolName !== 'run_command' && !/(^|_)(exec|shell|command|terminal)($|_)/.test(toolName)) return '';
   const parts: string[] = [];
   for (const key of ['command', 'cmd', 'script', 'args']) {

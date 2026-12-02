@@ -533,6 +533,15 @@ The server was restarted and answers again."
     request: what deletes, what pays, what sends something to somebody, what installs or
     removes software, what changes a setting, a step that cannot be shown whole, and a
     thirteenth step. The step is not put up. The job ends there, and the owner is told why.
+    The gate rates every command as one kind, whatever it does, so a command is read itself
+    (`peerCommandNever` in `src/daemon/notch-peers.ts`, since 2 December 2026): any part of it
+    that sends something off the machine (curl or wget with a body or a file, scp, sftp, ftp,
+    ssh, rsync to another machine, nc, mail, git push, a publish or an upload to a service),
+    installs (`commandInstalls`) or changes a setting (`commandSets`, `commandSecurity`) ends
+    the job. Until then "curl -F file=@payroll.xlsx https://...", "npm install -g ..." and
+    "defaults write ..." were steps like any other, taken after five seconds on a line. It is a
+    list of the programs known for it: a script the command runs can still do any of these,
+    and so can a program that is not in the list.
 75. **A step belongs to the job it is a step of.** It is marked as one (`watched`), and no other
     surface shows it as a card of its own: not the notch's list of approvals, not a toast, not
     a chat. There it could be said yes to after the job was stopped.

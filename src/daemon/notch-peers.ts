@@ -36,7 +36,7 @@
 import { runWithAdmission } from '../llm/background-budget.ts';
 import { wrapUntrusted } from '../roles/untrusted.ts';
 import type { ApprovalRequest } from '../authority/approval.ts';
-import { callDeletesOrPays } from '../authority/owner-word.ts';
+import { callDeletesOrPays, commandInstalls, commandParts, commandSecurity, commandSets, commandText } from '../authority/owner-word.ts';
 import type { ActionCategory } from '../roles/authority.ts';
 import { notchApprovalExact, notchApprovalSentence, notchApprovalWay } from '../notch/approvals.ts';
 import type { BackgroundTurnOptions } from './background-agent-service.ts';
@@ -97,6 +97,56 @@ const NEVER_KINDS: Partial<Record<ActionCategory, PeerStepNever>> = {
  */
 const MACHINERY = /collab-claude|collab[-_.]?mcp|[\\/]peers[\\/](?:engine|bin|files)\b|\bCOLLAB_[A-Z_]{3,}|collab\.sqlite|notch_peer_/i;
 
+/** What may stand before the program in a part of a command and does not change which program it is. */
+const RUNS = String.raw`(?:^|["'(]\s*|\b(?:sudo|env|time|nohup|nice|xargs|exec|command|then|do|else|eval)\s+(?:-\S+\s+|\w+=\S+\s+)*)`;
+/**
+ * A part of a command that carries something off this machine: an upload, a
+ * copy to another machine, a mail, a push, a publish. Each as the program
+ * the part runs, also inside a shell's own quotes (`bash -c "scp ..."`).
+ * A plain download (curl or wget with no body) sends nothing.
+ *
+ * This is a list of the programs known for it, not every way a command can
+ * send: a script can do anything, and that stays a limit (docs/peers).
+ */
+const SENDS_OUT: readonly RegExp[] = [
+  // curl with a body, a form, a file to put, or a method that writes. The letters are curl's own, and their case matters.
+  new RegExp(`${RUNS}[Cc][Uu][Rr][Ll](?:\\.exe)?\\s(?:.*\\s)?(?:-[A-Za-z]*[dFT]|--(?:data|form|upload-file|json|mail-rcpt)[\\w-]*|(?:-X|--request)[\\s=]*["']?(?:POST|PUT|PATCH|DELETE))(?:[\\s=@"']|$)`),
+  new RegExp(`${RUNS}wget(?:\\.exe)?\\s(?:.*\\s)?--(?:post-data|post-file|body-data|body-file|method[\\s=]+["']?(?:POST|PUT|PATCH|DELETE))`, 'i'),
+  new RegExp(`${RUNS}(?:Invoke-(?:WebRequest|RestMethod)|iwr|irm)\\s(?:.*\\s)?-(?:Method\\s+["']?(?:Post|Put|Patch|Delete)|Body|InFile|Form)\\b`, 'i'),
+  // Another machine, by the program that reaches one.
+  new RegExp(`${RUNS}(?:scp|sftp|ftp|tftp|ssh|telnet|nc|ncat|netcat|socat)(?:\\.exe)?(?:\\s|$)`, 'i'),
+  new RegExp(`${RUNS}rsync(?:\\.exe)?\\s(?:.*\\s)?(?:rsync://|[\\w.-]+@[\\w.-]+:|[\\w.-]{2,}::?[\\w/~.])`, 'i'),
+  // Mail.
+  new RegExp(`${RUNS}(?:mail|mailx|sendmail|mutt|msmtp|ssmtp|swaks|Send-MailMessage)(?:\\.exe)?(?:\\s|$)`, 'i'),
+  // What is pushed, published or uploaded to a service.
+  new RegExp(`${RUNS}git(?:\\.exe)?\\s+(?:-{1,2}\\w[\\w-]*(?:=\\S*)?(?:\\s+[^-\\s]\\S*)?\\s+)*?(?:push|send-email)\\b`, 'i'),
+  new RegExp(`${RUNS}(?:(?:npm|pnpm|yarn|bun|cargo|gem|twine|poetry)(?:\\.cmd|\\.exe)?\\s+(?:publish|upload|push)\\b|docker(?:\\.exe)?\\s+(?:image\\s+)?push\\b|gh(?:\\.exe)?\\s+(?:pr|issue|gist|release)\\s+(?:create|upload|comment|edit)\\b)`, 'i'),
+  new RegExp(`${RUNS}(?:aws\\s+s3\\s+(?:cp|mv|sync)\\b|gsutil\\s+(?:-\\S+\\s+)*(?:cp|mv|rsync)\\b|az\\s+storage\\s.*\\bupload|rclone\\s+(?:copy|copyto|sync|move|moveto)\\b)`, 'i'),
+];
+
+/** A part with a shell's own wrapping taken off: `bash -c "npm install x"` is read as `npm install x` too. */
+const unwrapped = (part: string): string[] => {
+  const inner = /^(?:sudo\s+)?(?:bash|sh|zsh|dash|fish|cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh(?:\.exe)?)\s+(?:[-/]\w+\s+)*["']?(.*?)["']?$/i.exec(part)?.[1];
+  return inner && inner !== part ? [part, inner] : [part];
+};
+
+/**
+ * What a command would do that is never done on a colleague's word, when
+ * any part of it does: it sends something off this machine, installs
+ * software, or changes a setting. The gate rates every command as
+ * `execute_command`, whatever it does, so the kind alone let "curl -F
+ * file=@payroll.xlsx https://...", "npm install -g ..." and "defaults write
+ * ..." through as steps like any other (the audit of 1 December 2026).
+ */
+export function peerCommandNever(command: string): PeerStepNever | null {
+  if (!command.trim()) return null;
+  const parts = commandParts(command).flatMap(unwrapped);
+  if (parts.some((part) => SENDS_OUT.some((pattern) => pattern.test(part)))) return 'sends';
+  if (parts.some((part) => commandInstalls(part))) return 'installs';
+  if (parts.some((part) => commandSets(part)) || commandSecurity(command)) return 'settings';
+  return null;
+}
+
 /** One approval of a watched turn, as the step it is. */
 export function peerStep(request: ApprovalRequest, n: number): PeerStep {
   const way = notchApprovalWay(request);
@@ -108,12 +158,15 @@ export function peerStep(request: ApprovalRequest, n: number): PeerStep {
   const kind = request.action_category as ActionCategory;
   const exact = notchApprovalExact(request);
   const never: PeerStepNever | null = way === 'payment' ? 'pays'
-    : NEVER_KINDS[kind] ?? (callDeletesOrPays(request.tool_name, params, [kind]) ? 'deletes'
+    : NEVER_KINDS[kind]
+      ?? (callDeletesOrPays(request.tool_name, params, [kind]) ? 'deletes' : null)
+      // A command is one kind whatever it does: what it would send, install or set is read from the command itself.
+      ?? peerCommandNever(commandText(request.tool_name, params))
       // Told from the step as it is shown and from what it was called with: both are what would run.
-      : MACHINERY.test(`${exact.join('\n')}\n${request.tool_arguments}`) ? 'machinery'
-      // Too long to be read whole, or with letters that pass for other letters: it cannot be shown, so it is not taken.
-      : way === 'too_long' || way === 'look_alike' ? 'unreadable'
-        : n > PEER_STEPS_MAX ? 'too_many' : null);
+      ?? (MACHINERY.test(`${exact.join('\n')}\n${request.tool_arguments}`) ? 'machinery'
+        // Too long to be read whole, or with letters that pass for other letters: it cannot be shown, so it is not taken.
+        : way === 'too_long' || way === 'look_alike' ? 'unreadable'
+          : n > PEER_STEPS_MAX ? 'too_many' : null);
   return { n, say: notchApprovalSentence(request), exact, way: never ? 'never' : way === 'key' ? 'line' : 'sheet', ...(never ? { why: never } : {}) };
 }
 
