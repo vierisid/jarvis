@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EngineClient, EngineClosed, EngineRefused, ENGINE_PROTOCOL, readDialogFields } from './engine-client.ts';
 import type { EngineDialog, EngineDialogAnswer, EngineTransport } from './engine-client.ts';
-import { engineDataDir, engineEnv, engineKeystore, startEngine } from './engine-process.ts';
+import { bundledEnginePath, engineCommand, engineDataDir, engineEnv, engineKeystore, startEngine } from './engine-process.ts';
 import { EngineReadFailed, readEngine } from './engine-read.ts';
 import { PeerEngine } from './engine.ts';
 import type { EngineState } from './engine.ts';
@@ -409,5 +409,39 @@ describe('the engine, kept up', () => {
     }
     expect(waits.slice(0, 4)).toEqual(['1 s', '2 s', '3 s', '3 s']);
     expect(starts).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('the engine that comes with Jarvis', () => {
+  test('a script is run by the brain\'s own Bun, reading no .env; a program as it is', () => {
+    expect(engineCommand('/opt/jarvis/1/node_modules/@collab-mcp/connector-jarvis/src/main.ts', '/usr/local/bin/bun'))
+      .toEqual(['/usr/local/bin/bun', '--no-env-file', '/opt/jarvis/1/node_modules/@collab-mcp/connector-jarvis/src/main.ts']);
+    expect(engineCommand('/opt/collab/main.js', '/b')).toEqual(['/b', '--no-env-file', '/opt/collab/main.js']);
+    expect(engineCommand('/opt/jarvis-collab/bin/collab-claude', '/b')).toEqual(['/opt/jarvis-collab/bin/collab-claude']);
+  });
+
+  test('is found where it is installed, and is null where it is not', () => {
+    const roots: string[] = [];
+    const installed = (withMain: boolean): string => {
+      const root = mkdtempSync(join(tmpdir(), 'peers-bundled-'));
+      roots.push(root);
+      const pkg = join(root, 'node_modules', '@collab-mcp', 'connector-jarvis');
+      mkdirSync(join(pkg, 'src'), { recursive: true });
+      writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@collab-mcp/connector-jarvis', type: 'module', exports: { '.': './src/index.ts' } }));
+      writeFileSync(join(pkg, 'src', 'index.ts'), 'export {};\n');
+      if (withMain) writeFileSync(join(pkg, 'src', 'main.ts'), 'export {};\n');
+      return root;
+    };
+    try {
+      const whole = installed(true);
+      const half = installed(false);
+      const none = mkdtempSync(join(tmpdir(), 'peers-bundled-'));
+      roots.push(none);
+      expect(bundledEnginePath(whole)).toBe(join(whole, 'node_modules', '@collab-mcp', 'connector-jarvis', 'src', 'main.ts'));
+      expect(bundledEnginePath(half)).toBeNull();
+      expect(bundledEnginePath(none)).toBeNull();
+    } finally {
+      for (const root of roots) rmSync(root, { recursive: true, force: true });
+    }
   });
 });

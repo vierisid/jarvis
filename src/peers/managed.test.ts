@@ -42,6 +42,12 @@ describe('the usejarvis_collab block', () => {
     });
   });
 
+  test('with no engine_path the engine is the one that comes with Jarvis; an empty one is no block', () => {
+    const { engine_path: _named, ...rest } = BLOCK;
+    expect(readManagedCollab({ usejarvis_collab: rest })?.enginePath).toBeNull();
+    expect(readManagedCollab({ usejarvis_collab: { ...rest, engine_path: '' } })).toBeNull();
+  });
+
   test('no block is the self-hosted path', () => {
     expect(readManagedCollab({})).toBeNull();
     expect(readManagedCollab({ usejarvis_collab: undefined })).toBeNull();
@@ -49,6 +55,7 @@ describe('the usejarvis_collab block', () => {
 
   test('a partial or malformed block is no block', () => {
     for (const key of Object.keys(BLOCK)) {
+      if (key === 'engine_path') continue;
       const partial: Record<string, string> = { ...BLOCK };
       delete partial[key];
       expect(readManagedCollab({ usejarvis_collab: partial })).toBeNull();

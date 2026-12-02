@@ -16,8 +16,8 @@
  *
  * The engine's command line reads the same folder as data (./engine-read.ts).
  */
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { filterEnv } from '../util/subprocess-env.ts';
 import type { EngineTransport } from './engine-client.ts';
 
@@ -74,7 +74,8 @@ export function engineEnv(base: Record<string, string | undefined>, dataDir: str
   if (!env.COLLAB_KEYSTORE && keystore) env.COLLAB_KEYSTORE = keystore;
   if (!env.COLLAB_DEVICE_NAME) env.COLLAB_DEVICE_NAME = ENGINE_DEVICE_NAME;
   env.COLLAB_DATA_DIR = dataDir;
-  // Tells the brain that something arrived, the moment it does.
+  // Tells the brain that something arrived, the moment it does. The engine that comes with Jarvis
+  // always does; an engine named by hand may be another connector, which does it only when asked.
   env.COLLAB_CHANNELS = '1';
   // The notch tells the person. Two voices for one message would be one too many.
   env.COLLAB_DESKTOP_NOTIFY = '0';
@@ -86,6 +87,31 @@ export function engineEnv(base: Record<string, string | undefined>, dataDir: str
   // to show it to is still closed, and a closed dialog still changes nothing.
   env.COLLAB_INTERACTIVE = '1';
   return env;
+}
+
+/**
+ * The engine that comes with Jarvis: the collab connector made for it
+ * (`@collab-mcp/connector-jarvis`, its `collab-jarvis` program), installed
+ * with the brain as one of its packages. Null when it is not installed.
+ */
+export const BUNDLED_ENGINE_PACKAGE = '@collab-mcp/connector-jarvis';
+
+export function bundledEnginePath(from: string = import.meta.dir): string | null {
+  try {
+    const main = join(dirname(Bun.resolveSync(BUNDLED_ENGINE_PACKAGE, from)), 'main.ts');
+    return existsSync(main) ? main : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * How an engine is run. A program is run as it is. A script (the engine
+ * that comes with Jarvis) is run by the same Bun the brain runs on, with no
+ * .env of any folder read into it: its environment is the one made here.
+ */
+export function engineCommand(path: string, execPath: string = process.execPath): string[] {
+  return /\.(?:[cm]?[jt]s)$/.test(path) ? [execPath, '--no-env-file', path] : [path];
 }
 
 /** Reads a pipe to its end, a piece at a time as text. */
@@ -128,7 +154,7 @@ export function startEngine(start: EngineStart): EngineChild {
   const dataDir = engineDataDir(start.brainDataDir);
   // Its own, and nobody else's: the engine refuses a folder others can read.
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const child = Bun.spawn([start.path, 'mcp'], {
+  const child = Bun.spawn([...engineCommand(start.path), 'mcp'], {
     // In its own folder: the engine notes the folder it was started in as the place it works, and the brain's is not that.
     cwd: dataDir,
     env: engineEnv(start.env ?? process.env, dataDir, process.platform, start.pinned),

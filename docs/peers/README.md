@@ -1202,14 +1202,15 @@ setting is needed, and the block wins over them. Without the block nothing here 
 |---|---|
 | `src/peers/managed.ts` | The block, checked. Signing in with no browser, the roster, the doorbell, and keeping the brain signed in. |
 | `src/peers/link.ts` | `managedPeople`: the engine's contacts, named by the roster. |
-| `src/peers/setup.ts` | Holds the engine at `engine_path`, pinned, and refuses everything of getting in. |
+| `src/peers/setup.ts` | Holds the engine (the one that comes with Jarvis, or `engine_path`), pinned, and refuses everything of getting in. |
 | `src/notch/people.ts` | Home's row and the team's sheet: the people and their rules, nothing else. |
 | `src/daemon/api-routes.ts` | `POST /api/webhooks/usejarvis/collab`, hosting's doorbell. |
 
 What happens:
 
-- **The engine** is the program hosting put on the host (`engine_path`). It is never downloaded,
-  built or put in place here.
+- **The engine** is the one that comes with Jarvis (see "The engine that comes with Jarvis"),
+  or the program hosting names in `engine_path`. It is never downloaded, built or put in place
+  here.
 - **Signing in.** At start, and whenever the engine says it is signed out (the first time, the
   sign-in it asks for every 90 days), the brain calls the engine's own sign-in. The engine asks
   "sign in at this server?", and the brain says yes for hosting's relays only. The engine then
@@ -1321,6 +1322,36 @@ What happens:
 - A teammate whose name clashes with another's is reached by speech only through the question
   "which one?": the mark after their name is not something a person says.
 - The team is not in the dashboard's Settings of the brain: it is in the hosting dashboard.
+
+## The engine that comes with Jarvis (2 December)
+
+The engine used to be the collab connector made for Claude Code (`collab-claude`): taken from the
+organisation's server when joining, built by the host when making one, and put on hosted machines
+by hand. It is now a connector of Jarvis's own, `collab-jarvis` (`@collab-mcp/connector-jarvis`),
+made in the collab repository's clients next to the other connectors, on the same shared core
+(`connector-core`, `client-core`). Everything Jarvis relied on is in that core: the tools, the
+dialogs only the person answers, the sign-in, the trust of hosting's vouches, the file keystore.
+What is Jarvis's own is small: a profile (no hooks, no plugin, dialogs always go to the person)
+and a notice of its own when something arrives, `notifications/jarvis/arrival`, with identifiers
+only (the Claude Code connector's `claude/channel` notice is still heard from an engine named by
+hand).
+
+It is one of the brain's packages, so it is installed with the brain (`npm` / `bun install`, and
+on hosted machines `install-version`, root-owned in the brain's own folder). The brain runs it
+with the Bun it runs on: `bun --no-env-file <its main.ts> mcp`, and the reads the same way
+(`engineCommand` in `src/peers/engine-process.ts`). Where it is found: `bundledEnginePath()`.
+
+| Case | Engine |
+|---|---|
+| `JARVIS_PEERS_ENGINE` set | that one, as before |
+| managed, `engine_path` in the block | that one |
+| otherwise | the one that comes with Jarvis |
+| not installed (a checkout without it) | the old way: taken from the organisation's server |
+
+With it, joining downloads nothing: the address is remembered and the engine is started again,
+told that server. Making an organisation builds nothing: the engine is started again told its own
+server, and the invite sheet no longer waits for the other systems' engines, since every Jarvis
+carries its own.
 
 ## Limits
 

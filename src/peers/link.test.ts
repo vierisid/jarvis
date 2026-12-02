@@ -364,8 +364,11 @@ describe('sending', () => {
     made.notice('notifications/tools/list_changed');
     made.notice('notifications/elicitation/complete');
     expect(arrived).toBe(0);
-    made.notice('notifications/claude/channel');
+    made.notice('notifications/jarvis/arrival');
     expect(arrived).toBe(1);
+    // An engine named by hand may be the Claude Code connector, which says it its own way.
+    made.notice('notifications/claude/channel');
+    expect(arrived).toBe(2);
   });
 });
 

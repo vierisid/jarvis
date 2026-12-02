@@ -113,7 +113,7 @@ usejarvis_collab:
   roster_url: https://app.usejarvis.dev/api/collab/instance/roster    # signed POST, the team's names
   secret: <64 hex>                                                    # signs login and roster requests
   doorbell_secret: <64 hex>                                           # verifies POST /api/webhooks/usejarvis/collab
-  engine_path: /opt/jarvis-collab/bin/collab-claude                   # preinstalled, never downloaded
+  engine_path: /opt/collab/collab-jarvis                              # optional: another engine than the one that comes with Jarvis
 ```
 
 - **All of it or none** (`readManagedCollab` in `src/peers/managed.ts`): a

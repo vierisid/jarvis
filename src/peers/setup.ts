@@ -23,7 +23,7 @@ import type { EngineState } from './engine.ts';
 import { engineDataDir } from './engine-process.ts';
 import { PeerHost, canHost, signInByForm } from './host.ts';
 import type { HostAccount, HostStarted, HostState } from './host.ts';
-import { engineTarget, fetchEngine, installedEngine, peerServerAddress, placeEngine } from './install.ts';
+import { ENGINE_TARGETS, engineTarget, fetchEngine, installedEngine, peerServerAddress, placeEngine } from './install.ts';
 import type { EngineFetched, EngineTarget } from './install.ts';
 import type { PeerEngineLike, PeerLink } from './link.ts';
 import { ManagedPeers, managedEnginePins } from './managed.ts';
@@ -103,6 +103,13 @@ export interface PeerSetupOptions {
   memory: PeerSetupMemory;
   /** The engine's place, named by hand (JARVIS_PEERS_ENGINE). It is used as it is, and nothing is put in its place. */
   enginePath?: string | null;
+  /**
+   * The engine that comes with Jarvis (./engine-process.ts, bundledEnginePath). With it nothing is
+   * downloaded or built for this machine: it talks to whichever server it is told, and every kind of
+   * machine that joins has one too. Without it (a checkout where it is not installed) an engine is
+   * downloaded from the organisation's server as before.
+   */
+  bundled?: string | null;
   /** The engine's source, for hosting (JARVIS_PEERS_SOURCE). */
   source?: string | null;
   env?: Record<string, string | undefined>;
@@ -126,6 +133,8 @@ export interface PeerSetupOptions {
 
 export class PeerSetup implements PeerSetupLike {
   private engine: SetupEngine | null = null;
+  /** The server the running engine was told when it started. */
+  private engineServer: string | null = null;
   private readonly peerHost: PeerHost | null;
   private stateWaiters: (() => void)[] = [];
   private changeListeners: (() => void)[] = [];
@@ -149,9 +158,9 @@ export class PeerSetup implements PeerSetupLike {
   }
 
   private path(): string | null {
-    // Managed: the engine hosting put on the host, and nothing else.
-    if (this.options.managed) return this.options.managed.at.enginePath;
-    return this.options.enginePath ?? installedEngine(this.options.brainDataDir);
+    // Managed: the engine hosting named, when it named one; else the one that comes with Jarvis. Never a download.
+    if (this.options.managed) return this.options.managed.at.enginePath ?? this.options.bundled ?? null;
+    return this.options.enginePath ?? this.options.bundled ?? installedEngine(this.options.brainDataDir);
   }
 
   managed(): boolean { return !!this.options.managed; }
@@ -194,7 +203,7 @@ export class PeerSetup implements PeerSetupLike {
     if (path) this.startEngine(path);
     this.managedPeers?.start();
     if (this.peerHost && this.peerHost.address() && this.options.memory.meta(HOST_ON) === '1') {
-      void this.peerHost.start().then((started) => { if (started.ok) void this.peerHost?.buildRest(); });
+      void this.peerHost.start().then((started) => { if (started.ok && !this.options.bundled) void this.peerHost?.buildRest(); });
     }
   }
 
@@ -208,6 +217,7 @@ export class PeerSetup implements PeerSetupLike {
 
   private startEngine(path: string): void {
     this.engine?.stop();
+    this.engineServer = this.engineEnv().COLLAB_SERVER_URL ?? null;
     const { link } = this.options;
     const onState = (state: EngineState): void => {
       link.engineState(state);
@@ -257,7 +267,11 @@ export class PeerSetup implements PeerSetupLike {
     return { state: this.peerHost?.state() ?? 'off', address: this.peerHost?.address() ?? null };
   }
   myName(): string | null { return this.options.memory.meta(MY_NAME); }
-  built(): EngineTarget[] { return this.peerHost?.built() ?? []; }
+  built(): EngineTarget[] {
+    // Every Jarvis carries its engine: whoever joins needs nothing built.
+    if (this.options.bundled) return [...ENGINE_TARGETS];
+    return this.peerHost?.built() ?? [];
+  }
 
   async host(domain: string | undefined, step?: (step: SetupStep) => void): Promise<SetupHosted> {
     if (this.options.managed) return { ok: false, why: 'failed' };
@@ -267,8 +281,14 @@ export class PeerSetup implements PeerSetupLike {
     const started = await host.start(domain);
     if (!started.ok) return started;
     this.options.memory.setMeta(HOST_ON, '1');
-    // An engine named by hand is the owner's own choice, and is left as it is.
-    if (!this.options.enginePath) {
+    // An engine named by hand is the owner's own choice, and is left as it is. The one that comes with
+    // Jarvis is started again when it talks to another server: it is told its server when it starts.
+    if (!this.options.enginePath && this.options.bundled) {
+      if (this.engine && this.engineServer !== host.address()) {
+        this.engine.stop();
+        this.engine = null;
+      }
+    } else if (!this.options.enginePath) {
       const target = engineTarget(this.options.platform ?? process.platform);
       if (!target) return { ok: false, why: 'system' };
       if (!host.program(target)) {
@@ -295,8 +315,8 @@ export class PeerSetup implements PeerSetupLike {
       if (!this.engine) this.startEngine(path);
       if (!(await this.engineUp())) return { ok: false, why: 'engine' };
     }
-    // The engines for the others, in their own time.
-    void host.buildRest();
+    // The engines for the others, in their own time. Not needed when every Jarvis carries its own.
+    if (!this.options.bundled) void host.buildRest();
     return started;
   }
 
@@ -331,7 +351,14 @@ export class PeerSetup implements PeerSetupLike {
   async join(server: string): Promise<SetupJoined> {
     // Managed: the team is joined in the hosting dashboard, and the engine is the one on the host.
     if (this.options.managed) return { ok: false, why: 'engine' };
-    if (!this.options.enginePath) {
+    if (!this.options.enginePath && this.options.bundled) {
+      // Nothing to download: the engine that comes with Jarvis is started again, told this server.
+      const address = peerServerAddress(server);
+      if (!address) return { ok: false, why: 'unreachable' };
+      this.engine?.stop();
+      this.engine = null;
+      this.options.memory.setMeta(SERVER, address);
+    } else if (!this.options.enginePath) {
       // The one that runs is stopped first: a program that runs cannot be written over on every system.
       this.engine?.stop();
       this.engine = null;

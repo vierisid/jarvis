@@ -8,8 +8,10 @@
  * hosted brain has no such machine. So when the system config carries a
  * `usejarvis_collab` block, and the notch is on, hosting does those parts:
  *
- *   - THE ENGINE is preinstalled on the host (`engine_path`) and talks
- *     through hosting's relays (`server_url`). It is never downloaded here.
+ *   - THE ENGINE is the one that comes with Jarvis (`collab-jarvis`,
+ *     installed with the brain), unless hosting names another
+ *     (`engine_path`). It talks through hosting's relays (`server_url`), and
+ *     is never downloaded here.
  *   - SIGNING IN is done by the brain, with no browser and no question. The
  *     engine asks to open its authorization page as always. When that page
  *     is exactly the one hosting named (`authorize_url`), the brain hands it
@@ -46,7 +48,8 @@ export interface ManagedCollab {
   rosterUrl: string;
   secret: string;
   doorbellSecret: string;
-  enginePath: string;
+  /** The engine hosting named, or null for the one that comes with Jarvis. */
+  enginePath: string | null;
 }
 
 /** The keystore a managed engine uses: a file in its own folder. A headless server has no desktop keychain. */
@@ -127,11 +130,11 @@ export function readManagedCollab(config: Pick<JarvisConfig, 'usejarvis_collab'>
     rosterUrl: str(block.roster_url),
     secret: str(block.secret),
     doorbellSecret: str(block.doorbell_secret),
-    enginePath: str(block.engine_path),
+    enginePath: block.engine_path === undefined ? null : str(block.engine_path),
   };
   if (!managed.instanceId || managed.instanceId.length > 128) return null;
   if (!HEX64.test(managed.secret) || !HEX64.test(managed.doorbellSecret)) return null;
-  if (!managed.enginePath.startsWith('/')) return null;
+  if (managed.enginePath !== null && !managed.enginePath.startsWith('/')) return null;
   for (const url of [managed.serverUrl, managed.authorizeUrl, managed.loginUrl, managed.rosterUrl]) if (!reachable(url)) return null;
   return managed;
 }

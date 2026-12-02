@@ -16,7 +16,7 @@
  *     engine's tools go through. It is called from the brain's own code with
  *     fixed words, and no tool the model has reaches it (docs/peers/README.md).
  */
-import { engineDataDir, engineEnv, readPipe } from './engine-process.ts';
+import { engineCommand, engineDataDir, engineEnv, readPipe } from './engine-process.ts';
 
 /** The commands that may be run from here, each with what makes it a read of what is stored. */
 export const ENGINE_READS = {
@@ -74,7 +74,7 @@ function flagWords(flags: EngineReadFlags): string[] {
 /** Runs one read and gives the document it printed. */
 export async function readEngine(name: EngineReadName, options: EngineReadOptions, flags: EngineReadFlags = {}): Promise<Record<string, unknown>> {
   const words = [...ENGINE_READS[name], ...(name === 'inbox' || name === 'tasks' ? flagWords(flags) : []), '--json'];
-  const child = Bun.spawn([options.path, ...words], {
+  const child = Bun.spawn([...engineCommand(options.path), ...words], {
     env: engineEnv(options.env ?? process.env, engineDataDir(options.brainDataDir), process.platform, options.pinned),
     stdin: 'ignore', stdout: 'pipe', stderr: 'ignore',
   });

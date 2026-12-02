@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { EngineState } from './engine.ts';
 import { engineDataDir } from './engine-process.ts';
-import { engineArchiveEntry, engineTarget, installedEngine, installedEnginePath, placeEngine } from './install.ts';
+import { ENGINE_TARGETS, engineArchiveEntry, engineTarget, installedEngine, installedEnginePath, placeEngine } from './install.ts';
 import { PeerLink } from './link.ts';
+import type { ManagedCollab } from './managed.ts';
 import { PeerSetup } from './setup.ts';
 import type { SetupEngine, SetupStep } from './setup.ts';
 import { PeerStore } from './store.ts';
@@ -36,13 +37,13 @@ function engines(more: { never?: boolean } = {}) {
   return { started, stopped, envs, make };
 }
 
-function setup(more: { source?: string | null; enginePath?: string; fetch?: typeof fetch; never?: boolean; dir?: string; db?: Database; stray?: string } = {}) {
+function setup(more: { source?: string | null; enginePath?: string; bundled?: string; fetch?: typeof fetch; never?: boolean; dir?: string; db?: Database; stray?: string } = {}) {
   const dir = more.dir ?? mkdtempSync(join(tmpdir(), 'peers-setup-'));
   const memory = new PeerStore(more.db ?? new Database(':memory:'));
   const kept = engines({ never: more.never });
   const made = new PeerSetup({
     brainDataDir: dir, link: new PeerLink(), memory, env: more.stray ? { ...env, COLLAB_SERVER_URL: more.stray } : env, source: more.source ?? null, makeEngine: kept.make, engineUpMs: 600,
-    ...(more.enginePath ? { enginePath: more.enginePath } : {}), ...(more.fetch ? { fetch: more.fetch } : {}),
+    ...(more.enginePath ? { enginePath: more.enginePath } : {}), ...(more.bundled ? { bundled: more.bundled } : {}), ...(more.fetch ? { fetch: more.fetch } : {}),
   });
   return { dir, memory, made, ...kept };
 }
@@ -128,6 +129,63 @@ describe('joining', () => {
   test('an engine that does not come up is said so', async () => {
     const { made } = setup({ fetch: serving(await archive(program(1))), never: true });
     expect(await made.join('northwind.ngrok-free.app')).toEqual({ ok: false, why: 'engine' });
+  });
+});
+
+const BUNDLED = '/opt/jarvis/1.0.0/node_modules/@collab-mcp/connector-jarvis/src/main.ts';
+const noNetwork = (asked: string[]) => (async (url: string) => { asked.push(String(url)); throw new Error('no network'); }) as unknown as typeof fetch;
+
+describe('the engine that comes with Jarvis', () => {
+  test('is the engine, started with the brain, and every kind of laptop can join', () => {
+    const { made, started } = setup({ bundled: BUNDLED });
+    expect(made.engineReady()).toBe(true);
+    expect(made.built()).toEqual([...ENGINE_TARGETS]);
+    made.start();
+    expect(started).toEqual([BUNDLED]);
+  });
+
+  test('joining downloads nothing: it is started again, told the server, and the server is remembered', async () => {
+    const asked: string[] = [];
+    const { made, dir, started, stopped, envs, memory } = setup({ bundled: BUNDLED, fetch: noNetwork(asked), stray: 'https://another.example' });
+    made.start();
+    expect(await made.join('Northwind.ngrok-free.app')).toEqual({ ok: true });
+    expect(asked).toEqual([]);
+    expect(installedEngine(dir)).toBeNull();
+    expect(stopped).toEqual([BUNDLED]);
+    expect(started).toEqual([BUNDLED, BUNDLED]);
+    expect(envs).toEqual(['https://another.example', 'https://northwind.ngrok-free.app']);
+    expect(memory.meta('server')).toBe('https://northwind.ngrok-free.app');
+  });
+
+  test('an address that is not one is refused, and the engine that runs is left alone', async () => {
+    const { made, started, stopped } = setup({ bundled: BUNDLED });
+    made.start();
+    expect(await made.join('http://northwind.example')).toEqual({ ok: false, why: 'unreachable' });
+    expect(started).toEqual([BUNDLED]);
+    expect(stopped).toEqual([]);
+  });
+
+  test('an engine named by hand still wins', () => {
+    const { made, started } = setup({ bundled: BUNDLED, enginePath: '/opt/collab/collab-claude' });
+    made.start();
+    expect(started).toEqual(['/opt/collab/collab-claude']);
+  });
+
+  test.if(unix)('hosting builds nothing, and the engine is started again told its own server', async () => {
+    const { made, dir, started, stopped, envs } = setup({ source: fakeSource(), bundled: BUNDLED, stray: 'https://another.example' });
+    made.start();
+    const steps: SetupStep[] = [];
+    expect(await made.host('northwind.ngrok-free.app', (step) => steps.push(step))).toEqual({ ok: true, address: 'https://northwind.ngrok-free.app' });
+    expect(steps).toEqual(['server', 'engine']);
+    expect(stopped).toEqual([BUNDLED]);
+    expect(started).toEqual([BUNDLED, BUNDLED]);
+    expect(envs[envs.length - 1]).toBe('https://northwind.ngrok-free.app');
+    expect(installedEngine(dir)).toBeNull();
+    expect(made.built()).toEqual([...ENGINE_TARGETS]);
+    // Asked again: the engine already talks to this server.
+    expect((await made.host(undefined)).ok).toBe(true);
+    expect(started.length).toBe(2);
+    await made.stopHost();
   });
 });
 
@@ -229,7 +287,7 @@ describe('managed by hosting', () => {
     loginUrl: 'https://app.invalid/api/collab/instance/authorize', rosterUrl: 'https://app.invalid/api/collab/instance/roster',
     secret: 'a'.repeat(64), doorbellSecret: 'b'.repeat(64), enginePath: '/opt/jarvis-collab/bin/collab-claude',
   };
-  function managedSetup(more: { source?: string | null; enginePath?: string } = {}) {
+  function managedSetup(more: { source?: string | null; enginePath?: string; bundled?: string; at?: ManagedCollab } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'peers-setup-'));
     const pins: (Record<string, string> | undefined)[] = [];
     const kept = engines();
@@ -237,11 +295,11 @@ describe('managed by hosting', () => {
     const link = new PeerLink();
     const made = new PeerSetup({
       brainDataDir: dir, link, memory: new PeerStore(new Database(':memory:')), env: { ...env, COLLAB_SERVER_URL: 'https://stray.invalid' },
-      source: more.source ?? null, ...(more.enginePath ? { enginePath: more.enginePath } : {}), engineUpMs: 600,
+      source: more.source ?? null, ...(more.enginePath ? { enginePath: more.enginePath } : {}), ...(more.bundled ? { bundled: more.bundled } : {}), engineUpMs: 600,
       makeEngine: (path, given, pinned) => { pins.push(pinned); return kept.make(path, given); },
       // Nothing may be fetched: no engine is downloaded, and hosting is not reached in this test.
       fetch: (async (url: string) => { asked.push(String(url)); throw new Error('no network'); }) as unknown as typeof fetch,
-      managed: { at: managed, now: () => managed, more: { noClock: true, fetch: (async (url: string) => { asked.push(String(url)); return Response.json({ error: 'x' }, { status: 503 }); }) as unknown as typeof fetch } },
+      managed: { at: more.at ?? managed, now: () => more.at ?? managed, more: { noClock: true, fetch: (async (url: string) => { asked.push(String(url)); return Response.json({ error: 'x' }, { status: 503 }); }) as unknown as typeof fetch } },
     });
     return { dir, made, link, pins, asked, ...kept };
   }
@@ -254,6 +312,28 @@ describe('managed by hosting', () => {
     made.start();
     expect(started).toEqual(['/opt/jarvis-collab/bin/collab-claude']);
     expect(pins).toEqual([{ COLLAB_SERVER_URL: 'https://collab.invalid', COLLAB_TRUST_CONTROL_PLANE_VOUCHES: '1', COLLAB_KEYSTORE: 'file' }]);
+    made.stop();
+  });
+
+  test('with no engine named, the one that comes with Jarvis; with neither, none', () => {
+    const at = { ...managed, enginePath: null };
+    const bundled = managedSetup({ at, bundled: BUNDLED });
+    expect(bundled.made.engineReady()).toBe(true);
+    bundled.made.start();
+    expect(bundled.started).toEqual([BUNDLED]);
+    expect(bundled.asked.filter((url) => !url.includes('/api/collab/instance/roster'))).toEqual([]);
+    bundled.made.stop();
+    const neither = managedSetup({ at });
+    expect(neither.made.engineReady()).toBe(false);
+    neither.made.start();
+    expect(neither.started).toEqual([]);
+    neither.made.stop();
+  });
+
+  test('a named engine wins over the one that comes with Jarvis', () => {
+    const { made, started } = managedSetup({ bundled: BUNDLED });
+    made.start();
+    expect(started).toEqual(['/opt/jarvis-collab/bin/collab-claude']);
     made.stop();
   });
 

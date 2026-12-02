@@ -64,6 +64,7 @@ import { NotchSurface, realNotchTimers } from "../notch/surface.ts";
 import { NOTCH_PAGE_RELOADS_SINCE } from "../notch/protocol.ts";
 import { notchEnabled } from "../notch/switch.ts";
 import { appFound, downloadsFolder, saveDownload, saveThroughApp } from "../peers/downloads.ts";
+import { bundledEnginePath } from "../peers/engine-process.ts";
 import { PeerLink } from "../peers/link.ts";
 import { PeerSetup } from "../peers/setup.ts";
 import { PeerStore } from "../peers/store.ts";
@@ -294,7 +295,7 @@ export function startNotch(late: NotchLate): void {
       return { link, setup: new PeerSetup({
         // The block's secrets and addresses as they stand now: SIGHUP re-reads them (config/loader.ts).
         managed: managedCollab ? { at: managedCollab, now: () => readManagedCollab(jarvisConfig) } : null,
-        brainDataDir: dataDir, link, memory: new PeerStore(getDb()), enginePath: peersEnginePath(), source: peersSourcePath(),
+        brainDataDir: dataDir, link, memory: new PeerStore(getDb()), enginePath: peersEnginePath(), bundled: bundledEnginePath(), source: peersSourcePath(),
         // The person's own home, when the brain was given another: the tunnel program keeps its account there.
         home: os.userInfo().homedir, runtimeDir: path.dirname(process.execPath), log: (line) => console.log(line),
       }) };
