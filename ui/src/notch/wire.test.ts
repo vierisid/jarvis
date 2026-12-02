@@ -215,7 +215,7 @@ describe('the brain and the page over a pipe that loses, copies and reorders', (
       { type: 'hello', v: NOTCH_PROTOCOL_VERSION, page: 'p1' }, { type: 'answer', n: 1, id: 'o1', act: 'yes', since: 400 },
       { type: 'answer', n: 2, id: 'f', act: 'done', seen: true, since: 5000 }, { type: 'answer', n: 3, id: 'w', act: 'word', word: 'when', text: 'Tell R&D "x < 5"' },
       { type: 'hand', id: 'o1', on: true }, { type: 'at', seq: 4 },
-      { type: 'open' }, { type: 'stop' }, { type: 'drag', state: 'lost' }, { type: 'signed-out' },
+      { type: 'open' }, { type: 'open', by: 'keys' }, { type: 'stop' }, { type: 'drag', state: 'lost' }, { type: 'signed-out' },
     ];
     for (const message of fromPage) expect(parseNotchFromPage(JSON.parse(JSON.stringify(message)))).toEqual(message);
   });

@@ -33,6 +33,7 @@
 import type { NotchBlock, NotchPart } from './protocol.ts';
 import type { NotchSaid } from './said.ts';
 import { NotchStage, NotchStageEnded, realNotchClock } from './stage.ts';
+import { NOTCH_NAME } from './name.ts';
 import type { NotchClock } from './stage.ts';
 import type { NotchSurface } from './surface.ts';
 
@@ -155,6 +156,9 @@ interface Playing {
 /** How long "That is everything." stays, at the end of a round that left nothing waiting. */
 export const NOTCH_ROUND_OVER_MS = 2400;
 
+/** The button at the foot of the list of what waits that opens Home. */
+export const NOTCH_HOME_BUTTON = 'home';
+
 /** How long something that waits for the notch to be free is still wanted. */
 export const NOTCH_AFTER_MS = 15_000;
 
@@ -183,7 +187,7 @@ export class NotchInbox {
     this.log = options.log ?? ((line) => console.log(line));
     this.now = options.now ?? Date.now;
     surface.onAnswer((answer, from) => { this.playing?.stage.heard(answer, from); });
-    surface.onOpen(() => { this.opened(); });
+    surface.onOpen((_from, by) => { this.opened(by); });
     surface.onHello(() => { this.cameUp(); });
   }
 
@@ -615,7 +619,7 @@ export class NotchInbox {
     if (line && stage.owns(line.id)) this.surface.rest();
   }
 
-  private opened(): void {
+  private opened(by?: 'keys'): void {
     if (this.stopped || this.options.busy?.()) return;
     // A tap while the round's last word is still up is a tap on the resting notch: it does not have to be waited out.
     if (this.playing?.last) this.halt();
@@ -626,9 +630,14 @@ export class NotchInbox {
     // notch: a tap is theirs. The owner, 18 November 2026, on a call he had not had listened to: "I cannot
     // use Jarvis in anything else ... I can't access anything else." Everything stopped is another matter.
     if (this.hardHeld()) return;
-    // A round begins: the yes is seen, as a yes on a line is.
-    if (this.entries.length > 0 && this.next({ seen: new Set() })) { this.surface.act({ gesture: 'nodg', kick: 240 }); return; }
     const home = this.options.home;
+    // The yes keys at rest open Home, whatever waits: the field to type in is there, and Today, the settings
+    // and the organisation. A click goes through what waits first, and the list its round ends on has the way
+    // to Home at its foot. Until 2 December 2026 both began a round, and with anything waiting Home could not
+    // be reached at all (the audit of 1 December 2026). As the prototype has it: its yes key with nothing
+    // proposed opens up, and a click opens "Waiting for you", with "Open Jarvis" under the list.
+    // A round begins: the yes is seen, as a yes on a line is.
+    if ((by !== 'keys' || !home) && this.entries.length > 0 && this.next({ seen: new Set() })) { this.surface.act({ gesture: 'nodg', kick: 240 }); return; }
     if (home) this.own(() => { this.present('home', home); });
   }
 
@@ -650,7 +659,10 @@ export class NotchInbox {
   /** Where a round ends: what still waits, each a row that can be opened. */
   private list(): void {
     const entries = this.ordered();
+    const home = this.options.home;
     const blocks: NotchBlock[] = entries.map((entry) => ({ kind: 'row', id: entry.item.id, say: entry.item.title(), go: true }));
+    // The way to Home, at the foot of what waits (the prototype's "Open Jarvis").
+    if (home) blocks.push({ kind: 'buttons', buttons: [{ id: NOTCH_HOME_BUTTON, label: `Open ${NOTCH_NAME}`, quiet: true }] });
     const n = entries.length;
     const playing: Playing = { entry: null, stage: this.stage('waiting', false), round: null };
     this.run(playing, async (stage) => {
@@ -658,6 +670,8 @@ export class NotchInbox {
       // Opening a row plays that item, once this script has ended: only one
       // thing is on the notch at a time.
       if (answer.act === 'go') playing.then = this.entries.find((entry) => entry.item.id === answer.row);
+      // Home, once this sheet has left the notch: only one thing is on it at a time.
+      if (answer.act === 'button' && answer.button === NOTCH_HOME_BUTTON && home) this.afterwards.push({ run: () => { this.own(() => { this.present('home', home); }); }, at: this.now() });
       return 'waits';
     });
   }

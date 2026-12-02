@@ -3631,6 +3631,21 @@ the owner on 18 November 2026. Each is one line.
     ends on the list, as before), and not while replies that were seen
     still wait in Home: it would not be true. A tap while it is up is a
     tap on the resting notch.
+271. **The yes keys at rest open Home, whatever waits** (2 December 2026,
+    `opened` in `src/notch/inbox.ts`). A click on the resting notch goes
+    through what waits first, each thing once, and ends on the list of
+    what still waits; that list has "Open Pillow" at its foot
+    (`NOTCH_HOME_BUTTON`), which is Home. And Home says what waits, "2
+    things wait for you." (`NOTCH_HOME_WAITING` in `src/notch/asks.ts`):
+    the row begins the round a click begins. Until then both the keys and
+    a click began a round, and with anything waiting Home could not be
+    reached at all: not the field to type in, not Today, the settings or
+    the organisation (the audit of 1 December 2026). It is the
+    prototype's rule: its yes key with nothing proposed opens up, a click
+    opens "Waiting for you", and that sheet has "Open Jarvis" under the
+    list. The page says which it was (`open {by: 'keys'}`); a page that
+    does not say is taken as a click. With nothing waiting both open
+    Home, as before.
 
 What is not done, or not proven:
 
@@ -4071,7 +4086,7 @@ machines with a code, "Tell Leo ...", "Ask Leo: Thursday or Friday?". It is dark
   a Mac yet.
 - Esc twice is heard only while the notch has something on it, because that
   is the only time Esc is taken from the app in front. To stop everything
-  from rest: yes (which opens Home or starts a round), then Esc twice. Or
+  from rest: yes (which opens Home), then Esc twice. Or
   the tray's Pause. The same pause either way.
 - Pause does not stop watching. The observers run on; "eyes closed" here
   means nothing is done, not that nothing is seen.
@@ -4261,7 +4276,7 @@ thing is on the notch at a time; a new line replaces it.
 | page | `answer {n, id, act, since, brain, ...}` | What the person did with the line `id`, numbered, with how many ms after the line was drawn and the run of the brain whose line it is. A lit word stepped to one of its options is `word` with `value`; a value typed into it is `word` with `text`, as it was typed (since 27 November 2026) |
 | page | `hand {id, on}` | A hand is on the offer `id` (the pointer, a field being typed in, a word's choices open), or no longer |
 | page | `at {seq}` | The number of the last numbered message this page read |
-| page | `open` | A click on the resting notch, or yes with nothing on it |
+| page | `open {by?}` | A click on the resting notch, or yes with nothing on it. `by: 'keys'` for the yes keys: they open Home whatever waits (rule 271) |
 | page | `stop` | Esc twice: stop everything, and start nothing until told |
 | page | `drag {state}` | A file is over the notch (`over`), was taken away again (`left`), or was let go and did not reach the brain (`lost`). The file itself goes in one request to `/api/notch/drop`: its bytes as the body, `x-notch-file` (its name, percent-encoded), `x-notch-size` and `x-notch-count` as headers |
 | page | `signed-out` | The page's sign-in with the brain has ended: the brain opens it again |

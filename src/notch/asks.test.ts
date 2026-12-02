@@ -3,14 +3,15 @@ import { NOTCH_DAY_ONE_ORDER, attachNotchDayOne, type NotchDayOne, type NotchDay
 import { NotchSettings } from './settings.ts';
 import { Database } from 'bun:sqlite';
 import type { BriefChatEvent, BriefChatPayload, BriefTurnRef, BriefTurnState } from '../brief/contracts.ts';
-import { NOTCH_HEARD_MS, NOTCH_NOT_CAUGHT, NotchFilesNotKept, answerShape, attachNotchAsks, ledgerDetail, ledgerWord, plainLines, rememberSentence } from './asks.ts';
+import { NOTCH_HEARD_MS, NOTCH_HOME_WAITING, NOTCH_NOT_CAUGHT, NotchFilesNotKept, answerShape, attachNotchAsks, ledgerDetail, ledgerWord, plainLines, rememberSentence } from './asks.ts';
 import type { NotchAskFile, NotchAsksDeps, NotchRemembered, NotchTurnDoor } from './asks.ts';
-import { NotchInbox } from './inbox.ts';
+import { NOTCH_HOME_BUTTON, NotchInbox } from './inbox.ts';
 import type { NotchAsksFor } from './intents.ts';
-import type { NotchItem } from './inbox.ts';
+import type { NotchItem, NotchItemEnd } from './inbox.ts';
+import type { NotchStage } from './stage.ts';
 import { NotchLedger } from './ledger.ts';
 import { isUnusedStanding } from '../authority/standing.ts';
-import type { NotchAnswerAct, NotchLine, NotchToPage } from './protocol.ts';
+import type { NotchAnswerAct, NotchBlock, NotchLine, NotchToPage } from './protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface } from './surface.ts';
 import type { NotchSurfacePort } from './surface.ts';
 
@@ -152,6 +153,46 @@ describe('typing in Home', () => {
     await h.open();
     expect(h.line()).toMatchObject({ kind: 'ask', placeholder: 'Ask, or tell me what to do' });
     expect(h.line()?.unasked).toBeUndefined();
+  });
+
+  // The audit of 1 December 2026: with anything waiting Home could not be opened at all. The yes keys open it now
+  // whatever waits, and Home says what waits, as the prototype's does ("2 things wait for you.").
+  test('with things waiting the yes keys still open Home: it has the field, and a row for what waits that goes through it', async () => {
+    const h = harness();
+    const waits = (id: string) => ({
+      id, subject: id, class: 'rest' as const, speaks: true, title: () => [`${id} waits`],
+      play: async (stage: NotchStage): Promise<NotchItemEnd> => ((await stage.offer([`${id}?`], 'yes')).act === 'yes' ? 'settled' : 'waits'),
+    });
+    h.inbox.hold('quiet');
+    h.inbox.add(waits('a'));
+    h.inbox.add(waits('b'));
+    h.inbox.release('quiet');
+    await settle();
+    if (h.line()) await h.answer('no');
+    expect(h.count()).toBe(2);
+    h.fromPage({ type: 'open', by: 'keys' });
+    await settle();
+    expect(h.line()).toMatchObject({ kind: 'ask', placeholder: 'Ask, or tell me what to do' });
+    const rows = (h.line() as { blocks?: NotchBlock[] }).blocks!.filter((block) => block.kind === 'row');
+    expect(rows.find((one) => one.kind === 'row' && one.id === NOTCH_HOME_WAITING)).toEqual({ kind: 'row', id: NOTCH_HOME_WAITING, say: [{ em: '2 things' }, ' wait for you.'], go: true });
+    // What is typed there is an instruction, with both things still waiting.
+    await h.answer('go', { row: NOTCH_HOME_WAITING });
+    // The row goes through what waits, from the first.
+    expect(h.said()).toBe('a?');
+    await h.answer('yes');
+    expect(h.said()).toBe('b?');
+    await h.answer('no');
+    expect(h.said()).toBe('1 thing still waits');
+    await h.answer('button', { button: NOTCH_HOME_BUTTON });
+    // Home again, from the foot of the list: one thing waits now.
+    expect(h.line()).toMatchObject({ kind: 'ask' });
+    expect(JSON.stringify(h.line())).toContain('"1 thing"}," waits for you."');
+  });
+
+  test('with nothing waiting Home has no such row', async () => {
+    const h = harness();
+    await h.open();
+    expect(JSON.stringify(h.line())).not.toContain(NOTCH_HOME_WAITING);
   });
 
   test('what is typed becomes one stored turn, and its short answer is said as one line', async () => {

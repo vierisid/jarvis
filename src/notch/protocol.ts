@@ -636,8 +636,13 @@ export type NotchFromPage =
    * way, and it tells the whole again.
    */
   | { type: 'at'; seq: number }
-  /** A click on the resting notch, or yes with nothing on it. */
-  | { type: 'open' }
+  /**
+   * A click on the resting notch, or yes with nothing on it. `by`: 'keys'
+   * when it was the yes keys. They open Home whatever waits; a click goes
+   * through what waits first. A page that does not say it is taken as a
+   * click.
+   */
+  | { type: 'open'; by?: 'keys' }
   /** Esc twice: stop everything that is running, and start nothing until told. */
   | { type: 'stop' }
   /**
@@ -674,7 +679,7 @@ const NAME = /^[A-Za-z0-9_-]{1,64}$/;
 export function parseNotchFromPage(raw: unknown): NotchFromPage | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const m = raw as Record<string, unknown>;
-  if (m.type === 'open') return { type: 'open' };
+  if (m.type === 'open') return m.by === undefined ? { type: 'open' } : m.by === 'keys' ? { type: 'open', by: 'keys' } : null;
   if (m.type === 'stop') return { type: 'stop' };
   if (m.type === 'signed-out') return { type: 'signed-out' };
   if (m.type === 'drag') return m.state === 'over' || m.state === 'left' || m.state === 'lost' ? { type: 'drag', state: m.state } : null;

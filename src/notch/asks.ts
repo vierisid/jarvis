@@ -590,6 +590,9 @@ export function sentenceAsks(text: string, asksFor: NotchAsksFor | null): readon
   return acts;
 }
 
+/** Home's row for what waits. */
+export const NOTCH_HOME_WAITING = 'waiting';
+
 export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAsks {
   const log = deps.log ?? ((line: string) => console.log(line));
   const ledger = deps.ledger;
@@ -1451,6 +1454,9 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
       const standingRows = deps.standing?.rows() ?? [];
       let callRow: NotchBlock | null = null;
       try { callRow = deps.call?.row() ?? null; } catch { callRow = null; }
+      // What waits, as the prototype's Home has it ("2 things wait for you."): the yes keys open Home whatever
+      // waits, so this row is the way from here to it. It begins the round a click on the resting notch begins.
+      const waits = inbox.count();
       stage.put({
         id, kind: 'ask', say: [], yes: 'ask', placeholder: 'Ask, or tell me what to do', mood: 'listen', focus: true,
         blocks: [
@@ -1459,6 +1465,7 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
           ...(recent ? [{ kind: 'row' as const, id: 'last', lead: 'Last answer', say: [shortened(recent.answer ?? '', 90)], go: true }] : []),
           ...(mailRow ? [mailRow] : []),
           ...(deps.see ? [deps.see.row()] : []),
+          ...(waits > 0 ? [{ kind: 'row' as const, id: NOTCH_HOME_WAITING, say: [em(waits === 1 ? '1 thing' : `${waits} things`), waits === 1 ? ' waits for you.' : ' wait for you.'], go: true }] : []),
           ...(learnedRow ? [learnedRow] : []),
           ...standingRows,
           ...today,
@@ -1481,6 +1488,11 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
         stage.put({ id: again, kind: 'sheet', say: [asWhat(recent.source)], blocks: ledgerDetail(recent), stay: true });
         await stage.answer(again, ['no']);
         continue;
+      }
+      // What waits: gone through from the first, once Home has left the notch.
+      if (answer.act === 'go' && answer.row === NOTCH_HOME_WAITING) {
+        inbox.after(() => { inbox.open(); });
+        return;
       }
       if (answer.act === 'go' && answer.row === 'see' && deps.see) {
         await deps.see.open(stage);

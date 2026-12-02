@@ -181,7 +181,9 @@ describe('what the person did', () => {
 
   test('a yes with nothing up opens the notch, and with something typed takes what is typed', () => {
     const resting = notchMessage(notchPageStart(), state(null)).model;
-    expect(notchInput(resting, { kind: 'key', name: 'yes' }, 5000, { shown: true }).out).toEqual([{ do: 'send', message: { type: 'open' } }]);
+    // By the keys, and said so: the brain opens Home for it whatever waits. A click says only that it was opened.
+    expect(notchInput(resting, { kind: 'key', name: 'yes' }, 5000, { shown: true }).out).toEqual([{ do: 'send', message: { type: 'open', by: 'keys' } }]);
+    expect(notchInput(resting, { kind: 'open' }, 5000, { shown: true, resting: true }).out).toEqual([{ do: 'send', message: { type: 'open' } }]);
     expect(notchInput(resting, { kind: 'key', name: 'yes' }, 5000, { shown: false }).out).toEqual([]);
     expect(notchInput(upAt(offer), { kind: 'key', name: 'yes' }, 5000, { shown: true, typed: true }).out).toEqual([{ do: 'commit' }]);
   });

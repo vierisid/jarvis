@@ -320,7 +320,7 @@ describe('a message from the page, read by the brain', () => {
       { type: 'answer', n: 13, id: 'o', act: 'yes', since: 400, brain: 'b1_x-2' },
       { type: 'hand', id: 'l1', on: true }, { type: 'hand', id: 'l1', on: false },
       { type: 'at', seq: 0 }, { type: 'at', seq: 41 },
-      { type: 'open' }, { type: 'stop' }, { type: 'signed-out' },
+      { type: 'open' }, { type: 'open', by: 'keys' }, { type: 'stop' }, { type: 'signed-out' },
       { type: 'drag', state: 'over' }, { type: 'drag', state: 'left' }, { type: 'drag', state: 'lost' },
     ];
     for (const message of messages) expect(parseNotchFromPage(sent(message))).toEqual(message);
@@ -337,6 +337,8 @@ describe('a message from the page, read by the brain', () => {
   test('anything that is not exactly a message is nothing', () => {
     const hostile: unknown[] = [
       null, undefined, 7, 'open', [], {}, { type: 'shutdown' }, [{ type: 'open' }],
+      // How the notch was opened is the yes keys, or it is not said.
+      { type: 'open', by: 'click' }, { type: 'open', by: '' }, { type: 'open', by: true }, { type: 'open', by: null },
       { type: 'hello' }, { type: 'hello', v: 0 }, { type: 'hello', v: -2 }, { type: 'hello', v: 2.5 }, { type: 'hello', v: '2' },
       { type: 'hello', v: 2, page: '' }, { type: 'hello', v: 2, page: 7 }, { type: 'hello', v: 2, page: 'a b' }, { type: 'hello', v: 2, page: 'a\nb' },
       { type: 'hello', v: 2, page: 'x'.repeat(65) }, { type: 'hello', v: 2, page: null },

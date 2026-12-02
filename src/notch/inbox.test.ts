@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { NotchInbox } from './inbox.ts';
+import { NOTCH_HOME_BUTTON, NotchInbox } from './inbox.ts';
 import type { NotchItem, NotchItemClass, NotchItemEnd } from './inbox.ts';
 import type { NotchAnswerAct, NotchLine, NotchToPage } from './protocol.ts';
 import type { NotchStage } from './stage.ts';
@@ -262,6 +262,58 @@ describe('a round', () => {
     await tap.open();
     expect(homes).toBe(1);
     expect(tap.said()).toBe('Home.');
+  });
+
+  // The audit of 1 December 2026: with anything waiting, a tap and the yes keys both began a round, and Home (the
+  // field to type in, Today, the settings, the organisation) could not be reached at all. As the prototype has
+  // it: the yes key with nothing proposed opens up, a click opens what waits, and that list has the way to Home.
+  test('the yes keys at rest open Home whatever waits, a click goes through what waits, and its list has the way to Home', async () => {
+    const opened: string[] = [];
+    const h = harness({ home: async (stage) => { opened.push('home'); await stage.say(['Home.'], 1000); } });
+    h.inbox.hold('quiet');
+    h.inbox.add(item('a'));
+    h.inbox.add(item('b'));
+    h.inbox.release('quiet');
+    await settle();
+    if (h.line()) await h.answer('no');
+    expect(h.line()).toBeNull();
+    expect(h.count()).toBe(2);
+    // The yes keys: Home, with both things still waiting.
+    h.fromPage({ type: 'open', by: 'keys' });
+    await settle();
+    expect(h.said()).toBe('Home.');
+    expect(opened).toEqual(['home']);
+    await h.answer('done');
+    expect(h.count()).toBe(2);
+    // A click: the first thing, the second, and then the list of what still waits.
+    await h.open();
+    expect(h.said()).toBe('a?');
+    await h.answer('no');
+    expect(h.said()).toBe('b?');
+    await h.answer('no');
+    expect(h.said()).toBe('2 things still wait');
+    const sheet = h.line() as Extract<NotchLine, { kind: 'sheet' }>;
+    expect(sheet.blocks.at(-1)).toEqual({ kind: 'buttons', buttons: [{ id: NOTCH_HOME_BUTTON, label: 'Open Pillow', quiet: true }] });
+    // "Open Pillow" at its foot is Home.
+    await h.answer('button', { button: NOTCH_HOME_BUTTON });
+    expect(h.said()).toBe('Home.');
+    expect(opened).toEqual(['home', 'home']);
+    expect(h.count()).toBe(2);
+  });
+
+  test('with no Home to open, the yes keys go through what waits, as a click does, and the list has no way to one', async () => {
+    const h = harness();
+    h.inbox.hold('quiet');
+    h.inbox.add(item('a'));
+    h.inbox.release('quiet');
+    await settle();
+    if (h.line()) await h.answer('no');
+    h.fromPage({ type: 'open', by: 'keys' });
+    await settle();
+    expect(h.said()).toBe('a?');
+    await h.answer('no');
+    expect(h.said()).toBe('1 thing still waits');
+    expect((h.line() as Extract<NotchLine, { kind: 'sheet' }>).blocks.map((block) => block.kind)).toEqual(['row']);
   });
 
   test('not now means next, each item comes once, and the round ends on the list of what still waits', async () => {

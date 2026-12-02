@@ -120,7 +120,7 @@ export class NotchSurface {
   private held: NotchAnswer | null = null;
   private births = 0;
   private readonly answerListeners = new Set<(answer: NotchAnswer, sidecarId?: string) => void>();
-  private readonly openListeners = new Set<(sidecarId: string) => void>();
+  private readonly openListeners = new Set<(sidecarId: string, by?: 'keys') => void>();
   private readonly stopListeners = new Set<(sidecarId: string) => void>();
   private readonly dragListeners = new Set<(state: 'over' | 'left' | 'lost', sidecarId: string) => void>();
   private readonly signedOutListeners = new Set<(sidecarId: string) => void>();
@@ -316,7 +316,8 @@ export class NotchSurface {
     return () => { this.answerListeners.delete(listener); };
   }
 
-  onOpen(listener: (sidecarId: string) => void): () => void {
+  /** `by`: 'keys' when the yes keys were pressed with nothing on the notch; none for a click on it. */
+  onOpen(listener: (sidecarId: string, by?: 'keys') => void): () => void {
     this.openListeners.add(listener);
     return () => { this.openListeners.delete(listener); };
   }
@@ -367,7 +368,7 @@ export class NotchSurface {
       return;
     }
     if (message.type === 'open') {
-      for (const listener of this.openListeners) listener(sidecarId);
+      for (const listener of this.openListeners) listener(sidecarId, message.by);
       return;
     }
     if (message.type === 'stop') {

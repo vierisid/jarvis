@@ -539,7 +539,7 @@ describe('the keys', () => {
   test('yes with nothing on the notch opens it', async () => {
     await settleKeys();
     surface.key('yes');
-    expect(sent).toEqual([{ type: 'open' }]);
+    expect(sent).toEqual([{ type: 'open', by: 'keys' }]);
   });
 
   test('yes on a row of choices picks nothing: the row nods', async () => {

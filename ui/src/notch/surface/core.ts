@@ -405,7 +405,8 @@ export function notchInput(model: NotchPageModel, input: NotchPageInput, now: nu
       if (!facts.shown) return none;
       // A line that only just appeared cannot be answered by keys already on their way down.
       if (notchTooSoon(model, 'key', now)) return none;
-      if (!model.cur) return { model, out: [{ do: 'send', message: { type: 'open' } }] };
+      // By the keys: the brain opens Home for it whatever waits, where a click goes through what waits first.
+      if (!model.cur) return { model, out: [{ do: 'send', message: { type: 'open', by: 'keys' } }] };
       if (model.cur.done) return none;
       // Something is typed into a word's field and not taken yet: the yes takes it, as Enter would. It does
       // not answer the line as it stood before the typing.
