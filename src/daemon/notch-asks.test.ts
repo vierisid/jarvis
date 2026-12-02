@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { NOTCH_SWITCH } from '../notch/switch.ts';
-import { NOTCH_SHOWN_TURN_NOTE, NOTCH_TURN_NOTE, approvalWords, notchFrontNote, notchMachineNote, notchTurnNote, setNotchFrontSource } from './notch-asks.ts';
+import { NOTCH_SHOWN_TURN_NOTE, NOTCH_TURN_NOTE, approvalWords, notchFrontNote, notchMachineNote, notchNoticeDeps, notchTurnNote, setNotchFrontSource } from './notch-asks.ts';
+import { BackgroundThrottled } from '../llm/background-budget.ts';
+import type { LLMManager } from '../llm/manager.ts';
+import { NotchResting } from '../notch/notice.ts';
 import { withBriefTurn } from '../brief/chat-context.ts';
 import { inTurnOf } from '../authority/standing-fixture.ts';
 
@@ -179,5 +182,31 @@ describe('the agent is told which app the owner is in', () => {
     expect(NOTCH_TURN_NOTE).toContain('"What does this tell me?"');
     expect(NOTCH_TURN_NOTE).toContain('Do not tell them what they circled');
     expect(NOTCH_TURN_NOTE).toContain('window-around-it.png');
+  });
+});
+
+// The owner's machine, 1 December 2026: the product refused every look of the notch's own for the rest of the
+// day, and the notch could not tell that from a model that failed.
+describe('a look of the notch\'s own that the product refuses', () => {
+  const llm = (answer: () => Promise<{ content: string }>): (() => LLMManager) => () => ({ chatTier: answer } as unknown as LLMManager);
+
+  test('is told to the notch as resting until the time the product gave, with none of the refusal\'s words', async () => {
+    const until = Date.now() + 20 * 3_600_000;
+    const deps = notchNoticeDeps({ llm: llm(async () => { throw new BackgroundThrottled('daily_budget', until); }) });
+    let caught: unknown;
+    try { await deps.think([{ role: 'user', content: 'x' }]); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(NotchResting);
+    expect((caught as NotchResting).until).toBe(until);
+    expect((caught as Error).message).not.toContain('daily_budget');
+    // No time given (the owner is being answered just now): told so too.
+    const moment = notchNoticeDeps({ llm: llm(async () => { throw new BackgroundThrottled('foreground_busy', null); }) });
+    await expect(moment.think([{ role: 'user', content: 'x' }])).rejects.toMatchObject({ name: 'NotchResting', until: null });
+  });
+
+  test('any other failure is the failure it was, and an answer is the answer', async () => {
+    const broken = notchNoticeDeps({ llm: llm(async () => { throw new TypeError('no route'); }) });
+    await expect(broken.think([{ role: 'user', content: 'x' }])).rejects.toBeInstanceOf(TypeError);
+    const fine = notchNoticeDeps({ llm: llm(async () => ({ content: '{"offer": false}' })) });
+    expect(await fine.think([{ role: 'user', content: 'x' }])).toBe('{"offer": false}');
   });
 });

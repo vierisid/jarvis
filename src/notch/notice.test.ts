@@ -8,6 +8,7 @@ import { NotchInbox } from './inbox.ts';
 import {
   NOTCH_NOTICE_DAY_MOST, NOTCH_NOTICE_EVERY_MS, NOTCH_NOTICE_FRESH_MS, NOTCH_NOTICE_MARK_MAX_H, NOTCH_NOTICE_MARK_MS, NOTCH_NOTICE_NOES, NOTCH_NOTICE_NOT_AGAIN_MS, NOTCH_NOTICE_SAME_MS, NOTCH_NOTICE_SETTLE_MS,
   attachNotchNotice, noticeCloseMessages, noticeFound, noticeInstruction, noticeLine, noticeMessages, type NotchNoticeRect,
+  NotchResting,
 } from './notice.ts';
 import { pointAim, pointBoxRect, pointCloseUp } from './point.ts';
 import type { PointMessage, PointSeen } from './point.ts';
@@ -80,6 +81,55 @@ function harness(options: {
     },
   };
 }
+
+// The owner's machine, 1 December 2026: the product's allowance for what the assistant does by itself was used
+// up after about a hundred minutes. For the rest of the day every look took a picture of the window he was in
+// and was then refused, and nothing on the notch said that speaking up first had stopped.
+describe('a look that is refused until later', () => {
+  const HOUR = 3_600_000;
+  test('nothing more is looked at until then, no picture is taken, and it is said once', async () => {
+    let refuse = true;
+    const h = harness({ think: () => { if (refuse) throw new NotchResting(AT + 20 * HOUR); return '{"offer": false}'; } });
+    expect(await h.rests()).toBe('looked');
+    expect(h.state.looks).toBe(1);
+    const until = new Date(AT + 20 * HOUR);
+    const at = `${String(until.getHours()).padStart(2, '0')}:${String(until.getMinutes()).padStart(2, '0')}`;
+    const when = until.toDateString() === new Date(h.state.now).toDateString() ? at : `tomorrow at ${at}`;
+    expect(h.said()).toBe(`I have stopped looking at your windows by myself until ${when}. The allowance for what I do unasked is used up. What you ask me still works.`);
+    expect(h.state.logs).toContain('[notch] noticing: the look was refused until later, so nothing is looked at until then');
+    await h.answer('done');
+    // Other windows, hours later: nothing is looked at, so no picture is taken, and nothing more is said.
+    for (const name of ['Terminal', 'Chrome', 'Excel']) {
+      h.state.front = { name, site: '' };
+      h.state.now += HOUR;
+      expect([name, await h.rests()]).toEqual([name, 'waits']);
+    }
+    expect(h.state.looks).toBe(1);
+    expect(h.line()).toBeNull();
+    // The settings say why nothing is offered.
+    expect(h.notice.settingsRow()).toMatchObject({ small: `Resting until ${when}: the allowance for what I do unasked is used up.` });
+    // When that time has come it looks again.
+    refuse = false;
+    h.state.now = AT + 20 * HOUR + 1000;
+    h.state.front = { name: 'Notion', site: '' };
+    expect(await h.rests()).toBe('looked');
+    expect(h.state.looks).toBe(2);
+    expect(h.notice.settingsRow()).toMatchObject({ small: 'I look at it when your hands rest. Never where I look away.' });
+  });
+
+  test('refused for a moment (the owner is being answered just now): nothing is said, and the next look is simply made', async () => {
+    for (const until of [null, AT + 60_000]) {
+      let first = true;
+      const h = harness({ think: () => { if (first) { first = false; throw new NotchResting(until); } return '{"offer": false}'; } });
+      expect(await h.rests()).toBe('looked');
+      expect(h.line()).toBeNull();
+      h.state.front = { name: 'Terminal', site: '' };
+      h.state.now += NOTCH_NOTICE_EVERY_MS;
+      expect(await h.rests()).toBe('looked');
+      expect(h.state.looks).toBe(2);
+    }
+  });
+});
 
 describe('it looks when the person has come to rest in a window', () => {
   test('not at once, not while their hands move, and then once', async () => {

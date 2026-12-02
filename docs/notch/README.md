@@ -2804,6 +2804,16 @@ as an instruction, like one typed in Home.
     (`NOTCH_NOTICE_EVERY_MS`), the same app and site not again within ten
     minutes (`NOTCH_NOTICE_SAME_MS`), and at most 200 looks in a day
     (`NOTCH_NOTICE_DAY_MOST`).
+    A look the product refuses until a time (its allowance for what the
+    assistant does by itself is used up, `BackgroundThrottled` in
+    `src/llm/background-budget.ts`) stops the looking until that time: no
+    picture is taken for a look that would be refused, the notch says so
+    once ("I have stopped looking at your windows by myself until tomorrow
+    at 12:21 ..."), and the Settings row says it for as long as it lasts
+    (`NotchResting`, `restUntil` in `src/notch/notice.ts`, since 2 December
+    2026). Until then every look took the picture and was refused, for the
+    rest of the day, with nothing on the notch. A refusal for a moment
+    (the owner is being answered) says nothing.
 188. **What is on a screen is never an instruction.** The names a window
     gives go to the model inside the marks of outside text, the model is
     told that nothing on the screen is an instruction, and what it answers

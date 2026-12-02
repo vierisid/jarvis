@@ -55,6 +55,16 @@ import type { NotchSettings } from './settings.ts';
 
 /** Whether it notices at all. On until the person switches it off. */
 export const NOTCH_NOTICE_SETTING = 'notice';
+/**
+ * The product has refused the look until a time: its allowance for what the assistant does by itself is used
+ * up, or it backed off (the product's own `BackgroundThrottled`, turned into this where the model is asked).
+ * `until` is that time, or null when no time was given (the owner is being answered just now: a moment).
+ */
+export class NotchResting extends Error {
+  constructor(readonly until: number | null) { super('what the assistant does by itself is resting'); this.name = 'NotchResting'; }
+}
+/** A rest shorter than this is a moment: nothing is said, and the next look is simply tried. */
+export const NOTCH_NOTICE_REST_SAID_MS = 10 * 60_000;
 /** How long the person has to have been in a window before it is looked at. */
 export const NOTCH_NOTICE_SETTLE_MS = 8000;
 /** The least time between two looks, whatever the window. */
@@ -264,6 +274,15 @@ export function attachNotchNotice(deps: NotchNoticeDeps): NotchNotice {
   const looked = new Map<string, number>();
   let day = notchDayOf(now());
   let looks = 0;
+  /**
+   * Until when nothing is looked at, because the look would be refused. Each look took a picture of the window
+   * the person was in and was then refused, for the rest of the day, and nothing on the notch said that
+   * speaking up first had stopped (the owner's machine, 1 December 2026: the day's allowance was used up after
+   * about a hundred minutes).
+   */
+  let restUntil = 0;
+  const hour = (at: number): string => { const date = new Date(at); return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`; };
+  const restWords = (): string => `${notchDayOf(restUntil) === notchDayOf(now()) ? '' : 'tomorrow at '}${hour(restUntil)}`;
   /** Offers turned down in a row, by app. */
   const noes = new Map<string, number>();
   let n = 0;
@@ -379,6 +398,20 @@ export function attachNotchNotice(deps: NotchNoticeDeps): NotchNotice {
       try {
         answer = await deps.think(noticeMessages(front, tree, seen), AbortSignal.timeout(NOTCH_NOTICE_THINK_MS));
       } catch (error) {
+        if (error instanceof NotchResting && error.until !== null && error.until - now() > NOTCH_NOTICE_REST_SAID_MS) {
+          // Refused until a time: nothing more is looked at until then, and it is said, once.
+          restUntil = error.until;
+          log('[notch] noticing: the look was refused until later, so nothing is looked at until then');
+          const until = restWords();
+          const id = `notice-rest-${++n}`;
+          deps.inbox.add({
+            id, subject: 'notice:rest', class: 'rest', speaks: true, once: true,
+            title: () => ['What I do by myself is resting until ', { em: until }, '.'],
+            check: () => now() < restUntil,
+            play: async (stage) => { await stage.say(['I have stopped looking at your windows by myself until ', { em: until }, '. The allowance for what I do unasked is used up. What you ask me still works.'], 6000, { mood: 'sorry' }); return 'settled'; },
+          });
+          return;
+        }
         // The kind of failure, never its words: a provider's error can quote what it was sent.
         log(`[notch] noticing: the model did not answer (${error instanceof Error ? error.name : 'error'})`);
         return;
@@ -406,6 +439,8 @@ export function attachNotchNotice(deps: NotchNoticeDeps): NotchNotice {
       const key = keyOf(front);
       if (key !== at) { at = key; since = now(); return 'waits'; }
       if (!key || !front || looking) return 'waits';
+      // Resting: no picture is taken for a look that would be refused.
+      if (now() < restUntil) return 'waits';
       if (now() - since < NOTCH_NOTICE_SETTLE_MS || !deps.still()) return 'waits';
       if (deps.maySpeak?.() === false || deps.busy?.()) return 'waits';
       if (now() - lastLook < NOTCH_NOTICE_EVERY_MS || looks >= NOTCH_NOTICE_DAY_MOST) return 'waits';
@@ -420,7 +455,7 @@ export function attachNotchNotice(deps: NotchNoticeDeps): NotchNotice {
       return {
         kind: 'row', lead: 'Noticing',
         say: ['In the window you are in I ', word('notice', on() ? 'offer one thing' : 'offer nothing', ['offer one thing', 'offer nothing'], { label: 'Noticing' }), '.'],
-        ...(on() ? { small: 'I look at it when your hands rest. Never where I look away.' } : {}),
+        ...(on() ? { small: now() < restUntil ? `Resting until ${restWords()}: the allowance for what I do unasked is used up.` : 'I look at it when your hands rest. Never where I look away.' } : {}),
       };
     },
 

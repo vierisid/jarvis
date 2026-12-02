@@ -14,6 +14,7 @@ import { createSTTProvider } from '../comms/voice.ts';
 import type { JarvisConfig } from '../config/types.ts';
 import type { LLMManager } from '../llm/manager.ts';
 import { runWithOrigin } from '../llm/origin.ts';
+import { BackgroundThrottled } from '../llm/background-budget.ts';
 import { approvalIntentFromContext } from '../authority/approval.ts';
 import { outsideBriefTurn } from '../brief/chat-context.ts';
 import { currentStanding, ownersOwnWords } from '../authority/standing.ts';
@@ -29,6 +30,7 @@ import type { BriefAttachmentProvider } from '../brief/attachments.ts';
 import { NotchFilesNotKept, type NotchTurnDoor } from '../notch/asks.ts';
 import { NOTCH_LOOK_FILE, NOTCH_LOOK_PICTURE, NOTCH_LOOK_QUESTION, NOTCH_LOOK_WINDOW, type NotchLookPort } from '../notch/look.ts';
 import type { NotchCallPort } from '../notch/call.ts';
+import { NotchResting } from '../notch/notice.ts';
 import { createNotchPoint, pointSeen } from '../notch/point.ts';
 import type { NotchRealDeps } from '../notch/real.ts';
 import { NOTCH_TOLD_SOURCE, createNotchRemember } from '../notch/remember.ts';
@@ -596,8 +598,16 @@ export function notchNoticeDeps(options: Pick<NotchAskOptions, 'llm'>): NonNulla
       if (at) void at.manager.dispatchRPC(at.id, 'notch.mark', { clear: true }, { initial: 4000, max: 4000 }).catch(() => {});
     },
     // The owner did not ask for this look: it is the assistant's own, and waits behind what they did ask for.
-    think: (messages, signal) => runWithOrigin('background', async () =>
-      (await options.llm().chatTier('medium', 'notch_notice', messages, { max_tokens: 220, temperature: 0, ...(signal ? { signal } : {}) })).content),
+    // When the product refuses it until a time (its allowance for such work is used up), that is told as what it
+    // is, with the time and nothing of the refusal's words: the notch then stops looking, and says so.
+    think: (messages, signal) => runWithOrigin('background', async () => {
+      try {
+        return (await options.llm().chatTier('medium', 'notch_notice', messages, { max_tokens: 220, temperature: 0, ...(signal ? { signal } : {}) })).content;
+      } catch (error) {
+        if (error instanceof BackgroundThrottled) throw new NotchResting(error.retryAt);
+        throw error;
+      }
+    }),
   };
 }
 
