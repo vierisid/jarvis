@@ -1934,7 +1934,19 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    */
   function turned(text: string, to: PeerPerson, literal: { did: string; run(): void }): void {
     inbox.present('people-read', async (stage) => {
-      const got = await meanwhile(stage, ['One moment…'], reading(text, to));
+      // Until the model has turned the words nothing was started, and Esc on "One moment…" turns the message
+      // away. It was a line that only said so: Esc took the line off, and the message went all the same (the
+      // audit of 1 December 2026). A line of work, as the reading of any sentence shows: Esc on it is a stop.
+      // A stage that ends meanwhile (something urgent took the notch) is no Esc: the message goes afterwards.
+      const going = reading(text, to).then((read) => ({ read }));
+      let first: { read: Awaited<ReturnType<typeof reading>> } | 'slow' | 'esc' | 'ended' = await Promise.race([going, stage.wait(400).then(() => 'slow' as const, () => 'ended' as const)]);
+      if (first === 'slow') {
+        const id = stage.id();
+        stage.put({ id, kind: 'work', say: ['One moment…'], steps: 0, done: 0, mood: 'work' });
+        first = await Promise.race([going, stage.answer(id, ['stop']).then(() => 'esc' as const, () => 'ended' as const)]);
+        if (first === 'esc') { log('[notch] a word for somebody was turned away while its words were read'); return; }
+      }
+      const got = (typeof first === 'object' ? first : await going).read;
       // A word, a question, or a file of theirs, and for the one who was named: nothing else the model made of it is taken.
       const fits = got && (got.read.kind === 'tell' || got.read.kind === 'ask' || got.read.kind === 'file-from') && got.read.to.length === 1 && got.list[got.read.to[0]!]?.id === to.id;
       const meant = fits ? act(got) : null;

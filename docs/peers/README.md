@@ -933,7 +933,9 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
      answers is a question with keys.
 148. **No model, a slow one, or an answer that is no reading: as before.** A word the fixed words
      found goes as it was said. Any other sentence runs as an instruction. The model has eight
-     seconds; from 0.4 seconds on the notch says "One moment…".
+     seconds; from 0.4 seconds on the notch says "One moment…". That is a line of work, and Esc on
+     it turns the message away: nothing goes, also when the model answers afterwards (since 2
+     December 2026; it was a line that only said so, Esc took it off and the message went).
 149. **A word to Leo stays a word to Leo.** When the fixed words found "tell Leo ..." and the
      model makes something else of it, only three things are taken: a word, a question, or a
      file of his ("tell Leo to send me the deck"). Something done on his laptop is never made

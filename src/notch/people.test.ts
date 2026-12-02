@@ -4134,6 +4134,39 @@ describe('a sentence read by the model', () => {
     expect(sam.logs.join('\n')).toContain('was not read by the model in time');
   });
 
+  // The audit of 1 December 2026: "One moment…" was a line that only said so. Esc took it off, and the message went.
+  test('Esc on "One moment…" turns the message away: nothing is sent, also when the model then answers', async () => {
+    for (const answers of ['then', 'never'] as const) {
+      const { sam, leo } = await joined({ reads: true, readMs: 1500 });
+      let answer: (raw: string) => void = () => {};
+      sam.readState.says = () => new Promise<string>((resolve) => { answer = resolve; });
+      expect(await sam.say('tell Leo I love him')).toBe(true);
+      await until(() => sam.said() === 'One moment…');
+      // A line of work: Esc on it is a stop, as on the reading of any other sentence.
+      expect(sam.kind()).toBe('work');
+      await sam.answer('stop');
+      expect(sam.line()).toBeNull();
+      if (answers === 'then') answer('{"kind":"tell","to":[1],"words":"I love you"}');
+      // Past the time the model is given: neither its words nor the words as they were said go.
+      await new Promise((resolve) => setTimeout(resolve, 1700));
+      await settle();
+      expect([answers, sam.line(), sam.engine.sent.length, leo.engine.inbox.length]).toEqual([answers, null, 0, 0]);
+      expect(sam.logs.join('\n')).toContain('a word for somebody was turned away while its words were read');
+    }
+  });
+
+  test('"One moment…" left alone: the turned words go, under their fuse, as before', async () => {
+    const { sam } = await joined({ reads: true, readMs: 1500 });
+    let answer: (raw: string) => void = () => {};
+    sam.readState.says = () => new Promise<string>((resolve) => { answer = resolve; });
+    expect(await sam.say('tell Leo I love him')).toBe(true);
+    await until(() => sam.said() === 'One moment…');
+    answer('{"kind":"tell","to":[1],"words":"I love you"}');
+    await until(() => sam.said().startsWith('Telling'));
+    expect(sam.said()).toBe('Telling Leo: I love you…');
+    await sam.answer('undo');
+  });
+
   test('"ask Leo if he is coming tomorrow" is asked as a question to him, with yes and no', async () => {
     const { sam, leo } = await joined({ reads: true });
     sam.readState.says = '{"kind":"ask","to":[1],"words":"Are you coming tomorrow?"}';
