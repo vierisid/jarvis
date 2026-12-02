@@ -50,6 +50,8 @@ export interface NotchMailLayerDeps {
   own?: NotchMailDeps['own'];
   /** The notch's own tab in a connected desktop app, or null when no desktop app has one. */
   tab(): MailBrowser | null;
+  /** Opens Gmail in the notch's own browser, in view, for the owner to sign in (./notch.ts, `signIn`). */
+  signIn?: () => Promise<void>;
   /** The mailbox through a connection, when one that reads threads exists. */
   connection?(): Promise<MailReader | null>;
   /** The calendar through a connection: null when none is connected. */
@@ -258,7 +260,7 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     waitMs: deps.waitMs,
     log,
   });
-  mail = attachNotchMail(inbox, { store, watch, mailbox, inGmail: () => inGmail, monthRead: () => sweptOnce, calendar, zone: deps.zone, actions: deps.actions, own: deps.own, now, log });
+  mail = attachNotchMail(inbox, { store, watch, mailbox, inGmail: () => inGmail, monthRead: () => sweptOnce, calendar, zone: deps.zone, actions: deps.actions, own: deps.own, signIn: deps.signIn, now, log });
 
   const timers: ReturnType<typeof setInterval>[] = [];
   let first: ReturnType<typeof setTimeout> | null = null;
@@ -276,6 +278,9 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
       log(result.through ? `[notch] mail is read through the ${result.through}` : '[notch] mail cannot be reached: no connection, and no signed-in browser tab');
     }
     if (result.prepared || result.overtaken) log(`[notch] mail, ${kind}: ${result.read} threads read, ${result.prepared} replies prepared, ${result.overtaken} left`);
+    // A look that found no way, or one: said on the notch after two with none (./notch.ts, `reached`). Not a
+    // look that was not made (everything stopped, no model), and not one that broke off.
+    if (!deps.paused?.() && deps.modelReady?.() !== false && !result.failed) mail?.reached(result.through !== null);
     return result;
   };
   if (!deps.noClock) {

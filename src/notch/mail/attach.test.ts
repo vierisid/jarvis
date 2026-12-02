@@ -14,6 +14,7 @@ import { MailStore } from './store.ts';
 import type { MailMessage, MailThread } from './thread.ts';
 import { MailWatch, type MailListed, type MailReader } from './watch.ts';
 import { MAIL_WHY_DRAFT_THERE, type MailReplySession, type MailStep } from './mailbox.ts';
+import { MAIL_UNREACHED_ROW } from './notch.ts';
 import type { MailBrowser } from './browser.ts';
 import { MailSignedOut } from './tab.ts';
 import type { NotchIntent } from '../intents.ts';
@@ -30,7 +31,9 @@ const signedOutTab: MailBrowser = {
   evaluate: async () => { throw new MailSignedOut(); },
 };
 
-function harness(browser: MailBrowser | null, think: (text: string) => string) {
+function harness(browser: MailBrowser | null, think: (text: string) => string, more: { signIn?: () => Promise<void> } = {}) {
+  /** The time, which a test can move on. */
+  const clock = { now: NOW };
   let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
   const pushed: NotchToPage[] = [];
   const port: NotchSurfacePort = {
@@ -47,25 +50,93 @@ function harness(browser: MailBrowser | null, think: (text: string) => string) {
     db: new Database(':memory:'),
     tab: () => browser,
     think: async (messages) => { thought.push(messages[1]!.content); return { content: think(messages[1]!.content), model: 'm', input: 900, output: 60, cached: 0 }; },
-    now: () => NOW,
+    now: () => clock.now,
     zone: 'UTC',
     log: (line) => { logs.push(line); },
     noClock: true,
+    ...(more.signIn ? { signIn: more.signIn } : {}),
   });
   const line = (): NotchLine | null => surface.current().line;
-  return { layer, surface, logs, thought, line, said: (): string => (line()?.say ?? []).map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('') };
+  const page = (message: unknown): void => onEvent('pc', { event_type: NOTCH_MESSAGE_EVENT, payload: { message } });
+  return { layer, surface, inbox, page, clock, logs, thought, line, said: (): string => (line()?.say ?? []).map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('') };
 }
 
 describe('the mail layer, put together', () => {
   test('with no desktop app that has the tab there is no way to the mail: it says so once, and looks at nothing', async () => {
     const h = harness(null, () => '{}');
     expect(await h.layer.look('glance')).toMatchObject({ through: null, read: 0 });
-    await h.layer.look('glance');
     expect(h.logs.filter((entry) => entry.includes('mail cannot be reached'))).toEqual(['[notch] mail cannot be reached: no connection, and no signed-in browser tab']);
     expect(h.thought).toEqual([]);
+    // One look with no way may be a browser that was restarting: nothing is said for it by itself.
+    await settle();
+    expect(h.line()).toBeNull();
+    expect(h.layer.mail.homeRow()).toBeNull();
     h.layer.arrived('mail.google.com');
     await settle();
     expect(h.said()).toBe('I cannot see your mail right now. My own browser may not be signed in to Gmail.');
+  });
+
+  // The owner's machine, 1 December 2026: its own browser was not signed in to Gmail, mail was dead all day,
+  // and only the brain's log said so. No line, nothing in the count, no row in Home.
+  test('no way to the mailbox for two minutes: it is said once on the notch, and Home has a row with the way to sign in', async () => {
+    let opened = 0;
+    const h = harness(null, () => '{}', { signIn: async () => { opened++; } });
+    // The first looks of a brain come seconds apart, often before the desktop app has connected: not yet.
+    await h.layer.look('recent');
+    await h.layer.look('sweep');
+    h.clock.now += 60_000;
+    await h.layer.look('glance');
+    await settle();
+    expect(h.line()).toBeNull();
+    expect(h.layer.mail.homeRow()).toBeNull();
+    h.clock.now += 60_000;
+    await h.layer.look('glance');
+    await settle();
+    expect(h.said()).toBe('I cannot see your mail right now. My own browser may not be signed in to Gmail. Home has the way to sign in.');
+    expect(h.logs.filter((entry) => entry.includes('for two minutes and more'))).toEqual(['[notch] mail could not be reached for two minutes and more: said once, and shown in Home']);
+    expect(h.layer.mail.homeRow()).toEqual({ kind: 'row', id: 'mail', lead: 'Mail', go: true, say: MAIL_UNREACHED_ROW });
+    // Said once: the looks after it say nothing more, and nothing waits in the count for it.
+    h.page({ type: 'answer', id: h.line()!.id, act: 'done', n: 1 });
+    await settle();
+    for (let more = 0; more < 5; more++) { h.clock.now += 60_000; await h.layer.look('glance'); }
+    await settle();
+    expect(h.line()).toBeNull();
+    expect(h.surface.current().count).toBe(0);
+    expect(h.layer.mail.homeRow()).not.toBeNull();
+    // The row opens Gmail in the notch's own browser, to sign in.
+    h.inbox.present('home', (stage) => h.layer.mail.open(stage));
+    await settle();
+    expect(opened).toBe(1);
+    expect(h.said()).toBe('I opened Gmail in my own browser. Sign in there, and I read your mail again.');
+    h.page({ type: 'answer', id: h.line()!.id, act: 'done', n: 2 });
+    await settle();
+    // A look that gets through: the row is gone, and nothing is said about it.
+    h.layer.mail.reached(true);
+    expect(h.layer.mail.homeRow()).toBeNull();
+    expect(h.logs).toContain('[notch] mail can be read again');
+    expect(h.line()).toBeNull();
+    // Gone again within the hour: Home has the row again, and it is not said a second time.
+    h.layer.mail.reached(false);
+    h.clock.now += 3 * 60_000;
+    h.layer.mail.reached(false);
+    await settle();
+    expect(h.layer.mail.homeRow()).not.toBeNull();
+    expect(h.line()).toBeNull();
+    h.layer.stop();
+  });
+
+  test('with no browser to open, the row says so instead of opening nothing', async () => {
+    const h = harness(null, () => '{}');
+    h.layer.mail.reached(false);
+    h.clock.now += 3 * 60_000;
+    h.layer.mail.reached(false);
+    await settle();
+    h.page({ type: 'answer', id: h.line()!.id, act: 'done', n: 1 });
+    await settle();
+    h.inbox.present('home', (stage) => h.layer.mail.open(stage));
+    await settle();
+    expect(h.said()).toBe('I could not open Gmail in my own browser. Is the desktop app running?');
+    h.layer.stop();
   });
 
   // Found on the owner's first try: a look through the month that was cut short was not taken again for six hours.

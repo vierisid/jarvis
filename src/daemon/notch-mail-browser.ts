@@ -66,6 +66,12 @@ export function notchMailLayerDeps(options: {
   return {
     db: options.db,
     tab: () => notchMailTab(options.manager),
+    // Gmail in its own browser, in view: where the owner signs in when the mailbox cannot be read.
+    signIn: async () => {
+      const browser = notchMailBrowser(options.manager);
+      if (!browser) throw new Error('no desktop app with a browser is connected');
+      await browser.navigate('https://mail.google.com/', { headless: false });
+    },
     // Jarvis by itself, reading mail other people wrote: not the person's own words.
     think: (messages, { maxTokens }) => runWithOrigin('background', async () => {
       const answer = await options.llm().chatTier('medium', 'notch_mail', messages, { max_tokens: maxTokens, temperature: 0 });

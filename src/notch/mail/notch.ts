@@ -109,6 +109,18 @@ export const MAIL_SENT_LOOKS = 2;
 export const MAIL_SENT_LOOK_MS = 1500;
 /** How long after saying that nothing waits it is not said again: coming back to Gmail is not a question. */
 export const MAIL_NOTHING_AGAIN_MS = 30 * 60 * 1000;
+/** After how many looks in a row with no way to the mailbox that is said. One may be a browser that was restarting. */
+export const MAIL_UNREACHED_LOOKS = 2;
+/**
+ * And for how long there has to have been none. The first looks of a brain come seconds apart, often before
+ * the desktop app with the tab has connected: two of those are no dead mailbox.
+ */
+export const MAIL_UNREACHED_MS = 2 * 60 * 1000;
+/** It is not said more often than this, however often the way comes and goes. */
+export const MAIL_UNREACHED_AGAIN_MS = 60 * 60 * 1000;
+/** What is said, and what Home's row says. */
+export const MAIL_UNREACHED: NotchPart[] = ['I cannot see your mail right now. My own browser may not be signed in to Gmail. ', { em: 'Home' }, ' has the way to sign in.'];
+export const MAIL_UNREACHED_ROW: NotchPart[] = ['I cannot see it right now. My own browser may not be signed in to Gmail.'];
 /** A look this recent is taken as the state of the mailbox when the owner comes to Gmail. */
 export const MAIL_LOOK_FRESH_MS = 10 * 60 * 1000;
 
@@ -219,6 +231,8 @@ export interface NotchMailDeps {
    * neither is "open ...". Not given: the draft takes everything, "open ..." too, as before.
    */
   own?: (text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }) => NotchIntent | null;
+  /** Opens Gmail in the notch's own browser, in view, for the owner to sign in. Throws when there is no browser to open it in. */
+  signIn?: () => Promise<void>;
   now?: () => number;
   log?: (line: string) => void;
 }
@@ -238,8 +252,14 @@ export interface NotchMail {
   newSince(at: number): number;
   /** Another line has told the owner of the replies that wait (the morning line, "while you were away"): they do not each speak up after it. */
   told(): void;
-  /** Home's row about the replies that wait, or null when none does. */
+  /** Home's row about the replies that wait, or that the mailbox cannot be reached. Null when neither. */
   homeRow(): NotchBlock | null;
+  /**
+   * What a look found: a way to the mailbox, or none. After two looks in a row with none it is said, once, and
+   * Home has a row for it until a look gets through. It was written to the log and nowhere else: mail could
+   * be dead for a day with nothing on the notch (the owner's machine, 1 December 2026).
+   */
+  reached(yes: boolean): void;
   /** What that row opens: the reply when one waits, the list when several do. Comes back when it is closed. */
   open(stage: NotchStage): Promise<void>;
   /**
@@ -904,9 +924,39 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
     return 'said';
   }
 
+  /** How many looks in a row found no way to the mailbox and since when, whether this time was noted, and when it was last said. */
+  let noWay = 0;
+  let noWaySince = 0;
+  let noted = false;
+  let saidNoWayAt = -Infinity;
+  const unreached = (): boolean => noWay >= MAIL_UNREACHED_LOOKS && now() - noWaySince >= MAIL_UNREACHED_MS;
+  function reached(yes: boolean): void {
+    if (yes) {
+      if (noted) { log('[notch] mail can be read again'); inbox.remove('mail-unreached'); }
+      noWay = 0;
+      noted = false;
+      return;
+    }
+    if (noWay++ === 0) noWaySince = now();
+    if (noted || !unreached()) return;
+    noted = true;
+    log('[notch] mail could not be reached for two minutes and more: said once, and shown in Home');
+    if (now() - saidNoWayAt < MAIL_UNREACHED_AGAIN_MS) return;
+    saidNoWayAt = now();
+    // News, said once, in a still moment: it is not a question, and it does not wait in the count after it.
+    inbox.add({
+      id: 'mail-unreached', subject: 'mail-unreached', class: 'rest', speaks: true, once: true,
+      title: () => MAIL_UNREACHED,
+      check: () => unreached(),
+      play: async (stage) => { await stage.say(MAIL_UNREACHED, 5200, { mood: 'sorry', src: 'mail' }); return 'settled'; },
+    });
+  }
+
   function homeRow(): NotchBlock | null {
     const ready = store.ready();
     const [only] = ready;
+    // Nothing waits, and the mailbox cannot be reached: that is said where the owner looks, with the way to sign in.
+    if (!only && unreached()) return { kind: 'row', id: 'mail', lead: 'Mail', go: true, say: MAIL_UNREACHED_ROW };
     if (!only) return null;
     return {
       kind: 'row', id: 'mail', lead: 'Mail', go: true,
@@ -917,6 +967,18 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
   async function open(stage: NotchStage): Promise<void> {
     const ready = store.ready();
     const [only] = ready;
+    if (!only && unreached()) {
+      // The row that says the mailbox cannot be reached: Gmail is opened in the notch's own browser, to sign in.
+      try {
+        if (!deps.signIn) throw new Error('no way to open it');
+        await deps.signIn();
+        await stage.say(['I opened Gmail in my own browser. Sign in there, and I read your mail again.'], 4200, { mood: 'look', src: 'mail' });
+      } catch (error) {
+        if (error instanceof NotchStageEnded) throw error;
+        await stage.say(['I could not open Gmail in my own browser. Is the desktop app running?'], 4200, { mood: 'sorry', mark: 'fail', src: 'mail' });
+      }
+      return;
+    }
     if (ready.length === 1 && only) {
       seen.add(only.id);
       // From Home's row: as from the list, closing the draft throws nothing away.
@@ -1087,5 +1149,5 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
     match: steer,
   }];
   const route = (text: string, how?: { source: 'spoken' | 'typed' | 'offered'; at: number }): NotchIntentHit | null => routeByIntents(intents, text, how);
-  return { sync, arrived, speak, newSince: (at) => unseen().filter((row) => row.createdAt >= at).length, told, homeRow, open, route, intents: () => intents };
+  return { sync, arrived, speak, newSince: (at) => unseen().filter((row) => row.createdAt >= at).length, told, homeRow, reached, open, route, intents: () => intents };
 }

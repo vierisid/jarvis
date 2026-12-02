@@ -1018,6 +1018,19 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     cannot see the mail. While the desktop app looks away the site is not
     known, so nothing is said. From pass 8 a reply to a mail that has just
     come also speaks from anywhere (69).
+    When the mailbox cannot be reached at all (its own browser is not
+    signed in to Gmail, or no desktop app has the tab), that is said on the
+    notch once there has been no way for two minutes, once: "I cannot see your
+    mail right now. My own browser may not be signed in to Gmail. Home has
+    the way to sign in." Home then has the row "Mail: I cannot see it
+    right now ...", which opens Gmail in the notch's own browser to sign
+    in, until a look gets through (`reached` in `src/notch/mail/notch.ts`,
+    `MAIL_UNREACHED_MS`; not said again within the hour however often
+    the way comes and goes). Until 2 December 2026 only the brain's log
+    said it: on the owner's machine mail was dead for a day with no line,
+    nothing in the count and no row. The first looks of a brain say
+    nothing: they come seconds apart, often before the desktop app with
+    the tab has connected.
 
 What a draft says besides the reply. Above the paper, one sentence that
 says what the thread is ("James wants your time zone so he can send the
