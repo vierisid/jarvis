@@ -340,6 +340,36 @@ func TestAFileKeptOnlineIsKnownByWhatWindowsSaysOfIt(t *testing.T) {
 	}
 }
 
+// The words that say a file is private were English only, and "tax" a word of
+// its own. Found by the audit of 1 December 2026: 19 of these 20 were listed as
+// not private, handed over when asked for, and opened on day one.
+func TestNotchFilePrivateInItalianAndWrittenAsOneWord(t *testing.T) {
+	private := []string{
+		// Italian: payslip, bank statement, passport, identity card, tax number, tax return, medical report, bank transfer, keys, salary.
+		"busta paga novembre.pdf", "cedolino_2026_11.pdf", "estratto conto ottobre.pdf", "estratto_conto_2026.pdf", "passaporto.pdf", "carta identita fronte.jpg",
+		"carta d'identità.pdf", "codice fiscale.jpg", "dichiarazione dei redditi.pdf", "730_2026.pdf", "referto medico.pdf", "bonifico Acme.pdf", "conto corrente.xlsx",
+		"chiavi di accesso.txt", "stipendio 2026.xlsx", "patente.jpg", "Banca Lumen movimenti.pdf", "credenziali.txt", "segreti.txt", "CartellaClinica.pdf", "F24_giugno.pdf",
+		// English, as one word or in another common form.
+		"taxreturn.pdf", "taxreturn_2025.pdf", "mytaxes.pdf", "driving licence.jpg", "drivers_license.png", "payroll november.xlsx", "pay stub March.pdf", "paycheck.pdf",
+		"birth certificate.pdf", "pin.txt",
+		// Held before, and still.
+		"invoice bank details Northwind.pdf", "Tax return 2025.pdf", "payslip_2026_10.pdf",
+	}
+	for _, name := range private {
+		if !notchFilePrivate(name) {
+			t.Errorf("%q is not held private", name)
+		}
+	}
+	// What says nothing of the kind is still opened.
+	open := []string{"taxi receipts.pdf", "Taxi_Milano.pdf", "syntax notes.md", "Budget Q4.xlsx", "Pitch.pptx", "LICENSE", "license.txt", "piano ferie.xlsx", "verbale riunione.docx",
+		"contratto Northwind.pdf", "preventivo Acme.pdf", "pinboard.png", "Spinning class.pdf", "relazione finale.docx", "medicine ball workout.pdf", "payment terms Acme.pdf", "wagon.jpg"}
+	for _, name := range open {
+		if notchFilePrivate(name) {
+			t.Errorf("%q is held private, and need not be", name)
+		}
+	}
+}
+
 // A name is read as a person reads it: an underscore, a digit and a capital
 // inside it end a word. Found by the heavy pass of 19 November 2026: every one
 // of the first list was listed as not private, and handed over when asked for.

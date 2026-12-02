@@ -2332,7 +2332,13 @@ of people will have, and so it couldn't perform anything."
     that.** The desktop app marks a file as private from its name alone
     (passwords, keys, recovery codes, a bank's papers, payslips, tax,
     identity papers, medical, and the endings keys and vaults have) and
-    does not hand it over, whoever asks. It errs towards private. It hands
+    does not hand it over, whoever asks. It errs towards private. The
+    words are English and, since 2 December 2026, Italian ("busta paga",
+    "estratto conto", "passaporto", "codice fiscale", "redditi", "730",
+    "referto", "chiavi"; `notchFilePrivateNames` in
+    `sidecar/notch_files.go`), and "tax" begins a word instead of being
+    one ("taxreturn.pdf", "mytaxes.pdf"; not "taxi"). A file named in
+    another language is not held by its name. It hands
     over only a plain file at the top of the desktop, the documents or the
     downloads, asked for by place and name: a name with a path in it, a
     folder, a shortcut, a link to somewhere else, a file over 16 MB and

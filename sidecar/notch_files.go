@@ -71,7 +71,19 @@ type notchFileSeen struct {
 
 // What a name says is private. Told from the name alone: nothing is opened to
 // find out. It errs towards calling a file private.
-var notchFilePrivateName = regexp.MustCompile(`(?i)(pass(word|wd|phrase|code)?s?\b|\bpwd\b|secret|credential|\btokens?\b|private[ _-]?key|\bkeys?\b|recovery|seed[ _-]?phrase|\bwallet|\b2fa\b|backup[ _-]?codes?|\blogins?\b|\bbank|\biban\b|statement|payslip|salary|\btax(es)?\b|passport|\bid[ _-]?card|\bssn\b|medical|diagnos)`)
+//
+// The words are in the two languages the first owner keeps files in. Until 2
+// December 2026 they were English only: "busta paga novembre.pdf", "estratto
+// conto ottobre.pdf" and "passaporto.pdf" were listed as not private, handed
+// over when asked for, and opened on day one (the audit of 1 December 2026).
+// And "tax" was a word of its own: "taxreturn.pdf" and "mytaxes.pdf" were not
+// held. It begins a word now, but for "taxi".
+var notchFilePrivateNames = []*regexp.Regexp{
+	// English.
+	regexp.MustCompile(`(?i)(pass(word|wd|phrase|code)?s?\b|\bpwd\b|secret|credential|\btokens?\b|private[ _-]?key|\bkeys?\b|recovery|seed[ _-]?phrase|\bwallet|\b2fa\b|\bpin\b|\bpuk\b|backup[ _-]?codes?|\blogins?\b|\bbank|\biban\b|statement|pay[ _-]?(slip|stub|roll|check|cheque)|salary|\bstipend|\bwages?\b|\btax([^i]|$)|taxes\b|passport|\bid[ _-]?card|identity[ _-]?card|driv\w*[ _-]?licen[cs]e|birth[ _-]?certificate|social[ _-]?security|\bssn\b|medical|diagnos|prescription|blood[ _-]?test)`),
+	// Italian.
+	regexp.MustCompile(`(?i)(busta[ _-]?paga|cedolin[oi]|stipend[io]|estratt[oi][ _-]?conto|conto[ _-]?corrente|bonific[oi]|\bbanc[ah]|bancari[oa]|passaport[oi]|carta[ _-]?(d['’ ]?)?identit|codice[ _-]?fiscale|\bpatente\b|\bredditi\b|\b730\b|\bcud\b|\bisee\b|\bf[ _-]?24\b|modello[ _-]?unico|\btasse\b|\bmutuo\b|referto|referti|cartella[ _-]?clinica|ricetta[ _-]?medica|\bmedic(o|a|i|he)\b|analisi[ _-]?(del[ _-]?)?sangue|chiav[ei]|segret[oi]|credenzial[ei]|parola[ _-]?d['’ ]?ordine|portafogli)`),
+}
 
 var notchFilePrivateEnding = map[string]bool{
 	".pem": true, ".key": true, ".p12": true, ".pfx": true, ".kdbx": true, ".kdb": true, ".env": true, ".ppk": true, ".asc": true, ".gpg": true, ".keychain": true, ".ovpn": true, ".wallet": true,
@@ -104,7 +116,16 @@ func notchFileNameWords(name string) string {
 
 // notchFilePrivate: whether a file is one that is never opened.
 func notchFilePrivate(name string) bool {
-	return notchFilePrivateEnding[strings.ToLower(filepath.Ext(name))] || notchFilePrivateName.MatchString(name) || notchFilePrivateName.MatchString(notchFileNameWords(name))
+	if notchFilePrivateEnding[strings.ToLower(filepath.Ext(name))] {
+		return true
+	}
+	words := notchFileNameWords(name)
+	for _, private := range notchFilePrivateNames {
+		if private.MatchString(name) || private.MatchString(words) {
+			return true
+		}
+	}
+	return false
 }
 
 // notchFileNameOdd: whether a name is one of the forms under which Windows
