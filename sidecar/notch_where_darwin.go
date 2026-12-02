@@ -173,7 +173,8 @@ func darwinWhereSite(w *NotchWhere, app string) {
 	if darwinWhere.Load() != w {
 		return
 	}
-	if !notchIsBrowser(app) || !darwinSiteAsking.CompareAndSwap(false, true) {
+	// A browser the person said never to watch is not asked where it is.
+	if !notchIsBrowser(app) || notchNeverHasApp(w.Never(), app) || !darwinSiteAsking.CompareAndSwap(false, true) {
 		return
 	}
 	go func() {

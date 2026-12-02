@@ -388,3 +388,46 @@ func (r rewriteHost) RoundTrip(req *http.Request) (*http.Response, error) {
 	clone.URL.Host = r.to
 	return http.DefaultTransport.RoundTrip(clone)
 }
+
+// A browser on the "never watch" list: "it sees nothing here" is also where
+// the person is in it. Found by the audit of 1 December 2026: the title was
+// held back and the site of every tab was told to the brain.
+func TestNotchASiteInANeverWatchedProgramIsNotTold(t *testing.T) {
+	never := []string{"firefox"}
+	front := notchFront{App: "firefox", Name: "Firefox", Title: "Results - Lumen Clinic", Site: "lumen-clinic.example"}
+	look := notchLookFor(front, never)
+	if look != notchLookNever {
+		t.Fatalf("the browser is on the list, and the look is %q", look)
+	}
+	if p := notchWherePayload(front, look, false, never); p["site"] != "" || p["title"] != "" {
+		t.Errorf("a never-watched browser: the brain is told the site %q and the title %q", p["site"], p["title"])
+	}
+	// A site that is itself on the list is still told, in any browser: it has to be taken off by its name.
+	listed := []string{"firefox", "site:lumen-clinic.example"}
+	if p := notchWherePayload(front, notchLookFor(front, listed), false, listed); p["site"] != "lumen-clinic.example" || p["title"] != "" {
+		t.Errorf("a site on the list: site %q, title %q", p["site"], p["title"])
+	}
+	if !notchNeverHasApp(never, "firefox") || notchNeverHasApp(never, "chrome") || notchNeverHasApp(never, "") || notchNeverHasApp([]string{"site:firefox"}, "firefox") {
+		t.Error("which program is on the list by its own name is told wrongly")
+	}
+}
+
+// And through the object the platform feeds: going from tab to tab in that
+// browser tells the brain nothing new.
+func TestNotchTabsOfANeverWatchedBrowserAreNoNews(t *testing.T) {
+	w := &NotchWhere{icons: map[string][]byte{}}
+	var told []map[string]any
+	w.SetNever([]string{"firefox"}, nil)
+	w.Use(func(payload map[string]any, icon []byte) { told = append(told, payload) })
+	w.SetFront(notchFront{App: "firefox", Name: "Firefox", Title: "one", Site: "lumen-clinic.example"}, nil)
+	before := len(told)
+	w.SetFront(notchFront{App: "firefox", Name: "Firefox", Title: "two", Site: "jobs.northwind.example"}, nil)
+	for _, p := range told {
+		if p["site"] != "" {
+			t.Errorf("while it says it sees nothing here, the brain was told the site %q", p["site"])
+		}
+	}
+	if len(told) != before {
+		t.Errorf("a change of tab in a never-watched browser was told to the brain: %d events after it", len(told)-before)
+	}
+}

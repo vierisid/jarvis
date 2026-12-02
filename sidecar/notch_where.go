@@ -126,6 +126,21 @@ func notchLookFor(front notchFront, never []string) notchLook {
 	return notchLooking
 }
 
+// notchNeverHasApp says whether a program is on the list by its own name.
+// Its site is then not read at all: nothing is asked of a window the person
+// said never to watch.
+func notchNeverHasApp(never []string, app string) bool {
+	if app == "" {
+		return false
+	}
+	for _, entry := range never {
+		if entry == app {
+			return true
+		}
+	}
+	return false
+}
+
 // notchNeverEntry is one entry of the list as it is kept: a program's name,
 // or a site with its mark in front ("site:github.com").
 func notchNeverEntry(entry string) string {
@@ -382,9 +397,13 @@ func notchWherePayload(front notchFront, look notchLook, still bool, never []str
 	if look != notchLooking {
 		title = ""
 	}
-	// Nor is the site, for a password or a bank. For a site on the list it
-	// is: the person put it there by its name, and has to be able to take it off.
-	if look == notchLookPassword || look == notchLookBank {
+	// Nor is the site, for a password or a bank, or in a program the person
+	// said never to watch: "it sees nothing here" is also where they are in
+	// it. Until 2 December 2026 the site of every tab of such a browser was
+	// told (the audit of 1 December 2026). For a site that is itself on the
+	// list it is told: the person put it there by its name, and has to be
+	// able to take it off.
+	if look == notchLookPassword || look == notchLookBank || (look == notchLookNever && !notchNeverHasSite(never, site)) {
 		site = ""
 	}
 	return map[string]any{

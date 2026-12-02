@@ -278,7 +278,9 @@ func notchWhereRead(w *NotchWhere, apps map[string]whereApp, sites *whereSites, 
 	// icon is shown, from this machine if it was fetched before; otherwise the
 	// browser's, while the site is asked for its own. Nothing is asked of a
 	// site this program is looking away from.
-	if notchIsBrowser(app.key) {
+	// And nothing is read of a browser the person said never to watch: not its
+	// address bar either.
+	if notchIsBrowser(app.key) && !notchNeverHasApp(w.Never(), app.key) {
 		where.Site = sites.siteOf(front, title)
 		if where.Site != "" && notchLookFor(where, w.Never()) == notchLooking {
 			if siteIcon := sites.icons.Have(where.Site); siteIcon != nil {

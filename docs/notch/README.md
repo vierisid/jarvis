@@ -780,7 +780,12 @@ again), and one to sleep.
 46. **The "never watch" list is the machine's.** It is in the desktop app's
     own settings file (`notch_never_watch`). The brain asks for a change
     (`notch.never_watch`) and shows the list it is answered with. A list
-    that cannot be saved is not changed.
+    that cannot be saved is not changed. In a browser that is on the list
+    by its own name the site is not read and not told either (since 2
+    December 2026: the title was held back, and the site of every tab went
+    to the brain). A site that is itself on the list is still told, so
+    that it can be taken off by its name (`notchWherePayload`,
+    `notchNeverHasApp`).
 47. **A second door in the brain.** A capture that was already on its way
     when looking away began is not kept: before the brain keeps a
     screenshot, a change of window or an idle report it asks whether that
