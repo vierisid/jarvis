@@ -3002,6 +3002,11 @@ an instruction like any other, and the line waits in the count as before.
     commands, what it opens and "open ..." (B14, above). The line of free times
     takes the time: "Friday at ten works" picks it and it is sent as a
     press would send it, with the same question to the calendar first.
+    A time that is turned down picks nothing ("Tuesday is no good", "no
+    Tuesday": "no" is a small word in every other answer, and Tuesday was
+    offered), and "can you do Wednesday", "how about Thursday", "the
+    afternoon one" pick the time they name (`saidOption`, since 2 December
+    2026).
 
 What is not done, or not proven:
 

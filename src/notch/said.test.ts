@@ -51,6 +51,20 @@ describe('a choice said by voice', () => {
     expect(saidOption(times, 'thursday at 3 pm is fine')).toBe(0);
   });
 
+  test('a time that is turned down is not picked, and a time that is asked for is, however it is said', () => {
+    // The audit of 1 December 2026: "Tuesday is no good" offered Tuesday, since "no" is a small word elsewhere.
+    for (const said of ['Thursday is no good', 'no Thursday', 'Thursday no', 'no good on Thursday', "Thursday isn't good", 'Thursday is not good', "I can't do Thursday", 'not Thursday', 'anything but Thursday',
+      'Friday, not Thursday', 'no, Friday']) expect([said, saidOption(times, said)]).toEqual([said, -1]);
+    for (const [said, at] of [['can you do Friday', 1], ['could you offer Friday at ten please', 1], ['how about Monday', 2], ['maybe Thursday', 0], ['offer the slot on Friday', 1],
+      // "One" is the choice here, not one o'clock.
+      ['the afternoon one', 0], ['the one on Friday', 1], ['the Monday one please', 2], ['that one on Thursday', 0]] as const) expect([said, saidOption(times, said)]).toEqual([said, at]);
+    // One o'clock is still one o'clock where it is a time.
+    expect(saidOption(['Thursday at 13:00', 'Friday at 10:00'], 'Thursday at one')).toBe(0);
+    expect(saidOption(['Thursday at 13:00', 'Friday at 10:00'], 'one works')).toBe(0);
+    // And what is said beside a time that is none of these is still too much.
+    expect(saidOption(times, 'Friday and then tell Anna about the budget')).toBe(-1);
+  });
+
   test('the day alone, the hour alone, or the part of the day, when only one of them has it', () => {
     expect(saidOption(times, 'Friday')).toBe(1);
     expect(saidOption(times, 'make it Monday')).toBe(2);

@@ -87,6 +87,9 @@ const SMALL = new Set([
   'want', 'would', 'like', 'prefer', 'ok', 'okay', 'yes', 'yeah', 'no', 'time', 'day', 'clock',
 ]);
 
+/** And beside a time that is picked from a line of them: "can you do Wednesday", "could you offer Wednesday at ten", "how about Thursday". */
+const SMALL_BESIDE_A_TIME = new Set(['can', 'could', 'will', 'shall', 'should', 'offer', 'propose', 'suggest', 'send', 'give', 'how', 'about', 'maybe', 'perhaps', 'think', 'slot', 'meeting', 'call']);
+
 /** What was said, as plain small-letter words. Numbers said as words are digits, "p.m." is "pm". */
 export function saidWords(said: string): string[] {
   return whenWords(said);
@@ -167,9 +170,14 @@ export function saidOption(options: readonly string[], said: string): number {
   }
   // Times: the day, the hour, or both, and nothing else.
   if (options.every((option) => WHEN.test(option))) {
-    const when = saidWhen(words);
+    // A time that is turned down is not picked: "Tuesday is no good", "no Tuesday" offered Tuesday, since "no"
+    // is a small word in every other answer. ("Not", "but", "can't" were never small, and pick nothing.)
+    if (words.includes('no')) return -1;
+    // "The afternoon one", "the one on Thursday": the "one" is the choice, not one o'clock.
+    const timed = saidWords(said.replace(/\b(the|that|this)\s+((?:[a-z]+\s+){0,2}?)one\b/gi, '$1 $2'));
+    const when = saidWhen(timed);
     if (!when.day && !when.time && !when.part) return -1;
-    if (words.some((word, at) => !when.used.has(at) && !SMALL.has(word))) return -1;
+    if (timed.some((word, at) => !when.used.has(at) && !SMALL.has(word) && !SMALL_BESIDE_A_TIME.has(word))) return -1;
     const meant = options.map((option, at) => ({ at, parts: WHEN.exec(option)! })).filter(({ parts }) => {
       const hour = Number(parts[2]);
       return (!when.day || when.day.toLowerCase() === parts[1]!.toLowerCase())
