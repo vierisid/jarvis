@@ -85,8 +85,17 @@ export interface NotchPeopleJobs {
 
 /** A job that was handed to somebody: which chase, to whom, and whether they took it. */
 interface Given { peer: string; chase: string; what: string; state: 'offered' | 'taken'; asked?: boolean }
-/** A job that was taken from somebody: the chase it became here. */
-interface Taken { peer: string; chase: string; what: string }
+/**
+ * A job that was taken from somebody: the chase it became here. `untold`:
+ * the yes could not be told when it was taken (no line at that moment), and
+ * is told again until it goes. `replyTo`: the offer it answers.
+ */
+interface Taken { peer: string; chase: string; what: string; untold?: boolean; replyTo?: string }
+/** A job that was handed back and could not be told so: told again until it goes. */
+interface Returned { peer: string; what: string; steps: { at: number; text: string }[]; replyTo?: string }
+
+/** The words of a yes to a job, for a contact who is not on a Pillow. */
+const JOB_YES = 'Yes, I took it.';
 
 export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJobs {
   const { inbox, link, store, chases } = deps;
@@ -96,7 +105,7 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
   // What is handed over and what was taken is kept by name, so that it outlives a restart.
   const read = <T>(key: string): T | null => { try { return JSON.parse(store.meta(key) ?? 'null') as T | null; } catch { return null; } };
   const names = (): string[] => read<string[]>('jobs') ?? [];
-  const keep = (key: string, value: Given | Taken | null): void => {
+  const keep = (key: string, value: Given | Taken | Returned | null): void => {
     store.setMeta(key, value ? JSON.stringify(value) : null);
     const all = names().filter((one) => one !== key);
     store.setMeta('jobs', JSON.stringify(value ? [...all, key] : all));
@@ -176,6 +185,14 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
       say([em(from.name), ' took it. ', em(them), ' hears from ', em(from.name), ' now. I tell you when it is done.']);
       return;
     }
+    // "Done" or "handed back" for a job that still reads "offered": the yes did not get through (the line was
+    // down when it was taken), and it was taken all the same. Taken now, then that. Dropped, it left two owners
+    // for good: the giver's chase wrote on, and its sheet said "Offered" for ever (the audit of 1 December 2026).
+    if (mine.state === 'offered' && (got.kind === 'job-done' || got.kind === 'job-return')) {
+      if (!chases.hand(mine.chase, from.name)) { keep(`job-out:${got.of}`, null); return; }
+      mine.state = 'taken';
+      keep(`job-out:${got.of}`, mine);
+    }
     if (mine.state !== 'taken') return;
     if (got.kind === 'job-done') {
       chases.closed(mine.chase, got.how, from.name);
@@ -241,8 +258,10 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
         // A fuse nobody saw burn out decides nothing, and there is nobody to say it to.
         if (begun.took === 'lost') return 'waits';
         if (!begun.ok) { await stage.say([...begun.parts, ' It stays with ', em(from.name), ' for now.'], 5200, begun.took === 'undo' ? {} : { mood: 'sorry' }); return 'waits'; }
-        const told = await link.tell(from.id, peerNoteText('Yes, I took it.', { kind: 'job-yes', of: job.id }), { replyTo: item.id });
-        keep(`job-in:${job.id}`, { peer: from.id, chase: draft.id, what });
+        const told = await link.tell(from.id, peerNoteText(JOB_YES, { kind: 'job-yes', of: job.id }), { replyTo: item.id });
+        // A yes that could not be told is kept with the job, and told again by the clock until it goes: until
+        // then the giver's own chase is still on, and two people write to the same person.
+        keep(`job-in:${job.id}`, { peer: from.id, chase: draft.id, what, ...(told.ok ? {} : { untold: true, replyTo: item.id }) });
         settle();
         log('[notch] a job was taken from somebody, with its history');
         // Its first mail may have gone or not: it is taken all the same, so that one person has it, and
@@ -283,6 +302,8 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
         chases.undo(`chase:${chase.id}`);
         const told = await link.tell(from.id, peerNoteText(`Handed back: ${mine.what}.`, { kind: 'job-return', of: job, steps }), { replyTo: item.id });
         keep(`job-in:${job}`, null);
+        // Stopped here and not told: it has no owner until the giver hears it. Kept, and told again by the clock.
+        if (!told.ok) keep(`job-ret:${job}`, { peer: from.id, what: mine.what, steps, replyTo: item.id });
         settle();
         await stage.say(told.ok ? ['Handed back to ', em(from.name), ', with what you did. It is off your list.'] : ['Stopped here. I could not tell ', em(from.name), ' yet.'], 3600, { mark: 'check', who: from.name });
         return 'settled';
@@ -299,12 +320,28 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
   }
 
   async function tick(): Promise<void> {
+    // A job that was handed back and could not be told so: told again until it goes.
+    for (const key of names()) {
+      if (!key.startsWith('job-ret:')) continue;
+      const back = read<Returned>(key);
+      if (!back) { keep(key, null); continue; }
+      const told = await link.tell(back.peer, peerNoteText(`Handed back: ${back.what}.`, { kind: 'job-return', of: key.slice('job-ret:'.length), steps: back.steps }), back.replyTo ? { replyTo: back.replyTo } : {});
+      if (told.ok) { keep(key, null); log('[notch] a job that was handed back was told to whoever gave it, later'); }
+    }
     // A job that was taken here and has ended: whoever gave it hears it, once.
     for (const key of names()) {
       if (!key.startsWith('job-in:')) continue;
-      const mine = read<Taken>(key);
+      let mine = read<Taken>(key);
       const chase = mine ? chases.chase(mine.chase) : null;
       if (!mine) { keep(key, null); continue; }
+      // The yes that could not be told when it was taken: first, and before anything else about it.
+      if (mine.untold) {
+        const said = await link.tell(mine.peer, peerNoteText(JOB_YES, { kind: 'job-yes', of: key.slice('job-in:'.length) }), mine.replyTo ? { replyTo: mine.replyTo } : {});
+        if (!said.ok) continue;
+        mine = { peer: mine.peer, chase: mine.chase, what: mine.what };
+        keep(key, mine);
+        log('[notch] a job that was taken was told to whoever gave it, later');
+      }
       const how = !chase ? 'dropped' : chase.state === 'done' ? 'done' : chase.state === 'dropped' ? 'dropped' : null;
       if (!how) continue;
       const told = await link.tell(mine.peer, peerNoteText(how === 'done' ? `Done: ${mine.what}.` : `I let ${mine.what} go.`, { kind: 'job-done', of: key.slice('job-in:'.length), how }));
@@ -315,6 +352,8 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
   function rows(): ReturnType<NotchPeopleJobs['rows']> {
     const out: ReturnType<NotchPeopleJobs['rows']> = [];
     for (const key of names()) {
+      // A job handed back that waits to be told is nobody's row: it is off this list.
+      if (key.startsWith('job-ret:')) continue;
       const out_ = key.startsWith('job-out:');
       const one = read<Given & Taken>(key);
       const who = one ? deps.person(one.peer)?.name : null;

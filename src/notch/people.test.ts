@@ -3860,6 +3860,115 @@ describe('a job that changes hands', () => {
     expect(mine.steps.map((step) => step.text).filter((text) => text.startsWith('Leo: '))).toEqual(['Leo: Nudged Dana by email.']);
   });
 
+  // The audit of 1 December 2026: the yes was told once. With no line at that moment the giver never heard it,
+  // went on writing to the same person, and dropped the "done" that came later.
+  describe('a yes or a hand-back that could not be told', () => {
+    /** Leo's line breaks for the notes of one kind, until it is mended. */
+    const breaks = (leo: Awaited<ReturnType<typeof handedOver>>['leo'], kind: string) => {
+      const tell = leo.link.tell.bind(leo.link);
+      const state = { broken: true };
+      leo.link.tell = async (to, words, more) => (state.broken && words.includes(`"kind":"${kind}"`) ? { ok: false, why: 'offline' } : tell(to, words, more));
+      return state;
+    };
+    const sent = (leo: Awaited<ReturnType<typeof handedOver>>['leo'], kind: string): number => leo.engine.sent.filter((one) => one.text.includes(`"kind":"${kind}"`)).length;
+
+    test('the yes is told again by the clock until it goes: then the giver\'s own chase stops, and "done" is heard', async () => {
+      const { sam, leo } = await handedOver();
+      await sam.done();
+      await sam.done();
+      const line = breaks(leo, 'job-yes');
+      await leo.yes();
+      expect(leo.said()).toBe('Yours now. I could not tell Sam yet.');
+      await leo.done();
+      // No line yet: every tick tries, nothing goes, and Sam still has it.
+      await leo.people.tick();
+      await settle();
+      expect(sam.chaseState.list[0]!.state).toBe('on');
+      line.broken = false;
+      await leo.people.tick();
+      await settle();
+      await sam.people.look();
+      await settle();
+      expect(sent(leo, 'job-yes')).toBe(1);
+      expect(leo.logs).toContain('[notch] a job that was taken was told to whoever gave it, later');
+      // One owner at a time.
+      expect(sam.chaseState.list[0]!.state).toBe('handed');
+      if (!sam.said()) await sam.tap();
+      expect(sam.said()).toBe('Leo took it. Dana hears from Leo now. I tell you when it is done.');
+      await sam.done();
+      // Told once: the clock does not say it again.
+      await leo.people.tick();
+      await settle();
+      expect(sent(leo, 'job-yes')).toBe(1);
+      // And when it is done there, it is heard here.
+      leo.chaseState.list[0]!.state = 'done';
+      await leo.people.tick();
+      await settle();
+      await sam.people.look();
+      await settle();
+      if (!sam.said()) await sam.tap();
+      expect(sam.said()).toBe('Done. Dana answered. Leo closed it.');
+    });
+
+    test('"done" for a job that still reads "offered" here: it was taken, and then that', async () => {
+      const { sam, leo } = await handedOver();
+      await sam.done();
+      await sam.done();
+      breaks(leo, 'job-yes');
+      await leo.yes();
+      await leo.done();
+      // The yes never gets through (the line stays broken for it). The job ends on Leo's side, and that is told.
+      leo.chaseState.list[0]!.state = 'done';
+      // As a taker of before this was kept: nothing says the yes is still owed.
+      const key = (JSON.parse(leo.store.meta('jobs')!) as string[]).find((one) => one.startsWith('job-in:'))!;
+      const kept = JSON.parse(leo.store.meta(key)!) as Record<string, unknown>;
+      leo.store.setMeta(key, JSON.stringify({ peer: kept.peer, chase: kept.chase, what: kept.what }));
+      await leo.people.tick();
+      await settle();
+      await sam.people.look();
+      await settle();
+      expect(sent(leo, 'job-yes')).toBe(0);
+      expect(sent(leo, 'job-done')).toBe(1);
+      // Sam's own chase does not go on writing, and nothing is left "offered".
+      expect(sam.chaseState.list[0]!.state).not.toBe('on');
+      expect(JSON.parse(sam.store.meta('jobs') ?? '[]')).toEqual([]);
+      if (!sam.said()) await sam.tap();
+      expect(sam.said()).toBe('Done. Dana answered. Leo closed it.');
+    });
+
+    test('a hand-back that could not be told is told again until it goes', async () => {
+      const { sam, leo } = await taken();
+      await sam.say("ask Leo for Dana's answer back");
+      await sam.done();
+      await sam.done();
+      const line = breaks(leo, 'job-return');
+      await leo.pick(0);
+      expect(leo.said()).toBe('Stopped here. I could not tell Sam yet.');
+      await leo.done();
+      expect(leo.chaseState.list[0]!.state).toBe('dropped');
+      // It is off Leo's list, and not shown as his.
+      expect(leo.people.rows().filter((row) => 'lead' in row && String((row as { lead?: string }).lead).includes('Sam'))).toEqual([]);
+      await leo.people.tick();
+      await settle();
+      expect(sam.chaseState.list[0]!.state).toBe('handed');
+      line.broken = false;
+      await leo.people.tick();
+      await settle();
+      await sam.people.look();
+      await settle();
+      expect(sent(leo, 'job-return')).toBe(1);
+      if (!sam.said()) await sam.tap();
+      expect(sam.said()).toBe('It is back with you, with what Leo did. Nothing more goes until you say what now.');
+      expect(sam.chaseState.list[0]!.state).toBe('stuck');
+      // Told once.
+      await leo.people.tick();
+      await settle();
+      expect(sent(leo, 'job-return')).toBe(1);
+      // And "done" is not told as well for a job that was handed back.
+      expect(sent(leo, 'job-done')).toBe(0);
+    });
+  });
+
   test('"Keep it" leaves it where it is, and the giver hears that', async () => {
     const { sam, leo } = await taken();
     await sam.say('get it back from Leo');

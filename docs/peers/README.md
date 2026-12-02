@@ -739,7 +739,13 @@ answer back".
     on. A no, or no answer, changes nothing.
 110. **One owner at a time.** It stops for the giver when the other says it is taken, and it is
     said to be taken only when the taker's first mail has gone. Handed back, it stops there
-    before the giver is told.
+    before the giver is told. A yes or a hand-back that could not be told at that moment (no
+    line) is kept with the job and told again by the clock until it goes (`untold`, `job-ret:`
+    in `src/notch/people-jobs.ts`, since 2 December 2026): told once, the giver never heard it
+    and went on writing to the same person. And "done" or "handed back" for a job that still
+    reads "offered" on the giver's side is taken as "taken, then that"; it was dropped, and the
+    sheet said "Offered" for ever. Until the yes goes there are two owners: for as long as the
+    line is down.
 111. **Nobody's mail is written in a name unseen.** What the taker's chase sends is on the sheet
     the taker says yes to, to whom, and the follow-up in full with when it goes, as for a chase
     they start. Since 26 November 2026 the taker's yes burns the chase's fuse of five seconds
