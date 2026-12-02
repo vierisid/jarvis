@@ -722,8 +722,9 @@ func flushTypingField() {
 			payload["win"] = win.payload()
 		}
 	}
-	// The value itself is never logged.
-	log.Printf("[recorder] set_value: %s %q (secure=%v, app=%s)", rec.Role, rec.Name, rec.Secure, rec.App)
+	// The value itself is never logged. Nor is the field's name: a name is
+	// something read off the screen (as the Mac's recorder has it).
+	log.Printf("[recorder] set_value: a %s (secure=%v, app=%s)", rec.Role, rec.Secure, rec.App)
 	emitInteraction(payload)
 }
 
@@ -777,8 +778,8 @@ func captureClick(site clickSite, mods string) {
 		// by the time we get here -- so an unreadable host is no longer a
 		// reason to suspect a panel, and treating it as one would drop a
 		// real step and log the wrong cause for it.
-		log.Printf("[recorder] ignored click at %d,%d on Jarvis's own window (%s %q; site: hwnd %#x pid %d)",
-			x, y, rec.Role, rec.Name, site.HostHwnd, site.HostPid)
+		log.Printf("[recorder] ignored click at %d,%d on Jarvis's own window (a %s; site: hwnd %#x pid %d)",
+			x, y, rec.Role, site.HostHwnd, site.HostPid)
 		return
 	}
 	payload := interactionPayload(rec)
@@ -792,7 +793,11 @@ func captureClick(site clickSite, mods string) {
 	if mods != "" {
 		payload["mods"] = mods
 	}
-	log.Printf("[recorder] click: %s %q (app=%s)", rec.Role, rec.Name, rec.App)
+	// The kind of thing, never its name: the name of a row in a list of mail is
+	// who wrote and about what, and of a file its file name. It was written
+	// into the log, which has a viewer and an export (the audit of 1 December
+	// 2026).
+	log.Printf("[recorder] click: a %s (app=%s)", rec.Role, rec.App)
 	emitInteraction(payload)
 }
 
