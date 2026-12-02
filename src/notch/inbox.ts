@@ -72,6 +72,12 @@ export interface NotchItem {
    */
   asked?: boolean;
   /**
+   * The hands are at work on the person's screen for this item right now (a
+   * job that clicks, types or pastes). While they are, nothing that comes by
+   * itself takes the notch, however urgent: it speaks when they are done.
+   */
+  hands?: () => boolean;
+  /**
    * It is under way and the person is waiting on it: when something urgent
    * takes its place on the notch, it gets the notch back when that is over.
    */
@@ -217,6 +223,12 @@ export class NotchInbox {
       // A yes that is burning its fuse is not interrupted: the urgent thing
       // speaks the moment that is over.
       if (this.playing.stage.burning()) { entry.missed = true; this.pushCount(); return; }
+      // Nor are hands that are at work on the person's screen, by anything that comes by itself. What stops
+      // them is Esc on their own line, and Esc answers the line that is up: with a promise's fuse or an
+      // approval over a job that was pasting, Esc cancelled the promise or denied the approval, and the hands
+      // went on (the audit of 1 December 2026). What the person does themselves (the talk keys, a tap) still
+      // takes the notch, and brings the job's line back after it.
+      if (!item.asked && this.entries.some((other) => other !== entry && other.item.hands?.() === true)) { entry.missed = true; this.pushCount(); return; }
       const was = this.halt();
       this.start(entry, { unasked: true }, null);
       // The notch goes back to what was waited on: the thing just replaced if

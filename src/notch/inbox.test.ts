@@ -580,6 +580,69 @@ describe('second batch of the edge-case audit', () => {
     expect(h.said()).toBe('urgent?');
   });
 
+  // The audit of 1 December 2026: a promise's fuse or an approval took the notch from a job that was pasting. Esc
+  // then cancelled the promise or denied the approval, and the hands went on.
+  test('while hands are at work on the screen, nothing that comes by itself takes the notch: Esc reaches the hands', async () => {
+    const h = harness();
+    let atWork = true;
+    let stops = 0;
+    h.inbox.add({
+      id: 'job', subject: 'job', class: 'person', speaks: true, urgent: true, asked: true, returns: true, hands: () => atWork, title: () => ['job'],
+      play: async (stage) => {
+        const id = stage.id();
+        stage.put({ id, kind: 'work', say: ['Pasting…'], steps: 5, done: 2, mood: 'track' });
+        await stage.answer(id, ['stop']);
+        stops++;
+        atWork = false;
+        await stage.say(['Stopped at 2 of 5.'], 1000);
+        return 'settled';
+      },
+    });
+    await settle();
+    expect(h.line()?.kind).toBe('work');
+    // Something urgent that nobody asked for: a promise that comes due, an approval, a call's question.
+    let urgentAnswered = 0;
+    h.inbox.add(item('urgent', 'clock', { urgent: true, play: async (stage) => { await stage.offer(['urgent?'], 'ok'); urgentAnswered++; return 'settled'; } }));
+    await settle();
+    expect(h.line()?.kind).toBe('work');
+    expect(h.count()).toBe(1);
+    // One Esc, and it is the hands that stop. The other thing was told nothing.
+    await h.answer('stop');
+    expect([stops, urgentAnswered]).toEqual([1, 0]);
+    expect(h.said()).toBe('Stopped at 2 of 5.');
+    // It speaks when the job's line is over.
+    await h.answer('done');
+    expect(h.said()).toBe('urgent?');
+  });
+
+  test('what the person does themselves still takes the notch from hands at work, and the job has it back afterwards', async () => {
+    const h = harness();
+    h.inbox.add(item('job', 'person', { urgent: true, asked: true, returns: true, hands: () => true }));
+    await settle();
+    expect(h.said()).toBe('job?');
+    // The talk keys: an urgent item of the person's own.
+    h.inbox.add(item('talk', 'person', { urgent: true, asked: true, once: true }));
+    await settle();
+    expect(h.said()).toBe('talk?');
+    await h.answer('yes');
+    expect(h.said()).toBe('job?');
+    // And over that line too, what comes by itself waits for as long as the hands are at work.
+    h.inbox.add(item('talk2', 'person', { urgent: true, asked: true, once: true }));
+    await settle();
+    h.inbox.add(item('urgent', 'clock', { urgent: true }));
+    await settle();
+    expect(h.said()).toBe('talk2?');
+  });
+
+  test('hands that are no longer at work hold nothing back', async () => {
+    const h = harness();
+    h.inbox.add(item('job', 'person', { urgent: true, asked: true, returns: true, hands: () => false }));
+    await settle();
+    h.inbox.add(item('urgent', 'clock', { urgent: true }));
+    await settle();
+    expect(h.said()).toBe('urgent?');
+  });
+
   test('the notch goes back to what was waited on after two urgent things in a row', async () => {
     const h = harness();
     const work = item('work', 'person', { returns: true });

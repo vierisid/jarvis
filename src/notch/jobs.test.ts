@@ -551,7 +551,7 @@ function notch(rows: string[], options: { paused?: () => boolean; db?: Database 
     const rounds = shown();
     return jobs.start(roundsPlan(newRoundsRun(rounds, count), w.hands, roundsWords(rounds, roundsApps(rounds))), asked);
   };
-  return { ...w, jobs, line, said, reply, pass, start, running, pushed, actions, db };
+  return { ...w, jobs, inbox, line, said, reply, pass, start, running, pushed, actions, db };
 }
 
 describe('a job on the notch', () => {
@@ -607,6 +607,33 @@ describe('a job on the notch', () => {
     await settle();
     expect(n.said()).toBe('Done. 5 pasted.');
     expect([...n.pastes.values()]).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  // The audit of 1 December 2026: a promise that came due took the notch from a job that was pasting. Esc then
+  // cancelled the promise, and the job went on pasting behind it.
+  test('while it pastes, something urgent that comes by itself waits: Esc stops the hands, and the other thing speaks after', async () => {
+    const n = notch(FIVE);
+    n.start(5);
+    await n.answer(8);
+    expect(n.line()).toMatchObject({ kind: 'work', done: 2 });
+    let answered = '';
+    n.inbox.add({
+      id: 'promise', subject: 'promise', class: 'clock', speaks: true, urgent: true, title: () => ['A promise'],
+      play: async (stage) => { answered = (await stage.offer(['Send the report now?'], 'send')).act; return 'settled'; },
+    });
+    await settle();
+    // The job still has the notch.
+    expect(n.line()).toMatchObject({ kind: 'work', done: 2 });
+    await n.reply('stop');
+    await n.answer(4);
+    await settle();
+    expect(n.said()).toBe('Stopped at 3 of 5. What now?');
+    expect(answered).toBe('');
+    expect(n.jobs.busy()).toBe(false);
+    await n.reply('pick', { option: 'Leave it', index: 2 });
+    await n.pass(6000);
+    // Now that the hands are still, it has its say.
+    expect(n.said()).toBe('Send the report now?');
   });
 
   test('"Leave it" leaves it, and "Undo it" takes back what it pasted', async () => {

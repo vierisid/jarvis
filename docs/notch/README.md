@@ -1593,7 +1593,15 @@ What is not done, or not proven, in pass 9:
 
 Pass 10. Jarvis does a job on the person's own screen, where it can be
 seen: its own pointers go to each place before anything happens there, the
-notch counts, Esc stops it, and it can go on or take back what it did. A job
+notch counts, Esc stops it, and it can go on or take back what it did. While
+the hands are at work nothing that comes by itself takes the notch from the
+job, however urgent (a promise that comes due, an approval, a call's
+question): it waits in the count and speaks when the job's line is over
+(`hands` on the job's item, `NotchInbox.add`; since 2 December 2026). Esc
+answers the line that is up, and with another line over a job that was
+pasting it cancelled the promise or denied the approval while the hands went
+on. What the person does themselves (the talk keys, a tap) still takes the
+notch, and the job has it back afterwards. A job
 gets there in three ways: the person does it twice by hand and Jarvis offers
 to do the rest; the person shows it once ("Watch me"); or the person shows a
 thing and then a place ("put it there").

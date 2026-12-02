@@ -760,6 +760,8 @@ export function attachNotchJobs(inbox: NotchInbox, deps: NotchJobsDeps): NotchJo
       id, plan, asked, end: null, abort: new AbortController(), running: null, waiters: new Set(),
       item: () => ({
         id: itemId(id), subject: 'job', class: 'person', speaks: true, urgent: true, asked: true, returns: true,
+        // While the hands are at work nothing that comes by itself takes the notch from them: Esc must reach them.
+        hands: () => live === job && job.end === null,
         title: () => [plan.words.doing],
         play: (stage) => (playIt ? playIt(job, stage) : play(job, stage)),
       }),
