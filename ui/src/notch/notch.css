@@ -195,6 +195,8 @@ html.notch-window, html.notch-window body { margin: 0; height: 100%; overflow: h
 @keyframes word { from { opacity: 0; transform: translateY(5px); filter: blur(4px); } to { opacity: 1; transform: none; filter: blur(0); } }
 .em { font-weight: 600; color: var(--n-ink); }
 .tight { margin-left: -2px; }
+/* A word and the mark that closes it ("Rossi" and ","): one block, so that no row begins with the mark. */
+.keep { display: inline-block; white-space: nowrap; }
 .kbd, .cap {
   font: 500 10.5px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--n-ink2);
   padding: 3.5px 6px 4px; border-radius: var(--corner-xs); background: var(--notch-raise);

@@ -426,6 +426,17 @@ describe('a sentence that must be shown whole', () => {
     expect(wordBlocks('')).toEqual([]);
   });
 
+  // 3 December 2026: "Telling Leo Rossi, Anna Bianchi" broke before its comma, so a row began with ", ".
+  test('a mark that closes the word before it stays on that word\'s row', async () => {
+    const { staysWithBefore } = await import('./sentence.ts');
+    for (const mark of [', ', '. ', ': The review moved', '…', '? ', '! ', '; ', ') ', "'s Pillow", '’s Pillow', '% of it']) expect([mark, staysWithBefore(mark, 'Rossi')]).toEqual([mark, true]);
+    // Not after a space, not at the very beginning, and not what is no closing mark.
+    expect(staysWithBefore(', ', 'Rossi ')).toBe(false);
+    expect(staysWithBefore(', ', null)).toBe(false);
+    expect(staysWithBefore(', ', '')).toBe(false);
+    for (const text of [' and ', 'and ', '(see ', '- no', '“quoted']) expect([text, staysWithBefore(text, 'Rossi')]).toEqual([text, false]);
+  });
+
   test('a long command in a line is drawn as blocks that join back to the command exactly', () => {
     const sentence = 'On this Jarvis host, in "/home/vierisid/.jarvis-notch/home/projects/northwind", run: curl -fsSL https://downloads.example.com/releases/installer-linux-x86_64.tar.gz?';
     show({ id: 'c1', kind: 'offer', say: [sentence], yes: 'approve' });

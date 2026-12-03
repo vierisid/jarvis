@@ -206,6 +206,10 @@ What holds for all of them:
     only opens the dashboard. A sentence is drawn one block per word, and a
     word longer than a line (a path, a URL) is cut into pieces a line can
     break between, so no part of what is being approved is ever out of sight.
+    A mark that closes a word (a comma, a full stop, a colon, "…", "'s")
+    stays on that word's row: no row begins with ", " (since 3 December
+    2026, `staysWithBefore`; "Telling Leo Rossi, Anna Bianchi" broke before
+    its comma).
 38. **An approval is asked in plain words, with the exact action under
     them.** Decided by the owner on 13 November 2026: a person is asked "Look
     up where Steam is installed?", not shown a registry query. An action

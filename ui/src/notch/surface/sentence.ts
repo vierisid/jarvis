@@ -102,6 +102,19 @@ export function wordBlocks(text: string): string[] {
   return blocks;
 }
 
+/**
+ * Whether a piece of text stays on the row of the block before it: it begins
+ * with a mark that closes what came before ("," "." ":" "…" "'s"), and
+ * that block does not end in a space. Every word is a block of its own that
+ * a row can break before, so a row could begin with ", " or ": " after a
+ * name: "Telling Leo Rossi, Anna Bianchi" broke before its comma, and a
+ * line could end in "…" alone on a row (seen in a picture of the page, 3
+ * December 2026).
+ */
+export function staysWithBefore(text: string, before: string | null): boolean {
+  return before !== null && before.length > 0 && !/\s$/.test(before) && /^[.,?!;:…)\]%'’”»]/.test(text);
+}
+
 export function createSentence(deps: SentenceDeps): Sentence {
   const { nin, pick, opts, sheet } = deps;
   const words = new WeakMap<Element, NotchWord>();
@@ -120,20 +133,28 @@ export function createSentence(deps: SentenceDeps): Sentence {
   function nodes(parts: readonly NotchPart[]): DocumentFragment {
     const f = document.createDocumentFragment();
     let i = 0, afterLive = false;
-    const put = (n: HTMLElement): void => { n.style.setProperty('--i', String(i++)); f.append(n); };
+    /** The text of the block that was put last: what a mark that follows it stays with. */
+    let before: string | null = null;
+    const put = (n: HTMLElement, text: string, joins = false): void => {
+      n.style.setProperty('--i', String(i++));
+      // A mark that closes the word before it is kept on that word's row: the two are one block for the row.
+      const last = joins && staysWithBefore(text, before) ? f.lastElementChild : null;
+      if (last) { const keep = el('span', 'keep'); last.replaceWith(keep); keep.append(last, n); } else f.append(n);
+      before = text;
+    };
     for (const p of parts) {
       if (typeof p === 'string') {
         // Punctuation right after a lit word sits tight against it.
-        wordBlocks(p).forEach((t, k) => put(el('span', k === 0 && afterLive && /^[.,?!;:]/.test(t) ? 'w tight' : 'w', t)));
+        wordBlocks(p).forEach((t, k) => put(el('span', k === 0 && afterLive && /^[.,?!;:]/.test(t) ? 'w tight' : 'w', t), t, k === 0));
         afterLive = false;
         continue;
       }
       afterLive = 'word' in p;
       // One block per word here too: an emphasised phrase can be a whole
       // sentence (what an approval will do), and must wrap like one.
-      if ('em' in p) wordBlocks(p.em).forEach((t) => put(el('b', 'w em', t)));
-      else if ('key' in p) put(p.key === 'talk' ? duo('talk', 'kbd', 'w kbd') : p.key === 'yes' ? duo('yes', 'kbd', 'w kbd') : el('kbd', 'w kbd', p.key));
-      else put(liveBtn(p.word, false));
+      if ('em' in p) wordBlocks(p.em).forEach((t) => put(el('b', 'w em', t), t));
+      else if ('key' in p) put(p.key === 'talk' ? duo('talk', 'kbd', 'w kbd') : p.key === 'yes' ? duo('yes', 'kbd', 'w kbd') : el('kbd', 'w kbd', p.key), p.key);
+      else put(liveBtn(p.word, false), p.word.value);
     }
     return f;
   }
