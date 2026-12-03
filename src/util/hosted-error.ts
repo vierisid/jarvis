@@ -103,7 +103,7 @@ export function hostedProxyError(
     // blocked, and a daemon log is not where that should end up.
     console.warn(`[usejarvis] ${label} request blocked by the content policy (${status})`);
     return new HostedProxyError(
-      `${label} error (${status}): this request was blocked by the Usejarvis AI content policy and was not processed.`,
+      `${label} error (${status}): this request was blocked by the Pillow AI content policy and was not processed.`,
       'content_policy',
       status,
     );
@@ -133,7 +133,7 @@ export function hostedProxyError(
       return new HostedProxyError(`${label} error (${status}): ${restrictionCopy(restricted)}`, 'restricted', status);
     }
     return new HostedProxyError(
-      `${label} error (${status}): Usejarvis AI is not active on this account - ` +
+      `${label} error (${status}): Pillow AI is not active on this account - ` +
         'an active plan is required.',
       'inactive',
       status,
@@ -158,10 +158,10 @@ export function hostedProxyError(
 export function restrictionCopy(restricted: HostedRestriction): string {
   const why =
     restricted.reason === 'account_banned'
-      ? 'Usejarvis AI is no longer available on this account.'
+      ? 'Pillow AI is no longer available on this account.'
       : restricted.reason === 'account_suspended'
-        ? 'Usejarvis AI is unavailable while this account is suspended.'
-        : 'Usejarvis AI is restricted on this account for a usage-policy violation.';
+        ? 'Pillow AI is unavailable while this account is suspended.'
+        : 'Pillow AI is restricted on this account for a usage-policy violation.';
   // Format characters (bidi overrides, zero-width) would make the shown address
   // read differently from the one copied, so they go with the controls.
   const contact = (restricted.contact ?? '').replace(/\p{Cf}/gu, '').replace(/[\p{Cc}\p{Zl}\p{Zp}<>]/gu, ' ')

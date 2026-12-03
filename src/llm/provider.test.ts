@@ -317,7 +317,7 @@ describe('LLMManager', () => {
     Object.assign(new UsejarvisAIProvider('https://llm.usejarvis.test', 'sk-uj-test'), { stream });
 
   test('streamTier keeps the hosted detail of the failure it reports', async () => {
-    const detail = 'Usejarvis AI is restricted on this account for a usage-policy violation. To appeal, contact support@x.test.';
+    const detail = 'Pillow AI is restricted on this account for a usage-policy violation. To appeal, contact support@x.test.';
     for (const shape of ['event', 'thrown'] as const) {
       const manager = new LLMManager();
       manager.registerProvider(hosted(async function* () {
@@ -383,7 +383,7 @@ describe('LLMManager', () => {
   // #1326: the workflow composer calls chatTier, not a stream, so a thrown
   // failure carries the hosted detail through the retry and failover wrappers.
   test('chatTier keeps the hosted detail, whether the failure fails over or not', async () => {
-    const restricted = 'Usejarvis AI is restricted on this account for a usage-policy violation. To appeal, contact support@x.test.';
+    const restricted = 'Pillow AI is restricted on this account for a usage-policy violation. To appeal, contact support@x.test.';
     const plan = 'Usejarvis AI needs an active plan.';
     for (const [code, detail] of [['restricted', restricted], ['auth', plan]] as const) {
       const manager = new LLMManager();

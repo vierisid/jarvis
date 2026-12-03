@@ -76,7 +76,7 @@ describe('hostedProxyError: provider-policy outcomes', () => {
       const err = hostedProxyError('Usejarvis AI API', status, body);
       expect(err.kind).toBe('content_policy');
       expect(err.message).toContain(`(${status})`);
-      expect(err.message).toContain('blocked by the Usejarvis AI content policy');
+      expect(err.message).toContain('blocked by the Pillow AI content policy');
       expect(err.message).not.toContain('quoted user text');
     }
     // A plain 400 without the marker is still an ordinary invalid request.
@@ -89,7 +89,7 @@ describe('hostedProxyError: provider-policy outcomes', () => {
       contact: 'support@usejarvis.test',
     });
     expect(banned.kind).toBe('restricted');
-    expect(banned.message).toMatch(/\(401\): Usejarvis AI is no longer available on this account\. To appeal, contact support@usejarvis\.test\./);
+    expect(banned.message).toMatch(/\(401\): Pillow AI is no longer available on this account\. To appeal, contact support@usejarvis\.test\./);
 
     const suspended = hostedProxyError('Usejarvis AI API', 401, 'key is blocked', null, {
       reason: 'account_suspended',

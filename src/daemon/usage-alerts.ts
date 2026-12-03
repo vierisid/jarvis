@@ -90,7 +90,7 @@ export function decideUsageAlerts(
       window: 'week',
       level: 100,
       key: `${FLAG_PREFIX}restricted.${meter.restricted.reason}.${meter.weekResetsAt}`,
-      title: 'Usejarvis AI is restricted on this account',
+      title: 'Pillow AI is restricted on this account',
       body: restrictionCopy(meter.restricted),
     };
     return delivered(restricted.key) ? [] : [restricted];

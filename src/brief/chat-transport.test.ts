@@ -367,7 +367,7 @@ test('a hosted restriction keeps its appeal contact through persisted replay', a
   try {
     await f.send(owner, 'brief_chat_send', a);
     f.push(a.turnId, { type: 'error', code: 'restricted', error: 'SECRET_PROVIDER_BODY',
-      hosted_detail: 'Usejarvis AI is restricted on this account for a usage-policy violation. To appeal, contact appeals@x.test.' });
+      hosted_detail: 'Pillow AI is restricted on this account for a usage-policy violation. To appeal, contact appeals@x.test.' });
     await f.transport.idle();
     const terminal = f.transport.repository.snapshot(a.conversationId, 0).events.find(e => e.payload.kind === 'terminal')!.payload;
     expect(terminal).toMatchObject({ state: 'failed', error: { code: 'provider_restricted' } });

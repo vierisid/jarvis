@@ -22,7 +22,7 @@ test('untyped errors are never blamed on the provider and unknown codes remain g
 // usage resumes, where to appeal) reaches Brief chat; the raw body never does.
 test('a hosted failure keeps its authored detail, and its next step fits what happened', () => {
   const restricted = briefChatFailure(new LLMProviderError('Usejarvis AI API error (401): raw', 'restricted', undefined, undefined,
-    'Usejarvis AI is restricted on this account for a usage-policy violation. To appeal, contact appeals@x.example.'), false);
+    'Pillow AI is restricted on this account for a usage-policy violation. To appeal, contact appeals@x.example.'), false);
   expect(restricted.code).toBe('provider_restricted');
   expect(restricted.message).toContain('To appeal, contact appeals@x.example.');
   // One place to appeal: the generic "contact support" step would name a second.
@@ -32,7 +32,7 @@ test('a hosted failure keeps its authored detail, and its next step fits what ha
   expect(briefChatFailure(new LLMProviderError('x', 'restricted'), false).message).toContain('Contact support to appeal');
   expect(restricted.message).not.toContain('Wait for the limit to reset');
 
-  const blocked = briefChatFailure(new LLMProviderError('x', 'content_policy', undefined, undefined, 'This request was blocked by the Usejarvis AI content policy and was not processed.'), false);
+  const blocked = briefChatFailure(new LLMProviderError('x', 'content_policy', undefined, undefined, 'This request was blocked by the Pillow AI content policy and was not processed.'), false);
   expect(blocked.message).toContain('Change what it asks');
   expect(blocked.message).not.toContain('Wait for the limit to reset');
 
@@ -45,7 +45,7 @@ test('a hosted failure keeps its authored detail, and its next step fits what ha
   expect(model.message).not.toContain('Wait for the limit');
 
   // No active hosted plan is not an AI-settings credential problem.
-  const inactive = briefChatFailure(new LLMProviderError('x', 'auth', undefined, undefined, 'Usejarvis AI is not active on this account - an active plan is required.'), false);
+  const inactive = briefChatFailure(new LLMProviderError('x', 'auth', undefined, undefined, 'Pillow AI is not active on this account - an active plan is required.'), false);
   expect(inactive.code).toBe('provider_plan_inactive');
   expect(inactive.message).toContain('an active plan is required');
   expect(inactive.message).not.toContain('Reconnect');
