@@ -107,8 +107,12 @@ describe('what the model answered', () => {
     }
   });
 
-  test('only a file of the owner\'s own can be for several', () => {
-    for (const kind of ['tell', 'ask', 'do']) expect(peopleReadParse(`{"kind":"${kind}","to":[1,2],"words":"hi"}`, 2, said)).toBeNull();
+  test('a word, a question and a file of the owner\'s own can be for several, and nothing else', () => {
+    // Since 3 December 2026: "tell Leo and Anna I'm late" is for both.
+    expect(peopleReadParse('{"kind":"tell","to":[1,2],"words":"hi"}', 2, said)).toEqual({ kind: 'tell', to: [0, 1], words: 'hi' });
+    expect(peopleReadParse('{"kind":"ask","to":[2,1,2],"words":"Coming?"}', 2, said)).toEqual({ kind: 'ask', to: [1, 0], words: 'Coming?' });
+    expect(peopleReadParse('{"kind":"file-to","to":[1,2],"what":"the deck"}', 2, said)).toEqual({ kind: 'file-to', to: [0, 1], what: 'the deck' });
+    expect(peopleReadParse('{"kind":"do","to":[1,2],"words":"hi"}', 2, said)).toBeNull();
     expect(peopleReadParse('{"kind":"file-from","to":[1,2],"what":"the deck"}', 2, said)).toBeNull();
     expect(peopleReadParse('{"kind":"time","to":[1,2],"minutes":30}', 2, said)).toBeNull();
     expect(peopleReadParse('{"kind":"look","to":[1,2]}', 2, said)).toBeNull();

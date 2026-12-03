@@ -4398,7 +4398,7 @@ describe('a sentence read by the model', () => {
     const { sam, leo, anna } = await three();
     // The audit of 1 December 2026: "Telling Leo: I'm late…" came up, and nothing said that Anna was told nothing.
     for (const [said, says] of [
-      ["tell Leo and Anna I'm late", '{"kind":"tell","to":[1],"words":"I\'m late"}'],
+      ["I need Leo and Anna to know I'm late", '{"kind":"tell","to":[1],"words":"I\'m late"}'],
       ['let Anna and Leo know the review moved', '{"kind":"tell","to":[2],"words":"The review moved."}'],
       ['could you check with Anna, Leo if Thursday works', '{"kind":"ask","to":[1],"words":"Does Thursday work?"}'],
       ['I should sit down with Leo & Anna for an hour', '{"kind":"time","to":[1],"minutes":60}'],
@@ -4691,5 +4691,299 @@ describe('a question of the engine that comes late is not answered by the line o
     // Anna has her answer. Nothing about the payroll reached Sam on a yes given to Anna's line.
     expect(anna.engine.inbox.find((item) => item.kind === 'task_result')?.payload.output).toBe('Three slides changed.');
     expect(sam.engine.inbox.filter((item) => item.kind === 'task_result')).toEqual([]);
+  });
+});
+
+// The owner, 3 December 2026: "We need to do Leo and Anna, and Anna goes to both, so we need to make it so
+// that Pillow can communicate to multiple." Until then a sentence for several was a word to nobody.
+describe('a word or a question for several people', () => {
+  const until = async (ready: () => boolean): Promise<void> => {
+    for (let round = 0; round < 400 && !ready(); round++) await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
+  };
+  const idOf = (name: string): string => name.replace(/[^A-Za-z]/g, '').padEnd(22, '0').slice(0, 22);
+  /** Sam, with Leo and Anna in the organisation, and whoever else is named (they have no laptop that is on). */
+  const org = async (more: { reads?: boolean; readMs?: number; clock?: NotchClock; anna?: string; also?: string[] } = {}) => {
+    const { server, sam, leo } = await joined(more);
+    const anna = side(server, ANNA, 'anna');
+    anna.engine.signedIn = true;
+    anna.engine.contacts.set(SAM, { deviceId: SAM, localName: 'Sam', ownDevice: null, serverDisplayName: 'sam-laptop', createdAt: 1 });
+    sam.engine.contacts.set(ANNA, { deviceId: ANNA, localName: more.anna ?? 'Anna', ownDevice: null, serverDisplayName: 'anna-laptop', createdAt: 1 });
+    for (const name of more.also ?? []) sam.engine.contacts.set(idOf(name), { deviceId: idOf(name), localName: name, ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
+    anna.store.setOrg('Northwind');
+    await anna.refresh();
+    await sam.refresh();
+    return { server, sam, leo, anna };
+  };
+  const routes = (sam: ReturnType<typeof side>, text: string): string | null => sam.people.route(text)?.did ?? null;
+  /** What was written down of what went out, by whom it was for. */
+  const written = (sam: ReturnType<typeof side>) => sam.actions.since(0).slice().sort((a, b) => (a.target ?? '').localeCompare(b.target ?? ''));
+
+  test('"tell Leo and Anna I\'m late": one line names both, one moment to take it back, and each of them reads it', async () => {
+    const { sam, leo, anna } = await org({ reads: true });
+    expect(await sam.hear("tell Leo and Anna I'm late")).toBe('fixed');
+    expect(sam.kind()).toBe('send');
+    expect(sam.said()).toBe("Telling Leo and Anna: I'm late…");
+    expect((sam.line() as { ms?: number }).ms).toBe(NOTCH_PEOPLE_FUSE_MS);
+    // Nothing has gone to anybody while the line burns.
+    expect(leo.engine.inbox.length + anna.engine.inbox.length).toBe(0);
+    await sam.done();
+    expect(sam.said()).toBe('Sent to Leo and Anna. I will tell you when it is seen.');
+    await sam.done();
+    expect(leo.said()).toBe("Sam: I'm late");
+    expect(anna.said()).toBe("Sam: I'm late");
+    // Each of them got a word of their own: it is not said there who else it went to.
+    expect(leo.everShown()).not.toContain('Anna');
+    expect(anna.everShown()).not.toContain('Leo');
+    // One entry for each of them of what was sent, never the words.
+    expect(written(sam)).toMatchObject([
+      { kind: 'people_tell', outcome: 'done', what: 'Message to Anna', target: 'Anna', seen: 'line', how: 'said', fuseMs: NOTCH_PEOPLE_FUSE_MS },
+      { kind: 'people_tell', outcome: 'done', what: 'Message to Leo', target: 'Leo', seen: 'line', how: 'said', fuseMs: NOTCH_PEOPLE_FUSE_MS },
+    ]);
+    expect(JSON.stringify(sam.actions.since(0))).not.toContain('late');
+    // Fixed words: no model was asked.
+    expect(sam.readState.asked).toEqual([]);
+    // Each "saw it" comes back by itself.
+    await anna.yes();
+    expect(sam.said()).toBe('Anna saw it.');
+    await sam.done();
+    await leo.yes();
+    expect(sam.said()).toBe('Leo saw it.');
+  });
+
+  test('taken back inside the window, it goes to none of them', async () => {
+    const { sam, leo, anna } = await org();
+    await sam.say('tell Leo and Anna the review moved to Friday');
+    expect(sam.said()).toBe('Telling Leo and Anna: The review moved to Friday…');
+    await sam.answer('undo');
+    expect(sam.said()).toBe('Taken back. Nothing was sent.');
+    expect(sam.engine.sent).toEqual([]);
+    expect(leo.engine.inbox.length + anna.engine.inbox.length).toBe(0);
+    expect(sam.actions.since(0)).toEqual([]);
+  });
+
+  test('a line nobody saw burn out sends to none of them, and says so', async () => {
+    const time = handClock();
+    const { sam, leo, anna } = await org({ clock: time.clock });
+    await sam.say('tell Leo and Anna the review moved to Friday');
+    expect(sam.kind()).toBe('send');
+    await time.advance(NOTCH_PEOPLE_FUSE_MS + 1500);
+    expect(sam.said()).toBe('That did not go out.');
+    expect(leo.engine.inbox.length + anna.engine.inbox.length).toBe(0);
+    expect(sam.actions.since(0)).toEqual([]);
+  });
+
+  test('which sentences are a word for several, which are a word to one, and which are for nobody', async () => {
+    const { sam } = await org({ also: ['Dana'] });
+    for (const [said, did] of [
+      ['tell Leo and Anna hi', 'Tell Leo and Anna: Hi'],
+      ['Tell Leo, Anna and Dana the deck is ready', 'Tell Leo, Anna and Dana: The deck is ready'],
+      ['tell Leo, Anna, and Dana the deck is ready', 'Tell Leo, Anna and Dana: The deck is ready'],
+      ['tell Leo & Anna hello', 'Tell Leo and Anna: Hello'],
+      ['can you tell both Leo and Anna that the review moved', 'Tell Leo and Anna: The review moved'],
+      ['please message Anna and Dana: lunch at one', 'Tell Anna and Dana: Lunch at one'],
+      ['ping Leo and Dana and Anna, the build is green', 'Tell Leo, Dana and Anna: The build is green'],
+      ['ask Leo and Anna is the deck ready', 'Ask Leo and Anna: Is the deck ready'],
+      ['tell Leo and Anna lunch at one or at two', 'Ask Leo and Anna: Lunch at one or at two'],
+      ['tell Leo and Anna, Bob is late', 'Tell Leo and Anna: Bob is late'],
+      // Nothing after the names: it asks what.
+      ['tell Leo and Anna', 'Tell Leo and Anna something.'],
+      // Somebody named twice is one person.
+      ['tell Leo and Leo hi', 'Tell Leo: Hi'],
+      // A comma alone is a breath, and a name in the words is somebody they are about.
+      ['tell Leo, Anna is late', 'Tell Leo: Anna is late'],
+      ['tell Leo Anna and Dana are late', 'Tell Leo: Anna and Dana are late'],
+    ] as const) expect([said, routes(sam, said)]).toEqual([said, did]);
+    // Somebody in the list who is nobody here, "or" for "and", another way to reach them, or not them at all: nobody.
+    for (const said of [
+      'tell Leo and Bob hi', 'tell Leo, Bob and Anna hi', 'tell Leo and Anna and Bob hi', 'tell Leo, Anna, Bob and Dana hi', 'tell Leo or Anna hi',
+      'message Leo and Anna on Slack that I am late', "tell Leo and Anna's team hi", 'tell Leo and ask Anna to come', 'ask Leo and Anna by email whether they have time',
+      // A file of theirs, asked of several, is no word to them (and is not built): "For the deck?" went to nobody.
+      'ask Leo and Anna for the deck', 'ask Leo and Anna for the Q3 numbers',
+    ]) expect([said, routes(sam, said)]).toEqual([said, null]);
+    // What is asked "for" and is no file is a question for both.
+    expect(routes(sam, 'ask Leo and Anna for an update')).toBe('Ask Leo and Anna: For an update');
+  });
+
+  test('the line after says whom it reached, where it waits, and whom it did not reach', async () => {
+    // Anna cannot be sent to, between the saying and the sending.
+    const one = await org();
+    const tell = one.sam.link.tell.bind(one.sam.link);
+    one.sam.link.tell = async (to, text, more) => (to === ANNA ? { ok: false, why: 'refused' } : tell(to, text, more));
+    await one.sam.say('tell Leo and Anna hi');
+    await one.sam.done();
+    expect(one.sam.said()).toBe('Sent to Leo. It did not go to Anna.');
+    await one.sam.done();
+    expect(one.leo.said()).toBe('Sam: Hi');
+    expect(one.anna.engine.inbox.length).toBe(0);
+    expect(written(one.sam)).toMatchObject([{ target: 'Anna', outcome: 'not_done' }, { target: 'Leo', outcome: 'done' }]);
+    // The line broke while Anna's went: it is not called "not sent".
+    const two = await org();
+    const tell2 = two.sam.link.tell.bind(two.sam.link);
+    two.sam.link.tell = async (to, text, more) => (to === ANNA ? { ok: false, why: 'unknown' } : tell2(to, text, more));
+    await two.sam.say('tell Leo and Anna hi');
+    await two.sam.done();
+    expect(two.sam.said()).toBe('Sent to Leo. I do not know whether it reached Anna.');
+    expect(written(two.sam)).toMatchObject([{ target: 'Anna', outcome: 'unsure' }, { target: 'Leo', outcome: 'done' }]);
+    // A send that throws is the same: handed over, and not known.
+    const three = await org();
+    const tell3 = three.sam.link.tell.bind(three.sam.link);
+    three.sam.link.tell = async (to, text, more) => { if (to === LEO) throw new Error('the line fell'); return tell3(to, text, more); };
+    await three.sam.say('tell Leo and Anna hi');
+    await three.sam.done();
+    expect(three.sam.said()).toBe('Sent to Anna. I do not know whether it reached Leo.');
+    // Leo's Pillow is off: it waits there, and Anna has it.
+    const four = await org();
+    four.leo.engine.signedIn = false;
+    await four.sam.say('tell Leo and Anna hi');
+    await four.sam.done();
+    expect(four.sam.said()).toBe("Sent to Leo and Anna. It waits until Leo's Pillow is on.");
+    await four.sam.done();
+    expect(four.anna.said()).toBe('Sam: Hi');
+    // No line to anybody: the one reason is said, as for one person.
+    const five = await org();
+    five.sam.link.tell = async () => ({ ok: false, why: 'offline' });
+    await five.sam.say('tell Leo and Anna hi');
+    await five.sam.done();
+    expect(five.sam.said()).toBe('I have no line to the others now. It was not sent.');
+    expect(written(five.sam)).toMatchObject([{ target: 'Anna', outcome: 'not_done' }, { target: 'Leo', outcome: 'not_done' }]);
+  });
+
+  test('"ask Leo and Anna is the deck ready": each is asked, each answers by themselves, and each answer is told', async () => {
+    const { sam, leo, anna } = await org();
+    await sam.say('ask Leo and Anna is the deck ready');
+    expect(sam.kind()).toBe('send');
+    expect(sam.said()).toBe('Asking Leo and Anna: Is the deck ready? Answers: Yes, No.');
+    await sam.done();
+    expect(sam.said()).toBe('Asked Leo and Anna. I will tell you each answer.');
+    await sam.done();
+    expect(leo.said()).toBe('Sam asks: Is the deck ready?');
+    expect(anna.said()).toBe('Sam asks: Is the deck ready?');
+    expect(written(sam)).toMatchObject([{ kind: 'people_ask', what: 'Question to Anna', target: 'Anna' }, { kind: 'people_ask', what: 'Question to Leo', target: 'Leo' }]);
+    await anna.pick(1);
+    await anna.done();
+    expect(sam.said()).toBe('Anna says No.');
+    await sam.done();
+    await leo.pick(0);
+    await leo.done();
+    expect(sam.said()).toBe('Leo says Yes.');
+  });
+
+  test('words about the readers are turned to them, for both; a model that answers for one of them changes nobody', async () => {
+    const { sam, leo, anna } = await org({ reads: true });
+    sam.readState.says = '{"kind":"tell","to":[1,2],"words":"I miss you"}';
+    expect(await sam.say('tell Leo and Anna I miss them')).toBe(true);
+    await until(() => sam.said().startsWith('Telling'));
+    expect(sam.said()).toBe('Telling Leo and Anna: I miss you…');
+    expect(sam.readState.asked[0]![1]!.content).toBe("Colleagues:\n1. Leo\n2. Anna\n\nThe owner's sentence:\ntell Leo and Anna I miss them");
+    await sam.done();
+    await sam.done();
+    expect(leo.said()).toBe('Sam: I miss you');
+    expect(anna.said()).toBe('Sam: I miss you');
+    // A question about them, put to them.
+    const asked = await org({ reads: true });
+    asked.sam.readState.says = '{"kind":"ask","to":[2,1],"words":"Are you coming?"}';
+    expect(await asked.sam.say('ask Leo and Anna if they are coming')).toBe(true);
+    await until(() => asked.sam.said().startsWith('Asking'));
+    expect(asked.sam.said()).toBe('Asking Leo and Anna: Are you coming? Answers: Yes, No.');
+    // The model answers for Leo alone, for somebody else as well, or with a file: the words go as they were said, to both.
+    for (const says of ['{"kind":"tell","to":[1],"words":"I miss you"}', '{"kind":"file-from","to":[1],"what":"them"}', '{"kind":"none"}']) {
+      const other = await org({ reads: true });
+      other.sam.readState.says = says;
+      expect(await other.sam.say('tell Leo and Anna I miss them')).toBe(true);
+      await until(() => other.sam.said().startsWith('Telling'));
+      expect([says, other.sam.said()]).toEqual([says, 'Telling Leo and Anna: I miss them…']);
+    }
+  });
+
+  test('said in other words, the model reads it as for both, and it goes to both', async () => {
+    const { sam, leo, anna } = await org({ reads: true, also: ['Dana'] });
+    sam.readState.says = '{"kind":"tell","to":[1,2],"words":"I am late"}';
+    expect(routes(sam, 'I need Leo and Anna to know I am late')).toBeNull();
+    expect(await sam.hear('I need Leo and Anna to know I am late')).toBe('read');
+    expect(sam.said()).toBe('Telling Leo and Anna: I am late…');
+    await sam.done();
+    await sam.done();
+    expect(leo.said()).toBe('Sam: I am late');
+    expect(anna.said()).toBe('Sam: I am late');
+    // Somebody who is added by a word is one of them.
+    for (const said of ['let Leo know I am late, Anna too', 'could you let Leo know I am late, and also Anna', 'Leo should hear that I am late, Anna as well.']) {
+      expect([said, await sam.hear(said)]).toEqual([said, 'read']);
+      expect([said, sam.said()]).toEqual([said, 'Telling Leo and Anna: I am late…']);
+      await sam.answer('undo');
+      await sam.done();
+    }
+    // A question for both.
+    sam.readState.says = '{"kind":"ask","to":[1,2],"words":"Does Thursday work?"}';
+    expect(await sam.hear('check with Leo and Anna whether Thursday works')).toBe('read');
+    expect(sam.said()).toBe('Asking Leo and Anna: Does Thursday work? Answers: Yes, No.');
+    await sam.answer('undo');
+    await sam.done();
+    // They are named in the order they were said, whatever order the model gives them back in.
+    expect(await sam.hear('check with Anna and Leo whether Thursday works')).toBe('read');
+    expect(sam.said()).toBe('Asking Anna and Leo: Does Thursday work? Answers: Yes, No.');
+    await sam.answer('undo');
+  });
+
+  test('the model cannot add somebody the words are only about', async () => {
+    const { sam, leo, anna } = await org({ reads: true, also: ['Dana'] });
+    for (const [said, says] of [
+      ['could you let Leo know that Anna lost her keys', '{"kind":"tell","to":[1,2],"words":"Anna lost her keys."}'],
+      ['let Leo know that Anna and Dana are late', '{"kind":"tell","to":[1,2,3],"words":"Anna and Dana are late."}'],
+      ['Leo needs to hear that Anna also wants the deck', '{"kind":"tell","to":[1,2],"words":"Anna also wants the deck."}'],
+      ['find out from Leo whether Anna is coming', '{"kind":"ask","to":[1,2],"words":"Is Anna coming?"}'],
+    ] as const) {
+      sam.readState.says = says;
+      expect([said, await sam.hear(said)]).toEqual([said, 'nothing']);
+      expect([said, sam.line()]).toEqual([said, null]);
+    }
+    expect(sam.logs.filter((one) => one.includes('one of them is only spoken of: not taken')).length).toBe(4);
+    expect(sam.engine.sent).toEqual([]);
+    expect(leo.engine.inbox.length + anna.engine.inbox.length).toBe(0);
+  });
+
+  test('with two people of one first name, "Leo and Anna" goes to neither, and not to Leo alone; the whole name does', async () => {
+    const { sam } = await org({ reads: true, anna: 'Anna Rossi', also: ['Anna Bianchi'] });
+    expect(routes(sam, 'tell Leo and Anna hi')).toBeNull();
+    sam.readState.says = '{"kind":"tell","to":[1],"words":"Hi"}';
+    expect(await sam.hear('tell Leo and Anna hi')).toBe('nothing');
+    expect(await sam.hear('I need Anna and Leo to know I am late')).toBe('nothing');
+    expect(sam.logs.filter((one) => one.includes('beside a first name that several people here have: not taken')).length).toBe(2);
+    expect(sam.engine.sent).toEqual([]);
+    expect(routes(sam, 'tell Leo and Anna Rossi hi')).toBe('Tell Leo and Anna Rossi: Hi');
+    expect(routes(sam, 'tell Anna Bianchi, Leo and Anna Rossi hi')).toBe('Tell Anna Bianchi, Leo and Anna Rossi: Hi');
+    // A whole name beside Leo is somebody, and a word to Leo alone still goes.
+    sam.readState.says = '{"kind":"tell","to":[1,2],"words":"I am late"}';
+    expect(await sam.hear('I need Leo and Anna Rossi to know I am late')).toBe('read');
+    expect(sam.said()).toBe('Telling Leo and Anna Rossi: I am late…');
+    await sam.answer('undo');
+  });
+
+  test('more people than one line can name: nothing goes, and it says why', async () => {
+    const { sam } = await org({ also: ['Dana', 'Vera', 'Tony', 'Nora', 'Marco'] });
+    // Six are named on one line.
+    await sam.say('tell Leo, Anna, Dana, Vera, Tony and Nora the build is green');
+    expect(sam.said()).toBe('Telling Leo, Anna, Dana, Vera, Tony and Nora: The build is green…');
+    await sam.answer('undo');
+    await sam.done();
+    await sam.say('tell Leo, Anna, Dana, Vera, Tony, Nora and Marco the build is green');
+    expect(sam.said()).toBe('That is more people than I can name on one line: 6 is the most. Say it for fewer of them. Nothing was sent.');
+    expect(sam.kind()).toBe('say');
+    expect(sam.engine.sent).toEqual([]);
+  });
+
+  test('with many names the words on the line begin shorter, and all of them still go', async () => {
+    const { sam, leo } = await org({ anna: 'Annabella Montgomery-Whitfield', also: ['Maximilian Featherstonehaugh'] });
+    const words = `The review moved to Friday at ten, in the large room on the second floor, and ${'everybody should bring their numbers. '.repeat(3)}`.trim();
+    await sam.say(`tell Leo, Annabella Montgomery-Whitfield and Maximilian Featherstonehaugh ${words}`);
+    const line = sam.said();
+    expect(line).toStartWith('Telling Leo, Annabella Montgomery-Whitfield and Maximilian Featherstonehaugh: The review moved to Friday');
+    expect(line.endsWith('…')).toBe(true);
+    // The whole line is no longer than a line for one person with a long name can be.
+    expect(line.length).toBeLessThanOrEqual('Telling : '.length + 40 + 110);
+    await sam.done();
+    await sam.done();
+    expect(leo.said()).toBe('Sam wrote to you. Read it?');
+    expect((leo.engine.inbox[0]!.payload.text as string)).toBe(words);
   });
 });

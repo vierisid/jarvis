@@ -149,7 +149,7 @@ export function peopleIndirect(verb: string, words: string): boolean {
  * (./intent-read.ts), which asks this and what else the sentence could be in one question.
  */
 export const NOTCH_PEOPLE_READ_KINDS: readonly string[] = [
-  '- "tell": a message for the colleague to read. Anything the owner wants them to know, hear or be told. "tell Leo hi", "can you let Leo know I am late", "say thanks to Leo for me", "remind Leo about the review".',
+  '- "tell": a message for the colleague to read. Anything the owner wants them to know, hear or be told. "tell Leo hi", "can you let Leo know I am late", "say thanks to Leo for me", "remind Leo about the review", "let Leo and Anna know the review moved".',
   '- "ask": a question for the colleague that can be answered with yes or no, or by picking one of the things named in it. "ask Leo if Thursday works", "check with Leo whether he is coming", "ask Leo: Thursday or Friday?". Any other question to the colleague ("ask Leo how he is", "ask Leo what he thinks of the deck") is a "tell": they read it and answer in their own words.',
   '- "file-from": the owner wants a file that the colleague has. "get me the logo from Leo", "I need the Q3 numbers from Leo", "can Leo send me the contract", "ask Leo for the latest deck".',
   '- "file-to": the owner wants a file of their own to go to the colleague. "send Leo the deck", "Leo needs the budget, send it over", "share the contract with Leo and Anna".',
@@ -168,7 +168,8 @@ export const NOTCH_PEOPLE_READ_WORDS: readonly string[] = [
   '- For "file-from" and "file-to", "what" is the owner\'s own words for the file, without the colleague: "the Q3 numbers", "the latest deck", "budget.xlsx".',
   `- For "do", "words" is what their ${NOTCH_NAME} is to do or to find out, said to it: "Restart the server.", "What changed in the last deck?"`,
   '- For "time", "minutes" is how long it is to be, and 30 when that was not said.',
-  '- "to" is the numbers of the colleagues it is for, from the list. Only "file-to" can be for more than one. When anything else is meant for more than one of them ("tell Leo and Anna I am late"), the kind is "none": never pick one of them. When it is also for somebody who is not in the list, or it is not clear for whom it is, the kind is "none".',
+  '- "to" is the numbers of the colleagues it is for, from the list. "tell", "ask" and "file-to" can be for more than one, when the owner names each of them as somebody it is for: "tell Leo and Anna I am late" is for both. The words are then said to all of them: "ask Leo and Anna if they are coming" gives "Are you coming?". Never pick one of them when several are meant, and never add one who is only spoken of: "tell Leo that Anna lost her keys" is for Leo alone.',
+  '- When "do", "file-from", "time" or "look" is meant for more than one of them, when it is also for somebody who is not in the list, or when it is not clear for whom it is, the kind is "none".',
 ];
 
 export const NOTCH_PEOPLE_READ_SYSTEM = [
@@ -181,6 +182,7 @@ export const NOTCH_PEOPLE_READ_SYSTEM = [
   'Answer with JSON and nothing else, in one of these forms:',
   '{"kind":"tell","to":[1],"words":"I love you"}',
   '{"kind":"ask","to":[1],"words":"Are you coming tomorrow?"}',
+  '{"kind":"tell","to":[1,2],"words":"I am late"}',
   '{"kind":"file-from","to":[2],"what":"the logo"}',
   '{"kind":"file-to","to":[1,2],"what":"the deck"}',
   '{"kind":"do","to":[1],"words":"Restart the server."}',
@@ -202,8 +204,9 @@ export function peopleReadMessages(text: string, people: readonly { name: string
 /**
  * What the model answered, when it is one of the forms. `count`: how many
  * people were in the list. `said`: the sentence that was read. Anything that
- * is not a form, a person who was not in the list, a word to several people
- * at once, or more words than the sentence had: null, which is no reading.
+ * is not a form, a person who was not in the list, several people for
+ * anything but a word, a question or a file of the owner's own, or more
+ * words than the sentence had: null, which is no reading.
  */
 export function peopleReadParse(raw: string, count: number, said: string): PeopleReading | null {
   const from = raw.indexOf('{');
@@ -222,7 +225,8 @@ export function peopleReadParse(raw: string, count: number, said: string): Peopl
     if (typeof one !== 'number' || !Number.isInteger(one) || one < 1 || one > Math.min(count, NOTCH_PEOPLE_READ_PEOPLE)) return null;
     if (!people.includes(one - 1)) people.push(one - 1);
   }
-  if (read.kind !== 'file-to' && people.length !== 1) return null;
+  // A word, a question and a file of the owner's own can be for several. Nothing else can.
+  if (people.length !== 1 && !['tell', 'ask', 'file-to'].includes(read.kind)) return null;
   if (read.kind === 'tell' || read.kind === 'ask' || read.kind === 'do') {
     if (typeof read.words !== 'string') return null;
     const words = peerPlain(read.words, NOTCH_PEOPLE_READ_WORDS_MAX + 1);

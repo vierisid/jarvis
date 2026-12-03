@@ -257,6 +257,7 @@ export function intentReadSystem(table: readonly NotchIntent[], people: boolean)
     ...(people ? [
       `{"intent":"${NOTCH_INTENT_PEOPLE}","kind":"tell","to":[1],"words":"I love you","acts":["send"]}`,
       `{"intent":"${NOTCH_INTENT_PEOPLE}","kind":"ask","to":[1],"words":"Are you coming tomorrow?","acts":["send"]}`,
+      `{"intent":"${NOTCH_INTENT_PEOPLE}","kind":"tell","to":[1,2],"words":"I am late","acts":["send"]}`,
       `{"intent":"${NOTCH_INTENT_PEOPLE}","kind":"file-from","to":[2],"what":"the logo","acts":["send"]}`,
       `{"intent":"${NOTCH_INTENT_PEOPLE}","kind":"file-to","to":[1,2],"what":"the deck","acts":["send"]}`,
       `{"intent":"${NOTCH_INTENT_PEOPLE}","kind":"do","to":[1],"words":"Restart the server.","acts":["send"]}`,

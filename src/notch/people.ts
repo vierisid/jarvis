@@ -71,7 +71,7 @@ import type { MailCalendarEvent } from './mail/proposer.ts';
 import { NOTCH_NAME } from './name.ts';
 import type { NotchBlock, NotchPart } from './protocol.ts';
 import type { NotchLineExtras, NotchStage } from './stage.ts';
-import { playSend } from './decide.ts';
+import { playDecidable, playSend } from './decide.ts';
 import { NotchStageEnded } from './stage.ts';
 import { peerLoginName } from '../peers/host.ts';
 import { ENGINE_TARGET_SAID, peerServerAddress } from '../peers/install.ts';
@@ -98,6 +98,15 @@ export const NOTCH_PEOPLE_NAME_MAX = 40;
 export const NOTCH_PEOPLE_LINE_MAX = 140;
 /** The most of the person's own words that the line shows while they go out. All of them go; the line has three lines. */
 export const NOTCH_PEOPLE_GOING_MAX = 110;
+/**
+ * One word or one question for several people ("tell Leo and Anna I'm late"): how many it goes to at once,
+ * and how long their names may be together. The line that burns before it goes names every one of them, and
+ * a line fades after about three rows: more names than these would leave somebody out of sight. With many
+ * names the words begin shorter, and never shorter than `NOTCH_PEOPLE_GOING_MIN`.
+ */
+export const NOTCH_PEOPLE_SAY_TO_MAX = 6;
+export const NOTCH_PEOPLE_NAMES_MAX = 100;
+export const NOTCH_PEOPLE_GOING_MIN = 40;
 /** The most of a message that is taken in at all. */
 export const NOTCH_PEOPLE_TEXT_MAX = 2000;
 /** The most that is sent as one message from the notch. */
@@ -1170,6 +1179,9 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
 
   // --- telling and asking ---
 
+  /** "Message Leo on Slack ...", "ask Leo by email ...": another way to reach them was named. Not this one. */
+  const OTHER_WAY = /^(?:on|by|via|in|over|through|per)\s+(?:slack|e-?mail|mail|whatsapp|telegram|teams|discord|sms|text|phone|linkedin|signal|imessage|messenger|a call)\b/i;
+
   /** Whose name stands after "tell", and what follows it. */
   function addressed(text: string): Addressed | null {
     const said = text.trim().replace(/\s+/g, ' ');
@@ -1183,15 +1195,169 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
         if (!found) continue;
         const words = found[3]!.replace(/^that\s+/i, '').trim();
         // "Tell Leo and Anna ...", "tell Leo, Anna and Sam ...": more than one person is meant, and it is not
-        // sent to the first of them with the others' names in it.
+        // sent to the first of them with the others' names in it. When every one of them is somebody here it
+        // was already taken as a word for all of them (`addressedAll`); here somebody in the list is not.
         if (/^(?:and|or|&|\+)(?:\s|$)/i.test(words)) return null;
         if (found[2]!.includes(',') && /^\p{Lu}[\p{L}'\u2019-]*\s*(?:,|(?:and|or)\b|&)/u.test(words)) return null;
-        // "Message Leo on Slack ...", "ask Leo by email ...": another way to reach them was named. Not this one.
-        if (/^(?:on|by|via|in|over|through|per)\s+(?:slack|e-?mail|mail|whatsapp|telegram|teams|discord|sms|text|phone|linkedin|signal|imessage|messenger|a call)\b/i.test(words)) return null;
+        if (OTHER_WAY.test(words)) return null;
         return { person: one, verb: found[1]!.toLowerCase(), words };
       }
     }
     return null;
+  }
+
+  /** "Leo and Anna", "Leo, Anna and Dana": several people, as they are said. On a line, and in plain words. */
+  const listed = (people: readonly PeerPerson[]): NotchPart[] => people.flatMap((one, at): NotchPart[] => [...(at === 0 ? [] : [at === people.length - 1 ? ' and ' : ', ']), em(one.name)]);
+  const namesOf = (people: readonly PeerPerson[]): string => listed(people).map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('');
+  /** "Leo's and Anna's": whose Pillow something waits for. */
+  const owned = (people: readonly PeerPerson[]): NotchPart[] => people.flatMap((one, at): NotchPart[] => [...(at === 0 ? [] : [at === people.length - 1 ? ' and ' : ', ']), em(`${one.name}'s`)]);
+
+  /**
+   * Several people after "tell" or "ask", and what follows them:
+   *
+   *   "tell Leo and Anna I'm late"          "ask Leo, Anna and Dana if Thursday works"
+   *   "message both Leo and Anna hi"        "tell Leo & Anna that the review moved"
+   *
+   * A list ends in "and" or "&" before its last name: a comma alone is a
+   * breath ("tell Leo, Anna is late" is a word to Leo about Anna). Every
+   * name in it is somebody here, or it is no list and goes to nobody: "tell
+   * Leo and Bob hi". Nor with "or" for "and". Somebody named twice is one
+   * person. Until 3 December 2026 no sentence for several was a word to
+   * anybody (the owner: "Anna goes to both, so we need to make it so that
+   * Pillow can communicate to multiple").
+   */
+  function addressedAll(text: string): { people: PeerPerson[]; verb: string; words: string } | null {
+    const said = text.trim().replace(/\s+/g, ' ');
+    const all = others();
+    // Every way a person here is said, the longest first: a whole name, and a first name that only one of them has.
+    const ways: { name: string; person: PeerPerson }[] = [];
+    for (const one of all) {
+      const first = one.name.split(' ')[0]!;
+      const alone = all.filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1;
+      for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) ways.push({ name, person: one });
+    }
+    if (ways.length < 2) return null;
+    ways.sort((a, b) => b.name.length - a.name.length);
+    const them = `(?:${ways.map((way) => escaped(way.name)).join('|')})(?![\\p{L}\\p{N}'\u2019])`;
+    const and = '(?:(?:\\s*,)?\\s+and\\s+|\\s*[&+]\\s*)';
+    const list = `${them}(?:\\s*,\\s*${them})*(?:${and}${them})+`;
+    const found = new RegExp(`^(?:(?:please|ok|okay|hey|jarvis|pillow|can you|could you|would you)[,\\s]+)*(tell|message|ping|ask)\\s+(?:both\\s+)?(${list})([\\s,:]*)(.*)$`, 'iu').exec(said);
+    if (!found) return null;
+    const people: PeerPerson[] = [];
+    for (const hit of found[2]!.matchAll(new RegExp(them, 'giu'))) {
+      const one = ways.find((way) => way.name.toLowerCase() === hit[0].toLowerCase())?.person;
+      if (one && !people.some((other) => other.id === one.id)) people.push(one);
+    }
+    const words = found[4]!.replace(/^that\s+/i, '').trim();
+    // The list goes on with somebody who is nobody here ("tell Leo and Anna and Bob hi"): it goes to nobody.
+    if (/^(?:and|or|&|\+)(?:\s|$)/i.test(words)) return null;
+    if (found[3]!.includes(',') && /^\p{Lu}[\p{L}'\u2019-]*\s*(?:,|(?:and|or)\b|&)/u.test(words)) return null;
+    if (OTHER_WAY.test(words)) return null;
+    return people.length > 0 ? { people, verb: found[1]!.toLowerCase(), words } : null;
+  }
+
+  /** How much of the words the line for several shows: every name is in it, so with many names the words begin shorter. */
+  const goingRoom = (tos: readonly PeerPerson[]): number => Math.max(NOTCH_PEOPLE_GOING_MIN, Math.min(NOTCH_PEOPLE_GOING_MAX, NOTCH_PEOPLE_GOING_MAX + NOTCH_PEOPLE_NAME_MAX - namesOf(tos).length));
+  /** More people, or longer names, than one line can name before it goes. */
+  const tooMany = (tos: readonly PeerPerson[]): boolean => tos.length > NOTCH_PEOPLE_SAY_TO_MAX || namesOf(tos).length > NOTCH_PEOPLE_NAMES_MAX;
+  const sayTooMany = (): void => {
+    inbox.present('people-what', (stage) => stage.say([`That is more people than I can name on one line: ${NOTCH_PEOPLE_SAY_TO_MAX} is the most. Say it for fewer of them. Nothing was sent.`], 4600, { mood: 'confused' }));
+  };
+
+  type Reached = { to: PeerPerson; sent: Extract<PeerSent, { ok: true }> };
+  type Missed = { to: PeerPerson; sent: Extract<PeerSent, { ok: false }> };
+
+  /**
+   * One thing sent to several people under one fuse: the line names all of
+   * them, and taking it back takes it back for all, since nothing has gone
+   * to anybody before the line is out. Then it goes to each as something of
+   * their own, one after the other, and each sending is written down by
+   * itself with what came of it (./actions.ts): one person's can fail where
+   * another's went. `kept`: called for each one it reached, at once, so that
+   * what was sent is known here whatever becomes of the notch meanwhile.
+   * Null when nothing went: taken back, or nobody saw the fuse burn out.
+   */
+  async function sendAll(
+    stage: NotchStage,
+    tos: readonly PeerPerson[],
+    line: { say: NotchPart[]; back: NotchPart[]; kind: NotchActionKind; what(to: PeerPerson): string; kept(to: PeerPerson, id: string): void },
+    going: (to: PeerPerson) => Promise<PeerSent>,
+  ): Promise<{ reached: Reached[]; missed: Missed[] } | null> {
+    const played = await playDecidable<never, { reached: Reached[]; missed: Missed[] }>(stage, {
+      asked: { seen: 'line', how: 'said' },
+      fuse: { say: line.say, ms: NOTCH_PEOPLE_FUSE_MS, extras: { mood: 'work' } },
+      act: async () => {
+        const reached: Reached[] = [];
+        const missed: Missed[] = [];
+        await meanwhile(stage, ['Sending…'], (async () => {
+          for (const to of tos) {
+            // A send that breaks is not known to have failed: it is not called "not sent".
+            const sent = await going(to).catch((): PeerSent => ({ ok: false, why: 'unknown' }));
+            deps.actions?.record({ kind: line.kind, what: line.what(to), target: to.name, asked: { seen: 'line', how: 'said', fuseMs: NOTCH_PEOPLE_FUSE_MS }, outcome: notchSentOutcome(sent) });
+            if (sent.ok) { line.kept(to, sent.id); reached.push({ to, sent }); } else missed.push({ to, sent });
+          }
+        })());
+        // Nothing for the road to write: each sending was written down above, by itself.
+        return { outcome: null, result: { reached, missed } };
+      },
+      entry: (outcome, asked) => ({ kind: line.kind, what: line.what(tos[0]!), target: namesOf(tos), asked, outcome }),
+    }, deps);
+    if (played.took === 'undo') { await stage.say(line.back, 2000); return null; }
+    return played.took === 'acted' ? played.result : null;
+  }
+
+  /**
+   * The line after something went to several: whom it reached, where it
+   * still waits, and whom it did not reach. Never "sent" for somebody it did
+   * not reach, and never "not sent" for somebody it may have reached.
+   */
+  async function sayAll(stage: NotchStage, done: string, then: string, went: { reached: Reached[]; missed: Missed[] }): Promise<void> {
+    const { reached, missed } = went;
+    // It reached nobody, and for one reason: that reason is said, as for one person.
+    if (reached.length === 0 && missed.every((one) => one.sent.why === missed[0]!.sent.why)) { await stage.say(sorry(missed[0]!.sent), 3400, { mood: 'sorry' }); return; }
+    const waits = reached.filter((one) => !one.sent.delivered).map((one) => one.to);
+    const unknown = missed.filter((one) => one.sent.why === 'unknown').map((one) => one.to);
+    const not = missed.filter((one) => one.sent.why !== 'unknown').map((one) => one.to);
+    const say: NotchPart[] = [
+      ...(reached.length > 0 ? [`${done} `, ...listed(reached.map((one) => one.to)), '.'] : []),
+      ...(waits.length > 0 ? [' It waits until ', ...owned(waits), ` ${NOTCH_NAME} is on.`] : []),
+      ...(not.length > 0 ? [reached.length > 0 ? ' It did not go to ' : 'It did not go to ', ...listed(not), '.'] : []),
+      ...(unknown.length > 0 ? [reached.length + not.length > 0 ? ' I do not know whether it reached ' : 'I do not know whether it reached ', ...listed(unknown), '.'] : []),
+      ...(missed.length === 0 && waits.length === 0 ? [` ${then}`] : []),
+    ];
+    await stage.say(say, missed.length > 0 ? 4600 : waits.length > 0 ? 3800 : 2800, missed.length > 0 ? { mood: 'sorry' } : { mark: 'check' });
+  }
+
+  /**
+   * One word for several people: "tell Leo and Anna I'm late". One line
+   * names all of them and shows the words, with one moment to take it back.
+   * Each of them then reads it as a word of their own, from the owner: they
+   * are not told who else it went to, as with a file for several.
+   */
+  function tellAll(tos: PeerPerson[], words: string): void {
+    inbox.present('people-tell', async (stage) => {
+      const room = goingRoom(tos);
+      const went = await sendAll(stage, tos, {
+        say: ['Telling ', ...listed(tos), ': ', beginning(words, room), ...(words.length > room || /[.!?…]$/.test(words) ? [] : ['…'])],
+        back: ['Taken back. Nothing was sent.'], kind: 'people_tell', what: (to) => `Message to ${to.name}`,
+        kept: (to, id) => { store.sent({ id, to: to.id, kind: 'tell', words }); },
+      }, (to) => link.tell(to.id, words));
+      if (went) await sayAll(stage, 'Sent to', 'I will tell you when it is seen.', went);
+    });
+  }
+
+  /** One question for several people: "ask Leo and Anna if Thursday works". Each answers by themselves, and each answer is told as it comes. */
+  function askAll(tos: PeerPerson[], asked: string): void {
+    const question = /[?]$/.test(asked) ? asked : `${asked.replace(/[.!\s]+$/, '')}?`;
+    const options = peopleOptions(question).slice(0, PEER_OPTIONS_MAX);
+    inbox.present('people-ask', async (stage) => {
+      const went = await sendAll(stage, tos, {
+        say: ['Asking ', ...listed(tos), ': ', beginning(question, goingRoom(tos)), ' Answers: ', em(options.join(', ')), '.'],
+        back: ['Taken back. Nothing was asked.'], kind: 'people_ask', what: (to) => `Question to ${to.name}`,
+        kept: (to, id) => { store.sent({ id, to: to.id, kind: 'ask', words: question, options }); },
+      }, (to) => link.tell(to.id, peerNoteText(question, { kind: 'ask', options })));
+      if (went) await sayAll(stage, 'Asked', 'I will tell you each answer.', went);
+    });
   }
 
   function tell(to: PeerPerson, words: string): void {
@@ -1552,6 +1718,49 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   const meetingThereIs = (said: string, one: PeerPerson): boolean => calledAs(one, others()).some((them) =>
     new RegExp(`\\b(?:the|my|our|your|that|this|his|her|their|(?:today|tonight|tomorrow|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|week|month)['’]s)\\s+(?:[\\p{L}\\p{N}:.-]+\\s+){0,2}?(?:meeting|call|catch[- ]?up|sync|chat|appointment|1:1|one[- ]on[- ]one)\\s+with\\s+${them}`, 'iu').test(said));
 
+  /** "... and Anna too", "Anna as well", "also Anna", "as well as Anna": somebody who is added to the ones a word is for. */
+  const addedIn = (said: string, one: PeerPerson): boolean => calledAs(one, others()).some((them) =>
+    new RegExp(`${them}\\s*,?\\s+(?:too|as well|also)\\s*(?:[,.!?;:]|$)|\\b(?:as well as|along with|together with|plus|and also|also)\\s+(?:(?:to|for)\\s+)?${them}`, 'iu').test(said));
+  /**
+   * Whether a word that was read as for several is for each of them: they
+   * stand in one list ("Leo and Anna", "Leo, Anna and Dana"), or are added
+   * to it by a word ("... and Dana too", "also Dana"). Somebody who is only
+   * spoken of in the words ("let Leo know that Anna lost her keys", "tell
+   * Leo that Anna and Dana are late") is not somebody they are for. So: the
+   * people fall into lists, and all lists but one have to be added.
+   */
+  const forEachOf = (said: string, people: readonly PeerPerson[]): boolean => {
+    const top = new Map<string, string>(people.map((one) => [one.id, one.id]));
+    const of = (id: string): string => { let at = id; while (top.get(at) !== at) at = top.get(at)!; return at; };
+    for (const one of people) for (const other of namedWith(said, one)) if (top.has(other.id)) top.set(of(other.id), of(one.id));
+    const lists = new Set(people.map((one) => of(one.id)));
+    let plain = 0;
+    for (const list of lists) if (!people.some((one) => of(one.id) === list && addedIn(said, one))) plain += 1;
+    return plain <= 1;
+  };
+  /**
+   * Whether somebody is named in a list with a first name that several
+   * people here have, and that is not said as a whole name: "Leo and Anna",
+   * with Anna Rossi and Anna Bianchi here. Which of them is meant is not
+   * known, so the sentence is for neither, and not for the other alone.
+   */
+  const besideUnclear = (said: string, one: PeerPerson): boolean => {
+    const all = others();
+    const join = '\\s*(?:,\\s*(?:(?:and|or)\\s+)?|\\s(?:and|or)\\s+|&|\\+)\\s*';
+    const firsts = new Map<string, string[]>();
+    for (const each of all) {
+      const [first, ...rest] = each.name.split(' ');
+      firsts.set(first!.toLowerCase(), [...(firsts.get(first!.toLowerCase()) ?? []), rest.join(' ')]);
+    }
+    for (const [first, rests] of firsts) {
+      if (rests.length < 2) continue;
+      const whole = rests.filter((rest) => rest.length > 0).map(escaped);
+      const bare = `(?<![\\p{L}\\p{N}])${escaped(first)}(?![\\p{L}\\p{N}'’])${whole.length ? `(?!\\s+(?:${whole.join('|')})(?![\\p{L}\\p{N}]))` : ''}`;
+      if (calledAs(one, all).some((them) => new RegExp(`${them}${join}${bare}|${bare}${join}${them}`, 'iu').test(said))) return true;
+    }
+    return false;
+  };
+
   /**
    * A time that is wanted with somebody: with whom, and for how long.
    *
@@ -1777,7 +1986,13 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
 
   /** A word to somebody, or a question for them: "tell Anna I'm late", "ask Leo if he is coming". */
   function said(text: string): Hit | null {
-    const to = addressed(text);
+    const all = addressedAll(text);
+    // "Ask Leo and Anna for the deck": a file of theirs, asked of several. That is not a word to them, and asking
+    // several for a file is not built: it is for nobody here, and runs as an instruction like any other.
+    if (all && all.people.length > 1 && files && all.verb === 'ask' && /^for\s/i.test(all.words) && !NO_FILE.test(all.words.replace(/^for\s+/i, ''))) return null;
+    if (all && all.people.length > 1) return saidAll(text, all);
+    // "Tell Leo and Leo hi": somebody named twice is one person.
+    const to = all ? { person: all.people[0]!, verb: all.verb, words: all.words } : addressed(text);
     if (!to) return null;
     if (/^['\u2019]s\b/i.test(to.words)) return null;
     const words = cap(peerPlain(to.words, NOTCH_PEOPLE_SAY_MAX));
@@ -1793,6 +2008,23 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     return literal;
   }
 
+  /** The same for several: "tell Leo and Anna I'm late", "ask Leo, Anna and Dana if Thursday works". */
+  function saidAll(text: string, to: { people: PeerPerson[]; verb: string; words: string }): Hit {
+    const them = namesOf(to.people);
+    const words = cap(peerPlain(to.words, NOTCH_PEOPLE_SAY_MAX));
+    if (!words) {
+      return { did: `Tell ${them} something.`, run: () => { inbox.present('people-what', (stage) => stage.say([cap(to.verb), ' ', ...listed(to.people), ' what? Say it after the names.'], 3200, { mood: 'confused' })); } };
+    }
+    const asks = to.verb === 'ask' || /\sor\s/i.test(words);
+    const did = `${asks ? 'Ask' : 'Tell'} ${them}: ${words}`;
+    // More of them than one line can name: nothing goes, and it says why.
+    if (tooMany(to.people)) return { did, run: sayTooMany };
+    const literal = { did, run: asks ? () => askAll(to.people, words) : () => tellAll(to.people, words) };
+    // Words about the readers ("tell Leo and Anna I miss them", "ask Leo and Anna if they are coming"): turned to them first.
+    if (deps.think && peopleIndirect(to.verb, to.words)) return { did, run: () => turned(text, to.people, literal) };
+    return literal;
+  }
+
   // --- a sentence read by the model (./people-read.ts) ---
 
   const readMs = deps.readMs ?? NOTCH_PEOPLE_READ_MS;
@@ -1800,15 +2032,15 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   /**
    * The model's reading of a sentence, with the people it was given: the
    * ones the sentence names, and nobody else, so that what is read can go to
-   * nobody who was not named. `must`: somebody the fixed words already found
+   * nobody who was not named. `must`: the ones the fixed words already found
    * in it. Null when there is no reading to be had: no model, no answer in
    * time, or an answer that is none of the forms.
    */
-  async function reading(text: string, must?: PeerPerson): Promise<{ read: PeopleReading; list: PeerPerson[] } | null> {
+  async function reading(text: string, must: readonly PeerPerson[] = []): Promise<{ read: PeopleReading; list: PeerPerson[] } | null> {
     const think = deps.think;
     const all = others();
     const named = peopleNamed(text, all);
-    const list = all.filter((one, at) => named.includes(at) || one.id === must?.id);
+    const list = all.filter((one, at) => named.includes(at) || must.some((each) => each.id === one.id));
     if (!think || list.length === 0) return null;
     // "Send Leo and Bob the deck", and Bob is nobody here: it goes to all who were named or to nobody.
     if (peopleStranger(text, all)) { log('[notch] a sentence about somebody names somebody else as well, who is not here: not read'); return null; }
@@ -1848,11 +2080,31 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       log('[notch] a sentence about several people was read by the model as for fewer of them: not taken');
       return null;
     }
+    // "Tell Leo and Anna hi", and two people here are called Anna: which of them is not known, and it does
+    // not go to Leo alone either.
+    if (text !== undefined && people.some((each) => besideUnclear(text, each))) {
+      log('[notch] a sentence names somebody beside a first name that several people here have: not taken');
+      return null;
+    }
     const one = people[0]!;
     const theirs = `${one.name}'s ${NOTCH_NAME}`;
     if (read.kind === 'tell' || read.kind === 'ask') {
       const words = cap(peerPlain(read.words, NOTCH_PEOPLE_SAY_MAX));
       if (!words) return null;
+      if (people.length > 1) {
+        // The model may add somebody the words are only about ("let Leo know that Anna lost her keys", read as
+        // for both): what is for several goes only when each of them stands in the sentence as somebody it is for.
+        if (text !== undefined && !forEachOf(text, people)) {
+          log('[notch] a sentence was read by the model as for several, and one of them is only spoken of: not taken');
+          return null;
+        }
+        // Named in the order the owner said them, whatever order the model gave them back in.
+        const at = (each: PeerPerson): number => (text === undefined ? 0 : Math.min(...calledAs(each, others()).map((them) => { const found = new RegExp(them, 'iu').exec(text); return found ? found.index : text.length; })));
+        const said = people.slice().sort((a, b) => at(a) - at(b));
+        const did = `${read.kind === 'ask' ? 'Ask' : 'Tell'} ${namesOf(said)}: ${words}`;
+        if (tooMany(said)) return { did, run: sayTooMany };
+        return { did, run: read.kind === 'ask' ? () => askAll(said, words) : () => tellAll(said, words) };
+      }
       return read.kind === 'ask' ? { did: `Ask ${one.name}: ${words}`, run: () => ask(one, words) } : { did: `Tell ${one.name}: ${words}`, run: () => tell(one, words) };
     }
     if (read.kind === 'do') {
@@ -1932,13 +2184,14 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    * word does, shown first. When it cannot be asked, is slow, or makes
    * something else of the sentence, they go as they were said.
    */
-  function turned(text: string, to: PeerPerson, literal: { did: string; run(): void }): void {
+  function turned(text: string, to: PeerPerson | PeerPerson[], literal: { did: string; run(): void }): void {
+    const tos = Array.isArray(to) ? to : [to];
     inbox.present('people-read', async (stage) => {
       // Until the model has turned the words nothing was started, and Esc on "One moment…" turns the message
       // away. It was a line that only said so: Esc took the line off, and the message went all the same (the
       // audit of 1 December 2026). A line of work, as the reading of any sentence shows: Esc on it is a stop.
       // A stage that ends meanwhile (something urgent took the notch) is no Esc: the message goes afterwards.
-      const going = reading(text, to).then((read) => ({ read }));
+      const going = reading(text, tos).then((read) => ({ read }));
       let first: { read: Awaited<ReturnType<typeof reading>> } | 'slow' | 'esc' | 'ended' = await Promise.race([going, stage.wait(400).then(() => 'slow' as const, () => 'ended' as const)]);
       if (first === 'slow') {
         const id = stage.id();
@@ -1947,9 +2200,12 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
         if (first === 'esc') { log('[notch] a word for somebody was turned away while its words were read'); return; }
       }
       const got = (typeof first === 'object' ? first : await going).read;
-      // A word, a question, or a file of theirs, and for the one who was named: nothing else the model made of it is taken.
-      const fits = got && (got.read.kind === 'tell' || got.read.kind === 'ask' || got.read.kind === 'file-from') && got.read.to.length === 1 && got.list[got.read.to[0]!]?.id === to.id;
-      const meant = fits ? act(got) : null;
+      // A word, a question, or a file of theirs, and for the one who was named: nothing else the model made of it
+      // is taken. For several it is a word or a question, and for exactly the ones who were named: no fewer, no more.
+      const kinds = tos.length === 1 ? ['tell', 'ask', 'file-from'] : ['tell', 'ask'];
+      const fits = got && got.read.kind !== 'none' && kinds.includes(got.read.kind) && got.read.to.length === tos.length && got.read.to.every((at) => tos.some((each) => each.id === got.list[at]?.id));
+      // Named in the order the owner said them, whatever order the model gave them back in.
+      const meant = fits && got.read.kind !== 'none' ? act({ read: { ...got.read, to: tos.map((each) => got.list.findIndex((one) => one.id === each.id)) }, list: got.list }) : null;
       inbox.after(() => { inbox.own(() => { (meant ?? literal).run(); }); });
     });
   }

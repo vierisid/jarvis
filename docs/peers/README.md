@@ -228,8 +228,10 @@ Each has a test that fails without it.
     arrived, and a taking back is about something that was sent). A third person naming somebody
     else's question takes nothing off the notch.
 31. **More than one person, or another way to reach them, is not a word to the first name.** "Tell
-    Leo and Anna ...", "tell Leo, Anna and Sam ...", "message Leo on Slack ...", "ask Leo's
-    brother ..." are not taken here. They are instructions like any other.
+    Leo and Anna ...", "tell Leo, Anna and Sam ..." are a word for all of them when every one is
+    somebody here (since 3 December 2026, rules 154 to 163), and for nobody when one is not.
+    "Message Leo on Slack ...", "ask Leo's brother ..." are not taken here. They are instructions
+    like any other.
 32. **After the engine or the brain was started anew, what is said is what is true.** The engine
     holds an open request in its own process. Once that is gone the request cannot be answered or
     declined from here: the notch says that nothing was sent, ends it, and does not say "I told
@@ -932,12 +934,13 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
      same code: the same line on the notch, the same moment to take it back, the same yes on the
      other side. The model starts nothing by itself and there is no kind of its own.
 143. **It can only go to somebody the sentence names.** The model is shown those people and
-     nobody else, by number. A number that is not in its list, a word for several people at
-     once, or a name beside them that is nobody here ("send Leo and Bob the deck"): no reading,
-     and it goes to nobody. Nor does a reading for fewer people than the sentence names
-     together: "tell Leo and Anna I'm late", answered by the model for Leo, went to Leo alone
-     until 2 December 2026, and nothing said that Anna was told nothing (`namedWith`). Somebody
-     who is only spoken of ("let Leo know that Anna lost her keys") is not named together.
+     nobody else, by number. A number that is not in its list, several people for anything but
+     a word, a question or a file of the owner's own, or a name beside them that is nobody here
+     ("send Leo and Bob the deck"): no reading, and it goes to nobody. Nor does a reading for
+     fewer people than the sentence names together: "I need Leo and Anna to know I'm late",
+     answered by the model for Leo, went to Leo alone until 2 December 2026, and nothing said
+     that Anna was told nothing (`namedWith`). Somebody who is only spoken of ("let Leo know
+     that Anna lost her keys") is not named together, and cannot be added by the model (160).
 144. **"None" is an answer.** "What did Leo say in his last email", "email Leo the invoice",
      "remind me to call Leo": the sentence is an instruction like any other and runs as one.
 145. **Words about the reader are turned to the reader.** "Tell Leo I love him" reaches Leo as "I
@@ -990,7 +993,8 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
 
 - Handing over a job, sending an agent, the rule for a person and opening the organisation are
   still understood by their fixed words only.
-- A word for several people at once ("tell Leo and Anna hi") is still not sent to anybody.
+- A word for several people at once ("tell Leo and Anna hi") was not sent to anybody until
+  3 December 2026. It is now: see "A word for several people".
 - A name that speech wrote down wrongly is not recognised. The reading starts from a name that
   is one of theirs.
 - A name beside the others that is nobody here is told by its capital letter. Typed small ("send
@@ -1000,6 +1004,66 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
   words do not fit at all, so the whole sentence is read by the model, which answers in that
   language.
 - How long the model takes to read a sentence was not measured on a real one.
+
+## A word for several people (3 December)
+
+The owner: "We need to do Leo and Anna, and Anna goes to both, so we need to make it so that
+Pillow can communicate to multiple." Until this day "tell Leo and Anna I'm late" was a word to
+nobody: the fixed words refused it (31), and so did the reading (143). A file could already go
+to several (130 to 133), and a word for several follows it.
+
+"Tell Leo and Anna I'm late", "ask Leo, Anna and Dana if Thursday works", "message both Leo and
+Anna hi", "I need Leo and Anna to know I am late", "let Leo know I am late, Anna too".
+
+154. **One line names all of them, with one moment to take it back.** "Telling Leo and Anna:
+     I'm late…" burns its three seconds like a word to one person. Taking it back takes it back
+     for all of them: nothing has gone to anybody before the line is out. A line that nobody
+     saw burn out sends to none of them, and says so once, as any send does.
+155. **Each of them gets a word of their own.** It reaches each as a word from the owner, the
+     same as a word to one person, and each "saw it" comes back by itself. Nobody is told who
+     else it went to, as with a file for several (131). It is not a conversation of three:
+     what one of them answers goes to the owner alone.
+156. **A question goes to each, and each answers by themselves.** "Asking Leo and Anna: Is the
+     deck ready? Answers: Yes, No." Each answer is told as it comes ("Anna says No."), and
+     each one's silence after ten minutes is said for that person alone.
+157. **The line after says whom it reached, where it waits, and whom it did not reach.** "Sent
+     to Leo and Anna. It waits until Leo's Pillow is on." "Sent to Leo. It did not go to Anna."
+     "Sent to Leo. I do not know whether it reached Anna." Never "sent" for somebody it did not
+     reach, and never "not sent" for somebody it may have reached (29). When it reached nobody
+     for one reason, that reason is said as for one person.
+158. **Each sending is written down by itself** (`people_tell`, `people_ask`): one entry for
+     each person, with what came of it for them. Never the words.
+159. **A list ends in "and" or "&", and every name in it is somebody here.** "Leo and Anna",
+     "Leo, Anna and Dana", "Leo & Anna", "both Leo and Anna". A comma alone is a breath: "tell
+     Leo, Anna is late" is a word to Leo about Anna. With a name in the list that is nobody
+     here, or "or" for "and", it goes to nobody (133). Somebody named twice is one person.
+     They are named on the line in the order they were said.
+160. **Said in other words, the model reads for whom it is, and cannot add anybody.** The
+     reading may now name several for a word or a question (`people-read.ts`). It is taken only
+     when each of them stands in the sentence as somebody it is for: in one list with another
+     ("Leo and Anna"), or added by a word ("... Anna too", "also Anna", "as well as Anna").
+     "Let Leo know that Anna lost her keys", read as for both, goes to nobody (`forEachOf`). So
+     does a reading for fewer than were named together (143).
+161. **Words about the readers are turned to them, for all of them or not at all.** "Tell Leo
+     and Anna I miss them" goes as "I miss you". The turning is taken only when the model
+     answers with a word or a question for exactly the people who were named. Anything else,
+     and the words go as they were said, to all of them (148).
+162. **Two people of one first name: the whole name has to be said.** With Anna Rossi and Anna
+     Bianchi here, "tell Leo and Anna hi" is for nobody, and never for Leo alone. "Tell Leo and
+     Anna Rossi hi" goes to both.
+163. **At most 6 people, and names of 100 letters together.** The line has to name every one
+     of them before it goes, and it holds three rows. With many names the words on it begin
+     shorter, never shorter than 40 letters; all of the words still go. More people than that:
+     "That is more people than I can name on one line: 6 is the most." Nothing is sent.
+
+### Where it stops
+
+- Only a word and a question. A time for three, something to do on several laptops, something
+  off the screen for several and a file of theirs asked of several ("ask Leo and Anna for the
+  deck") are for nobody, as before.
+- There is no "everyone" and no "the team": people are named.
+- Tried with a scripted model only. What a real model answers to "let Leo know I am late, Anna
+  too" was not run.
 
 ## Limits
 
