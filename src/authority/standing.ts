@@ -87,6 +87,15 @@ export interface TurnStanding {
    * what it read is not known, which is taken as anything.
    */
   readonly held: readonly string[];
+  /**
+   * What the turns before this one, in the same conversation, read from outside (their taint marks), while
+   * they are still in what the assistant reads back. Decided by the owner on 3 December 2026: a turn used to
+   * start clean, though text a page or a file brought in a moment ago was still in the conversation and could
+   * ask for a send in this one. With any mark here the turn counts as having read outside content from its
+   * start, for what is held to his words (a send; authority/owner-word.ts). It does not count for a click
+   * nothing can look at: that is asked about for what this turn itself read.
+   */
+  readonly earlier: readonly string[];
 }
 
 /** What the notch says of the words when it makes a standing. Left out: the words cover nothing. */
@@ -98,6 +107,8 @@ export interface StandingWords {
   answers?: boolean;
   /** What the turn the yes answers had read. Any mark here makes it `answers`. */
   held?: Iterable<string>;
+  /** What the turns before this one in the conversation read (`TurnStanding.earlier`). */
+  earlier?: Iterable<string>;
 }
 
 /**
@@ -132,6 +143,7 @@ export function mintStanding(origin: StandingOrigin, said: StandingWords = {}): 
     covers: Object.freeze(covers),
     answers: owners && (said.answers === true || held.length > 0),
     held: Object.freeze(held),
+    earlier: Object.freeze(owners ? [...new Set([...(said.earlier ?? [])].filter((mark): mark is string => typeof mark === 'string'))] : []),
   });
   minted.add(standing);
   return standing;

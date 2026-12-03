@@ -141,6 +141,9 @@ function rowOf(stored: StoredProposal): MailProposalRow {
   };
 }
 
+/** The most people kept as known to write with the owner. */
+export const MAIL_KNOWN_MAX = 3000;
+
 export class MailStore {
   constructor(private readonly db: Database) {
     db.run(`CREATE TABLE IF NOT EXISTS notch_mail_threads (
@@ -185,6 +188,12 @@ export class MailStore {
       name TEXT NOT NULL DEFAULT '',
       tone TEXT NOT NULL DEFAULT '',
       asked TEXT NOT NULL DEFAULT '',
+      at INTEGER NOT NULL
+    )`);
+    // Who the owner writes with: everybody on the threads that were read in full, by the name their mail shows.
+    db.run(`CREATE TABLE IF NOT EXISTS notch_mail_known (
+      address TEXT PRIMARY KEY,
+      name TEXT NOT NULL DEFAULT '',
       at INTEGER NOT NULL
     )`);
     db.run('CREATE INDEX IF NOT EXISTS notch_mail_proposals_thread ON notch_mail_proposals (thread_id)');
@@ -280,6 +289,33 @@ export class MailStore {
       `SELECT who_name AS name, who_address AS address FROM notch_mail_proposals
        WHERE who_name != '' AND who_address != '' GROUP BY who_address ORDER BY MAX(message_at) DESC LIMIT ?`,
     ).all(most) as { name: string; address: string }[]);
+  }
+
+  /**
+   * Keeps who was on a thread that was read: the address, and the name their mail shows (the newest that is
+   * not empty). For telling whether an address is somebody the owner writes with (authority/owner-word.ts,
+   * the owner's decision of 3 December 2026). Nothing of what was written is kept. The oldest go past
+   * `MAIL_KNOWN_MAX`.
+   */
+  know(people: readonly { name: string; address: string }[], at: number): void {
+    const put = this.db.query(`INSERT INTO notch_mail_known (address, name, at) VALUES (?, ?, ?)
+      ON CONFLICT(address) DO UPDATE SET name = CASE WHEN excluded.name != '' THEN excluded.name ELSE notch_mail_known.name END, at = MAX(notch_mail_known.at, excluded.at)`);
+    let any = false;
+    for (const one of people) {
+      const address = one.address.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 254) continue;
+      put.run(address, one.name.trim().slice(0, 120), at);
+      any = true;
+    }
+    if (any) this.db.run(`DELETE FROM notch_mail_known WHERE address NOT IN (SELECT address FROM notch_mail_known ORDER BY at DESC LIMIT ${MAIL_KNOWN_MAX})`);
+  }
+
+  /** Everybody the owner is known to write with: who was on a thread that was read, and who wrote and was waited on. */
+  known(): { name: string; address: string }[] {
+    const seen = new Map<string, { name: string; address: string }>();
+    for (const one of this.db.query('SELECT name, address FROM notch_mail_known ORDER BY at DESC').all() as { name: string; address: string }[]) seen.set(one.address, one);
+    for (const one of this.people(MAIL_KNOWN_MAX)) { const address = one.address.toLowerCase(); if (!seen.has(address) || !seen.get(address)!.name) seen.set(address, { name: one.name, address }); }
+    return [...seen.values()];
   }
 
   /** The mail of one address that was waited on, the newest first: for what is known before a call with them (../before.ts). */

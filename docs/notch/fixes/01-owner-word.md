@@ -213,11 +213,15 @@ command key with backspace in a text field on the desktop.
     notch asks about nothing of the boundary where that guard is off or
     does not govern the kind (`OwnerWordGuard`). Built.
   - recipients: "send Anna the file" should go when the name shown with the
-    address is Anna's, and "Anna" should cover only an Anna he knows (an
-    address he has written to, or a contact). Not built yet.
-  - the history carrying outside content into a later turn: close it. A
-    turn stays careful while outside content from earlier is still in the
-    conversation. Not built yet.
+    address is Anna's, and "Anna" should cover only an Anna he knows. Built:
+    the mail layer keeps who is on the threads it reads (name and address
+    only, `notch_mail_known`), and `wordsName` reads a name against the
+    name their mail shows; an address of nobody known is `stranger`; "Anna"
+    is Annabel only where no Anna is known. Nobody known yet: as before.
+  - the history carrying outside content into a later turn: close it.
+    Built: the last 20 instructions of the conversation, within 12 hours,
+    hand on what they read (`TurnStanding.earlier`, `carried`). It counts
+    for a send and for what guards the machine, not for a blind click.
   - kept as built, by his yes: recipients fail closed; coverage per kind
     for the whole turn; every file read and every command's output counts
     as outside content; "install X" covers the kind; pasted text counts as

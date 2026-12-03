@@ -409,6 +409,34 @@ What holds for all of them:
     content (the send, the change to what guards the machine, the click
     nothing can look at) is asked only where that guard is on and governs
     the kind. A delete and a payment are asked about whatever it says.
+    **Who a send goes to: somebody he knows, by name (3 December 2026).**
+    Two answers of his. "Send Anna the file" with her address a.rossi@...
+    was asked about, because only the address was read: it should know her
+    by name. And "send it to Anna" covered anna@ at any domain, and
+    annabel@ too: only an Anna he knows. So the notch's mail layer keeps
+    who is on every thread it reads in full: the address and the name
+    their mail shows, nothing of what was written (`notch_mail_known`, up
+    to 3,000, `MailStore.know`). Where people are known, a name he says is
+    matched against the name the mail of that address shows as well as
+    against the address ("Anna" names a.rossi@ whose mail says Anna Rossi);
+    an address that is none of theirs is named by no name, and is asked
+    about as "an address you have not written with before"; and "Anna" is
+    Annabel only where no Anna is known. A name written beside the address
+    in the call is never read: whoever wrote the call chose it. An address
+    he wrote out himself names itself. Where nobody is known yet the old
+    reading stands (`setOwnerWordPeople`, `wordsName`).
+    **What earlier turns read goes with the next ones (3 December 2026).**
+    A new request started clean, though what a page or a file had said a
+    moment ago was still in the conversation: text hidden there could act
+    in the next request with nothing asked. Asked whether to close that,
+    he said yes. So the last 20 instructions of the conversation, no older
+    than 12 hours, hand on what they read (`carried` in `asks.ts`,
+    `TurnStanding.earlier`), and one whose reads are not known is taken as
+    having read. With anything handed on, the turn counts as having read
+    outside content from its first step, for what is held to his words: a
+    send, and what guards the machine. It does not count for a click
+    nothing can look at, which is asked about for what the turn itself
+    read: on a Mac every click of every later request would otherwise ask.
     **After outside content, what he did not ask for is asked about.**
     Decided by the owner on 26 November 2026. "Saying it is the approval" is
     about what he said. Once such a turn has read something he did not write

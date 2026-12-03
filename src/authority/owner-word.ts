@@ -545,15 +545,58 @@ export function recipientSlot(words: string): string[] {
  * address (a chat, a channel, a person's handle) is matched the same way on
  * its own words.
  */
-export function wordsName(words: string, recipient: string): boolean {
+export function wordsName(words: string, recipient: string, known?: readonly OwnerWordPerson[] | null): boolean {
   const said = plain(words);
   const whole = plain(recipient).trim();
   if (!whole) return true;
   const address = /[^\s<>"'(),;]+@[^\s<>"'(),;]+/.exec(whole)?.[0] ?? '';
   if (address && said.includes(address)) return true;
+  const wordsOf = (text: string): string[] => plain(text).split(/[^\p{L}\p{N}]+/u).filter((part) => part.length >= 2);
+  const slot = recipientSlot(words);
+  if (address && known && known.length > 0) {
+    // The people the owner is known to write with (3 December 2026, below): the address has to be one of
+    // theirs, and a name he said has to be a word of the name their mail shows or of their address.
+    const theirs = known.filter((one) => plain(one.address).trim() === address);
+    if (theirs.length === 0) return false;
+    const parts = [...theirs.flatMap((one) => wordsOf(one.name)), ...wordsOf(address.slice(0, address.indexOf('@')))];
+    // "Anna" names Annabel only where no Anna is known: a beginning counts when nobody has the whole word.
+    const whole_ = (word: string): boolean => known.some((one) => [...wordsOf(one.name), ...wordsOf(one.address.slice(0, Math.max(0, one.address.indexOf('@'))))].includes(word));
+    return slot.some((word) => parts.some((part) => part === word || (word.length >= 4 && part.startsWith(word) && !whole_(word))));
+  }
   const named = address ? address.slice(0, address.indexOf('@')) : whole;
-  const parts = named.split(/[^\p{L}\p{N}]+/u).filter((part) => part.length >= 2);
-  return recipientSlot(words).some((word) => parts.some((part) => part === word || (word.length >= 4 && part.startsWith(word))));
+  const parts = wordsOf(named);
+  return slot.some((word) => parts.some((part) => part === word || (word.length >= 4 && part.startsWith(word))));
+}
+
+/** Somebody the owner is known to write with: the name their mail shows, and their address. */
+export interface OwnerWordPerson { name: string; address: string }
+
+/**
+ * The people the owner is known to write with, as the notch's mail layer has seen them in the threads it read
+ * (notch/mail/store.ts, `known`). Null where nothing is known: no mail layer, or nobody seen yet.
+ *
+ * Decided by the owner on 3 December 2026, on two questions of the list "for the owner to confirm":
+ *
+ *   - "Send Anna the file", and her address is a.rossi@...: it was asked about, since only the address was
+ *     read and "Anna" is not in it. He: it should know her by name. So a name he says is also matched
+ *     against the name the mail of that address shows. Never against a name written beside the address in
+ *     the call, which whoever wrote the call chose ("Anna <eve@evil.example>" goes to eve).
+ *   - "Send it to Anna" covered any address that begins with anna, at any domain, and annabel@ too. He: only
+ *     an Anna I know. So where people are known, an address that is none of theirs is not named by any name
+ *     (`stranger`), and "Anna" is Annabel only where no Anna is known.
+ *
+ * An address he wrote out himself names itself, as before. Where nobody is known the old reading stands.
+ */
+export type OwnerWordPeople = () => readonly OwnerWordPerson[] | null;
+let people: OwnerWordPeople | null = null;
+export function setOwnerWordPeople(next: OwnerWordPeople | null): void {
+  people = next;
+}
+
+/** Whether an address is nobody's the owner is known to write with, where people are known at all. */
+function strangerTo(recipient: string, known: readonly OwnerWordPerson[] | null): boolean {
+  const address = /[^\s<>"'(),;]+@[^\s<>"'(),;]+/.exec(plain(recipient).trim())?.[0] ?? '';
+  return !!address && !!known && known.length > 0 && !known.some((one) => plain(one.address).trim() === address);
 }
 
 /**
@@ -1033,7 +1076,9 @@ export function currentOwnerTurn(own?: ReadonlySet<string>): OwnerTurn | null {
   const unknown = above === null && own === undefined;
   // What the turn that asked had read counts as read here from the first step (a bare yes to its question).
   const read = [...new Set([...(own ?? []), ...(own ? alsoOf(own) : []), ...(above ?? []), ...standing.held])];
-  const outside = standing.answers || unknown || read.length > 0;
+  // What earlier turns of the conversation read is still in it (the owner, 3 December 2026): the turn counts
+  // as having read outside content from its start. Not for `beyond`, which is about what this turn read.
+  const outside = standing.answers || unknown || read.length > 0 || standing.earlier.length > 0;
   // A yes whose asking turn is not known: as a turn that read anything.
   const beyond = unknown || (standing.answers && standing.held.length === 0) || (read.length > 0 && !onlyTheOpenedApp(read));
   return { outside, covers: standing.covers, words: standing.words, ...(standing.own !== standing.words ? { own: standing.own } : {}), beyond };
@@ -1064,6 +1109,8 @@ export function currentOwnerTurn(own?: ReadonlySet<string>): OwnerTurn | null {
  *     3 December 2026: a command and an install are part of the job.)
  *   - `unnamed`: the same, for a send they did ask for that goes to somebody
  *     their words do not name.
+ *   - `stranger`: the same, for one that goes to an address of nobody they
+ *     are known to write with (`setOwnerWordPeople`).
  *   - null: not such a turn, or a call whose own classifier failed. The
  *     product's ordinary rules decide, as everywhere else.
  *
@@ -1074,7 +1121,7 @@ export function currentOwnerTurn(own?: ReadonlySet<string>): OwnerTurn | null {
  * the product otherwise asks `currentOwnerTurn`. A function that answers
  * true stands for a turn that has read nothing.
  */
-export type OwnerWord = 'go' | 'ask' | 'unseen' | 'blind' | `unasked-${OwnerAct}` | 'unnamed';
+export type OwnerWord = 'go' | 'ask' | 'unseen' | 'blind' | `unasked-${OwnerAct}` | 'unnamed' | 'stranger';
 
 const CLEAN: OwnerTurn = { outside: false, covers: [], words: '' };
 
@@ -1163,7 +1210,12 @@ export async function ownerWord(
   // recipients in the call is held to his words like any send, and one that answers the thing by its id (no
   // recipient in the call) goes by its kind. "Reply all" with a cc added is asked about the same way.
   if (RECIPIENTS_MUST_BE_NAMED && acts.includes('send') && governs('send_email', 'send_message')) {
-    if (callRecipients(params).some((recipient) => !wordsName(now.words, recipient))) return 'unnamed';
+    let known: readonly OwnerWordPerson[] | null = null;
+    try { known = people?.() ?? null; } catch { known = null; }
+    const unnamed = callRecipients(params).filter((recipient) => !wordsName(now.words, recipient, known));
+    // An address of nobody he is known to write with, which he did not write out himself: said as that.
+    if (unnamed.some((recipient) => strangerTo(recipient, known))) return 'stranger';
+    if (unnamed.length > 0) return 'unnamed';
   }
   return 'go';
 }
@@ -1195,6 +1247,9 @@ export function ownerWordUnaskedReason(act: OwnerAct): string {
 /** And for a send to somebody their words do not name. */
 export const OWNER_WORD_UNNAMED_REASON = 'your words did not name who this is sent to, and this turn has read content you did not write, so it is asked about';
 
+/** And for a send to an address of nobody they are known to write with, which they did not write out. */
+export const OWNER_WORD_STRANGER_REASON = 'this goes to an address you have not written with before, and this turn has read content you did not write, so it is asked about';
+
 /** The reason a word asks with, or null when it does not ask. */
 export function ownerWordAsks(word: OwnerWord | null): string | null {
   switch (word) {
@@ -1203,6 +1258,7 @@ export function ownerWordAsks(word: OwnerWord | null): string | null {
     case 'unseen': return OWNER_WORD_UNSEEN_REASON;
     case 'blind': return OWNER_WORD_BLIND_REASON;
     case 'unnamed': return OWNER_WORD_UNNAMED_REASON;
+    case 'stranger': return OWNER_WORD_STRANGER_REASON;
     default: return ownerWordUnaskedReason(word.slice('unasked-'.length) as OwnerAct);
   }
 }

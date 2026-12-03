@@ -68,7 +68,7 @@ function setup(steps: [string, Record<string, unknown>][] | ((turn: number) => [
   /** What the next turns answer, in order. After them: the plain answer. */
   const replies: string[] = [];
   /** What each turn was, as seen from inside it. */
-  const turns: { text: string; requestId: string; who: string | null; owners: boolean; note: string | undefined; outside: string[]; asked: boolean[]; covers: readonly string[] | null; words: string | null; answers: boolean | null; held: readonly string[] | null; own: string | null }[] = [];
+  const turns: { text: string; requestId: string; who: string | null; owners: boolean; note: string | undefined; outside: string[]; asked: boolean[]; covers: readonly string[] | null; words: string | null; answers: boolean | null; held: readonly string[] | null; own: string | null; earlier: readonly string[] | null }[] = [];
   const transport = new BriefChatTransport({
     db: getDb(), send: () => {},
     runner: { ready: () => true, stream: (input) => ({ onComplete: async () => {}, stream: (async function* () {
@@ -79,7 +79,7 @@ function setup(steps: [string, Record<string, unknown>][] | ((turn: number) => [
         asked.push(out.includes('AWAITING_APPROVAL'));
       }
       turns.push({ text: input.text, requestId: input.requestId, who: currentStanding()?.origin ?? null, owners: ownerAskedOnNotch(), note: notchTurnNote(),
-        outside: input.untrustedSources ?? [], asked, covers: currentStanding()?.covers ?? null, words: currentStanding()?.words ?? null, answers: currentStanding()?.answers ?? null, held: currentStanding()?.held ?? null, own: currentStanding()?.own ?? null });
+        outside: input.untrustedSources ?? [], asked, covers: currentStanding()?.covers ?? null, words: currentStanding()?.words ?? null, answers: currentStanding()?.answers ?? null, held: currentStanding()?.held ?? null, own: currentStanding()?.own ?? null, earlier: currentStanding()?.earlier ?? null });
       yield { type: 'text' as const, text: replies.shift() ?? 'Installs are up 12%.' };
       yield done;
     })() }) },
@@ -396,6 +396,27 @@ describe('from the notch to the place a tool call is decided', () => {
     await h.ran1();
     expect(h.turns[0]).toMatchObject({ who: null, owners: false, note: undefined });
     expect(h.turns[0]!.requestId.startsWith('notch-offered-')).toBe(true);
+  });
+
+  // The owner, 3 December 2026: a new request started clean, though what an earlier one had read was still in the
+  // conversation. Asked whether to close that: yes.
+  test('what one turn read goes with the next turns of the conversation: a new request is no longer clean after it', async () => {
+    const h = setup();
+    h.asks.typed('open Notepad and write a poem');
+    await h.ran1();
+    // The first turn of the conversation has nothing before it.
+    expect(h.turns[0]).toMatchObject({ who: 'typed', earlier: [] });
+    h.asks.typed('what is the weather in Milan', [pdf]);
+    await h.ran1(2);
+    // The second is a request of his own, not a yes: and it knows what the first one read (the app it opened, a command's output).
+    expect(h.turns[1]).toMatchObject({ who: 'typed', owners: true, answers: false, held: [], covers: [] });
+    expect([...h.turns[1]!.earlier!].sort()).toEqual(['desktop_launch_app', 'run_command']);
+    h.asks.typed('and in Rome');
+    await h.ran1(3);
+    // The third has both before it: the deck that came with the second counts too.
+    expect([...h.turns[2]!.earlier!].sort()).toEqual(['chat attachment', 'desktop_launch_app', 'run_command']);
+    // Nothing of this brings a question to what he asks for: his steps run as before, and only the delete is asked about.
+    expect(h.turns[2]!.asked).toEqual([false, false, false, true]);
   });
 
   test('with the switch off the same typed turn is judged like any other, as before', async () => {

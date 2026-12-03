@@ -185,6 +185,22 @@ describe('who the owner writes with', () => {
     expect(store.people(1)).toHaveLength(1);
     expect(new MailStore(new Database(':memory:')).people()).toEqual([]);
   });
+
+  // The owner, 3 December 2026: "send it to Anna" should cover only an Anna he knows (authority/owner-word.ts).
+  test('who is on a thread that was read is kept as known: the address and the name their mail shows, and nothing else', () => {
+    const db = new Database(':memory:');
+    const store = new MailStore(db);
+    expect(store.known()).toEqual([]);
+    store.know([{ name: 'Anna Conti', address: 'Anna@Lumen.example ' }, { name: '', address: 'leo@lumen.example' }, { name: 'Nobody', address: 'not an address' }, { name: 'X', address: '' }], 1000);
+    expect(store.known()).toEqual([{ name: 'Anna Conti', address: 'anna@lumen.example' }, { name: '', address: 'leo@lumen.example' }]);
+    // A later mail gives Leo his name; an empty name does not take Anna's away. The one seen last comes first.
+    store.know([{ name: 'Leo Bianchi', address: 'leo@lumen.example' }, { name: '', address: 'anna@lumen.example' }], 2000);
+    expect(store.known().sort((a, b) => a.address.localeCompare(b.address))).toEqual([{ name: 'Anna Conti', address: 'anna@lumen.example' }, { name: 'Leo Bianchi', address: 'leo@lumen.example' }]);
+    // It is kept across a restart, and only the two columns are there.
+    expect(new MailStore(db).known()).toHaveLength(2);
+    expect((db.query('SELECT * FROM notch_mail_known LIMIT 1').get() as Record<string, unknown>)).toMatchObject({ name: expect.any(String), address: expect.any(String), at: expect.any(Number) });
+    expect(Object.keys(db.query('SELECT * FROM notch_mail_known LIMIT 1').get() as Record<string, unknown>).sort()).toEqual(['address', 'at', 'name']);
+  });
 });
 
 describe('the mail of one person that was waited on', () => {

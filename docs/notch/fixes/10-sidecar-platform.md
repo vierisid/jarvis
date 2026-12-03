@@ -113,9 +113,11 @@ the shared seams.
 
 - Bump sidecar/VERSION to 0.14.0 now: yes (2026-11-26). Done.
 - macOS `go test` in CI now: yes. Done.
-- Mac notch behind its own switch until the checklist passes: NOT decided.
-  Nothing is built for it. Until it is decided the Mac notch ships as it is,
-  with steps 1 to 3 unproven by hand.
+- Mac notch behind its own switch until the checklist passes: decided by the
+  owner on 3 December 2026, no switch. "It has passed the checklist I tested
+  so it stays on." And the same day: "Mac stays on because I tested it, and
+  it works great." Nothing is built for it. Which checklist he ran, and its
+  results, are his: nothing of that run is in this repository.
 - Esc lease of 6 s, renewed every 2 s, and a lapse lets Esc through: yes
   (2026-11-30, decision B1). Built in step 5.
 - Mac paste difference: fix now, not with the act seam (2026-11-30, decision
@@ -124,6 +126,9 @@ the shared seams.
 - To confirm: a question brings the Mac notch back over a film (design open
   decision 3, recommended yes). Built in step 4, so the Mac now does what
   Windows does; README's limit line says so.
+  Not asked again on 3 December 2026: his rule of 19 November is that the
+  Mac does what Windows does. The three step 4 items below were not asked
+  either: nothing on screen differs.
 - To confirm (step 4): the host does what it decides one caller at a time,
   re-reading the state before it stops, so a question that arrives while
   the watch is hiding the window is no longer lost (on notch/main Windows

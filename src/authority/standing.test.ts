@@ -16,7 +16,7 @@ beforeEach(() => { before = process.env[NOTCH_SWITCH]; process.env[NOTCH_SWITCH]
 afterEach(() => { if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before; });
 
 /** A standing as it is made when nothing is said of its words: they cover nothing. */
-const of = (origin: TurnStanding['origin']): TurnStanding => ({ origin, words: '', own: '', covers: [], answers: false, held: [] });
+const of = (origin: TurnStanding['origin']): TurnStanding => ({ origin, words: '', own: '', covers: [], answers: false, held: [], earlier: [] });
 
 const bare = (requestId = 'notch-typed-1', controller = new AbortController()): BriefExecutionContext =>
   ({ conversationId: 'c', turnId: 'notch-1', requestId, signal: controller.signal, progress: () => {} });
@@ -35,7 +35,13 @@ describe('a standing is made in one place and tied to one turn', () => {
 
   test('it says what the owner\'s words were and which kinds of act they asked for, and cannot be changed afterwards', () => {
     const standing = mintStanding('typed', { words: 'send Anna the file', covers: ['send', 'send', 'bogus' as never], answers: true });
-    expect(standing).toEqual({ origin: 'typed', words: 'send Anna the file', own: 'send Anna the file', covers: ['send'], answers: true, held: [] });
+    expect(standing).toEqual({ origin: 'typed', words: 'send Anna the file', own: 'send Anna the file', covers: ['send'], answers: true, held: [], earlier: [] });
+    // What the turns before it read goes with it (3 December 2026), once each; a shown turn has none, as it has no words.
+    const after = mintStanding('typed', { words: 'send Anna the file', covers: ['send'], earlier: ['browser_snapshot', 'browser_snapshot', 'chat attachment', 5 as never] });
+    expect(after.earlier).toEqual(['browser_snapshot', 'chat attachment']);
+    expect(after.answers).toBe(false);
+    expect(Object.isFrozen(after.earlier)).toBe(true);
+    expect(mintStanding('shown', { earlier: ['browser_snapshot'] }).earlier).toEqual([]);
     // A bare yes keeps apart what the owner said and the question it agreed to.
     expect(mintStanding('typed', { words: 'look at this Shall I reply to Eve?', own: 'look at this' })).toMatchObject({ own: 'look at this' });
     expect(Object.isFrozen(standing.held)).toBe(true);

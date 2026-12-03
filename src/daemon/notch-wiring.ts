@@ -49,7 +49,7 @@ import { createCommitment, findCommitments } from "../vault/commitments.ts";
 import { notchMoveSlipped, notchSlipped } from "./notch-slipped.ts";
 import { attachNotchReal } from "../notch/real.ts";
 import { NOTCH_DEV_FAILED_NOTICE, NOTCH_FAILED_NOTICE, NOTCH_PEOPLE_FAILED_NOTICE, holdNotch, notchDashboardNotice, startNotchPart, stopNotch } from "./notch-start.ts";
-import { setOwnerWordProbe } from "../authority/owner-word.ts";
+import { setOwnerWordPeople, setOwnerWordProbe } from "../authority/owner-word.ts";
 import { notchAskDeps, notchCallDeps, notchNoticeDeps, notchMailModelReady, notchModelReady, notchScriptDeps, setNotchFrontSource, wireOwnerWord } from "./notch-asks.ts";
 import { notchOfficeDeps } from "./notch-office.ts";
 import { notchPeerWork } from "./notch-peers.ts";
@@ -234,6 +234,9 @@ export function startNotch(late: NotchLate): void {
     // it lands on reads as a delete or a payment, so that has to be known
     // before the click (authority/owner-word.ts).
     wireOwnerWord();
+    // Who the owner is known to write with, for who a send may go to (authority/owner-word.ts, 3 December 2026):
+    // the people on the threads the notch's mail layer has read. Nobody known: the old reading stands.
+    setOwnerWordPeople(() => { const known = notchReal?.mail?.store.known() ?? null; return known && known.length > 0 ? known : null; });
     // A question on the notch is told which app is in front (notchFrontNote).
     setNotchFrontSource(() => notchReal?.where?.front() ?? null);
     // A capture that was on its way when the desktop app started looking
@@ -595,7 +598,7 @@ export function startNotch(late: NotchLate): void {
     }), {
       say: NOTCH_FAILED_NOTICE,
       notice: notchNotice,
-      undo: () => { setPauseHoldsLoops(false); setOwnerWordProbe(null); setNotchFrontSource(null); setCaptureGuard(null); },
+      undo: () => { setPauseHoldsLoops(false); setOwnerWordProbe(null); setOwnerWordPeople(null); setNotchFrontSource(null); setCaptureGuard(null); },
     });
     // What the brain stops on its way down (handleShutdown).
     holdNotch(notchReal);

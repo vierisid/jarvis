@@ -238,6 +238,12 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     );
   };
   const readListeners: ((threads: MailThread[]) => void)[] = [];
+  // Who is on a thread that was read is somebody the owner writes with (store.ts, `know`): names and addresses only.
+  readListeners.push((threads) => {
+    try {
+      store.know(threads.flatMap((thread) => thread.messages.flatMap((message) => [message.from, ...message.to, ...message.cc])), now());
+    } catch (error) { log(`[notch] who is on the threads that were read could not be kept: ${error instanceof Error ? error.name : 'error'}`); }
+  });
   const watch = new MailWatch({
     store,
     think: deps.think,

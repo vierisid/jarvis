@@ -48,6 +48,16 @@ export const NOTCH_SHEET_LINES = 60;
 /** How many instructions the ledger's sheet lists. */
 export const NOTCH_LEDGER_ROWS = 40;
 
+/**
+ * How far back the turns of a conversation are taken to be still in what the assistant reads: the last 20
+ * instructions, and nothing older than 12 hours. What they read from outside goes with the next turn (the
+ * owner, 3 December 2026; authority/standing.ts, `earlier`).
+ */
+export const NOTCH_CARRIED_TURNS = 20;
+export const NOTCH_CARRIED_MS = 12 * 60 * 60_000;
+/** The mark for an earlier turn whose reads are not known (it ran before the brain was started): not knowing is taken as read. */
+export const NOTCH_CARRIED_UNKNOWN = 'an earlier turn of this conversation';
+
 /** How long the last answer is offered again at the top of Home. */
 export const NOTCH_LAST_ANSWER_MS = 10 * 60_000;
 
@@ -912,8 +922,10 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
           : ask.answers === undefined && (isBareAffirmation(text) || notchBareGoAhead(text))
             ? { words: text, covers: [], answers: true }
             : { words: text, covers: wordsCover({ words: text, intent: ask.routed?.intent?.act ?? null, read: sentenceAsks(text, ask.got?.asksFor ?? null) }) };
+        // What the turns before this one read is still in the conversation: it goes with this turn too.
+        const earlier = carried(ask.id, ref.conversationId);
         // (A standing with no word of the owner's keeps no words and covers nothing, whatever it is handed.)
-        const standing = ask.source === 'offered' ? null : mintStanding(ask.unsaid || ask.source === 'shown' ? 'shown' : ask.source, said);
+        const standing = ask.source === 'offered' ? null : mintStanding(ask.unsaid || ask.source === 'shown' ? 'shown' : ask.source, { ...said, earlier });
         if (standing && standing.origin !== 'shown') ask.stood = { words: standing.words, own: standing.own, covers: standing.covers };
         ask.startedWith = standing?.answers ? (standing.held.length ? standing.held : null) : [];
         // What the sentence asks for, when it was read: it goes with the turn (./intents.ts, `NotchAsksFor`).
@@ -1566,6 +1578,26 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
     const read = ask.turn ? turnOutsideRead(ask.turn.turnId) : null;
     if (read === null || ask.startedWith === null || ask.startedWith === undefined) return null;
     return [...new Set([...ask.startedWith, ...read])];
+  };
+
+  /**
+   * What the turns before this one, in the same conversation, read from outside. The owner, 3 December 2026: a
+   * new request started clean, though what a page or a file had said a moment ago was still in the
+   * conversation, where a hidden instruction could act in the next request with nothing asked. Asked whether
+   * to close that: yes. So the last instructions of the conversation (`NOTCH_CARRIED_TURNS`,
+   * `NOTCH_CARRIED_MS`) hand on what they read. One whose reads are not known is taken as having read.
+   */
+  const carried = (id: string, conversationId: string): string[] => {
+    const since = Date.now() - NOTCH_CARRIED_MS;
+    const marks = new Set<string>();
+    let rows: NotchAskRow[] = [];
+    try { rows = ledger.asked(NOTCH_CARRIED_TURNS + 1); } catch { return [NOTCH_CARRIED_UNKNOWN]; }
+    for (const row of rows.filter((one) => one.id !== id).slice(0, NOTCH_CARRIED_TURNS)) {
+      if (row.kind !== 'turn' || row.conversationId !== conversationId || row.createdAt < since) continue;
+      const read = row.turnId ? turnOutsideRead(row.turnId) : null;
+      if (read === null) marks.add(NOTCH_CARRIED_UNKNOWN); else for (const mark of read) marks.add(mark);
+    }
+    return [...marks];
   };
 
   /** What a reply to this instruction's question answers. */
