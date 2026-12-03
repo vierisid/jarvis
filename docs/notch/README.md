@@ -380,6 +380,35 @@ What holds for all of them:
     `ownerWord`, asked where the main agent, a helper agent and the model's
     own `request_approval` are decided, and nowhere else:
     `standing-sites.test.ts`).
+    **The asking covers the job (3 December 2026).** The owner, after
+    giving the notch a long task: "he kept asking me for approval at any
+    shell command he was going to run [...] You have to treat the user
+    asking for something as final approval [...] if you say something, 'I
+    do this job', I don't want to have to approve 100 things [...] No one
+    wants to stay there and approve a million things." A long task reads a
+    file or a command's output at its first step, and from then on every
+    command its sentence had not named with a verb of its own was asked
+    about: "fix the failing tests" names none. So of the four kinds in the
+    next paragraph, three are no longer held to his words: **a command, an
+    install and a change of settings are part of the job** and go ahead
+    after outside content as before it. What is still asked about, each by a
+    decision of his: a delete and a payment, always; a send his words did
+    not ask for, and a send to somebody they do not name, after outside
+    content; a click or a key nothing can look at, after outside content.
+    And one thing nothing was said about, kept because it costs no question
+    in ordinary work: a change to what guards the machine (the firewall,
+    the virus guard, who may make changes) goes ahead only when his words
+    name it, however it is made (`commandLowersGuard`). The price, said to
+    him that day: text in a page or a file the turn reads can now get a
+    command run with no question, also one that carries data off the
+    machine.
+    **Off means off (3 December 2026).** Asked whether the notch should go
+    on asking about these with the product's own guard for outside content
+    switched off in the dashboard (`authority.taint_gating`), as it did, he
+    answered: "off means off". What is asked about because of outside
+    content (the send, the change to what guards the machine, the click
+    nothing can look at) is asked only where that guard is on and governs
+    the kind. A delete and a payment are asked about whatever it says.
     **After outside content, what he did not ask for is asked about.**
     Decided by the owner on 26 November 2026. "Saying it is the approval" is
     about what he said. Once such a turn has read something he did not write
@@ -391,7 +420,10 @@ What holds for all of them:
     read any of these), four kinds of act are asked about
     again in that turn, and only when his own sentence did not ask for that
     kind: **a send, a command, an install, a change of settings**. They are
-    the acts that reach out or run code. Everything else is as before, also
+    the acts that reach out or run code. (Since 3 December 2026 only the
+    send is: see the paragraph above. What follows is kept as it was
+    written, and where it says a command, an install or a change of
+    settings is asked about, it no longer is.) Everything else is as before, also
     after outside content: a click, typed text, a key press, a page, a file
     written, a plain app opened, a helper started. A turn that has read
     nothing is not asked about at all, as before. So:

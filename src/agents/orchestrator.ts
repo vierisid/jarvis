@@ -2181,7 +2181,9 @@ export class AgentOrchestrator {
       // as a delete or a payment, or the turn has read outside content and
       // the call is a send, a command, an install or a change of settings
       // that the owner's words did not ask for.
-      const word = await ownerWord(toolCall.name, toolCall.arguments, gate);
+      // With the product's guard for outside content switched off, what the notch asks about because of outside
+      // content is not asked about either (the owner, 3 December 2026: "off means off").
+      const word = await ownerWord(toolCall.name, toolCall.arguments, gate, undefined, this.taintGating);
       const onOwnersWord = word === 'go';
       const check = (category: ActionCategory): AuthorityDecision => this.authorityEngine!.checkAuthority({
         agentId: primary.id,

@@ -124,19 +124,22 @@ describe('anything asked on the notch is done without asking, except a delete or
     }
   });
 
-  test('after the turn has read outside content: a command the owner\'s words did not ask for is asked about (decided on 26 November 2026)', async () => {
+  // Until 3 December 2026 a command the owner's words did not ask for was asked about here (decided on 26 November).
+  // The owner, 3 December: "he kept asking me for approval at any shell command [...] treat the user asking for
+  // something as final approval". A command is part of the job.
+  test('after the turn has read outside content: a command runs with no question, whatever the words; a delete is still asked about', async () => {
     const h = build();
     const turn = new Set<string>();
     await onNotch(() => h.run('browser_snapshot', {}, turn));
     for (const [name, args] of [['run_command', { command: 'dir' }], ['desktop_launch_app', { executable: 'powershell' }], ['desktop_launch_app', { executable: 'steam', args: '-applaunch 730' }]] as const) {
       const out = String(await onNotch(() => h.run(name, args, turn)));
-      expect([name, out.includes('AWAITING_APPROVAL')]).toEqual([name, true]);
+      expect([name, out.includes('AWAITING_APPROVAL')]).toEqual([name, false]);
     }
-    expect(h.calls).toHaveLength(1);
-    for (const one of h.approvals.getPending()) expect(one.reason).toContain('your words did not ask for running a command');
-    // His words asked for it: it runs.
+    expect(h.calls).toHaveLength(4);
+    expect(h.approvals.getPending()).toEqual([]);
     const out = String(await inTurnOf('spoken', () => h.run('run_command', { command: 'dir' }, turn), { said: { words: 'run dir', covers: ['command'] } }));
     expect(out).not.toContain('AWAITING_APPROVAL');
+    expect(String(await onNotch(() => h.run('run_command', { command: 'rm -rf notch-test' }, turn)))).toContain('AWAITING_APPROVAL');
   });
 
   test('a command that deletes is still asked about, and does not run', async () => {
@@ -301,12 +304,12 @@ describe('a turn from the notch whose words the notch wrote: a circle with nothi
     }
   });
 
-  test('the same steps under words the owner typed about the same file: only the commands, which the words did not ask for, are asked about', async () => {
+  test('the same steps under words the owner typed about the same file: none is asked about, the commands neither (3 December 2026)', async () => {
     setOwnerWordProbe(async () => []);
     const h = build();
     const turn = held();
     // Open Steam, PowerShell with a script, a click, typed text, `dir`.
-    const stops = [false, true, false, false, true];
+    const stops = [false, false, false, false, false];
     try {
       for (const [i, [name, args]] of acting.slice(0, 5).entries()) {
         const out = String(await inTurnOf('typed', () => h.run(name, args, turn), { said: { words: 'open Steam and write what this deck says', covers: [] } }));
@@ -315,7 +318,7 @@ describe('a turn from the notch whose words the notch wrote: a circle with nothi
     } finally {
       setOwnerWordProbe(null);
     }
-    expect(h.calls).toHaveLength(3);
+    expect(h.calls).toHaveLength(5);
     // And a delete is still asked about under them.
     expect(String(await inTurnOf('typed', () => h.run('run_command', { command: 'rm -rf notch-test' }, turn)))).toContain('AWAITING_APPROVAL');
   });

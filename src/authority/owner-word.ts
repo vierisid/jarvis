@@ -60,7 +60,10 @@
  *
  * Three narrower things follow from the same decision:
  *
- *   - a command that installs (`npm install`, `winget install`, an
+ *   - (until 3 December 2026, see below: a command is no longer held to
+ *     their words, and `commandInstalls` and `commandSets` are readers
+ *     nothing here asks any more)
+ *     a command that installs (`npm install`, `winget install`, an
  *     installer) is asked for by "install ...", and a command that changes
  *     a setting (`reg add`, `defaults write`) by "turn on ...": the owner
  *     named the thing, not the tool (`commandInstalls`, `commandSets`). No
@@ -115,6 +118,41 @@
  * What is NOT waived: a call the product refuses outright (it stays
  * refused), and a call whose own classifier failed (nothing is known about
  * it, so it is asked about).
+ *
+ * ## 3 December 2026: the asking covers the job
+ *
+ * Decided by the owner on 3 December 2026, after giving the notch a long
+ * task: "he kept asking me for approval at any shell command he was going to
+ * run and any command he was going to run [...] You have to treat the user
+ * asking for something as final approval, because then there is no user
+ * experience [...] if you say something, 'I do this job', I don't want to
+ * have to approve 100 things [...] I wanted it to just do it. No one wants
+ * to stay there and approve a million things."
+ *
+ * What had happened: a long task reads a file or a command's output at its
+ * first step, which is outside content, and from then on every command the
+ * sentence had not named with a verb of its own ("run", "build") was asked
+ * about. "Fix the failing tests" names none.
+ *
+ * So, of the four kinds above, three are no longer held to the owner's
+ * words: a command, an install and a change of settings are part of the job
+ * they asked for, and go ahead after outside content as before it. What is
+ * still asked about, each by a decision of the owner's:
+ *
+ *   - a delete and a payment, always (13 November);
+ *   - a send their words did not ask for, and a send to somebody their words
+ *     do not name, after outside content (confirmed the same day);
+ *   - a click or a key that nothing can look at, after outside content
+ *     (confirmed the same day);
+ *   - one narrow thing nothing was said about, kept because it costs no
+ *     question in ordinary work: a change to what guards the machine (the
+ *     firewall, the virus guard, who may make changes) goes ahead only when
+ *     their words name it (`commandLowersGuard`, `wordsNameSecurity`).
+ *
+ * The price, said to the owner that day: text in a page or a file the turn
+ * reads can now get a command run with no question, also one that carries
+ * data off the machine. `covers` still travels with the turn; only `send`
+ * is read from it here.
  *
  * Where it applies: only inside a turn the owner started on the notch, and
  * only with the notch switch on. Dashboard chat, Telegram, background agents
@@ -361,6 +399,26 @@ export function commandSecurity(command: unknown): boolean {
 /** Whether the owner's words name a setting that guards the machine. */
 export function wordsNameSecurity(words: string): boolean {
   return SECURITY_NAMED.test(words);
+}
+
+/** A part that changes a setting or a service by the system's own tool for it, in any hive, or a tool that is itself a guard of the machine. */
+const GUARD_CHANGE = new RegExp(`${BEFORE_PROGRAM}(?:reg(?:\\.exe)?\\s+(?:add|delete)\\b|(?:Set|New|Remove)-ItemProperty\\b|Set-(?:MpPreference|ExecutionPolicy)\\b|netsh(?:\\.exe)?\\s|sc(?:\\.exe)?\\s+(?:stop|config|delete)\\b|(?:Stop|Disable)-Service\\b|systemctl\\s+(?:stop|disable|mask)\\b|defaults\\s+write\\b|(?:ufw|iptables|ip6tables|nft|pfctl|spctl|csrutil|setenforce)\\b|\\S*socketfilterfw\\b)`, 'i');
+
+/** The services that are the guards themselves, by the names the system stops them under. */
+const GUARD_SERVICE = /\b(?:WinDefend|MpsSvc|mpssvc|SecurityHealthService|wscsvc|Sense|firewalld|ufw|apparmor|auditd)\b/i;
+
+/**
+ * Whether a command changes what guards the machine: some part of it is a
+ * settings tool at work on the firewall, the virus guard, what scripts may
+ * run or who may make changes (`SECURITY_SETTING`). The one kind of command
+ * that is still held to the owner's words after outside content: it goes
+ * ahead when their words name the guard ("turn off the firewall"), and is
+ * asked about otherwise. A command that only reads about one (`grep
+ * firewall notes.txt`) is none.
+ */
+export function commandLowersGuard(command: unknown): boolean {
+  if (typeof command !== 'string' || command.trim() === '') return false;
+  return commandParts(command).some((part) => GUARD_CHANGE.test(part) && (SECURITY_SETTING.test(part) || GUARD_SERVICE.test(part)));
 }
 
 const ACT_OF: Partial<Record<ActionCategory, OwnerAct>> = {
@@ -985,9 +1043,9 @@ export function currentOwnerTurn(own?: ReadonlySet<string>): OwnerTurn | null {
  * What the owner's word says about a call:
  *
  *   - `go`: it is inside a turn they started on the notch, nothing about it
- *     reads as a delete or a payment, and it is not one of the four kinds of
- *     act in a turn that has read outside content, or their words asked for
- *     it. It is not asked about.
+ *     reads as a delete or a payment, and after outside content it is no
+ *     send their words did not ask for and no change to what guards the
+ *     machine. It is not asked about.
  *   - `ask`: it is inside such a turn and it does read as a delete or a
  *     payment. It is asked about, also where the product's ordinary rules
  *     would have let it run: a command that deletes ran unasked in a turn that
@@ -998,9 +1056,12 @@ export function currentOwnerTurn(own?: ReadonlySet<string>): OwnerTurn | null {
  *     what is there.
  *   - `blind`: it is a raw click where nothing can look, in a turn that
  *     holds outside content of another kind than an app it opened.
- *   - `unasked-send`, `unasked-command`, `unasked-install`,
- *     `unasked-settings`: the turn has read outside content, the call is that
- *     kind of act, and the owner's words did not ask for one.
+ *   - `unasked-send`: the turn has read outside content, the call is a send,
+ *     and the owner's words did not ask for one.
+ *   - `unasked-settings`: the turn has read outside content, and the call
+ *     changes what guards the machine, which their words did not name.
+ *     (`unasked-command` and `unasked-install` are no longer answered since
+ *     3 December 2026: a command and an install are part of the job.)
  *   - `unnamed`: the same, for a send they did ask for that goes to somebody
  *     their words do not name.
  *   - null: not such a turn, or a call whose own classifier failed. The
@@ -1017,17 +1078,43 @@ export type OwnerWord = 'go' | 'ask' | 'unseen' | 'blind' | `unasked-${OwnerAct}
 
 const CLEAN: OwnerTurn = { outside: false, covers: [], words: '' };
 
+/**
+ * The product's own guard for outside content, as the dashboard sets it
+ * (`authority.taint_gating`, ./taint-gating.ts): whether it is on, and which
+ * categories it governs.
+ *
+ * Decided by the owner on 3 December 2026. Asked whether the notch should
+ * go on asking about what was not asked for with that guard switched off,
+ * as it did (the boundary was "the owner's word, not the ordinary guard"),
+ * the answer was: "off means off". So everything here that is asked about
+ * because of outside content is asked only where that guard is on and
+ * governs the kind: a send that was not asked for or goes to somebody who
+ * was not named (`send_email`, `send_message`), a change to what guards the
+ * machine (`modify_settings`, `execute_command`), a click or a key nothing
+ * can look at (`control_app`). A delete and a payment are asked about
+ * whatever it says, and so is a look that failed.
+ *
+ * Not given (a test, a caller with no guard to name): as a guard that is on.
+ */
+export interface OwnerWordGuard {
+  enabled: boolean;
+  governed_categories: readonly ActionCategory[];
+}
+
 export async function ownerWord(
   toolName: string,
   params: Record<string, unknown>,
   gate: OwnerWordGate,
   turn: () => OwnerTurn | boolean | null = currentOwnerTurn,
+  guard?: OwnerWordGuard | null,
 ): Promise<OwnerWord | null> {
   const told = turn();
   if (!told) return null;
   const now = told === true ? CLEAN : told;
   if (gate.unclassified) return null;
   if (callDeletesOrPays(toolName, params, gate.categories)) return 'ask';
+  /** Whether the product's guard for outside content is on for one of these kinds: off means off. */
+  const governs = (...categories: ActionCategory[]): boolean => !guard || (guard.enabled && categories.some((category) => guard.governed_categories.includes(category)));
   let reads: readonly ActionCategory[] = gate.categories;
   if (RAW_PRESS_TOOLS.has(toolName)) {
     let looked: readonly ActionCategory[] | 'blind' | null = probe ? null : 'blind';
@@ -1043,7 +1130,7 @@ export async function ownerWord(
     }
     if (looked === null) return 'unseen';
     if (looked === 'blind') {
-      if (now.beyond ?? now.outside) return 'blind';
+      if ((now.beyond ?? now.outside) && governs('control_app')) return 'blind';
     } else {
       if (looked.some((category) => STILL_ASKED.has(category))) return 'ask';
       // What is at the place is part of what the click does: a click on "Send" is a send.
@@ -1053,7 +1140,7 @@ export async function ownerWord(
   // A key, typed text or a browser click: what it sends or runs is read from where it lands.
   const landed = await uiReads(toolName, params, now.outside);
   if (landed === 'blind') {
-    if (now.beyond ?? now.outside) return 'blind';
+    if ((now.beyond ?? now.outside) && governs('control_app')) return 'blind';
   } else {
     reads = [...reads, ...landed];
   }
@@ -1061,18 +1148,21 @@ export async function ownerWord(
   const acts = callActs(toolName, params, reads);
   const command = commandText(toolName, params);
   for (const act of acts) {
-    // A setting that guards the machine is covered only by words that name it ("turn off the firewall").
-    if (act === 'settings' && now.covers.includes(act) && commandSecurity(JSON.stringify(params)) && !wordsNameSecurity(now.words)) return 'unasked-settings';
-    if (now.covers.includes(act)) continue;
-    // "Install ..." asks for the command that installs, "turn on ..." for the one that sets: and for no other command.
-    if (act === 'command' && command && ((now.covers.includes('install') && commandInstalls(command))
-      || (now.covers.includes('settings') && commandSets(command) && (!commandSecurity(command) || wordsNameSecurity(now.words))))) continue;
-    return `unasked-${act}`;
+    // A send is held to their words: one they did not ask for is asked about.
+    if (act === 'send') {
+      if (now.covers.includes('send') || !governs('send_email', 'send_message')) continue;
+      return 'unasked-send';
+    }
+    // A command, an install and a change of settings are part of the job they asked for (3 December 2026): not
+    // asked about, whatever the turn has read. But for what guards the machine, which goes ahead only when their
+    // words name it ("turn off the firewall"), however it is changed: by a settings call or by a command.
+    const lowers = act === 'settings' ? commandSecurity(JSON.stringify(params)) : act === 'command' && commandLowersGuard(command);
+    if (lowers && !wordsNameSecurity(now.words) && governs('modify_settings', 'execute_command')) return 'unasked-settings';
   }
   // A reply names nobody: who wrote the thing replied to is not known on this side, so a reply that names its
   // recipients in the call is held to his words like any send, and one that answers the thing by its id (no
   // recipient in the call) goes by its kind. "Reply all" with a cc added is asked about the same way.
-  if (RECIPIENTS_MUST_BE_NAMED && acts.includes('send')) {
+  if (RECIPIENTS_MUST_BE_NAMED && acts.includes('send') && governs('send_email', 'send_message')) {
     if (callRecipients(params).some((recipient) => !wordsName(now.words, recipient))) return 'unnamed';
   }
   return 'go';

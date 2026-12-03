@@ -196,6 +196,33 @@ command key with backspace in a text field on the desktop.
     element it did not list, a browser click after outside content is
     blind (asked when the content is of another kind than an opened app,
     which a page always is).
+- Owner, 3 December 2026, after giving the notch a long task ("he kept
+  asking me for approval at any shell command [...] You have to treat the
+  user asking for something as final approval [...] No one wants to stay
+  there and approve a million things"): of decision 1's four kinds, a
+  command, an install and a change of settings are no longer held to his
+  words. They are part of the job and go ahead after outside content. Still
+  asked about: a delete, a payment, a send his words did not ask for or to
+  somebody they do not name, a click nothing can look at, and a change to
+  what guards the machine that his words do not name. Built in `ownerWord`;
+  the price (a page can now get a command run, also one that sends) was said
+  to him. Not built by Lapo: read it before the next step here.
+- Owner, 3 December 2026, on the list "for the owner to confirm" above (all
+  of it answered that day, one question at a time):
+  - the unasked act with `authority.taint_gating` off: "off means off". The
+    notch asks about nothing of the boundary where that guard is off or
+    does not govern the kind (`OwnerWordGuard`). Built.
+  - recipients: "send Anna the file" should go when the name shown with the
+    address is Anna's, and "Anna" should cover only an Anna he knows (an
+    address he has written to, or a contact). Not built yet.
+  - the history carrying outside content into a later turn: close it. A
+    turn stays careful while outside content from earlier is still in the
+    conversation. Not built yet.
+  - kept as built, by his yes: recipients fail closed; coverage per kind
+    for the whole turn; every file read and every command's output counts
+    as outside content; "install X" covers the kind; pasted text counts as
+    his asking; the line for a blind click; and `browser_navigate` to an
+    address that carries what was read stays not asked about.
 - Owner, 30 November 2026: a code-written question stays a guarded turn
   (B18: keep as built, every send, command or install it wants is asked
   first; follow-ups and the "Asked for you" row stay); no fuse line for a

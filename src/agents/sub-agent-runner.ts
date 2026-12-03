@@ -522,7 +522,7 @@ async function executeTool(
     // content was read (by this run, or by the turn it was started in) and
     // the owner's words did not ask for the act. Never inside a workflow's
     // governed run, which has its own review.
-    const word = governedTools ? null : await ownerWord(toolCall.name, toolCall.arguments, gate, () => currentOwnerTurn(taint));
+    const word = governedTools ? null : await ownerWord(toolCall.name, toolCall.arguments, gate, () => currentOwnerTurn(taint), taintGating);
     const onOwnersWord = word === 'go';
 
     // Mandatory confirmation is refused unless a workflow can park this guarded browser call for review.

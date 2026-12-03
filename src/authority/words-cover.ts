@@ -36,6 +36,12 @@
  *
  * What it gets wrong, in both directions, is pinned row by row in
  * words-cover.test.ts.
+ *
+ * Since 3 December 2026 only `send` is read from the answer where a call
+ * is decided (owner-word.ts, "the asking covers the job"): a command, an
+ * install and a change of settings are no longer held to the owner's words.
+ * All four are still read here and travel with the turn: a yes to a line
+ * covers what the line was about, and the ledger says what was asked for.
  */
 import type { NotchIntentAct } from '../notch/intents.ts';
 

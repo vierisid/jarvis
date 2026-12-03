@@ -5749,6 +5749,7 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
           if (!primary) return null;
           return { id: primary.id, name: primary.agent.role.name };
         },
+        taintGating: () => orchestrator.getTaintGating(),
       });
       if (!toolRegistry.has('request_approval')) {
         toolRegistry.register(requestApprovalTool);
