@@ -5,6 +5,7 @@ import { registerReconciliation } from '../brief/registrations/reconciliation';
 import { registerOnboarding } from '../brief/registrations/onboarding';
 import { ConnectedWorkspace } from '../brief/connected-workspace';
 import { MIN_BUN_VERSION, versionAtLeast } from '../util/bun-minimum.ts';
+import { PILLOW_BANNER, PILLOW_BANNER_LINE } from '../util/banner.ts';
 import { mailchimpStatus } from "../integrations/mailchimp-connection";
 import { githubStatus } from '../integrations/github-connection';
 import { trelloStatus } from "../integrations/trello-connection";
@@ -674,16 +675,7 @@ async function handleShutdown(signal: ShutdownReason): Promise<void> {
  * Print startup banner
  */
 function printBanner(config: DaemonConfig): void {
-  console.log(`
-     ██╗ █████╗ ██████╗ ██╗   ██╗██╗███████╗
-     ██║██╔══██╗██╔══██╗██║   ██║██║██╔════╝
-     ██║███████║██████╔╝██║   ██║██║███████╗
-██   ██║██╔══██║██╔══██╗╚██╗ ██╔╝██║╚════██║
-╚█████╔╝██║  ██║██║  ██║ ╚████╔╝ ██║███████║
- ╚════╝ ╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝╚══════╝
-
-Just A Rather Very Intelligent System
-  `);
+  console.log(`\n${PILLOW_BANNER}\n\n${PILLOW_BANNER_LINE}\n  `);
   // Warn, not refuse: an older Bun still runs everything but HTTPS through the
   // workflow egress guard, and `jarvis doctor` reports it as a failure.
   if (!versionAtLeast(Bun.version, MIN_BUN_VERSION)) {

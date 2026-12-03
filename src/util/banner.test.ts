@@ -1,0 +1,60 @@
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PILLOW_BANNER, PILLOW_BANNER_LINE, PILLOW_BANNER_ROWS } from './banner.ts';
+
+const root = join(import.meta.dir, '..', '..');
+const read = (path: string) => readFileSync(join(root, path), 'utf8');
+
+/* The six rows of the old word, as they were drawn. None of them may come back. */
+const OLD_WORD_ROWS = [
+  '██╗ █████╗ ██████╗ ██╗   ██╗██╗███████╗',
+  '╚█████╔╝██║  ██║██║  ██║ ╚████╔╝ ██║███████║',
+  ' ╚════╝ ╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝╚══════╝',
+];
+const OLD_LINE = 'Just A Rather Very Intelligent System';
+
+/* Everything that draws the word in a terminal. */
+const DRAWN_IN = ['src/daemon/index.ts', 'src/cli/helpers.ts', 'install.sh'];
+
+describe('the word a terminal shows', () => {
+  test('is six rows that fit a narrow terminal', () => {
+    expect(PILLOW_BANNER_ROWS.length).toBe(6);
+    for (const row of PILLOW_BANNER_ROWS) {
+      expect(row.length).toBeLessThanOrEqual(46);
+      expect(row).toBe(row.trimEnd());
+      expect(row).toMatch(/^[█╗╔╝╚═║ ]+$/);
+    }
+    expect(PILLOW_BANNER.split('\n')).toEqual([...PILLOW_BANNER_ROWS]);
+  });
+
+  test('spells P I L L O W', () => {
+    // Read off the bottom row, where every letter ends in its own foot (the W
+    // in two). The two L are the same shape, as the two l of the wordmark.
+    const feet = PILLOW_BANNER_ROWS[5]!.match(/╚═+╝/g) ?? [];
+    expect(feet).toEqual(['╚═╝', '╚═╝', '╚══════╝', '╚══════╝', '╚═════╝', '╚══╝', '╚══╝']);
+  });
+
+  test('the brain and the command line draw it from the one copy', () => {
+    for (const file of ['src/daemon/index.ts', 'src/cli/helpers.ts']) {
+      const source = read(file);
+      expect(source).toContain('PILLOW_BANNER');
+      expect(source).toContain('PILLOW_BANNER_LINE');
+      expect(source).not.toContain('██');
+    }
+  });
+
+  test('the installer draws the same rows and the same line', () => {
+    const installer = read('install.sh');
+    for (const row of PILLOW_BANNER_ROWS) expect(installer).toContain(`echo "${row}"`);
+    expect(installer).toContain(PILLOW_BANNER_LINE);
+  });
+
+  test('nothing draws the old word or its line under it', () => {
+    for (const file of DRAWN_IN) {
+      const source = read(file);
+      for (const row of OLD_WORD_ROWS) expect(source).not.toContain(row);
+      expect(source).not.toContain(OLD_LINE);
+    }
+  });
+});
