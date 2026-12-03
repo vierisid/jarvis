@@ -35,8 +35,9 @@
 .on-build button:hover:not([aria-disabled="true"]) { background: var(--on-b-soft); }
 .on-build button:focus-visible { outline: 2px solid var(--on-b-focus); outline-offset: 3px; }
 .on-build button[aria-disabled="true"] { opacity: .45; cursor: default; }
-.on-build button.on-build__primary { background: var(--on-b-ink); color: var(--on-b-card); font-weight: 600; }
-.on-build button.on-build__primary:hover:not([aria-disabled="true"]) { opacity: .88; }
+/* Pillow: the one main button is citron, its text citron ink. */
+.on-build button.on-build__primary { background: #D6FF5C; color: #1B2400; font-weight: 600; }
+.on-build button.on-build__primary:hover:not([aria-disabled="true"]) { background: #EBFF9E; }
 .on-build button.on-build__text { background: none; border-color: transparent; color: var(--on-b-muted); }
 .on-build__actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; min-height: 44px; }
 .on-build__request { max-width: 500px; margin: 16px auto 0; text-align: left; }

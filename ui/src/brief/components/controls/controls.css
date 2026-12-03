@@ -1,7 +1,7 @@
 /* UI-04/05 control roles. Base materials remain owned by D-02. */
 .brief-root {
   --brief-control-radius: 8px 0 8px 8px;
-  --brief-primary-hover: #2B3036; --brief-primary-pressed: #080A0C;
+  --brief-primary: #D6FF5C; --brief-primary-ink: #1B2400; --brief-primary-hover: #EBFF9E; --brief-primary-pressed: #C3EE3A;
   --brief-control-hover: #EDF1F5; --brief-control-pressed: #E2E7EC;
   --brief-control-disabled: #F0F3F6; --brief-control-dim: #747C84;
   --brief-switch-off: #BEC7D1;
@@ -11,14 +11,14 @@
   --brief-layer-menu: 60; --brief-layer-tooltip: 70;
 }
 :root[data-theme="dark"] .brief-root, :root .brief-root[data-brief-theme="dark"] {
-  --brief-primary-hover: #D9E0E7; --brief-primary-pressed: #C3CCD6;
+  --brief-primary: #D6FF5C; --brief-primary-ink: #1B2400; --brief-primary-hover: #EBFF9E; --brief-primary-pressed: #C3EE3A;
   --brief-control-hover: #272D35; --brief-control-pressed: #333B46;
   --brief-control-disabled: #20252C; --brief-control-dim: #7D8792;
   --brief-switch-off: #45505D;
   --brief-danger-tint: #392426; --brief-danger-ink: #FF999E;
 }
 :root .brief-root[data-brief-theme="light"] {
-  --brief-primary-hover: #2B3036; --brief-primary-pressed: #080A0C;
+  --brief-primary: #D6FF5C; --brief-primary-ink: #1B2400; --brief-primary-hover: #EBFF9E; --brief-primary-pressed: #C3EE3A;
   --brief-control-hover: #EDF1F5; --brief-control-pressed: #E2E7EC;
   --brief-control-disabled: #F0F3F6; --brief-control-dim: #747C84;
   --brief-switch-off: #BEC7D1;
@@ -45,7 +45,11 @@
   background: transparent; color: var(--brief-ink); vertical-align: middle;
 }
 .brief-root .brief-button.brief-control--sm { --control-height: 32px; --control-pad: 12px; padding-block: 5px; font-size: calc(.8125rem * var(--brief-text-scale, 1)); }
-.brief-root .brief-button--primary { background: var(--brief-ink); color: var(--brief-card); }
+/* Pillow: the one main button on a page is citron, its text citron ink
+   (brand book, "Surfaces"). Nothing else in the dashboard is citron but
+   Pillow's eyes. The focus colour stays the product's own: it also marks
+   what is selected, and citron there would be all over a page. */
+.brief-root .brief-button--primary { background: var(--brief-primary); color: var(--brief-primary-ink); }
 .brief-root .brief-button--secondary { background: var(--brief-card); border-color: var(--brief-card-edge); }
 .brief-root .brief-button--danger { background: var(--brief-danger-strong); color: #FFFFFF; }
 .brief-root .brief-button__labels, .brief-root .brief-switch__value { display: inline-grid; min-width: 0; }

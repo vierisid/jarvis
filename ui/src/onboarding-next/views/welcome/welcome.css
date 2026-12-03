@@ -76,17 +76,19 @@
 .on-welcome .on-welcome__control:focus-visible { outline: 2px solid var(--on-focus); outline-offset: 3px; }
 .on-welcome .on-welcome__control[aria-disabled="true"] { opacity: .5; cursor: default; }
 .on-welcome .on-welcome__theme { min-inline-size: 72px; background: var(--on-panel); border-color: var(--on-rule); color: var(--on-muted); }
-.on-welcome .on-welcome__theme[aria-pressed="true"], .on-welcome .on-welcome__start { background: var(--on-ink); color: var(--on-bg); }
+.on-welcome .on-welcome__theme[aria-pressed="true"] { background: var(--on-ink); color: var(--on-bg); }
+/* Pillow: the one main button is citron, its text citron ink. */
+.on-welcome .on-welcome__start { background: #D6FF5C; color: #1B2400; }
 .on-welcome .on-welcome__theme[aria-pressed="false"]:hover { border-color: var(--on-muted); }
 /* Override the merged v2 primitive's hover in either stylesheet order. */
 .on-welcome .on-welcome__control[type="button"]:hover { box-shadow: none; }
 .on-welcome .on-welcome__theme[aria-pressed="true"]:hover { background: var(--on-ink); border-color: transparent; }
 .on-welcome .on-welcome__theme[aria-pressed="false"]:hover { background: var(--on-panel); }
-.on-welcome .on-welcome__start[aria-disabled="true"]:hover { background: var(--on-ink); border-color: transparent; }
+.on-welcome .on-welcome__start[aria-disabled="true"]:hover { background: #D6FF5C; border-color: transparent; }
 .on-welcome .on-welcome__exit[aria-disabled="true"]:hover { background: transparent; border-color: transparent; }
 .on-welcome__actions { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-block-start: 20px; }
 .on-welcome .on-welcome__start { inline-size: 208px; }
-.on-welcome .on-welcome__start:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--on-ink) 88%, var(--on-bg)); }
+.on-welcome .on-welcome__start:not([aria-disabled="true"]):hover { background: #EBFF9E; }
 .on-welcome .on-welcome__exit { inline-size: 200px; color: var(--on-muted); font-weight: 400; font-size: 12px; }
 .on-welcome .on-welcome__exit:not([aria-disabled="true"]):hover { background: var(--on-panel); color: var(--on-ink); border-color: transparent; }
 .on-welcome .on-welcome__control:not([aria-disabled="true"]):active { border-color: var(--on-focus); }

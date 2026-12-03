@@ -64,15 +64,16 @@
   transition: border-color 160ms var(--oe-ease);
 }
 .on-explainer .on-explainer__back { min-inline-size: 80px; color: var(--oe-muted); font-weight: 400; }
-.on-explainer .on-explainer__continue { inline-size: 180px; background: var(--oe-ink); color: var(--oe-bg); }
+/* Pillow: the one main button is citron, its text citron ink. */
+.on-explainer .on-explainer__continue { inline-size: 180px; background: #D6FF5C; color: #1B2400; }
 .on-explainer .on-explainer__control:focus-visible { outline: 2px solid var(--oe-focus); outline-offset: 3px; }
 .on-explainer .on-explainer__control[aria-disabled="true"] { opacity: .5; cursor: default; }
 /* Beat v2 primitive specificity in either stylesheet order. No lift or glow. */
 .on-explainer .on-explainer__control[type="button"]:hover { box-shadow: none; border-color: transparent; }
 .on-explainer .on-explainer__back[type="button"]:hover { background: var(--oe-panel); }
-.on-explainer .on-explainer__continue[type="button"]:hover { background: color-mix(in srgb, var(--oe-ink) 88%, var(--oe-bg)); }
+.on-explainer .on-explainer__continue[type="button"]:hover { background: #EBFF9E; }
 .on-explainer .on-explainer__back[aria-disabled="true"]:hover { background: transparent; }
-.on-explainer .on-explainer__continue[aria-disabled="true"]:hover { background: var(--oe-ink); }
+.on-explainer .on-explainer__continue[aria-disabled="true"]:hover { background: #D6FF5C; }
 .on-explainer .on-explainer__control:not([aria-disabled="true"]):active { border-color: var(--oe-focus); }
 .on-explainer__feedback { max-inline-size: 660px; min-block-size: 36px; margin: 8px auto 0; }
 .on-explainer__feedback p { margin: 0; color: var(--oe-muted); font-size: 12px; line-height: 18px; }

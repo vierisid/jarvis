@@ -39,15 +39,16 @@
   background: transparent; color: var(--oi-muted); box-shadow: none; transform: none;
   transition: border-color 160ms ease; cursor: pointer;
 }
-.on-interview .on-interview__send, .on-interview .on-interview__continue { background: var(--oi-ink); color: var(--oi-bg); font-weight: 600; }
+/* Pillow: the one main button is citron, its text citron ink. Send and Continue never show together. */
+.on-interview .on-interview__send, .on-interview .on-interview__continue { background: #D6FF5C; color: #1B2400; font-weight: 600; }
 .on-interview .on-interview__send { inline-size: 88px; }
 .on-interview .on-interview__continue { inline-size: 180px; }
 .on-interview .on-interview__control:focus-visible, .on-interview summary:focus-visible { outline: 2px solid var(--oi-focus); outline-offset: 3px; }
 .on-interview .on-interview__control[aria-disabled="true"] { opacity: .5; cursor: default; }
 .on-interview .on-interview__control[type="button"]:hover { border-color: transparent; background: transparent; box-shadow: none; }
 .on-interview .on-interview__control[type="button"]:not([aria-disabled="true"]):hover { background: var(--oi-panel); }
-.on-interview .on-interview__send[type="button"]:hover, .on-interview .on-interview__continue[type="button"]:hover { background: var(--oi-ink); }
-.on-interview .on-interview__send[type="button"]:not([aria-disabled="true"]):hover, .on-interview .on-interview__continue[type="button"]:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--oi-ink) 88%, var(--oi-bg)); }
+.on-interview .on-interview__send[type="button"]:hover, .on-interview .on-interview__continue[type="button"]:hover { background: #D6FF5C; }
+.on-interview .on-interview__send[type="button"]:not([aria-disabled="true"]):hover, .on-interview .on-interview__continue[type="button"]:not([aria-disabled="true"]):hover { background: #EBFF9E; }
 .on-interview .on-interview__control:not([aria-disabled="true"]):active { border-color: var(--oi-focus); }
 .on-interview__footer { flex-shrink: 0; padding: 0 16px; }
 .on-interview__feedback { max-block-size: 164px; overflow-y: auto; font-size: 13px; line-height: 20px; }

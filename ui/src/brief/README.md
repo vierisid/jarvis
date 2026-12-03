@@ -88,7 +88,7 @@ rule escapes that root.
   it replaced so the sidebar, opener and send-button crops still land on the mark), and
   `ui/src/components/brand/Pillow.tsx` (symbol, word and lockup for every other screen). Do not
   redraw the mark. On a dark ground the drop is citron with black eyes, on a light ground black
-  with citron eyes.
+  with citron eyes. The one main button on a page is citron (`--brief-primary`); nothing else is.
   Kept as Jarvis on purpose: the company's legal name, the "Hey Jarvis" wake phrase, every
   address, the `jarvis` command, and names inside the code.
 - `styles/figma-reference.json` records the extracted Figma values (Brief v6.1, UI-35 checkpoint).
