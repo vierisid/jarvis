@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import {
-  NOTCH_AGENT_GOOD_RUNS, NotchAgentStore, agentFull, agentKey, agentSentence, agentsListRequest, attachNotchAgents, type NotchAgentWorkflows,
+  NOTCH_AGENT_GOOD_RUNS, NotchAgentStore, agentFull, agentKey, agentSentence, agentWeekly, agentWeeks, agentsListRequest, attachNotchAgents, type NotchAgentWorkflows,
 } from './agents.ts';
+import { nextWhen } from './when.ts';
 import { attachNotchActions } from './actions.ts';
 import { NotchInbox } from './inbox.ts';
 import type { NotchBlock, NotchLine, NotchPart, NotchToPage } from './protocol.ts';
@@ -292,6 +293,121 @@ describe('make an agent', () => {
     await bare.reply('yes');
     expect(bare.said()).toBe('I can only keep that as something that repeats. Say it to me whole, with the day, and I do it once.');
     expect(bare.did).toEqual([]);
+  });
+
+  // The owner, 3 December 2026: "every 2 weeks send Leo the numbers" could not be read as a schedule, and went to
+  // the assistant with nothing said. "Put it as something that needs to be added."
+  test('a schedule on every so many weeks is read, however it is said, and kept as the week it is on and how many', () => {
+    for (const [said, text, weeks] of [
+      ['every 2 weeks on Monday at 9 send Leo the numbers', 'every Monday at 9 send Leo the numbers', 2],
+      ['Every two weeks send Leo the numbers', 'weekly send Leo the numbers', 2],
+      ['every other Friday at 4 post the week', 'every Friday at 4 post the week', 2],
+      ['every second tuesday at 14:30 send the invoice', 'every tuesday at 14:30 send the invoice', 2],
+      ['every other week on Thursday send me the backlog', 'every Thursday send me the backlog', 2],
+      ['every three weeks send me the backlog', 'weekly send me the backlog', 3],
+      ['every 4 weeks on Friday at 16:00 send the report', 'every Friday at 16:00 send the report', 4],
+      ['fortnightly send Sam the report', 'weekly send Sam the report', 2],
+      ['biweekly on Monday send Sam the report', 'every Monday send Sam the report', 2],
+    ] as const) expect([said, agentWeeks(said)]).toEqual([said, { text, weeks }]);
+    // Not on weeks at all, or further apart than two months.
+    for (const said of ['every Monday at 9 send Leo the numbers', 'every other day water the plants', 'every 2 days send the log', 'every 12 weeks send the report', 'every 1 weeks send it', 'two weeks ago I sent it']) {
+      expect([said, agentWeeks(said)]).toEqual([said, null]);
+    }
+    expect(agentSentence('every 2 weeks on Monday at 9 send Leo the numbers')).toEqual({ when: 'Monday at 9:00', job: 'send Leo the numbers', weeks: 2 });
+    expect(agentSentence('Every other Friday at 16:30, post the week in the channel.')).toEqual({ when: 'Friday at 16:30', job: 'post the week in the channel', weeks: 2 });
+    expect(agentSentence('fortnightly send Sam the report')).toEqual({ when: 'Monday at 9:00', job: 'send Sam the report', weeks: 2 });
+    expect(agentSentence('can you make an agent that every 3 weeks on Tuesday sends me the backlog')).toMatchObject({ when: 'Tuesday at 9:00', weeks: 3 });
+    // Said back, and read again from what it said back: the same.
+    const full = agentFull({ when: 'Monday at 9:00', job: 'send Leo the numbers', weeks: 2 });
+    expect(full).toBe('Every 2 weeks on Monday at 9:00, send Leo the numbers.');
+    expect(agentSentence(full, true)).toEqual({ when: 'Monday at 9:00', job: 'send Leo the numbers', weeks: 2 });
+    // What is built is the same job by the week.
+    expect(agentWeekly({ when: 'Monday at 9:00', job: 'send Leo the numbers', weeks: 2 })).toBe('Every Monday at 9:00, send Leo the numbers.');
+    // Something a person says about themselves is still no agent.
+    expect(agentSentence('I go to the dentist every 2 weeks on Monday')).toBeNull();
+  });
+
+  test('"every 2 weeks on Monday at 9": the line says so, the same job is built by the week, and the notch rests it in the weeks between', async () => {
+    const h = harness();
+    expect(await h.speak('Every 2 weeks on Monday at 9 send Leo the numbers')).toBe('Make an agent from a sentence.');
+    expect(h.said()).toBe('Every 2 weeks on Monday at 9:00, send Leo the numbers.');
+    await h.reply('yes');
+    // The product keeps a week: that is what is built. The agent is kept as what was asked for.
+    expect(h.did).toEqual(['build Every Monday at 9:00, send Leo the numbers.', 'enable flow-1']);
+    expect(h.agents.store.list()).toMatchObject([{ flowId: 'flow-1', sentence: 'Every 2 weeks on Monday at 9:00, send Leo the numbers.' }]);
+    const first = nextWhen({ days: [1], hour: 9, minute: 0 }, h.now());
+    expect(h.agents.store.every('flow-1')).toEqual({ weeks: 2, firstAt: first, rests: false });
+    const WEEK = 7 * 86_400_000;
+    const at = (ms: number): void => { h.advance(ms - h.now()); h.agents.tick(); };
+    // Before its first time it is on, and nothing is touched.
+    at(first - 60_000);
+    expect(h.flows.get('flow-1')!.enabled).toBe(true);
+    expect(h.did).toHaveLength(2);
+    // Its first Monday has passed: the next Monday is a week between, and it is rested for it.
+    at(first + 60_000);
+    expect(h.did.at(-1)).toBe('pause flow-1');
+    expect(h.flows.get('flow-1')!.enabled).toBe(false);
+    expect(h.agents.store.every('flow-1')!.rests).toBe(true);
+    // Asked again in that week, nothing more is done.
+    at(first + 3 * 86_400_000);
+    expect(h.did.filter((one) => one.endsWith('flow-1') && /^(?:pause|resume)/.test(one))).toEqual(['pause flow-1']);
+    // That Monday has passed too: the one after is its own, and it is on again for it.
+    at(first + WEEK + 60_000);
+    expect(h.did.at(-1)).toBe('resume flow-1');
+    expect(h.flows.get('flow-1')!.enabled).toBe(true);
+    expect(h.agents.store.every('flow-1')!.rests).toBe(false);
+    // And so on: rested, on, rested.
+    at(first + 2 * WEEK + 60_000);
+    expect(h.did.at(-1)).toBe('pause flow-1');
+    at(first + 3 * WEEK + 60_000);
+    expect(h.did.at(-1)).toBe('resume flow-1');
+    expect(h.logs.filter((line) => line.includes('rests this week'))).toHaveLength(2);
+  });
+
+  test('one the owner paused himself is not switched on by the notch, and one he resumed in a week between stays on', async () => {
+    const h = harness();
+    await h.speak('Every other Monday at 9 send Leo the numbers');
+    await h.reply('yes');
+    const first = h.agents.store.every('flow-1')!.firstAt;
+    const WEEK = 7 * 86_400_000;
+    const at = (ms: number): void => { h.advance(ms - h.now()); h.agents.tick(); };
+    // Paused by his own hand in a week of its own: the weeks pass, and it stays paused.
+    at(first - 3_600_000);
+    h.flows.get('flow-1')!.enabled = false;
+    at(first + 60_000);
+    at(first + WEEK + 60_000);
+    at(first + 2 * WEEK + 60_000);
+    expect(h.did.filter((one) => /^(?:pause|resume) flow-1/.test(one))).toEqual([]);
+    expect(h.flows.get('flow-1')!.enabled).toBe(false);
+    // Resumed by his hand before a week between, it is rested for that week like any other.
+    h.flows.get('flow-1')!.enabled = true;
+    at(first + 2 * WEEK + 2 * 86_400_000);
+    expect(h.did.at(-1)).toBe('pause flow-1');
+    // Resumed by his hand in that week, it stays on for it: he asked.
+    h.flows.get('flow-1')!.enabled = true;
+    at(first + 2 * WEEK + 3 * 86_400_000);
+    expect(h.flows.get('flow-1')!.enabled).toBe(true);
+    expect(h.did.filter((one) => /^(?:pause|resume) flow-1/.test(one))).toEqual(['pause flow-1']);
+    // Its own week comes: it is on, and the notch forgets that it had rested it.
+    at(first + 3 * WEEK + 60_000);
+    expect(h.agents.store.every('flow-1')!.rests).toBe(false);
+    expect(h.flows.get('flow-1')!.enabled).toBe(true);
+  });
+
+  test('an agent on every week is never rested, and "tomorrow" typed into one on every two weeks makes it once', async () => {
+    const h = harness();
+    await h.speak('Every Monday at 9 send Leo the numbers');
+    await h.reply('yes');
+    expect(h.agents.store.every('flow-1')).toBeNull();
+    h.advance(30 * 86_400_000);
+    h.agents.tick();
+    expect(h.did.filter((one) => /^(?:pause|resume)/.test(one))).toEqual([]);
+    const two = harness();
+    await two.speak('Every 2 weeks on Monday at 9 send Leo the numbers');
+    await two.reply('word', { word: 'when', value: 'tomorrow at 9:00' });
+    expect(two.said()).toBe('Once, tomorrow at 9:00, send Leo the numbers.');
+    await two.reply('yes');
+    expect(two.once).toEqual(['Tomorrow at 9:00, send Leo the numbers. Once, at that time: not every day.']);
   });
 
   // Owner decision B12, 30 November 2026: a bare hour is the afternoon, and the line says so beside the lit time.

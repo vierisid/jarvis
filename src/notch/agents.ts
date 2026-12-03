@@ -33,7 +33,7 @@ import type { NotchInbox } from './inbox.ts';
 import type { NotchBead, NotchBlock, NotchPart, NotchWord } from './protocol.ts';
 import type { NotchStage } from './stage.ts';
 import { readAs, routeByIntents, saidIn, type NotchIntent } from './intents.ts';
-import { readSchedule, readWhen, sayWhen, sayWhenPlain, whenWords } from './when.ts';
+import { nextWhen, readSchedule, readWhen, sayWhen, sayWhenPlain, whenWords } from './when.ts';
 
 const em = (text: string): NotchPart => ({ em: text });
 
@@ -81,6 +81,13 @@ export interface AgentSentence {
    * The line says so beside the lit time, so that the owner can say otherwise (owner decision B12).
    */
   guessed?: string;
+  /**
+   * It is on every so many weeks, not every week: 2 for "every 2 weeks", "every other Monday", "fortnightly".
+   * Decided by the owner on 3 December 2026: such a schedule could not be read, and the sentence went to the
+   * assistant with nothing said ("put it as something that needs to be added"). `when` is then the day and
+   * the hour it is on in such a week, as for any agent.
+   */
+  weeks?: number;
   /**
    * The time is one moment, not a schedule: "tomorrow at 9:00", typed or said into the lit time of the line.
    * Decided by the owner on 3 December 2026: it was refused, and should be a one-time job, tomorrow at that
@@ -189,8 +196,10 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   const told = made && /^(?:that|which|who)$/i.test(made[1] ?? '');
   // Said without the word agent, it is one only when it begins with its schedule: "I run every
   // day" is something a person says about themselves.
-  if (!made && !/^(?:every|each|daily|weekly)\b/i.test(rest)) return null;
-  const schedule = scheduleIn(rest, stored);
+  if (!made && !/^(?:every|each|daily|weekly|fortnightly|bi-?weekly)\b/i.test(rest)) return null;
+  // On every so many weeks ("every 2 weeks on Monday at 9"): read as the week it is on, and kept as that many.
+  const every = agentWeeks(rest);
+  const schedule = scheduleIn(every ? every.text : rest, stored);
   if (schedule) {
     const job = told ? plainVerb(schedule.rest) : schedule.rest;
     // Said without the word agent, what follows the schedule has to be
@@ -206,7 +215,7 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
       const before = /^((?:\S+ ){1,3})(?:should|must|ought to|shall)\b/i.exec(job)?.[1]?.trim().split(' ') ?? null;
       if (before && !before.some((word) => /^(?:what|that|which|who|whom|whose|if|whether|how|when|where|why|and|or|to|he|she|they|we|you|i|it|me|him|her|them|us)$/i.test(word.replace(/[,;:]+$/, '')) || /[,;:]$/.test(word))) return null;
     }
-    return job.split(' ').filter(Boolean).length >= 2 ? { when: schedule.when, job, ...(schedule.guessed ? { guessed: schedule.guessed } : {}) } : null;
+    return job.split(' ').filter(Boolean).length >= 2 ? { when: schedule.when, job, ...(schedule.guessed ? { guessed: schedule.guessed } : {}), ...(every ? { weeks: every.weeks } : {}) } : null;
   }
   // "Every 5 minutes", "every invoice": not a schedule the notch can say, and not asked for as an agent.
   if (!made || rest.split(' ').length < 2) return null;
@@ -226,7 +235,53 @@ export const agentKey = (sentence: string): string => sentence.toLowerCase().rep
 /** The whole sentence an agent is built from, with the schedule as it stands now. */
 export const agentFull = (sentence: AgentSentence): string =>
   (sentence.when && sentence.once ? `${cap(sentence.when)}, ${sentence.job}. Once, at that time: not every day.`
+    : sentence.when && (sentence.weeks ?? 1) > 1 ? `Every ${sentence.weeks} weeks on ${sentence.when}, ${sentence.job}.`
     : sentence.when ? `Every ${sentence.when}, ${sentence.job}.` : sentence.agent ? `An agent ${/^(?:to|for)\b/i.test(sentence.job) ? '' : 'that '}${sentence.job}.` : `${cap(sentence.job)}.`);
+
+/**
+ * The sentence an agent on every so many weeks is built from: the same job every week. What the product's
+ * workflows can keep is a week (a cron line); the weeks between are rested by the notch (`rest`, below).
+ */
+export const agentWeekly = (sentence: AgentSentence): string => agentFull({ ...sentence, weeks: undefined });
+
+/** The most weeks apart an agent can be: two months. */
+export const NOTCH_AGENT_WEEKS_MAX = 8;
+const WEEK_MS = 7 * 86_400_000;
+const WEEKS_SAID: Record<string, number> = { other: 2, second: 2, '2nd': 2, two: 2, three: 3, third: 3, '3rd': 3, four: 4, fourth: 4, '4th': 4, five: 5, six: 6, seven: 7, eight: 8 };
+const WEEK_DAY = '(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?s?';
+
+/**
+ * A schedule that is on every so many weeks, and the same sentence said by the week:
+ *
+ *   "every 2 weeks on Monday at 9 send Leo the numbers"   2, "every Monday at 9 send Leo the numbers"
+ *   "every other Friday at 4 post the week"               2, "every Friday at 4 post the week"
+ *   "every three weeks send me the backlog"               3, "weekly send me the backlog"
+ *   "fortnightly send Sam the report"                     2, "weekly send Sam the report"
+ *
+ * "Biweekly" is taken as every two weeks, and the line that is read back says so. Null when the sentence names
+ * no such schedule, or one further apart than `NOTCH_AGENT_WEEKS_MAX`.
+ */
+export function agentWeeks(text: string): { text: string; weeks: number } | null {
+  const count = (said: string): number => WEEKS_SAID[said.toLowerCase()] ?? Number(said);
+  const some = /\b(?:every|each)\s+(other|second|2nd|two|three|third|3rd|four|fourth|4th|five|six|seven|eight|\d{1,2})\s+weeks?\b(?:\s+on\b)?\s*/i.exec(text);
+  if (some) {
+    const weeks = count(some[1]!);
+    if (!Number.isInteger(weeks) || weeks < 2 || weeks > NOTCH_AGENT_WEEKS_MAX) return null;
+    const after = text.slice(some.index + some[0].length);
+    // With its day ("... on Monday at 9") it is that day every week; with none it is by the week.
+    const day = new RegExp(`^(?:${WEEK_DAY})\\b`, 'i').test(after);
+    return { weeks, text: `${text.slice(0, some.index)}${day ? 'every ' : 'weekly '}${after}`.replace(/\s+/g, ' ').trim() };
+  }
+  const other = new RegExp(`\\b(every|each)\\s+(?:other|second|2nd)\\s+(?=${WEEK_DAY}\\b)`, 'i').exec(text);
+  if (other) return { weeks: 2, text: `${text.slice(0, other.index)}every ${text.slice(other.index + other[0].length)}` };
+  const word = /\b(?:fortnightly|bi-?weekly|every\s+fortnight)\b(?:\s+on\b)?\s*/i.exec(text);
+  if (word) {
+    const after = text.slice(word.index + word[0].length);
+    const day = new RegExp(`^(?:${WEEK_DAY})\\b`, 'i').test(after);
+    return { weeks: 2, text: `${text.slice(0, word.index)}${day ? 'every ' : 'weekly '}${after}`.replace(/\s+/g, ' ').trim() };
+  }
+  return null;
+}
 
 export interface NotchAgent {
   flowId: string;
@@ -256,6 +311,25 @@ export class NotchAgentStore {
       flow_id TEXT PRIMARY KEY, name TEXT NOT NULL, rung TEXT NOT NULL, sentence TEXT NOT NULL,
       made_at INTEGER NOT NULL, rung_at INTEGER NOT NULL, asked_at INTEGER NOT NULL DEFAULT 0, told_run TEXT NOT NULL DEFAULT ''
     )`);
+    // An agent that is on every so many weeks: how many, the first time it is on, and whether the notch has
+    // rested it for a week between (3 December 2026). Added to a table that may be there already.
+    for (const column of ['weeks INTEGER NOT NULL DEFAULT 1', 'first_at INTEGER NOT NULL DEFAULT 0', 'rests INTEGER NOT NULL DEFAULT 0']) {
+      try { db.run(`ALTER TABLE notch_agents ADD COLUMN ${column}`); } catch { /* it is there */ }
+    }
+  }
+
+  /** How many weeks apart an agent is on, when it is not every week: with its first time, and whether the notch rests it now. */
+  every(flowId: string): { weeks: number; firstAt: number; rests: boolean } | null {
+    const row = this.db.query('SELECT weeks, first_at, rests FROM notch_agents WHERE flow_id = ?').get(flowId) as { weeks: number; first_at: number; rests: number } | null;
+    return row && row.weeks > 1 ? { weeks: row.weeks, firstAt: row.first_at, rests: row.rests === 1 } : null;
+  }
+
+  setEvery(flowId: string, weeks: number, firstAt: number): void {
+    this.db.run('UPDATE notch_agents SET weeks = ?, first_at = ?, rests = 0 WHERE flow_id = ?', [weeks, firstAt, flowId]);
+  }
+
+  setRests(flowId: string, rests: boolean): void {
+    this.db.run('UPDATE notch_agents SET rests = ? WHERE flow_id = ?', [rests ? 1 : 0, flowId]);
   }
 
   list(): NotchAgent[] {
@@ -480,7 +554,7 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
     const sentence: AgentSentence = { ...asked };
     const id = `agent-make-${++n}`;
     const said = (): NotchPart[] => (sentence.when
-      ? [sentence.once ? 'Once, ' : 'Every ', word('when', sentence.when, [sentence.when, ...NOTCH_AGENT_SCHEDULES], { label: 'Schedule', read: 'sched' }), ', ', sentence.job, '.']
+      ? [sentence.once ? 'Once, ' : (sentence.weeks ?? 1) > 1 ? `Every ${sentence.weeks} weeks on ` : 'Every ', word('when', sentence.when, [sentence.when, ...NOTCH_AGENT_SCHEDULES], { label: 'Schedule', read: 'sched' }), ', ', sentence.job, '.']
       : [agentFull(sentence)]);
     // A bare hour taken for the afternoon says so beside it, until the time is changed (B12).
     const line = (): NotchPart[] => (sentence.when && sentence.guessed ? [...said(), ' ', agentGuessedHint(sentence.guessed, sentence.when)] : said());
@@ -501,6 +575,8 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
               // One moment where a schedule stood, or a schedule again: it is another thing that the yes does,
               // so the line is put anew with the key that says which ("do it once", "make agent").
               if (once) sentence.once = true; else delete sentence.once;
+              // One moment is not every so many weeks.
+              if (once) delete sentence.weeks;
               delete sentence.guessed;
               sentence.when = sayWhen(read);
               lineId = stage.id();
@@ -550,7 +626,8 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
           // The line shows "esc stop". Nobody listened: two minutes after an Esc came "Meet Tony", built and
           // switched on. The building itself cannot be called back, so what an Esc stops is the switching on.
           stage.answer(workId, ['stop']).then(() => { stopped = true; }, () => {});
-          try { built = await deps.workflows.build(full); } catch (error) {
+          // On every so many weeks: what is built is the same job by the week, and the notch rests the weeks between.
+          try { built = await deps.workflows.build((sentence.weeks ?? 1) > 1 ? agentWeekly(sentence) : full); } catch (error) {
             built = { ok: false, why: error instanceof Error ? error.message.slice(0, 160) : 'it could not be built' };
           } finally {
             building.delete(key);
@@ -591,6 +668,9 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
         }
         const name = nextName();
         store.add({ flowId: built.flowId, name, rung: 'asks first', sentence: full, madeAt: now(), rungAt: now(), askedAt: 0, toldRun: '' });
+        // On every so many weeks: the first time it comes round is the first time it is on.
+        const by = (sentence.weeks ?? 1) > 1 && sentence.when ? readWhen(sentence.when, { exact: true }) : null;
+        if (by && by.days.length > 0) store.setEvery(built.flowId, sentence.weeks!, nextWhen(by, now()));
         noted('agent_made', name, `Made ${name}: ${full}`, how, 'done', `agent:${built.flowId}`);
         log('[notch] an agent was made from a sentence, and asks first');
         await meet(stage, ['Meet ', em(name), ', a new agent. The first time, it shows you before it acts.'], 7000, { mood: 'proud', mark: 'check' });
@@ -686,7 +766,7 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
       const list = agents();
       // The prototype's list: who, what it does, how free it is, and a way in. What can be done with one is on its card.
       const blocks: NotchBlock[] = list.map((agent): NotchBlock => ({
-        kind: 'row', id: agent.flowId, lead: agent.name, say: rungLine(agent), ...(agent.enabled ? {} : { small: 'Paused' }),
+        kind: 'row', id: agent.flowId, lead: agent.name, say: rungLine(agent), ...(agent.enabled ? {} : { small: store.every(agent.flowId)?.rests ? 'Rests this week' : 'Paused' }),
         buttons: [{ id: 'open', label: 'Open', quiet: true }],
       }));
       blocks.push({ kind: 'note', say: [list.length
@@ -756,7 +836,7 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
         runs.length > 0 ? { kind: 'row', say: ['Last runs'], beads: runs } : { kind: 'row', say: ['No runs yet'] },
         agent.enabled
           ? { kind: 'row', say: ['Next run'], small: when ?? 'When it happens' }
-          : { kind: 'row', say: ['Paused'], small: 'until you resume' },
+          : store.every(agent.flowId)?.rests ? { kind: 'row', say: ['Rests this week'], small: `it is on every ${store.every(agent.flowId)!.weeks} weeks` } : { kind: 'row', say: ['Paused'], small: 'until you resume' },
         { kind: 'buttons', buttons: [{ id: 'pause', label: agent.enabled ? 'Pause' : 'Resume' }, { id: 'go', label: 'Let go', quiet: true }] },
       ];
       const id = stage.id();
@@ -839,9 +919,33 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
     });
   }
 
+  /**
+   * An agent that is on every so many weeks is the same job by the week, and the notch rests it in the weeks
+   * between: before each time it would come round, it is switched off when that week is not one of its own,
+   * and on again for one that is. Only what the notch switched off is switched on again: one the owner paused
+   * stays paused, and one the owner resumed in a week between runs that week, as he asked.
+   */
+  function rest(agent: ReturnType<typeof agents>[number]): void {
+    const every = store.every(agent.flowId);
+    if (!every) return;
+    const when = agentSentence(agent.sentence, true)?.when ?? null;
+    const by = when ? readWhen(when, { exact: true }) : null;
+    if (!by || by.days.length === 0) return;
+    const next = nextWhen(by, now());
+    // Which of its weeks the next time falls in, counted from its first (half a day of slack for a clock that changes).
+    const on = next <= every.firstAt || Math.floor((next - every.firstAt + WEEK_MS / 14) / WEEK_MS) % every.weeks === 0;
+    if (!on && agent.enabled && !every.rests) {
+      if (deps.workflows.pause(agent.flowId, true)) { store.setRests(agent.flowId, true); log('[notch] an agent on every so many weeks rests this week'); }
+    } else if (on && every.rests) {
+      // Switched on again only when it is still off: resumed by hand meanwhile, it is on already.
+      if (agent.enabled || deps.workflows.pause(agent.flowId, false)) { store.setRests(agent.flowId, false); log('[notch] an agent on every so many weeks is on again for its week'); }
+    }
+  }
+
   function tick(): void {
     if (stopped || deps.paused?.()) return;
     for (const agent of agents()) {
+      try { rest(agent); } catch (error) { log(`[notch] an agent's weeks could not be looked at: ${error instanceof Error ? error.name : 'error'}`); }
       let runs: ReturnType<NotchAgentWorkflows['runs']>;
       try { runs = deps.workflows.runs(agent.flowId, 12); } catch { continue; }
       const ended = runs.filter((run) => run.end !== 'open');

@@ -623,7 +623,8 @@ const WHEN: Record<string, (text: string) => string> = {
   agent: (text) => {
     const read = agentSentence(text);
     // A bare hour taken for the afternoon is said so on the line (owner decision B12): "(read as the afternoon)".
-    return !read ? 'no agent' : read.when === null ? `no schedule | ${read.job}` : `${read.when}${read.guessed ? ' (read as the afternoon)' : ''} | ${read.job}`;
+    // One that is on every so many weeks says how many before its day (3 December 2026): "every 2 weeks, Monday at 9:00".
+    return !read ? 'no agent' : read.when === null ? `no schedule | ${read.job}` : `${read.weeks ? `every ${read.weeks} weeks, ` : ''}${read.when}${read.guessed ? ' (read as the afternoon)' : ''} | ${read.job}`;
   },
   // The lit word of a taught job's schedule, as the brain reads it back (./teach.ts).
   teach: (text) => {

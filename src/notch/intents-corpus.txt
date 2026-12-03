@@ -111,15 +111,15 @@ every morning at 6 send me the weather => agents: Make an agent from a sentence.
 every night at 11 back up my notes => agents: Make an agent from a sentence.
 every day at 5.10 send me the news => agents: Make an agent from a sentence.
 every Monday send Sam the numbers => agents: Make an agent from a sentence.
-# Two times are no schedule the notch can say, and neither is every 2 weeks: never rewritten into one it can, the
-# sentence goes to the assistant as it was said.
+# Two times are no schedule the notch can say: never rewritten into one it can, the sentence goes to the assistant
+# as it was said. Every 2 weeks was none either until 3 December 2026: it is an agent on every so many weeks now.
 every monday at 9am and friday at 4pm send the report => read+turn
 every hour check my inbox => read+turn
 daily standup notes should go to the team => read+turn
 every evening I go for a run => read+turn
 weekly review of my tasks please => agents: Make an agent from a sentence.
 can you make an agent that replies to new leads => agents: Make an agent from a sentence.
-every 2 weeks on tuesday at 14:30 send the invoice => read+turn
+every 2 weeks on tuesday at 14:30 send the invoice => agents: Make an agent from a sentence.
 remind me every day at 8 to take my pills => read+turn
 # mail and standing
 tell me when Sam replies => standing: Keep an eye on mail from one person.
@@ -562,7 +562,7 @@ every day at 6 send me the weather => day at 18:00 (read as the afternoon) | sen
 every day at 7 send me the weather => day at 7:00 | send me the weather
 every day at 06:00 send me the weather => day at 6:00 | send me the weather
 # "no agent": no schedule the notch can say, so nothing is read out of the sentence and nothing is made of it.
-every 2 weeks on tuesday at 14:30 send the invoice => no agent
+every 2 weeks on tuesday at 14:30 send the invoice => every 2 weeks, Tuesday at 14:30 | send the invoice
 every monday at 9am and friday at 4pm send the report => no agent
 every day at 5.10 send me the news => day at 17:10 (read as the afternoon) | send me the news
 every day at 6am send me the weather => day at 6:00 | send me the weather
@@ -584,13 +584,13 @@ every day at 25 send me the news => no agent
 remind me every day at 8 to take my pills => no agent
 can you make an agent that every day at 5.10 sends me the news => day at 17:10 (read as the afternoon) | send me the news
 # Asked for as an agent, with a schedule the notch cannot say: read back whole, as it was put, with no schedule lit.
-can you make an agent that every 2 weeks sends the invoice => no schedule | every 2 weeks sends the invoice
+can you make an agent that every 2 weeks sends the invoice => every 2 weeks, Monday at 9:00 | send the invoice
 every monday and friday at 9 send the report => Monday and Friday at 9:00 | send the report
 every week on friday at 16:00 send the report => Friday at 16:00 | send the report
 every evening at 7 send me a summary => day at 19:00 | send me a summary
 every day at 6 in the morning send me the weather => day at 6:00 | send me the weather
 every morning at 6pm send me the weather => no agent
-every other monday at 9 send the report => no agent
+every other monday at 9 send the report => every 2 weeks, Monday at 9:00 | send the report
 every monday at 9, friday at 4pm send the report => no agent
 every day send me the news at 5.10 => day at 17:10 (read as the afternoon) | send me the news
 ogni lunedì manda i numeri a Sam => no agent

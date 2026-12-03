@@ -4056,6 +4056,29 @@ other.
     person's mail, looked up by their name as before. Two people with the
     role: "2 people are support: Sam and Leo. Say the name." A word nobody
     has as a role is a name, as before.
+276. **An agent can be on every so many weeks** (3 December 2026). "Every 2
+    weeks send Leo the numbers" could not be read as a schedule, and went
+    to the assistant with nothing said. The owner: "put it as something
+    that needs to be added." So "every 2 weeks on Monday at 9", "every
+    other Friday at 4", "every three weeks", "fortnightly" and "biweekly"
+    (taken as every two weeks) are read (`agentWeeks` in
+    `src/notch/agents.ts`), from two weeks to eight. The line says "Every
+    2 weeks on Monday at 9:00, send Leo the numbers.", and its lit time is
+    the day and the hour, changed as for any agent. What the product's
+    workflows can keep is a week, so what is built is the same job by the
+    week, and the notch rests it in the weeks between (`rest`, on the
+    agents' clock, every 30 seconds): before each time it would come
+    round it is switched off when that week is not one of its own, and on
+    again for one that is. Its first time is the first time its day comes
+    round after it was made. Only what the notch switched off is switched
+    on again: one the owner paused stays paused, and one he resumed in a
+    week between runs that week. In the list such a week reads "Rests
+    this week", not "Paused". Where it stops: the brain has to be running
+    for the switch (it is made at the first tick after a start, so only a
+    start in the half minute before the time can miss it); a month ("every
+    month on the 1st") is still not read here and goes to the assistant;
+    and a value typed into the lit time is still a day and an hour, not a
+    number of weeks.
 269. **A value typed into a lit word is read by the brain** (27 November
     2026, `src/notch/words.ts`). The page sends what was typed as it was
     typed: trimmed, and no longer than the field takes (28 characters, 200
