@@ -475,6 +475,11 @@ export interface NotchStandingDeps {
   waitMs?: number;
   paused?: () => boolean;
   /**
+   * The names of whoever in the organisation has a role, by the word said for it (./people.ts, `roleNames`):
+   * "get the reply from support" is then about that person. Empty: nobody has it, and the word is a name.
+   */
+  role?: (word: string) => string[];
+  /**
    * Whether the machine has no connection now. A follow-up that is due then
    * is held, not tried and called failed: it goes out when the connection is
    * back (`released`).
@@ -601,7 +606,16 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
   }
 
   /** Who was named, in the mailbox. Says why not, and gives null, when they cannot be found. */
-  async function person(who: string): Promise<StandingPerson | null> {
+  async function person(said: string): Promise<StandingPerson | null> {
+    // A role where a name would stand (the owner, 3 December 2026: "get the reply from support" should know
+    // who support is): the one person who has it. Two people with it: it says who, and which is asked by name.
+    let roled: string[] = [];
+    try { roled = deps.role?.(said) ?? []; } catch { roled = []; }
+    if (roled.length > 1) {
+      tell([`${roled.length} people are `, em(said.trim().toLowerCase()), ': ', ...roled.flatMap((name, at): NotchPart[] => [...(at === 0 ? [] : [at === roled.length - 1 ? ' and ' : ', ']), em(name)]), '. Say the name.'], 4600, { mood: 'confused' });
+      return null;
+    }
+    const who = roled[0] ?? said;
     let found: StandingPerson | null;
     try { found = await deps.mail.find(who); } catch (error) {
       log(`[notch] the mailbox could not be asked who someone is: ${error instanceof Error ? error.name : 'error'}`);
@@ -1415,7 +1429,7 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
  * chase until it is in. It stands on mail: without the mail layer it is absent, and nothing is said. While
  * something is watched for, it claims one of the notch's eyes.
  */
-export function notchStandingFeature(given: { db: Database; chaseWaitMs?: number; noClock?: boolean; actions?: NotchActions | null } | undefined): NotchFeatureDef<'standing'> {
+export function notchStandingFeature(given: { db: Database; chaseWaitMs?: number; noClock?: boolean; actions?: NotchActions | null; role?: (word: string) => string[] } | undefined): NotchFeatureDef<'standing'> {
   return {
     id: 'standing',
     wants: ['mail', 'around'],
@@ -1424,7 +1438,7 @@ export function notchStandingFeature(given: { db: Database; chaseWaitMs?: number
       if (!given || !mail) return null;
       const log = ctx.log;
       const api = attachNotchStanding({
-        inbox: ctx.inbox, db: given.db, mail: mail.standing, paused: () => ctx.paused(), actions: given.actions, log,
+        inbox: ctx.inbox, db: given.db, mail: mail.standing, paused: () => ctx.paused(), actions: given.actions, log, ...(given.role ? { role: given.role } : {}),
         // Without a connection a follow-up that is due is held, and goes out when the connection is back.
         offline: () => { const around = ctx.use('around'); return around ? !around.online() : false; },
         eye: (on) => ctx.eye(on),

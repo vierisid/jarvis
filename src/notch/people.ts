@@ -105,6 +105,8 @@ export const NOTCH_PEOPLE_GOING_MAX = 110;
  * names the words begin shorter, and never shorter than `NOTCH_PEOPLE_GOING_MIN`.
  */
 export const NOTCH_PEOPLE_SAY_TO_MAX = 6;
+/** The most letters a role may have ("customer success"). */
+export const NOTCH_PEOPLE_ROLE_MAX = 30;
 export const NOTCH_PEOPLE_NAMES_MAX = 100;
 export const NOTCH_PEOPLE_GOING_MIN = 40;
 /** The most of a message that is taken in at all. */
@@ -268,6 +270,11 @@ export interface NotchPeopleDeps {
 }
 
 export interface NotchPeople {
+  /**
+   * The names of whoever has a role, by the word said for it ("support"): for a watch on somebody's mail
+   * (./standing.ts, "get the reply from support"). Empty when nobody has it.
+   */
+  roleNames(word: string): string[];
   /** Home's row. Null while there is nothing to say about an organisation. */
   row(): NotchBlock | null;
   /** Home's rows: that one, and the server's when this machine runs it. */
@@ -1134,7 +1141,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
         id, kind: 'sheet', say: org ? [em(org), ', your organisation'] : ['Your organisation'], mood: 'look',
         blocks: [
           { kind: 'row', lead: 'You', say: ['This laptop'], small: 'You say yes or no to what is asked of it.' },
-          ...people.map((one, at): NotchBlock => ({ kind: 'row', lead: one.name.charAt(0).toUpperCase(), say: [one.name], small: one.own ? 'Your own laptop.' : `${onACall(one.id) ? `On a call. Their ${NOTCH_NAME} holds things for them.` : 'Connected by a code.'} ${NOTCH_PEOPLE_RULE_WORDS[rules[at] ?? 'asks']}.`,
+          ...people.map((one, at): NotchBlock => ({ kind: 'row', lead: one.name.charAt(0).toUpperCase(), say: [one.name], small: one.own ? 'Your own laptop.' : `${roleOf(one) ? `${cap(roleOf(one))}. ` : ''}${onACall(one.id) ? `On a call. Their ${NOTCH_NAME} holds things for them.` : 'Connected by a code.'} ${NOTCH_PEOPLE_RULE_WORDS[rules[at] ?? 'asks']}.`,
             buttons: [
               // The rule is a word, and the button says what it would become.
               ...(one.own || !account.signedIn ? [] : [{ id: `rule${at}`, label: rules[at] === 'asks' ? 'Answer without asking' : 'Ask me every time', quiet: true }]),
@@ -1145,6 +1152,8 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
             ...(row.dir === 'out' && row.state === 'taken' ? { buttons: [{ id: `jobback${at}`, label: 'Ask for it back', quiet: true }] } : {}) })),
           ...(hosts ? [{ kind: 'row' as const, lead: 'S', say: ['Its server, on this laptop'], small: hosting!.state === 'on' ? `On, at ${hostOf(hosting!.address)}.` : hosting!.state === 'starting' ? 'Starting.' : 'Off. Nobody reaches anybody until it is on.' }] : []),
           ...(account.signedIn ? [] : [{ kind: 'note' as const, say: ['You are signed out. Nothing goes out and nothing comes in until you sign in.'] }]),
+          // How a role is given: by saying it. Shown while somebody here has none.
+          ...(people.some((one) => !one.own && !roleOf(one)) ? [{ kind: 'note' as const, say: ['Give somebody a role by saying it: ', em(`${people.find((one) => !one.own && !roleOf(one))!.name.split(' ')[0]} is support`), '. After that, "tell support" goes to them.'] }] : []),
           { kind: 'buttons', buttons: [
             ...(account.signedIn ? [] : [{ id: 'signin', label: 'Sign in' }]),
             { id: 'invite', label: 'Invite someone' },
@@ -1677,6 +1686,94 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   }
 
   /** The rule for one person, when it is said: whose, and what it is to be. */
+  // --- roles ---
+
+  /**
+   * A role for each person of the organisation. The owner, 3 December 2026: "Every person in the organization
+   * probably should have a role, right? [...] when I say, 'get the reply from support', then it knows the
+   * support is" whoever it is. It had started chasing a name it did not know.
+   *
+   * A role is a word or two the owner gives somebody on this machine ("support", "design", "customer
+   * success"). It is his own name for what they do: it is kept here (`role:<id>`) and told to nobody. Said
+   * where a name would stand, it is that person: "tell support the server is down", "send the deck to
+   * design", "get the reply from support". Two people with one role are both meant.
+   */
+  const roleOf = (one: PeerPerson): string => store.meta(`role:${one.id}`) ?? '';
+  const withRole = (word: string): PeerPerson[] => {
+    const low = word.trim().toLowerCase().replace(/^(?:the|our|my)\s+/, '').replace(/\s+(?:team|people|person|guys?|folks|lead|contact|desk)$/, '');
+    return low ? others().filter((one) => roleOf(one).toLowerCase() === low) : [];
+  };
+  /** Words that are no role: they stand where a name would for other reasons, or name everybody. */
+  const NOT_A_ROLE = new Set(['it', 'me', 'him', 'her', 'them', 'us', 'you', 'this', 'that', 'these', 'those', 'everyone', 'everybody', 'all', 'team', 'nobody', 'one', 'here', 'there', 'late', 'busy', 'out', 'in', 'away', 'back', 'ready', 'right', 'wrong', 'sick', 'off', 'on']);
+  /** Roles that are set by a plain "Leo is support": the ones people have. Any other word needs "role" said ("Leo's role is field tech"). */
+  const ROLE_KNOWN = '(?:customer support|customer success|customer service|support|success|sales|design|designer|finance|accounting|accountant|bookkeeping|legal|lawyer|marketing|engineering|engineer|developer|development|dev|product|ops|operations|hr|recruiting|admin|assistant|ceo|cto|cfo|coo|founder|intern|manager|pm|qa|testing|billing|payroll|security|data|research|content|social|pr|press|partnerships|procurement|logistics|shipping|warehouse|reception|office)';
+  const ROLE_TAIL = '(?:\\s+(?:team|people|person|guys?|folks|lead|contact|desk))?';
+  /** A role as it is kept: lower case, one space between words, no article. Null when it is none. */
+  const roleWord = (text: string): string | null => {
+    const role = peerPlain(text, NOTCH_PEOPLE_ROLE_MAX + 1).toLowerCase().replace(/[.!?]+$/, '').replace(/^(?:the|our|my|a|an)\s+/, '').replace(/\s+(?:person|guy|lead|contact)$/, '').replace(/\s+/g, ' ').trim();
+    if (role.length < 2 || role.length > NOTCH_PEOPLE_ROLE_MAX || !/^[\p{L}\p{N}][\p{L}\p{N} &/-]*$/u.test(role) || NOT_A_ROLE.has(role)) return null;
+    // A role that is somebody's name here would make the name mean two people.
+    if (others().some((one) => one.name.toLowerCase() === role || one.name.split(' ')[0]!.toLowerCase() === role)) return null;
+    return role;
+  };
+  /**
+   * A role given to somebody, or taken away (`role` empty):
+   *
+   *   "Leo's role is support"       "the role of Leo is field tech"      "give Leo the role of design"
+   *   "Leo is support"              "Leo is our designer"                "Leo does sales"
+   *   "make Leo our accountant"     "Leo has no role"                    "remove Leo's role"
+   *
+   * With the word "role" any word or two is one. Without it, only the roles people have (`ROLE_KNOWN`): "Leo is
+   * late" and "Leo is the best" say something about Leo, and are an instruction like any other.
+   */
+  function roleSaid(text: string): { person: PeerPerson; role: string } | null {
+    const said = text.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(new RegExp(`^${LEAD}`, 'iu'), '');
+    for (const one of others().slice().sort((a, b) => b.name.length - a.name.length)) {
+      const first = one.name.split(' ')[0]!;
+      const alone = others().filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1;
+      for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) {
+        const them = escaped(name);
+        if (new RegExp(`^(?:${them} has no role|(?:remove|clear|forget|delete) ${them}(?:'s|’s) role|${them}(?:'s|’s) role is (?:none|nothing))$`, 'iu').test(said)) return { person: one, role: '' };
+        const named = new RegExp(`^(?:${them}(?:'s|’s) role is|the role of ${them} is|(?:set|make|change) ${them}(?:'s|’s) role (?:to|as)|give ${them} the role(?: of)?|${them} has the role(?: of)?)\\s+(.+)$`, 'iu').exec(said);
+        if (named) { const role = roleWord(named[1]!); return role ? { person: one, role } : null; }
+        const plain = new RegExp(`^(?:${them} (?:is|does|handles|runs|leads|covers|is in|is on|works in|works on|is in charge of|is responsible for)|make ${them}|set ${them} as)\\s+((?:(?:our|the|my)\\s+)?${ROLE_KNOWN}${ROLE_TAIL})$`, 'iu').exec(said);
+        if (plain) { const role = roleWord(plain[1]!.replace(/\s+(?:team|people|folks|desk|guys?)$/i, '')); return role ? { person: one, role } : null; }
+      }
+    }
+    return null;
+  }
+  function setRole(who: PeerPerson, role: string): void {
+    const was = roleOf(who);
+    store.setMeta(`role:${who.id}`, role || null);
+    inbox.refresh();
+    // That a role was set, never which or whose.
+    log(`[notch] a role was ${role ? 'given to' : 'taken from'} somebody of the organisation`);
+    inbox.present('people-role', (stage) => stage.say(role
+      ? [em(who.name), ' is ', em(role), ' now. Say "tell ', role, ' …" and it goes to ', em(who.name), '.']
+      : was ? [em(who.name), ' has no role now.'] : [em(who.name), ' had no role.'], 4200, { mark: 'check', who: who.name }));
+  }
+  /**
+   * A sentence with a role where a name would stand, with the names put there: "tell support the server is
+   * down" is "tell Leo the server is down", and with two people of that role "tell Leo and Anna ...". Only
+   * where somebody is addressed: after a verb that goes to a person, when what follows can follow a name ("the",
+   * "if", "hi", the end), and after "to", "from" or "with" at the end of what is said. So "send design files to
+   * Leo", "I want to support the team" and "ask Leo for support" are left as they are.
+   */
+  function withRoles(text: string): string {
+    const roles = [...new Set(others().map((one) => roleOf(one).toLowerCase()).filter(Boolean))].sort((a, b) => b.length - a.length);
+    if (roles.length === 0) return text;
+    const after = "(?=\\s*(?:$|[,.:;!?]|\\s(?:the|a|an|my|our|this|that|these|those|his|her|their|its|i|i'm|i’m|we|he|she|they|it|if|whether|to|about|for|when|what|how|why|where|who|hi|hello|thanks|yes|no|please|and|is|are|was|know|see|have|\\d+)\\b))";
+    const ends = '(?=\\s*(?:$|[,.;:!?]|\\s(?:and|then|please|now|today|tomorrow|tonight|by|on|before|at|this|next)\\b))';
+    let said = text;
+    for (const role of roles) {
+      const them = namesOf(withRole(role));
+      const word = `(?:(?:the|our|my)\\s+)?${escaped(role)}${ROLE_TAIL}(?![\\p{L}\\p{N}'’-])`;
+      said = said.replace(new RegExp(`(\\b(?:tell|ask|message|ping|send|give|forward|show|remind|let|chase)\\s+)${word}${after}`, 'giu'), `$1${them}`);
+      said = said.replace(new RegExp(`(\\b(?:to|from|with)\\s+)${word}${ends}`, 'giu'), `$1${them}`);
+    }
+    return said;
+  }
+
   function ruled(text: string): { person: PeerPerson; to: 'answers' | 'asks' } | null {
     const said = text.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(new RegExp(`^${LEAD}`, 'iu'), '');
     for (const one of others().slice().sort((a, b) => b.name.length - a.name.length)) {
@@ -1926,6 +2023,16 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     return seen ? { did: `Show ${seen.name} what was circled.`, run: () => sendLook(seen) } : null;
   }),
   {
+    // A role for somebody, said: "Leo is support", "Leo's role is field tech", "Leo has no role". It is the
+    // owner's own name for what they do, kept on this machine and told to nobody: set at once, and said.
+    id: 'people.role', feature: 'people', says: 'give somebody of the organisation a role, or take it away', band: 'command', act: 'none', first: 'acts',
+    examples: ['Leo is support', "Anna's role is design"],
+    match(text) {
+      const role = roleSaid(text);
+      if (!role) return null;
+      return { did: role.role ? `Give ${role.person.name} a role.` : `Take ${role.person.name}'s role away.`, run: () => setRole(role.person, role.role) };
+    },
+  }, {
     // The rule for one person, said: "let Leo have answers without asking", "ask me every time for Leo".
     // The engine asks about the change, and that question is the line.
     id: 'people.rule', feature: 'people', says: 'change what one person may have without my being asked', band: 'command', act: 'settings', first: 'yes',
@@ -1982,7 +2089,14 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   }, ['people.say']),
   sends('say', 'tell somebody something, or ask them something', ["tell Anna I'm late", 'ask Leo if he is coming'], (text) => said(text), ['said.answer']),
   ];
-  const route = (text: string): Hit | null => routeByIntents(intents, text);
+  /**
+   * The same intents, each asked with the roles in the sentence turned into the names of who has them
+   * (`withRoles`): "tell support the server is down" is then a word to Leo, by the same code as with his name.
+   * Not the two that are about the organisation itself, which read the sentence as it was said.
+   */
+  const AS_SAID = new Set(['people.org', 'people.role']);
+  const byRoles: NotchIntent[] = intents.map((intent) => (AS_SAID.has(intent.id) ? intent : { ...intent, match: (text, how) => intent.match(withRoles(text), how) }));
+  const route = (text: string): Hit | null => routeByIntents(byRoles, text);
 
   /** A word to somebody, or a question for them: "tell Anna I'm late", "ask Leo if he is coming". */
   function said(text: string): Hit | null {
@@ -2139,7 +2253,9 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     tell: 'people.say', ask: 'people.say', do: 'people.request', 'file-from': 'people.file', 'file-to': 'people.give', time: 'people.time', look: 'people.show',
   };
 
-  function reads(text: string): { names: string[]; take(raw: string): { id: string; did: string; run(): void } | null } | null {
+  function reads(said: string): { names: string[]; take(raw: string): { id: string; did: string; run(): void } | null } | null {
+    // A role where a name would stand is that person's name, for the reading too.
+    const text = withRoles(said);
     if (calendarEntry(text)) return null;
     const all = others();
     const named = peopleNamed(text, all);
@@ -2168,8 +2284,9 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    * sentence (./intent-read.ts): where there is one, the same question is
    * part of that one (`reads`), and this is not asked as well.
    */
-  function read(text: string): Promise<{ did: string; run(): void } | null> | null {
+  function read(said: string): Promise<{ did: string; run(): void } | null> | null {
     if (!deps.think) return null;
+    const text = withRoles(said);
     // An entry for the owner's own calendar is not a time to find with somebody: the model is not asked what
     // it makes of it, because one of its answers is a comparing of calendars.
     if (calendarEntry(text)) return null;
@@ -3043,7 +3160,8 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   setup?.onChange(() => { inbox.refresh(); });
 
   return {
-    row, rows, open, server, route, intents: () => intents, read, reads, look, tick,
+    row, rows, open, server, route, intents: () => byRoles, read, reads, look, tick,
+    roleNames: (word) => withRole(word).map((one) => one.name),
     names: () => others().map((one) => ({ name: one.name })),
     fileTargets: () => (files && link.account().engine === 'up' && link.account().signedIn ? others().map((one) => ({ id: one.id, name: one.name })) : []),
     sendFile(to, file) { const one = person(to); if (!files || !one) return false; files.send(one, file); return true; },

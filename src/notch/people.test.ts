@@ -4987,3 +4987,134 @@ describe('a word or a question for several people', () => {
     expect((leo.engine.inbox[0]!.payload.text as string)).toBe(words);
   });
 });
+
+// The owner, 3 December 2026: "Every person in the organization probably should have a role, right? That's one
+// thing we need to add: when I say, 'get the reply from support', then it knows the support is" whoever it is.
+describe('a role for each person of the organisation', () => {
+  const until = async (ready: () => boolean): Promise<void> => {
+    for (let round = 0; round < 400 && !ready(); round++) await new Promise((resolve) => setTimeout(resolve, 10));
+    await settle();
+  };
+  /** Sam, with Leo and Anna in the organisation. */
+  const org = async (more: { reads?: boolean } = {}) => {
+    const { server, sam, leo } = await joined(more);
+    const anna = side(server, ANNA, 'anna');
+    anna.engine.signedIn = true;
+    anna.engine.contacts.set(SAM, { deviceId: SAM, localName: 'Sam', ownDevice: null, serverDisplayName: 'sam-laptop', createdAt: 1 });
+    sam.engine.contacts.set(ANNA, { deviceId: ANNA, localName: 'Anna', ownDevice: null, serverDisplayName: 'anna-laptop', createdAt: 1 });
+    anna.store.setOrg('Northwind');
+    await anna.refresh();
+    await sam.refresh();
+    return { server, sam, leo, anna };
+  };
+  const routes = (sam: ReturnType<typeof side>, text: string): string | null => sam.people.route(text)?.did ?? null;
+
+  test('"Leo is support" gives Leo the role, at once, and says how it is used; it is kept on this machine and told to nobody', async () => {
+    const { sam, leo } = await org();
+    expect(await sam.say('Leo is support')).toBe(true);
+    expect(sam.said()).toBe('Leo is support now. Say "tell support …" and it goes to Leo.');
+    expect(sam.store.meta(`role:${LEO}`)).toBe('support');
+    expect(sam.people.roleNames('support')).toEqual(['Leo']);
+    expect(sam.people.roleNames('the Support team')).toEqual(['Leo']);
+    expect(sam.people.roleNames('design')).toEqual([]);
+    // Nothing went to anybody: it is the owner's own word for what Leo does.
+    expect(sam.engine.sent).toEqual([]);
+    expect(leo.engine.inbox.length).toBe(0);
+    await sam.done();
+    // Taken away again.
+    expect(await sam.say('Leo has no role')).toBe(true);
+    expect(sam.said()).toBe('Leo has no role now.');
+    expect(sam.store.meta(`role:${LEO}`)).toBeNull();
+    expect(sam.people.roleNames('support')).toEqual([]);
+  });
+
+  test('how a role is said, and what says something else about somebody', async () => {
+    const { sam } = await org();
+    for (const [said, role] of [
+      ['Leo is support', 'support'], ['Leo is our designer', 'designer'], ['Leo does sales', 'sales'], ['make Leo our accountant', 'accountant'], ['Leo is in charge of billing', 'billing'],
+      ['Leo handles customer success', 'customer success'], ['Leo is on the support team', 'support'], ['can you set Leo as legal', 'legal'],
+      // With the word "role", any word or two is one.
+      ["Leo's role is field tech", 'field tech'], ['the role of Leo is Customer Success', 'customer success'], ['give Leo the role of design', 'design'], ["set Leo's role to night shift", 'night shift'],
+    ] as const) {
+      expect([said, routes(sam, said)]).toEqual([said, 'Give Leo a role.']);
+      sam.people.route(said)!.run();
+      await settle();
+      expect([said, sam.store.meta(`role:${LEO}`)]).toEqual([said, role]);
+      await sam.done();
+    }
+    for (const said of ['remove Leo\'s role', 'Leo has no role', "Leo's role is none"]) expect([said, routes(sam, said)]).toEqual([said, "Take Leo's role away."]);
+    // Something said about Leo is no role: it is an instruction like any other.
+    for (const said of ['Leo is late', 'Leo is the best', 'Leo is on holiday', 'Leo is ready', 'Leo is on a call', 'Leo does not answer', 'Leo runs every morning', "Leo's role is it", "Leo's role is Anna",
+      "Leo's role is " + 'x'.repeat(40), 'Bob is support', 'support is Leo']) expect([said, routes(sam, said)]).toEqual([said, null]);
+  });
+
+  test('a role said where a name would stand is the person who has it: a word, a question, a file, and the reading of another wording', async () => {
+    const { sam, leo } = await org({ reads: true });
+    await sam.say('Leo is support');
+    await sam.done();
+    expect(await sam.hear('tell support the server is down')).toBe('fixed');
+    expect(sam.said()).toBe('Telling Leo: The server is down…');
+    await sam.done();
+    await sam.done();
+    expect(leo.said()).toBe('Sam: The server is down');
+    for (const [said, did] of [
+      ['ask support is the refund through', 'Ask Leo: Is the refund through'], ['tell the support team hi', 'Tell Leo: Hi'], ['message our support person, the build is green', 'Tell Leo: The build is green'],
+      ['send the deck to support', 'Send Leo a file of mine: the deck'], ['send support the deck', 'Send Leo a file of mine: the deck'], ['find a time with support', 'Find a time with Leo: 30 minutes'],
+    ] as const) expect([said, routes(sam, said)]).toEqual([said, did]);
+    // Said another way, the model is shown the name, and the sentence with the name in it.
+    sam.readState.says = '{"kind":"tell","to":[1],"words":"I am late"}';
+    expect(await sam.hear('can you let support know I am late')).toBe('read');
+    expect(sam.readState.asked.at(-1)![1]!.content).toBe("Colleagues:\n1. Leo\n\nThe owner's sentence:\ncan you let Leo know I am late");
+    expect(sam.said()).toBe('Telling Leo: I am late…');
+    await sam.answer('undo');
+  });
+
+  test('where the word is not somebody addressed, the sentence is left as it was said', async () => {
+    const { sam } = await org();
+    const before = ['send support tickets to Leo', 'send design files to Anna', 'ask Leo for support', 'tell Leo that support is down', 'I want to support the team', 'tell Anna the support was great'].map((said) => routes(sam, said));
+    await sam.say('Leo is support');
+    await sam.done();
+    await sam.say('Anna is design');
+    await sam.done();
+    const after = ['send support tickets to Leo', 'send design files to Anna', 'ask Leo for support', 'tell Leo that support is down', 'I want to support the team', 'tell Anna the support was great'].map((said) => routes(sam, said));
+    expect(after).toEqual(before);
+    // A role nobody has is a word like any other.
+    expect(routes(sam, 'tell sales hi')).toBeNull();
+  });
+
+  test('two people with one role are both meant: one line names both', async () => {
+    const { sam, leo, anna } = await org();
+    await sam.say('Leo is support');
+    await sam.done();
+    await sam.say('Anna is support');
+    await sam.done();
+    expect(sam.people.roleNames('support').sort()).toEqual(['Anna', 'Leo']);
+    await sam.say('tell support the server is down');
+    expect(sam.said()).toBe('Telling Leo and Anna: The server is down…');
+    await sam.done();
+    await sam.done();
+    expect(leo.said()).toBe('Sam: The server is down');
+    expect(anna.said()).toBe('Sam: The server is down');
+  });
+
+  test('the organisation shows each role, and says how one is given while somebody has none', async () => {
+    const { sam } = await org();
+    await sam.open();
+    const blocks = (): { kind: string; say?: unknown[]; small?: string }[] => ((sam.line() as { blocks?: { kind: string; say?: unknown[]; small?: string }[] }).blocks ?? []);
+    const flat = (parts: unknown[] = []): string => parts.map((part) => (typeof part === 'string' ? part : (part as { em?: string }).em ?? '')).join('');
+    expect(blocks().filter((one) => one.kind === 'note').map((one) => flat(one.say))).toContain('Give somebody a role by saying it: Leo is support. After that, "tell support" goes to them.');
+    await sam.no();
+    await sam.say('Leo is support');
+    await sam.done();
+    await sam.say('Anna is our designer');
+    await sam.done();
+    await sam.open();
+    const rows = blocks().filter((one) => one.kind === 'row');
+    expect(rows.find((one) => flat(one.say) === 'Leo')?.small).toStartWith('Support. ');
+    expect(rows.find((one) => flat(one.say) === 'Anna')?.small).toStartWith('Designer. ');
+    // Everybody has one: the note is gone.
+    expect(blocks().filter((one) => one.kind === 'note').map((one) => flat(one.say)).join(' ')).not.toContain('Give somebody a role');
+    void until;
+  });
+});
+

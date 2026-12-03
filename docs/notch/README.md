@@ -4047,6 +4047,15 @@ other.
     keeps anything asked for a time. A day of the week given again makes
     it a schedule again. Not proven with a real model: that the assistant
     then sets the one time.
+275. **A role names its person, for a watch and a chase too** (3 December
+    2026). The owner: "when I say, 'get the reply from support', then it
+    knows the support is" whoever has that role. A role is given to
+    somebody of the organisation by saying it ("Leo is support";
+    `docs/peers/README.md`, 164 to 170). "Tell me when support replies" and
+    "get support's answer on the contract by Friday" are then about that
+    person's mail, looked up by their name as before. Two people with the
+    role: "2 people are support: Sam and Leo. Say the name." A word nobody
+    has as a role is a name, as before.
 269. **A value typed into a lit word is read by the brain** (27 November
     2026, `src/notch/words.ts`). The page sends what was typed as it was
     typed: trimmed, and no longer than the field takes (28 characters, 200

@@ -43,6 +43,8 @@ function harness(options: {
   offline?: () => boolean;
   people?: Record<string, StandingPerson | null>;
   find?: 'unreachable';
+  /** Who in the organisation has a role, by the word said for it. */
+  role?: (word: string) => string[];
   /** Whether the mailbox can open Gmail to sign in: 'opens', or 'fails' when it cannot be opened. Left out: it has no way to. */
   signIn?: 'opens' | 'fails';
   send?: ({ ok: true; left?: boolean } | { ok: false; why: string; pressed?: boolean; since?: number; left?: boolean })[];
@@ -121,6 +123,7 @@ function harness(options: {
     eye: (on) => { if (eyes.at(-1) !== on) eyes.push(on); },
     fired: () => { fired++; },
     log: (line) => logs.push(line),
+    ...(options.role ? { role: options.role } : {}),
   });
   const line = (): NotchLine | null => surface.current().line;
   const said = (): string => text(line()?.say);
@@ -277,6 +280,31 @@ describe('keep an eye on this', () => {
     await away.speak('Tell me when Sam replies');
     expect(away.said()).toBe('I cannot reach your mail right now, so I cannot do that.');
     expect(away.eyes).toEqual([false]);
+  });
+
+  // The owner, 3 December 2026: "when I say, 'get the reply from support', then it knows the support is" whoever
+  // has that role in the organisation. It used to chase a name it did not know.
+  test('a role said where a name would stand is the person of the organisation who has it; two people with it are asked about by name', async () => {
+    const asked: string[] = [];
+    const h = harness({ role: (word) => { asked.push(word); return /^support$/i.test(word) ? ['Sam'] : []; } });
+    await h.speak('Tell me when support replies');
+    expect(h.said()).toBe('Eye on mail from Sam. I will tell you when Sam replies, even if it is covered.');
+    expect(h.standing.counts().eyes).toBe(1);
+    expect(asked).toContain('support');
+    // The same for a chase: it is Sam's answer that is chased.
+    const chase = harness({ role: (word) => (/^support$/i.test(word) ? ['Sam'] : []) });
+    await chase.speak("get support's answer on the contract by Friday");
+    expect(chase.said()).toContain('Sam');
+    expect(chase.said()).not.toMatch(/support/i);
+    // Two people with one role: which of them is not guessed.
+    const two = harness({ role: () => ['Sam', 'Leo'] });
+    await two.speak('Tell me when support replies');
+    expect(two.said()).toBe('2 people are support: Sam and Leo. Say the name.');
+    expect(two.standing.counts().eyes).toBe(0);
+    // A word nobody has as a role is a name, as before.
+    const none = harness({ role: () => [] });
+    await none.speak('Tell me when Sam replies');
+    expect(none.standing.counts().eyes).toBe(1);
   });
 
   // The owner, 3 December 2026, asked whether a watch asked for with no mail should say that it needs mail: yes.

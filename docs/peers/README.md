@@ -1065,6 +1065,50 @@ Anna hi", "I need Leo and Anna to know I am late", "let Leo know I am late, Anna
 - Tried with a scripted model only. What a real model answers to "let Leo know I am late, Anna
   too" was not run.
 
+## A role for each person (3 December)
+
+The owner, asked about "get the reply from support", which started chasing a name the notch did
+not know: "Every person in the organization probably should have a role, right? That's one thing
+we need to add: when I say, 'get the reply from support', then it knows the support is" whoever
+it is.
+
+164. **A role is the owner's own word for what somebody does.** A word or two, up to 30
+     letters: "support", "design", "customer success". It is kept on this machine
+     (`role:<id>` in the peer store) and told to nobody: the other side does not learn it, and
+     has roles of its own.
+165. **It is given by saying it, at once.** "Leo is support", "Leo is our designer", "Leo does
+     sales", "make Leo our accountant" for the roles people have (`ROLE_KNOWN`); with the word
+     "role" any word or two is one: "Leo's role is field tech". The line says how it is used:
+     "Leo is support now. Say "tell support …" and it goes to Leo." Taken away with "Leo has no
+     role". "Leo is late" and "Leo is the best" say something about Leo, and are instructions
+     like any other. A pronoun, somebody's name here, and "team" or "everyone" are no role.
+166. **Said where a name would stand, a role is whoever has it** (`withRoles`). "Tell support
+     the server is down", "ask the support team if the refund went through", "send the deck to
+     support", "find a time with support": each is done by the same code as with the name, with
+     the same line and the same moment to take it back, and the line shows the name. The model
+     reads the sentence with the name in it.
+167. **Only where somebody is addressed.** After a verb that goes to a person, when what follows
+     can follow a name ("the", "if", "hi", the end), and after "to", "from" or "with" at the
+     end of what is said. "Send support tickets to Leo", "ask Leo for support" and "I want to
+     support the team" are left as they were said.
+168. **Two people with one role are both meant.** "Tell support the server is down" shows
+     "Telling Leo and Anna: ..." (154). Where only one person can be meant (a watch on mail,
+     a chase) it says who has the role and asks for the name: "2 people are support: Sam and
+     Leo. Say the name."
+169. **A watch and a chase know it too.** "Tell me when support replies" and "get the reply
+     from support" are about the mail of the person who has the role
+     (`NotchStandingDeps.role`, README of the notch, 275).
+170. **The organisation shows each role,** before how the person is connected, and while
+     somebody has none it says how one is given.
+
+### Where it stops
+
+- A role is not shared. Each person names the others' roles on their own machine.
+- Nobody is asked for a role when they join: it is given when the owner says it.
+- A role nobody has is a word like any other: "tell sales hi" with no sales is for nobody.
+- Italian: the role itself can be any word with "role" said in English. "Leo è il supporto"
+  is not read.
+
 ## Limits
 
 - The engine answers a tool call in prose. Reading an id out of a sentence is done by the shape of

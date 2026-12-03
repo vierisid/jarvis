@@ -679,7 +679,8 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
   const questions: NotchQuestions | null = registry.add(notchQuestionsFeature(deps.questions ? { ...deps.questions, openDashboard: deps.openDashboard, actions } : undefined));
   // Mail (pass 7), and what stands on it (pass 11): an eye kept on a person's answer, and a chase.
   const mail: NotchMailLayer | null = registry.add(notchMailFeature(deps.mail ? { ...deps.mail, actions } : undefined));
-  registry.add(notchStandingFeature(deps.mail && deps.standing ? { ...deps.standing, db: deps.mail.db, actions } : undefined));
+  // A role of the organisation said where a name would stand ("get the reply from support") is the person who has it.
+  registry.add(notchStandingFeature(deps.mail && deps.standing ? { ...deps.standing, db: deps.mail.db, actions, role: (word) => people?.roleNames(word) ?? [] } : undefined));
   // Pass 8, the rest of it: the calendar as a source, calls and the connection, and the lines of the day.
   const memoryFacts = office?.memory;
   const soon: NotchSoon | null = registry.add(notchSoonFeature(deps.day ? { facts: memoryFacts ? (about) => memoryFacts.list(about) : undefined } : undefined));

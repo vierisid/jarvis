@@ -782,6 +782,8 @@ describe('the table of intents, as the parts hand it over', () => {
     'put.here': 'command screen acts',
     // "Repeat that": the last answer again (the owner, 3 December 2026). Opens something of the notch's own.
     'said.again': 'open none acts',
+    // "Leo is support": a role for somebody, the owner's own word for what they do, kept here (3 December 2026).
+    'people.role': 'command none acts',
     'teach.done': 'up create acts',
     'teach.watch': 'command create yes',
     'teach.undo': 'command screen acts',
