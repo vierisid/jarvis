@@ -152,6 +152,8 @@ export function mailCandidate(row: MailListed, owner: MailOwner): boolean {
 
 export class MailWatch {
   private looking: Promise<MailLook> | null = null;
+  /** The way the look under way got through by, once it has. Null while none is under way, or it has not. */
+  private under: string | null = null;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
   /** Threads the owner wrote in, kept for their voice. The newest read is kept longest. */
@@ -179,6 +181,18 @@ export class MailWatch {
     return this.last;
   }
 
+  /**
+   * Whether the mailbox can be read, as far as is known now. A look that is under way and has got through says
+   * so at once, without waiting for its end: going through the month takes minutes, and for all of them the
+   * notch went on saying that its browser was not signed in, after the owner had signed in (his report of 3
+   * December 2026: "it still says that Gmail is not connected [...] which is not true"). Otherwise it is what
+   * the last look that ended found. Null before any.
+   */
+  reached(): boolean | null {
+    if (this.under !== null) return true;
+    return this.last ? this.last.look.through !== null : null;
+  }
+
   /** Whether a look is under way now. A long one (the month) is not waited for by anything the owner is waiting on. */
   busy(): boolean {
     return this.looking !== null;
@@ -204,7 +218,7 @@ export class MailWatch {
         this.log(`[notch] looking at the mail failed: ${error instanceof Error ? error.message : String(error)}`);
         return { ...none, failed: true };
       },
-    ).finally(() => { this.looking = null; });
+    ).finally(() => { this.looking = null; this.under = null; });
     return this.looking;
   }
 
@@ -213,6 +227,8 @@ export class MailWatch {
     const way = await this.deps.reader();
     if (!way) return look;
     look.through = way.through;
+    // It got through: known from here on, however long the reading takes (`reached`).
+    this.under = way.through;
     const { reader } = way;
     const { store } = this.deps;
     const wait = this.deps.waitMs ?? MAIL_WAIT_MIN_MS;

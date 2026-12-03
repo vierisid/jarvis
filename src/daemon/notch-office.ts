@@ -123,6 +123,12 @@ export interface NotchOfficeOptions {
   google(): { isAuthenticated(): boolean; reconnectRequired(): string | null } | null;
   /** Whether Jarvis's own browser read the mailbox at its last look: true, false, or null when it has not looked yet. */
   mailRead(): boolean | null;
+  /**
+   * Looks at the mailbox now, for a short while, and says the same. Asked when the connections are shown and
+   * the mail is not known to be read: the owner may just have signed in (his report of 3 December 2026: he
+   * had, and the sheet went on saying that the browser was not signed in). Not given: what was last known.
+   */
+  mailCheck?(): Promise<boolean | null>;
   /** Shows Jarvis's own browser at Gmail, where the person signs in. */
   openMail(): Promise<void>;
   /** Opens the dashboard at one of its settings pages. */
@@ -157,9 +163,12 @@ export function notchOfficeDeps(options: NotchOfficeOptions): NonNullable<NotchR
     memory: { list: (about) => notchMemoryFacts(about), forget: (id) => notchForgetFact(options.db, id) },
     keys,
     voice: () => notchVoice(options.config()),
-    connections(): NotchConnection[] {
+    async connections(): Promise<NotchConnection[]> {
       const google = options.google();
-      const read = options.mailRead();
+      let read = options.mailRead();
+      if (read !== true && options.mailCheck) {
+        try { read = await options.mailCheck(); } catch { /* what was last known stands */ }
+      }
       const signedIn = google?.isAuthenticated() === true && !google.reconnectRequired();
       const again = google?.isAuthenticated() === true && !!google.reconnectRequired();
       return [

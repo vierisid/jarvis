@@ -1092,7 +1092,23 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     `MAIL_UNREACHED_MS`; not said again within the hour however often
     the way comes and goes). Until 2 December 2026 only the brain's log
     said it: on the owner's machine mail was dead for a day with no line,
-    nothing in the count and no row. The first looks of a brain say
+    nothing in the count and no row.
+    **After a sign-in it knows at once (3 December 2026).** The owner:
+    "I tried to connect Gmail [...] you open the browser, I sign in, but
+    it still says that Gmail is not connected in his own browser, which is
+    not true." Two things kept the old answer on the notch. The next look
+    was minutes away. And what was shown was what the last look that had
+    *ended* found: the look that got through after he signed in was the
+    month, which reads for minutes. Now a look that is under way and has
+    got through counts at once (`MailWatch.reached`). Wherever Gmail is
+    opened for him to sign in (the Connections sheet, Home's mail row, a
+    watch asked for with no mail), the mailbox is looked at again after 8,
+    15, 25, 40, 60, 90, 120, 180, 240 and 300 seconds, until a look gets
+    through (`MAIL_SIGNED_IN_CHECKS_MS`), and then it says, once: "Gmail
+    is connected. I can read your mail now." And the Connections sheet
+    looks for up to six seconds when it is opened while the mail is not
+    known to be read, saying "Looking at what is connected…" meanwhile.
+    The first looks of a brain say
     nothing: they come seconds apart, often before the desktop app with
     the tab has connected.
 

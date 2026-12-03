@@ -33,7 +33,8 @@ import { sendMail } from './send.ts';
 import { MailStore, type MailProposalRow } from './store.ts';
 import { MailTabTurn } from './tab.ts';
 import { mailFirstName, type MailPerson, type MailThread } from './thread.ts';
-import { MAIL_RECENT_DAYS, MailWatch, type MailLookKind, type MailReader } from './watch.ts';
+import { MAIL_RECENT_DAYS, MailWatch, type MailLook, type MailLookKind, type MailReader } from './watch.ts';
+import type { NotchPart } from '../protocol.ts';
 
 export const MAIL_GLANCE_MS = 60 * 1000;
 export const MAIL_RECENT_MS = 5 * 60 * 1000;
@@ -43,6 +44,14 @@ export const MAIL_FIRST_LOOK_MS = 20 * 1000;
 /** How long a reading of the calendar is good for. */
 const MAIL_CALENDAR_KEPT_MS = 10 * 60 * 1000;
 const GMAIL = 'mail.google.com';
+/**
+ * After Gmail was opened for the owner to sign in, the mailbox is looked at again at these moments, counted
+ * from the opening, until a look gets through: the first after 8 seconds, the last after five minutes. The
+ * ordinary looks are minutes apart, and the notch went on saying "not signed in" until the next one.
+ */
+export const MAIL_SIGNED_IN_CHECKS_MS: readonly number[] = [8_000, 15_000, 25_000, 40_000, 60_000, 90_000, 120_000, 180_000, 240_000, 300_000];
+/** What is said, once, when a look gets through after the owner was sent to sign in. */
+export const MAIL_CONNECTED: NotchPart[] = [{ em: 'Gmail' }, ' is connected. I can read your mail now.'];
 
 export interface NotchMailLayerDeps {
   db: Database;
@@ -52,6 +61,8 @@ export interface NotchMailLayerDeps {
   tab(): MailBrowser | null;
   /** Opens Gmail in the notch's own browser, in view, for the owner to sign in (./notch.ts, `signIn`). */
   signIn?: () => Promise<void>;
+  /** When the mailbox is looked at again after that, counted from the opening. Given by a test; otherwise `MAIL_SIGNED_IN_CHECKS_MS`. */
+  signedInChecksMs?: readonly number[];
   /** The mailbox through a connection, when one that reads threads exists. */
   connection?(): Promise<MailReader | null>;
   /** The calendar through a connection: null when none is connected. */
@@ -86,6 +97,12 @@ export interface NotchMailLayer {
   monthDue(): boolean;
   /** Whether the mailbox can be read now, by any way: Jarvis's own browser is signed in, or a connection reads it. Nothing is read. */
   reached(): Promise<boolean>;
+  /**
+   * Opens Gmail in the notch's own browser for the owner to sign in, and then looks again soon and again
+   * (`MAIL_SIGNED_IN_CHECKS_MS`) until the mailbox can be read, and says so once. Absent where there is no way
+   * to open it.
+   */
+  signIn?: () => Promise<void>;
   /** The owner's calendar between two moments, by whichever way reaches it, or null. */
   calendar(from: number, to: number): Promise<MailCalendarEvent[] | null>;
   /** What an eye and a chase need of the mailbox (../standing.ts). */
@@ -266,7 +283,45 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     waitMs: deps.waitMs,
     log,
   });
-  mail = attachNotchMail(inbox, { store, watch, mailbox, inGmail: () => inGmail, monthRead: () => sweptOnce, calendar, zone: deps.zone, actions: deps.actions, own: deps.own, signIn: deps.signIn, now, log });
+  // The owner is sent to sign in: from then on the mailbox is looked at again soon, and again, until it can be
+  // read, and then it is said. (His report of 3 December 2026: he signed in, and the notch went on saying that
+  // its browser was not signed in. The next look was minutes away, and then it read the month before it knew.)
+  let checking = 0;
+  const checkTimers = new Set<ReturnType<typeof setTimeout>>();
+  const afterSignIn = (): void => {
+    const run = ++checking;
+    const moments = deps.signedInChecksMs ?? MAIL_SIGNED_IN_CHECKS_MS;
+    const step = (at: number): void => {
+      if (run !== checking || at >= moments.length) return;
+      const timer = setTimeout(() => {
+        checkTimers.delete(timer);
+        void (async () => {
+          if (run !== checking) return;
+          // A look that is under way is the one that is waited for; one that got through says so at once.
+          if (watch.reached() !== true) { try { await lookNow('glance'); } catch { /* the next moment tries again */ } }
+          if (run !== checking) return;
+          if (watch.reached() === true) {
+            checking++;
+            log('[notch] mail can be read after the owner signed in');
+            inbox.remove('mail-unreached');
+            inbox.add({
+              id: 'mail-connected', subject: 'mail-connected', class: 'rest', speaks: true, once: true,
+              title: () => MAIL_CONNECTED,
+              play: async (stage) => { await stage.say(MAIL_CONNECTED, 3600, { mark: 'check', src: 'mail' }); return 'settled'; },
+            });
+            return;
+          }
+          step(at + 1);
+        })();
+      }, Math.max(0, moments[at]! - (at > 0 ? moments[at - 1]! : 0)));
+      (timer as { unref?: () => void }).unref?.();
+      checkTimers.add(timer);
+    };
+    step(0);
+  };
+  const signIn = deps.signIn ? async (): Promise<void> => { await deps.signIn!(); afterSignIn(); } : undefined;
+  let lookNow: (kind: MailLookKind) => Promise<MailLook> = (kind) => watch.look(kind);
+  mail = attachNotchMail(inbox, { store, watch, mailbox, inGmail: () => inGmail, monthRead: () => sweptOnce, calendar, zone: deps.zone, actions: deps.actions, own: deps.own, signIn, now, log });
 
   const timers: ReturnType<typeof setInterval>[] = [];
   let first: ReturnType<typeof setTimeout> | null = null;
@@ -289,6 +344,7 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     if (!deps.paused?.() && deps.modelReady?.() !== false && !result.failed) mail?.reached(result.through !== null);
     return result;
   };
+  lookNow = look;
   if (!deps.noClock) {
     // The last two days first: a reply to what came lately is ready within a minute. Then the month.
     first = setTimeout(() => { void look('recent').then(() => look('sweep')); }, MAIL_FIRST_LOOK_MS);
@@ -320,6 +376,7 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
       small: tokens(row),
     })),
     look,
+    ...(signIn ? { signIn } : {}),
     monthDue: () => monthDue,
     async reached() {
       try {
@@ -330,7 +387,7 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     calendar,
     standing: {
       onRead: (listener) => { readListeners.push(listener); },
-      ...(deps.signIn ? { signIn: () => deps.signIn!() } : {}),
+      ...(signIn ? { signIn } : {}),
       owner: () => mailFirstName({ name: watch.name(), address: '' }),
       look: async (from) => {
         const top = await look('glance');
@@ -369,7 +426,7 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
         return inSent === true ? true : inThread === null || inSent === null ? null : false;
       },
     },
-    stop: () => { if (first) clearTimeout(first); for (const timer of timers) clearInterval(timer); },
+    stop: () => { if (first) clearTimeout(first); for (const timer of timers) clearInterval(timer); checking++; for (const timer of checkTimers) clearTimeout(timer); checkTimers.clear(); },
   };
 }
 

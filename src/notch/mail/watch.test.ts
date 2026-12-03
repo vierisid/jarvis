@@ -510,3 +510,41 @@ describe('is a reply still an answer to the last word', () => {
     expect(other.store.proposal(waiting!.id)!.state).toBe('ready');
   });
 });
+
+// The owner, 3 December 2026: he signed in to Gmail in the notch's own browser, and the notch went on saying that
+// its browser was not signed in. It knew only what the last look that had ended found, and the look that was
+// reading his mail by then was the month: minutes long.
+describe('whether the mailbox can be read, as far as is known now', () => {
+  test('a look that is under way and got through says so at once, without waiting for its end', async () => {
+    const store = new MailStore(new Database(':memory:'));
+    let signedIn = false;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const reader: MailReader = { owner: async () => me.address, list: async () => { await held; return []; }, read: async () => [] };
+    const watch = new MailWatch({
+      reader: async () => (signedIn ? { reader, through: 'browser' } : null), store,
+      think: async (): Promise<MailThought> => { throw new Error('nothing is asked of the model here'); }, now: () => NOW, zone: 'UTC', log: () => {},
+    });
+    // Before any look nothing is known.
+    expect(watch.reached()).toBeNull();
+    await watch.look('glance');
+    expect(watch.reached()).toBe(false);
+    // He signs in. The next look gets through, and is still reading.
+    signedIn = true;
+    const looking = watch.look('sweep');
+    for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+    expect(watch.busy()).toBe(true);
+    // The last look that ended still found no way: that is what the notch went on saying.
+    expect(watch.lastLook()!.look.through).toBeNull();
+    // What is true now: the mailbox is being read.
+    expect(watch.reached()).toBe(true);
+    release();
+    await looking;
+    expect(watch.busy()).toBe(false);
+    expect(watch.reached()).toBe(true);
+    // Signed out again, a look that ends says so.
+    signedIn = false;
+    await watch.look('glance');
+    expect(watch.reached()).toBe(false);
+  });
+});

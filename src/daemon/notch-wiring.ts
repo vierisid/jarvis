@@ -587,8 +587,20 @@ export function startNotch(late: NotchLate): void {
         sidecars: sidecarManager,
         google: googleAuthNow,
         // Whether its own browser read the mailbox at the last look. Null before any look.
-        mailRead: () => { const last = notchReal?.mail?.watch.lastLook(); return last ? last.look.through !== null : null; },
+        // A look that is under way and got through counts at once: the month takes minutes to read.
+        mailRead: () => notchReal?.mail?.watch.reached() ?? null,
+        // Looked at now when the sheet is opened and it is not known to be read: the owner may just have signed in.
+        mailCheck: async () => {
+          const layer = notchReal?.mail;
+          if (!layer) return null;
+          if (layer.watch.reached() === true) return true;
+          if (!layer.watch.busy()) await Promise.race([layer.look('glance').catch(() => null), new Promise((resolve) => setTimeout(resolve, 6000))]);
+          return layer.watch.reached();
+        },
         openMail: async () => {
+          // Through the mail layer when it is there: it looks again soon after, and says when the mail can be read.
+          const layer = notchReal?.mail;
+          if (layer?.signIn) { await layer.signIn(); return; }
           const browser = notchMailBrowser(sidecarManager);
           if (!browser) throw new Error('no desktop app with a browser is connected');
           await browser.navigate('https://mail.google.com/', { headless: false });

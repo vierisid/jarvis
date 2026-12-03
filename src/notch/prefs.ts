@@ -247,10 +247,14 @@ export function attachNotchPrefs(deps: NotchPrefsDeps): NotchPrefs {
   async function connections(stage: NotchStage): Promise<void> {
     for (;;) {
       let list: NotchConnection[] = [];
+      // What is connected may be looked at just now (the mail, after a sign-in): the notch says so while it is,
+      // and is not blank for those seconds.
+      let known = false;
+      void stage.wait(400).then(() => { if (!known) stage.put({ id: stage.id(), kind: 'work', say: ['Looking at what is connected…'], steps: 0, done: 0, mood: 'look' }); }, () => { /* the stage ended */ });
       try { list = (await deps.connections?.()) ?? []; } catch (error) {
         if (error instanceof NotchStageEnded) throw error;
         log(`[notch] the connections could not be read: ${error instanceof Error ? error.message : String(error)}`);
-      }
+      } finally { known = true; }
       const blocks: NotchBlock[] = [
         ...(list.length ? list.map((one): NotchBlock => ({
           kind: 'row', id: one.id, lead: one.name, say: [one.how],

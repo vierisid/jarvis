@@ -31,7 +31,7 @@ const signedOutTab: MailBrowser = {
   evaluate: async () => { throw new MailSignedOut(); },
 };
 
-function harness(browser: MailBrowser | null, think: (text: string) => string, more: { signIn?: () => Promise<void> } = {}) {
+function harness(browser: MailBrowser | null, think: (text: string) => string, more: { signIn?: () => Promise<void>; connection?: () => Promise<MailReader | null>; signedInChecksMs?: number[] } = {}) {
   /** The time, which a test can move on. */
   const clock = { now: NOW };
   let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
@@ -55,6 +55,8 @@ function harness(browser: MailBrowser | null, think: (text: string) => string, m
     log: (line) => { logs.push(line); },
     noClock: true,
     ...(more.signIn ? { signIn: more.signIn } : {}),
+    ...(more.connection ? { connection: more.connection } : {}),
+    ...(more.signedInChecksMs ? { signedInChecksMs: more.signedInChecksMs } : {}),
   });
   const line = (): NotchLine | null => surface.current().line;
   const page = (message: unknown): void => onEvent('pc', { event_type: NOTCH_MESSAGE_EVENT, payload: { message } });
@@ -489,5 +491,63 @@ describe('the look before a chase writes again', () => {
     await settle();
     expect({ state: w.standing.store.chases()[0]!.state, mails: w.sent.length }).toEqual({ state: 'on', mails: 2 });
     expect(w.sent[1]).toContain('Following up on my note below.');
+  });
+});
+
+// The owner, 3 December 2026: "I tried to connect Gmail [...] you open the browser, I sign in, but it still says
+// that Gmail is not connected in his own browser, which is not true. It is connected."
+describe('after the owner was sent to sign in', () => {
+  const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+  const reader: MailReader = { owner: async () => 'sam@lumen.example', list: async () => [], read: async () => [] };
+
+  test('the mailbox is looked at again soon, and again, until it can be read; then it is said, once', async () => {
+    let signedIn = false;
+    let opened = 0;
+    let asked = 0;
+    const h = harness(null, () => '{}', { signIn: async () => { opened++; }, connection: async () => { asked++; return signedIn ? reader : null; }, signedInChecksMs: [30, 60, 90, 120, 150] });
+    expect(await h.layer.look('glance')).toMatchObject({ through: null });
+    expect(h.layer.watch.reached()).toBe(false);
+    const before = asked;
+    await h.layer.signIn!();
+    expect(opened).toBe(1);
+    // The first moment comes while he is still signing in: looked at, and not there yet. Nothing is said.
+    await wait(45);
+    expect(asked).toBeGreaterThan(before);
+    expect(h.layer.watch.reached()).toBe(false);
+    expect(h.line()).toBeNull();
+    // He is in. The next moment finds it, and says so.
+    signedIn = true;
+    await wait(60);
+    await settle();
+    expect(h.layer.watch.reached()).toBe(true);
+    expect(h.said()).toBe('Gmail is connected. I can read your mail now.');
+    expect(h.logs).toContain('[notch] mail can be read after the owner signed in');
+    // It is not looked at for this any more, and not said again.
+    const after = asked;
+    await wait(120);
+    expect(asked).toBe(after);
+    expect(h.logs.filter((line) => line.includes('after the owner signed in'))).toHaveLength(1);
+    h.layer.stop();
+  });
+
+  test('never signed in: it looks at each of its moments and no more, and says nothing', async () => {
+    let asked = 0;
+    const h = harness(null, () => '{}', { signIn: async () => {}, connection: async () => { asked++; return null; }, signedInChecksMs: [10, 20, 30] });
+    await h.layer.signIn!();
+    await wait(80);
+    await settle();
+    expect(asked).toBe(3);
+    expect(h.logs.filter((line) => line.includes('after the owner signed in'))).toEqual([]);
+    expect(h.said()).not.toContain('connected');
+    h.layer.stop();
+  });
+
+  test('stopped, nothing more is looked at', async () => {
+    let asked = 0;
+    const h = harness(null, () => '{}', { signIn: async () => {}, connection: async () => { asked++; return null; }, signedInChecksMs: [20, 40] });
+    await h.layer.signIn!();
+    h.layer.stop();
+    await wait(70);
+    expect(asked).toBe(0);
   });
 });

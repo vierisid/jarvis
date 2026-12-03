@@ -11,7 +11,7 @@ import { createEntity } from '../vault/entities';
 import { createFact, getFact } from '../vault/facts';
 import { FactSuppressedError } from '../vault/memory-suppression';
 import { closeDb, getDb, initDatabase } from '../vault/schema';
-import { notchForgetFact, notchKeyPairs, notchKeysRefusal, notchMemoryFacts } from './notch-office.ts';
+import { notchForgetFact, notchKeyPairs, notchKeysRefusal, notchMemoryFacts, notchOfficeDeps } from './notch-office.ts';
 
 let dir = '';
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'notch-office-')); initDatabase(join(dir, 'jarvis.db')); });
@@ -80,5 +80,49 @@ describe('the keys, as a desktop app answers them', () => {
     expect(notchKeysRefusal(new Error('notch.keys: talk and yes cannot be the same two keys'))).toBe('Talk and yes cannot be the same two keys.');
     expect(notchKeysRefusal(new Error('notch.keys: the keys could not be saved: open C:\\\\Users\\\\x: access denied'))).toBe('This computer could not save them.');
     expect(notchKeysRefusal(new Error('RPC_TIMEOUT'))).toBe('This computer did not take them.');
+  });
+});
+
+// The owner, 3 December 2026: "I tried to connect Gmail [...] you open the browser, I sign in, but it still says
+// that Gmail is not connected in his own browser, which is not true. It is connected."
+describe('what the connections say of Gmail', () => {
+  const office = (more: { read: boolean | null; check?: () => Promise<boolean | null> }) => {
+    let opened = 0;
+    const deps = notchOfficeDeps({
+      db: {} as never, config: () => ({}) as never,
+      sidecars: { dispatchRPC: async () => ({}), getConnectedSidecars: () => [] } as never,
+      google: () => null, mailRead: () => more.read, ...(more.check ? { mailCheck: more.check } : {}),
+      openMail: async () => { opened++; }, openPage: () => {},
+    });
+    return { deps, opened: () => opened };
+  };
+  const gmail = async (deps: ReturnType<typeof office>['deps']) => (await deps.connections!()).find((one) => one.id === 'gmail')!;
+
+  test('when the mail is not known to be read, it is looked at as the connections are shown: signed in a moment ago, it says connected', async () => {
+    let checked = 0;
+    const justSignedIn = office({ read: false, check: async () => { checked++; return true; } });
+    expect(await gmail(justSignedIn.deps)).toEqual({ id: 'gmail', name: 'Gmail', state: 'on', how: 'I read it in my own browser, signed in as you.' });
+    expect(checked).toBe(1);
+    // Still not signed in, after the look: it says so.
+    const still = office({ read: false, check: async () => false });
+    expect(await gmail(still.deps)).toMatchObject({ state: 'again', how: 'My own browser is not signed in to Gmail.' });
+    // Known to be read: nothing more is looked at.
+    let again = 0;
+    const read = office({ read: true, check: async () => { again++; return false; } });
+    expect(await gmail(read.deps)).toMatchObject({ state: 'on' });
+    expect(again).toBe(0);
+  });
+
+  test('a look that fails, and a brain with no way to look, say what was last known', async () => {
+    const broken = office({ read: false, check: async () => { throw new Error('the browser did not answer'); } });
+    expect(await gmail(broken.deps)).toMatchObject({ state: 'again' });
+    expect(await gmail(office({ read: null }).deps)).toMatchObject({ state: 'off', how: 'I have not looked at your mail yet.' });
+    expect(await gmail(office({ read: true }).deps)).toMatchObject({ state: 'on' });
+  });
+
+  test('"Connect" on Gmail opens it for the owner to sign in', async () => {
+    const one = office({ read: false });
+    await one.deps.connect!('gmail', null);
+    expect(one.opened()).toBe(1);
   });
 });
