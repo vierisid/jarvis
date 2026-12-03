@@ -55,7 +55,6 @@ import { notchPutFeature, type NotchPutDeps, type NotchPutter } from './put.ts';
 import { notchStandingFeature } from './standing.ts';
 import { notchPeopleFeature, type NotchPeople } from './people.ts';
 import type { PeerLink } from '../peers/link.ts';
-import type { PeerSetupLike } from '../peers/setup.ts';
 import type { PeerFileFound } from './people-files.ts';
 import { PeerStore } from '../peers/store.ts';
 import { notchAgentsFeature, type NotchAgentWorkflows, type NotchAgents } from './agents.ts';
@@ -238,8 +237,6 @@ export interface NotchRealDeps {
     db: Database; link: PeerLink; openPage(sidecarId: string | null, url: string): Promise<boolean>;
     /** Does a request the person said yes to (src/daemon/notch-peers.ts). */
     work?: (request: { from: string; words: string }) => Promise<{ ok: true; answer: string } | { ok: false }>;
-    /** Getting in: the engine put in place, and the server for whoever makes an organisation. */
-    setup?: PeerSetupLike;
     /** Files between Pillows: where one is kept while it crosses, and how one that arrived is saved (./people-files.ts). */
     files?: {
       dir: string;

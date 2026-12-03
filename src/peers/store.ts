@@ -173,16 +173,6 @@ export class PeerStore {
     else this.db.run('INSERT INTO notch_peer_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
   }
 
-  /** What the organisation is called here. Null until it has a name. */
-  org(): string | null {
-    const row = this.db.query('SELECT value FROM notch_peer_meta WHERE key = ?').get('org') as { value: string } | null;
-    return row?.value || null;
-  }
-
-  setOrg(name: string): void {
-    this.db.run('INSERT INTO notch_peer_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', ['org', name]);
-  }
-
   /** Notes something that went out. `again` is the id it was first sent under, when it is asked once more. */
   sent(row: { id: string; to: string; kind: PeerSentKind; words: string; options?: string[]; again?: string }): void {
     this.db.run('INSERT OR REPLACE INTO notch_peer_sent (id, to_id, kind, words, options_json, sent_at, first_id) VALUES (?, ?, ?, ?, ?, ?, ?)',

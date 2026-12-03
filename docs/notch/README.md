@@ -4407,10 +4407,11 @@ What is not done, or not proven:
 
 ## Your organisation
 
-The people whose Jarvises this one may talk to: Home's row for them, signing in, joining two
-machines with a code, "Tell Leo ...", "Ask Leo: Thursday or Friday?". It is dark unless
-`JARVIS_PEERS_ENGINE` is set, and it is described with its rules and limits in
-[docs/peers/README.md](../peers/README.md). The notch's part is `src/notch/people.ts`.
+The people whose Jarvises this one may talk to: Home's row for the team, "Tell Leo ...", "Ask
+Leo: Thursday or Friday?". It runs on hosted Jarvis only, when the system config carries a
+`usejarvis_collab` block; the team is kept in the hosting dashboard. It is described with its
+rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part is
+`src/notch/people.ts`.
 
 ## The keys
 

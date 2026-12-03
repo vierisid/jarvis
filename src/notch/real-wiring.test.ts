@@ -390,7 +390,7 @@ describe('Home, with every part given', () => {
     await w.link.refresh();
     fill(w);
     const opens: [row: string, title: string][] = [
-      ['see', 'What I see'], ['learned', 'Jobs you showed me: 1'], ['people', 'Your organisation'], ['agents', 'Your agents'],
+      ['see', 'What I see'], ['learned', 'Jobs you showed me: 1'], ['people', 'Your team'], ['agents', 'Your agents'],
       ['chases', 'What I am chasing'], ['eyes', 'What I keep an eye on'], ['calls', 'After the call with Sam'],
     ];
     const seen: [string, string][] = [];

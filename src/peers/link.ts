@@ -450,7 +450,7 @@ export class PeerLink {
 
   /** The engine's `onNotice`. */
   readonly notice = (method: string): void => {
-    // The engine that comes with Jarvis says it with its own notice; an engine named by hand may be another connector.
+    // The engine that comes with Jarvis says it with its own notice; one hosting names in engine_path may be another connector.
     if (method !== 'notifications/jarvis/arrival' && method !== 'notifications/claude/channel') return;
     for (const listener of this.arrivalListeners) { try { listener(); } catch { /* a listener's own fault */ } }
   };

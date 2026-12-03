@@ -1,24 +1,23 @@
 /**
- * Your organisation: the people whose Jarvises may talk to each other.
+ * Your team: the people whose Jarvises may talk to each other.
  *
  * The prototype (v15, "Your organisation"): Home has a row for it; a sheet
  * lists who is in it; "Tell Leo the review moved" goes to his notch and
  * "Leo saw it." comes back; "Ask Leo: Thursday or Friday?" reaches him as a
  * line he answers with one key. This file is those scenes on the real thing.
  *
- * What carries the words is the collab engine behind src/peers/link.ts. Two
- * machines are joined by a code that one reads to the other, and each then
- * names the other. So an organisation here is: a name the first of them
- * gave it, and the people this machine was joined with. There is no list
- * kept anywhere else, no admin and no invitation by mail yet.
+ * What carries the words is the collab engine behind src/peers/link.ts. It
+ * runs on hosted Jarvis only (src/peers/managed.ts): who is in the team is
+ * set in the hosting dashboard, hosting links the machines, the roster names
+ * the people, and the brain signs itself in. Nothing is made, joined,
+ * invited, left or removed here.
  *
  * The rules (docs/peers/README.md states them with their numbers):
  *
  *   - Saying is approval. "Tell Leo ..." goes with a window to take it back
  *     and no question. Nothing is sent that the person did not say, except
- *     three small notes: "seen" when they pressed ok on a message, the pick
- *     when they answered a question, and the organisation's name when
- *     somebody joined. What they said about the reader is turned to the
+ *     two small notes: "seen" when they pressed ok on a message, and the pick
+ *     when they answered a question. What they said about the reader is turned to the
  *     reader ("tell Leo I love him" reaches Leo as "I love you"), and the
  *     line shows the words as they will go before they do (./people-read.ts).
  *   - Any way of saying it. The fixed words below are tried first and need
@@ -27,22 +26,12 @@
  *     as the fixed words: never anything of the model's own.
  *   - What another person wrote is shown, word for word, and nothing else is
  *     done with it. No model reads it and nothing runs on it.
- *   - A decision of the engine (sign in here? connect with this device?) is
- *     put on the notch as one line, and only the key pressed there answers it.
- *     One exception: whoever makes an organisation is signed in at the server
- *     their own machine runs without that line. Making it was the yes.
- *   - A pairing code is shown and typed on the notch. It is in no log, no
- *     list of what was asked, and no model sees it.
+ *   - A decision of the engine (a request, a result, a rule) is put on the
+ *     notch as one line, and only the key pressed there answers it. The
+ *     sign-in's own are answered by the brain, for hosting only
+ *     (src/peers/managed.ts).
  *   - Not now is never no: a message or a question that was left alone waits
  *     in the count. One that was answered is never shown again.
- *
- * GETTING IN (src/peers/setup.ts, given as `setup`). Whoever makes an
- * organisation hosts it: "Make an organisation" starts its server on this
- * machine, and a row in Home turns it off and on. Whoever is invited gets
- * three things from the host (the address, a name, a password, shown once on
- * the host's notch) and "Join an organisation" takes the engine from that
- * address. Without `setup` the engine is one that was named by hand, at a
- * server somebody else runs, and none of that is offered.
  *
  * A REQUEST is the other thing that crosses: "Ask Leo's Pillow what changed
  * in the last deck." It is asked of the other person's Jarvis, not of the
@@ -73,13 +62,9 @@ import type { NotchBlock, NotchPart } from './protocol.ts';
 import type { NotchLineExtras, NotchStage } from './stage.ts';
 import { playDecidable, playSend } from './decide.ts';
 import { NotchStageEnded } from './stage.ts';
-import { peerLoginName } from '../peers/host.ts';
-import { ENGINE_TARGET_SAID, peerServerAddress } from '../peers/install.ts';
-import { PEER_READ_MS, engineErrorCode } from '../peers/link.ts';
-import type { PeerDecision, PeerItem, PeerLink, PeerPerson, PeerRequest, PeerSent } from '../peers/link.ts';
-import { PEER_AGENT_SENTENCE_MAX, PEER_FILE_WHAT_MAX, PEER_LOOK_APP_MAX, PEER_LOOK_WHAT_MAX, PEER_OPTIONS_MAX, PEER_OPTION_MAX, PEER_ORG_MAX, peerNoteRead, peerNoteText, peerPlain } from '../peers/notes.ts';
+import type { PeerItem, PeerLink, PeerPerson, PeerRequest, PeerSent } from '../peers/link.ts';
+import { PEER_AGENT_SENTENCE_MAX, PEER_FILE_WHAT_MAX, PEER_LOOK_APP_MAX, PEER_LOOK_WHAT_MAX, PEER_OPTIONS_MAX, PEER_OPTION_MAX, peerNoteRead, peerNoteText, peerPlain } from '../peers/notes.ts';
 import type { PeerNote } from '../peers/notes.ts';
-import type { PeerSetupLike, SetupHosted, SetupJoined, SetupStep } from '../peers/setup.ts';
 import type { PeerRequestRow, PeerStore, PeerSentRow } from '../peers/store.ts';
 import { readAs, routeByIntents, type NotchIntent } from './intents.ts';
 import { NOTCH_NOT_CAUGHT } from './asks.ts';
@@ -118,9 +103,6 @@ export const NOTCH_PEOPLE_SAY_MAX = 600;
 export const NOTCH_PEOPLE_ASK_WAIT_MS = 10 * 60_000;
 /** How often what arrived is looked for when nothing announced it. */
 export const NOTCH_PEOPLE_TICK_MS = 30_000;
-/** How long signing in, and waiting for a code to be used, may take: a little more than the engine gives each. */
-export const NOTCH_PEOPLE_SIGN_IN_MS = 6 * 60_000;
-export const NOTCH_PEOPLE_CODE_MS = 12 * 60_000;
 /** How long the engine has to come back with its first question before the notch stops waiting on it. */
 export const NOTCH_PEOPLE_ENGINE_WAIT_MS = 20_000;
 /** The most of a request that can be read here. A longer one cannot be said yes to on the notch. */
@@ -221,8 +203,6 @@ export interface NotchPeopleDeps {
    * (./put.ts), or null. For "send this to Leo".
    */
   look?: () => { what: string; rows: string[][]; app: string } | null;
-  /** Getting in: the engine put in place, and the server for whoever makes an organisation (src/peers/setup.ts). */
-  setup?: PeerSetupLike;
   /**
    * A time that is free for two people (./people-time.ts): how the owner's
    * calendar is read. Without it no time is looked for, and a comparing
@@ -278,12 +258,10 @@ export interface NotchPeople {
   roleNames(word: string): string[];
   /** Home's row. Null while there is nothing to say about an organisation. */
   row(): NotchBlock | null;
-  /** Home's rows: that one, and the server's when this machine runs it. */
+  /** Home's rows: that one. */
   rows(): NotchBlock[];
   /** The organisation's sheet. Comes back when it is closed. */
   open(stage: NotchStage): Promise<void>;
-  /** The server's row in Home: stops it when it is on, starts it when it is off. */
-  server(stage: NotchStage): Promise<void>;
   /** Words the notch acts on itself: "tell Leo ...", "ask Leo ...", "show my organisation". */
   route(text: string): { did: string; run(): void } | null;
   /** Its words, as intents of the one table (./intents.ts). `route` is the first of them that takes a sentence. */
@@ -401,15 +379,11 @@ export function peopleLines(text: string, max: number): string[] {
 
 export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   const { inbox, link, store } = deps;
-  const setup = deps.setup ?? null;
   /**
-   * Managed mode (src/peers/managed.ts): the team is kept by hosting. Nothing
-   * is made, joined, invited, left or removed here, and the brain signs itself
-   * in. Telling, asking, requests, files and every question about them are as
-   * they are.
+   * The team is kept by hosting (src/peers/managed.ts). Nothing is made,
+   * joined, invited, left or removed here, and the brain signs itself in.
    */
-  const managed = setup?.managed?.() ?? false;
-  /** What the team is called, in managed mode: its organisations, by name. */
+  /** What the team is called: its organisations, by name. */
   const teamName = (): string => {
     const names = link.teams();
     return names.length ? names.join(', ') : 'Your team';
@@ -425,7 +399,6 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   (timer as { unref?: () => void } | null)?.unref?.();
 
   const person = (id: string): PeerPerson | null => link.people().find((one) => one.id === id) ?? null;
-  const orgName = (): string | null => store.org();
   const others = (): PeerPerson[] => link.people();
 
   /**
@@ -440,7 +413,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   }
 
   function sorry(sent: Extract<PeerSent, { ok: false }>): NotchPart[] {
-    if (sent.why === 'signed_out') return managed ? ['I am not signed in to your team right now. I am signing in again. It was not sent.'] : ['You are signed out. Open your organisation in Home and sign in. It was not sent.'];
+    if (sent.why === 'signed_out') return ['I am not signed in to your team right now. I am signing in again. It was not sent.'];
     if (sent.why === 'offline') return ['I have no line to the others now. It was not sent.'];
     // Handed to the line, and the line broke: it is not known, and is not called "not sent".
     if (sent.why === 'unknown') return ['The line broke while it went. I do not know whether it arrived.'];
@@ -499,11 +472,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     ...(deps.files.paceMs !== undefined ? { paceMs: deps.files.paceMs } : {}), ...(deps.files.retryMs !== undefined ? { retryMs: deps.files.retryMs } : {}),
   }) : null;
 
-  // --- signing in and connecting ---
-
-  const hostOf = (address: string | null | undefined): string => { try { return new URL(address ?? '').host; } catch { return ''; } };
-  /** A tunnel that puts a page of its own in front of a browser the first time it is visited. */
-  const tunnelled = (address: string | null | undefined): boolean => /\.ngrok(-free)?\.(app|dev|io)$/i.test(hostOf(address).replace(/:\d+$/, ''));
+  // --- waiting on the engine ---
 
   /**
    * Waiting on the engine, in view.
@@ -539,465 +508,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     };
   }
 
-  /** Signs in at the engine's server. True when signed in at the end. */
-  async function signIn(stage: NotchStage): Promise<boolean> {
-    if (link.account().signedIn) return true;
-    let opened: boolean | null = null;
-    let agreed = false;
-    const waiting = watch(stage);
-    waiting.line(['Reaching the server…']);
-    waiting.within(engineWait);
-    const call = link.call('account', { action: 'login' }, {
-      server: async (decision) => {
-        waiting.reached();
-        if (waiting.over()) return null;
-        const answer = await stage.offer(['Sign in at ', em(decision.host ?? 'the server'), '? What you send the others goes through it, sealed. It cannot be changed later.'], 'sign in');
-        agreed = answer.act === 'yes';
-        if (agreed) waiting.line(['Opening the sign-in page…']);
-        return agreed ? { choice: 'yes' } : null;
-      },
-      page: async (decision) => {
-        waiting.reached();
-        if (waiting.over()) return null;
-        opened = decision.url ? await deps.openPage(stage.from(), decision.url) : false;
-        if (!opened) return null;
-        waiting.line(tunnelled(decision.url) ? ['Sign in on the page I opened. The tunnel may ask you to press "Visit Site" first. I wait here.'] : ['Sign in on the page I opened. I wait here.']);
-        return {};
-      },
-    }, NOTCH_PEOPLE_SIGN_IN_MS).then((result) => result.text, () => '');
-    const text = await Promise.race([call, waiting.gone]);
-    await link.refresh();
-    if (link.account().signedIn || (text !== 'stop' && text !== 'late' && /^(Logged in:|Already logged in)/.test(text))) {
-      await stage.say(['Signed in.'], 1600, { mark: 'check' });
-      return true;
-    }
-    if (text === 'stop') await stage.say(opened ? ['I stopped waiting. If you finish on the page, you are signed in all the same.'] : ['Stopped. Nothing was signed in.'], 3400);
-    else if (text === 'late') await stage.say(['I could not reach the server. Try again in a moment.'], 3200, { mood: 'sorry' });
-    else if (opened === false) await stage.say(['I could not open the sign-in page on this machine.'], 3200, { mood: 'sorry' });
-    else if (opened) await stage.say(['That did not sign in. Try again from Home.'], 3200, { mood: 'sorry' });
-    // Said yes, and no page ever came: the server did not answer.
-    else if (agreed) await stage.say(['I could not reach the server. Try again in a moment.'], 3200, { mood: 'sorry' });
-    return false;
-  }
-
   type Waiting = ReturnType<typeof watch>;
-
-  /** "Connect with this device? Name them." The name the person types is the only name the device ever has here. */
-  function nameThem(stage: NotchStage, named: { name: string; reached?: boolean }, waiting: Waiting) {
-    return async (decision: PeerDecision): Promise<Record<string, unknown> | null> => {
-      waiting.reached();
-      if (waiting.over()) return null;
-      named.reached = true;
-      let say: NotchPart[] = ['The code matched. Name them.'];
-      for (;;) {
-        const id = stage.id();
-        stage.put({
-          id, kind: 'ask', say, placeholder: 'Their name, for example Leo', yes: 'connect', focus: true, stay: true, mood: 'look',
-          blocks: [{ kind: 'note', say: decision.device ? ['The keys of that laptop were checked with the code. Its number begins ', em(decision.device.slice(0, 8)), '.'] : ['The keys of that laptop were checked with the code.'] }],
-        });
-        const answer = await stage.answer(id, ['ask', 'no']);
-        if (answer.act !== 'ask') return { choice: 'reject' };
-        const name = peopleName(answer.text ?? '');
-        if (!name) { say = ['A name first. What do you call them?']; continue; }
-        if (others().some((one) => one.name.toLowerCase() === name.toLowerCase() && one.id !== decision.device)) { say = ['You already call someone ', em(name), '. Another name.']; continue; }
-        named.name = name;
-        // The other side names this machine too, in its own time: said, and Esc stops the waiting.
-        waiting.line(['Connecting with ', em(name), '…']);
-        return { choice: 'accept', localName: name };
-      }
-    };
-  }
-
-  function ownDevice(stage: NotchStage, named: { name: string }, waiting: Waiting) {
-    return async (): Promise<Record<string, unknown> | null> => {
-      if (waiting.over()) return null;
-      const answer = await stage.choose(['Is that another laptop of your own?'], ['Yes, mine', 'No']);
-      if (answer.act !== 'pick') return null;
-      waiting.line(['Connecting with ', em(named.name || 'it'), '…']);
-      return answer.index === 0 ? { choice: 'own_device', label: named.name || 'My laptop' } : { choice: 'not_own_device' };
-    };
-  }
-
-  /** What the engine said at the end of connecting, as a line. True when two machines are joined. */
-  async function connected(stage: NotchStage, text: string, named: { name: string }, opener: boolean): Promise<boolean> {
-    if (!/^Connected with\b/.test(text)) {
-      if (/^The user did not enter a code/.test(text)) return false;
-      const code = engineErrorCode(text);
-      // The engine's own word for why, and nothing else of what it said: so that a failed connecting can be understood afterwards.
-      log(`[notch] connecting ended without a connection (${code ?? 'no reason given'})`);
-      if (code === 'not_connected' || code === 'not_logged_in') await stage.say(['I have no line to the server now. Try again in a moment.'], 3200, { mood: 'sorry' });
-      else await stage.say(opener ? ['That did not connect. Make a new code and try again.'] : ['That did not connect. Ask for a new code and try again.'], 3600, { mood: 'sorry' });
-      return false;
-    }
-    await link.refresh();
-    const org = orgName();
-    const name = named.name;
-    // The organisation's name is the first thing to cross.
-    const joined = others().find((one) => one.name === name);
-    if (opener && org && joined) void link.tell(joined.id, peerNoteText(`Organisation: ${org}`, { kind: 'org', name: org }));
-    await stage.say(opener && org ? [em(name), ' joined ', em(org), `. Your ${NOTCH_NAME}s can talk now.`] : ['Connected with ', em(name), `. Your ${NOTCH_NAME}s can talk now.`], 4000, { mood: 'proud', mark: 'check' });
-    return true;
-  }
-
-  /** Makes a code for somebody to type, and waits until they did. */
-  async function invite(stage: NotchStage): Promise<void> {
-    if (!(await signIn(stage))) return;
-    let code: string | null = null;
-    const making = watch(stage);
-    making.line(['Making a code…']);
-    making.within(engineWait);
-    const made = await Promise.race([
-      link.call('connect', { action: 'open' }, { code_shown: async (decision) => { making.reached(); if (making.over()) return null; code = decision.code ?? null; return { choice: 'done' }; } }, 60_000).then((result) => result.text, () => ''),
-      making.gone,
-    ]);
-    if (made === 'stop') { try { await link.call('connect', { action: 'cancel' }, {}, 15_000); } catch { /* it closes by itself */ } await stage.say(['Stopped. No code is open.'], 2400); return; }
-    if (!code) {
-      const why = made === 'late' ? 'not_connected' : engineErrorCode(made);
-      await stage.say(why === 'not_connected' || why === 'not_logged_in' ? ['I have no line to the server now. Try again in a moment.'] : ['I could not make a code now.'], 3200, { mood: 'sorry' });
-      return;
-    }
-    const named: { name: string; reached?: boolean } = { name: '' };
-    const waiting = watch(stage);
-    // Reached from the start: a code may be read out for as long as its window is open.
-    waiting.reached();
-    waiting.line(['Read them this code: ', em(code), '. They open their organisation and choose "Join with a code".'], 'look');
-    const wait = link.call('connect', { action: 'wait' }, { connect: nameThem(stage, named, waiting), own_device: ownDevice(stage, named, waiting) }, NOTCH_PEOPLE_CODE_MS).then((result) => result.text, () => '');
-    // Something else took the notch while the code was open: the window is closed with it. A code nobody can
-    // be asked about must not stay usable.
-    let ended = false;
-    void stage.wait(NOTCH_PEOPLE_CODE_MS).then(() => { /* the window ran out by itself */ }, () => {
-      if (ended) return;
-      void link.call('connect', { action: 'cancel' }, {}, 15_000).catch(() => { /* it closes by itself */ });
-      // Said when the notch is free again: somebody may be about to read that code out.
-      news('people:code-closed', ['The code I showed is closed.'], ['Something else came up, so the code I showed is closed. Invite again when you are ready.'], { ms: 4200 });
-    });
-    const outcome = await Promise.race([wait, waiting.gone]);
-    ended = true;
-    if (outcome === 'stop' || outcome === 'late') {
-      // The window is closed: nobody can use the code any more.
-      try { await link.call('connect', { action: 'cancel' }, {}, 15_000); } catch { /* it closes by itself in ten minutes */ }
-      await stage.say(named.reached ? ['I stopped waiting. Nothing was connected.'] : ['The code is closed. Nobody can use it now.'], 2600);
-      return;
-    }
-    if (!named.reached && !/^Connected with\b/.test(outcome)) { await stage.say(['Nobody used the code. It is closed now.'], 3000); return; }
-    await connected(stage, outcome, named, true);
-  }
-
-  /** Types the code somebody read out. */
-  async function join(stage: NotchStage): Promise<void> {
-    if (!(await signIn(stage))) return;
-    const named = { name: '' };
-    const waiting = watch(stage);
-    waiting.line(['One moment…']);
-    waiting.within(engineWait);
-    const text = await Promise.race([
-      link.call('connect', { action: 'code' }, {
-        code_wanted: async () => {
-          waiting.reached();
-          if (waiting.over()) return null;
-          const id = stage.id();
-          stage.put({ id, kind: 'ask', say: ['Type the code they read to you.'], placeholder: 'like sam#12-3456', yes: 'join', focus: true, stay: true, mood: 'listen', blocks: [] });
-          const answer = await stage.answer(id, ['ask', 'no']);
-          const typed = answer.act === 'ask' ? (answer.text ?? '').trim() : '';
-          if (!typed) return null;
-          waiting.line(['Checking the code with their laptop…']);
-          return { code: typed };
-        },
-        connect: nameThem(stage, named, waiting),
-        own_device: ownDevice(stage, named, waiting),
-      }, NOTCH_PEOPLE_CODE_MS).then((result) => result.text, () => ''),
-      waiting.gone,
-    ]);
-    if (text === 'stop') { await stage.say(['I stopped waiting. Nothing was connected.'], 2600); return; }
-    if (text === 'late') { await stage.say(['I have no line to the server now. Try again in a moment.'], 3200, { mood: 'sorry' }); return; }
-    await connected(stage, text, named, false);
-  }
-
-  // --- getting in: making one here, joining one from its address ---
-
-  /** Why the server, or the engine that goes with it, did not start. */
-  function hostSorry(failed: Extract<SetupHosted, { ok: false }>): NotchPart[] {
-    if (failed.why === 'address') return ['That address did not work for a tunnel. Try again with the one in your ngrok dashboard.'];
-    if (failed.why === 'tools') return ['I cannot start the server: ', em(failed.missing ?? 'a program it needs'), ' is not installed on this laptop.'];
-    if (failed.why === 'busy') return ['Something else already answers where the server would. Is another one running on this laptop?'];
-    if (failed.why === 'tunnel') {
-      // The tunnel program's own reason, by its number. The account's name is its own word, made readable.
-      const account = failed.account ? peerPlain(failed.account, 40) : '';
-      if (failed.code === '320') return account
-        ? ['That address belongs to another ngrok account. ngrok on this laptop is signed in as ', em(account), '. Sign it in with the right authtoken and try again.']
-        : ['That address belongs to another ngrok account than the one ngrok on this laptop is signed in to. Sign it in with the right authtoken and try again.'];
-      if (failed.code === '108') return ['Another ngrok is already running on your account. Close it and try again.'];
-      if (failed.code === '334') return ['That address already has a tunnel open somewhere else. Close that one and try again.'];
-      if (failed.code === '105' || failed.code === '107' || failed.code === '4018') return ['ngrok on this laptop is not signed in to an account. Add your authtoken and try again.'];
-      return failed.code ? ['ngrok would not open the tunnel at that address. It says ', em(`ERR_NGROK_${failed.code}`), '.'] : ['The tunnel did not come up at that address. Is ngrok signed in on this laptop?'];
-    }
-    if (failed.why === 'build') return ['The server is on, but I could not build the engine for this laptop.'];
-    if (failed.why === 'engine') return ['The server is on, but the engine did not start on this laptop.'];
-    if (failed.why === 'system') return ['There is no engine for this kind of machine yet.'];
-    return ['I could not start the server.'];
-  }
-
-  function joinSorry(failed: Extract<SetupJoined, { ok: false }>): NotchPart[] {
-    if (failed.why === 'no_build') return ['Their server has no engine for this kind of laptop yet. It is being built: try again in a few minutes.'];
-    if (failed.why === 'system') return ['There is no engine for this kind of machine yet.'];
-    if (failed.why === 'bad') return ['What came from that address is not the engine. Check the address with whoever made the organisation.'];
-    if (failed.why === 'disk') return ['I could not put the engine on this laptop.'];
-    if (failed.why === 'engine') return ['The engine did not start on this laptop.'];
-    return ['I could not reach that address.'];
-  }
-
-  /**
-   * The engine on this machine may still be signed in somewhere else: at the
-   * server of an organisation it was in before. An engine has one server for
-   * good, so the old one has to be left before the new one can be entered.
-   * Leaving sets its keys and its people aside. That is asked, once.
-   */
-  async function elsewhere(stage: NotchStage, address: string): Promise<'clear' | 'stay' | 'failed'> {
-    if (!setup) return 'clear';
-    await link.refresh();
-    const account = link.account();
-    if (!account.signedIn || !account.server || account.server.toLowerCase() === hostOf(address).toLowerCase()) return 'clear';
-    const answer = await stage.choose(['This laptop is still in an organisation at ', em(account.server), '. Leave it for this one? Its people here are set aside, not deleted.'], ['Leave it', 'Stay']);
-    if (answer.act !== 'pick' || answer.index !== 0) return 'stay';
-    if (!(await meanwhile(stage, ['Leaving…'], setup.fresh()))) return 'failed';
-    // Who is signed in is read again before anything goes on: the engine that runs now knows nobody.
-    await link.refresh();
-    return 'clear';
-  }
-
-  /**
-   * Signs in at the server this machine itself runs. No question and no
-   * page: making the organisation was the yes, the server named must be this
-   * machine's own, and the account is one that was made here a moment ago.
-   */
-  async function signInAsHost(stage: NotchStage, name: string): Promise<boolean> {
-    if (!setup) return false;
-    if (link.account().signedIn) return true;
-    const mine = hostOf(setup.hosting().address);
-    const login = peerLoginName(name);
-    if (!login || !mine) return false;
-    const made = await setup.myAccount(name);
-    if (!made.ok) return false;
-    const text = await link.call('account', { action: 'login' }, {
-      server: async (decision) => {
-        if ((decision.host ?? '').toLowerCase() !== mine.toLowerCase()) return null;
-        // No key answers this, so no key can have come too soon. The link takes no yes before a line could have been read: it waits that long.
-        // A stage that ended in that time gives no yes: the sign-in is not answered for a script that is gone.
-        try { await stage.wait(PEER_READ_MS + 100); } catch { return null; }
-        return { choice: 'yes' };
-      },
-      page: async (decision) => (decision.url && (await setup.signIn(decision.url, login, made.password)) ? {} : null),
-    }, NOTCH_PEOPLE_SIGN_IN_MS).then((result) => result.text, () => '');
-    await link.refresh();
-    return link.account().signedIn || /^(Logged in:|Already logged in)/.test(text);
-  }
-
-  /** Starts the server, and the engine with it, in view. `org`: it is being made now, under that name. */
-  async function startHosting(stage: NotchStage, more: { org?: string; me: string; domain?: string }): Promise<boolean> {
-    if (!setup) return false;
-    const waiting = watch(stage);
-    waiting.reached();
-    const lines: Record<SetupStep, NotchPart[]> = {
-      server: ['Starting your server and its tunnel…'],
-      build: ['Building the engine for this laptop. The first time takes a minute…'],
-      engine: ['Starting the engine…'],
-    };
-    const hosted = await Promise.race([setup.host(more.domain, (step) => { if (!waiting.over()) waiting.line(lines[step]); }), waiting.gone]);
-    if (hosted === 'stop' || hosted === 'late') {
-      // Stopped by the person: whatever came up goes down again.
-      void setup.stopHost();
-      if (!stage.ended()) await stage.say(['Stopped. The server is off.'], 2600);
-      return false;
-    }
-    if (!hosted.ok) { await stage.say(hostSorry(hosted), 9000, { mood: 'sorry' }); return false; }
-    const other = await elsewhere(stage, hosted.address);
-    if (other !== 'clear') {
-      void setup.stopHost();
-      await stage.say(other === 'stay' ? ['Nothing changed. The new server is off again.'] : ['I could not leave the other organisation. The new server is off again.'], 3400, other === 'stay' ? {} : { mood: 'sorry' });
-      return false;
-    }
-    if (!link.account().signedIn) {
-      const signed = await meanwhile(stage, ['Signing you in…'], signInAsHost(stage, more.me));
-      if (!signed) { await stage.say(['The server is on, but I could not sign you in at it. Open your organisation and try again.'], 4600, { mood: 'sorry' }); return false; }
-    }
-    if (more.org) store.setOrg(more.org);
-    inbox.refresh();
-    await stage.say(more.org ? [em(more.org), ' is made. Its server is on, at ', em(hostOf(hosted.address)), '.'] : ['Your server is on.'], 3600, { mood: 'proud', mark: 'check' });
-    return true;
-  }
-
-  /** Asks for one thing to be typed, until it checks or the person leaves. */
-  async function typed<T>(stage: NotchStage, first: NotchPart[], more: { placeholder: string; yes: string; note: NotchPart[]; again: NotchPart[] }, check: (text: string) => T | null): Promise<T | null> {
-    let say = first;
-    for (;;) {
-      const id = stage.id();
-      stage.put({ id, kind: 'ask', say, placeholder: more.placeholder, yes: more.yes, focus: true, stay: true, mood: 'look', blocks: [{ kind: 'note', say: more.note }] });
-      const answer = await stage.answer(id, ['ask', 'no']);
-      if (answer.act !== 'ask') return null;
-      const got = check(answer.text ?? '');
-      if (got !== null) return got;
-      say = more.again;
-    }
-  }
-
-  /** A tunnel's address, as it is typed by the one who hosts: reached safely, at its usual door. */
-  const tunnelAddress = (text: string): string | null => {
-    const address = peerServerAddress(text);
-    return address && address.startsWith('https://') && !new URL(address).port ? address : null;
-  };
-
-  /** "Make an organisation": this machine becomes its host. */
-  async function make(stage: NotchStage, name: string): Promise<boolean> {
-    if (!setup) return false;
-    const me = setup.myName() ?? await typed(stage, ['Your name in ', em(name)], {
-      placeholder: 'for example Sam', yes: 'next',
-      note: ['It is what the others see you as, and what their pairing codes begin with.'],
-      again: ['A name with letters in it. Your name in ', em(name), '?'],
-    }, (text) => { const one = peopleName(text); return one && peerLoginName(one) ? one : null; });
-    if (!me) return false;
-    let domain: string | undefined;
-    if (!setup.hosting().address) {
-      const address = await typed(stage, ['The address of your tunnel'], {
-        placeholder: 'for example name.ngrok-free.app', yes: 'start',
-        note: ['The server runs on this laptop, and the others reach it through your ngrok tunnel. Its address is in the ngrok dashboard, under Domains. It stays the address of this organisation.'],
-        again: ['That is not an address like ', em('name.ngrok-free.app'), '. Again.'],
-      }, tunnelAddress);
-      if (!address) return false;
-      domain = address;
-    }
-    return startHosting(stage, { org: name, me, ...(domain ? { domain } : {}) });
-  }
-
-  /** "Join an organisation", on a machine with no engine yet: its address, and its engine for this machine. */
-  async function arrive(stage: NotchStage): Promise<boolean> {
-    if (!setup) return false;
-    let say: NotchPart[] = ['Join an organisation'];
-    for (;;) {
-      const address = await typed(stage, say, {
-        placeholder: 'Its address, for example name.ngrok-free.app', yes: 'join',
-        note: ['Whoever made it gives you three things: its address, your name there, and a password.'],
-        again: ['That is not an address like ', em('name.ngrok-free.app'), '. Again.'],
-      }, peerServerAddress);
-      if (!address) return false;
-      const waiting = watch(stage);
-      waiting.reached();
-      waiting.line(['Getting the engine from ', em(hostOf(address)), '…']);
-      const joined = await Promise.race([setup.join(address), waiting.gone]);
-      if (joined === 'stop' || joined === 'late') { if (!stage.ended()) await stage.say(['Stopped.'], 2000); return false; }
-      if (!joined.ok) {
-        // Not reached: most often a letter of the address, or a server that is off. It can be typed again.
-        if (joined.why === 'unreachable') { say = ['I could not reach ', em(hostOf(address)), '. Is their server on? The address again.']; continue; }
-        await stage.say(joinSorry(joined), 4600, { mood: 'sorry' });
-        return false;
-      }
-      const other = await elsewhere(stage, address);
-      if (other !== 'clear') { await stage.say(other === 'stay' ? ['Nothing changed.'] : ['I could not leave the other organisation.'], 2800, other === 'stay' ? {} : { mood: 'sorry' }); return false; }
-      // The name of an organisation that was left here before is not this one's: theirs arrives when the two are joined.
-      store.setMeta('org', null);
-      inbox.refresh();
-      return true;
-    }
-  }
-
-  /**
-   * The host invites: an account is made for the person, and the three
-   * things they need are shown once. The password is on the notch and
-   * nowhere else: in no log, in no list, and it is not kept.
-   */
-  async function inviteAsHost(stage: NotchStage): Promise<void> {
-    if (!setup) return;
-    const hosting = setup.hosting();
-    if (hosting.state !== 'on' || !hosting.address) { await stage.say(['Your server is off. Start it first: nobody can join while it is off.'], 3600, { mood: 'sorry' }); return; }
-    let name = '';
-    let password = '';
-    let say: NotchPart[] = ['Who do you invite?'];
-    for (;;) {
-      const one = await typed(stage, say, {
-        placeholder: 'Their name, for example Leo', yes: 'invite',
-        note: ['I make them a name and a password at your server. You give them those, and they join.'],
-        again: ['A name with letters in it. Who do you invite?'],
-      }, (text) => { const got = peopleName(text); return got && peerLoginName(got) ? got : null; });
-      if (!one) return;
-      const made = await meanwhile(stage, ['Making their account…'], setup.account(one));
-      if (made.ok) { name = one; password = made.password; break; }
-      if (made.why !== 'taken') { await stage.say(['I could not make the account now.'], 3200, { mood: 'sorry' }); return; }
-      // They are in already: a laptop that was set up anew, most often. A new password lets them in again, and
-      // the old one stops working. Or it is somebody else of the same name.
-      const again = await stage.choose(['Someone called ', em(one), ' is in this organisation already. Give them a new password?'], ['New password', 'Another name']);
-      if (again.act !== 'pick') return;
-      if (again.index === 0) {
-        const fresh = await meanwhile(stage, ['Making a new password…'], setup.newPassword(one));
-        if (!fresh.ok) { await stage.say(['I could not make a new password now.'], 3200, { mood: 'sorry' }); return; }
-        name = one; password = fresh.password; break;
-      }
-      say = ['Another name, then. Who do you invite?'];
-    }
-    const ready = setup.built();
-    const id = stage.id();
-    stage.put({
-      id, kind: 'sheet', say: ['For ', em(name), ': three things'], mood: 'look', stay: true, no: 'close',
-      blocks: [
-        { kind: 'row', lead: '1', say: [em(hostOf(hosting.address))], small: 'The address.' },
-        { kind: 'row', lead: '2', say: [em(peerLoginName(name) ?? name)], small: 'Their name there.' },
-        { kind: 'row', lead: '3', say: [em(password)], small: 'Their password. Shown this once: I do not keep it.' },
-        { kind: 'note', say: [`On their ${NOTCH_NAME}: Home, "Join an organisation", then the address. They sign in with the name and the password. When they have, make the code here.`] },
-        // Which kinds of laptop can join now: the others' engines are still being built.
-        ...(ready.length < 5 ? [{ kind: 'note' as const, say: [ready.length ? `They can join now from: ${ready.map((one) => ENGINE_TARGET_SAID[one]).join(', ')}. The engines for the other kinds of laptop are still being built.` : 'The engines for the other kinds of laptop are still being built. Give it a few minutes.'] }] : []),
-        { kind: 'buttons', buttons: [{ id: 'code', label: 'They are in: make the code' }] },
-      ],
-    });
-    const answer = await stage.answer(id, ['button', 'no', 'yes']);
-    if (answer.act === 'button' && answer.button === 'code') await invite(stage);
-  }
-
-  /** The server's row in Home. */
-  async function server(stage: NotchStage): Promise<void> {
-    if (!setup) return;
-    const hosting = setup.hosting();
-    if (!hosting.address) return;
-    if (hosting.state === 'starting') { await stage.say(['Your server is starting.'], 2400); return; }
-    if (hosting.state === 'off') { await startHosting(stage, { me: setup.myName() ?? '' }); return; }
-    const answer = await stage.choose(['Your server is on, at ', em(hostOf(hosting.address)), '. While it is off, nobody in ', em(orgName() ?? 'your organisation'), ' reaches anybody.'], ['Stop it', 'Leave it on']);
-    if (answer.act !== 'pick' || answer.index !== 0) return;
-    await meanwhile(stage, ['Stopping the server…'], setup.stopHost());
-    inbox.refresh();
-    await stage.say(['The server is off.'], 2400, { mark: 'check' });
-  }
-
-  /**
-   * Takes somebody out of the organisation. It takes something away, so it
-   * is asked: the question is the engine's own, put on the notch, and only
-   * when it is about this very laptop. After it the two connect with a new
-   * code before anything crosses again. Needed for a laptop that was set up
-   * anew: its old self stays listed, and would be told things nobody gets.
-   */
-  async function removePerson(stage: NotchStage, who: PeerPerson): Promise<void> {
-    const waiting = watch(stage);
-    waiting.line(['One moment…']);
-    waiting.within(engineWait);
-    let said: boolean | null = null;
-    const text = await Promise.race([
-      link.call('contacts', { action: 'remove', contact: who.id }, {
-        confirm: async (decision) => {
-          waiting.reached();
-          if (waiting.over()) return null;
-          if (!/^collab: remove this contact\?/.test(decision.message) || !decision.message.includes(who.id)) return null;
-          const answer = await stage.choose(['Remove ', em(who.name), ' from your organisation? To talk again you connect with a new code.'], ['Remove', 'Keep'], { who: who.name });
-          if (answer.act !== 'pick') return null;
-          said = answer.index === 0;
-          if (said) waiting.line(['Removing ', em(who.name), '…']);
-          return { choice: said ? 'yes' : 'no' };
-        },
-      }, 60_000).then((result) => result.text, () => ''),
-      waiting.gone,
-    ]);
-    await link.refresh();
-    inbox.refresh();
-    if (said && !others().some((one) => one.id === who.id)) { await stage.say([em(who.name), ' is no longer in your organisation.'], 3000, { mark: 'check' }); return; }
-    // Kept, stopped, or the question never came to be answered and the engine says nothing changed: nothing to add.
-    if (said === false || text === 'stop' || stage.ended() || /^The user kept the contact/.test(text)) return;
-    await stage.say(['I could not remove ', em(who.name), ' now.'], 3000, { mood: 'sorry' });
-  }
 
   // --- the rule per person ---
 
@@ -1065,27 +576,10 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     return null;
   }
 
-  /** Leaving: the one thing here that is asked twice, because it takes something away. */
-  async function leave(stage: NotchStage): Promise<boolean> {
-    if (!setup) return false;
-    const org = orgName();
-    const hosts = !!setup.hosting().address;
-    const answer = await stage.choose(
-      hosts ? ['Leave ', em(org ?? 'this organisation'), '? Its server stops, and the people in it are set aside on this laptop.'] : ['Leave ', em(org ?? 'this organisation'), '? The people in it are set aside on this laptop. To come back you join again.'],
-      ['Leave', 'Stay']);
-    if (answer.act !== 'pick' || answer.index !== 0) return false;
-    if (!(await meanwhile(stage, ['Leaving…'], setup.leave()))) { await stage.say(['I could not leave now.'], 3000, { mood: 'sorry' }); return false; }
-    store.setMeta('org', null);
-    await link.refresh();
-    inbox.refresh();
-    await stage.say(['Left. Nothing goes out and nothing comes in.'], 3000, { mark: 'check' });
-    return true;
-  }
-
   // --- the sheet ---
 
-  /** Home's row, in managed mode. */
-  function managedRow(): NotchBlock | null {
+  /** Home's row. */
+  function row(): NotchBlock | null {
     const account = link.account();
     const people = others();
     const team = teamName();
@@ -1095,36 +589,17 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     return { kind: 'row', id: 'people', say: [em(team), ': you and ', em(people.map((one) => one.name).join(', ')), '.'], go: true };
   }
 
-  function row(): NotchBlock | null {
-    if (managed) return managedRow();
-    const account = link.account();
-    const people = others();
-    const org = orgName();
-    const start = `${setup && !setup.canHost() ? 'Join' : 'Make'} an organisation, so your ${NOTCH_NAME}s can talk.`;
-    // No engine on this machine yet: one comes with making an organisation, or with joining one.
-    if (setup && !setup.engineReady()) return { kind: 'row', id: 'people', say: [start], go: true };
-    if (account.engine !== 'up') return org ? { kind: 'row', id: 'people', say: [em(org), ': not reachable right now.'] } : null;
-    if (!people.length) return { kind: 'row', id: 'people', say: org && setup ? [em(org), ': only you so far. Invite someone.'] : [start], go: true };
-    return { kind: 'row', id: 'people', say: [em(org ?? 'Your organisation'), ': you and ', em(people.map((one) => one.name).join(', ')), '.'], go: true };
-  }
-
   function rows(): NotchBlock[] {
     const main = row();
-    const hosting = setup?.hosting();
-    // The server's own row, for whoever hosts: it is theirs to turn off and on.
-    const mine: NotchBlock | null = !hosting?.address || !orgName() ? null
-      : hosting.state === 'on' ? { kind: 'row', id: 'people-server', say: ['Your server is ', em('on'), '.'], go: true }
-        : hosting.state === 'starting' ? { kind: 'row', id: 'people-server', say: ['Your server is starting…'] }
-          : { kind: 'row', id: 'people-server', say: ['Your server is ', em('off'), '. Start it?'], go: true };
-    return [...(main ? [main] : []), ...(mine ? [mine] : [])];
+    return main ? [main] : [];
   }
 
   /**
-   * The team's sheet, in managed mode: who is here, and how each of them is
+   * The team's sheet: who is here, and how each of them is
    * taken. No making, joining, inviting, removing, leaving or signing in: who
    * is in the team is set in the hosting dashboard, and the brain signs itself in.
    */
-  async function openManaged(stage: NotchStage): Promise<void> {
+  async function open(stage: NotchStage): Promise<void> {
     for (;;) {
       const account = link.account();
       const people = others();
@@ -1133,7 +608,8 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       const rules = signedIn ? await Promise.all(people.map((one) => (one.own ? Promise.resolve<NotchPeopleRule>('asks') : ruleOf(one)))) : people.map((): NotchPeopleRule => 'asks');
       const id = stage.id();
       stage.put({
-        id, kind: 'sheet', say: [em(teamName()), ', your team'], mood: 'look',
+        // Before the roster has named the team, it is only "Your team".
+        id, kind: 'sheet', say: link.teams().length ? [em(teamName()), ', your team'] : ['Your team'], mood: 'look',
         blocks: [
           { kind: 'row', lead: 'You', say: ['This Jarvis'], small: 'You say yes or no to what is asked of it.' },
           ...people.map((one, at): NotchBlock => ({ kind: 'row', lead: one.name.charAt(0).toUpperCase(), say: [one.name],
@@ -1152,99 +628,6 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       if (row) { jobs()!.askBack(row.id); return; }
       const ruled = /^rule(\d+)$/.exec(answer.button ?? '')?.[1];
       if (ruled !== undefined && people[Number(ruled)]) { await setRule(stage, people[Number(ruled)]!, rules[Number(ruled)] === 'asks' ? 'answers' : 'asks'); continue; }
-      return;
-    }
-  }
-
-  async function open(stage: NotchStage): Promise<void> {
-    if (managed) { await openManaged(stage); return; }
-    for (;;) {
-      const account = link.account();
-      const people = others();
-      const org = orgName();
-      const noEngine = !!setup && !setup.engineReady();
-      if (!noEngine && account.engine !== 'up') { await stage.say(['I cannot reach the others right now.'], 2600, { mood: 'sorry' }); return; }
-      if (noEngine || (!org && !people.length)) {
-        // A machine that cannot run a server has one way in.
-        if (setup && !setup.canHost()) {
-          if (noEngine && !(await arrive(stage))) return;
-          await join(stage);
-          if (!others().length) return;
-          continue;
-        }
-        const id = stage.id();
-        stage.put({
-          id, kind: 'ask', say: ['Make an organisation'], placeholder: 'Name it, for example Northwind', yes: 'make', focus: true, mood: 'look',
-          blocks: [
-            { kind: 'note', say: [setup ? `An organisation is the people whose ${NOTCH_NAME}s may talk to each other. Its server runs on this laptop, and you choose when it is on.` : `An organisation is the people whose ${NOTCH_NAME}s may talk to each other.`] },
-            { kind: 'buttons', buttons: [{ id: 'join', label: setup ? 'Join one' : 'Join one with a code' }] },
-          ],
-        });
-        const answer = await stage.answer(id, ['ask', 'button', 'no']);
-        if (answer.act === 'button' && answer.button === 'join') {
-          if (noEngine && !(await arrive(stage))) return;
-          await join(stage);
-          if (!others().length) return;
-          continue;
-        }
-        if (answer.act !== 'ask') return;
-        const name = peerPlain(answer.text ?? '', PEER_ORG_MAX);
-        if (!name) continue;
-        if (setup) { if (!(await make(stage, name))) return; continue; }
-        store.setOrg(name);
-        if (!(await signIn(stage))) return;
-        continue;
-      }
-      const hosting = setup?.hosting();
-      const hosts = !!hosting?.address;
-      // How each of them is taken, as the engine has it now.
-      const rules = account.signedIn ? await Promise.all(people.map((one) => (one.own ? Promise.resolve<NotchPeopleRule>('asks') : ruleOf(one)))) : people.map((): NotchPeopleRule => 'asks');
-      const id = stage.id();
-      stage.put({
-        id, kind: 'sheet', say: org ? [em(org), ', your organisation'] : ['Your organisation'], mood: 'look',
-        blocks: [
-          { kind: 'row', lead: 'You', say: ['This laptop'], small: 'You say yes or no to what is asked of it.' },
-          ...people.map((one, at): NotchBlock => ({ kind: 'row', lead: one.name.charAt(0).toUpperCase(), say: [one.name], small: one.own ? 'Your own laptop.' : `${roleOf(one) ? `${cap(roleOf(one))}. ` : ''}${onACall(one.id) ? `On a call. Their ${NOTCH_NAME} holds things for them.` : 'Connected by a code.'} ${NOTCH_PEOPLE_RULE_WORDS[rules[at] ?? 'asks']}.`,
-            buttons: [
-              // The rule is a word, and the button says what it would become.
-              ...(one.own || !account.signedIn ? [] : [{ id: `rule${at}`, label: rules[at] === 'asks' ? 'Answer without asking' : 'Ask me every time', quiet: true }]),
-              { id: `remove${at}`, label: 'Remove', quiet: true },
-            ] })),
-          // Who has what: a job that is with somebody, and one that was taken from somebody.
-          ...(jobs()?.rows() ?? []).map((row, at): NotchBlock => ({ kind: 'row', lead: row.dir === 'out' ? `To ${row.with}` : `From ${row.with}`, say: [cap(row.what)], small: row.small,
-            ...(row.dir === 'out' && row.state === 'taken' ? { buttons: [{ id: `jobback${at}`, label: 'Ask for it back', quiet: true }] } : {}) })),
-          ...(hosts ? [{ kind: 'row' as const, lead: 'S', say: ['Its server, on this laptop'], small: hosting!.state === 'on' ? `On, at ${hostOf(hosting!.address)}.` : hosting!.state === 'starting' ? 'Starting.' : 'Off. Nobody reaches anybody until it is on.' }] : []),
-          ...(account.signedIn ? [] : [{ kind: 'note' as const, say: ['You are signed out. Nothing goes out and nothing comes in until you sign in.'] }]),
-          // How a role is given: by saying it. Shown while somebody here has none.
-          ...(people.some((one) => !one.own && !roleOf(one)) ? [{ kind: 'note' as const, say: ['Give somebody a role by saying it: ', em(`${people.find((one) => !one.own && !roleOf(one))!.name.split(' ')[0]} is support`), '. After that, "tell support" goes to them.'] }] : []),
-          { kind: 'buttons', buttons: [
-            ...(account.signedIn ? [] : [{ id: 'signin', label: 'Sign in' }]),
-            { id: 'invite', label: 'Invite someone' },
-            { id: 'join', label: 'Join with a code' },
-            ...(hosts && hosting!.state !== 'starting' ? [{ id: 'server', label: hosting!.state === 'on' ? 'Stop the server' : 'Start the server' }] : []),
-            ...(setup ? [{ id: 'leave', label: 'Leave' }] : []),
-          ] },
-        ],
-      });
-      const answer = await stage.answer(id, ['button', 'no', 'yes']);
-      if (answer.act !== 'button') return;
-      if (answer.button === 'signin') {
-        if (hosts && hosting!.state === 'on') {
-          if (!(await meanwhile(stage, ['Signing you in…'], signInAsHost(stage, setup!.myName() ?? '')))) await stage.say(['I could not sign you in at your server.'], 3200, { mood: 'sorry' });
-        } else await signIn(stage);
-        continue;
-      }
-      if (answer.button === 'invite') { if (hosts) await inviteAsHost(stage); else await invite(stage); continue; }
-      if (answer.button === 'join') { await join(stage); continue; }
-      if (answer.button === 'server') { await server(stage); continue; }
-      const wanted = /^jobback(\d+)$/.exec(answer.button ?? '')?.[1];
-      const row = wanted !== undefined ? jobs()?.rows()[Number(wanted)] : undefined;
-      if (row) { jobs()!.askBack(row.id); return; }
-      const ruled = /^rule(\d+)$/.exec(answer.button ?? '')?.[1];
-      if (ruled !== undefined && people[Number(ruled)]) { await setRule(stage, people[Number(ruled)]!, rules[Number(ruled)] === 'asks' ? 'answers' : 'asks'); continue; }
-      const out = /^remove(\d+)$/.exec(answer.button ?? '')?.[1];
-      if (out !== undefined && people[Number(out)]) { await removePerson(stage, people[Number(out)]!); continue; }
-      if (answer.button === 'leave') { if (await leave(stage)) return; continue; }
       return;
     }
   }
@@ -2412,7 +1795,6 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    * name that two people share, which the fixed words never resolve.
    */
   function ambiguous(text: string): { called: string; people: PeerPerson[]; verb: string; words: string } | null {
-    if (!managed) return null;
     const said = text.trim().replace(/\s+/g, ' ');
     const people = others();
     const ways = new Map<string, PeerPerson[]>();
@@ -2840,9 +2222,6 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       if (inbox.remove(`people:${note.of}`)) news(`people:back:${note.of}`, [em(from.name), ' took it back.'], [em(from.name), ' took it back.'], { who: from.name, ms: 2400 });
       return;
     }
-    // The name of the organisation they were joined into. Taken when this machine has none; said by nothing:
-    // "Connected with ..." was the line for it, and Home shows the name from now on.
-    if (note.kind === 'org' && !orgName()) { store.setOrg(note.name); inbox.refresh(); }
   }
 
   // --- a request: what is asked of this machine ---
@@ -3554,11 +2933,9 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   }
   link.onArrival(() => { void look(); });
   link.onChange(() => { restore(); inbox.refresh(); void look(); });
-  // The server went on or off: Home's row for it says so.
-  setup?.onChange(() => { inbox.refresh(); });
 
   return {
-    row, rows, open, server, route, intents: () => byRoles, read, reads, look, tick,
+    row, rows, open, route, intents: () => byRoles, read, reads, look, tick,
     roleNames: (word) => withRole(word).map((one) => one.name),
     names: () => others().map((one) => ({ name: one.name })),
     fileTargets: () => (files && link.account().engine === 'up' && link.account().signedIn ? others().map((one) => ({ id: one.id, name: one.name })) : []),
@@ -3569,7 +2946,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
 }
 
 /** What the organisation is made from, of the product (./real.ts, `NotchRealDeps['peers']`). */
-export interface NotchPeopleGiven extends Pick<NotchPeopleDeps, 'link' | 'store' | 'openPage' | 'work' | 'setup' | 'think'> {
+export interface NotchPeopleGiven extends Pick<NotchPeopleDeps, 'link' | 'store' | 'openPage' | 'work' | 'think'> {
   files?: Omit<NonNullable<NotchPeopleDeps['files']>, 'arrived'>;
   noClock?: boolean;
   actions?: NotchActions | null;
@@ -3589,7 +2966,6 @@ export function notchPeopleFeature(given: NotchPeopleGiven | undefined): NotchFe
       const api = attachNotchPeople({
         inbox: ctx.inbox, link: given.link, store: given.store, openPage: given.openPage, log: ctx.log, actions: given.actions,
         ...(given.work ? { work: given.work } : {}),
-        ...(given.setup ? { setup: given.setup } : {}),
         ...(given.think ? { think: given.think } : {}),
         // A time that is free for two people: the owner's calendar, read the way the mail layer reads it.
         time: { calendar: (from: number, to: number) => { const mail = ctx.use('mail'); return mail ? mail.calendar(from, to) : Promise.resolve(null); } },
@@ -3611,7 +2987,6 @@ export function notchPeopleFeature(given: NotchPeopleGiven | undefined): NotchFe
         homeRows: () => api.rows(),
         open: async (stage, row) => {
           if (row === 'people') await api.open(stage);
-          else if (row === 'people-server') await api.server(stage);
           else return false;
           return true;
         },

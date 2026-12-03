@@ -277,7 +277,7 @@ let registry: ServiceRegistry | null = null;
 let healthMonitor: HealthMonitor | null = null;
 let commitmentExecutor: CommitmentExecutor | null = null;
 let bgAgent: BackgroundAgentService | null = null;
-/** The program that talks to other people's Jarvises, and the server of an organisation made here (src/peers/setup.ts). Null with the switch off. */
+/** The program that talks to other people's Jarvises (src/peers/setup.ts). Null unless hosting manages them. */
 let peerSetup: PeerSetup | null = null;
 let awarenessService: import('../awareness/service.ts').AwarenessService | null = null;
 // Starts the awareness service when screen awareness is turned on after a boot

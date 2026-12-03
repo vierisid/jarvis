@@ -75,7 +75,7 @@ export function engineEnv(base: Record<string, string | undefined>, dataDir: str
   if (!env.COLLAB_DEVICE_NAME) env.COLLAB_DEVICE_NAME = ENGINE_DEVICE_NAME;
   env.COLLAB_DATA_DIR = dataDir;
   // Tells the brain that something arrived, the moment it does. The engine that comes with Jarvis
-  // always does; an engine named by hand may be another connector, which does it only when asked.
+  // always does; one hosting names in engine_path may be another connector, which does it only when asked.
   env.COLLAB_CHANNELS = '1';
   // The notch tells the person. Two voices for one message would be one too many.
   env.COLLAB_DESKTOP_NOTIFY = '0';

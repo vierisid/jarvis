@@ -299,7 +299,7 @@ describe('reading what the engine stored', () => {
     const contacts = await readEngine('contacts', options);
     expect(contacts.contacts).toEqual([]);
     expect(contacts.words).toEqual(['contacts', 'list', '--offline', '--json']);
-    // The self-hosted path pins nothing: the engine keeps its stored setting for vouches.
+    // Without pins (a read made outside managed mode, as in this test) the engine keeps its stored setting for vouches.
     expect(contacts.pins).toEqual({ server: null, vouches: null, keystore: process.platform === 'win32' ? null : 'file' });
   });
 

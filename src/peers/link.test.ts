@@ -459,7 +459,6 @@ describe('a note on a message', () => {
     expect(peerNoteRead(text)).toEqual({ words: 'The review on Thursday or Friday?', note: { kind: 'ask', options: ['Thursday', 'Friday', 'Neither'] } });
     expect(peerNoteRead(peerNoteText('Seen.', { kind: 'seen' })).note).toEqual({ kind: 'seen' });
     expect(peerNoteRead(peerNoteText('Friday', { kind: 'answer', pick: 'Friday' })).note).toEqual({ kind: 'answer', pick: 'Friday' });
-    expect(peerNoteRead(peerNoteText('Organisation: Northwind', { kind: 'org', name: 'Northwind' })).note).toEqual({ kind: 'org', name: 'Northwind' });
   });
 
   test('what does not check is no note, and the text is then a plain message', () => {
@@ -504,14 +503,6 @@ describe('a note on a message', () => {
 
 describe('what the brain keeps', () => {
   const store = (now = { at: 1_000_000_000_000 }) => ({ now, store: new PeerStore(new Database(':memory:'), () => now.at) });
-
-  test('the organisation has the name it was last given', () => {
-    const { store: kept } = store();
-    expect(kept.org()).toBeNull();
-    kept.setOrg('Northwind');
-    kept.setOrg('Northwind Ltd');
-    expect(kept.org()).toBe('Northwind Ltd');
-  });
 
   test('what was sent moves forward only, and an answer is the end', () => {
     const { store: kept } = store();

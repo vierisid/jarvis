@@ -3,9 +3,11 @@
 How one person's Jarvis talks to another's. Built in passes on `notch/main`. This file states
 what is built, the rules it keeps, and where it stops.
 
-It ships dark. With `JARVIS_PEERS` and `JARVIS_PEERS_ENGINE` both unset nothing in `src/peers/` runs,
-unless the system config carries a `usejarvis_collab` block: then it runs in managed mode (see
-"Managed mode").
+It is a feature of hosted Jarvis only. It runs when the system config carries a `usejarvis_collab`
+block, which hosting writes (see "Managed mode"), and the notch is on. Without the block nothing in
+`src/peers/` runs. The self-hosted way in (an organisation made or joined from the notch, a server
+run on the owner's machine, an engine downloaded from it) was removed on 3 December (see "Hosted
+only").
 
 ## The shape
 
@@ -18,22 +20,14 @@ work of a separate program, the collab engine, which was made to sit under a cod
 brain starts that program as a child and talks to it the way a coding agent would. What is written
 here is the brain's side: starting it, speaking to it, and handing on what it asks of the person.
 
-The engine is not part of this product yet. It is not bundled, it exists for Linux only, and its
-server is a test server. So the switch is the place of the program:
-
-| Setting | Meaning |
-|---|---|
-| `JARVIS_PEERS_ENGINE` | Full path of the engine program, named by hand. It is used as it is. Needs `JARVIS_NOTCH=1`. |
-| `JARVIS_PEERS` | `1` switches the same thing on with no engine yet: one comes when an organisation is made or joined (see "Getting in"). Needs `JARVIS_NOTCH=1`. |
-| `JARVIS_PEERS_SOURCE` | Full path of a checkout of the engine's source. With it this machine can make an organisation, which means hosting its server. Without it, it can join one. |
-| `COLLAB_SERVER_URL` | Passed on to the engine: its server, for the first sign-in. |
-| `COLLAB_KEYSTORE` | Passed on to the engine: `file` keeps its key out of the desktop's keychain. |
+The engine is the connector that comes with Jarvis (see "The engine that comes with Jarvis"), and
+its server is hosting's relays. What it is told (its server, that it trusts hosting's vouches, its
+keystore) is pinned on every run from the block (see "Managed mode").
 
 ## Pass I1: the engine under the brain
 
 | File | What it does |
 |---|---|
-| `src/peers/switch.ts` | The switch. |
 | `src/peers/engine-process.ts` | Starts the program with an environment made name by name and a data folder of its own (`<data dir>/peers/engine`, owner only), and in that folder. |
 | `src/peers/engine-client.ts` | The brain's end of the line: MCP over the program's standard input and output. Calls a tool, hears a notice, is handed a dialog. |
 | `src/peers/engine-read.ts` | Reads what the engine stored (status, contacts, inbox, requests) as JSON, through the program's own command line. |
@@ -68,6 +62,9 @@ server is a test server. So the switch is the place of the program:
    may come back as another one.
 
 ## Pass I2 and I3: an organisation, tell and ask
+
+Making an organisation, the code and naming the other below are history: they were removed on
+3 December (see "Hosted only"). Telling and asking are as described.
 
 | File | What it does |
 |---|---|
@@ -249,110 +246,12 @@ Each has a test that fails without it.
 34. **The people are read from what is stored.** Like the inbox and the requests: the engine under
     the brain is the one line to the server.
 
-## Getting in: making an organisation, joining one (20 November, a demo)
+## Getting in: making an organisation, joining one (20 November, a demo; removed 3 December)
 
-Until here the engine was a file somebody built and named by hand, at a server somebody else ran.
-The owner, 20 November 2026: "when I go to make organization, if I make a new one, then it
-directly downloads the protocol, it integrates for me, and it starts the server. Like, I get to
-choose when to start the server. ... if I instead choose to join a organization, then it would
-download the protocol and install it, and start it for me ... but not start the server." And:
-"This would only be for a demo."
-
-| File | What it does |
-|---|---|
-| `src/peers/setup.ts` | The two ways in. Holds the one engine, so that it can be started after the brain is up and started anew when another is put in its place. |
-| `src/peers/host.ts` | For whoever makes an organisation: runs the server and its tunnel from the engine's own source, makes accounts, builds the engine for each system. Signs the host in at their own server without a browser. |
-| `src/peers/install.ts` | For whoever joins: takes the engine for this system from the organisation's server and puts it in `<data dir>/peers/bin/`. |
-| `src/peers/zip.ts` | Reads and writes the archive the engine travels in, so that no machine needs a zip program. |
-| `src/notch/people.ts` | The steps on the notch: make, invite, join, the server's row, leave. |
-
-**Make.** "Make an organisation" asks its name, the owner's name in it, and, the first time, the
-address of their ngrok tunnel. Then the source's own script starts the server, a proxy and the
-tunnel; the engine for this machine is built against that address, put in place and started; an
-account is made for the owner and they are signed in. The engines for the other four systems are
-built after that, one at a time. Home gets a second row, "Your server is on.", which stops it and
-starts it. A server that was on comes back with the brain; one that was stopped stays off.
-
-**Invite.** The host types a name. An account is made at their server, and the notch shows three
-things once: the address, the name, the password. Then the code, as before.
-
-**Join.** "Join an organisation" asks the address. The engine for this system is taken from
-`<address>/plugin/collab-plugin-<system>.zip`, checked, put in place and started. Then the
-sign-in page opens in the person's own browser, and the code is typed, as before.
-
-**Remove somebody.** Each person's row in the organisation's sheet has "Remove". It is asked
-once, in the engine's own question, and only when that question is about that very laptop. After
-it the two connect with a new code before anything crosses again. It is how a laptop that was
-set up anew is taken out as its old self: the host then invites the person again under the same
-name, and "New password" lets them back in.
-
-**Leave.** Asked once, because it takes something away. The engine's folder is set aside as
-`peers/engine.left-<time>`, not deleted, and the engine starts again with nothing. A host's
-server stops.
-
-### Rules
-
-35. **Nothing of the server is in this repository.** It is run from a checkout the owner names,
-    with fixed words. The only words that vary are a login name made of `[a-z0-9-]` and a build
-    target from a fixed list. No model writes any of them.
-36. **The server lives only as long as the brain.** It is started through a watcher that ends it
-    when the brain's end of a pipe closes. A brain that is killed leaves no server and no open
-    tunnel. Three things make that hold (23 November 2026, after a proxy was left behind and
-    held the server's port all morning):
-    - The script writes to a file, not to the brain. It says a word on its way out, and into a
-      pipe whose other end is gone that word ended it before it had stopped anything.
-    - The script runs in a group of its own. A Ctrl-C in the brain's terminal does not reach it,
-      and after the script has had ten seconds to go out in its own way, the watcher ends
-      whatever is left of the group.
-    - Which program a start is, by its number and the moment it was started, is written down
-      beside its logs. The next start ends it first when it is still that program, and touches
-      nothing when it is not.
-    - That moment is read where the clock of the day cannot move it: on Linux the system's own
-      count since it was switched on, not the start time `ps` works out from the clock. On a
-      machine whose clock is corrected under running programs the same script read four
-      minutes earlier than when it was written down (23 November 2026), and would not have
-      been known again.
-37. **What the scripts get is made name by name**: the allowlist every child gets, the person's
-    real home (the tunnel program keeps its account there), and two addresses. Pinned in
-    `src/peers/host.test.ts`.
-38. **A password passes through once.** It is made by the server's own tool, shown on the notch
-    (the invited person's) or used for one sign-in (the host's), and is in no log and no store.
-39. **The host is signed in without the question, at their own server only.** Making the
-    organisation was the yes. An engine that names any other server gets no answer.
-40. **The password goes to the server it was made at and nowhere else.** The page, the form and
-    every hop are checked against that address, and the last step only goes to this machine.
-41. **The engine a joiner runs is whatever the organisation's server hands out.** So the address
-    is one a person typed, never one from a message; it is reached over https, or on this machine
-    itself; redirects are not followed; and what comes back is taken only when it is an archive
-    holding a program for this system under the build's own name. That is the same trust as
-    joining at all: the server is where everything goes through.
-42. **An engine has one server for good.** One that is still signed in elsewhere is left only on
-    a yes, and its folder is set aside, not destroyed. An engine that was put in place here is
-    started with its organisation's address, whatever server the environment names.
-43. **An engine named by hand is never written over**, by a join or by a build.
-
-### Where it stops
-
-- **A demo.** The source's script calls itself a test environment: one machine, no backups, and
-  the tunnel's address is the server's whole identity. Change the address and every sign-in and
-  every build is void.
-- Hosting needs bash, bun, curl, openssl and ngrok with an account, on Linux, macOS or WSL. A
-  brain on Windows itself can join and cannot host.
-- The other systems' engines take a few minutes the first time: each needs its runtime fetched.
-  They are built in this order: Mac (Apple chip), Windows, Linux, Mac (Intel), Linux (ARM). The
-  invite sheet says which are ready. Until one is built, a joiner on that system is told to try
-  again.
-- The first start of the tunnel at a real address has been run by the owner only, not by a test:
-  the tests use a stand-in script, and the rehearsal outside this repository uses the real script
-  with a stand-in for the tunnel program.
-- The tunnel program must be signed in to the account that owns the address. When it is not, or
-  when it refuses for another reason, the notch says so with the program's own error number, and
-  the account it named. The first real try failed on exactly this (number 320). The program's
-  log of a failed start is kept in the source's `deploy/ngrok/data/`.
-- After the server was off, the others' engines need some seconds to find it again. A message
-  said in that time is not sent, and says so.
-- A joiner who typed the wrong address and wants another has to leave first.
-- On a Mac none of this has been run.
+For a demo, the owner's machine could make an organisation (its server and tunnel run from a
+checkout of the engine's source, the engine built for each system) or join one (the engine taken
+from that server). Rules 35 to 43 were about it. All of it was removed on 3 December, with
+`src/peers/host.ts`, `install.ts`, `zip.ts` and `switch.ts`: see "Hosted only".
 
 ## A file, from one Pillow to another (20 November, a demo)
 
@@ -1195,14 +1094,14 @@ it is.
 A hosted brain has no person at the machine it runs on: nobody to open a sign-in page there, to
 read a code to somebody, or to type a name. So on a hosted instance the hosting control plane
 does those parts. The system config carries a `usejarvis_collab` block (`src/config/README.md`);
-with it, and with the notch on, the peers feature runs in managed mode. No `JARVIS_PEERS`
-setting is needed, and the block wins over them. Without the block nothing here changes.
+with it, and with the notch on, the peers feature runs in managed mode. Without the block nothing
+here runs.
 
 | File | What it does |
 |---|---|
 | `src/peers/managed.ts` | The block, checked. Signing in with no browser, the roster, the doorbell, and keeping the brain signed in. |
 | `src/peers/link.ts` | `managedPeople`: the engine's contacts, named by the roster. |
-| `src/peers/setup.ts` | Holds the engine (the one that comes with Jarvis, or `engine_path`), pinned, and refuses everything of getting in. |
+| `src/peers/setup.ts` | Holds the engine (the one that comes with Jarvis, or `engine_path`), pinned. |
 | `src/notch/people.ts` | Home's row and the team's sheet: the people and their rules, nothing else. |
 | `src/daemon/api-routes.ts` | `POST /api/webhooks/usejarvis/collab`, hosting's doorbell. |
 
@@ -1238,7 +1137,7 @@ What happens:
 
 154. **The block is all of it or none.** Every field is there and has its shape (the secrets 64
      hex, the engine's path absolute, every address https or this machine itself), or the block
-     is ignored and the self-hosted path applies. It is read at the brain's start; its secrets
+     is ignored and nothing here runs. It is read at the brain's start; its secrets
      and addresses are read again on SIGHUP, but turning managed mode on or off, or another
      engine or relay, needs a restart.
 155. **Every run of the engine gets the same three settings**, the reads too (rule 3, which this
@@ -1334,8 +1233,8 @@ clients and pinned in `package.json`). Everything Jarvis relied on is in that co
 dialogs only the person answers, the sign-in, the trust of hosting's vouches, the file keystore.
 What is Jarvis's own is small: a profile (no hooks, no plugin, dialogs always go to the person)
 and a notice of its own when something arrives, `notifications/jarvis/arrival`, with identifiers
-only (the Claude Code connector's `claude/channel` notice is still heard from an engine named by
-hand).
+only (the Claude Code connector's `claude/channel` notice is still heard from an engine hosting
+names in `engine_path`).
 
 It is part of the brain's source and its core is one of the brain's packages, so it is installed
 with the brain (`npm` / `bun install`, and on hosted machines `install-version`, root-owned in the
@@ -1353,15 +1252,19 @@ are linked from outside the tree, and the third-party notices list them once the
 
 | Case | Engine |
 |---|---|
-| `JARVIS_PEERS_ENGINE` set | that one, as before |
-| managed, `engine_path` in the block | that one |
+| `engine_path` in the block | that one |
 | otherwise | the one that comes with Jarvis |
-| core not installed | the old way: taken from the organisation's server |
+| core not installed | none: the engine is not started |
 
-With it, joining downloads nothing: the address is remembered and the engine is started again,
-told that server. Making an organisation builds nothing: the engine is started again told its own
-server, and the invite sheet no longer waits for the other systems' engines, since every Jarvis
-carries its own.
+## Hosted only (3 December)
+
+Talking to other people's Jarvises is a feature of the hosted product only. So the self-hosted
+way in was removed: making an organisation and running its server here, joining one and
+downloading its engine, the pairing code, the sign-in in the browser, removing a person and
+leaving, from the notch, with `src/peers/host.ts`, `install.ts`, `zip.ts`, `switch.ts` and the
+`JARVIS_PEERS`, `JARVIS_PEERS_ENGINE` and `JARVIS_PEERS_SOURCE` settings. The notch always shows the
+team as managed mode does, and `src/peers/setup.ts` only holds the engine. A Jarvis without the
+`usejarvis_collab` block runs nothing of `src/peers/`.
 
 ## Limits
 
@@ -1378,11 +1281,10 @@ carries its own.
   (`src/peers/engine-real.test.ts`, run only when `JARVIS_TEST_PEERS_ENGINE` names the program).
   The real server and engine have been run with it outside this repository: by two people on
   20 November 2026, and in a rehearsal of two notches on one machine.
-- An organisation is a name and the people this machine was joined with. There is no list kept
-  anywhere else, no admin, no invitation by mail, and joining is two machines at a time.
-- Signing in needs the browser on the machine the brain runs on (the engine waits for the
-  browser on its own machine's loopback address). A hosted brain cannot be signed in this way:
-  in managed mode hosting completes the sign-in instead (rules 156 to 158).
+- Who is in the team is decided in the hosting dashboard only. The notch shows it and keeps each
+  person's rule; it cannot add or remove anybody.
+- Signing in is done by the brain with hosting (rules 156 to 158). There is no sign-in in a
+  browser.
 - A request's answer is text. "Get the deck from Leo's laptop" gives what Leo's Jarvis can say
   about it, not the file. A file crosses only when its owner drops it on the notch for somebody
   (see "A file, from one Pillow to another").

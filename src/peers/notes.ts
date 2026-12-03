@@ -30,8 +30,6 @@ export type PeerNote =
    * is about something that was sent.
    */
   | { kind: 'back'; of: string }
-  /** The name of the organisation the two are now in. */
-  | { kind: 'org'; name: string }
   /**
    * A file is offered: what it is called, how large it is, in how many
    * pieces it would come, and what its bytes add up to (SHA-256). Nothing of
@@ -122,7 +120,6 @@ export const PEER_JOB_NAME_MAX = 60;
 export const PEER_JOB_ABOUT_MAX = 80;
 export const PEER_OPTIONS_MAX = 4;
 export const PEER_OPTION_MAX = 40;
-export const PEER_ORG_MAX = 60;
 /** The largest file that crosses, for now, and the size of one piece of it: what fits one message in base64. */
 export const PEER_FILE_MAX = 25 * 1024 * 1024;
 export const PEER_FILE_PART = 144 * 1024;
@@ -177,10 +174,6 @@ function checked(raw: unknown): PeerNote | null {
   if (note.kind === 'answer') {
     const pick = typeof note.pick === 'string' ? peerPlain(note.pick, PEER_OPTION_MAX) : '';
     return pick ? { kind: 'answer', pick } : null;
-  }
-  if (note.kind === 'org') {
-    const name = typeof note.name === 'string' ? peerPlain(note.name, PEER_ORG_MAX) : '';
-    return name ? { kind: 'org', name } : null;
   }
   const id = (value: unknown): string | null => (typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value.toLowerCase() : null);
   if (note.kind === 'file') {

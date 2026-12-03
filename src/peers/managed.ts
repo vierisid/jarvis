@@ -2,11 +2,11 @@
  * Managed mode: a hosted brain whose team is kept by the hosting control
  * plane (docs/peers/README.md, "Managed mode").
  *
- * The self-hosted way in (an organisation made or joined, a code read from
- * one notch to the other, a name typed for each person, a sign-in in the
- * person's own browser) needs a person at the machine the brain runs on. A
- * hosted brain has no such machine. So when the system config carries a
- * `usejarvis_collab` block, and the notch is on, hosting does those parts:
+ * Talking to other people's Jarvises is a feature of hosted Jarvis only, and
+ * this is the only way it runs. A hosted brain has no person at its machine
+ * to make or join an organisation, read a code, type a name or sign in in a
+ * browser. So when the system config carries a `usejarvis_collab` block, and
+ * the notch is on, hosting does those parts:
  *
  *   - THE ENGINE is the one that comes with Jarvis (`collab-jarvis`,
  *     ./connector/main.ts), unless hosting names another
@@ -117,7 +117,7 @@ function reachable(value: string): URL | null {
 
 /**
  * The block, checked. All of it or none: a block with a field missing or of
- * the wrong shape is no block, and the self-hosted path applies.
+ * the wrong shape is no block, and nothing of the peers runs.
  */
 export function readManagedCollab(config: Pick<JarvisConfig, 'usejarvis_collab'>): ManagedCollab | null {
   const block = config.usejarvis_collab;

@@ -628,16 +628,16 @@ describe("other people's Jarvises, put together", () => {
     return { real, link, engine, leo, fromPage, wait, line, said };
   }
 
-  test('Home has the row for the organisation, and it opens the sheet', async () => {
+  test('Home has the row for the team, and it opens the sheet', async () => {
     const h = assembled(true);
     await h.link.refresh();
     h.fromPage({ type: 'open' });
     await h.wait();
     const rows = (h.line() as { blocks: { kind: string; id?: string }[] }).blocks.filter((block) => block.kind === 'row');
-    expect(rows.find((row) => row.id === 'people')).toMatchObject({ go: true, say: [{ em: 'Your organisation' }, ': you and ', { em: 'Leo' }, '.'] });
+    expect(rows.find((row) => row.id === 'people')).toMatchObject({ go: true, say: [{ em: 'Your team' }, ': you and ', { em: 'Leo' }, '.'] });
     h.fromPage({ type: 'answer', id: h.line()!.id, act: 'go', row: 'people' });
     await h.wait();
-    expect([h.line()?.kind, h.said()]).toEqual(['sheet', 'Your organisation']);
+    expect([h.line()?.kind, h.said()]).toEqual(['sheet', 'Your team']);
     h.real.stop();
   });
 

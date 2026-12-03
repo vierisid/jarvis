@@ -17,7 +17,6 @@
 import type { BriefAttachmentProvider } from '../brief/attachments.ts';
 import { appendFileSync } from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import type { loadConfig } from "../config/loader.ts";
 import type { AgentService } from "./agent-service.ts";
 import { MIN_SECRET_LENGTH } from "./debug-rpc-gate.ts";
@@ -67,8 +66,6 @@ import { appFound, downloadsFolder, saveDownload, saveThroughApp } from "../peer
 import { bundledEnginePath } from "../peers/engine-process.ts";
 import { PeerLink } from "../peers/link.ts";
 import { PeerSetup } from "../peers/setup.ts";
-import { PeerStore } from "../peers/store.ts";
-import { peersEnginePath, peersOn, peersSourcePath } from "../peers/switch.ts";
 import { readManagedCollab } from "../peers/managed.ts";
 import { DEFAULT_IDS } from "../workflows/db/schema.ts";
 import { runWithOrigin } from "../llm/origin.ts";
@@ -281,23 +278,20 @@ export function startNotch(late: NotchLate): void {
     sidecarManager.onSidecarConnected((sidecar) => {
       void sidecarManager.dispatchRPC(sidecar.id, 'panel.close', { id: NOTCH_INSTALLED_CARD }).catch(() => { /* none was up, or an older desktop app */ });
     });
-    // Other people's Jarvises (src/peers/). Dark unless switched on: by the place of the engine, or by
-    // JARVIS_PEERS=1, with which the engine comes when an organisation is made or joined.
-    // Or by hosting: a `usejarvis_collab` block in the system config is managed mode (src/peers/managed.ts),
-    // with the engine hosting put on the host and a team kept in the hosting dashboard. It wins over the
-    // switches above. Read at start: turning it on or off, or moving the engine or its relays, is a restart.
+    // Other people's Jarvises (src/peers/). Only on hosted Jarvis: a `usejarvis_collab` block in the system
+    // config is managed mode (src/peers/managed.ts), with the engine that comes with Jarvis and a team kept
+    // in the hosting dashboard. Without the block nothing of it runs. Read at start: turning it on or off,
+    // or moving the engine or its relays, is a restart.
     // The link is made before the notch, which shows what it asks of the person; the engine is started after it.
     // If this part cannot be made, the notch starts without other people, and the dashboard says so.
     const managedCollab = readManagedCollab(jarvisConfig);
     if (managedCollab) console.log('[peers] managed by hosting: the team is kept in the hosting dashboard');
-    const peerParts = managedCollab || peersOn() ? startNotchPart("the part of the notch that talks to other people's Jarvises", () => {
+    const peerParts = managedCollab ? startNotchPart("the part of the notch that talks to other people's Jarvises", () => {
       const link = new PeerLink({ log: (line) => console.log(line) });
       return { link, setup: new PeerSetup({
         // The block's secrets and addresses as they stand now: SIGHUP re-reads them (config/loader.ts).
-        managed: managedCollab ? { at: managedCollab, now: () => readManagedCollab(jarvisConfig) } : null,
-        brainDataDir: dataDir, link, memory: new PeerStore(getDb()), enginePath: peersEnginePath(), bundled: bundledEnginePath(), source: peersSourcePath(),
-        // The person's own home, when the brain was given another: the tunnel program keeps its account there.
-        home: os.userInfo().homedir, runtimeDir: path.dirname(process.execPath), log: (line) => console.log(line),
+        managed: { at: managedCollab, now: () => readManagedCollab(jarvisConfig) },
+        brainDataDir: dataDir, link, bundled: bundledEnginePath(), log: (line) => console.log(line),
       }) };
     }, { say: NOTCH_PEOPLE_FAILED_NOTICE, notice: notchNotice }) : null;
     const peerLink = peerParts?.link ?? null;
@@ -333,7 +327,7 @@ export function startNotch(late: NotchLate): void {
       },
       // What another person's Jarvis asks of this one is done by the background agent, on a turn that starts tainted.
       ...(peerLink && peerSetupNow ? { peers: {
-        db: getDb(), link: peerLink, setup: peerSetupNow, openPage: notchOpenUrl, work: notchPeerWork(bgAgentNow, { decide: (action, requestId) => applyApprovalDecision(action, requestId, NOTCH_DECIDER, { approvalManager, deferredExecutor, wsService, auditTrail }) }),
+        db: getDb(), link: peerLink, openPage: notchOpenUrl, work: notchPeerWork(bgAgentNow, { decide: (action, requestId) => applyApprovalDecision(action, requestId, NOTCH_DECIDER, { approvalManager, deferredExecutor, wsService, auditTrail }) }),
         // What a sentence that names somebody of the organisation means, when it is none of the fixed words:
         // one small question to the model. It is what the owner has just said, so it does not wait behind
         // the assistant's own work, and it is counted as theirs.
@@ -646,7 +640,7 @@ export function startNotch(late: NotchLate): void {
     if (peerSetupNow && notchReal) {
       // What the engine asks of the person goes to the link, and from there to the notch. Nothing else answers it.
       setPeerSetup(peerSetupNow);
-      // In managed mode this also hangs hosting's doorbell (/api/webhooks/usejarvis/collab), until the brain stops it.
+      // This also hangs hosting's doorbell (/api/webhooks/usejarvis/collab), until the brain stops it.
       peerSetupNow.start();
     }
   }
