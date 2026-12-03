@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { NotchLine, NotchPart, NotchWord } from './protocol.ts';
 import { runItBegins } from './teach.ts';
-import { NOTCH_SAID_KEYS_MS, attachNotchSaid, notchLineReads, notchLineWords, saidAbout, saidOption, saidWhen, saidWords, type NotchSaid } from './said.ts';
+import { runItRequest } from './teach.ts';
+import type { NotchItem } from './inbox.ts';
+import type { NotchBlock } from './protocol.ts';
+import { NOTCH_AGAIN_NOTHING, NOTCH_SAID_KEYS_MS, againWord, attachNotchSaid, notchLineReads, notchLineWords, saidAbout, saidOption, saidWhen, saidWords, type NotchSaid } from './said.ts';
 
 const word = (name: string, value: string, options: string[], more: Partial<NotchWord> = {}): NotchPart => ({ word: { name, value, options, ...more } });
 const offer = (say: NotchPart[], more: Record<string, unknown> = {}): NotchLine => ({ id: 'l1', kind: 'offer', say, ...more } as NotchLine);
@@ -374,5 +377,69 @@ describe('what is said over a line, as intents of the one table', () => {
     const h = over({ id: 'l', kind: 'offer', say: ['Stopped at row 4. What now?'], options: ['Go on', 'Undo it', 'Leave it'] }, true);
     expect(h.answer('go on')).toBe('Picked "Go on" on the line that was up.');
     expect(h.yes('go on')).toBeNull();
+  });
+});
+
+// The owner, 3 December 2026: "repeat that" asked "Do the job again?" when a job had been shown. Asked whether it
+// should say the notch's last answer again instead, he said yes; "do it again" is the job.
+describe('"repeat that": the last answer again', () => {
+  test('the words, however they are said, in English and Italian; with a count or a span they are still the job', () => {
+    for (const said of ['repeat that', 'Repeat that.', 'repeat it', 'repeat this', 'repeat', 'repeat that again', 'say that again', 'say it again', 'say again', 'come again?', 'what did you say', 'What did you just say?',
+      'what was that', 'can you repeat that', 'could you repeat that please', 'Pillow, repeat that', 'sorry, repeat that please, I did not hear', "repeat that, I didn't catch it", 'repeat that please, I did not hear',
+      'ripeti', 'ripetilo', 'puoi ripetere', 'cosa hai detto?', 'ripeti per favore']) {
+      expect([said, againWord(said)]).toEqual([said, true]);
+      // And none of them is the job any more.
+      expect([said, runItRequest(said)]).toEqual([said, null]);
+    }
+    for (const said of ['repeat it for the next five rows', 'repeat that 3 more times', 'repeat it on all of them', 'do it again', 'run it again', 'repeat the last step', 'repeat after me', 'repeat the search with Leo',
+      'say that again to Leo', 'what did you say to Anna', 'what did Leo say', 'repeat that and send it', '']) expect([said, againWord(said)]).toEqual([said, false]);
+    // With how much of it, "repeat" is still the job that was shown.
+    expect(runItRequest('repeat it for the next five rows')).toEqual({ count: 5 });
+    expect(runItRequest('repeat that 3 more times')).toEqual({ count: 3 });
+    expect(runItRequest('do it again')).toEqual({ count: null });
+    expect(runItRequest('do that again please')).toEqual({ count: null });
+  });
+
+  test('one line is said again as a line, a longer answer on its sheet, and with none it says so', async () => {
+    const added: NotchItem[] = [];
+    const logs: string[] = [];
+    let last: { say: string | null; heading: string; blocks: NotchBlock[] } | null = { say: 'Installs are up 12%.', heading: 'I said', blocks: [] };
+    const said = attachNotchSaid({
+      inbox: { showing: () => null, replay: () => false, add: (item) => { added.push(item); } }, line: () => null, log: (line) => logs.push(line),
+      lastAnswer: () => last,
+    });
+    const shown: string[] = [];
+    const flat = (parts: unknown[]): string => parts.map((part) => (typeof part === 'string' ? part : '')).join('');
+    const stage = {
+      say: async (parts: unknown[]) => { shown.push(`say: ${flat(parts)}`); },
+      sheet: async (head: unknown[], blocks: NotchBlock[]) => { shown.push(`sheet: ${flat(head)} (${blocks.length})`); },
+    } as never;
+    for (const [words, how] of [['can you repeat that', 'typed'], ['what did you say', 'spoken']] as const) {
+      const hit = said.route(words, { source: how, at: 0 });
+      expect([words, hit?.did]).toEqual([words, 'Said the last answer again.']);
+      // Nothing happens until it is run.
+      expect(added).toHaveLength(shown.length);
+      hit!.run();
+      await added.at(-1)!.play(stage, { unasked: false });
+    }
+    expect(shown).toEqual(['say: Installs are up 12%.', 'say: Installs are up 12%.']);
+    // A long answer comes back as the sheet it was shown on.
+    last = { say: null, heading: 'I said', blocks: [{ kind: 'paper', lines: [['line one'], ['line two'], ['line three']] }] };
+    said.route('repeat that', { source: 'typed', at: 0 })!.run();
+    await added.at(-1)!.play(stage, { unasked: false });
+    expect(shown.at(-1)).toBe('sheet: I said (1)');
+    // Nothing was ever answered.
+    last = null;
+    said.route('repeat that', { source: 'typed', at: 0 })!.run();
+    await added.at(-1)!.play(stage, { unasked: false });
+    expect(shown.at(-1)).toBe(`say: ${NOTCH_AGAIN_NOTHING}`);
+    // The log says that it was said again, never what.
+    expect(logs.join('\n')).not.toContain('Installs');
+    expect(logs.filter((line) => line.includes('"repeat that"'))).toHaveLength(4);
+    // In a reply to the assistant's question the words are the answer: it is not asked there.
+    expect(said.intents().find((one) => one.id === 'said.again')?.inReply).toBeUndefined();
+    // Where no last answer can be read (a notch with no instructions part) the words are not taken at all.
+    const bare = attachNotchSaid({ inbox: { showing: () => null, replay: () => false }, line: () => null, log: () => {} });
+    expect(bare.route('repeat that', { source: 'typed', at: 0 })).toBeNull();
   });
 });

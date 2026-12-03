@@ -105,6 +105,18 @@ the general turn.
 
 Each of these is how it is built now, and one line to change.
 
+Answered by the owner on 3 December 2026, one question at a time (all of this list that he would see):
+- kept as built: "stop" with nothing on the notch says its line; "stop" over an approval is a no; the talk keys
+  stay refused while an instruction runs; in a reply only "pause" and "undo" are the notch's own; with a draft
+  open "remind me at 5" is the reply's and "tell X" is a word to X unless the reply is to X; an eye is kept at
+  once; a sentence that names a colleague keeps its 8 s; a model's pick never acts at once (Italian asks first);
+  the window is read on every sentence the fixed words miss.
+- changed, and built that day: "stop everything" is the pause (README 260); "repeat that" says the last answer
+  again and is no longer the job (README 272); "tomorrow" or "today" typed into a schedule is one moment, done
+  once (README 274); a watch with no mail to see says so and offers the way to sign in (README 273).
+- to add, not built yet: a schedule that cannot be read today ("every 2 weeks") should be one that can be
+  kept; "get the reply from support" should know who support is, by a role each person of the organisation has.
+
 - B13: "stop" with nothing on the notch (keys pressed at rest, or typed into Home) says one line, "Nothing on
   the notch to stop. "Pause" stops everything.", and stops nothing. Before, it went to the assistant.
 - B13: "stop it", "stop that", "stop this", "fermati" and "basta" are the same word as "stop". "Stop

@@ -81,6 +81,13 @@ export interface AgentSentence {
    * The line says so beside the lit time, so that the owner can say otherwise (owner decision B12).
    */
   guessed?: string;
+  /**
+   * The time is one moment, not a schedule: "tomorrow at 9:00", typed or said into the lit time of the line.
+   * Decided by the owner on 3 December 2026: it was refused, and should be a one-time job, tomorrow at that
+   * hour. Then nothing that repeats is built: on the yes the sentence goes to the assistant as an instruction
+   * for that one time (`NotchAgentsDeps.once`).
+   */
+  once?: true;
 }
 
 /**
@@ -218,7 +225,8 @@ export const agentKey = (sentence: string): string => sentence.toLowerCase().rep
 
 /** The whole sentence an agent is built from, with the schedule as it stands now. */
 export const agentFull = (sentence: AgentSentence): string =>
-  (sentence.when ? `Every ${sentence.when}, ${sentence.job}.` : sentence.agent ? `An agent ${/^(?:to|for)\b/i.test(sentence.job) ? '' : 'that '}${sentence.job}.` : `${cap(sentence.job)}.`);
+  (sentence.when && sentence.once ? `${cap(sentence.when)}, ${sentence.job}. Once, at that time: not every day.`
+    : sentence.when ? `Every ${sentence.when}, ${sentence.job}.` : sentence.agent ? `An agent ${/^(?:to|for)\b/i.test(sentence.job) ? '' : 'that '}${sentence.job}.` : `${cap(sentence.job)}.`);
 
 export interface NotchAgent {
   flowId: string;
@@ -346,6 +354,12 @@ export interface NotchAgentsDeps {
   db: Database;
   workflows: NotchAgentWorkflows;
   paused?: () => boolean;
+  /**
+   * Takes a job that is to be done once, at one moment ("Tomorrow at 9:00, send Sam the numbers."), as an
+   * instruction like any the owner types: no agent is built for it. Not given: such a time cannot be kept
+   * here, and the line says so.
+   */
+  once?: (sentence: string) => void;
   /** Where an agent that was made, changed, run or let go is written down (./actions.ts). */
   actions?: NotchActions | null;
   now?: () => number;
@@ -466,7 +480,7 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
     const sentence: AgentSentence = { ...asked };
     const id = `agent-make-${++n}`;
     const said = (): NotchPart[] => (sentence.when
-      ? ['Every ', word('when', sentence.when, [sentence.when, ...NOTCH_AGENT_SCHEDULES], { label: 'Schedule', read: 'sched' }), ', ', sentence.job, '.']
+      ? [sentence.once ? 'Once, ' : 'Every ', word('when', sentence.when, [sentence.when, ...NOTCH_AGENT_SCHEDULES], { label: 'Schedule', read: 'sched' }), ', ', sentence.job, '.']
       : [agentFull(sentence)]);
     // A bare hour taken for the afternoon says so beside it, until the time is changed (B12).
     const line = (): NotchPart[] => (sentence.when && sentence.guessed ? [...said(), ' ', agentGuessedHint(sentence.guessed, sentence.when)] : said());
@@ -474,7 +488,7 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
       id, subject: id, class: 'person', speaks: true, urgent: true, asked: true,
       title: said,
       play: async (stage) => {
-        const lineId = stage.id();
+        let lineId = stage.id();
         if (!agreed) stage.put({ id: lineId, kind: 'offer', say: line(), yes: 'make agent', mood: 'look', fold: 0 });
         for (; !agreed;) {
           const answer = await stage.answer(lineId, ['yes', 'no', 'fold', 'word']);
@@ -482,6 +496,18 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
             const value = (answer.value ?? '').trim();
             // A time as the notch writes one, read by the one reader (./when.ts). One that is none leaves the word as it was.
             const read = answer.word === 'when' ? readWhen(value, { exact: true }) : null;
+            const once = !!read && read.days.length === 0 && (read.rel === 'today' || read.rel === 'tomorrow');
+            if (read && (once || read.days.length > 0) && once !== (sentence.once === true)) {
+              // One moment where a schedule stood, or a schedule again: it is another thing that the yes does,
+              // so the line is put anew with the key that says which ("do it once", "make agent").
+              if (once) sentence.once = true; else delete sentence.once;
+              delete sentence.guessed;
+              sentence.when = sayWhen(read);
+              lineId = stage.id();
+              stage.put({ id: lineId, kind: 'offer', say: line(), yes: once ? 'do it once' : 'make agent', mood: 'look', fold: 0 });
+              continue;
+            }
+            if (read && once) sentence.when = sayWhen(read);
             if (read && read.days.length > 0) {
               // The time was given again. In words (typed or said): a bare hour is a guess again, said with
               // its half of the day it is the owner's own. Stepped to: another one is the owner's, the same
@@ -495,6 +521,14 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
           }
           if (answer.act !== 'yes') return 'settled';
           break;
+        }
+        // One moment, not a schedule: nothing that repeats is built. It goes to the assistant as the instruction
+        // it is, said yes to on this line, and is kept by the assistant like anything asked for a time.
+        if (sentence.once) {
+          if (!deps.once) { await stage.say(['I can only keep that as something that repeats. Say it to me whole, with the day, and I do it once.'], 5200, { mood: 'confused' }); return 'settled'; }
+          log('[notch] a job for one moment was handed on as an instruction: no agent was built');
+          deps.once(agentFull(sentence));
+          return 'settled';
         }
         // The yes to the sentence as it was read back. One that was agreed to on another line was said yes to there.
         const how: NotchActionAsked = { seen: 'line', how: agreed ? 'key' : notchAskedHow(stage) };
@@ -934,13 +968,13 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
  * their words, and the clock that looks at their runs. Absent on a brain that was not given the product's
  * workflows, or that takes no instructions (`asks`): an agent is made from what is said or typed there.
  */
-export function notchAgentsFeature(given: { db: Database; workflows: NotchAgentWorkflows; noClock?: boolean; asks: boolean; actions?: NotchActions | null } | undefined): NotchFeatureDef<'agents'> {
+export function notchAgentsFeature(given: { db: Database; workflows: NotchAgentWorkflows; noClock?: boolean; asks: boolean; actions?: NotchActions | null; once?: (sentence: string) => void } | undefined): NotchFeatureDef<'agents'> {
   return {
     id: 'agents',
     make(ctx) {
       if (!given || !given.asks) return null;
       const log = ctx.log;
-      const api = attachNotchAgents({ inbox: ctx.inbox, db: given.db, workflows: given.workflows, log, actions: given.actions, paused: () => ctx.paused() });
+      const api = attachNotchAgents({ inbox: ctx.inbox, db: given.db, workflows: given.workflows, log, actions: given.actions, paused: () => ctx.paused(), ...(given.once ? { once: given.once } : {}) });
       return {
         api,
         // Its own catch and its own words in the log, as it always had; the scheduler's guard is around it as well.

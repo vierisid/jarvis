@@ -94,6 +94,9 @@ const RUN_SPAN = `(?:(?:on|for) (?:all(?: of them| (?:the |these |those )?${RUN_
  */
 const RUN_TAIL = new RegExp(`^(?: ${RUN_COUNT})?(?: ${RUN_SPAN})?(?: (?:again|once more|one more time))?(?:,? (?:please|now|thanks|thank you|per favore))*$`);
 
+/** What may follow "repeat that" when it says nothing of the job: again, and a please. */
+const REPEAT_BARE = /^(?: (?:again|once more|one more time))?(?:,? (?:please|now|thanks|thank you|per favore))*$/;
+
 /** What is left of a sentence when the words before it ("ok", "Jarvis,") are taken off. */
 const runRest = (text: string): string => text.trim().toLowerCase().replace(/[.!?]+$/, '').replace(/\s+/g, ' ').replace(new RegExp(`^${LEAD}`, 'i'), '');
 
@@ -124,6 +127,11 @@ export function runItRequest(text: string): { count: number | null } | null {
   if (!rest || rest.split(' ').length > 12) return null;
   const head = [...RUN_HEADS, RUN_MORE].map((one) => one.exec(rest)).find((found) => found !== null);
   if (!head || !RUN_TAIL.test(rest.slice(head[0].length))) return null;
+  // "Repeat that", with nothing that says how much of the job: the notch's last answer is to be said again
+  // (./said.ts, `said.again`). The owner, 3 December 2026: it asked "Do the job again?", and whether it should
+  // mean the last answer was open; he said it should, and that "do it again" is the job. With a count or a
+  // span it is still the job: "repeat it for the next five rows", "repeat that 3 more times".
+  if (/^repeat\b/.test(rest) && REPEAT_BARE.test(rest.slice(head[0].length))) return null;
   const digits = /\b(\d{1,3})\b/.exec(rest);
   if (digits) return { count: Math.max(1, Number(digits[1])) };
   for (const part of rest.split(/[\s-]+/)) {

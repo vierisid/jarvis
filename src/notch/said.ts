@@ -38,7 +38,7 @@ import type { NotchAnswerAct, NotchBlock, NotchLine, NotchPart, NotchWord } from
 import type { NotchItem } from './inbox.ts';
 import { NOTCH_NAME } from './name.ts';
 import type { NotchStageSaidEnd } from './stage.ts';
-import { routeByIntents, type NotchIntent } from './intents.ts';
+import { notchPlainCommand, readAs, routeByIntents, type NotchIntent } from './intents.ts';
 import { sayDays, whenSaid, whenWords } from './when.ts';
 
 /** One answer to a line, as the page would have sent it, without the line's id. */
@@ -301,12 +301,30 @@ export function saidAbout(line: NotchLine, said: string): NotchSaid[] | null {
 export const NOTCH_SAID_KEYS_MS = 3000;
 
 /**
+ * "Repeat that", "say that again", "what did you say": the notch's last answer is to be said again, and nothing
+ * else is in the sentence. Decided by the owner on 3 December 2026: "repeat that" used to ask "Do the job
+ * again?" when a job had been shown, and "do it again" is the words for that. With the polite words people put
+ * around it, and with why ("repeat that please, I did not hear"). Italian: "ripeti", "puoi ripetere", "cosa
+ * hai detto". Not with anything that says how much of a job ("repeat it for the next five rows": ./teach.ts),
+ * and not "repeat the last step" or "repeat after me".
+ */
+export function againWord(text: string): boolean {
+  // Why it is asked for is taken off first ("..., I did not hear"), then the polite words around what is left.
+  const whole = text.trim().toLowerCase().replace(/[\u2019`\u00b4]/g, "'").replace(/\s+/g, ' ').replace(/[\s.!?]+$/, '').replace(/^sorry[,\s]+/, '');
+  const said = notchPlainCommand(whole.replace(/[,;]? (?:i (?:did not|didn't|could not|couldn't|can't|cannot) (?:hear|catch|get)(?: (?:that|it|you))?|i missed (?:that|it)|non ho (?:sentito|capito))$/, ''));
+  return /^(?:repeat|repeat (?:that|it|this)|(?:repeat|say) (?:that|it|this) (?:again|once more|one more time)|say (?:that|it) again|say again|come again|what did you (?:just )?say|what was that|ripeti|ripetilo|ripetere|ripeti(?:lo)? ancora|puoi ripetere|me lo ripeti|cosa hai detto|che hai detto)$/.test(said.replace(/[\s?]+$/, ''));
+}
+
+/** What is said when there is nothing to say again. */
+export const NOTCH_AGAIN_NOTHING = 'I have not said anything yet that I could repeat.';
+
+/**
  * A bare "stop", said or typed, and nothing else in the sentence (owner decision B13, 1 December 2026): it stops
  * the one thing that was on the notch, and leaves the rest running. "Stop it", "stop that" and "stop this" are
  * the same word: "it" is the thing on the notch. A few small words around it ("ok", "no", "please", "now", the
  * notch's name) are let in, as for "pause". Italian "fermati" and "basta". "Stop sending me those emails", "stop
- * the music" and "stop everything" are not this: the first two are instructions, and the last keeps the meaning
- * it had (an instruction for the assistant) until the owner says otherwise.
+ * the music" and "stop everything" are not this: the first two are instructions, and the last is the pause
+ * (./pause.ts) since the owner said so on 3 December 2026.
  */
 export function stopWord(text: string): boolean {
   return STOP_WORD.test(text.trim());
@@ -393,6 +411,12 @@ export interface NotchSaidDeps {
    */
   jobWords?: (text: string) => boolean;
   /**
+   * The notch's last answer to an instruction, for "repeat that": as one line when it was one (`say`), and as
+   * the sheet it is shown on otherwise (`heading`, `blocks`). Null when there is none. Not given: "repeat
+   * that" is not taken here.
+   */
+  lastAnswer?: () => { say: string | null; heading: string; blocks: NotchBlock[] } | null;
+  /**
    * The item on the notch, and a way to bring one back with its answer (./inbox.ts). `has` and `present` are
    * for a bare "stop": whether the thing it was said over still waits, and the one line it says when nothing
    * was up. Not given: a "stop" with nothing up says nothing.
@@ -472,8 +496,35 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
     if (!was || !how || how.source !== 'spoken' || Math.abs(how.at - was.at) > NOTCH_SAID_KEYS_MS) return null;
     return was;
   };
+  let agains = 0;
+  /** Says the last answer again: one line as a line, anything longer on its sheet. */
+  const again = (): void => {
+    const last = deps.lastAnswer?.() ?? null;
+    const id = `said-again-${++agains}`;
+    deps.inbox.add?.({
+      id, subject: id, class: 'person', speaks: true, urgent: true, once: true, asked: true,
+      title: () => [last ? last.say ?? last.heading : NOTCH_AGAIN_NOTHING],
+      play: async (stage) => {
+        if (!last) await stage.say([NOTCH_AGAIN_NOTHING], 3600, { mood: 'confused' });
+        else if (last.say !== null) await stage.say([last.say], 7000);
+        else await stage.sheet([last.heading], last.blocks);
+        return 'settled';
+      },
+    });
+    // Whether there was one and how it was said, never what it was.
+    log(`[notch] "repeat that": ${last ? (last.say !== null ? 'the last answer was said again' : 'the last answer was shown again') : 'there was no answer to say again'}`);
+  };
   // What an answer sets off is the line's own: the line was shown, and this is its answer.
-  const intents: NotchIntent[] = [{
+  const intents: NotchIntent[] = [...(deps.lastAnswer ? [{
+    // "Repeat that" (the owner, 3 December 2026): the last answer again. It opens something of the notch's own,
+    // and is not asked in a reply to the assistant's question, where the words are the answer.
+    id: 'said.again', feature: 'said', says: 'say the last answer again', band: 'open', act: 'none', first: 'acts',
+    examples: ['repeat that', 'say that again', 'what did you say'],
+    read: readAs('repeat that'),
+    match(text) {
+      return againWord(text) ? { did: 'Said the last answer again.', run: again } : null;
+    },
+  } satisfies NotchIntent] : []), {
     // "Do it" over an offer is the yes to it, also when a job was once shown that "do it" could mean (rule 206).
     // This is the one thing said over a line that stands before a command.
     id: 'said.yes', feature: 'said', says: 'a plain yes said over a line that takes one ("do it", "go ahead") is the yes to that line', band: 'up', act: 'answer', first: 'acts',
@@ -587,7 +638,7 @@ export function attachNotchSaid(deps: NotchSaidDeps): NotchSaidLine {
  * (./feature.ts). An instruction's own lines are not read here: a spoken
  * reply to its question is read by ./asks.ts itself.
  */
-export function notchSaidFeature(more: Pick<NotchSaidDeps, 'jobWords'> = {}): NotchFeatureDef<'said'> {
+export function notchSaidFeature(more: Pick<NotchSaidDeps, 'jobWords' | 'lastAnswer'> = {}): NotchFeatureDef<'said'> {
   return {
     id: 'said',
     make(ctx) {

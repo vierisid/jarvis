@@ -323,7 +323,7 @@ export function notchOwnFirst(table: readonly NotchIntent[], text: string, how?:
 /** Words that only ask politely, in front of a command of a few fixed words. */
 const POLITE_LEAD = /^(?:(?:ok(?:ay)?|so|um+|uh+|er+|oops|hey|hi|right|well|now|and|then|just|please|kindly|actually|jarvis|pillow|hold on|wait|can you|could you|would you mind|would you|will you|can we|could we|i need you to|i want you to|i(?:'d| would) like you to|i need to|i want to|i(?:'d| would) like to|go ahead and|per favore|puoi|potresti)[,\s]+)+/i;
 /** And behind it. */
-const POLITE_TAIL = /(?:[,\s]+(?:please|thanks|thank you|for me|now|right now|for now|per favore|grazie))+$/i;
+const POLITE_TAIL = /(?:[,\s]+(?:please|thanks|thank you|for me|now|right now|for now|per favore|grazie|adesso|ora|subito))+$/i;
 
 /**
  * A command with the polite words around it taken off: "can you pause", "ok so pause" and "pause now thanks"

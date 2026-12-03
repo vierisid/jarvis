@@ -184,6 +184,11 @@ export interface StandingPerson {
 export interface StandingMail {
   /** Tells of every thread the notch reads in full, as it reads it. */
   onRead(listener: (threads: MailThread[]) => void): void;
+  /**
+   * Opens Gmail in the notch's own browser, in view, for the owner to sign in. Throws when it cannot be opened.
+   * Offered when a watch is asked for and the mailbox cannot be reached. Not given: the line only says so.
+   */
+  signIn?(): Promise<void>;
   /** Who a name or an address is. Null when the mailbox holds nobody of that name. Throws when the mailbox cannot be reached. */
   find(who: string): Promise<StandingPerson | null>;
   /** Sends one short mail: in the thread when there is one, as a new mail when there is none. `also`: more people it goes to, as a new mail. */
@@ -569,13 +574,38 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
 
   const STOPPED: NotchPart[] = ['Everything is stopped. Wake me first.'];
   const NO_MAIL: NotchPart[] = ['I cannot reach your mail right now, so I cannot do that.'];
+  /**
+   * A watch was asked for, and the mailbox cannot be reached: it says that it needs mail, and offers the way to
+   * it. The owner, 3 December 2026, asked whether "tell me when Sam replies" with no mail should say that it
+   * needs mail: yes. It said only that it could not do that. The yes opens Gmail in the notch's own browser to
+   * sign in. Nothing is watched until the words are said again: who is meant could not be looked up.
+   */
+  function needsMail(): void {
+    const mail = deps.mail;
+    if (!mail.signIn) { tell(NO_MAIL, 3600, { mood: 'sorry' }); return; }
+    const id = `standing-mail-${++n}`;
+    const line: NotchPart[] = ['I cannot see your mail right now, so I cannot watch for a reply. Open ', em('Gmail'), ' to sign in?'];
+    deps.inbox.add({
+      id, subject: id, class: 'person', speaks: true, urgent: true, once: true, asked: true,
+      title: () => line,
+      play: async (stage) => {
+        const answer = await stage.offer(line, 'open it', { mood: 'sorry', src: 'mail', fold: 0 });
+        if (answer.act !== 'yes') return 'settled';
+        let opened = true;
+        try { await mail.signIn!(); } catch { opened = false; }
+        await stage.say(opened ? ['I opened ', em('Gmail'), ' in my own browser. Sign in there, then say it again.']
+          : ['I could not open ', em('Gmail'), ' in my own browser. Is the desktop app running?'], 5200, opened ? { src: 'mail' } : { mood: 'sorry', mark: 'fail', src: 'mail' });
+        return 'settled';
+      },
+    });
+  }
 
   /** Who was named, in the mailbox. Says why not, and gives null, when they cannot be found. */
   async function person(who: string): Promise<StandingPerson | null> {
     let found: StandingPerson | null;
     try { found = await deps.mail.find(who); } catch (error) {
       log(`[notch] the mailbox could not be asked who someone is: ${error instanceof Error ? error.name : 'error'}`);
-      tell(NO_MAIL, 3600, { mood: 'sorry' });
+      needsMail();
       return null;
     }
     if (!found) {

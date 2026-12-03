@@ -52,11 +52,17 @@ export const NOTCH_WORD_READ: Record<NonNullable<NotchWord['read']>, Reader> = {
     return `${day ?? was} at ${when.hour !== null ? clock(when.hour, when.minute) : at ?? '9:00'}`;
   },
   // A schedule: the days of the week it is on, and a time. A day alone is at nine; an hour alone is every day.
-  sched: (text) => {
+  sched: (text, word) => {
     const when = whenTyped(text);
     if (!when || (!when.days && !when.rel && when.hour === null)) return null;
-    // Today and tomorrow are not days of the week: no schedule is on them (the page made them every day).
-    if (!when.days && when.rel) return null;
+    // Today and tomorrow are not days of the week: no schedule is on them. The page made them every day, and
+    // then they were refused. Since 3 December 2026 (the owner: once, tomorrow) they are one moment: that day,
+    // at the hour that was typed or the hour the word had. Whoever shows the line says that it is once
+    // (./agents.ts).
+    if (!when.days && when.rel) {
+      const had = /\bat (\d{1,2}):(\d{2})$/.exec(word.value);
+      return sayWhen({ days: [], rel: when.rel, hour: when.hour ?? (had ? Number(had[1]) : 9), minute: when.hour !== null ? when.minute : had ? Number(had[2]) : 0 });
+    }
     return sayWhen({ days: when.days ?? [0, 1, 2, 3, 4, 5, 6], hour: when.hour ?? 9, minute: when.hour === null ? 0 : when.minute });
   },
   days: (text) => {

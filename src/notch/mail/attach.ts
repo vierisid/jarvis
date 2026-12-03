@@ -324,6 +324,7 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     calendar,
     standing: {
       onRead: (listener) => { readListeners.push(listener); },
+      ...(deps.signIn ? { signIn: () => deps.signIn!() } : {}),
       owner: () => mailFirstName({ name: watch.name(), address: '' }),
       look: async (from) => {
         const top = await look('glance');

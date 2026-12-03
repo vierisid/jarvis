@@ -215,6 +215,15 @@ describe('"pause", typed or said', () => {
       'I need you to pause the campaign', 'pause it']) expect([said, pauseWord(said)]).toEqual([said, false]);
   });
 
+  // The owner, 3 December 2026, asked whether "stop everything" should stop everything, as "pause" does: yes.
+  // Until then it went to the assistant as an instruction, and only "pause" and Esc twice stopped everything.
+  test('"stop everything" is the pause, however it is said, in English and Italian; "stop" with something to stop named is not', () => {
+    for (const said of ['stop everything', 'Stop everything.', 'STOP EVERYTHING!', 'stop it all', 'stop all of it', 'stop all', 'can you stop everything', 'ok stop everything now', 'Pillow, stop everything please',
+      'I need you to stop everything', 'stop everything right now', 'ferma tutto', 'Ferma tutto!', 'ferma tutto adesso', 'fermati tutto', 'blocca tutto subito']) expect([said, pauseWord(said)]).toEqual([said, true]);
+    for (const said of ['stop', 'stop it', 'stop that', 'stop the music', 'stop everything from syncing', 'stop everything in the queue', 'stop all the downloads', 'stop all notifications', "don't stop everything",
+      'stop everything and send Leo the file', 'why did you stop everything', 'ferma tutto il resto', 'ferma la musica']) expect([said, pauseWord(said)]).toEqual([said, false]);
+  });
+
   test('it is the control word of the table: before everything, still asked in a reply, and nothing happens until it is run', () => {
     let state: 'normal' | 'paused' = 'normal';
     const [word] = notchPauseWords({ getState: () => state, pause: () => { state = 'paused'; } }, () => {}).intents();

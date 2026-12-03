@@ -43,6 +43,8 @@ function harness(options: {
   offline?: () => boolean;
   people?: Record<string, StandingPerson | null>;
   find?: 'unreachable';
+  /** Whether the mailbox can open Gmail to sign in: 'opens', or 'fails' when it cannot be opened. Left out: it has no way to. */
+  signIn?: 'opens' | 'fails';
   send?: ({ ok: true; left?: boolean } | { ok: false; why: string; pressed?: boolean; since?: number; left?: boolean })[];
   /** What the mailbox says each time it is asked whether a mail that may have gone did. */
   went?: (boolean | null)[];
@@ -58,6 +60,8 @@ function harness(options: {
   look?: () => 'yes' | 'no' | 'throws';
 } = {}) {
   let toSurface: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
+  /** How often Gmail was opened to sign in. */
+  let signIns = 0;
   const pushed: NotchToPage[] = [];
   const port: NotchSurfacePort = {
     dispatchRPC(_sidecarId, _method, params) { pushed.push((params as { message: NotchToPage }).message); return Promise.resolve({}); },
@@ -104,6 +108,7 @@ function harness(options: {
       return true;
     },
     owner: () => options.ownerNow?.() ?? options.owner ?? 'Vieri',
+    ...(options.signIn ? { signIn: async () => { signIns += 1; if (options.signIn === 'fails') throw new Error('no desktop app'); } } : {}),
   };
   const eyes: boolean[] = [];
   const logs: string[] = [];
@@ -145,7 +150,7 @@ function harness(options: {
   };
   return {
     standing, sent, asked, eyes, logs, line, said, pass, speak, reply, inbox, actions, db, surface,
-    fired: () => fired, looks: () => looks, lookedFor,
+    fired: () => fired, looks: () => looks, lookedFor, signIns: () => signIns,
     arrives: (...threads: MailThread[]) => { read(threads); },
     arriving: (...threads: MailThread[]) => { arriving = threads; },
     now: () => now, advance: (ms: number) => { now += ms; },
@@ -272,6 +277,33 @@ describe('keep an eye on this', () => {
     await away.speak('Tell me when Sam replies');
     expect(away.said()).toBe('I cannot reach your mail right now, so I cannot do that.');
     expect(away.eyes).toEqual([false]);
+  });
+
+  // The owner, 3 December 2026, asked whether a watch asked for with no mail should say that it needs mail: yes.
+  test('with no mail to see, a watch says that it needs mail and offers the way to sign in; nothing is watched', async () => {
+    for (const words of ['Tell me when Sam replies', "get Sam's answer on the contract by Friday"]) {
+      const h = harness({ find: 'unreachable', signIn: 'opens' });
+      await h.speak(words);
+      expect([words, h.said()]).toEqual([words, 'I cannot see your mail right now, so I cannot watch for a reply. Open Gmail to sign in?']);
+      expect(h.line()).toMatchObject({ kind: 'offer', yes: 'open it' });
+      expect(h.signIns()).toBe(0);
+      await h.reply('yes');
+      expect(h.signIns()).toBe(1);
+      expect(h.said()).toBe('I opened Gmail in my own browser. Sign in there, then say it again.');
+      expect(h.standing.counts()).toMatchObject({ eyes: 0, chases: 0 });
+      expect(h.sent).toEqual([]);
+    }
+    // A no opens nothing, and it is not asked again.
+    const no = harness({ find: 'unreachable', signIn: 'opens' });
+    await no.speak('Tell me when Sam replies');
+    await no.reply('no');
+    expect(no.signIns()).toBe(0);
+    expect(no.line()).toBeNull();
+    // Gmail could not be opened: it says so.
+    const broken = harness({ find: 'unreachable', signIn: 'fails' });
+    await broken.speak('Tell me when Sam replies');
+    await broken.reply('yes');
+    expect(broken.said()).toBe('I could not open Gmail in my own browser. Is the desktop app running?');
   });
 
   test('an eye a model read out of the words is asked about first, and kept only on the yes', async () => {

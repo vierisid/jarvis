@@ -68,8 +68,8 @@ finish it => read+turn
 finish it by Friday => read+turn
 run it => read+turn
 run the same report as last week => read+turn
-repeat that => read+turn
-repeat that please, I did not hear => read+turn
+repeat that => said: Said the last answer again.
+repeat that please, I did not hear => said: Said the last answer again.
 take over => read+turn
 do the next one => read+turn
 do the rest => read+turn
@@ -90,7 +90,7 @@ fermati => said: Nothing was on the notch to stop.
 # More than the word: an instruction, as before. "Stop everything" keeps its meaning too (owner to confirm).
 stop sending me those emails => read+turn
 stop the music => read+turn
-stop everything => read+turn
+stop everything => pause: Stopped everything.
 stop it now and tell me why => read+turn
 pause => pause: Stopped everything.
 pause everything => pause: Stopped everything.
@@ -212,7 +212,7 @@ who is keeping an eye on Sam => read+turn
 tell me when Eve replies to Sam => read+turn
 ogni due settimane manda i numeri a Sam => read+turn
 # The control word is its fixed words and nothing else: no reading stops everything.
-ferma tutto adesso => read+turn
+ferma tutto adesso => pause: Stopped everything.
 what is the capital of France => read+turn
 # A question can still be a time with a colleague or a file of theirs, as it was read before the one reading.
 when can Leo and I talk => read+people: Find a time with Leo: 30 minutes
@@ -248,10 +248,10 @@ finish it => teach: Did the job again. (a line first)
 finish it by Friday => read+turn
 run it => teach: Did the job again. (a line first)
 run the same report as last week => read+turn
-# "repeat that" alone is not marked: the design does not say whether it is the job or the assistant's last answer.
+# "repeat that" is the notch's last answer said again, job or no job (the owner, 3 December 2026). "Do it again" is the job.
 # It is still the job, and like every way of asking for the job it now shows the line first (owner decision 5).
-repeat that => teach: Did the job again. (a line first)
-repeat that please, I did not hear => read+turn
+repeat that => said: Said the last answer again.
+repeat that please, I did not hear => said: Said the last answer again.
 take over => teach: Did the job again. (a line first)
 do the next one => teach: Did the job again. (a line first)
 do the rest => teach: Did the job again. (a line first)
@@ -279,7 +279,7 @@ do it again => teach: Did the job again. (acts at once)
 continue => teach: Did the job again. (acts at once)
 run it => teach: Did the job again. (acts at once)
 do it by email => read+turn
-repeat that please, I did not hear => read+turn
+repeat that please, I did not hear => said: Said the last answer again.
 
 # A job that was shown once, a moment ago: for three minutes "run it" does it at once, as it always did.
 @ route shown
@@ -686,9 +686,9 @@ wed 25 => Wednesday at 9:00
 sat => Saturday at 9:00
 day at 9:00 => day at 9:00
 march => refused
-# Not days of the week (the page made them every day; the owner to confirm).
-tomorrow => refused
-today => refused
+# Not days of the week: one moment, done once (the owner, 3 December 2026). The page made them every day, and then they were refused.
+tomorrow => tomorrow at 9:00
+today => today at 9:00
 
 @ when word-daytime
 month => refused

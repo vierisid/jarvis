@@ -76,7 +76,8 @@ describe('what is said to start, to end and to run a showing', () => {
       ['do it', null], ['Do it.', null], ['do it again please', null], ['ok, run it now', null], ['run it once more', 1], ['do that 3 more times', 3],
       ['do it for the next 4 rows please', 4], ['run it on all the rows', null], ['do the same for the other 12', 12], ['do the same again', null],
       ['continue for the next five', 5], ['go on for 3 more rows', 3], ['keep going', null], ['take it from here', null], ['finish the rest', null],
-      ['do some more', null], ['do twenty more', 20], ['repeat that', null], ['finisci il resto per favore', null],
+      // ("Repeat that" stood here until 3 December 2026: it is the notch's last answer said again now, ./said.ts.)
+      ['do some more', null], ['do twenty more', 20], ['repeat that 2 more times', 2], ['finisci il resto per favore', null],
       // A please or a thanks after any of them, and it is still the job.
       ['continue please', null], ['do it thanks', null], ['keep going, please', null], ['take over now', null], ['do the rest, thank you', null],
       ['run it on all of them', null], ['do the next 12 lines', 12],

@@ -326,7 +326,7 @@ async function world(contexts: ReadonlySet<Context>) {
   const prefs = attachNotchPrefs({ inbox, settings, setSound: quiet, log: quiet });
   const moves = attachNotchMoves({ inbox, resting: () => surface.resting(), log: quiet });
   const canDo = attachNotchCanDo({ inbox });
-  const saidLine = attachNotchSaid({ inbox, line, skip: (item) => item.startsWith('ask:'), log: quiet, jobWords: (text) => teach.begins(text), esc: (id, act) => surface.answerAsEsc(id, act) });
+  const saidLine = attachNotchSaid({ inbox, line, skip: (item) => item.startsWith('ask:'), log: quiet, jobWords: (text) => teach.begins(text), lastAnswer: () => null, esc: (id, act) => surface.answerAsEsc(id, act) });
 
   // The organisation: this one is Vera's, and it talks to Leo's, Anna's and Sam's.
   let people: ReturnType<typeof attachNotchPeople> | null = null;
@@ -780,6 +780,8 @@ describe('the table of intents, as the parts hand it over', () => {
     'mail.steer': 'up none acts',
     'put.answer': 'up screen acts',
     'put.here': 'command screen acts',
+    // "Repeat that": the last answer again (the owner, 3 December 2026). Opens something of the notch's own.
+    'said.again': 'open none acts',
     'teach.done': 'up create acts',
     'teach.watch': 'command create yes',
     'teach.undo': 'command screen acts',
@@ -838,7 +840,9 @@ describe('the table of intents, as the parts hand it over', () => {
       // One intent is let off the rule, and says why: an eye is kept at once, as it always was.
       expect(made.table().filter((one) => one.alone !== undefined).map((one) => one.id)).toEqual(['standing.eye']);
       // An answer to a line is never "nothing": whoever reads the act has to ask what the line was about.
-      expect(made.table().filter((one) => one.feature === 'said').map((one) => one.act)).toEqual(['answer', 'answer', 'answer']);
+      // ("Repeat that" is the said part's too, and is no answer to a line: it says the last answer again.)
+      expect(made.table().filter((one) => one.feature === 'said' && one.id !== 'said.again').map((one) => one.act)).toEqual(['answer', 'answer', 'answer']);
+      expect(made.table().find((one) => one.id === 'said.again')).toMatchObject({ act: 'none', band: 'open' });
     } finally { made.stop(); }
   });
 
@@ -927,7 +931,7 @@ describe('the reading of a sentence the fixed words missed', () => {
     'people.org': '',
     'standing.eye': 'who', 'standing.chase': 'who about by',
     'agents.list': '', 'agents.make': 'when job',
-    'memory.open': '', 'calls.open': '', 'prefs.settings': '', 'prefs.connections': '', 'moves.open': '', 'cando.open': '',
+    'memory.open': '', 'calls.open': '', 'prefs.settings': '', 'prefs.connections': '', 'moves.open': '', 'cando.open': '', 'said.again': '',
   };
 
   test('only these intents can be read, and none of them is a control word, an answer to what is up or a thing done at once to what is held', async () => {

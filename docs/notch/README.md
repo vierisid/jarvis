@@ -3835,6 +3835,12 @@ other.
     a draft that is open and before what day one waits to hear, and with
     "undo" it is still the notch's own in a reply. "Pause the music" is an
     instruction. A bare "stop" stops less: rule 270.
+    **"Stop everything" is the pause too** (3 December 2026). It went to
+    the assistant as an instruction; asked whether it should stop
+    everything as "pause" does, the owner said yes. So "stop everything",
+    "stop it all", "stop all of it", "can you stop everything" and Italian
+    "ferma tutto" are the word. With something named to stop ("stop all the
+    downloads", "stop everything from syncing") it is an instruction.
     Since 2 December 2026 the polite words people say around a command of
     a few fixed words are let in (`notchPlainCommand` in
     `src/notch/intents.ts`): "can you pause", "ok so pause", "I need you
@@ -3980,6 +3986,39 @@ other.
     door (`src/daemon/notch-asks.ts`) and stops there: the check of what the
     owner's words cover (docs/notch/fixes/01-owner-word.md) takes it from
     that place.
+272. **"Repeat that" says the last answer again** (3 December 2026,
+    `said.again` in `src/notch/said.ts`). It used to ask "Do the job
+    again?" when a job had been shown, and whether it should mean the
+    assistant's last answer was open. The owner: it should, and "do it
+    again" is the job. So "repeat that", "say that again", "what did you
+    say", "repeat that please, I did not hear", "ripeti" and "cosa hai
+    detto" bring back the last answer the notch gave to an instruction: a
+    one-line answer as a line, a longer one on its sheet, and "I have not
+    said anything yet that I could repeat." when there is none. With how
+    much of a job it is still the job: "repeat it for the next five rows".
+    It is not asked in a reply to the assistant's question, where the
+    words are the answer (rule 257).
+273. **A watch that cannot see mail says so, and offers the way in** (3
+    December 2026, `needsMail` in `src/notch/standing.ts`). "Tell me when
+    Sam replies" with the mailbox out of reach said "I cannot reach your
+    mail right now, so I cannot do that." It now says "I cannot see your
+    mail right now, so I cannot watch for a reply. Open Gmail to sign in?",
+    and the yes opens Gmail in the notch's own browser. Nothing is watched
+    until the words are said again: who is meant could not be looked up.
+    The same for a chase. Where the mail part is missing altogether the
+    words are still an instruction for the assistant, as before.
+274. **"Tomorrow" in an agent's schedule is one moment** (3 December 2026).
+    Typed or said into the lit time of "Every Monday at 9:00, send Leo the
+    numbers", "tomorrow" and "today" were refused (rule 269; the old page
+    had made them every day). The owner: once, tomorrow at that hour. The
+    line becomes "Once, tomorrow at 9:00, send Leo the numbers." with the
+    key "do it once", at the hour typed or the hour the word had. On the
+    yes no agent is built: the sentence goes to the assistant as an
+    instruction for that one time ("Tomorrow at 9:00, send Leo the
+    numbers. Once, at that time: not every day."), which keeps it as it
+    keeps anything asked for a time. A day of the week given again makes
+    it a schedule again. Not proven with a real model: that the assistant
+    then sets the one time.
 269. **A value typed into a lit word is read by the brain** (27 November
     2026, `src/notch/words.ts`). The page sends what was typed as it was
     typed: trimmed, and no longer than the field takes (28 characters, 200
@@ -4052,8 +4091,9 @@ other.
       stopped. In a reply to the assistant's question "stop" is the
       answer, and goes to it. While an instruction of the assistant runs
       the talk keys are refused at the first key as before, so it is
-      stopped with Esc, not by voice. "Stop everything", "stop the music"
-      and "stop sending me those emails" are instructions.
+      stopped with Esc, not by voice. "Stop the music" and "stop sending
+      me those emails" are instructions. "Stop everything" was one until 3
+      December 2026, and is the pause since (rule 260).
 
 What is not done, or not proven:
 

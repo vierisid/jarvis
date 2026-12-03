@@ -17,7 +17,7 @@ const text = (parts: NotchPart[] | undefined): string =>
 
 type Built = Awaited<ReturnType<NotchAgentWorkflows['build']>>;
 
-function harness(options: { build?: (sentence: string) => Built | Promise<Built>; enable?: { ok: false; why: string }; paused?: () => boolean; db?: Database } = {}) {
+function harness(options: { build?: (sentence: string) => Built | Promise<Built>; enable?: { ok: false; why: string }; paused?: () => boolean; db?: Database; noOnce?: boolean } = {}) {
   let toSurface: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
   const pushed: NotchToPage[] = [];
   const port: NotchSurfacePort = {
@@ -70,7 +70,9 @@ function harness(options: { build?: (sentence: string) => Built | Promise<Built>
   const db = options.db ?? new Database(':memory:');
   // What is written down of an agent that was made, changed, run or let go (./actions.ts), in the same database.
   const actions = attachNotchActions(db, { now: () => now, log: () => {} });
-  const agents = attachNotchAgents({ inbox, db, workflows, paused: options.paused, actions, now: () => now, log: (line) => logs.push(line) });
+  /** What was handed on as an instruction for one moment, instead of being built as an agent. */
+  const once: string[] = [];
+  const agents = attachNotchAgents({ inbox, db, workflows, paused: options.paused, actions, now: () => now, log: (line) => logs.push(line), ...(options.noOnce ? {} : { once: (sentence: string) => { once.push(sentence); } }) });
   const line = (): NotchLine | null => surface.current().line;
   const said = (): string => text(line()?.say);
   const pass = async (ms: number): Promise<void> => {
@@ -122,7 +124,7 @@ function harness(options: { build?: (sentence: string) => Built | Promise<Built>
   const opens = async (): Promise<void> => { fromPage({ type: 'open' }); await settle(); };
   /** What the notch was asked to do with its face and body, in order. */
   const acts = (): Record<string, unknown>[] => pushed.filter((m) => m.type === 'effect').map(({ type: _type, seq: _seq, ...rest }) => rest);
-  return { agents, inbox, did, logs, flows, line, said, pass, speak, reply, sayOver, ran, makes, opens, assistantBuilds, acts, actions, db, advance: (ms: number) => { now += ms; }, now: (): number => now };
+  return { agents, inbox, did, logs, once, flows, line, said, pass, speak, reply, sayOver, ran, makes, opens, assistantBuilds, acts, actions, db, advance: (ms: number) => { now += ms; }, now: (): number => now };
 }
 
 describe('a sentence that asks for an agent', () => {
@@ -242,6 +244,54 @@ describe('make an agent', () => {
     expect(h.agents.store.rung('flow-1')).toBe('asks first');
     expect(h.agents.store.rung('some-other-workflow')).toBeNull();
     expect(h.agents.row()).toEqual({ kind: 'row', id: 'agents', go: true, say: [{ em: '1 agent' }, ' on duty.'] });
+  });
+
+  // The owner, 3 December 2026: "tomorrow" typed into a schedule was refused (the old page had made it every
+  // day). Asked what it should be: once, tomorrow at that hour.
+  test('"tomorrow" typed or said into the schedule makes it a job for one moment: the line says "Once", and the yes builds no agent', async () => {
+    const h = harness();
+    expect(await h.speak('Every Monday at 9:00 send Leo the Stripe numbers')).toBe('Make an agent from a sentence.');
+    expect(h.said()).toBe('Every Monday at 9:00, send Leo the Stripe numbers.');
+    expect(h.line()).toMatchObject({ kind: 'offer', yes: 'make agent' });
+    // What the page sends when "tomorrow" is typed into the lit time: the value the brain read from it.
+    const typed = NOTCH_WORD_READ.sched('tomorrow', { name: 'when', value: 'Monday at 9:00', options: ['Monday at 9:00'] });
+    expect(typed).toBe('tomorrow at 9:00');
+    await h.reply('word', { word: 'when', value: typed, text: 'tomorrow' });
+    expect(h.said()).toBe('Once, tomorrow at 9:00, send Leo the Stripe numbers.');
+    expect(h.line()).toMatchObject({ kind: 'offer', yes: 'do it once' });
+    // Another hour for that one day keeps it once.
+    await h.reply('word', { word: 'when', value: 'tomorrow at 14:30' });
+    expect(h.said()).toBe('Once, tomorrow at 14:30, send Leo the Stripe numbers.');
+    expect(h.line()).toMatchObject({ yes: 'do it once' });
+    await h.reply('yes');
+    // Nothing that repeats was built: the sentence went on as an instruction for that one time.
+    expect(h.once).toEqual(['Tomorrow at 14:30, send Leo the Stripe numbers. Once, at that time: not every day.']);
+    expect(h.did).toEqual([]);
+    expect(h.agents.store.list()).toEqual([]);
+    expect(h.actions.since(0)).toEqual([]);
+    expect(h.line()).toBeNull();
+    expect(h.logs.join('\n')).toContain('a job for one moment was handed on as an instruction');
+  });
+
+  test('a day of the week given again makes it a schedule again, and "today" is one moment too; with nowhere to hand it on, it says so', async () => {
+    const h = harness();
+    await h.speak('Every Monday at 9:00 send Leo the Stripe numbers');
+    await h.reply('word', { word: 'when', value: 'today at 17:00' });
+    expect(h.said()).toBe('Once, today at 17:00, send Leo the Stripe numbers.');
+    await h.reply('word', { word: 'when', value: 'Friday at 16:00' });
+    expect(h.said()).toBe('Every Friday at 16:00, send Leo the Stripe numbers.');
+    expect(h.line()).toMatchObject({ kind: 'offer', yes: 'make agent' });
+    await h.reply('yes');
+    await h.pass(0);
+    expect(h.did[0]).toBe('build Every Friday at 16:00, send Leo the Stripe numbers.');
+    expect(h.once).toEqual([]);
+    // A notch that takes no instructions cannot keep one moment: nothing is built, and it says what to do.
+    const bare = harness({ noOnce: true });
+    await bare.speak('Every Monday at 9:00 send Leo the Stripe numbers');
+    await bare.reply('word', { word: 'when', value: 'tomorrow at 9:00' });
+    await bare.reply('yes');
+    expect(bare.said()).toBe('I can only keep that as something that repeats. Say it to me whole, with the day, and I do it once.');
+    expect(bare.did).toEqual([]);
   });
 
   // Owner decision B12, 30 November 2026: a bare hour is the afternoon, and the line says so beside the lit time.

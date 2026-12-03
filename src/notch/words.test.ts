@@ -56,9 +56,17 @@ describe('what a typed value means for a lit word', () => {
 
   test('a word that only begins like a day is no day, and "weekday" is Monday to Friday', () => {
     const at = word({ value: 'Monday at 9:00', read: 'sched' });
-    for (const text of ['month', 'money at 9', 'sunset', 'saturn', 'satisfied', 'wedding', 'march', 'every 2 weeks', 'tomorrow', 'noon', 'evening', 'every morning at 6']) {
+    for (const text of ['month', 'money at 9', 'sunset', 'saturn', 'satisfied', 'wedding', 'march', 'every 2 weeks', 'noon', 'evening', 'every morning at 6']) {
       expect([text, NOTCH_WORD_READ.sched(text, at)]).toEqual([text, null]);
     }
+    // "Tomorrow" and "today" stood in that list until 3 December 2026: refused, where the old page had made them
+    // every day. The owner: once, tomorrow. They are one moment now, at the hour typed or the hour the word had.
+    expect(NOTCH_WORD_READ.sched('tomorrow', at)).toBe('tomorrow at 9:00');
+    expect(NOTCH_WORD_READ.sched('tmrw', at)).toBe('tomorrow at 9:00');
+    expect(NOTCH_WORD_READ.sched('today', at)).toBe('today at 9:00');
+    expect(NOTCH_WORD_READ.sched('tomorrow at 14:30', at)).toBe('tomorrow at 14:30');
+    expect(NOTCH_WORD_READ.sched('tomorrow', word({ value: 'Friday at 16:45', read: 'sched' }))).toBe('tomorrow at 16:45');
+    expect(notchReadWord(at, 'tomorrow')).toBe('tomorrow at 9:00');
     expect(NOTCH_WORD_READ.sched('weekday at 9', at)).toBe('Monday to Friday at 9:00');
     expect(NOTCH_WORD_READ.sched('6', at)).toBe('day at 18:00');
   });

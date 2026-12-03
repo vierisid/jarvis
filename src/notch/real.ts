@@ -14,7 +14,7 @@ import { notchWhereFeature, type NotchWhere, type NotchWherePort } from './where
 import { attachNotchActionsOrNone } from './actions.ts';
 import type { AuditTrail } from '../authority/audit.ts';
 import { NOTCH_APPROVAL_LOOK_MS, attachNotchApprovals } from './approvals.ts';
-import { notchAsksFeature } from './asks.ts';
+import { answerShape, ledgerDetail, notchAsksFeature } from './asks.ts';
 import type { NotchAskFile, NotchAskHow, NotchAsks, NotchAsksDeps } from './asks.ts';
 import { notchIntentTable, resolveIntent, type NotchIntent, type NotchIntentHit, type NotchIntentSource, type NotchRouted } from './intents.ts';
 import type { NotchOrder } from './feature.ts';
@@ -587,7 +587,13 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
   const put: NotchPutter | null = registry.add(notchPutFeature(shown ? { hands: shown.hands, hold: shown.hold, read: shown.read, actions } : undefined));
   if (jobs) shown?.watch?.();
   // Agents (pass 11): a sentence becomes a workflow that is switched on and asks first.
-  const agents: NotchAgents | null = registry.add(notchAgentsFeature(deps.agents ? { ...deps.agents, asks: deps.asks !== undefined, actions } : undefined));
+  /** Set once the part that takes instructions is made, further down: a job for one moment is typed into it. */
+  let takeOnce: ((sentence: string) => void) | null = null;
+  const agents: NotchAgents | null = registry.add(notchAgentsFeature(deps.agents ? {
+    ...deps.agents, asks: deps.asks !== undefined, actions,
+    // A job for one moment ("tomorrow" typed into an agent's schedule) is an instruction like any he types.
+    once: (sentence) => { takeOnce?.(sentence); },
+  } : undefined));
   // The back office that fits in a sheet (pass 12): what is remembered, the notch's own settings,
   // what is connected, and every movement, playable by hand. Reached from the foot of Home, and by saying so.
   const office = deps.office;
@@ -600,7 +606,20 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
   const people: NotchPeople | null = registry.add(notchPeopleFeature(peers ? { ...peers, store: new PeerStore(peers.db), actions } : undefined));
   // What is said with a line up is tried as an answer to that line (./said.ts). An instruction's own lines are read by ./asks.ts.
   // Words that a shown job could mean are that job's, and are not read as a new value for the line.
-  registry.must(notchSaidFeature({ jobWords: (text) => teach?.begins(text) ?? false }));
+  // The ledger of instructions: what was asked and what was answered. Read here for "repeat that" (./said.ts).
+  const ledger = deps.asks ? new NotchLedger(deps.asks.db) : null;
+  registry.must(notchSaidFeature({
+    jobWords: (text) => teach?.begins(text) ?? false,
+    ...(ledger ? {
+      lastAnswer: () => {
+        // The last instruction that has an answer: one still running, or one that was turned away, has none.
+        const last = ledger.asked(12).find((row) => !!row.answer && row.endedAt !== null);
+        if (!last?.answer) return null;
+        const shape = answerShape(last.answer);
+        return { say: shape.kind === 'line' ? shape.text : null, heading: 'I said', blocks: ledgerDetail(last) };
+      },
+    } : {}),
+  }));
   const prefs: NotchPrefs | null = registry.add(notchPrefsFeature({
     keys: office?.keys, voice: office?.voice, connections: office?.connections,
     // Called on the back office, as day one's is.
@@ -611,7 +630,7 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
   const readIntent = deps.asks?.readIntent;
   const intentReader = readIntent ? createNotchIntentReader({ think: readIntent, log }) : null;
   const asks: NotchAsks | null = registry.add(notchAsksFeature(deps.asks ? {
-    ledger: new NotchLedger(deps.asks.db),
+    ledger: ledger!,
     turns: deps.asks.turns,
     modelReady: deps.asks.modelReady,
     remember: deps.asks.remember,
@@ -648,6 +667,7 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
     quiet: quiet ? notchQuietHome(quiet, () => inbox.calmed()) : undefined,
     mail: deps.mail !== undefined,
   } : undefined));
+  takeOnce = asks ? (sentence) => { asks.typed(sentence); } : null;
   // Look at this (pass 9), talking with the keys held, and a file dropped on the notch (pass 9).
   const looking = deps.asks?.look;
   const lookAt: NotchLook | null = registry.add(notchLookFeature(looking ? { port: looking.port, modelReady: looking.modelReady ?? deps.asks!.modelReady } : undefined));

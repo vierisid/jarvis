@@ -46,12 +46,16 @@ const HOLD = 'stopped';
  * "Pause", said or typed, and nothing else in the sentence: everything is stopped, as with Esc twice. English
  * and Italian. "Pause the music" and "stop" are not this: the first is an instruction, and a bare "stop" stops
  * only what is on the notch (./said.ts, `said.stop`; owner decision B13).
+ *
+ * "Stop everything" is this too, since 3 December 2026. Until then it went to the assistant as an instruction
+ * (B13 left it so "until the owner says otherwise"). Asked whether it should stop everything as "pause" does,
+ * the owner said yes. So: "stop everything", "stop it all", "stop all of it", and Italian "ferma tutto".
  */
 export function pauseWord(text: string): boolean {
   if (/^(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|now)[,\s]+)*(?:pause|pause (?:everything|it all|jarvis|pillow|yourself)|pausa|pausa tutto|metti(?:ti)? in pausa)(?:[,\s]+(?:please|now|per favore))?[\s.!]*$/i.test(text.trim())) return true;
   // And said as people say it: "can you pause", "ok so pause", "I need you to pause", "pause now thanks",
   // "would you mind pausing", "pause everything for now". Still nothing else in the sentence.
-  return /^(?:pause|pausing|paus(?:e|ing) (?:everything|it all|all|jarvis|pillow|yourself)|pausa|pausa tutto|metti(?:ti)? in pausa)$/i.test(notchPlainCommand(text));
+  return /^(?:pause|pausing|paus(?:e|ing) (?:everything|it all|all|jarvis|pillow|yourself)|stop(?:ping)? (?:everything|it all|all of it|all)|pausa|pausa tutto|metti(?:ti)? in pausa|ferma(?:ti)? tutto|blocca tutto)$/i.test(notchPlainCommand(text));
 }
 
 /**
@@ -62,8 +66,8 @@ export function pauseWord(text: string): boolean {
 export function notchPauseWords(controller: Pick<NotchPauseDeps['controller'], 'getState' | 'pause'>, log: (line: string) => void = (line) => console.log(line)): NotchIntentSource {
   const intents: NotchIntent[] = [{
     id: 'pause.all', feature: 'pause', says: 'stop everything until I wake you, as Esc twice does', band: 'control', act: 'none', first: 'acts',
-    examples: ['pause', 'pausa'],
-    never: ['pause the music', 'pause for a second and think about it', 'stop'],
+    examples: ['pause', 'pausa', 'stop everything'],
+    never: ['pause the music', 'pause for a second and think about it', 'stop', 'stop everything from syncing'],
     // While its context is up, a draft or day one takes whatever is said: this word is taken from them.
     over: ['dayone.answer', 'mail.steer', 'said.answer'],
     inReply: true,
