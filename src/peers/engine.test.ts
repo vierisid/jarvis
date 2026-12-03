@@ -430,9 +430,9 @@ describe('the engine that comes with Jarvis', () => {
       mkdirSync(dir, { recursive: true });
       if (withMain) writeFileSync(join(dir, 'main.ts'), 'export {};\n');
       if (withCore) {
-        const pkg = join(root, 'node_modules', '@collab-mcp', 'connector-core');
+        const pkg = join(root, 'node_modules', '@collabmcp', 'connector-core');
         mkdirSync(join(pkg, 'src'), { recursive: true });
-        writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@collab-mcp/connector-core', type: 'module', exports: { '.': './src/index.ts' } }));
+        writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@collabmcp/connector-core', type: 'module', exports: { '.': './src/index.ts' } }));
         writeFileSync(join(pkg, 'src', 'index.ts'), 'export {};\n');
       }
       return dir;

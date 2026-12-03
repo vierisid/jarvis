@@ -7,8 +7,8 @@
 // approval. Never text, titles, instructions or names: nothing a contact
 // wrote reaches the brain this way.
 
-import type { DispatchEvent } from '@collab-mcp/client-core';
-import { fromDispatchItem, type ServerExtension, type ServerExtensionHost } from '@collab-mcp/connector-core';
+import type { DispatchEvent } from '@collabmcp/client-core';
+import { fromDispatchItem, type ServerExtension, type ServerExtensionHost } from '@collabmcp/connector-core';
 
 export const ARRIVAL_NOTIFICATION = 'notifications/jarvis/arrival';
 const MAX_REMEMBERED = 1000;

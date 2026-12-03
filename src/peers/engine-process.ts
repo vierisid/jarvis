@@ -92,10 +92,10 @@ export function engineEnv(base: Record<string, string | undefined>, dataDir: str
 /**
  * The engine that comes with Jarvis: `collab-jarvis` (./connector/main.ts),
  * Jarvis's own collab connector, built on the shared collab connector code
- * (`@collab-mcp/connector-core` and the packages under it, pinned in
+ * (`@collabmcp/connector-core` and the packages under it, pinned in
  * package.json). Null when its file or that code is not installed.
  */
-export const ENGINE_CORE_PACKAGE = '@collab-mcp/connector-core';
+export const ENGINE_CORE_PACKAGE = '@collabmcp/connector-core';
 
 export function bundledEnginePath(dir: string = join(import.meta.dir, 'connector')): string | null {
   const main = join(dir, 'main.ts');

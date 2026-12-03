@@ -3,8 +3,8 @@ import {
   type Harness,
   startHarness,
   tempRoot,
-} from '@collab-mcp/connector-core/testing';
-import { newId } from '@collab-mcp/protocol';
+} from '@collabmcp/connector-core/testing';
+import { newId } from '@collabmcp/protocol';
 import { ARRIVAL_NOTIFICATION } from './arrivals.ts';
 import { jarvisProfile } from './profile.ts';
 import { createJarvisMcpServer } from './server.ts';

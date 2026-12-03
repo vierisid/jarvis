@@ -7,7 +7,7 @@ import {
   type McpServerOptions,
   type StartMcpServerOptions,
   startMcpServer,
-} from '@collab-mcp/connector-core';
+} from '@collabmcp/connector-core';
 import { arrivalsExtension } from './arrivals.ts';
 import { jarvisProfile } from './profile.ts';
 

@@ -1228,7 +1228,7 @@ The engine used to be the collab connector made for Claude Code (`collab-claude`
 organisation's server when joining, built by the host when making one, and put on hosted machines
 by hand. It is now a connector of Jarvis's own, `collab-jarvis`, in this repository
 (`src/peers/connector/`), on the same shared core as the other collab connectors
-(`@collab-mcp/connector-core`, `cli`, `client-core`, published from the collab repository's
+(`@collabmcp/connector-core`, `cli`, `client-core`, published from the collab repository's
 clients and pinned in `package.json`). Everything Jarvis relied on is in that core: the tools, the
 dialogs only the person answers, the sign-in, the trust of hosting's vouches, the file keystore.
 What is Jarvis's own is small: a profile (no hooks, no plugin, dialogs always go to the person)

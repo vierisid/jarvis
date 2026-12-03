@@ -1,5 +1,5 @@
 // The Jarvis harness profile for the shared collab connector code
-// (@collab-mcp/connector-core).
+// (@collabmcp/connector-core).
 //
 // Jarvis facts: the brain starts one `collab-jarvis mcp` process for as long
 // as it runs, with an environment it builds name by name (no harness session
@@ -8,7 +8,7 @@
 // dialog itself, except the sign-in of a deployment that manages its devices
 // (control-plane mode), and only for that deployment's own page.
 
-import { type Env, type HarnessProfile, readCollabEnv } from '@collab-mcp/connector-core';
+import { type Env, type HarnessProfile, readCollabEnv } from '@collabmcp/connector-core';
 
 export const HARNESS_ID = 'jarvis';
 
