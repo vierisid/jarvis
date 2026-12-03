@@ -102,10 +102,10 @@ describe("leaving setup", () => {
     const offered = () => find(/^Finish later$/) !== undefined;
     expect(offered()).toBe(true); // permissions
     await click(/^Continue$/);
-    expect(host!.textContent).toContain("Pick a brain for Jarvis.");
+    expect(host!.textContent).toContain("Pick a brain for Pillow.");
     expect(offered()).toBe(true);
     await click(/^Skip for now$/);
-    expect(host!.textContent).toContain("How should Jarvis hear you?");
+    expect(host!.textContent).toContain("How should Pillow hear you?");
     expect(offered()).toBe(true);
     await click(/^Continue$/);
     expect(host!.textContent).toContain("Speaking");
@@ -120,7 +120,7 @@ describe("skipping the AI step", () => {
   async function toBrain() {
     await mount();
     await click(/^Continue$/);
-    expect(host!.textContent).toContain("Pick a brain for Jarvis.");
+    expect(host!.textContent).toContain("Pick a brain for Pillow.");
   }
 
   test("is possible without a tested connection and says what stays off", async () => {
@@ -129,7 +129,7 @@ describe("skipping the AI step", () => {
     expect(host!.textContent).toContain("skip for now");
     expect(host!.textContent).toContain("chat and workflows stay off");
     await click(/^Skip for now$/);
-    expect(host!.textContent).toContain("How should Jarvis hear you?");
+    expect(host!.textContent).toContain("How should Pillow hear you?");
   });
 
   test("saves setup with no AI provider and lands in the dashboard, not the journey", async () => {
@@ -147,7 +147,7 @@ describe("skipping the AI step", () => {
   test("is not offered when the host has no way into the dashboard", async () => {
     await mount({ onBack: true });
     await click(/^Continue$/);
-    expect(host!.textContent).toContain("Pick a brain for Jarvis.");
+    expect(host!.textContent).toContain("Pick a brain for Pillow.");
     expect(find(/^Skip for now$/)).toBeUndefined();
     expect(host!.textContent).not.toContain("skip for now");
   });

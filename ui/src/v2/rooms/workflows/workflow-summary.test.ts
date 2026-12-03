@@ -8,7 +8,7 @@ const piece = (name: string, displayName: string, actions: Array<[string, string
   triggers: triggers.map(([n, d]) => ({ name: n, displayName: d, description: "", inputSchema: null })),
 });
 const catalog = [
-  piece("@jarvispieces/piece-jarvis-notify", "Jarvis Notify", [["notify", "Send a Jarvis notification"]]),
+  piece("@jarvispieces/piece-jarvis-notify", "Pillow Notify", [["notify", "Send a Pillow notification"]]),
   piece("@jarvispieces/piece-text", "Text", [["slugify", "Slugify a note"]]),
   piece("@activepieces/piece-gmail", "Gmail", [["send_email", "Send Email"]], [["new_email", "New Email"]]),
 ];

@@ -117,7 +117,7 @@ export function SettingsRoomBody({ mode }: { mode: RoomBodyMode }) {
   useEffect(() => {
     if (showBilling || tab !== "billing") return;
     setTab("general");
-    showToast("This Jarvis is self-hosted, so there's no billing to show.", "ok");
+    showToast("This Pillow is self-hosted, so there's no billing to show.", "ok");
   }, [showBilling, tab, showToast]);
 
   useEffect(() => {

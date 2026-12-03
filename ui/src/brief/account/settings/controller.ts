@@ -41,7 +41,7 @@ const savedMessage = (application: Application) =>
   application === "applied"
     ? "Voice saved and applied."
     : application === "restart_required"
-      ? "Voice saved. Restart Jarvis to apply it."
+      ? "Voice saved. Restart Pillow to apply it."
       : application === "failed"
         ? "Voice saved, but could not be applied. Open voice settings."
         : "Selected voice is saved. Live application is unconfirmed.";

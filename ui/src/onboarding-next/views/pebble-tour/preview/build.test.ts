@@ -19,7 +19,7 @@ describe("ON-U-06 preview", () => {
     // Booleans, not toContain: a failure would otherwise print a 3MB bundle.
     expect({
       layout: js.includes("brief-pebble-layout") && js.includes("data-pebble-available"),
-      logo: build.outputs.some((o) => /usejarvis-light.*\.svg$/.test(o.path)),
+      logo: build.outputs.some((o) => /pillow-light.*\.svg$/.test(o.path)),
     }).toEqual({ layout: true, logo: true });
   }, 60_000);
 

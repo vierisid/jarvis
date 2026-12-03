@@ -40,6 +40,7 @@ import { useSystemPermissions } from "./useSystemPermissions";
 import {
   allSettled, displayRows, needsRestartNote, outstandingRequired, unavailableCopy,
 } from "./permission-rows";
+import { PillowSymbol, PillowWord, type PillowFace } from "../../components/brand/Pillow";
 
 /* ═══════════════════ Onboarding · the nine-screen first-run flow ═══════════
    Faithful to the design (usejarvis-onboarding.html): Welcome · Permissions
@@ -124,7 +125,7 @@ const OMNIROUTE_DEFAULT_URL = "http://localhost:20128/v1";
 const PROVIDERS: Provider[] = [
   // Hosted brain. `paidOnly: true` is the self-hosted default; the wizard flips
   // it off when GET /api/config/llm reports hosted_llm (see provList below).
-  { id: "jarvis", name: "Jarvis AI", abbr: "JA", kind: "included", paidOnly: true, noConfig: true },
+  { id: "jarvis", name: "Pillow AI", abbr: "JA", kind: "included", paidOnly: true, noConfig: true },
   { id: "anthropic", name: "Anthropic", abbr: "A", kind: "API key", needsKey: true, optionalBaseUrl: true, keyLabel: "API key", urlLabel: "Custom endpoint URL", urlPh: "https://gateway.example.com", models: CHAT_MODEL_SUGGESTIONS.anthropic, hint: "Enable the custom endpoint option to use ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN-style authentication." },
   { id: "openai", name: "OpenAI", abbr: "O", kind: "API key", needsKey: true, models: CHAT_MODEL_SUGGESTIONS.openai },
   { id: "groq", name: "Groq", abbr: "G", kind: "API key", needsKey: true, models: CHAT_MODEL_SUGGESTIONS.groq, hint: "Loads the current model catalog from Groq so decommissioned models are never suggested." },
@@ -180,8 +181,8 @@ async function playPreviewAudio(res: Response): Promise<void> {
 
 const TOUR = [
   { title: "Give the repetition a workflow", sm: "Turn repeated work into steps you can inspect and steer. Use programmatic steps for known operations, and AI where judgment is needed.", t: "Workflows is where you review and manage those steps.", focus: "workflows", pos: { left: "calc(var(--mrail-w) + 12px)", top: 58 } },
-  { title: "Build it together", sm: "Describe a routine in Talk. Jarvis can draft its steps, prompts and variables with you. Review the workflow before testing and enabling it.", t: `After setup, open Talk with ${modKey("J")} or the Pebble.`, focus: "talk", pos: { right: 18, bottom: 50 } },
-  { title: "A cofounder with context", sm: "Awareness can surface patterns worth automating. Memory and goals help Jarvis understand what matters to you, and why a workflow would help.", t: "Give Jarvis context as you work together.", focus: "context", pos: { left: "calc(var(--mrail-w) + 12px)", top: 104 } },
+  { title: "Build it together", sm: "Describe a routine in Talk. Pillow can draft its steps, prompts and variables with you. Review the workflow before testing and enabling it.", t: `After setup, open Talk with ${modKey("J")} or the Pebble.`, focus: "talk", pos: { right: 18, bottom: 50 } },
+  { title: "A cofounder with context", sm: "Awareness can surface patterns worth automating. Memory and goals help Pillow understand what matters to you, and why a workflow would help.", t: "Give Pillow context as you work together.", focus: "context", pos: { left: "calc(var(--mrail-w) + 12px)", top: 104 } },
   { title: "Work across your apps", sm: "Workflows can use connected tools, browser control and desktop control. Computer actions need that paired computer awake, connected and permitted.", t: "The Pebble keeps the conversation nearby.", focus: "apps", pos: { right: 18, bottom: 50 } },
   { title: "Decide where approval belongs", sm: "Set action permissions and approval rules in Authority. Inspect your workflow, test the result, then deliberately publish and enable it when ready.", t: "Your preferences in the interview are context. Set the rules in Authority.", focus: "authority", pos: { left: "calc(var(--mrail-w) + 12px)", top: 150 } },
 ];
@@ -303,7 +304,7 @@ export function OnboardingWizard({
   // send them BACK to Permissions, not forward. Permissions is where the
   // hosted setup POST fires; repairing forward to `connect` would skip it
   // silently, leaving onboarding never marked complete — the wizard then
-  // replays on the next launch and "Open Jarvis" appears to do nothing.
+  // replays on the next launch and "Open Pillow" appears to do nothing.
   useLayoutEffect(() => {
     if (!steps.some(([k]) => k === stepKey)) setStepKey("perms");
   }, [steps, stepKey]);
@@ -666,7 +667,7 @@ export function OnboardingWizard({
       // "No voice" sends NO provider field: declining the voice step is not
       // a provider choice, and stamping 'edge' would permanently mark the
       // user as having chosen (hosted installs would then never default to
-      // the included Usejarvis AI voice when TTS is enabled later).
+      // the included Pillow AI voice when TTS is enabled later).
       const ttsBlock: Record<string, unknown> = { enabled: tts !== "off" };
       if (tts !== "off") ttsBlock.provider = tts;
       if (tts === "edge") { ttsBlock.voice = edgeVoice; ttsBlock.rate = "+0%"; }
@@ -761,7 +762,7 @@ export function OnboardingWizard({
       await onComplete();
     } catch {
       // The skip is saved; only loading the dashboard failed, and retrying is safe.
-      setError("Skip saved, but Jarvis couldn't load your dashboard. Try again.");
+      setError("Skip saved, but Pillow couldn't load your dashboard. Try again.");
     } finally { setBusy(false); }
   }, [onComplete]);
 
@@ -952,17 +953,13 @@ export function OnboardingWizard({
     </>
   );
 
-  const drop = (cls = "", size = 60) => (
-    <span className={`obw-drop ${cls}`} style={{ width: size, height: size }}>
-      <span className="in" /><span className="ring" />
-    </span>
-  );
+  const drop = (cls = "", size = 60) => <ObwDrop cls={cls} size={size} />;
 
   return (
     <div className="obw">
       <div className="obw-bar">
         <i /><i /><i />
-        <span className="obw-wt">{key === "welcome" || key === "interview" || key === "tour" || key === "allset" ? "Jarvis" : "Jarvis · Setup"}</span>
+        <span className="obw-wt">{key === "welcome" || key === "interview" || key === "tour" || key === "allset" ? "Pillow" : "Pillow · Setup"}</span>
         {onLeave && PROGRESS_STEPS.has(key) && (
           <button type="button" className="obw-skip obw-later" disabled={busy || leaving} onClick={() => void leave()}>Finish later</button>
         )}
@@ -982,7 +979,7 @@ export function OnboardingWizard({
   /* ─────────── step renderers ─────────── */
   function renderStep() {
     // The provisioned screens are exactly the ones whose answers the server
-    // guard drops on hosted installs — never show them (or the "Jarvis AI ·
+    // guard drops on hosted installs — never show them (or the "Pillow AI ·
     // Soon" mislabel) until the probe has actually said which install this
     // is. Blocking here also blocks the path to the setup POST.
     if (stepGatedOnProbe(hostedProbe, key)) {
@@ -1009,17 +1006,17 @@ export function OnboardingWizard({
             <span className="obw-bloom" style={{ width: 150, height: 150, left: "50%", top: "50%", transform: "translate(-50%,-52%)" }} />
             {drop("", 60)}
           </div>
-          <div className="obw-word" style={{ fontSize: 15, marginBottom: 11 }}><span className="u">use</span>jarvis</div>
+          <div className="obw-word" style={{ marginBottom: 11 }}><PillowWord width={74} plain /></div>
           <h2>Your AI cofounder.<br />Let’s make room to build.</h2>
           <div className="obw-sub" style={{ maxWidth: "40ch", margin: "9px auto 0" }}>
-            Give repetitive work a workflow. Jarvis helps you find what to automate,
+            Give repetitive work a workflow. Pillow helps you find what to automate,
             build the steps, and use AI where judgment matters. First, let’s connect
             your tools and learn how you work.
           </div>
           <div className="obw-hint" style={{ maxWidth: "44ch", margin: "12px auto 0" }}>
             {hosted
               ? "AI and voice are included with your plan. The interview is written. After setup, voice replies start enabled; change or turn them off in Settings → Channels."
-              : "Choose your AI and optional voice, then tell Jarvis a little about your work. You can skip optional steps and return later."}
+              : "Choose your AI and optional voice, then tell Pillow a little about your work. You can skip optional steps and return later."}
           </div>
           <div style={{ marginTop: 22, display: "flex", flexDirection: "column", gap: 11, alignItems: "center" }}>
             <div className="obw-themelab">Choose your look</div>
@@ -1027,7 +1024,7 @@ export function OnboardingWizard({
               <button className={theme === "light" ? "on" : ""} onClick={() => applyTheme("light")}>Light</button>
               <button className={theme === "dark" ? "on" : ""} onClick={() => applyTheme("dark")}>Dark</button>
             </div>
-            <button className="obw-btn obw-btn-pri" style={{ minWidth: 208, marginTop: 8 }} onClick={next}>Set up Jarvis</button>
+            <button className="obw-btn obw-btn-pri" style={{ minWidth: 208, marginTop: 8 }} onClick={next}>Set up Pillow</button>
             {!setupOnly && <button className="obw-skip" disabled={busy} onClick={skipAll}>I’ll do this later</button>}
             {error && <div className="obw-hint" style={{ color: "var(--listen)" }}>{error}</div>}
           </div>
@@ -1053,7 +1050,7 @@ export function OnboardingWizard({
             {perms.phase === "loading" ? (
               <>
                 <h2>Checking this machine…</h2>
-                <div className="obw-sub">Asking the Jarvis desktop app what it already has.</div>
+                <div className="obw-sub">Asking the Pillow desktop app what it already has.</div>
               </>
             ) : perms.phase === "error" ? (
               // The BRAIN could not be reached, which is a different thing
@@ -1064,7 +1061,7 @@ export function OnboardingWizard({
               <>
                 <h2>Couldn't check this machine.</h2>
                 <div className="obw-sub">
-                  Jarvis couldn't be asked what it already has. You can carry on and grant
+                  Pillow couldn't be asked what it already has. You can carry on and grant
                   things later, or try again.
                 </div>
                 {perms.error && <div className="obw-hint" style={{ marginTop: 10 }}>{perms.error}</div>}
@@ -1087,28 +1084,28 @@ export function OnboardingWizard({
               <>
                 <h2>Nothing to set up here.</h2>
                 <div className="obw-sub">
-                  Jarvis already has the access it needs on this machine. Nothing is gated
+                  Pillow already has the access it needs on this machine. Nothing is gated
                   behind a permission you have to grant first.
                 </div>
               </>
             ) : (
               <>
-                <h2>Connect Jarvis to this computer.</h2>
+                <h2>Connect Pillow to this computer.</h2>
                 <div className="obw-sub">
                   {unbundled
                     ? "Here is what this machine currently allows. None of it can be granted from here yet, for the reason below."
                     : mac
-                      ? "These permissions let Jarvis understand your screen and operate your apps. Each button asks the OS or opens its settings. You choose action approval rules separately in Authority."
-                      : "One switch to check before Jarvis can hear you."}
+                      ? "These permissions let Pillow understand your screen and operate your apps. Each button asks the OS or opens its settings. You choose action approval rules separately in Authority."
+                      : "One switch to check before Pillow can hear you."}
                 </div>
                 {unbundled && (
                   // A bare binary has no bundle identity, so macOS attaches
                   // grants to whatever launched it. Granting from here would
-                  // permission the user's terminal and tell them Jarvis had
+                  // permission the user's terminal and tell them Pillow had
                   // it. The rows stay visible as information; the buttons are
                   // gone, and the server refuses the request too.
                   <div className="obw-hint" style={{ marginTop: 12, color: "var(--listen)" }}>
-                    Jarvis is running as a bare binary rather than an installed app, so macOS
+                    Pillow is running as a bare binary rather than an installed app, so macOS
                     would attach these grants to whatever launched it. Install Jarvis.app and
                     run setup again to grant them properly.
                   </div>
@@ -1130,7 +1127,7 @@ export function OnboardingWizard({
                         {/* Nothing to offer, and nothing honest to claim: an
                             unbundled process reads the LAUNCHING app's grants,
                             so a "Granted" chip here would be reporting the
-                            user's terminal as Jarvis. */}
+                            user's terminal as Pillow. */}
                         {unbundled ? null : granted ? (
                           <span className="obw-granted"><Glyph k="check" />Granted</span>
                         ) : (
@@ -1167,7 +1164,7 @@ export function OnboardingWizard({
                 {needsRestartNote(rows, screenPaneVisited) && (
                   <div className="obw-hint" style={{ marginTop: 10 }}>
                     Switched Screen Recording on and this row is still amber? macOS keeps
-                    handing a running app its old answer — quit Jarvis and open it again.
+                    handing a running app its old answer — quit Pillow and open it again.
                   </div>
                 )}
                 {rows.some((r) => r.hasState) && allSettled(rows) && (
@@ -1178,7 +1175,7 @@ export function OnboardingWizard({
                 {mac && (
                   <div className="obw-hint" style={{ marginTop: 10 }}>
                     macOS asks about your files and about controlling other apps in the
-                    moment, the first time Jarvis needs them. Review or revoke any of this
+                    moment, the first time Pillow needs them. Review or revoke any of this
                     later in System Settings, Privacy &amp; Security.
                   </div>
                 )}
@@ -1224,12 +1221,12 @@ export function OnboardingWizard({
 
       case "brain": return (
         <div className="obw-body"><div className="obw-wrap wide">
-          <h2>Pick a brain for Jarvis.</h2>
+          <h2>Pick a brain for Pillow.</h2>
           <div className="obw-sub">
             Use AI to help design workflows and handle the steps that need judgment.{" "}
             {hosted
-              ? "Jarvis AI is included with your plan — nothing to configure. Prefer your own? Ollama runs locally with no key, or add an API key for Anthropic, OpenAI, and more. Change it anytime in Settings."
-              : "Bring your own: Ollama runs locally with no key, or add an API key for Anthropic, OpenAI, and more. Jarvis AI is available on paid plans. Change it anytime in Settings."}
+              ? "Pillow AI is included with your plan — nothing to configure. Prefer your own? Ollama runs locally with no key, or add an API key for Anthropic, OpenAI, and more. Change it anytime in Settings."
+              : "Bring your own: Ollama runs locally with no key, or add an API key for Anthropic, OpenAI, and more. Pillow AI is available on paid plans. Change it anytime in Settings."}
           </div>
           <div className="obw-provgrid" style={{ marginTop: 14 }}>
             {provList.map((p) => (
@@ -1263,7 +1260,7 @@ export function OnboardingWizard({
         ];
         return (
           <div className="obw-body"><div className="obw-wrap wide">
-            <h2>How should Jarvis hear you?</h2>
+            <h2>How should Pillow hear you?</h2>
             <div className="obw-sub">Describe your work by voice when it suits you. The interview uses written answers. Skip voice setup if you only plan to type; add it later in Settings.</div>
             <div className="obw-choices" style={{ marginTop: 14 }}>
               {opts.map(([v, ic, nm, bd]) => (
@@ -1304,8 +1301,8 @@ export function OnboardingWizard({
                 />
                 <div id="obw-stt-endpoint-hint" className="obw-hint">
                   {sttServerType === "openai_compatible"
-                    ? "The server's base URL. Jarvis sends audio to /v1/audio/transcriptions."
-                    : "The whisper.cpp server's URL. Jarvis sends audio to /inference."}
+                    ? "The server's base URL. Pillow sends audio to /v1/audio/transcriptions."
+                    : "The whisper.cpp server's URL. Pillow sends audio to /inference."}
                 </div>
               </div>
             )}
@@ -1323,7 +1320,7 @@ export function OnboardingWizard({
         ];
         return (
           <div className="obw-body"><div className="obw-wrap wide">
-            <h2>Should Jarvis speak to you?</h2>
+            <h2>Should Pillow speak to you?</h2>
             <div className="obw-sub">Voice replies are optional. Hear a voice before you choose; you can change this in Settings later.</div>
             <div className="obw-choices" style={{ marginTop: 14 }}>
               {opts.map(([v, ic, nm, bd]) => (
@@ -1339,7 +1336,7 @@ export function OnboardingWizard({
                 <select className="obw-inp" style={{ flex: 1 }} value={edgeVoice} onChange={(e) => setEdgeVoice(e.target.value)}>
                   {EDGE_VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                 </select>
-                <span className={`obw-drop ${previewing ? "s-speak" : ""}`} style={{ width: 24, height: 24, flexShrink: 0 }}><span className="in" /></span>
+                <ObwDrop cls={previewing ? "s-speak" : ""} size={26} />
                 <button className="obw-btn obw-btn-ghost sm" disabled={previewing} onClick={preview}>{previewing ? "Playing…" : "Preview"}</button>
                 {previewing && <span className="obw-wave">{Array.from({ length: 5 }, (_, i) => <b key={i} style={{ animationDelay: `${(i * 0.12).toFixed(2)}s` }} />)}</span>}
               </div>
@@ -1359,7 +1356,7 @@ export function OnboardingWizard({
                 <div className="obw-subctl" style={{ flexWrap: "wrap" }}>
                   <input className="obw-inp" type="password" style={{ flex: 1, minWidth: 180 }} placeholder="paste your ElevenLabs key" value={elevenKey} onChange={(e) => setElevenKey(e.target.value)} />
                   <button className="obw-btn obw-btn-ghost sm" disabled={ttsTest.status === "testing" || !elevenKey.trim()} onClick={testElevenLabs}>{ttsTest.status === "testing" ? "Testing…" : "Test & hear"}</button>
-                  <span className={`obw-drop ${previewing ? "s-speak" : ""}`} style={{ width: 24, height: 24, flexShrink: 0 }}><span className="in" /></span>
+                  <ObwDrop cls={previewing ? "s-speak" : ""} size={26} />
                   {ttsTest.status === "ok" && <span className="obw-testres ok"><span className="dot" />Connected · {ttsTest.msg}</span>}
                   {ttsTest.status === "err" && <span className="obw-testres err"><span className="dot" />{ttsTest.msg}</span>}
                 </div>
@@ -1384,8 +1381,8 @@ export function OnboardingWizard({
           // mail" — inherited from the two rows this replaces — described things
           // no token from this consent can do. A first-run screen that promises
           // more than the consent grants is a promise broken later, quietly.
-          ["google", "calendar", "Google", "Read-only access to your calendar and Gmail, giving Jarvis context for your day and the routines you want to automate."],
-          ["telegram", "send", "Telegram", "Talk to Jarvis from your phone."],
+          ["google", "calendar", "Google", "Read-only access to your calendar and Gmail, giving Pillow context for your day and the routines you want to automate."],
+          ["telegram", "send", "Telegram", "Talk to Pillow from your phone."],
         ];
         return (
           <div className="obw-body"><div className="obw-wrap wide">
@@ -1427,7 +1424,7 @@ export function OnboardingWizard({
         <div className="obw-body mid"><div className="obw-wrap">
           <div style={{ display: "flex", justifyContent: "center", marginBottom: 18, position: "relative" }}>
             <span className="obw-bloom ok" style={{ width: 150, height: 150, left: "50%", top: "50%", transform: "translate(-50%,-52%)" }} />
-            <span className="obw-drop s-done" style={{ width: 58, height: 58 }}><span className="in" /></span>
+            <ObwDrop cls="s-done" size={58} />
           </div>
           <h2>Let’s make room for your work.</h2>
           <div className="obw-sub" style={{ maxWidth: "33ch", margin: "9px auto 0" }}>
@@ -1467,13 +1464,13 @@ export function OnboardingWizard({
   }
 
   function recapLine() {
-    if (!configuredThisSession) return "Jarvis is ready for your next step.";
+    if (!configuredThisSession) return "Pillow is ready for your next step.";
     if (hosted) return "Your plan’s AI and voice are ready.";
     return `${prov.name} is connected${tts !== "off" ? ", and voice is on" : ""}.`;
   }
 
   function renderProvDetail() {
-    if (prov.noConfig) return <div className="obw-testres ok" style={{ fontSize: 12 }}><span className="dot" />Jarvis AI is included with your plan. Nothing to configure.</div>;
+    if (prov.noConfig) return <div className="obw-testres ok" style={{ fontSize: 12 }}><span className="dot" />Pillow AI is included with your plan. Nothing to configure.</div>;
     // The live catalog when we have one, the curated list otherwise. A custom
     // Anthropic gateway serves its own catalog — the curated public ids would
     // be misleading there, so before discovery the picker is replaced by a
@@ -1600,7 +1597,7 @@ export function OnboardingWizard({
             <div className="mmain">
               <div className="mtop">Workflows</div>
               <div className="mcard" data-onboarding-target={ONBOARDING_TARGETS.workflows.id}>Create your workflow<br />Describe the work you want to automate…</div>
-              <span data-onboarding-target={ONBOARDING_TARGETS.talk.id} className="mpeb obw-drop" style={{ width: 26, height: 26 }}><span className="in" /></span>
+              <span data-onboarding-target={ONBOARDING_TARGETS.talk.id} className="mpeb"><ObwDrop size={26} /></span>
             </div>
           </div> : (
           <div className="obw-miniapp" aria-hidden="true">
@@ -1612,7 +1609,7 @@ export function OnboardingWizard({
             <div className="mmain">
               <div className="mtop">Now · good morning</div>
               <div className="mgrid"><div className="mcard" /><div className="mcard" /><div className="mcard" /><div className="mcard" /></div>
-              <span className="mpeb obw-drop" style={{ width: 26, height: 26 }}><span className="in" /></span>
+              <span className="mpeb"><ObwDrop size={26} /></span>
             </div>
           </div>
           )}
@@ -1629,7 +1626,7 @@ export function OnboardingWizard({
               big enough change to force a repaint, which is why only the tail
               of the tour showed it. A fresh node cannot be a stale one. */}
           <div key={tourI} className="obw-spot" style={pos} data-tour-target={brief ? ONBOARDING_TARGETS[TUTORIAL_STEPS[tourI]!].id : undefined}>
-            <div className="sh"><span className="sd"><span className="in" /></span><span className="sl">Jarvis · tour</span><span className="sc">{tourI + 1} of {tour.length}</span></div>
+            <div className="sh"><span className="sd"><span className="in" /></span><span className="sl">Pillow · tour</span><span className="sc">{tourI + 1} of {tour.length}</span></div>
             <h3>{T.title}</h3>
             <div className="sm">{T.sm}</div>
             {T.t && <div className="stry">{T.t}</div>}
@@ -1711,6 +1708,14 @@ function MicLevelCheck() {
 
 /* ─────────── The interview (step 7) ───────────
    Written answers keep the interview separate from normal assistant voice. */
+// The drop is the Pillow symbol. What the old glass drop said with a colour,
+// the eyes say: thinking they look around, done they rest, speaking they open
+// wide. Standing still it blinks.
+const OBW_FACE: Record<string, PillowFace> = { "s-think": "work", "s-speak": "listen", "s-done": "rest" };
+function ObwDrop({ cls = "", size = 60, soft }: { cls?: string; size?: number; soft?: boolean }) {
+  return <PillowSymbol className={`obw-drop ${cls}`} size={size} soft={soft} face={OBW_FACE[cls] ?? "awake"} blink={!OBW_FACE[cls]} />;
+}
+
 const IV_PHASE_CLASS: Record<string, string> = { thinking: "s-think", done: "s-done" };
 const IV_PHASE_LABEL: Record<string, string> = { connecting: "connecting…", ready: "your turn", error: "needs attention", thinking: "thinking", done: "done" };
 
@@ -1747,10 +1752,10 @@ function InterviewStep({ onComplete }: { onComplete: () => void }) {
       <div className="obw-scroll"><div className="obw-body mid"><div className="obw-wrap">
         <div style={{ display: "flex", justifyContent: "center", marginBottom: 16, position: "relative" }}>
           <span className="obw-bloom ok" style={{ width: 140, height: 140, left: "50%", top: "50%", transform: "translate(-50%,-52%)" }} />
-          <span className="obw-drop s-done" style={{ width: 52, height: 52 }}><span className="in" /></span>
+          <ObwDrop cls="s-done" size={52} />
         </div>
         <h2>Got it.</h2>
-        <div className="obw-sub" style={{ maxWidth: "34ch", margin: "9px auto 0" }}>{session.farewell || "I have plenty to start with. Welcome to Jarvis."}</div>
+        <div className="obw-sub" style={{ maxWidth: "34ch", margin: "9px auto 0" }}>{session.farewell || "I have plenty to start with. Welcome to Pillow."}</div>
         <div className="obw-recap" style={{ marginTop: 10 }}><div>{session.factsRecorded} {session.factsRecorded === 1 ? "fact" : "facts"} in your Vault</div></div>
         <div style={{ marginTop: 20 }}><button className="obw-btn obw-btn-pri" style={{ minWidth: 180 }} onClick={onComplete}>Continue</button></div>
       </div></div></div>
@@ -1760,13 +1765,13 @@ function InterviewStep({ onComplete }: { onComplete: () => void }) {
   const msgs = session.messages;
   const lastAsstIdx = msgs.map((m) => m.role).lastIndexOf("assistant");
   const currentQ = lastAsstIdx >= 0 ? msgs[lastAsstIdx]!.text : (session.phase === "connecting" ? "Getting ready to chat…" : "…");
-  // Keep the newest written answer visible while Jarvis is thinking, too.
+  // Keep the newest written answer visible while Pillow is thinking, too.
   const history = msgs.filter((_, i) => i !== lastAsstIdx).slice(-4);
 
   return (
     <div className="obw-iv">
       <div className="obw-ivhead">
-        <span className="l">Jarvis · your work, in your words</span>
+        <span className="l">Pillow · your work, in your words</span>
         <span className="r">
           <span className="facts"><b>{session.factsRecorded}</b> facts</span>
           {skipErr && <span className="obw-hint" style={{ color: "var(--listen)" }}>{skipErr}</span>}
@@ -1775,9 +1780,7 @@ function InterviewStep({ onComplete }: { onComplete: () => void }) {
       </div>
       <div className="obw-ivstage">
         <span className="obw-bloom" />
-        <span className={`obw-drop iv-peb ${IV_PHASE_CLASS[session.phase] ?? ""}`} style={{ width: 54, height: 54 }}>
-          <span className="in" /><span className="ring" />
-        </span>
+        <ObwDrop cls={IV_PHASE_CLASS[session.phase] ?? ""} size={54} soft={false} />
         <div className="obw-ivphase" role="status">{IV_PHASE_LABEL[session.phase] ?? session.phase}</div>
         <div className="obw-ivq" aria-live="polite">{currentQ}</div>
         <div className="obw-ivhelp">A few written answers about what you’re building, what repeats, and where you want help.</div>

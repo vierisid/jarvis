@@ -89,7 +89,7 @@ for (const id of oauthProviders) test(`${id}: library OAuth setup opens Connect 
   expect(host.querySelector('a')?.href).toBe(`https://app.usejarvis.dev/account?integration=${id}`);
   expect(host.querySelector('a')?.textContent).toContain('Connect');
   expect(host.textContent).toContain('Not connected');
-  expect(host.textContent).not.toContain('Reusable Jarvis credentials');
+  expect(host.textContent).not.toContain('Reusable Pillow credentials');
   expect(requests).toContain(`/api/integrations/${id}`);
   expect(writes).toEqual([]);
 });

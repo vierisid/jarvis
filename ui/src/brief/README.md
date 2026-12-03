@@ -82,8 +82,15 @@ rule escapes that root.
   keeps the backing behind the face, and `brief-surface__clip` carries the same radius for clipping.
 - Progress bands are visual classes only (near zero 0-19%, early 20-39%, middle 40-74%, near
   complete 75-100%). Always show the value and unit next to the bar; do not reuse a band for errors.
-- Fonts come from the app's existing loading (`--sans`, `--mono`). The logo SVGs in `styles/assets/`
-  embed Familjen Grotesk (SIL OFL 1.1, license in the font's name table); do not redraw the mark.
+- Fonts come from the app's existing loading (`--sans`, `--mono`).
+- The product is Pillow. Its mark comes from the brand system and is drawn in two places only:
+  the lockup SVGs in `styles/assets/` (the drop beside the word, which keeps the box of the lockup
+  it replaced so the sidebar, opener and send-button crops still land on the mark), and
+  `ui/src/components/brand/Pillow.tsx` (symbol, word and lockup for every other screen). Do not
+  redraw the mark. On a dark ground the drop is citron with black eyes, on a light ground black
+  with citron eyes.
+  Kept as Jarvis on purpose: the company's legal name, the "Hey Jarvis" wake phrase, every
+  address, the `jarvis` command, and names inside the code.
 - `styles/figma-reference.json` records the extracted Figma values (Brief v6.1, UI-35 checkpoint).
 
 `?brief=preview&specimen=styles#/_brief_preview` opens the style specimen. Its content is
@@ -978,7 +985,7 @@ actions only change local fixture state.
 - The AI provider row names the current provider and model from `GET /api/config/llm` (the response the
   AI settings page uses; keys are never read or shown) and its action opens that page through the
   `credentials` destination, so there is one place that edits it. A missing provider or key says so in
-  plain words. Hosted installs on Usejarvis AI show that, with no key prompt or action.
+  plain words. Hosted installs on Pillow AI show that, with no key prompt or action.
 - Voice saves only one of the listed canonical choices, revision-bound, and reports the saved value
   separately from live application (applied, restart required, failed, unconfirmed). A lost or
   failed save keeps the selection; Retry re-reads first and reports a conflict instead of

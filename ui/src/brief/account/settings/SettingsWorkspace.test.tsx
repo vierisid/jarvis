@@ -147,18 +147,18 @@ test("a missing AI provider says so in plain words and still offers the fix", as
   await render();
   const row = host.querySelector("section[aria-labelledby$='-ai']")!;
   expect(row.textContent).toContain(
-    "Jarvis can't reach your AI provider. Update your key.",
+    "Pillow can't reach your AI provider. Update your key.",
   );
   expect(row.querySelector("[role=alert]")).not.toBeNull();
   await click("Change AI provider");
   expect(f.destinations).toEqual(["credentials"]);
 });
-test("hosted installs show Usejarvis AI instead of a key prompt", async () => {
+test("hosted installs show Pillow AI instead of a key prompt", async () => {
   f.controller.retire();
   f = makeSettingsFixture("hosted");
   await render();
   const row = host.querySelector("section[aria-labelledby$='-ai']")!;
-  expect(row.textContent).toContain("Usejarvis AI");
+  expect(row.textContent).toContain("Pillow AI");
   expect(row.textContent).not.toContain("key");
   expect(row.querySelector("button")).toBeNull();
 });

@@ -32,7 +32,7 @@ export type NotificationItem = {
   tone: "ok" | "neutral" | "warn" | "accent";
   /** True when the row hasn't been opened/marked-read yet. */
   unread: boolean;
-  /** A system notice Jarvis sent on its own, as opposed to a client warning. */
+  /** A system notice Pillow sent on its own, as opposed to a client warning. */
   proactive?: boolean;
   /** Also saved on the daemon: reading it tells the daemon, so it stays read after a reload. */
   stored?: boolean;

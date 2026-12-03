@@ -162,7 +162,7 @@ test("new job scope ignores prior navigation failure and starts fresh", async ()
 });
 test("missing capability and unavailable provider fail closed", async () => {
   await mount({ availability: "unsupported", status: success, result: { state: "ready", reference } });
-  expect(intents).toEqual([]); await click("Explore Jarvis"); expect(intents).toEqual([]);
+  expect(intents).toEqual([]); await click("Explore Pillow"); expect(intents).toEqual([]);
   await render({ availability: "ready", actions: {} }); expect(intents).toEqual([]);
 });
 test("request expansion, theme and reduced motion preserve focus and text", async () => {

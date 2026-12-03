@@ -105,7 +105,7 @@ export function updateInProgress(state: SidecarUpdateState | undefined): boolean
  * there.
  */
 const TRUSTED_MANUAL_COMMAND =
-  /^(Quit Jarvis first, then run: )?(bun add|npm install) -g @usejarvis\/sidecar@(latest|\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$|^Download and run the installer: https:\/\/github\.com\/vierisid\/jarvis\/releases\/tag\/installer-latest$|^Replace \/[^\s;&|`$<>]+ with bin\/jarvis from @usejarvis\/sidecar-linux-(x64|arm64)@\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)? \(npm pack @usejarvis\/sidecar-linux-(x64|arm64)@\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?\)$/;
+  /^(Quit Pillow first, then run: )?(bun add|npm install) -g @usejarvis\/sidecar@(latest|\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$|^Download and run the installer: https:\/\/github\.com\/vierisid\/jarvis\/releases\/tag\/installer-latest$|^Replace \/[^\s;&|`$<>]+ with bin\/jarvis from @usejarvis\/sidecar-linux-(x64|arm64)@\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)? \(npm pack @usejarvis\/sidecar-linux-(x64|arm64)@\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?\)$/;
 
 /**
  * How to update a sidecar that cannot do it itself (older sidecars, or an
@@ -118,7 +118,7 @@ export function manualUpdateHint(sc: SidecarUpdateInfo): string {
   const v = sc.latest_version ? `@${sc.latest_version}` : "";
   const os = (sc.os ?? "").toLowerCase();
   if (os === "windows" || os === "darwin") {
-    return `Run the Jarvis installer on ${sc.hostname ?? sc.name}, or if it was installed with bun: bun add -g @usejarvis/sidecar${v}`;
+    return `Run the Pillow installer on ${sc.hostname ?? sc.name}, or if it was installed with bun: bun add -g @usejarvis/sidecar${v}`;
   }
   return `On ${sc.hostname ?? sc.name}: bun add -g @usejarvis/sidecar${v} (or npm install -g), then restart it`;
 }

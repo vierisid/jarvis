@@ -1,5 +1,5 @@
 /**
- * #1160: "Open Jarvis" on an approval notification opens home, whose "waiting
+ * #1160: "Open Pillow" on an approval notification opens home, whose "waiting
  * on you" tile showed only the first three live approvals (and the first three
  * saved ones) with nothing saying more were waiting. A fourth approval was
  * invisible from the screen the tap lands on. The tile now says how many it is

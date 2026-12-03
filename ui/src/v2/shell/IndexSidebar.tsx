@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { closeRoom, openRoom, useV2Route, type RoomKey } from "../router";
 import { useLiveData } from "./LiveDataContext";
 import { modKey } from "../ui/platform";
+import { PillowSymbol, PillowWord } from "../../components/brand/Pillow";
 
 /**
  * The Index — Brand Book III room-centric sidebar. Three states:
@@ -154,8 +155,8 @@ export function IndexSidebar({
       {/* Expanded */}
       <div className="rs-full">
         <div className="rs-brand">
-          <div className="lg"><div className="r" /></div>
-          <span className="w"><span>use</span>jarvis</span>
+          <PillowSymbol size={24} />
+          <PillowWord width={66} plain />
         </div>
         {ROWS.map((row, i) => {
           if (row.kind === "heading") return <div className="rs-gh" key={`h${i}`}>{row.label}</div>;
@@ -187,7 +188,7 @@ export function IndexSidebar({
 
       {/* Collapsed cluster tiles */}
       <div className="rs-slim">
-        <div className="rs-brand"><div className="lg"><div className="r" /></div></div>
+        <div className="rs-brand"><PillowSymbol size={24} label="Pillow" /></div>
         {CLUSTERS.map((c) => {
           const isOn = c.lead === activeKey || c.rooms.some((r) => r.key === activeKey);
           const tone = clusterBadge(c.rooms);

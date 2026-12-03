@@ -58,10 +58,10 @@ export function EmergencyStatusBanner({ state, open }: { state: EmergencyState; 
     } catch { setMessage('Emergency controls could not be opened. Try again.'); }
   };
   return <aside className="brief-root brief-emergency-banner" data-state={state} role="status" aria-label="Emergency controls status">
-    <p><strong>{state === 'paused' ? 'Jarvis is paused globally.' : state === 'killed' ? 'Jarvis emergency stop is active.' : 'Emergency status is unavailable.'}</strong>{' '}
-    {state === 'paused' ? 'You can save input and approval responses, but waiting workflows cannot continue until you resume Jarvis.'
+    <p><strong>{state === 'paused' ? 'Pillow is paused globally.' : state === 'killed' ? 'Pillow emergency stop is active.' : 'Emergency status is unavailable.'}</strong>{' '}
+    {state === 'paused' ? 'You can save input and approval responses, but waiting workflows cannot continue until you resume Pillow.'
       : state === 'killed' ? 'Stopped runs will not restart automatically. Review Emergency controls before starting new work.'
-      : 'Jarvis could not check whether work is paused or stopped. Check Emergency controls before retrying a run.'}</p>
+      : 'Pillow could not check whether work is paused or stopped. Check Emergency controls before retrying a run.'}</p>
     <button type="button" onClick={() => void go()}>Open Emergency controls</button>
     {message && <p className="brief-emergency-banner__message">{message}</p>}
   </aside>;

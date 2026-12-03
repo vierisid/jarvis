@@ -137,7 +137,7 @@ export async function runJourney(options: { tab: any; viewport: any; baseUrl: st
     await observe('entry', false);
     // Theme is controlled by U10's existing useTheme owner, not a CSS override.
     await click(test.theme === 'dark' ? 'Dark' : 'Light');
-    await click('Set up Jarvis'); await click('Continue');
+    await click('Set up Pillow'); await click('Continue');
     if (test.state === 'skip-connection-interview') { await click('Skip for now'); await click('Skip'); }
     else { await click('Continue'); await tab.playwright.getByLabel('Your written answer', { exact: true }).fill('I review meeting follow-ups each week.'); await click('Send'); }
     await click('Continue');

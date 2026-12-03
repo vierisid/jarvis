@@ -103,7 +103,7 @@ export function makeContextFixture(runs = makeRunsFixture()) {
         target: [
           entry(
             "device-desktop",
-            "Jarvis desktop",
+            "Pillow desktop",
             recorded
               ? "This run was assigned to the paired desktop."
               : "Desktop actions use the paired computer.",

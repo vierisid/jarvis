@@ -335,7 +335,7 @@ function ConnectedOpportunities({
               <div className="brief-finished-content">
                 <div className="brief-finished-preview">
                   <div className="brief-observed">
-                    <p className="brief-type-utility">Jarvis noticed</p>
+                    <p className="brief-type-utility">Pillow noticed</p>
                     <h3>{item.observation}</h3>
                     <p className="brief-observed-source">
                       <Globe size={16} aria-hidden="true" />

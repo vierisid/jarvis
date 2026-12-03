@@ -101,7 +101,7 @@ describe("displayRows", () => {
   test("the screen offers exactly four permissions, and required is exactly two", () => {
     // Automation and Files & Folders were on the old screen and could not
     // work: their TCC panes are empty until the app has already asked, so the
-    // link showed a list Jarvis was not in. "required" is narrower still --
+    // link showed a list Pillow was not in. "required" is narrower still --
     // it means the OS never asks and never will, so skipping it kills a
     // feature silently. Widening either set is a product decision, not a
     // refactor, and should have to come through this test.
@@ -186,7 +186,7 @@ describe("unavailableCopy", () => {
   });
 
   test("a missing desktop app is optional for now, never a reason to stop", () => {
-    // A browser user is looking at Jarvis, so "Jarvis isn't running" is wrong,
+    // A browser user is looking at Pillow, so "Pillow isn't running" is wrong,
     // and a self-hosted person with no desktop app must read that they can go on.
     for (const reason of ["no_sidecar", "offline"] as const) {
       const { title, body } = unavailableCopy(reason);

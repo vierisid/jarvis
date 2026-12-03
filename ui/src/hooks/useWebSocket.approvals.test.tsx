@@ -257,7 +257,7 @@ test("proactive dashboard notifications enter the visible notice feed with stabl
   const event = { data: JSON.stringify({ id: "agenda-fixture", type: "chat", payload: { source: "proactive", text: "No meetings today" }, priority: "normal", timestamp: 123 }) };
   await deliver(socket, event); await deliver(socket, event);
   expect(state.notices.filter(n => n.id === "agenda-fixture")).toHaveLength(1);
-  expect(state.notices.find(n => n.id === "agenda-fixture")).toMatchObject({ title: "Jarvis notification", text: "No meetings today", timestamp: 123, level: "info" });
+  expect(state.notices.find(n => n.id === "agenda-fixture")).toMatchObject({ title: "Pillow notification", text: "No meetings today", timestamp: 123, level: "info" });
 });
 
 test("a burst of warnings does not evict unread proactive notices, and a bold lead line becomes the title", async () => {

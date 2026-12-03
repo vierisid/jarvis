@@ -68,7 +68,7 @@ function Reflow(p: ExampleProps) {
     </div>
     <div ref={panel} data-motion-part="conversation" className="brief-motion__panel" style={{ width: panelWidth }} inert={!p.active} aria-hidden={!p.active}>
       <div className="brief-motion__panel-head"><strong>Your conversation</strong><BriefIconButton label="Close example conversation" icon={<X size={16} />} onClick={() => p.onChange(false)} /></div>
-      <p>The work stays in view.</p><label className="brief-motion__composer"><span className="brief-sr-only">Example message</span><input placeholder="Ask Jarvis…" defaultValue="Keep this thought." /></label>
+      <p>The work stays in view.</p><label className="brief-motion__composer"><span className="brief-sr-only">Example message</span><input placeholder="Ask Pillow…" defaultValue="Keep this thought." /></label>
     </div>
   </div>;
 }

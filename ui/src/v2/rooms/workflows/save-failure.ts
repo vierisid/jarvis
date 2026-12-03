@@ -14,7 +14,7 @@ export function describeSaveFailure(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
   const message = error instanceof Error ? error.message : String(error);
   if (/^authentication required$/i.test(message)) return SESSION_ENDED_SAVE_TEXT;
-  if (/^host unavailable$/i.test(message)) return "This page lost its connection to Jarvis, so this was not saved. Your edits are still here. Reload to reconnect.";
+  if (/^host unavailable$/i.test(message)) return "This page lost its connection to Pillow, so this was not saved. Your edits are still here. Reload to reconnect.";
   if (name === "AbortError" || name === "TimeoutError") return "Saving took too long and was stopped. Your edits are still here; try again.";
   if (error instanceof TypeError || (typeof navigator !== "undefined" && navigator.onLine === false)) return OFFLINE_SAVE_TEXT;
   return "This could not be saved. Your edits are still here; try again.";

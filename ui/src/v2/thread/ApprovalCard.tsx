@@ -22,7 +22,7 @@ export interface ApprovalCardProps {
   /** Substrings inside `intent` to highlight in accent — matched literally. */
   highlights?: string[];
   voiceHint?: string;
-  /** Why an approve was refused (Jarvis paused, say); the card is still pending. */
+  /** Why an approve was refused (Pillow paused, say); the card is still pending. */
   note?: string;
   onApprove?: () => void;
   onCancel?: () => void;
@@ -33,7 +33,7 @@ export interface ApprovalCardProps {
  * per the Authority engine — no destructive tool call bypasses it.
  *
  * Structure mirrors prototype hearth3.jsx:571-614:
- *  - Accent attribution row ("● JARVIS · needs your OK") with impact chip on the right
+ *  - Accent attribution row ("● Pillow · needs your OK") with impact chip on the right
  *  - Intent sentence in display serif 16/1.45
  *  - Category as mono caption below the intent
  *  - Actions row: accent Approve, ghost Cancel, voice hint on the right
@@ -60,7 +60,7 @@ export function ApprovalCard({
     >
       <div className="v2-approval__attribution">
         <span className="v2-approval__attribution-dot" aria-hidden="true" />
-        Jarvis
+        Pillow
         <span className="v2-approval__attribution-tag">· needs your OK</span>
         <span className={`v2-approval__impact v2-approval__impact--${impact}`}>
           {IMPACT_LABEL[impact]}

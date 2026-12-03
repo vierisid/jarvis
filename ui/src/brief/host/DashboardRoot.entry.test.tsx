@@ -138,7 +138,7 @@ for (const hash of ['#/', maintenance]) test(`self-hosted Brief preserves its ow
 const withDecisions: HostDescriptor = { ...hosted, capabilities: { contractVersion: 1, asOf: 1, capabilities: {
   decisions: { supported: true, ready: true, enabled: true, state: 'ready', reason: null },
   navigationCompatibility: { supported: true, ready: true, enabled: true, state: 'ready', reason: null } } } };
-test('when Jarvis cannot be reached the page says so after a grace period, hides stale counts, and clears on recovery', async () => {
+test('when Pillow cannot be reached the page says so after a grace period, hides stale counts, and clears on recovery', async () => {
   let up = true;
   globalThis.WebSocket = QuietSocket as never;
   globalThis.fetch = (async (path: RequestInfo | URL) => {
@@ -154,19 +154,19 @@ test('when Jarvis cannot be reached the page says so after a grace period, hides
   const focus = async () => { await React.act(async () => window.dispatchEvent(new Event('focus'))); await settle(); };
   await open('#/'); await settle();
   expect(element.textContent).toContain('1 workflow request needs your attention');
-  expect(element.textContent).not.toContain('Jarvis is not reachable');
+  expect(element.textContent).not.toContain('Pillow is not reachable');
 
   up = false; await focus(); await focus(); await focus();
   // Inside the grace period the page stays quiet: no flicker and no misleading emergency notice.
-  expect(element.textContent).not.toContain('Jarvis is not reachable');
+  expect(element.textContent).not.toContain('Pillow is not reachable');
   expect(element.textContent).not.toContain('Emergency status is unavailable');
   await React.act(async () => { await new Promise(r => setTimeout(r, 4200)); });
-  expect(element.textContent).toContain('Jarvis is not reachable. Your work is safe; this page will reconnect on its own.');
+  expect(element.textContent).toContain('Pillow is not reachable. Your work is safe; this page will reconnect on its own.');
   expect(element.textContent).not.toContain('workflow request needs your attention');
   expect(element.querySelector('.brief-connection-text')?.textContent).toBe('Offline');
 
   up = true; await focus();
-  expect(element.textContent).not.toContain('Jarvis is not reachable');
+  expect(element.textContent).not.toContain('Pillow is not reachable');
   expect(element.textContent).toContain('1 workflow request needs your attention');
 }, 15000);
 
@@ -192,22 +192,22 @@ test('Retry reconnects the socket at once, and a socket that comes back first ne
   const focus = async () => { await React.act(async () => window.dispatchEvent(new Event('focus'))); await settle(); };
   await open('#/'); await settle();
   expect(sockets.length).toBeGreaterThan(0);
-  // Jarvis stops: the socket closes and status reads fail past the grace period.
+  // Pillow stops: the socket closes and status reads fail past the grace period.
   up = false; const failed = sockets.at(-1)!; failed.readyState = 3;
   await React.act(async () => { failed.onclose?.(); }); await focus(); await focus();
   await React.act(async () => { await new Promise(r => setTimeout(r, 4200)); });
-  expect(element.textContent).toContain('Jarvis is not reachable');
+  expect(element.textContent).toContain('Pillow is not reachable');
   for (const socket of sockets) socket.readyState = 3;
   const before = sockets.length;
   await React.act(async () => (element.querySelector('.brief-connection-banner button') as HTMLButtonElement).click());
   // A real reconnect, not only re-reads: a new socket starts without waiting out the backoff.
   expect(sockets.length).toBe(before + 1);
 
-  // Jarvis is back and the socket opens before any focus or poll re-reads the status.
+  // Pillow is back and the socket opens before any focus or poll re-reads the status.
   up = true; const socket = sockets.at(-1)!; socket.readyState = 1;
   await React.act(async () => { await socket.onopen?.(); });
   await settle();
-  expect(element.textContent).not.toContain('Jarvis is not reachable');
+  expect(element.textContent).not.toContain('Pillow is not reachable');
   expect(element.textContent).not.toContain('Emergency status is unavailable');
 }, 15000);
 
@@ -239,7 +239,7 @@ test('Today\'s request count, its all-clear line and the sidebar badge are one c
   const until = async (done: () => boolean) => { for (let i = 0; i < 100 && !done(); i++) await settle(); return done(); };
   const text = () => element.textContent ?? '';
   const badge = () => element.querySelector('.brief-nav-count[data-attention="true"]')?.textContent ?? '';
-  const expand = async () => { const more = [...element.querySelectorAll('button')].find(b => b.textContent?.includes('Continue setting up Jarvis'));
+  const expand = async () => { const more = [...element.querySelectorAll('button')].find(b => b.textContent?.includes('Continue setting up Pillow'));
     if (more) await React.act(async () => more.click()); };
   await open('#/'); await settle();
   const socket = sockets.at(-1)!; socket.readyState = 1;

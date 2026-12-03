@@ -15,9 +15,9 @@ function App() { return <Banner problem={useStorage(http)} />; }
 const show = async () => { await React.act(async () => { root.render(<App />); await new Promise(r => setTimeout(r, 0)); }); };
 
 test('a full disk shows a plain banner', async () => {
-  health = { storage: { writable: false, message: 'Jarvis cannot save: the disk is full. Free some space and Jarvis will carry on.' } };
+  health = { storage: { writable: false, message: 'Pillow cannot save: the disk is full. Free some space and Pillow will carry on.' } };
   await show();
-  expect(host.textContent).toContain('Jarvis cannot save: the disk is full');
+  expect(host.textContent).toContain('Pillow cannot save: the disk is full');
   expect(host.querySelector('[role="alert"]')).not.toBeNull();
 });
 

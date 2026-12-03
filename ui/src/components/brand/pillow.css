@@ -1,0 +1,60 @@
+/* The Pillow mark. Colours are the brand's: black #0B0D10, ink #13161A,
+   citron #D6FF5C, light #EEF1F4. The nearest themed ancestor decides the
+   ground, so a dark panel inside a light page still gets the right drop. */
+:root, [data-theme="light"], [data-brief-theme="light"] {
+  --pillow-body: #0B0D10; --pillow-eye: #D6FF5C;
+  --pillow-ink: #13161A; --pillow-word-eye-edge: #13161A;
+  --pillow-on-light: block; --pillow-on-dark: none;
+}
+[data-theme="dark"], [data-brief-theme="dark"] {
+  --pillow-body: #D6FF5C; --pillow-eye: #0B0D10;
+  --pillow-ink: #EEF1F4; --pillow-word-eye-edge: #D6FF5C;
+  --pillow-on-light: none; --pillow-on-dark: block;
+}
+
+.pillow-symbol { display: block; flex: none; overflow: visible; aspect-ratio: 100 / 76; }
+.pillow-symbol__body { fill: var(--pillow-body); }
+.pillow-symbol__eye {
+  fill: var(--pillow-eye);
+  transform-box: fill-box; transform-origin: 50% 50%;
+  transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* The faces, as the brand draws them: listening the eyes grow taller, working
+   they look up and to the side, resting they are half closed. */
+.pillow-symbol[data-face="listen"] .pillow-symbol__eye { transform: scaleY(1.45); }
+.pillow-symbol[data-face="work"] .pillow-symbol__eye { transform: translate(8px, -4px); animation: pillow-work 3.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite alternate; }
+.pillow-symbol[data-face="rest"] .pillow-symbol__eye { transform: translateY(3px) scaleY(0.5); }
+.pillow-symbol[data-blink][data-face="awake"] .pillow-symbol__eye { animation: pillow-blink 17s infinite; }
+@keyframes pillow-work { 0%, 35% { transform: translate(8px, -4px); } 65%, 100% { transform: translate(-8px, -4px); } }
+@keyframes pillow-blink {
+  0%, 22.6%, 23.8%, 61.4%, 62.6%, 64.2%, 65.4%, 100% { transform: none; }
+  23.2%, 62%, 64.8% { transform: scaleY(0.2); }
+}
+
+/* The rendered cushion sits in a frame 1.36 by 1.1 of the drop, the drop in
+   its middle: the frame hangs over the box by the room its shadow needs. */
+.pillow-symbol--soft { position: relative; display: block; }
+.pillow-symbol__pic {
+  position: absolute; left: -18%; top: -22.37%; width: 136%; aspect-ratio: 136 / 110;
+  background: center / 100% 100% no-repeat; pointer-events: none;
+}
+.pillow-symbol__on-light { display: var(--pillow-on-light); background-image: url("./assets/pillow-drop-black-awake.webp"); }
+.pillow-symbol__on-dark { display: var(--pillow-on-dark); background-image: url("./assets/pillow-drop-citron-awake.webp"); }
+.pillow-symbol__on-light.pillow-symbol__lid { background-image: url("./assets/pillow-drop-black-blink.webp"); }
+.pillow-symbol__on-dark.pillow-symbol__lid { background-image: url("./assets/pillow-drop-citron-blink.webp"); }
+.pillow-symbol__lid { opacity: 0; animation: pillow-lid 17s infinite; }
+@keyframes pillow-lid {
+  0%, 22.9%, 23.6%, 61.7%, 62.4%, 64.5%, 65.2%, 100% { opacity: 0; }
+  23%, 23.5%, 61.8%, 62.3%, 64.6%, 65.1% { opacity: 1; }
+}
+
+.pillow-word { display: block; flex: none; overflow: visible; aspect-ratio: 373.5 / 166; }
+.pillow-word__letters { fill: none; stroke: var(--pillow-ink); stroke-width: 17; stroke-linecap: round; stroke-linejoin: round; }
+.pillow-word__dot { fill: var(--pillow-ink); }
+.pillow-word__eye { fill: #D6FF5C; stroke: var(--pillow-word-eye-edge); stroke-width: 5; }
+
+.pillow-lockup { display: inline-flex; align-items: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pillow-symbol__eye, .pillow-symbol__lid { animation: none !important; transition: none; }
+}

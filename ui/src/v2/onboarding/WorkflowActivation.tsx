@@ -30,7 +30,7 @@ export function WorkflowActivation({ onContinue }: {
     try {
       await onContinue(prompt);
     } catch {
-      setError("Couldn’t open Jarvis. Your task is still here. Try again.");
+      setError("Couldn’t open Pillow. Your task is still here. Try again.");
     } finally {
       busy.current = false;
       setPending(false);
@@ -44,7 +44,7 @@ export function WorkflowActivation({ onContinue }: {
     }}>
       <label htmlFor={id}>What’s one task you keep doing?</label>
       <p className="obw-activation__intro" id={`${id}-help`}>
-        Describe the repetition. Jarvis can help turn it into your first workflow.
+        Describe the repetition. Pillow can help turn it into your first workflow.
       </p>
       <textarea
         ref={input}
@@ -71,10 +71,10 @@ export function WorkflowActivation({ onContinue }: {
       </p>
       {error && <p className="obw-activation__error" role="alert">{error}</p>}
       <button className="obw-btn obw-btn-pri" type="submit" disabled={pending || !routine.trim()}>
-        {pending ? "Opening Jarvis…" : "Review request in Talk"}<ArrowRight size={15} aria-hidden="true" />
+        {pending ? "Opening Pillow…" : "Review request in Talk"}<ArrowRight size={15} aria-hidden="true" />
       </button>
       <button className="obw-skip" type="button" disabled={pending} onClick={() => void continueToJarvis()}>
-        Explore Jarvis first
+        Explore Pillow first
       </button>
     </form>
   );

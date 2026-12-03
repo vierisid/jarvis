@@ -44,7 +44,7 @@ for (const managed of [false, true]) {
     expect(host.textContent).not.toContain('activecampaign');
     expect(host.textContent).toContain(gate.COMMUNITY_APPROVAL_NOTE);
     expect(gate.COMMUNITY_APPROVAL_NOTE).toMatch(/run without approval/);
-    expect(gate.COMMUNITY_APPROVAL_NOTE).toMatch(/recorded in the audit log, and it is held while Jarvis is paused and refused after Kill/);
+    expect(gate.COMMUNITY_APPROVAL_NOTE).toMatch(/recorded in the audit log, and it is held while Pillow is paused and refused after Kill/);
   });
 }
 
@@ -69,7 +69,7 @@ test('a community action step carries the Not approval-gated badge with its tool
   expect(badge?.getAttribute('role')).toBe('note');
   expect(badge?.hasAttribute('aria-describedby')).toBe(false);
   expect(badge?.querySelector('.wf-node__ungated-desc')?.textContent).toBe(gate.NOT_APPROVAL_GATED_TOOLTIP);
-  expect(gate.NOT_APPROVAL_GATED_TOOLTIP).toMatch(/recorded in the audit log, and it is held while Jarvis is paused and refused after Kill/);
+  expect(gate.NOT_APPROVAL_GATED_TOOLTIP).toMatch(/recorded in the audit log, and it is held while Pillow is paused and refused after Kill/);
 });
 
 test('a verified step, a community trigger, an unconfigured community step and an unknown piece carry no badge', async () => {

@@ -71,7 +71,7 @@ function ExampleConversation() {
       <BriefButton size="sm" variant="secondary" onClick={() => setDraft("Review the meeting follow-up workflow.")}>Review a workflow</BriefButton>
     </div>
     <textarea className="brief-pebble-demo-composer" data-pebble-focus aria-label="Conversation draft" rows={2}
-      placeholder="Ask Jarvis…" value={draft} onChange={event => setDraft(event.target.value)} />
+      placeholder="Ask Pillow…" value={draft} onChange={event => setDraft(event.target.value)} />
   </>;
 }
 
@@ -104,7 +104,7 @@ function ExampleRoom({ shell }: { shell: BriefShellPort }) {
       {inspector && <section className="brief-pebble-demo-inspector"><h2>{selected}</h2><BriefInput label="Node instructions" defaultValue="Keep the agreed next step clear." /><BriefButton onClick={() => setInspector(false)}>Close inspector</BriefButton></section>}
     </div> : shell.route.room === "all-workflows" ? <div className="brief-pebble-demo-list">{["Meeting follow-ups", "Morning inbox brief", "Competitor watch", "Weekly investor update"].map((name, i) =>
       <button key={name} aria-pressed={selected === name} onClick={() => setSelected(name)}><strong>{name}</strong><span><Check size={14} /> Enabled</span><span>{i ? "Yesterday" : "12 min ago"}</span></button>)}</div>
-      : shell.route.room === "memory-detail" ? <article className="brief-pebble-demo-card"><FileText size={20} /><h2>Keep follow-ups concise, with one clear next step.</h2><p>From your conversation with Jarvis.</p><BriefInput label="Memory wording" defaultValue="Keep follow-ups concise, with one clear next step." /><p className="brief-type-utility">Used in Meeting follow-ups</p></article>
+      : shell.route.room === "memory-detail" ? <article className="brief-pebble-demo-card"><FileText size={20} /><h2>Keep follow-ups concise, with one clear next step.</h2><p>From your conversation with Pillow.</p><BriefInput label="Memory wording" defaultValue="Keep follow-ups concise, with one clear next step." /><p className="brief-type-utility">Used in Meeting follow-ups</p></article>
       : <section className="brief-pebble-demo-card"><h2>Your details</h2><BriefInput label="Display name" defaultValue="Alex Morgan" /><BriefInput label="Company" defaultValue="Northwind" /></section>}
     <section className="brief-pebble-demo-continuity">
       <BriefInput label="Retained room draft" placeholder="Write a note, then open Pebble" value={draft} onChange={event => setDraft(event.target.value)} />

@@ -49,7 +49,7 @@ test('an unmapped OAuth connector makes no hosting or Settings claim and offers 
   const calls: string[] = [];
   await mount(guide('@activepieces/piece-hubspot', calls), async host => {
     expect(host.textContent).not.toMatch(/self-hosted|hosted instance|Settings/i);
-    expect(host.textContent).toContain('no browser sign-in in Jarvis');
+    expect(host.textContent).toContain('no browser sign-in in Pillow');
     expect(button(host, 'Open Integrations')).toBeUndefined();
     await click(button(host, 'Administrator credential setup'));
     expect(calls).toEqual(['admin']);

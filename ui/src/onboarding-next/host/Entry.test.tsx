@@ -48,13 +48,13 @@ test('revoking an enable flag cannot replace an active journey with legacy', asy
   const assembly = fixture(); await mount(assembly);
   assembly.config.enabled = false; await render(assembly);
   expect(host.textContent).not.toContain('Complete legacy flow');
-  await click('Set up Jarvis'); await wait(() => !!host.querySelector('.on-host__recovery'));
+  await click('Set up Pillow'); await wait(() => !!host.querySelector('.on-host__recovery'));
   expect(host.textContent).not.toContain('Complete legacy flow');
   expect(assembly.calls).not.toContain('journey.transition');
 });
 test('real view navigation, focus, Google skip and interview completion retain activation', async () => {
   const assembly = fixture(); await mount(assembly);
-  await click('Set up Jarvis'); await wait(() => !!host.querySelector('.on-explainer'));
+  await click('Set up Pillow'); await wait(() => !!host.querySelector('.on-explainer'));
   expect(document.activeElement?.tagName).toBe('H1');
   await click('Continue'); await wait(() => !!host.querySelector('.on-google'));
   await click('Skip for now'); await wait(() => !!host.querySelector('.on-interview'));
@@ -62,7 +62,7 @@ test('real view navigation, focus, Google skip and interview completion retain a
   await click('Continue'); await wait(() => !!host.querySelector('.on-tour'));
   await click('Skip tour'); await wait(() => !!host.querySelector('.on-activation'));
   expect(host.textContent).not.toContain('Dashboard shell');
-  await click('Explore Jarvis first'); await wait(() => host.textContent === 'Dashboard shell');
+  await click('Explore Pillow first'); await wait(() => host.textContent === 'Dashboard shell');
 });
 test('disconnection masks the view and restores the persisted activation draft without mounting legacy', async () => {
   const assembly = fixture({ start: 'activation' }); await mount(assembly);

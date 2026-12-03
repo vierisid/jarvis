@@ -36,7 +36,7 @@ const focus = () => readAgain(() => window.dispatchEvent(new Event('focus')));
 const text = () => host.textContent ?? '';
 
 test('a global pause shows after a reload', async () => {
-  await render(); await until(() => text().includes('Jarvis is paused globally'));
+  await render(); await until(() => text().includes('Pillow is paused globally'));
   expect(text()).toContain('save input and approval responses');
   // Rendered outside BriefHost: it carries the Brief tokens itself, and not the Needs-you banner's class.
   expect(host.querySelector('aside')!.className).toBe('brief-root brief-emergency-banner');

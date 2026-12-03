@@ -57,7 +57,7 @@ export function createAccountRooms(host: AccountHost) {
     'connected-workspace': { ...BRIEF_ROOMS['connected-workspace'], Body: ({ shell }) => <ConnectedWorkspace shell={shell} binding={{ ...base(), controller: connections,
       renderLibrary: (query, onReturn) => <WorkflowEditorEnvironment.Provider value={{ request: transport.request, portalHost: null, workspace: true }}>
         <BriefButton variant="text" onClick={onReturn}>Back to service setup</BriefButton>
-        <p>Installing a connector makes it available to Jarvis. Account access is configured separately after installation.</p>
+        <p>Installing a connector makes it available to Pillow. Account access is configured separately after installation.</p>
         <LibraryPanel initialQuery={query} />
       </WorkflowEditorEnvironment.Provider>,
     }} /> },

@@ -100,10 +100,10 @@ export function bannerFor(meter: HostedMeter | null): MeterBanner | null {
   if (meter.restricted) {
     const why =
       meter.restricted.reason === "account_banned"
-        ? "Usejarvis AI is no longer available on this account."
+        ? "Pillow AI is no longer available on this account."
         : meter.restricted.reason === "account_suspended"
-          ? "Usejarvis AI is unavailable while this account is suspended."
-          : "Usejarvis AI is restricted on this account for a usage-policy violation.";
+          ? "Pillow AI is unavailable while this account is suspended."
+          : "Pillow AI is restricted on this account for a usage-policy violation.";
     // Same cleaning as restrictionCopy (src/util/hosted-error.ts); usage-contract.test.ts pins the two together.
     const contact = (meter.restricted.contact ?? "").replace(/\p{Cf}/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}<>]/gu, " ")
       .replace(/\s+/g, " ").trim().slice(0, 200);

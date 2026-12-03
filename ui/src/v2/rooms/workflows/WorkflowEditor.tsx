@@ -4250,7 +4250,7 @@ function ErrorHandlingSection({
       </label>
       <p className="wf-props__hint">
         {continueAvailable
-          ? "If this step fails, the steps after it still run. The step shows as failed and the run shows as finished with a failed step. A step that Jarvis refused to run, or that was refused approval, is never continued past."
+          ? "If this step fails, the steps after it still run. The step shows as failed and the run shows as finished with a failed step. A step that Pillow refused to run, or that was refused approval, is never continued past."
           : `${CONTINUE_UNAVAILABLE_MESSAGE}${continueOnFailure ? " This step has it turned on, but it is ignored." : ""}`}
       </p>
       <label className="wf-props__field wf-props__field--inline">

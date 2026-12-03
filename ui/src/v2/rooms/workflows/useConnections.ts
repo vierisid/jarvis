@@ -1,6 +1,6 @@
 /**
  * Hook for the Connections panel: fetches `/api/workflows/connections`,
- * exposes the list + registered Jarvis sources, and offers add/delete
+ * exposes the list + registered Pillow sources, and offers add/delete
  * mutations. Connection `value` is never returned by the API (encrypted at
  * rest server-side), so this layer only models the metadata.
  */
@@ -30,7 +30,7 @@ export interface ConnectionMeta {
   created: number;
   updated: number;
   /**
-   * OAuth2 rows only (#954): whether Jarvis refreshes the token and when it
+   * OAuth2 rows only (#954): whether Pillow refreshes the token and when it
    * expires (ms, null when the saved value does not say). No secret.
    */
   oauth2?: {

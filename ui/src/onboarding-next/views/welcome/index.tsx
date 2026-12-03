@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { Button } from "../../../v2/ui/Button";
 import "./welcome.css";
+import { PillowSymbol, PillowWord } from "../../../components/brand/Pillow";
 
 export type WelcomeTheme = "light" | "dark";
 
@@ -22,13 +23,13 @@ export interface WelcomeCopy {
 export const welcomeCopy: Readonly<WelcomeCopy> = {
   title: "Your AI Co-Founder.",
   subtitle: "Let’s make room to build.",
-  description: "Give repetitive work a workflow. Jarvis helps you find what to automate, build the steps, and use AI where judgment matters. First, let’s connect your tools and learn how you work.",
+  description: "Give repetitive work a workflow. Pillow helps you find what to automate, build the steps, and use AI where judgment matters. First, let’s connect your tools and learn how you work.",
 };
 
 const setupNotes: Record<WelcomeModel["installMode"], string> = {
   hosted: "AI and voice are included with your plan. The interview is written. After setup, voice replies start enabled; change or turn them off in Settings → Channels.",
-  self: "Choose your AI and optional voice, then tell Jarvis a little about your work. You can skip optional steps and return later.",
-  unknown: "Tell Jarvis a little about your work in a short written interview. You can skip optional steps and return later.",
+  self: "Choose your AI and optional voice, then tell Pillow a little about your work. You can skip optional steps and return later.",
+  unknown: "Tell Pillow a little about your work in a short written interview. You can skip optional steps and return later.",
 };
 
 export interface SetupFrameProps {
@@ -64,10 +65,10 @@ export function WelcomeView({ model, onSetUp, onExit, onThemeChange, copy = welc
     <SetupFrame theme={model.theme} labelledBy={headingId}>
       <div className="on-welcome__brand">
         <div className="on-welcome__mark-space" aria-hidden="true">
-          <div className="on-welcome__pebble" />
+          <PillowSymbol size={72} blink />
         </div>
-        <div className="on-welcome__wordmark" aria-label="usejarvis">
-          <span>use</span>jarvis
+        <div className="on-welcome__wordmark">
+          <PillowWord width={84} plain />
         </div>
       </div>
       <h1 id={headingId} className="on-welcome__heading">
@@ -98,12 +99,12 @@ export function WelcomeView({ model, onSetUp, onExit, onThemeChange, copy = welc
           className="on-welcome__control on-welcome__start"
           aria-disabled={pending}
           onClick={() => { if (!pending) onSetUp(); }}
-        >Set up Jarvis</Button>
+        >Set up Pillow</Button>
         <Button
           className="on-welcome__control on-welcome__exit"
           aria-disabled={pending}
           onClick={() => { if (!pending) onExit(); }}
-        >{model.setupCompleted ? "Skip the rest and explore Jarvis" : "I’ll do this later"}</Button>
+        >{model.setupCompleted ? "Skip the rest and explore Pillow" : "I’ll do this later"}</Button>
       </div>
       <div className="on-welcome__feedback">
         <p role="status">{model.state.kind === "pending" ? model.state.message : ""}</p>

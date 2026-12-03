@@ -10,7 +10,7 @@ import { bindConversationMessages, running, type MessageChat, type Activity, typ
 
 const answer = "## Aim for a clear next step.\n\nAgree the pilot scope, success criteria and a date you can both commit to.\n\n**Three questions to settle**\n\n1. What would make this pilot a win?\n2. Who needs to sign off?\n3. What can we commit to this week?\n\nFinish with an owner and a next date.";
 const longAnswer = answer + Array.from({ length: 16 }, (_, i) => `\n\n### Decision ${i + 1}\n\nKeep one accountable owner for this step. Agree the success measure before choosing a date, and preserve anything still awaiting confirmation. Paragraph ${i + 1} stays in place while new activity arrives.`).join("")
-  + '\n\n```typescript\nconst workflow = { name: "Meeting follow-ups", approval: "required", enabled: false };\n```\n\n| Step | Status |\n| --- | --- |\n| Draft | Ready |\n| Send | Awaiting review |\n\n[Jarvis website](https://www.usejarvis.dev)';
+  + '\n\n```typescript\nconst workflow = { name: "Meeting follow-ups", approval: "required", enabled: false };\n```\n\n| Step | Status |\n| --- | --- |\n| Draft | Ready |\n| Send | Awaiting review |\n\n[Pillow website](https://www.usejarvis.dev)';
 interface Chat extends MessageChat { conversation: { title: string }; draft: string; error: string | null }
 function example(id: string, title: string): Chat {
   const turnId = `${id}-1`, requestId = `${id}-request-1`;

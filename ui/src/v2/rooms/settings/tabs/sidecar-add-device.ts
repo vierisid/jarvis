@@ -10,7 +10,7 @@
  *    Not their only route -- docs/SELF_HOSTING.md calls `jarvis enroll <name>`
  *    on the brain host the primary one -- but it is the only route the
  *    dashboard offers, so it must keep working here.
- *  - HOSTED: the device enrolls ITSELF. Install Jarvis there, sign in, and the
+ *  - HOSTED: the device enrolls ITSELF. Install Pillow there, sign in, and the
  *    control plane runs `jarvis enroll` over SSH. There is no token to copy:
  *    the JWT goes to the sidecar over the handshake nonce and never through
  *    page JS. The daemon refuses the mint route with a 403 -- both because the
@@ -57,7 +57,7 @@ export function addDeviceMode(
 export function noDevicesCopy(mode: AddDeviceMode): string {
   switch (mode) {
     case "hosted":
-      return "No devices yet. Install Jarvis on a device and sign in — it appears here.";
+      return "No devices yet. Install Pillow on a device and sign in — it appears here.";
     case "self-hosted":
       return "Enroll one above to get started.";
     case "unknown":

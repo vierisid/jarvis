@@ -3,7 +3,7 @@ export const PROFILE_FIELDS = [
   { id: "full_name", label: "Full name", questionId: null, multiline: false },
   {
     id: "preferred_name",
-    label: "What should Jarvis call you?",
+    label: "What should Pillow call you?",
     questionId: "preferred_name",
     multiline: false,
   },

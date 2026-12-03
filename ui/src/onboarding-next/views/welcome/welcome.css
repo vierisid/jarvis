@@ -41,19 +41,9 @@
 .on-welcome *, .on-welcome *::before, .on-welcome *::after { box-sizing: border-box; }
 .on-welcome__content { flex-shrink: 0; margin-block: auto; inline-size: 100%; max-inline-size: 400px; min-inline-size: 0; text-align: center; overflow-wrap: anywhere; }
 .on-welcome__mark-space { block-size: 84px; display: grid; place-items: center; }
-/* The existing onboarding mark's geometry, also used by the approved Figma
-   welcome. Static brand illustration, not a microphone/listening state. */
-.on-welcome__pebble {
-  inline-size: 60px;
-  block-size: 60px;
-  border-radius: 50% 50% 50% 12px;
-  /* Figma's positive rotation is counter-clockwise; CSS uses clockwise. */
-  transform: rotate(-45deg);
-  background: radial-gradient(circle at 50% 40%, #ff6e60, #e63b2e 58%, #b81e16);
-  box-shadow: var(--on-shadow);
-}
-.on-welcome__wordmark { margin-block-start: 8px; font-size: 15px; font-weight: 700; line-height: 22px; letter-spacing: -.045em; }
-.on-welcome__wordmark span { color: var(--on-muted); }
+/* The mark is the Pillow symbol and word (components/brand). A still brand
+   picture, not a microphone or listening state. */
+.on-welcome__wordmark { margin-block-start: 6px; display: flex; justify-content: center; }
 .on-welcome__heading { margin: 10px 0 0; font-size: 22px; font-weight: 700; line-height: 1.15; letter-spacing: -.028em; text-wrap: balance; }
 .on-welcome__description { margin: 10px 0 0; color: var(--on-muted); font-size: 13px; line-height: 1.45; }
 /* Keep the approved copy, but lift the 10.5px pale hint to readable utility type. */

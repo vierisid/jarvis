@@ -43,7 +43,7 @@ const SARVAM_SPEAKERS = [
 // one answered with the owner's tools and context, sent approval requests and
 // notifications, and able to approve or deny. Everyone else is a guest.
 export const ALLOW_LIST_HINT =
-  "Only the people listed here can message the bot, and an enabled channel needs at least one. Put your own ID first: the first ID is the channel's owner. Only the owner is answered with your tools and what Jarvis knows about you; anyone else listed chats with a plain assistant that has neither. Approval requests and notifications go only to the owner's direct messages with the bot (never a group), once the owner has messaged the bot, and only the owner can approve or deny from here. In a group or server channel the owner's answers, which can include what Jarvis knows about you, are seen by everyone there.";
+  "Only the people listed here can message the bot, and an enabled channel needs at least one. Put your own ID first: the first ID is the channel's owner. Only the owner is answered with your tools and what Pillow knows about you; anyone else listed chats with a plain assistant that has neither. Approval requests and notifications go only to the owner's direct messages with the bot (never a group), once the owner has messaged the bot, and only the owner can approve or deny from here. In a group or server channel the owner's answers, which can include what Pillow knows about you, are seen by everyone there.";
 
 /**
  * Entries of the saved allow-list the daemon ignores, and why (#883). A
@@ -371,7 +371,7 @@ export function ChannelsTab({
               }}
             >
               {sttCfg?.usejarvis_available && (
-                <option value="usejarvis">Usejarvis AI (included)</option>
+                <option value="usejarvis">Pillow AI (included)</option>
               )}
               <option value="openai">OpenAI Whisper</option>
               <option value="groq">Groq Whisper</option>
@@ -516,7 +516,7 @@ export function ChannelsTab({
           <div>
             <h3 className="v2-set__section-title">Text-to-Speech (TTS)</h3>
             <div className="v2-set__section-sub">
-              Voice responses from Jarvis via the dashboard. Hot-reloaded.
+              Voice responses from Pillow via the dashboard. Hot-reloaded.
             </div>
           </div>
         </div>
@@ -548,7 +548,7 @@ export function ChannelsTab({
               }}
             >
               {ttsCfg?.usejarvis_available && (
-                <option value="usejarvis">Usejarvis AI (included)</option>
+                <option value="usejarvis">Pillow AI (included)</option>
               )}
               <option value="edge">Edge TTS (free)</option>
               <option value="elevenlabs">ElevenLabs (API key)</option>
@@ -619,12 +619,12 @@ export function ChannelsTab({
           <>
             {ttsCfg?.edge_unavailable ? (
               <div className="v2-set__hint v2-set__hint--warn" role="status">
-                Edge TTS is unavailable in this region: Microsoft's service refused the connection, so Jarvis
+                Edge TTS is unavailable in this region: Microsoft's service refused the connection, so Pillow
                 cannot speak with it. Choose another provider above.
               </div>
             ) : (
               <div className="v2-set__hint">
-                Edge TTS is a free Microsoft service that is not available in every region. If Jarvis stays
+                Edge TTS is a free Microsoft service that is not available in every region. If Pillow stays
                 silent, choose another provider above.
               </div>
             )}

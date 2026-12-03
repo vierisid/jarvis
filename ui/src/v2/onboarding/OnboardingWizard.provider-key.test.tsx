@@ -144,9 +144,9 @@ const keysSent = () =>
 
 async function toBrain() {
   await mount();
-  await click(/^Set up Jarvis$/);
+  await click(/^Set up Pillow$/);
   await click(/^Continue$/);
-  expect(host!.textContent).toContain("Pick a brain for Jarvis.");
+  expect(host!.textContent).toContain("Pick a brain for Pillow.");
 }
 
 describe("#1066 provider switch never carries a typed key", () => {
@@ -235,7 +235,7 @@ describe("#1066 provider switch never carries a typed key", () => {
     await type(urlInput(), "http://localhost:4000/v1");
     await click(/^Test connection$/);
     await click(/^Continue$/);
-    expect(host!.textContent).toContain("How should Jarvis hear you?");
+    expect(host!.textContent).toContain("How should Pillow hear you?");
     await click(/OpenAI Whisper/);
     await type(host!.querySelector<HTMLInputElement>('.obw-subctl input[type="password"]')!, STT_OPENAI_KEY);
     await click(/Groq Whisper/);

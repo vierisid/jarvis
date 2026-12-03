@@ -62,7 +62,7 @@ const click = (text: RegExp) => act(async () => {
 describe.each([["classic", false], ["Brief", true]] as const)("%s gate", (_name, brief) => {
   test("Finish later from the setup steps opens the dashboard and saves nothing", async () => {
     await mount(brief);
-    await click(/^Set up Jarvis$/);
+    await click(/^Set up Pillow$/);
     expect(container!.textContent).toContain("Permissions");
     expect(container!.textContent).not.toContain("The dashboard");
     await click(/^Finish later$/);

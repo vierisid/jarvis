@@ -19,7 +19,7 @@ export function GeneralTab({
   const [savingDesktop, setSavingDesktop] = useState(false);
 
   const handleRestart = async () => {
-    if (!await confirmDialog("Restart Jarvis now? Your dashboard will reconnect after a few seconds.")) return;
+    if (!await confirmDialog("Restart Pillow now? Your dashboard will reconnect after a few seconds.")) return;
     setRestarting(true);
     const r = await data.restartDaemon();
     onToast(r.message, r.ok ? "ok" : "warn");
@@ -35,7 +35,7 @@ export function GeneralTab({
           <div>
             <h3 className="v2-set__section-title">24/7 Service</h3>
             <div className="v2-set__section-sub">
-              Keepalive that runs Jarvis in the background after the terminal closes.
+              Keepalive that runs Pillow in the background after the terminal closes.
             </div>
           </div>
           {autostart && (
@@ -76,7 +76,7 @@ export function GeneralTab({
                 disabled={!autostart.restart_supported || restarting}
                 onClick={handleRestart}
               >
-                {restarting ? "Restarting…" : "Restart Jarvis"}
+                {restarting ? "Restarting…" : "Restart Pillow"}
               </button>
               <button
                 type="button"
@@ -98,7 +98,7 @@ export function GeneralTab({
           <div>
             <h3 className="v2-set__section-title">Desktop control</h3>
             <div className="v2-set__section-sub">
-              Lets Jarvis see the screen, read and write the clipboard, list windows and click or type
+              Lets Pillow see the screen, read and write the clipboard, list windows and click or type
               in desktop apps, on this machine and on connected devices. Off turns all of that off at
               once, including screen awareness; browser tools keep working. Shell commands are not
               covered and keep their own approvals.
@@ -134,7 +134,7 @@ export function GeneralTab({
           <div>
             <h3 className="v2-set__section-title">Heartbeat</h3>
             <div className="v2-set__section-sub">
-              How long Jarvis waits before acting on a due commitment by itself: aggressive 5s,
+              How long Pillow waits before acting on a due commitment by itself: aggressive 5s,
               moderate 30s, passive never (it asks first). Read at startup; read-only.
             </div>
           </div>
@@ -403,7 +403,7 @@ function OnboardingDebugSection({
         <div>
           <h3 className="v2-set__section-title">Onboarding</h3>
           <div className="v2-set__section-sub">
-            Replay any phase of first-run onboarding. Useful after Jarvis
+            Replay any phase of first-run onboarding. Useful after Pillow
             updates or for testing. Page reloads after the reset fires.
           </div>
         </div>

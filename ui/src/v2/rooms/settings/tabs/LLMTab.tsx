@@ -59,7 +59,7 @@ export function seedModelForProvider(models: string[], preferredModel?: string):
 
 /**
  * Providers offered by the model pickers: the user's editable entries plus,
- * on hosted installs, the system-owned Usejarvis AI provider. The backend
+ * on hosted installs, the system-owned Pillow AI provider. The backend
  * hides it from `llm.providers` (its base_url must never reach the client),
  * so the pickers synthesize a credential-free view here — refs like
  * `usejarvis_ai:uj-high` stay selectable.
@@ -166,7 +166,7 @@ export function LLMTab({
       <section className="v2-set__section">
         <div className="v2-set__section-head">
           <div>
-            <h3 className="v2-set__section-title">How should Jarvis think?</h3>
+            <h3 className="v2-set__section-title">How should Pillow think?</h3>
             <div className="v2-set__section-sub">
               Pick the architecture that drives chat and background work.
               You can switch any time.
@@ -470,7 +470,7 @@ export function ProviderRow({
               />
               {entry.kind === "anthropic" && (
                 <div className="v2-set__hint">
-                  Jarvis appends /v1/messages and authenticates with the token above.
+                  Pillow appends /v1/messages and authenticates with the token above.
                 </div>
               )}
             </div>
@@ -692,7 +692,7 @@ export function NewProviderRow({
             />
             {kind === "anthropic" && (
               <div className="v2-set__hint">
-                Jarvis appends /v1/messages and authenticates with the token above.
+                Pillow appends /v1/messages and authenticates with the token above.
               </div>
             )}
           </div>

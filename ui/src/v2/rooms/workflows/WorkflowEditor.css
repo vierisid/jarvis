@@ -1,7 +1,7 @@
 /* WorkflowEditor — full-screen overlay with @xyflow canvas + properties panel. */
 
 .wf-editor {
-  /* Leave the Jarvis voice rail (right column of the AppShell) uncovered
+  /* Leave the Pillow voice rail (right column of the AppShell) uncovered
      so the user keeps access to the orb / suggestions while editing a
      workflow. The rail width is the same token RoomShell uses for its own
      overlay. */

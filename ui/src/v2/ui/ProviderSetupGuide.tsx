@@ -96,17 +96,17 @@ function GuideDialog({ guide, onClose }: { guide: ProviderSetupGuide; onClose: (
         </li>)}
       </ol>
       <section className="provider-guide__connection" aria-label="Connection details">
-        <h3>Use these details in Jarvis</h3>
+        <h3>Use these details in Pillow</h3>
         <CopyBlock text={guide.baseUrl} label="Base URL on the same machine" />
         <dl><div><dt>Model</dt><dd>{guide.model}</dd></div><div><dt>API key</dt><dd>{guide.key}</dd></div></dl>
       </section>
       <p className="provider-guide__processing"><strong>Where requests go.</strong> {guide.processing}</p>
-      <details><summary>Jarvis is in Docker or on another machine</summary>
-        <p>The URL is reached by the Jarvis server, not your browser. localhost refers to the machine or container running Jarvis.</p>
+      <details><summary>Pillow is in Docker or on another machine</summary>
+        <p>The URL is reached by the Pillow server, not your browser. localhost refers to the machine or container running Pillow.</p>
         <p>With Docker Desktop and a provider on your host, use host.docker.internal in place of localhost. On Linux Docker, configure a host-gateway mapping first, or use a service name on a shared Docker network. For another computer, use its reachable LAN address.</p>
-        <p>The provider must listen on an interface Jarvis can reach, and the firewall must allow it. Use a trusted private network with authentication; do not expose an unauthenticated model server to the public internet.</p>
+        <p>The provider must listen on an interface Pillow can reach, and the firewall must allow it. Use a trusted private network with authentication; do not expose an unauthenticated model server to the public internet.</p>
       </details>
-      <details><summary>Connection troubleshooting</summary><p>{guide.troubleshooting}</p><p>A successful connection test checks basic generation. It does not guarantee tool calling, vision or enough context for every Jarvis task.</p></details>
+      <details><summary>Connection troubleshooting</summary><p>{guide.troubleshooting}</p><p>A successful connection test checks basic generation. It does not guarantee tool calling, vision or enough context for every Pillow task.</p></details>
       <nav className="provider-guide__sources" aria-label="Official provider documentation">
         {guide.links.map((link) => <a key={link.href} href={link.href} target="_blank" rel="noopener noreferrer">{link.label}<ExternalLink size={12} aria-hidden="true" /></a>)}
       </nav>

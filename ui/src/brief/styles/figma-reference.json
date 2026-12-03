@@ -285,8 +285,8 @@
     }
   ],
   "logo": {
-    "source": "dashboard-brief-figma-2026-09-14-v7/assets/logo.svg",
-    "sha256": "cc632dda375c344edc52959219edb17c88614259e9529a1f08766bfa3cc898f8",
-    "dark": "Only existing ink fills recolored to approved Dark roles; geometry and embedded font unchanged."
+    "source": "Pillow brand system v3 (the soft drop and the Pillow Round word with plain l), in the box of the lockup it replaced",
+    "replaces": "dashboard-brief-figma-2026-09-14-v7/assets/logo.svg",
+    "dark": "Citron drop with black eyes, light word. Light: black drop with citron eyes, ink word."
   }
 }

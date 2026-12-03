@@ -139,7 +139,7 @@ test("all thirteen current categories are readable with distinct on/off semantic
       String(fixture.current().governed_categories.includes(category)),
     );
   expect(host.textContent).toContain(
-    "Off uses the authority level and other rules: overrides, context rules and the approval asked after Jarvis reads outside content still apply.",
+    "Off uses the authority level and other rules: overrides, context rules and the approval asked after Pillow reads outside content still apply.",
   );
   expect(host.textContent).toContain(
     "a matching Deny rule always wins over any Allow, whatever order they were added in.",
@@ -370,12 +370,12 @@ test("Send email Off below the level it needs says workflow emails will be block
   expect(note()).toContain(
     "Send email is Off and your level (3) is below the 7 it needs, so workflow steps that send email will be blocked, not sent without asking, unless an override or rule allows them. Turn Send email On to be asked first, or raise the level.",
   );
-  // Below the level writing data needs, turning the switch On would not make Jarvis ask.
+  // Below the level writing data needs, turning the switch On would not make Pillow ask.
   await key("Home");
   expect(note()).toContain(
     "Send email is Off and your level (1) is below the 7 it needs",
   );
-  expect(note()).toContain("Raise the level to at least 3 for Jarvis to ask first.");
+  expect(note()).toContain("Raise the level to at least 3 for Pillow to ask first.");
   expect(note()).not.toContain("Turn Send email On");
   await click("Send email");
   expect(note()).not.toContain("will be blocked");

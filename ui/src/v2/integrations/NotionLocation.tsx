@@ -124,7 +124,7 @@ export function NotionLocation({
         !error &&
         !options.length && (
           <p role="status">
-            No shared pages found. Share a page with Jarvis in Notion or change
+            No shared pages found. Share a page with Pillow in Notion or change
             the search.
           </p>
         )}
@@ -132,7 +132,7 @@ export function NotionLocation({
         <p>Showing up to 100 pages. Search by title to narrow the choices.</p>
       )}
       <p className="wf-props__hint">
-        Only pages shared with Jarvis are accessible. You can use a page ID from
+        Only pages shared with Pillow are accessible. You can use a page ID from
         an earlier workflow step.
       </p>
     </section>

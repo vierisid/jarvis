@@ -63,7 +63,7 @@ function ExampleConversation({ binding, activeId, chats, update, long, reduced }
         </div>
         <label className="d12-example-label" htmlFor="d12-draft">Draft · {active.conversation.title}</label>
         <textarea id="d12-draft" className="sample-conversation-input" data-pebble-focus aria-label="Conversation draft"
-          value={active.draft} onChange={event => update(activeId, { draft: event.target.value })} placeholder="Ask Jarvis…" rows={2}/>
+          value={active.draft} onChange={event => update(activeId, { draft: event.target.value })} placeholder="Ask Pillow…" rows={2}/>
       </> : <p>No conversation open. Use + to start one.</p>
       : <p>{binding.status.mode === "legacy" ? "Single-chat owner content belongs here. This fixture does not connect to a live chat." : "The owner has not provided a ready conversation."}</p>}
     </div>

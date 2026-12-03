@@ -132,7 +132,7 @@ describe('a restricted account', () => {
     );
     expect(banner).toEqual({
       tone: 'fail',
-      text: 'Usejarvis AI is no longer available on this account. To appeal, contact support@usejarvis.test.',
+      text: 'Pillow AI is no longer available on this account. To appeal, contact support@usejarvis.test.',
     });
   });
 

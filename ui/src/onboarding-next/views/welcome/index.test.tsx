@@ -57,7 +57,7 @@ describe("ON-U-01 isolated welcome", () => {
   test("renders with no provider, emits one setup intent and does not mutate storage or call services", async () => {
     await mount();
     localStorage.setItem("jarvis-theme", "dark");
-    await click("Set up Jarvis");
+    await click("Set up Pillow");
     expect(intents).toEqual(["setup"]);
     expect(networkCalls).toBe(0);
     expect(localStorage.getItem("jarvis-theme")).toBe("dark");
@@ -72,16 +72,16 @@ describe("ON-U-01 isolated welcome", () => {
   test("after setup the exit says it skips the rest, since it is a permanent exit (#1070)", async () => {
     await mount({ setupCompleted: true });
     expect([...host.querySelectorAll("button")].some(b => b.textContent === "I’ll do this later")).toBe(false);
-    await click("Skip the rest and explore Jarvis");
+    await click("Skip the rest and explore Pillow");
     expect(intents).toEqual(["exit"]);
   });
   test("pending blocks both intents while leaving focus and the action label stable", async () => {
     await mount();
-    const start = button("Set up Jarvis");
+    const start = button("Set up Pillow");
     start.focus();
     props.model = { ...props.model, state: { kind: "pending", message: "Opening setup…" } };
     await render();
-    await click("Set up Jarvis");
+    await click("Set up Pillow");
     await click("I’ll do this later");
     expect(intents).toEqual([]);
     expect(document.activeElement === start).toBe(true);
@@ -92,7 +92,7 @@ describe("ON-U-01 isolated welcome", () => {
     await mount({ state: { kind: "error", message: "Could not continue <img src=x onerror=alert(1)>" } });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("<img");
     expect(host.querySelector("img")).toBeNull();
-    await click("Set up Jarvis");
+    await click("Set up Pillow");
     expect(intents).toEqual(["setup"]);
   });
   test("theme emits an intent, waits for its controlled model and retains the focused button", async () => {
@@ -118,15 +118,15 @@ describe("ON-U-01 isolated welcome", () => {
   });
   test("pending to error to ready preserves the same controls and clears stale status", async () => {
     await mount({ state: { kind: "pending", message: "Opening setup…" } });
-    const start = button("Set up Jarvis");
+    const start = button("Set up Pillow");
     for (const state of [{ kind: "error", message: "Try again." }, { kind: "ready" }] as const) {
       props.model = { ...props.model, state };
       await render();
-      expect(button("Set up Jarvis") === start).toBe(true);
+      expect(button("Set up Pillow") === start).toBe(true);
       expect(host.querySelector('[role="status"]')?.textContent).toBe("");
     }
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("");
-    await click("Set up Jarvis");
+    await click("Set up Pillow");
     expect(intents).toEqual(["setup"]);
   });
   test("long copy remains real text and both actions remain ordinary non-submit buttons", async () => {

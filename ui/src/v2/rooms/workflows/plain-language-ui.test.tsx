@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 
-// Users said Jarvis feels like n8n: the workflow page spoke developer. These cover
+// Users said Pillow feels like n8n: the workflow page spoke developer. These cover
 // the plain wording of the schedule, the step labels and the notify step's panel.
 GlobalRegistrator.register();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -81,11 +81,11 @@ test('weekdays, and a custom expression keeps its text box instead of being rewr
   expect(host.querySelector('[role="status"]')?.textContent).toBe('Every weekday at 9:00');
 });
 
-test('a stored zone nobody picked reads as the Jarvis default, which is where it runs', async () => {
+test('a stored zone nobody picked reads as the Pillow default, which is where it runs', async () => {
   const writes: Array<[string, unknown]> = [];
   await act(async () => root.render(<ScheduleHarness initial={{ cron_expression: '0 9 * * *', timezone: 'UTC' }} writes={writes} />));
   expect(select('Timezone').value).toBe('');
-  expect(host.textContent).toContain('UTC is saved but nobody picked it, so this runs in the Jarvis default.');
+  expect(host.textContent).toContain('UTC is saved but nobody picked it, so this runs in the Pillow default.');
   await change(select('Timezone'), 'UTC');
   expect(writes).toEqual([['timezone', 'UTC']]);
   expect(select('Timezone').value).toBe('UTC');
@@ -100,8 +100,8 @@ test('a day-name expression the scheduler refuses opens as Custom, not as a sche
 });
 
 const catalog = [{
-  name: '@jarvispieces/piece-jarvis-notify', displayName: 'Jarvis Notify', description: '', triggers: [],
-  actions: [{ name: 'notify', displayName: 'Send a Jarvis notification', description: '', inputSchema: { fields: [
+  name: '@jarvispieces/piece-jarvis-notify', displayName: 'Pillow Notify', description: '', triggers: [],
+  actions: [{ name: 'notify', displayName: 'Send a Pillow notification', description: '', inputSchema: { fields: [
     { name: 'meetingGuard', label: 'Meeting freshness guard', type: 'json', required: false },
     { name: 'idempotencyKey', label: 'Notification identity', type: 'string', required: false },
     { name: 'message', label: 'Message', type: 'long_text', required: true },

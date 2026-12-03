@@ -7,49 +7,9 @@
    the app theme tokens. The rule: say what's wrong, say what still works, give
    the one way out. Never a dead end, never a spinner with no explanation. */
 
-/* ── the glass drop (the one living thing; carries the mood) ── */
-.sys-drop {
-  position: relative;
-  border-radius: 50% 50% 50% 12px;
-  transform: rotate(45deg);
-  background: rgba(255, 255, 255, 0.08);
-  border: 0.5px solid rgba(255, 255, 255, 0.5);
-  box-shadow: inset 1.5px 1.5px 1.5px rgba(255, 255, 255, 0.9), 0 6px 18px -4px rgba(20, 30, 45, 0.3);
-}
-:root[data-theme="dark"] .sys-drop {
-  border-color: rgba(255, 255, 255, 0.4);
-  box-shadow: inset 1.5px 1.5px 1.5px rgba(255, 255, 255, 0.55), 0 8px 22px -4px rgba(0, 0, 0, 0.6);
-}
-.sys-drop .in {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(circle at 50% 40%, #ff6e60, var(--listen) 58%, #b81e16);
-  animation: sys-brS 2.6s var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)) infinite;
-}
-.sys-drop .ring {
-  position: absolute;
-  inset: -2px;
-  border-radius: inherit;
-  opacity: 0;
-  background: conic-gradient(from 0deg, transparent 0 200deg, rgba(255, 255, 255, 0.98) 300deg, transparent 360deg);
-  -webkit-mask: radial-gradient(circle, transparent 38%, #000 46%, #000 56%, transparent 64%);
-  mask: radial-gradient(circle, transparent 38%, #000 46%, #000 56%, transparent 64%);
-}
-/* working / retrying — white core + spinning ring */
-.sys-drop.think .in { background: radial-gradient(circle at 50% 40%, #fff, #e6eaef 70%); opacity: 0.5; animation: none; }
-.sys-drop.think .ring { opacity: 0.95; animation: sys-spin 1.5s linear infinite; }
-/* needs-you — amber */
-.sys-drop.hold .in { background: radial-gradient(circle at 50% 40%, #f4c24e, var(--hold) 60%, #b97f08); }
-/* done — green */
-.sys-drop.done .in { background: radial-gradient(circle at 50% 40%, #56c98a, var(--ok) 60%, #1f7e45); }
-/* offline — dim + dashed, a diagonal slash, no motion */
-.sys-drop.muted { border-style: dashed; border-color: rgba(140, 150, 162, 0.7); background: rgba(225, 230, 238, 0.32); }
-:root[data-theme="dark"] .sys-drop.muted { background: rgba(60, 66, 74, 0.4); border-color: rgba(120, 128, 138, 0.6); }
-.sys-drop.muted .in { opacity: 1; animation: none; background: linear-gradient(135deg, transparent 45%, rgba(120, 128, 138, 0.7) 45% 55%, transparent 55%); }
-
-@keyframes sys-brS { 0%, 100% { opacity: 0.62; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.05); } }
-@keyframes sys-spin { to { transform: rotate(360deg); } }
+/* ── the drop (the one living thing; its eyes carry the mood) ── */
+/* out of reach: it rests, and dims */
+.sys-drop.muted { opacity: 0.38; }
 
 .sys-dropwrap { position: relative; display: flex; justify-content: center; margin-bottom: 16px; }
 .sys-bloom { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -52%); border-radius: 50%; filter: blur(10px); pointer-events: none; }
@@ -155,9 +115,7 @@
 .sys-sbtn:focus-visible { outline: 2px solid var(--speak); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sys-drop .in, .sys-drop .ring, .sys-statuslist .sr.wait .si svg, .sys-pbar.run i, .sys-bnr .ratespin { animation: none !important; }
-  .sys-drop .in { opacity: 1 !important; }
-  .sys-drop.think .ring { opacity: 0.95 !important; }
+  .sys-statuslist .sr.wait .si svg, .sys-pbar.run i, .sys-bnr .ratespin { animation: none !important; }
   .sys-pbar.run i { width: 88% !important; }
   .sys-overlay { transition: none; }
 }

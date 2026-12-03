@@ -70,8 +70,8 @@ export function BillingTab({ onToast }: { data: SettingsHook; onToast: Toast }) 
   if (billing.state === "self") {
     return (
       <Soon
-        title="No bill on this Jarvis"
-        sub="This Jarvis runs on your own machine with your own model keys, so there is nothing to pay for here. Hosted plans and their billing live with usejarvis."
+        title="No bill on this Pillow"
+        sub="This Pillow runs on your own machine with your own model keys, so there is nothing to pay for here. Hosted plans and their billing live with usejarvis."
       />
     );
   }
@@ -85,7 +85,7 @@ export function BillingTab({ onToast }: { data: SettingsHook; onToast: Toast }) 
     return (
       <Soon
         title="Billing isn't connected here"
-        sub="This Jarvis has no link to a usejarvis billing account. If you're on a hosted plan, you can manage billing from your usejarvis account."
+        sub="This Pillow has no link to a usejarvis billing account. If you're on a hosted plan, you can manage billing from your usejarvis account."
       >
         <button className="bl-btn" onClick={billing.refresh}>Check again</button>
       </Soon>

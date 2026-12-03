@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { HostTransport } from './http';
 export interface StorageProblem { message: string }
 /**
- * Whether Jarvis can save. Reads the daemon's health on the same slow beat as
+ * Whether Pillow can save. Reads the daemon's health on the same slow beat as
  * the emergency status. A failed read says nothing here: the connection
  * notices already cover an unreachable daemon.
  */
@@ -16,7 +16,7 @@ export function useStorageStatus(http: HostTransport): StorageProblem | null {
         if (controller.signal.aborted) return;
         const storage = health?.storage;
         setProblem(storage && storage.writable === false
-          ? { message: typeof storage.message === 'string' && storage.message ? storage.message : 'Jarvis cannot save right now.' }
+          ? { message: typeof storage.message === 'string' && storage.message ? storage.message : 'Pillow cannot save right now.' }
           : null);
       } catch { /* unreachable daemon is reported elsewhere */ }
     };

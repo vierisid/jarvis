@@ -26,7 +26,7 @@ import { confirmDialog } from "../../../ui/ConfirmDialog";
 
 /** #957: what turning Gmail sending on grants, said before the owner chooses it. */
 export const GMAIL_SEND_GRANT =
-  "Lets Jarvis send mail as you from this Google account (Google's gmail.send permission). Every send still waits for your approval on a card before it goes out. Leave it off to keep the connection read-only.";
+  "Lets Pillow send mail as you from this Google account (Google's gmail.send permission). Every send still waits for your approval on a card before it goes out. Leave it off to keep the connection read-only.";
 
 export function IntegrationsTab({
   data,
@@ -147,7 +147,7 @@ export function IntegrationsTab({
 
   // Connected already: a change of what the grant allows is a new consent.
   const handleAllowSend = async () => {
-    if (!await confirmDialog(`Allow Jarvis to send mail from this Google account? ${GMAIL_SEND_GRANT} Google will ask you to connect again.`)) return;
+    if (!await confirmDialog(`Allow Pillow to send mail from this Google account? ${GMAIL_SEND_GRANT} Google will ask you to connect again.`)) return;
     await handleConnect(true);
   };
   const handleReadOnly = async () => {
@@ -171,8 +171,8 @@ export function IntegrationsTab({
             <div className="v2-set__section-sub">
               {g?.managed
                 ? g.can_send
-                  ? "Gmail (read and send) and Google Calendar (read-only), managed by usejarvis."
-                  : "Connect Gmail and Google Calendar (read-only), managed by usejarvis."
+                  ? "Gmail (read and send) and Google Calendar (read-only), managed by Pillow."
+                  : "Connect Gmail and Google Calendar (read-only), managed by Pillow."
                 : g?.can_send
                   ? "Gmail (read and send) and Google Calendar (read-only). Restart-required after connect/disconnect."
                   : "Connect Gmail and Google Calendar (read-only by default). Restart-required after connect/disconnect."}
@@ -209,8 +209,8 @@ export function IntegrationsTab({
               <>
                 <p className="v2-set__hint">
                   {g.can_send
-                    ? "Gmail and Google Calendar are connected. Jarvis can send mail from this account, and every send waits for your approval on a card first. Calendar is read-only: Jarvis does not edit events."
-                    : "Gmail and Google Calendar are connected, read-only. Jarvis does not send mail or edit events from this account."}
+                    ? "Gmail and Google Calendar are connected. Pillow can send mail from this account, and every send waits for your approval on a card first. Calendar is read-only: Pillow does not edit events."
+                    : "Gmail and Google Calendar are connected, read-only. Pillow does not send mail or edit events from this account."}
                 </p>
                 {!g.can_send && (
                   <p className="v2-set__hint">
@@ -237,8 +237,8 @@ export function IntegrationsTab({
                     ? (g.reconnect_reason ??
                       "Google access is no longer valid — connect your account again.")
                     : g.send_available
-                      ? "Connect your Google account to let Jarvis read your Gmail and Calendar. Sending mail is a separate choice on your account page, and every send waits for your approval first. You can disconnect at any time."
-                      : "Connect your Google account to let Jarvis read your Gmail and Calendar. Nothing is sent or changed — access is read-only, and you can disconnect at any time."}
+                      ? "Connect your Google account to let Pillow read your Gmail and Calendar. Sending mail is a separate choice on your account page, and every send waits for your approval first. You can disconnect at any time."
+                      : "Connect your Google account to let Pillow read your Gmail and Calendar. Nothing is sent or changed — access is read-only, and you can disconnect at any time."}
                 </p>
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
                   <a
@@ -382,8 +382,8 @@ export function IntegrationsTab({
             )}
             <p className="v2-set__hint">
               {g.can_send
-                ? "Jarvis can send mail from this account. Every send waits for your approval on a card before it goes out."
-                : "Read-only: Jarvis does not send mail or edit events from this account."}
+                ? "Pillow can send mail from this account. Every send waits for your approval on a card before it goes out."
+                : "Read-only: Pillow does not send mail or edit events from this account."}
             </p>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--s-2)", flexWrap: "wrap" }}>
               {g.can_send ? (

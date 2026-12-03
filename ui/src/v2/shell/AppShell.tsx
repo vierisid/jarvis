@@ -35,6 +35,14 @@ import { NowRoom } from "./NowRoom";
 import "./AppShell.css";
 import "./roomShell.css";
 import { modKey } from "../ui/platform";
+import { PillowSymbol, type PillowFace } from "../../components/brand/Pillow";
+
+// The talk button is the Pillow symbol. Its eyes say what it is doing; the
+// product's own state colour glows under it (roomShell.css).
+const TALK_FACE: Record<string, PillowFace> = { listening: "listen", thinking: "work", muted: "rest" };
+function TalkDrop({ state, size }: { state: string; size: number }) {
+  return <span className="gdrop live"><PillowSymbol size={size} soft={false} face={TALK_FACE[state] ?? "awake"} blink /></span>;
+}
 
 const PALETTE_TYPE_TO_OBJECT_TYPE: Record<PaletteResultType, ObjectType> = {
   workflow: "workflow",
@@ -364,7 +372,7 @@ function AppShellLive() {
   // continues in the background; both paths produce identical thread items.
   // From any "busy" state (speaking/processing/wake_detected), tapping
   // interrupts the in-flight turn and starts a fresh recording — the user
-  // shouldn't have to wait for Jarvis to finish thinking to talk over it.
+  // shouldn't have to wait for Pillow to finish thinking to talk over it.
   const handleTapOrb = useCallback(() => {
     if (voice.muted) return;
     if (voice.voiceState === "recording") {
@@ -576,7 +584,7 @@ function AppShellLive() {
         composerDisabled={!live.isConnected}
         composerPlaceholder={
           live.isConnected
-            ? "Ask Jarvis, or press / to summon a tool…"
+            ? "Ask Pillow, or press / to summon a tool…"
             : "Waiting for daemon…"
         }
         composerResponding={live.isResponding || live.thinking || voice.voiceState === "speaking"}
@@ -966,13 +974,13 @@ function ShellLayout({
         aria-expanded={talkOpen}
         onClick={() => setTalkOpen((o) => !o)}
       >
-        <span className="gdrop live"><span className="in" /><span className="ring" /></span>
+        <TalkDrop state={dataState} size={40} />
         <span className="rs-stl">{dataState}</span>
       </button>
 
       {/* Talk — everything the VoiceRail + thread + composer did, summoned. */}
       {talkOpen && (
-        <div className={`rs-talk${talkIn ? " in" : ""}`} role="dialog" aria-label="Talk to Jarvis">
+        <div className={`rs-talk${talkIn ? " in" : ""}`} role="dialog" aria-label="Talk to Pillow">
           <div className="th">
             <button
               className="rs-talk-mic"
@@ -981,7 +989,7 @@ function ShellLayout({
               aria-pressed={voiceState !== "idle" && voiceState !== "muted"}
               title="Tap to talk"
             >
-              <span className="gdrop live"><span className="in" /><span className="ring" /></span>
+              <TalkDrop state={dataState} size={28} />
             </button>
             <div className="rs-talk-title">
               <span className="tt">Talk</span>

@@ -40,7 +40,7 @@ function Preview() {
         <WelcomeView
           model={model}
           copy={longCopy ? { ...welcomeCopy, title: "Your AI Co-Founder, for everything you are building.", description: `${welcomeCopy.description} Bring the routines you know well and the ones you have not had time to improve. You stay in control of the work, the tools and each next step.` } : undefined}
-          onSetUp={() => recordIntent("Set up Jarvis")}
+          onSetUp={() => recordIntent("Set up Pillow")}
           onExit={() => recordIntent("Exit")}
           onThemeChange={(theme) => setModel({ ...model, theme })}
         />

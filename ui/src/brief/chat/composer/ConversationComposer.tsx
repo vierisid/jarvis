@@ -33,7 +33,7 @@ export function ConversationComposer(props: Props) {
   return <ScopedComposer key={JSON.stringify([props.binding!.scopeId, props.binding!.conversationId])} {...props} binding={props.binding!} />;
 }
 
-function ScopedComposer({ binding, suggestions = [], label = "Message Jarvis", placeholder = "Ask Jarvis…", reducedMotion, attachmentControl, ingredients, sendingLabel = "Sending…", suggestionsLabel = "Message suggestions", sendUnavailableReason }: Props & { binding: ComposerBinding }) {
+function ScopedComposer({ binding, suggestions = [], label = "Message Pillow", placeholder = "Ask Pillow…", reducedMotion, attachmentControl, ingredients, sendingLabel = "Sending…", suggestionsLabel = "Message suggestions", sendUnavailableReason }: Props & { binding: ComposerBinding }) {
   const id = useId(), input = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false), compositionEnded = useRef(-Infinity);
   const lock = useRef(false), mounted = useRef(true);

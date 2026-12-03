@@ -38,7 +38,7 @@
 }
 .on-explainer *, .on-explainer *::before, .on-explainer *::after { box-sizing: border-box; }
 .on-explainer__content { flex-shrink: 0; margin-block: auto; inline-size: 100%; max-inline-size: 840px; min-inline-size: 0; overflow-wrap: anywhere; }
-.on-explainer__pebble { inline-size: 48px; block-size: 48px; margin-inline: auto; background: var(--oe-ink); border-radius: 50% 3px 50% 50%; }
+.on-explainer__pebble { display: grid; place-items: center; block-size: 48px; }
 .on-explainer h1 { margin: 35px 0 0; text-align: center; font-size: clamp(28px, 3.5vw, 34px); font-weight: 600; line-height: 48px; letter-spacing: -.025em; text-wrap: balance; }
 .on-explainer__description { max-inline-size: 740px; margin: 12px auto 0; text-align: center; color: var(--oe-muted); font-size: 19px; line-height: 27px; text-wrap: balance; }
 .on-explainer__steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; list-style: none; margin: 46px 0 0; padding: 0; }

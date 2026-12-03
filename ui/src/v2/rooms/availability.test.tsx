@@ -57,7 +57,7 @@ for (const name of ["Goals", "Authority"] as const) {
 const metrics = { total: 1, active: 1, completed: 0, failed: 0, killed: 0, avg_score: 0.5, on_track: 1, at_risk: 0, behind: 0, critical: 0, overdue: 0 };
 const config = { default_level: 5, governed_categories: [], overrides: [], context_rules: [], learning: { enabled: true, suggest_threshold: 5 }, emergency_state: "normal" };
 const goal = { id: "goal-1", title: "Ship the report", description: "", tags: [], parent_id: null, sort_order: 0, level: "objective", status: "active", health: "on_track", score: 0.5 };
-const approval = { id: "approval-1", agent_name: "Jarvis", tool_name: "send_email", reason: "Send checked report", status: "pending", action_category: "send_email", created_at: Date.now() };
+const approval = { id: "approval-1", agent_name: "Pillow", tool_name: "send_email", reason: "Send checked report", status: "pending", action_category: "send_email", created_at: Date.now() };
 function good(url: string): unknown {
   if (url === "/api/goals?limit=200" || url === "/api/goals") return [goal];
   if (url === "/api/goals/metrics") return metrics;

@@ -66,7 +66,7 @@ export function SlackConnection({onPick, currentValue, optional = false, appeara
       <span className="on-google__icon" aria-hidden="true"><Hash size={18} strokeWidth={1.5} /></span>
       <div className="on-google__details">
         <h2>Slack</h2>
-        <p className="on-google__access">Post messages and reply in channels you invite Jarvis to.</p>
+        <p className="on-google__access">Post messages and reply in channels you invite Pillow to.</p>
         <p className="on-google__account" role="status">{status?.connected
           ? <>Connected as {status.account?.label}. {status.workspaces.map(w => w.name).join(", ")}</>
           : !status && !error ? "Checking connection…" : ""}</p>
@@ -86,7 +86,7 @@ export function SlackConnection({onPick, currentValue, optional = false, appeara
     </div>}
   </section>;
   return <section className="slack-connection" aria-label="Slack connection">
-    <div><h3>Slack</h3><p>Post messages and reply in channels you invite Jarvis to.</p></div>
+    <div><h3>Slack</h3><p>Post messages and reply in channels you invite Pillow to.</p></div>
     {!status && !error && <p role="status">Checking connection…</p>}
     {status?.connected && <p role="status">Connected as {status.account?.label}. {status.workspaces.map(w => w.name).join(", ")}</p>}
     {onPick && <p>This connection supports channel lookup, channel details, bot messages and thread replies.</p>}

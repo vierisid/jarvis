@@ -157,7 +157,7 @@ export function AirtableLocation({
       {error && <p role="alert">{error}</p>}
       {!busy && !error && bases.length === 0 && (
         <p>
-          No bases are shared with Jarvis. Manage the Airtable connection to
+          No bases are shared with Pillow. Manage the Airtable connection to
           grant access.
         </p>
       )}

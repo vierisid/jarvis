@@ -108,7 +108,7 @@ for (const flag of [false, true]) for (const install of ['hosted','local'] as co
   test(`fresh ${install}, Brief flag ${flag}: setup selection and written interview remain canonical`, async () => {
     hosted = install === 'hosted'; status = { ...complete, setup_completed: false, profile_completed: false };
     window.history.replaceState(null, '', flag ? '/?brief=1#/brief/today' : '/'); await mountGate(flag);
-    await click('Set up Jarvis');
+    await click('Set up Pillow');
     await click('Continue');
     if (hosted) {
       expect(container.textContent).toContain('Connect your everyday tools');
@@ -157,7 +157,7 @@ test('completed replay restores a saved unsent prompt; Explore requires no compo
   status.tutorial_completed = true; draft.setRoutine('Retained before setup failed'); await mountGate();
   await waitFor(() => !!container.querySelector('textarea'));
   expect(container.querySelector('textarea')!.value).toBe('Retained before setup failed');
-  await click('Explore Jarvis first'); expect(container.textContent).toBe('Live shell'); expect(requests).toEqual([]);
+  await click('Explore Pillow first'); expect(container.textContent).toBe('Live shell'); expect(requests).toEqual([]);
   expect(posts).toEqual([]); expect(draft.getSnapshot().request).toBeNull();
 });
 
@@ -177,7 +177,7 @@ test('Explore ignores a late background poll and tutorial replay can prepare a n
   globalThis.fetch = (async (url: string, init?: RequestInit) => url === '/api/onboarding/status'
     ? new Promise<Response>(resolve => { resolveStatus = resolve; }) : normalFetch(url, init)) as typeof fetch;
   try {
-    await click('Explore Jarvis first'); await waitFor(() => !!resolveRead);
+    await click('Explore Pillow first'); await waitFor(() => !!resolveRead);
     await act(async () => { resolveStatus(Response.json(status)); });
     expect(container.textContent).toBe('Live shell');
     const cleared = draft.getSnapshot();
@@ -206,7 +206,7 @@ for (const flag of [false, true]) test(`tutorial replay with Brief flag ${flag} 
   expect(container.textContent).toContain('1 of 5');
   for (let i = 0; i < 4; i++) await click('Next');
   await click('Finish'); expect(status.tutorial_completed).toBe(true); expect(status.tutorial_dismissed).toBe(false);
-  await click('Explore Jarvis first'); expect(container.textContent).toBe('Live shell');
+  await click('Explore Pillow first'); expect(container.textContent).toBe('Live shell');
   expect(requests).toEqual([]); expect(opened).toEqual([]);
 });
 

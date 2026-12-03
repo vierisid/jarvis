@@ -82,7 +82,7 @@ function aiRow(ai: SettingsState["ai"], hosted: boolean) {
     };
   if (ai.state === "managed")
     return {
-      title: "Usejarvis AI",
+      title: "Pillow AI",
       text: ai.model
         ? `Included with your plan. Model: ${ai.model}.`
         : "Included with your plan. Nothing to set up.",
@@ -92,7 +92,7 @@ function aiRow(ai: SettingsState["ai"], hosted: boolean) {
   if (ai.state === "missing")
     return {
       title: ai.provider ?? "No AI provider",
-      text: "Jarvis can't reach your AI provider. Update your key.",
+      text: "Pillow can't reach your AI provider. Update your key.",
       warn: true,
       action: "Change AI provider",
     };
@@ -196,7 +196,7 @@ function SettingsBody({ controller }: { controller: SettingsController }) {
       </section>
       <section aria-labelledby={`${id}-permissions`}>
         <h2 id={`${id}-permissions`}>Permissions and approvals</h2>
-        {link("authority", "Authority", "What Jarvis may do and when it asks")}
+        {link("authority", "Authority", "What Pillow may do and when it asks")}
       </section>
       <section aria-labelledby={`${id}-conversation`}>
         <h2 id={`${id}-conversation`}>Conversation</h2>

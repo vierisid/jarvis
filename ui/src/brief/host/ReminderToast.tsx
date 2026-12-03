@@ -44,7 +44,7 @@ export function useReminderToast(items: readonly NotificationItem[]) {
 }
 
 export function ReminderToast({ notice, onView, onDismiss }: { notice: NotificationItem; onView(): void; onDismiss(): void }) {
-  return <aside className="brief-root brief-host-toast" role="status" aria-label="New Jarvis notification">
+  return <aside className="brief-root brief-host-toast" role="status" aria-label="New Pillow notification">
     <strong>{notice.title}</strong><p>{notice.text}</p>
     <div className="brief-host-toast-actions"><button onClick={onView}>View notifications</button><button onClick={onDismiss}>Dismiss</button></div>
   </aside>;

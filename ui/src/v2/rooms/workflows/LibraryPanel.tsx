@@ -118,7 +118,7 @@ export function LibraryPanel({ initialQuery = "" }: { initialQuery?: string } = 
               <span className="wf-lib__section-count">{verified.length}</span>
             </h4>
             <p className="wf-lib__section-hint">
-              Hand-reviewed by Jarvis maintainers and smoke-tested against the engine.
+              Hand-reviewed by Pillow maintainers and smoke-tested against the engine.
             </p>
             {verified.length === 0 ? (
               <div className="wf-lib__empty-section">
@@ -176,8 +176,8 @@ export function LibraryPanel({ initialQuery = "" }: { initialQuery?: string } = 
                 {lib.managed ? null : (
                   <p className="wf-lib__section-hint wf-lib__section-hint--warn">
                     Community pieces are installed from npm and run with the same
-                    permissions as Jarvis itself. They haven't been individually
-                    reviewed by Jarvis -- check each piece's source link before opting in.
+                    permissions as Pillow itself. They haven't been individually
+                    reviewed by Pillow -- check each piece's source link before opting in.
                   </p>
                 )}
                 {community.length === 0 ? (

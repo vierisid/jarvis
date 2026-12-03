@@ -182,7 +182,7 @@ export function AgentStripRoom(_: { mode?: RoomBodyMode }) {
             <span className="agent-strip__empty-dot" aria-hidden="true" />
             <div className="agent-strip__empty-eyebrow">standing by</div>
             <div className="agent-strip__empty-line">
-              Say "Jarvis, in the background…" to launch one
+              Say "Pillow, in the background…" to launch one
             </div>
           </div>
         )}

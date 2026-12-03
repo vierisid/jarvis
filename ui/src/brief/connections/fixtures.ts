@@ -97,7 +97,7 @@ export function makeConnectionsFixture(
 ) {
   const desktop = item(
     "preview-desktop",
-    "Jarvis desktop",
+    "Pillow desktop",
     "device",
     null,
     null,

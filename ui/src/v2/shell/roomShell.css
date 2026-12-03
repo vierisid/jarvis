@@ -38,10 +38,6 @@
 
 .rs-brand { display: flex; align-items: center; gap: 8px; padding: 2px 9px 12px; flex-shrink: 0; }
 .rshell.slim .rs-brand { padding: 2px 0 10px; }
-.rs-brand .lg { width: 19px; height: 19px; position: relative; flex-shrink: 0; }
-.rs-brand .lg .r { position: absolute; inset: 0; border: 2px solid var(--ink); border-radius: 50% 4px 50% 50%; }
-.rs-brand .w { font-size: 13px; font-weight: 700; letter-spacing: -.03em; color: var(--ink); }
-.rs-brand .w span { color: var(--ink3); }
 
 .rs-gh { font-family: var(--mono); font-size: 8px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink3); padding: 12px 9px 4px; flex-shrink: 0; }
 
@@ -220,7 +216,7 @@ button.rs-chip:hover { color: var(--ink); border-color: var(--ink3); }
 
 /* offline notice */
 .rs-notice { border: 1px solid var(--rule); border-radius: var(--corner); background: var(--raise); box-shadow: var(--sh-md); padding: 22px; text-align: center; max-width: 340px; margin: 28px auto; grid-column: span 2; }
-.rs-notice .gd2 { width: 34px; height: 34px; border-radius: 50% 50% 50% 7px; transform: rotate(45deg); margin: 0 auto 12px; border: 1.5px dashed var(--faint); background: var(--panel); }
+.rs-notice .gd2 { width: 42px; height: 32px; border-radius: 38% 13% 38% 38% / 50% 17% 50% 50%; margin: 0 auto 12px; border: 1.5px dashed var(--faint); background: var(--panel); }
 .rs-notice .t { font-size: 14px; font-weight: 700; color: var(--ink); }
 .rs-notice .s { font-size: 12px; color: var(--ink2); margin: 6px 0 12px; line-height: 1.5; }
 .rs-notice .mono2 { font-family: var(--mono); font-size: 10.5px; color: var(--ink3); background: var(--panel); border-radius: 7px; padding: 6px 10px; display: inline-block; }
@@ -272,29 +268,13 @@ button.rs-chip:hover { color: var(--ink); border-color: var(--ink3); }
 .rshell[data-state="speaking"]  .rs-peb .rs-stl { color: var(--speak-tx); }
 .rshell[data-state="asking"]    .rs-peb .rs-stl { color: var(--hold-tx); }
 
-/* glass drop — ported from the design's .gd */
-.gdrop { position: relative; width: 42px; height: 42px; border-radius: 50% 50% 50% 8px; transform: rotate(45deg); overflow: hidden;
-  background: rgba(255,255,255,.1); border: .5px solid rgba(255,255,255,.55);
-  -webkit-backdrop-filter: blur(2px) brightness(1.04) saturate(1.15); backdrop-filter: blur(2px) brightness(1.04) saturate(1.15);
-  box-shadow: inset 1.5px 1.5px 1.5px rgba(255,255,255,.92), inset -1px -1px 2px rgba(255,255,255,.4), 0 4px 14px -3px rgba(20,30,45,.3);
-  transition: border .3s, background .3s; }
-.rs-peb:hover .gdrop { box-shadow: inset 1.5px 1.5px 1.5px rgba(255,255,255,.92), inset -1px -1px 2px rgba(255,255,255,.4), 0 6px 18px -4px rgba(20,30,45,.4); }
-.gdrop .in { position: absolute; inset: 0; border-radius: inherit; opacity: 0; }
-.gdrop .ring { position: absolute; inset: -2px; border-radius: inherit; opacity: 0;
-  background: conic-gradient(from 0deg, transparent 0 200deg, rgba(255,255,255,.98) 300deg, transparent 360deg);
-  -webkit-mask: radial-gradient(circle, transparent 38%, #000 45%, #000 56%, transparent 63%);
-  mask: radial-gradient(circle, transparent 38%, #000 45%, #000 56%, transparent 63%); }
-@keyframes rs-br { 0%,100% { opacity: .55 } 50% { opacity: 1 } }
-@keyframes rs-brS { 0%,100% { opacity: .7; transform: scale(.94) } 50% { opacity: 1; transform: scale(1.04) } }
-@keyframes rs-spin { to { transform: rotate(360deg) } }
-@keyframes rs-askGlow { 0%,100% { box-shadow: inset 1.5px 1.5px 1.5px rgba(255,255,255,.92), 0 0 0 0 rgba(234,164,14,.45), 0 4px 14px -3px rgba(20,30,45,.3) } 50% { box-shadow: inset 1.5px 1.5px 1.5px rgba(255,255,255,.92), 0 0 0 7px rgba(234,164,14,0), 0 4px 14px -3px rgba(20,30,45,.3) } }
-.rshell[data-state="listening"] .gdrop.live .in { opacity: 1; animation: rs-br 1.4s infinite; background: radial-gradient(circle, rgba(230,59,46,.92), rgba(230,59,46,.28) 55%, transparent 72%); }
-.rshell[data-state="speaking"]  .gdrop.live .in { opacity: 1; animation: rs-brS 1.6s infinite; background: radial-gradient(circle, rgba(45,120,255,1), rgba(45,120,255,.5) 48%, transparent 72%); }
-.rshell[data-state="thinking"]  .gdrop.live .ring { opacity: 1; animation: rs-spin 1.4s linear infinite; }
-.rshell[data-state="asking"]    .gdrop.live .in { opacity: 1; animation: rs-br 2s infinite; background: radial-gradient(circle, rgba(234,164,14,.85), rgba(234,164,14,.25) 55%, transparent 72%); }
-.rshell[data-state="asking"]    .gdrop.live { animation: rs-askGlow 2s var(--ease) infinite; }
-.rshell[data-state="muted"]     .gdrop.live { border: 1px dashed rgba(140,150,162,.85); background: rgba(225,230,238,.38); }
-.rshell[data-state="muted"]     .gdrop.live .in { opacity: 1; background: linear-gradient(135deg, transparent 46.5%, rgba(120,128,138,.75) 46.5% 53.5%, transparent 53.5%); }
+/* the drop: the Pillow symbol (components/brand). Its eyes carry the state;
+   the product's own state colour glows under it. */
+.gdrop { position: relative; display: grid; place-items: center; transition: filter .3s var(--ease), opacity .3s var(--ease); }
+.rshell[data-state="listening"] .gdrop.live { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--listen) 70%, transparent)); }
+.rshell[data-state="speaking"]  .gdrop.live { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--speak) 70%, transparent)); }
+.rshell[data-state="asking"]    .gdrop.live { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--hold) 80%, transparent)); }
+.rshell[data-state="muted"]     .gdrop.live { opacity: .4; }
 
 /* ───────────────────────── Talk panel ───────────────────────── */
 .rs-talk {
@@ -313,7 +293,6 @@ button.rs-chip:hover { color: var(--ink); border-color: var(--ink3); }
 .rs-talk-mic { border: none; background: none; padding: 2px; cursor: pointer; border-radius: 10px; flex-shrink: 0; display: flex; }
 .rs-talk-mic:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .rs-talk-mic:focus-visible { outline: 1.5px solid var(--speak); outline-offset: 1px; }
-.rs-talk-mic .gdrop { width: 26px; height: 26px; border-radius: 50% 50% 50% 5px; }
 .rs-talk-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .rs-talk .th .tt { font-size: 13px; font-weight: 700; color: var(--ink); line-height: 1.1; }
 .rs-talk-sub { font-family: var(--mono); font-size: 8.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

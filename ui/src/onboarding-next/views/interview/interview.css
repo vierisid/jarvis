@@ -24,14 +24,9 @@
 .on-interview__stage:focus-visible { outline: 2px solid var(--oi-focus); outline-offset: -2px; border-radius: 8px 2px 8px 8px; }
 .on-interview__stage-content { min-block-size: 100%; padding: 40px 16px; display: flex; flex-direction: column; align-items: center; justify-content: safe center; }
 .on-interview__stage-content > * { flex-shrink: 0; }
-.on-interview__pebble { position: relative; inline-size: 54px; block-size: 54px; border-radius: 50% 50% 50% 12px; transform: rotate(-45deg); border: .5px solid #ffffff80; box-shadow: inset 1.5px 1.5px 1.5px #ffffffe6, 0 6px 18px -4px #141e2d4d; margin-block: 0 36px; }
-.on-interview__pebble span { position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(circle at 50% 40%, #ff6e60, #e63b2e 58%, #b81e16); }
-.on-interview[data-context="true"] .on-interview__pebble span { background: radial-gradient(circle at 50% 40%, #5e97ff, #2d78ff 60%, #1b5bd0); }
-.on-interview[data-phase="thinking"] .on-interview__pebble span, .on-interview[data-phase="connecting"] .on-interview__pebble span { background: radial-gradient(circle at 50% 40%, #fff, #e6eaef 70%); animation: oi-breathe 2.6s ease-in-out infinite; }
-.on-interview[data-phase="done"] .on-interview__pebble span { background: radial-gradient(circle at 50% 40%, #56c98a, #2fa45e 60%, #1f7e45); }
-.on-interview[data-phase="skipped"] .on-interview__pebble span { background: radial-gradient(circle at 50% 40%, #a3a9b0, #677077 70%); }
-.on-interview[data-theme="dark"] .on-interview__pebble { border-color: #ffffff66; box-shadow: inset 1.5px 1.5px 1.5px #ffffff8c, 0 8px 22px -4px #0009; }
-@keyframes oi-breathe { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
+/* The mark is the Pillow symbol (components/brand). Its eyes carry the phase. */
+.on-interview__pebble { display: grid; place-items: center; block-size: 54px; margin-block: 0 36px; }
+.on-interview[data-phase="skipped"] .on-interview__pebble { opacity: .45; }
 .on-interview h1 { max-inline-size: 40ch; margin: 24px 0 0; text-align: center; font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -.015em; white-space: pre-wrap; }
 .on-interview[data-phase="done"] h1, .on-interview[data-phase="skipped"] h1 { margin-block-start: 12px; font-size: 24px; line-height: 32px; }
 .on-interview__help { margin: 24px 0 0; max-inline-size: 58ch; font-size: 14px; line-height: 22px; color: var(--oi-muted); text-align: center; white-space: pre-wrap; }

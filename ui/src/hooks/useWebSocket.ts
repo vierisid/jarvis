@@ -362,7 +362,7 @@ export type SystemNotice = {
   text: string;
   level: "warning" | "info";
   timestamp?: number;
-  /** Set on notices Jarvis sent on its own (heartbeat, reactor, opportunities); unset on client warnings. */
+  /** Set on notices Pillow sent on its own (heartbeat, reactor, opportunities); unset on client warnings. */
   source?: "proactive";
   /** Also saved on the daemon (a workflow's dashboard notification): reading it there too keeps it read after a reload. */
   stored?: true;
@@ -395,7 +395,7 @@ export function proactiveNotice(id: string, text: string, urgent: boolean, times
   const lead = /^\*\*(.+?)\*\*:?[ \t]*(?:\r?\n|$)/.exec(text.trim());
   const plain = (value: string) => value.replace(/\*\*(.+?)\*\*/g, "$1").trim();
   const title = lead ? plain(lead[1]!).replace(/:$/, "") : "";
-  return { id, title: title || "Jarvis notification", text: plain(lead ? text.trim().slice(lead[0].length) : text) || title,
+  return { id, title: title || "Pillow notification", text: plain(lead ? text.trim().slice(lead[0].length) : text) || title,
     level: urgent ? "warning" : "info", source: "proactive", ...(timestamp !== undefined ? { timestamp } : {}) };
 }
 
@@ -472,8 +472,8 @@ function createSidecarNotice(payload: SidecarEventPayload, timestamp?: number): 
     id: uuid(),
     title: "Sidecar offline",
     text: reason
-      ? `Jarvis sidecar disconnected: ${reason}. Dashboard features may be delayed until it reconnects.`
-      : "Jarvis sidecar disconnected. Dashboard features may be delayed until it reconnects.",
+      ? `Pillow sidecar disconnected: ${reason}. Dashboard features may be delayed until it reconnects.`
+      : "Pillow sidecar disconnected. Dashboard features may be delayed until it reconnects.",
     level: "warning",
   };
 
@@ -576,13 +576,13 @@ function summaryForCode(code: ProviderErrorCode | undefined): string | null {
     case "quota_exhausted":
       return "Your included AI usage is used up for this window. It resumes automatically.";
     case "content_policy":
-      return "This request was blocked by the Usejarvis AI content policy.";
+      return "This request was blocked by the Pillow AI content policy.";
     case "restricted":
-      return "Usejarvis AI is restricted on this account. The details say how to appeal.";
+      return "Pillow AI is restricted on this account. The details say how to appeal.";
     case "unsupported_tools":
       return "The selected model can't use tools. Pick a model that supports tools.";
     case "setup_required":
-      return "Finish first-run setup before chatting with Jarvis.";
+      return "Finish first-run setup before chatting with Pillow.";
     default:
       return null;
   }

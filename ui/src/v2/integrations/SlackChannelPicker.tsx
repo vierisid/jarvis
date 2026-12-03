@@ -27,7 +27,7 @@ export function SlackChannelPicker({value,onChange}:{value:string;onChange:(valu
         {value && !options.some(o=>o.value===value) && <option value={value}>{value} (saved channel)</option>}
         {options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
       </select>}</label>
-    <p>Invite the Jarvis app to the channel in Slack. Only channels it has joined appear here.</p>
+    <p>Invite the Pillow app to the channel in Slack. Only channels it has joined appear here.</p>
     {busy && <p role="status">Loading channels…</p>}
     {error && <p role="alert">{error}</p>}
     {cursor && <button type="button" disabled={busy} onClick={()=>void load(cursor)}>Load more channels</button>}

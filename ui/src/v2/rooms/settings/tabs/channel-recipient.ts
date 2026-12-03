@@ -21,7 +21,7 @@ export function recipientNotice(label: string, status: ChannelRecipientStatus | 
 /**
  * Who owns the channel (#909, #916), shown under the allowed IDs: the first
  * saved ID, when it is a valid one. Only the owner gets answers built from
- * what Jarvis knows about them and with their tools, gets approval cards, and
+ * what Pillow knows about them and with their tools, gets approval cards, and
  * may approve or deny from the channel. Null when nothing is saved, or the
  * daemon did not say.
  */
@@ -39,6 +39,6 @@ export function ownerNotice(
   const others = list.allowed_users.length - 1;
   return {
     warn: false,
-    text: `Owner: ${String(list.owner_id)} (the first ID).${others > 0 ? ` The ${others === 1 ? "other ID chats" : `other ${others} IDs chat`} as ${others === 1 ? "a guest" : "guests"}: a plain assistant with no tools and nothing Jarvis knows about you, that cannot approve or deny.` : ""}`,
+    text: `Owner: ${String(list.owner_id)} (the first ID).${others > 0 ? ` The ${others === 1 ? "other ID chats" : `other ${others} IDs chat`} as ${others === 1 ? "a guest" : "guests"}: a plain assistant with no tools and nothing Pillow knows about you, that cannot approve or deny.` : ""}`,
   };
 }
