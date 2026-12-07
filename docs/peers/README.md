@@ -1245,10 +1245,14 @@ the core is installed.
 
 The core is developed in the collab repository and moves here only by changing the pinned
 versions; a change of its API shows up when they are bumped, in `src/peers/connector/` and its
-test. Until the core packages are on npm, `package.json` names them as `link:` dependencies: run
-`bun link` in each of `<collab-mcp>/clients/packages/{connector-core,cli,client-core,protocol}`,
-then `bun install`. The root license check (`scripts/check-root-licenses.ts`) fails while they
-are linked from outside the tree, and the third-party notices list them once they are published.
+test. They are the `@collabmcp/*` packages on npm (github.com/CollabMCP/collab-mcp), pinned to
+an exact version in `package.json`: `connector-core`, `cli` and `client-core`, and `protocol`
+for the test. To try an unreleased core, run `bun link` in each of
+`<collab-mcp>/packages/{connector-core,cli,client-core,protocol}`, set those entries to
+`link:@collabmcp/<name>`, and `bun install`; put the pins back before committing (the root
+license check, `scripts/check-root-licenses.ts`, fails while they are linked from outside the
+tree). They install as packages, not compiled into a bundle, so the third-party notices do not
+list them.
 
 | Case | Engine |
 |---|---|
