@@ -165,7 +165,7 @@ export const VERIFIED_MANIFESTS: Record<string, VerifiedManifest> = {
     ],
   },
   "google-calendar": {
-    version: "0.14.1",
+    version: "0.14.2",
     actions: [
       {"name":"create_google_calendar_event","classification":"WRITE","props":["attendees","calendar_id","colorId","create_meet_link","description","end_date_time","guests_can_invite_others","guests_can_modify","guests_can_see_other_guests","location","send_notifications","start_date_time","title"]},
       {"name":"create_quick_event","classification":"WRITE","props":["calendar_id","send_updates","text"]},
@@ -195,7 +195,7 @@ export const VERIFIED_MANIFESTS: Record<string, VerifiedManifest> = {
     ],
   },
   "google-drive": {
-    version: "0.14.2",
+    version: "0.14.3",
     actions: [
       {"name":"create_new_gdrive_file","classification":"WRITE","props":["fileName","fileType","include_team_drives","parentFolder","text"]},
       {"name":"create_new_gdrive_folder","classification":"WRITE","props":["folderName","include_team_drives","parentFolder"]},
