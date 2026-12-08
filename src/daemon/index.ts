@@ -1319,20 +1319,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
     // 8b. Wire channel service to WebSocket for cross-channel broadcasts
     wsService.setChannelService(channelService);
 
-    // 8c. Wire TTS provider if configured
-    if (jarvisConfig.tts?.enabled) {
-      const { createTTSProvider } = await import('../comms/voice.ts');
-      const { effectiveTtsForBinding, usejarvisVoiceCredentials } = await import('./usejarvis-ai.ts');
-      const ttsBinding = effectiveTtsForBinding(jarvisConfig);
-      const ttsProvider = ttsBinding
-        ? createTTSProvider(ttsBinding, usejarvisVoiceCredentials(jarvisConfig))
-        : null;
-      if (ttsProvider) {
-        wsService.setTTSProvider(ttsProvider);
-        console.log(`[Daemon] TTS enabled: ${ttsBinding?.provider ?? 'edge'} (${jarvisConfig.tts.voice ?? 'en-US-AriaNeural'})`);
-      }
-    }
-
     // 8d. Wire STT provider for voice input via dashboard. Guard on the
     // BINDING result, not on config.stt existing (like channel-service):
     // the hosted default applies even when the section is absent.
@@ -1498,15 +1484,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
       }
     });
 
-    // tts — same swap the /api/config/tts route already does by hand; this
-    // also covers voice-command toggles and reloadAll, and clears the
-    // provider on disable.
-    settingsReload.registerApplier('tts', async (cfg) => {
-      const { createTTSProvider } = await import('../comms/voice.ts');
-      const { effectiveTtsForBinding, usejarvisVoiceCredentials } = await import('./usejarvis-ai.ts');
-      const ttsBinding = cfg.tts?.enabled ? effectiveTtsForBinding(cfg) : undefined;
-      wsService.setTTSProvider(ttsBinding ? createTTSProvider(ttsBinding, usejarvisVoiceCredentials(cfg)) : null);
-    });
 
     // google — refresh the auth (disconnect unlinks the tokens file; the
     // null-first reload drops the stale in-memory tokens), hand it to the

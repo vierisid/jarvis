@@ -780,10 +780,6 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
     server.sendToClient = (ws: unknown, m: Frame) => { sent.push(m); toClient.push({ ws, m }); };
     server.sendBinary = (ws: unknown, chunk: Buffer) => { binary.push({ ws, chunk }); };
     server.getClients = () => new Set([asker, other]);
-    svc.setTTSProvider({
-      synthesize: async () => Buffer.from('x'),
-      synthesizeStream: async function* (text: string) { synthesized.push(text); yield Buffer.from(`audio:${text}`); },
-    });
   });
 
   test('each reply is kept in the voice conversation, so a reload shows it', async () => {
@@ -829,7 +825,6 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
   });
 
   test('without a TTS provider nothing is spoken, and the reply is still shown and kept', async () => {
-    svc.setTTSProvider(null);
     pendingEmail('alice@example.com', 1000);
     const b = pendingEmail('bob@example.com', 2000);
     await say('yes', b.id);
@@ -864,10 +859,6 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
   const heldAnswer = () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
-    svc.setTTSProvider({
-      synthesize: async () => Buffer.from('x'),
-      synthesizeStream: async function* (text: string) { synthesized.push(text); await gate; yield Buffer.from('late'); },
-    });
     return () => release();
   };
   const cancelledEnds = (id: string) => ttsFrames(asker).filter((f) => f.type === 'tts_end' && f.payload?.requestId === id && f.payload?.cancelled === true);

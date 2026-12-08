@@ -202,19 +202,6 @@ describe('voice config routes: persistence stays silence-preserving', () => {
     expect(res.status).toBe(400);
   });
 
-  test('POST /api/config/tts that yields no provider clears the live one instead of leaving it speaking', async () => {
-    const config = hostedConfig();
-    const setCalls: unknown[] = [];
-    const ctx = makeCtx(config);
-    (ctx as unknown as Record<string, unknown>).wsService = {
-      setTTSProvider: (p: unknown) => { setCalls.push(p); },
-    };
-    const routes = createApiRoutes(ctx);
-    const res = await post(getHandler(routes, '/api/config/tts', 'POST'), '/api/config/tts', { enabled: false }) as Response;
-    expect(res.status).toBe(200);
-    expect(setCalls).toEqual([null]); // published the null, not skipped it
-  });
-
   // The Settings reset must restore SILENCE, never write 'usejarvis' — a
   // recorded choice pins the account and the plan default stops applying.
   test('POST /api/config/tts {provider:null} deletes the choice rather than recording usejarvis', async () => {

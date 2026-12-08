@@ -1741,21 +1741,6 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
           if (tts) ctx.config.tts = tts;
           ctx.config.onboarding = onboarding;
 
-          // 3. Hot-reload the TTS provider when possible so the post-setup
-          //    "Welcome to Jarvis" reply is spoken immediately.
-          if (body.tts) {
-            try {
-              if (ctx.config.tts && ctx.wsService) {
-                const { createTTSProvider } = await import('../comms/voice.ts');
-                const ttsBinding = effectiveTtsForBinding(ctx.config) ?? ctx.config.tts;
-                const provider = createTTSProvider(ttsBinding, usejarvisVoiceCredentials(ctx.config));
-                if (provider) ctx.wsService.setTTSProvider(provider);
-              }
-            } catch (err) {
-              console.warn('[Onboarding] TTS hot-reload skipped:', err);
-            }
-          }
-
           // 4. Bring the LLM-dependent services (bgAgent, commitment
           //    executor, awareness) online in-process. Without this the
           //    user would have to restart the daemon — fatal UX on
@@ -3568,28 +3553,6 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
           const merged = mergeTTSConfig(ctx.config.tts, body);
           persistUserPatch('tts', body);
           ctx.config.tts = merged;
-
-          // Hot-reload TTS provider if wsService available
-          if (ctx.wsService && merged) {
-            const { createTTSProvider } = await import('../comms/voice.ts');
-            // Bind through the routing view: a hosted user who never chose a
-            // provider must get the included voice, not the DEFAULT_CONFIG
-            // 'edge' fill that `merged` carries. ctx.config.tts is already
-            // the post-save value (assigned above).
-            const ttsBinding = effectiveTtsForBinding(ctx.config) ?? merged;
-            const provider = createTTSProvider(ttsBinding, usejarvisVoiceCredentials(ctx.config));
-            // Always publish the result — including null. Leaving the previous
-            // provider live after a save that yields none (disabled, or a
-            // provider missing its key) keeps a stale voice speaking while the
-            // response claims the new config applied.
-            ctx.wsService.setTTSProvider(provider);
-            if (!provider) {
-              const reason = merged.enabled === false
-                ? 'TTS config saved; speech is off.'
-                : 'TTS config saved, but no voice is active yet (the selected provider has no usable credentials).';
-              return json({ ok: true, message: reason });
-            }
-          }
 
           return json({ ok: true, message: 'TTS config saved.' });
         } catch (err) {

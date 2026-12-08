@@ -483,7 +483,6 @@ export class WebSocketService implements Service {
   private activeTaskId: string | null = null;
   private commitmentExecutor: CommitmentExecutor | null = null;
   private channelService: ChannelService | null = null;
-  private ttsProvider: TTSProvider | null = null;
   private sttProvider: STTProvider | null = null;
   private voiceSessions = new Map<ServerWebSocket<unknown>, VoiceSession>();
   /**
@@ -493,19 +492,6 @@ export class WebSocketService implements Service {
    * open, e.g. blocked on an inline approval (#889).
    */
   private activeChats = new Map<ServerWebSocket<unknown>, ActiveChat>();
-  /**
-   * The proactive speech each socket is playing (#1156), by the call that
-   * owns it. A reply or a voice answer that starts talking on the socket
-   * takes it over, and the proactive call stops sending there, so the two
-   * never interleave in one audio queue.
-   */
-  private proactiveVoice = new Map<ServerWebSocket<unknown>, symbol>();
-  /**
-   * The reply to a spoken yes or no being spoken on a socket (#889), at most
-   * one each. Kept apart from activeChats: it may play while a chat turn is
-   * open, and it must not replace that turn's entry.
-   */
-  private voiceAnswers = new Map<ServerWebSocket<unknown>, { requestId: string; controller: AbortController; started: boolean }>();
   private pendingVoiceConfirmations = new Map<string, PendingVoiceConfirmation>();
   /**
    * Premium realtime voice (gpt-realtime-2) sessions, keyed by socket. Present
@@ -647,15 +633,6 @@ export class WebSocketService implements Service {
   }
 
   /**
-   * Set the TTS provider for voice responses. Null clears it (provider
-   * disabled or credentials removed via settings hot reload).
-   */
-  setTTSProvider(provider: TTSProvider | null): void {
-    this.ttsProvider = provider;
-    console.log(provider ? '[WSService] TTS provider set' : '[WSService] TTS provider cleared');
-  }
-
-  /**
    * Set the STT provider for voice input transcription. Null clears it.
    */
   setSTTProvider(provider: STTProvider | null): void {
@@ -781,8 +758,6 @@ export class WebSocketService implements Service {
   private handleClientDisconnect(ws: ServerWebSocket<unknown>): void {
     this.briefChat?.transport.detach(ws);
     this.cancelActiveChat(ws, 'disconnect', false);
-    this.stopVoiceAnswer(ws, false);
-    this.proactiveVoice.delete(ws);
     // A room action this dashboard was asked about can no longer be
     // answered: say so now rather than after the wait (#965).
     this.roomActionResults.abandonAnswerer(ws);
@@ -1273,7 +1248,6 @@ export class WebSocketService implements Service {
       await this.briefChat.transport.handle(msg, ws, this.briefChat.capabilities);
       if (!wasScoped && this.briefChat.transport.hasClient(ws)) {
         this.cancelActiveChat(ws, 'superseded');
-        this.stopVoiceAnswer(ws);
         this.closeRealtimeVoice(ws);
       }
       return;
@@ -1288,7 +1262,6 @@ export class WebSocketService implements Service {
         // user input, and voice_end will process it normally.
         const requestId = (msg.payload as { requestId?: string } | undefined)?.requestId;
         this.cancelActiveChat(ws, 'user', true, requestId);
-        this.stopVoiceAnswer(ws, true, requestId);
         // The dashboard flushes the reply it was playing: the unheard rest is
         // cut from the conversation, as on a barge-in (#1156).
         this.realtimeSessions.get(ws)?.session.stopReply();
@@ -1543,7 +1516,6 @@ export class WebSocketService implements Service {
     // classifying or starting the replacement message.
     if (ws) {
       this.cancelActiveChat(ws, 'superseded');
-      this.stopVoiceAnswer(ws);
     }
 
     // Text-driven Room navigation + room actions. Run the same intent
@@ -2642,7 +2614,6 @@ CRITICAL — when in genuine doubt between "make in a new project" vs "add to th
     // user bubble, an LLM answer, or another overlapping TTS stream.
     if (isVoiceStopCommand(trimmed)) {
       this.cancelActiveChat(ws, 'voice');
-      this.stopVoiceAnswer(ws);
       this.realtimeSessions.get(ws)?.session.stopReply();
       // Names no clip, so the dashboard flushes whatever still plays, a
       // reply already sent whole included (#1156). `requestId` is the stop
@@ -3603,28 +3574,6 @@ CRITICAL — when in genuine doubt between "make in a new project" vs "add to th
       } catch (err) {
         console.warn('[WSService] could not keep a voice decision reply:', err);
       }
-    }
-  }
-
-  /**
-   * End the voice answer being spoken on `ws`, if any (and, with
-   * `expectedRequestId`, only that one). With `notify`, a started one gets a
-   * cancelled tts_end, as a cancelled reply does, so the dashboard stops
-   * playing it.
-   */
-  private stopVoiceAnswer(ws: ServerWebSocket<unknown>, notify = true, expectedRequestId?: string): void {
-    const active = this.voiceAnswers.get(ws);
-    if (!active) return;
-    if (expectedRequestId && active.requestId !== expectedRequestId) return;
-    this.voiceAnswers.delete(ws);
-    active.controller.abort();
-    if (notify && active.started) {
-      this.wsServer.sendToClient(ws, {
-        type: 'tts_end',
-        payload: { requestId: active.requestId, cancelled: true },
-        id: active.requestId,
-        timestamp: Date.now(),
-      });
     }
   }
 

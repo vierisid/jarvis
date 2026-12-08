@@ -19,7 +19,6 @@ function setup(stream: (input: ScopedChatInput) => AsyncIterable<{ type: 'text';
   const seen: { input: ScopedChatInput; origin: string | undefined }[] = [];
   const sent: unknown[] = [];
   const transport = new BriefChatTransport({ db: getDb(), send: (_client, message) => { sent.push(message); },
-    tts: () => { throw new Error('a turn from inside the brain is never spoken'); },
     runner: { ready: () => true, stream: (input) => {
       seen.push({ input, origin: currentOrigin() });
       return { stream: stream(input), onComplete: async () => {} };

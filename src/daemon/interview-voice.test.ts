@@ -68,12 +68,6 @@ describe('written interview transport', () => {
   test('opening and replying never synthesize audio, even for legacy speakReply requests', async () => {
     const { svc, internals, makeClient } = makeService(makeLLM());
     let synthesisCalls = 0;
-    svc.setTTSProvider({
-      synthesizeStream: async function* () {
-        synthesisCalls++;
-        yield Buffer.from('unexpected interview audio');
-      },
-    } as never);
     const { ws, sent, binary } = makeClient();
 
     await send(internals, ws, 'interview_start', { speakReply: true });
