@@ -15,7 +15,6 @@ import {
   type NotchActionEntry, type NotchActionKind,
 } from './actions.ts';
 import { NOTCH_NAME } from './name.ts';
-import { notchEnabled } from './switch.ts';
 
 beforeEach(() => initDatabase(':memory:', { quiet: true }));
 afterEach(() => closeDb());
@@ -35,11 +34,9 @@ const reply = (extra: Partial<NotchActionEntry> = {}): NotchActionEntry => ({
   kind: 'mail_reply', what: 'Reply to Leo: Deck for Thursday?', target: 'leo@lumen.example', asked: { seen: 'sheet', how: 'key', fuseMs: 5000 }, outcome: 'done', ref: 'mail:p1', ...extra,
 });
 
-describe('the switch off', () => {
-  test('the vault has no such table, and the switch is off unless it is exactly 1', () => {
+describe('before the notch is attached', () => {
+  test('the vault has no such table', () => {
     expect(tables(getDb())).not.toContain('notch_actions');
-    expect(notchEnabled({})).toBe(false);
-    expect(notchEnabled({ JARVIS_NOTCH: 'true' })).toBe(false);
     // The table is made by the list, and the list only by the notch when it is attached (./real.ts).
     expect(new AuditTrail().queryEntries()).toEqual([]);
   });

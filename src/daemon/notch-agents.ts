@@ -87,10 +87,8 @@ export function notchAgentDeps(options: NotchAgentOptions): NonNullable<NotchRea
  * The rung a workflow stands on, for the product's check of every step
  * (WorkflowAuthorityDependencies.agentRung). Read from the notch's own table
  * at each ask, so a rung changed on the notch holds from the next step on.
- * Null with the notch off: then no workflow is an agent, and nothing changes.
  */
-export function notchAgentRung(db: Database, on: boolean): (flowId: string) => AgentRung | null {
-  if (!on) return () => null;
+export function notchAgentRung(db: Database): (flowId: string) => AgentRung | null {
   let store: NotchAgentStore | null = null;
   return (flowId) => {
     try {

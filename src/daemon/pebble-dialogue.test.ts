@@ -291,10 +291,8 @@ describe('#927: the Pebble response cycle stores what it finished', () => {
 });
 
 describe('the router hears that a turn from the notch is authorised by the owner\'s asking', () => {
-  const NOTCH = 'JARVIS_NOTCH';
-  let before: string | undefined;
-  beforeEach(() => { initDatabase(':memory:'); before = process.env[NOTCH]; process.env[NOTCH] = '1'; });
-  afterEach(() => { closeDb(); if (before === undefined) delete process.env[NOTCH]; else process.env[NOTCH] = before; });
+  beforeEach(() => { initDatabase(':memory:'); });
+  afterEach(() => { closeDb(); });
 
   /** One turn through the agent, as the turn store hands it over. */
   async function scoped(agent: AgentService, requestId: string, origin: 'typed' | 'spoken' | 'shown' | null = null): Promise<void> {
@@ -330,15 +328,5 @@ describe('the router hears that a turn from the notch is authorised by the owner
     expect(systemText(routerCall(shown.provider))).not.toContain(OWNER_DIRECT_ROUTING_NOTE);
     expect(OWNER_SHOWN_ROUTING_NOTE).not.toMatch(/authoriz|approval|delegate it now/i);
     expect(OWNER_SHOWN_ROUTING_NOTE).toContain('one short sentence');
-  });
-
-  test('with the notch switch off nobody is told anything', async () => {
-    delete process.env[NOTCH];
-    for (const origin of ['spoken', 'shown'] as const) {
-      const off = convAgent();
-      await scoped(off.agent, 'notch-spoken-1', origin);
-      expect(systemText(routerCall(off.provider))).not.toContain(OWNER_DIRECT_ROUTING_NOTE);
-      expect(systemText(routerCall(off.provider))).not.toContain(OWNER_SHOWN_ROUTING_NOTE);
-    }
   });
 });

@@ -468,15 +468,14 @@ describe('the request a dropped file arrives in', () => {
     expect(huge.bytes.length).toBe(0);
   });
 
-  test('the route hands it to the notch, and is not there at all with the switch off', async () => {
+  test('the route hands it to the notch', async () => {
     const seen: NotchDropped[] = [];
-    const on = notchRoutes(true, { drop: (dropped) => { seen.push(dropped); return { taken: true }; } });
+    const on = notchRoutes({ drop: (dropped) => { seen.push(dropped); return { taken: true }; } });
     const reply = await on[NOTCH_DROP_PATH]!.POST(request({ 'content-type': 'text/plain', 'x-notch-file': 'a.txt', 'x-notch-size': '3' }));
     expect(await reply.json()).toEqual({ taken: true });
     expect(seen[0]).toMatchObject({ name: 'a.txt', size: 3 });
-    expect(notchRoutes(false, { drop: () => ({ taken: true }) })[NOTCH_DROP_PATH]).toBeUndefined();
-    // On, with nothing to take it: there is nothing here.
-    expect((await notchRoutes(true, {})[NOTCH_DROP_PATH]!.POST(request({}))).status).toBe(404);
+    // With nothing to take it: there is nothing here.
+    expect((await notchRoutes({})[NOTCH_DROP_PATH]!.POST(request({}))).status).toBe(404);
   });
 });
 

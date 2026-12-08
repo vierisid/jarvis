@@ -16,7 +16,7 @@ describe('the test items', () => {
   test('are made only with the gate open and a notch there; otherwise what they are made from is not asked for', () => {
     const asked: string[] = [];
     const given = (gate: string) => (): NotchDevGiven => { asked.push(gate); return { approvalManager: new ApprovalManager() }; };
-    for (const gate of ['off', 'too-short', 'refused-hosted', 'notch-off'] as NotchDemoGateState[]) {
+    for (const gate of ['off', 'too-short', 'refused-hosted'] as NotchDemoGateState[]) {
       expect([gate, notchDevFor(gate, real, given(gate))]).toEqual([gate, null]);
     }
     expect(notchDevFor('open', null, given('open, no notch'))).toBeNull();

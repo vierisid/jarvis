@@ -7,8 +7,8 @@
  * endpoint a local tool calls, /api/debug/rpc (daemon/debug-rpc-gate.ts), and
  * opt-in the same way: the brain must be started with JARVIS_NOTCH_DEMO set to
  * a secret of at least MIN_SECRET_LENGTH characters, and every request must
- * echo it in the `x-notch-demo-token` header. Without the secret, with the
- * notch switch off, or on a hosted install, the route is absent (404).
+ * echo it in the `x-notch-demo-token` header. Without the secret, or on a
+ * hosted install, the route is absent (404).
  *
  * What the secret is worth: whoever holds it can make the notch show sample
  * sentences, and can make the fixed test items of ./fixtures.ts (an approval,
@@ -57,7 +57,7 @@ export function notchGatedPath(pathname: string): boolean {
   return GATED_PATHS.includes(pathname) && notchDemoGate() !== null;
 }
 
-export type NotchDemoGateState = 'off' | 'too-short' | 'refused-hosted' | 'notch-off' | 'open';
+export type NotchDemoGateState = 'off' | 'too-short' | 'refused-hosted' | 'open';
 
 let activeSecret: string | null = null;
 
@@ -66,7 +66,7 @@ let activeSecret: string | null = null;
  * whatever the outcome, for the reason given in debug-rpc-gate.ts.
  */
 export function initNotchDemoGate(
-  opts: { hosted: boolean; notch: boolean },
+  opts: { hosted: boolean },
   env: Record<string, string | undefined> = process.env,
 ): NotchDemoGateState {
   const raw = env[NOTCH_DEMO_ENV];
@@ -75,9 +75,6 @@ export function initNotchDemoGate(
   if (!raw) return 'off';
   if (raw.length < MIN_SECRET_LENGTH) return 'too-short';
   if (opts.hosted) return 'refused-hosted';
-  // With the notch off there is nothing to demonstrate, and "off means
-  // silent" includes this route.
-  if (!opts.notch) return 'notch-off';
   activeSecret = raw;
   return 'open';
 }

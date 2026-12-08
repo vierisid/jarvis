@@ -3,11 +3,10 @@
  *
  * The page is a built file, ui/notch.html, served like every other page of
  * the dashboard: from the static directory, behind the session check. It is
- * inert by itself: it draws nothing until the brain answers its hello, and a
- * brain with the switch off never does.
+ * inert by itself: it draws nothing until the brain answers its hello.
  *
- * The routes are the demo, fixture and script endpoints, which exist only with
- * the switch on and their gate open (./demo-gate.ts).
+ * The routes are the drop, demo, fixture, script and study endpoints; all but
+ * the drop answer only with their gate open (./demo-gate.ts).
  */
 import { NOTCH_DEMO_HEADER, NOTCH_DEMO_PATH, NOTCH_FIXTURE_PATH, NOTCH_SCRIPT_PATH, NOTCH_STUDY_PATH, notchDemoGate, notchDemoTokenMatches } from './demo-gate.ts';
 import { notchStudyOp, type NotchStudyDeps } from './mail/study-route.ts';
@@ -75,9 +74,7 @@ type NotchRoutes = Record<string, { POST: (req: Request) => Promise<Response> }>
 
 const notFound = (): Response => Response.json({ error: 'Not found' }, { status: 404 });
 
-export function notchRoutes(enabled: boolean, deps: NotchRouteDeps = {}): NotchRoutes {
-  // Off: no route. A request gets the ordinary 404.
-  if (!enabled) return {};
+export function notchRoutes(deps: NotchRouteDeps = {}): NotchRoutes {
   return {
     [NOTCH_DROP_PATH]: {
       POST: async (req) => {

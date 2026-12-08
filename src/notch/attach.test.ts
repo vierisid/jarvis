@@ -20,34 +20,20 @@ const older: NotchSidecar = { id: 's2', name: 'old-desk', capabilities: ['pebble
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('attachNotch', () => {
-  // The invariant in docs/notch/README.md: off means the brain never mentions
-  // the notch. This fails if the early return is removed, because the capable
-  // sidecar below would then be sent notch.configure.
-  test('with the switch off, registers nothing and sends nothing', async () => {
+  test('tells a capable desktop app to host it, once per connect', async () => {
     const fake = fakePort();
     const lines: string[] = [];
-    attachNotch(fake.port, { enabled: false, log: (line) => lines.push(line) });
-    expect(fake.listeners).toHaveLength(0);
-    fake.connect(capable);
-    await settle();
-    expect(fake.calls).toEqual([]);
-    expect(lines).toEqual([]);
-  });
-
-  test('with the switch on, tells a capable desktop app to host it, once per connect', async () => {
-    const fake = fakePort();
-    const lines: string[] = [];
-    attachNotch(fake.port, { enabled: true, log: (line) => lines.push(line) });
+    attachNotch(fake.port, { log: (line) => lines.push(line) });
     fake.connect(capable);
     await settle();
     expect(fake.calls).toEqual([{ sidecarId: 's1', method: 'notch.configure', params: { enabled: true } }]);
-    expect(lines).toEqual(['[notch] switch on', '[notch] "desk" ready, surface: none']);
+    expect(lines).toEqual(['[notch] "desk" ready, surface: none']);
   });
 
   test('opens the window on a desktop app that says it has one, on the given page', async () => {
     const fake = fakePort(async () => ({ configured: true, enabled: true, surface: 'window' }));
     const lines: string[] = [];
-    attachNotch(fake.port, { enabled: true, pageUrl: 'http://localhost:3143/notch.html', log: (line) => lines.push(line) });
+    attachNotch(fake.port, { pageUrl: 'http://localhost:3143/notch.html', log: (line) => lines.push(line) });
     fake.connect(capable);
     await settle();
     expect(fake.calls).toEqual([
@@ -85,7 +71,7 @@ describe('attachNotch', () => {
   test('a window that could not be made is asked for again, and the notch is there at the second try', async () => {
     const fake = stubborn(1);
     const lines: string[] = [];
-    attachNotch(fake.port, { enabled: true, pageUrl: 'http://localhost:3143/notch.html', log: (line) => lines.push(line), wait: fake.wait });
+    attachNotch(fake.port, { pageUrl: 'http://localhost:3143/notch.html', log: (line) => lines.push(line), wait: fake.wait });
     fake.connect(capable);
     await settle();
     expect(fake.calls).toEqual(['notch.configure', 'notch.spawn']);
@@ -99,7 +85,7 @@ describe('attachNotch', () => {
   test('three tries in all, then it is left and says so', async () => {
     const fake = stubborn(99);
     const lines: string[] = [];
-    attachNotch(fake.port, { enabled: true, pageUrl: 'http://localhost:3143/notch.html', log: (line) => lines.push(line), wait: fake.wait });
+    attachNotch(fake.port, { pageUrl: 'http://localhost:3143/notch.html', log: (line) => lines.push(line), wait: fake.wait });
     fake.connect(capable);
     await settle();
     await fake.pass();
@@ -112,7 +98,7 @@ describe('attachNotch', () => {
 
   test('a desktop app that connected again while a try waited is asked by its new connection only', async () => {
     const fake = stubborn(1);
-    attachNotch(fake.port, { enabled: true, pageUrl: 'http://localhost:3143/notch.html', log: () => {}, wait: fake.wait });
+    attachNotch(fake.port, { pageUrl: 'http://localhost:3143/notch.html', log: () => {}, wait: fake.wait });
     fake.connect(capable);
     await settle();
     // It connects again before the second try: that connection asks, and gets its window.
@@ -128,7 +114,7 @@ describe('attachNotch', () => {
   // window it cannot open: notch.spawn would come back METHOD_NOT_FOUND.
   test('does not ask for a window when the desktop app has no surface', async () => {
     const fake = fakePort(async () => ({ configured: true, enabled: true, surface: 'none' }));
-    attachNotch(fake.port, { enabled: true, pageUrl: 'http://localhost:3143/notch.html', log: () => {} });
+    attachNotch(fake.port, { pageUrl: 'http://localhost:3143/notch.html', log: () => {} });
     fake.connect(capable);
     await settle();
     expect(fake.calls.map((call) => call.method)).toEqual(['notch.configure']);
@@ -137,20 +123,20 @@ describe('attachNotch', () => {
   test('never sends notch.* to a desktop app that does not advertise the capability', async () => {
     const fake = fakePort();
     const lines: string[] = [];
-    attachNotch(fake.port, { enabled: true, log: (line) => lines.push(line) });
+    attachNotch(fake.port, { log: (line) => lines.push(line) });
     fake.connect(older);
     await settle();
     expect(fake.calls).toEqual([]);
-    expect(lines[1]).toContain('"old-desk" cannot host the notch');
+    expect(lines[0]).toContain('"old-desk" cannot host the notch');
   });
 
   test('a refused notch.configure is reported, not thrown', async () => {
     const fake = fakePort(async () => { throw new Error('METHOD_NOT_FOUND'); });
     const lines: string[] = [];
-    attachNotch(fake.port, { enabled: true, log: (line) => lines.push(line) });
+    attachNotch(fake.port, { log: (line) => lines.push(line) });
     fake.connect(capable);
     await settle();
-    expect(lines[1]).toBe('[notch] "desk" did not accept notch.configure: METHOD_NOT_FOUND');
+    expect(lines[0]).toBe('[notch] "desk" did not accept notch.configure: METHOD_NOT_FOUND');
   });
   // The desktop app says whether it can hear the notch's keys. A machine that
   // cannot yet must be visible in the log, not found out by pressing keys.
@@ -161,7 +147,7 @@ describe('attachNotch', () => {
       attachNotch({
         onSidecarConnected: (listener) => { listeners.push(listener); },
         dispatchRPC: async (_id, method) => (method === 'notch.configure' ? { configured: true, enabled: true, surface: 'window', keys } : { spawned: true }),
-      }, { enabled: true, pageUrl: 'http://localhost:3143/notch.html', log: (line) => lines.push(line) });
+      }, { pageUrl: 'http://localhost:3143/notch.html', log: (line) => lines.push(line) });
       listeners[0]!({ id: 's1', name: 'pc', capabilities: ['notch'] });
       await new Promise((r) => setTimeout(r, 5));
       expect(lines.join('\n')).toContain(expected);

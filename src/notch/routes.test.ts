@@ -50,17 +50,12 @@ function fakeFixtures() {
   };
 }
 
-afterEach(() => { initNotchDemoGate({ hosted: false, notch: true }, {}); });
+afterEach(() => { initNotchDemoGate({ hosted: false }, {}); });
 
 describe('the notch routes', () => {
-  // Off means the route is not there at all, not there-but-refused.
-  test('do not exist while the switch is off', () => {
-    expect(Object.keys(notchRoutes(false, { demo: fakeDemo().demo }))).toEqual([]);
-  });
-
   test('the page is a built file at the root, not a route', () => {
     expect(NOTCH_PAGE_PATH).toBe('/notch.html');
-    expect(Object.keys(notchRoutes(true))).toEqual([NOTCH_DROP_PATH, NOTCH_DEMO_PATH, NOTCH_FIXTURE_PATH, NOTCH_SCRIPT_PATH, NOTCH_STUDY_PATH]);
+    expect(Object.keys(notchRoutes())).toEqual([NOTCH_DROP_PATH, NOTCH_DEMO_PATH, NOTCH_FIXTURE_PATH, NOTCH_SCRIPT_PATH, NOTCH_STUDY_PATH]);
   });
 });
 
@@ -71,32 +66,31 @@ describe('every route behind the gate', () => {
   test('is let past the server\'s own sign-in while the gate is open, and only then', () => {
     // The route a dropped file arrives on is not one of them: it is part of
     // the product, and answers a signed-in page like every other /api path.
-    const paths = Object.keys(notchRoutes(true)).filter((path) => path !== NOTCH_DROP_PATH);
+    const paths = Object.keys(notchRoutes()).filter((path) => path !== NOTCH_DROP_PATH);
     expect(paths.length).toBe(4);
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     expect(paths.filter((path) => !notchGatedPath(path))).toEqual([]);
     // The secret of the development routes never lets a file in.
     expect(notchGatedPath(NOTCH_DROP_PATH)).toBe(false);
     expect(notchGatedPath('/api/notch/anything-else')).toBe(false);
     expect(notchGatedPath('/api/vault/entities')).toBe(false);
-    initNotchDemoGate({ hosted: false, notch: true }, {});
+    initNotchDemoGate({ hosted: false }, {});
     expect(paths.filter((path) => notchGatedPath(path))).toEqual([]);
-    initNotchDemoGate({ hosted: true, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    initNotchDemoGate({ hosted: true }, { [NOTCH_DEMO_ENV]: SECRET });
     expect(paths.filter((path) => notchGatedPath(path))).toEqual([]);
   });
 });
 
 describe('the demo gate', () => {
-  test('is shut without a secret, with a short one, on a hosted install, and with the notch off', () => {
-    expect(initNotchDemoGate({ hosted: false, notch: true }, {})).toBe('off');
-    expect(initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: 'short' })).toBe('too-short');
-    expect(initNotchDemoGate({ hosted: true, notch: true }, { [NOTCH_DEMO_ENV]: SECRET })).toBe('refused-hosted');
-    expect(initNotchDemoGate({ hosted: false, notch: false }, { [NOTCH_DEMO_ENV]: SECRET })).toBe('notch-off');
+  test('is shut without a secret, with a short one, and on a hosted install', () => {
+    expect(initNotchDemoGate({ hosted: false }, {})).toBe('off');
+    expect(initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: 'short' })).toBe('too-short');
+    expect(initNotchDemoGate({ hosted: true }, { [NOTCH_DEMO_ENV]: SECRET })).toBe('refused-hosted');
     expect(notchDemoGate()).toBeNull();
   });
 
   test('takes the secret out of the environment whatever the outcome', () => {
-    for (const opts of [{ hosted: false, notch: true }, { hosted: true, notch: true }, { hosted: false, notch: false }]) {
+    for (const opts of [{ hosted: false }, { hosted: true }, { hosted: false, notch: false }]) {
       const env: Record<string, string | undefined> = { [NOTCH_DEMO_ENV]: SECRET };
       initNotchDemoGate(opts, env);
       expect(NOTCH_DEMO_ENV in env).toBe(false);
@@ -105,9 +99,9 @@ describe('the demo gate', () => {
 
   test('a shut gate, a missing token and a wrong token all answer 404 and play nothing', async () => {
     const f = fakeDemo();
-    const routes = notchRoutes(true, { demo: f.demo });
+    const routes = notchRoutes({ demo: f.demo });
     expect((await post(routes, { moment: 'morning' }, SECRET)).status).toBe(404);
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     expect((await post(routes, { moment: 'morning' })).status).toBe(404);
     expect((await post(routes, { moment: 'morning' }, 'a-secret-of-sixteen-or-morf')).status).toBe(404);
     expect((await post(routes, { moment: 'morning' }, SECRET.slice(0, -1))).status).toBe(404);
@@ -116,8 +110,8 @@ describe('the demo gate', () => {
 
   test('with the right token it plays, lists and stops', async () => {
     const f = fakeDemo();
-    const routes = notchRoutes(true, { demo: f.demo, pages: () => 1 });
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    const routes = notchRoutes({ demo: f.demo, pages: () => 1 });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     const played = await post(routes, { moment: 'mail' }, SECRET);
     expect(played.status).toBe(200);
     expect(await played.json()).toEqual({ playing: 'mail', pages: 1 });
@@ -129,8 +123,8 @@ describe('the demo gate', () => {
 
   test('an unknown moment, or a body that is not what it should be, is a plain refusal', async () => {
     const f = fakeDemo();
-    const routes = notchRoutes(true, { demo: f.demo });
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    const routes = notchRoutes({ demo: f.demo });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     for (const body of [{ moment: 'nothing' }, { moment: 7 }, {}, 'morning', null]) {
       const res = await post(routes, body, SECRET);
       expect(res.status).toBe(400);
@@ -170,19 +164,19 @@ describe('the functions the page and the desktop app share', () => {
 describe('the fixture route', () => {
   test('is behind the same gate: shut, or without the secret, there is nothing there and nothing is made', async () => {
     const f = fakeFixtures();
-    const routes = notchRoutes(true, { fixtures: f.fixtures });
+    const routes = notchRoutes({ fixtures: f.fixtures });
     expect((await postFixture(routes, { kind: 'approval' }, SECRET)).status).toBe(404);
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     expect((await postFixture(routes, { kind: 'approval' })).status).toBe(404);
     expect((await postFixture(routes, { kind: 'approval' }, 'not-the-secret-at-all')).status).toBe(404);
-    expect((await postFixture(notchRoutes(true), { kind: 'approval' }, SECRET)).status).toBe(404);
+    expect((await postFixture(notchRoutes(), { kind: 'approval' }, SECRET)).status).toBe(404);
     expect(f.made).toEqual([]);
   });
 
   test('with the secret it lists the kinds and makes one, passing on a due time in range only', async () => {
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     const f = fakeFixtures();
-    const routes = notchRoutes(true, { fixtures: f.fixtures, pages: () => 1 });
+    const routes = notchRoutes({ fixtures: f.fixtures, pages: () => 1 });
     expect(await (await postFixture(routes, { kind: 'list' }, SECRET)).json()).toEqual({ kinds: ['approval', 'promise'], pages: 1 });
     expect(await (await postFixture(routes, { kind: 'approval' }, SECRET)).json()).toEqual({ made: 'Made one approval.', pages: 1 });
     await postFixture(routes, { kind: 'promise', in: 120 }, SECRET);
@@ -192,8 +186,8 @@ describe('the fixture route', () => {
   });
 
   test('an unknown kind is refused, and a fixture that cannot be made says why', async () => {
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
-    const routes = notchRoutes(true, { fixtures: fakeFixtures().fixtures });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
+    const routes = notchRoutes({ fixtures: fakeFixtures().fixtures });
     const unknown = await postFixture(routes, { kind: 'constructor' }, SECRET);
     expect(unknown.status).toBe(400);
     expect((await unknown.json() as { kinds: string[] }).kinds).toEqual(['approval', 'promise']);
@@ -225,18 +219,18 @@ describe('the script route', () => {
 
   test('is behind the same gate: shut, or without the secret, there is nothing there', async () => {
     const f = fakeScript();
-    const routes = notchRoutes(true, { script: f.script });
+    const routes = notchRoutes({ script: f.script });
     expect((await post(routes, { op: 'set', turns: HELLO }, SECRET)).status).toBe(404);
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     expect((await post(routes, { op: 'set', turns: HELLO })).status).toBe(404);
-    expect((await post(notchRoutes(true), { op: 'list' }, SECRET)).status).toBe(404);
+    expect((await post(notchRoutes(), { op: 'list' }, SECRET)).status).toBe(404);
     expect(f.seen).toEqual([]);
   });
 
   test('loads a script, and then takes words as if typed or spoken', async () => {
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     const f = fakeScript();
-    const routes = notchRoutes(true, { script: f.script, pages: () => 1 });
+    const routes = notchRoutes({ script: f.script, pages: () => 1 });
     // Before a script is loaded the stand-in does not answer, so no words are taken.
     expect((await post(routes, { op: 'type', text: 'hello' }, SECRET)).status).toBe(409);
     expect(await (await post(routes, { op: 'set', turns: HELLO }, SECRET)).json()).toEqual({ turns: 1, bound: true, pages: 1 });
@@ -249,9 +243,9 @@ describe('the script route', () => {
   });
 
   test('on a brain with a real model nothing is loaded and no words are taken', async () => {
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     const f = fakeScript(false);
-    const routes = notchRoutes(true, { script: f.script });
+    const routes = notchRoutes({ script: f.script });
     const refused = await post(routes, { op: 'set', turns: HELLO }, SECRET);
     expect(refused.status).toBe(409);
     expect((await refused.json() as { error: string }).error).toContain('real model');
@@ -260,8 +254,8 @@ describe('the script route', () => {
   });
 
   test('a script may call three fixed tools, with their fixed arguments, and nothing else', async () => {
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
-    const routes = notchRoutes(true, { script: fakeScript().script });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
+    const routes = notchRoutes({ script: fakeScript().script });
     const withCall = (name: string, args?: unknown) => [{ match: 'go', steps: [{ tool_calls: [{ name, ...(args === undefined ? {} : { arguments: args }) }] }] }];
     const status = async (turns: unknown): Promise<number> => (await post(routes, { op: 'set', turns }, SECRET)).status;
     expect(await status(withCall('get_system_info'))).toBe(200);

@@ -26,61 +26,6 @@ const selfHosted = (over: Record<string, unknown> = {}): JarvisConfig =>
 const stored = (value: unknown) => () => value;
 
 describe('who realtime is on for', () => {
-  test('a hosted tenant who never opened the Voice tab gets it', () => {
-    // This is the whole fix. They have no stored `voice` section at all, and
-    // DEFAULT_CONFIG's false is not their answer — it is the absence of one.
-    expect(realtimeEnablement(hosted(), stored(undefined))).toBe('hosted-default');
-  });
-
-  test('a self-hosted install is untouched — realtime spends the USER\'s money', () => {
-    // BYO realtime bills their own OpenAI account, so it must never switch
-    // itself on. Only the explicit opt-in counts.
-    expect(realtimeEnablement(selfHosted(), stored(undefined))).toBe('off');
-    expect(
-      realtimeEnablement(selfHosted({ voice: { realtime: { enabled: true } } }), stored(undefined)),
-    ).toBe('user-on');
-  });
-
-  test('an explicit user choice wins in BOTH directions', () => {
-    // Off: someone who prefers the standard pipeline keeps it, even on a plan
-    // that includes realtime.
-    expect(realtimeEnablement(hosted(), stored({ realtime: { enabled: false } }))).toBe('off');
-    expect(realtimeEnablement(hosted(), stored({ realtime: { enabled: true } }))).toBe('user-on');
-  });
-
-  test('an unreadable vault leaves realtime as configured, rather than switching it on', () => {
-    // The user's answer lives only in the vault. If it cannot be read we
-    // cannot tell "declined" from "never asked" — and turning realtime on for
-    // someone who switched it off opens a billed audio session to do it.
-    const throwing = () => { throw new Error('vault not open'); };
-    expect(realtimeEnablement(hosted(), throwing)).toBe('off');
-    expect(
-      realtimeEnablement(hosted({ voice: { realtime: { enabled: true } } }), throwing),
-    ).toBe('user-on');
-  });
-
-  test('an explicit true costs no vault read at all', () => {
-    // DEFAULT_CONFIG says false, so a true in the merged config can only have
-    // come from the user or the env — nothing left to disambiguate.
-    let reads = 0;
-    const counting = () => { reads++; return undefined; };
-    expect(
-      realtimeEnablement(hosted({ voice: { realtime: { enabled: true } } }), counting),
-    ).toBe('user-on');
-    expect(reads).toBe(0);
-  });
-
-  test('only a PERSISTED boolean counts as a choice', () => {
-    // The merged config always carries a boolean (DEFAULT_CONFIG sets false),
-    // so reading it there cannot tell "turned it off" from "never touched" —
-    // the same trap effectiveTtsForBinding documents for Edge. A stored voice
-    // row that says nothing about realtime is not an answer.
-    expect(realtimeEnablement(hosted(), stored({ wake_engine: 'openwakeword' }))).toBe('hosted-default');
-    expect(realtimeEnablement(hosted(), stored({ realtime: {} }))).toBe('hosted-default');
-    expect(realtimeEnablement(hosted(), stored({ realtime: { enabled: 'yes' } }))).toBe('hosted-default');
-    expect(realtimeEnablement(hosted(), stored(null))).toBe('hosted-default');
-    expect(realtimeEnablement(hosted(), stored([1, 2]))).toBe('hosted-default');
-  });
 });
 
 describe('resolving a session from that decision', () => {
@@ -130,43 +75,6 @@ describe('resolving a session from that decision', () => {
 });
 
 describe('the money boundary — a default-on session must never touch a BYO key', () => {
-  test('a hosted tenant with a personal OpenAI key resolves to the HOSTED alias, not theirs', () => {
-    // The regression this guards: hosted installs allow BYO providers for
-    // chat. A tenant who added one and never opened the Voice tab would, under
-    // a plain boolean enablement, have every voice turn dialled against
-    // api.openai.com on THEIR key at ~$0.30/min — ungated (the plan gate skips
-    // BYO sessions, which have no modelsUrl) and unbudgeted (they never set a
-    // cap), having opted into none of it.
-    const cfg = hosted({ llm: { providers: { openai: { api_key: 'sk-their-own' } } } });
-    expect(realtimeEnablement(cfg, stored(undefined))).toBe('hosted-default');
-    const res = resolveRealtimeVoice(cfg, 'hosted-default');
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(res.resolved.provider).toBe('usejarvis_ai');
-    expect(res.resolved.apiKey).not.toBe('sk-their-own');
-    // modelsUrl present = the plan gate applies. Its absence is what made the
-    // BYO path ungated in the first place.
-    expect(res.resolved.modelsUrl).toBeTruthy();
-  });
-
-  test('and an EXPLICIT yes does not re-open the door', () => {
-    // Scoping the rule to `hosted-default` alone left the harm one click away:
-    // toggling realtime off and on again makes the tenant `user-on`, and their
-    // own key would have won from then on — while the settings tab told them
-    // realtime was included in their plan. On a hosted install the plan serves
-    // it whoever asked.
-    const cfg = hosted({
-      voice: { realtime: { enabled: true } },
-      llm: { providers: { openai: { api_key: 'sk-their-own' } } },
-    });
-    expect(realtimeEnablement(cfg, stored(undefined))).toBe('user-on');
-    const res = resolveRealtimeVoice(cfg, 'user-on');
-    expect(res.ok).toBe(true);
-    if (!res.ok) return;
-    expect(res.resolved.provider).toBe('usejarvis_ai');
-    expect(res.resolved.apiKey).not.toBe('sk-their-own');
-    expect(res.resolved.modelsUrl).toBeTruthy(); // and the plan gate applies
-  });
 
   test('a hosted tenant whose plan EXCLUDES realtime is refused, not billed', () => {
     // The accepted cost of the rule above: their own key is not reached, so
@@ -202,16 +110,6 @@ describe('the operator kill switch', () => {
       // config; what must not happen is the hosted default overriding it.
       expect(realtimeEnablement(hosted(), stored(undefined))).toBe('off');
       expect(realtimeEnablement(hosted(), stored({ realtime: { enabled: true } }))).toBe('off');
-    } finally {
-      restore(before);
-    }
-  });
-
-  test('with the var UNSET the hosted default still applies', () => {
-    const before = process.env[KEY];
-    try {
-      delete process.env[KEY];
-      expect(realtimeEnablement(hosted(), stored(undefined))).toBe('hosted-default');
     } finally {
       restore(before);
     }

@@ -1,5 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { NOTCH_SWITCH } from '../notch/switch.ts';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { NOTCH_SHOWN_TURN_NOTE, NOTCH_TURN_NOTE, approvalWords, notchFrontNote, notchMachineNote, notchNoticeDeps, notchTurnNote, setNotchFrontSource } from './notch-asks.ts';
 import { BackgroundThrottled } from '../llm/background-budget.ts';
 import type { LLMManager } from '../llm/manager.ts';
@@ -14,19 +13,13 @@ const noteOf = (origin: 'typed' | 'spoken' | 'shown'): string | undefined => inT
 import { getSidecarManager, setSidecarManagerRef } from '../actions/tools/sidecar-route.ts';
 import type { SidecarManager } from '../sidecar/manager.ts';
 
-let before: string | undefined;
-beforeEach(() => { before = process.env[NOTCH_SWITCH]; process.env[NOTCH_SWITCH] = '1'; });
-afterEach(() => { if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before; });
 
 describe('what the agent is told about a turn from the notch', () => {
-  test('only a turn started on the notch is told anything, and only with the switch on', () => {
+  test('only a turn started on the notch is told anything', () => {
     expect(noteOf('spoken')?.startsWith(NOTCH_TURN_NOTE)).toBe(true);
     expect(noteOf('typed')?.startsWith(NOTCH_TURN_NOTE)).toBe(true);
     expect(noteOfId('req-123')).toBeUndefined();
     expect(notchTurnNote()).toBeUndefined();
-    delete process.env[NOTCH_SWITCH];
-    expect(noteOf('spoken')).toBeUndefined();
-    expect(noteOf('shown')).toBeUndefined();
   });
 
   test('a turn that only names its ids the way the notch does is told nothing', () => {
@@ -160,22 +153,16 @@ describe('the agent is told which app the owner is in', () => {
   });
 
   test('a turn from the notch carries it, and no other turn does', () => {
-    const before = process.env[NOTCH_SWITCH];
-    process.env[NOTCH_SWITCH] = '1';
-    try {
-      setNotchFrontSource(() => ({ name: 'OBS Studio', site: '' }));
-      expect(noteOf('spoken')).toContain('The app in front of the owner right now is OBS Studio.');
-      // A silent circle is about what is in front too.
-      expect(noteOf('shown')).toContain('The app in front of the owner right now is OBS Studio.');
-      expect(noteOfId('some-dashboard-request')).toBeUndefined();
-      // Nothing in front, or a source that fails: the note is as it was.
-      setNotchFrontSource(() => null);
-      expect(noteOf('spoken')).not.toContain('in front of the owner');
-      setNotchFrontSource(() => { throw new Error('gone'); });
-      expect(noteOf('spoken')).toContain(NOTCH_TURN_NOTE);
-    } finally {
-      if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before;
-    }
+    setNotchFrontSource(() => ({ name: 'OBS Studio', site: '' }));
+    expect(noteOf('spoken')).toContain('The app in front of the owner right now is OBS Studio.');
+    // A silent circle is about what is in front too.
+    expect(noteOf('shown')).toContain('The app in front of the owner right now is OBS Studio.');
+    expect(noteOfId('some-dashboard-request')).toBeUndefined();
+    // Nothing in front, or a source that fails: the note is as it was.
+    setNotchFrontSource(() => null);
+    expect(noteOf('spoken')).not.toContain('in front of the owner');
+    setNotchFrontSource(() => { throw new Error('gone'); });
+    expect(noteOf('spoken')).toContain(NOTCH_TURN_NOTE);
   });
 
   test('a thing circled without a word is to be explained, not named back', () => {

@@ -205,9 +205,6 @@ export const JARVIS_SETTINGS_ENV_NAMES: readonly string[] = Object.freeze([
   'JARVIS_BRIEF_WORKFLOW_CONTEXT',
   'JARVIS_BRIEF_CONNECTIONS',
   'JARVIS_BRIEF_PROFILE_SETTINGS',
-  // The notch surface's switch (src/notch/switch.ts). Not a credential. A
-  // daemon restarted by the CLI must keep the owner's choice, on or off.
-  'JARVIS_NOTCH',
   // How long a mail waits before the notch prepares a reply, on a development
   // brain that is trying a build (daemon/index.ts, read only while the notch's
   // demo gate is open). A number of minutes. Not a credential.

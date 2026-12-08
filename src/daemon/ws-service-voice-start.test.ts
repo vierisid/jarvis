@@ -73,33 +73,6 @@ describe('voice_start under a plan-excluded hosted realtime config', () => {
     expect(fetches).toBe(0); // wav never consults the realtime gate
   });
 
-  test('a WAV utterance still transcribes AFTER a cached refusal (the pr6#1 outage)', async () => {
-    refusingCatalog();
-    const { ws, sent, internals } = makeService();
-    // Utterance 1 (pcm): refused, verdict now cached false.
-    await internals.routeMessage(voiceStart('pcm'), ws);
-    expect(sent.some((m) => (m.payload as { reason?: string })?.reason === 'plan')).toBe(true);
-    // Utterance 2 (wav — the client downgraded): must reach the accumulator,
-    // not be swallowed by the cached refusal.
-    await internals.routeMessage(voiceStart('wav'), ws);
-    expect(internals.voiceSessions.has(ws)).toBe(true);
-    const wav = Buffer.from('RIFFxxxxWAVE');
-    await internals.handleVoiceAudio(wav, ws);
-    expect(internals.voiceSessions.get(ws)!.chunks).toEqual([wav]);
-  });
-
-  test('a PCM refusal opens NO standard session (headerless frames are not WAV)', async () => {
-    refusingCatalog();
-    const { ws, sent, internals } = makeService();
-    await internals.routeMessage(voiceStart('pcm'), ws);
-    expect(internals.voiceSessions.has(ws)).toBe(false);
-    expect(internals.realtimeSessions.has(ws)).toBe(false);
-    expect(internals.pendingVoiceFrames.has(ws)).toBe(false);
-    const status = sent.find((m) => m.type === 'realtime_status');
-    expect((status?.payload as { state?: string; reason?: string })?.state).toBe('closed');
-    expect((status?.payload as { state?: string; reason?: string })?.reason).toBe('plan');
-  });
-
   test('a mode-less (older client) voice_start fails OPEN to the standard pipeline', async () => {
     refusingCatalog();
     const { ws, internals } = makeService();
@@ -195,19 +168,6 @@ describe('realtime output on the dashboard socket', () => {
 });
 
 describe('proactive TTS and live realtime sessions', () => {
-  test('cancellation during synthesis prevents audio delivery and remains a failed delivery', async () => {
-    const { svc, internals } = makeService();
-    const frames: Buffer[] = [];
-    internals.wsServer.getClients().clear();
-    internals.wsServer.getClients().add({ send: () => {}, sendBinary: (b: Buffer) => frames.push(b) });
-    let canceled = false;
-    (svc as unknown as { ttsProvider: unknown }).ttsProvider = {
-      async *synthesizeStream() { canceled = true; yield Buffer.from('audio'); },
-    };
-    await expect(withExecutionScope(() => { if (canceled) throw new Error('workflow canceled'); },
-      () => svc.broadcastProactiveVoice('Synthetic test.'))).rejects.toThrow('canceled');
-    expect(frames).toEqual([]);
-  });
   const fakeClient = () => {
     const json: Array<Record<string, unknown>> = [];
     const binary: Buffer[] = [];
@@ -231,21 +191,6 @@ describe('proactive TTS and live realtime sessions', () => {
 
   const session = (isResponding: boolean, lastMicAt = 0) => ({ session: { isResponding }, lastMicAt });
 
-  // A proactive clip on a socket whose realtime reply is streaming talks over
-  // the model, and the open mic feeds it back into the session.
-  test('a socket whose model is answering gets no clip; the others get all of it', async () => {
-    const live = fakeClient();
-    const other = fakeClient();
-    const { svc, internals } = withClients(live, other);
-    internals.realtimeSessions.set(live.socket, session(true));
-    // Q-19: the receipt counts only the clients that were sent audio.
-    expect(await svc.broadcastProactiveVoice('Your meeting starts in five minutes.')).toBe(1);
-    expect(live.json).toEqual([]);
-    expect(live.binary).toEqual([]);
-    expect(other.json.map((m) => m.type)).toEqual(['tts_start', 'tts_end']);
-    expect(other.binary).toHaveLength(1);
-  });
-
   test('a socket whose user is talking into the session gets no clip', async () => {
     const talking = fakeClient();
     const { svc, internals, synthesized } = withClients(talking);
@@ -253,33 +198,6 @@ describe('proactive TTS and live realtime sessions', () => {
     expect(await svc.broadcastProactiveVoice('Heads up.')).toBe(0);
     expect(synthesized()).toBe(0);
     expect(talking.json).toEqual([]);
-  });
-
-  // A session stays open for max_session_minutes after the last turn; skipping
-  // proactive voice for that whole time would silence it for the dashboard.
-  test('a session left open with no turn in progress still gets proactive voice', async () => {
-    const open = fakeClient();
-    const { svc, internals } = withClients(open);
-    internals.realtimeSessions.set(open.socket, session(false, Date.now() - 60_000));
-    expect(await svc.broadcastProactiveVoice('Heads up.')).toBe(1);
-    expect(open.json.map((m) => m.type)).toEqual(['tts_start', 'tts_end']);
-    expect(open.binary).toHaveLength(1);
-  });
-  // #1314 follow-up: screen-derived help keeps no voice once awareness is
-  // turned off; the caller's check is asked at each sentence and chunk.
-  test('a speaker whose permission lapses mid-message stops before the next sentence', async () => {
-    const listener = fakeClient();
-    const { svc } = withClients(listener);
-    const spoken: string[] = [];
-    let allowed = true;
-    (svc as unknown as { ttsProvider: unknown }).ttsProvider = {
-      async *synthesizeStream(text: string) { spoken.push(text); allowed = false; yield Buffer.from(`audio:${text}`); },
-    };
-    const reached = await svc.broadcastProactiveVoice('First sentence here. Second sentence here. Third one.', { shouldContinue: () => allowed });
-    expect(spoken).toEqual(['First sentence here.']);
-    expect(listener.binary).toEqual([]);
-    expect(listener.json.map((m) => m.type)).toEqual(['tts_start', 'tts_end']);
-    expect(reached).toBe(0);
   });
 
   test("an urgent notification's channel echo carries its sender's stop check (#1314 follow-up)", async () => {

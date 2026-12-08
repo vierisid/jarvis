@@ -24,8 +24,8 @@
  * content (a window title is the page's own text), so what the turn does
  * AFTER it is still watched (authority/taint-gating.ts).
  *
- * Where it applies: only inside a turn the owner started on the notch, and
- * only with the notch switch on. Everywhere else `desktop_launch_app` is
+ * Where it applies: only inside a turn the owner started on the notch.
+ * Everywhere else `desktop_launch_app` is
  * reviewed on screen as before (authority/ui-intent.ts).
  */
 import { currentStanding, ownersOwnWords, type TurnStanding } from './standing.ts';

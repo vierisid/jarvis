@@ -156,8 +156,8 @@
  * data off the machine. `covers` still travels with the turn; only `send`
  * is read from it here.
  *
- * Where it applies: only inside a turn the owner started on the notch, and
- * only with the notch switch on. Dashboard chat, Telegram, background agents
+ * Where it applies: only inside a turn the owner started on the notch.
+ * Dashboard chat, Telegram, background agents
  * and workflows are judged as before.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';

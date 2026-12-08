@@ -165,7 +165,6 @@ import { notchSilent } from "../notch/silence.ts";
 import { initScriptedModelGate } from "../llm/scripted.ts";
 import { notchTurnNote } from "./notch-asks.ts";
 import { notchAgentRung } from "./notch-agents.ts";
-import { notchEnabled } from "../notch/switch.ts";
 import { createNotch, notchApiRoutes, notchIsUp, notchRefreshWhere, notchShowing, notchSuggestionsNow, notchTurnsReady, setNotchAttachments, setNotchFinishSetup, setNotchSetWatching, startNotch, stopNotchFirst } from "./notch-wiring.ts";
 import { PeerSetup } from "../peers/setup.ts";
 import { resolveExternalOrigin } from "../util/external-origin.ts";
@@ -740,7 +739,7 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
   // debug-rpc-gate.ts). The outcome is logged next to the sidecar manager (6c).
   const debugRpcState = initDebugRpcGate({ hosted: isHostedInstall(jarvisConfig) });
   // The notch's demo gate, resolved at the same moment and for the same reason.
-  const notchDemoState = initNotchDemoGate({ hosted: isHostedInstall(jarvisConfig), notch: notchEnabled() });
+  const notchDemoState = initNotchDemoGate({ hosted: isHostedInstall(jarvisConfig) });
   // The stand-in model (src/llm/scripted.ts): only on an isolated development
   // brain with that gate open, and only once a script is loaded into it.
   initScriptedModelGate({ hosted: isHostedInstall(jarvisConfig), localIntegration, devGate: notchDemoState === 'open' });
@@ -1708,127 +1707,15 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         }
         if (spawnedOn.has(sidecar.id)) return;
         spawnedOn.add(sidecar.id);
-        // With the notch on, the Pebble's cursor follower is retired (pass
-        // 12): the notch is where Jarvis lives, the pair of keys is how it
-        // is spoken to, and day one is in the notch, so the dashboard is not
-        // opened over it either. One that is still up from before the
-        // switch was turned on is closed. Only the overlay goes: the desktop
-        // app's microphone and its small status dots are not part of it.
-        if (notchEnabled()) {
-          try {
-            await sidecarManager.dispatchRPC(sidecar.id, 'pebble.close', {});
-            pebbleHotkeysRequested.delete(sidecar.id);
-          } catch { /* none was up, or an older desktop app: nothing to close */ }
-          console.log(`[ambient-ui] the notch is on: no pebble follows the cursor on ${sidecar.id}`);
-          return;
-        }
+        // The notch is where Jarvis lives, so the Pebble's cursor follower is
+        // retired (pass 12), and day one is in the notch, so the dashboard is
+        // not opened over it either. One that is still up from an older brain
+        // is closed. Only the overlay goes: the desktop app's microphone and
+        // its small status dots are not part of it.
         try {
-          // Resolved against the SIDECAR's OS, not process.platform: a hosted
-          // brain runs on a Linux VPS while the machine with the keyboard is
-          // someone's Mac. The defaults are uniform today, so this only matters
-          // the day a platform override is added -- but by then the call site
-          // would have been wrong and nobody would have noticed.
-          const hotkeys = resolvePebbleHotkeys(jarvisConfig.pebble, sidecar.os);
-          const requested = pebbleHotkeyRequestKey(hotkeys);
-          const closeFirst = shouldCloseBeforeSpawn(pebbleHotkeysRequested.get(sidecar.id), requested);
-
-          // Only alongside a change, so one config typo does not become a
-          // repeating error stream: this handler runs on every connect and once
-          // per connected sidecar, so three machines and a flapping link would
-          // otherwise reprint the same complaint indefinitely.
-          //
-          // An error rather than a warning: the user edited config.yaml on
-          // purpose and the value is being ignored. (Unlike daemon.port, a bad
-          // hotkey must not stop the daemon booting -- see
-          // src/config/pebble-hotkeys.ts for why the policies differ.)
-          if (closeFirst) {
-            for (const problem of hotkeys.problems) {
-              console.error(`[ambient-ui] ${problem}`);
-            }
-          }
-
-          // Close before the first spawn we send this sidecar, because
-          // PebbleService.Spawn is idempotent: it returns early on its
-          // `spawned` latch and DISCARDS the spec. A sidecar that outlived a
-          // daemon restart would otherwise keep its old hotkeys while
-          // answering {"spawned": true}, so someone who edited
-          // pebble.summon_hotkey and ran `jarvis restart` would be told it
-          // worked and see nothing change -- which is the whole escape hatch
-          // #563 adds, failing silently on first use.
-          //
-          // Only when what we are about to ask for differs from what we last
-          // asked this sidecar for, so an ordinary reconnect (a network blip)
-          // does not make the pebble blink. See shouldCloseBeforeSpawn for what
-          // an empty map costs after our own restart: the overlay is closed and
-          // respawned even when nothing changed, because pebble.spawn does not
-          // report back which keyspec it is actually running.
-          //
-          // The `await` here is LOAD-BEARING, not stylistic. The sidecar runs
-          // every RPC handler on its own goroutine, and its pebble service
-          // guards Spawn/Close with an atomic latch that covers the entry and
-          // not the body -- so a close overlapping a spawn can skip the hotkey
-          // teardown and leave a system-wide key monitor installed that nothing
-          // can ever remove. Awaiting the close response, which the sidecar
-          // sends after Close() returns, keeps the two strictly ordered. Do not
-          // turn this into a fire-and-forget.
-          //
-          // One caveat on that ordering: dispatchRPC RESOLVES with 'detached'
-          // rather than throwing when its initial timeout expires, so a close
-          // that takes longer than that is not actually awaited. It is treated
-          // as a failed close below, and the keyspec is then reported as
-          // requested rather than applied.
-          let closed = true;
-          if (closeFirst) {
-            try {
-              const closeResult = await sidecarManager.dispatchRPC(sidecar.id, 'pebble.close', {});
-              closed = closeResult !== 'detached';
-              if (!closed) {
-                console.warn(`[ambient-ui] pebble.close on ${sidecar.id} detached; its old hotkeys may still be registered`);
-              }
-            } catch (err) {
-              // Not swallowed. If the close did not land, Spawn's latch will
-              // discard the new keyspec and still answer {"spawned": true}, so
-              // this is the only warning anyone gets that the hotkeys they
-              // edited are not the ones running.
-              closed = false;
-              console.warn(`[ambient-ui] pebble.close on ${sidecar.id} failed; its old hotkeys may still be registered:`, err);
-            }
-          }
-
-          const result = await sidecarManager.dispatchRPC(sidecar.id, 'pebble.spawn', {
-            cursor_offset_x: 34,
-            cursor_offset_y: 40,
-            summon_hotkey: hotkeys.summon,
-            palette_hotkey: hotkeys.palette,
-          });
-          // Only remember it as asked-for when the close that makes the ask
-          // effective actually landed; otherwise the next connect retries.
-          if (closed) pebbleHotkeysRequested.set(sidecar.id, requested);
-          // "requested", not "running": pebble.spawn answers {"spawned": true}
-          // whether it applied the spec or discarded it on the latch, so the
-          // daemon cannot honestly claim more than what it asked for.
-          console.log(
-            `[ambient-ui] Native pebble spawned on ${sidecar.id}`
-            + ` (requested summon=${hotkeys.summon || 'off'}, palette=${hotkeys.palette || 'off'}):`,
-            result,
-          );
-          // W6 — push initial blinded state so the eye-strike glyph
-          // matches awareness.enabled across daemon restarts.
-          // Blinded too while desktop.enabled is off: awareness ignores captures then (#905).
-          const awarenessEnabled = ((jarvisConfig.awareness as { enabled?: boolean })?.enabled ?? true) && isDesktopEnabled();
-          sidecarManager.dispatchRPC(sidecar.id, 'pebble.set_blinded', { blinded: !awarenessEnabled })
-            .catch(() => { /* sidecar might not have the cap yet */ });
-          // Deliberately last: the pebble comes up first, then the dashboard
-          // lands behind it. Note this ties the intro to the 'pebble'
-          // capability — unreachable today (both 'pebble' and 'windows' are
-          // defaults, and LoadConfig re-adds any default a config file drops),
-          // but if pebble ever becomes disableable, hoist this call out of the
-          // pebble gate or a windows-only sidecar will see nothing at all.
-          await openFirstRunDashboard(sidecar);
-        } catch (err) {
-          spawnedOn.delete(sidecar.id);
-          console.warn(`[ambient-ui] Failed to spawn native pebble on ${sidecar.id}:`, err);
-        }
+          await sidecarManager.dispatchRPC(sidecar.id, 'pebble.close', {});
+        } catch { /* none was up, or an older desktop app: nothing to close */ }
+        console.log(`[ambient-ui] no pebble follows the cursor on ${sidecar.id}: the notch is on`);
       });
 
       sidecarManager.onSidecarDisconnected((sidecarId) => {
@@ -4542,13 +4429,11 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
     const auditTrail = new AuditTrail();
     const learner = new AuthorityLearner(authorityConfig.learning?.suggest_threshold ?? 5);
     const emergencyController = new EmergencyController();
-    if (notchEnabled()) {
-      asleepNow = () => emergencyController.getState() !== 'normal';
-      emergencyController.subscribe(() => {
-        const awarenessOn = (jarvisConfig.awareness as { enabled?: boolean } | undefined)?.enabled !== false;
-        void pushObserverPause(pebbleBlindDeps, asleepPause(observerPause(awarenessOn, isDesktopEnabled())));
-      });
-    }
+    asleepNow = () => emergencyController.getState() !== 'normal';
+    emergencyController.subscribe(() => {
+      const awarenessOn = (jarvisConfig.awareness as { enabled?: boolean } | undefined)?.enabled !== false;
+      void pushObserverPause(pebbleBlindDeps, asleepPause(observerPause(awarenessOn, isDesktopEnabled())));
+    });
     const approvalDelivery = new ApprovalDelivery();
     const deferredExecutor = new DeferredExecutor(approvalManager, auditTrail);
     deferredExecutor.setLearner(learner);
@@ -5950,8 +5835,8 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         approvalManager,
         onWorkflowApproval: request => approvalDelivery.deliver(request),
         // The rung the owner put one workflow on, on the notch (pass 11,
-        // decision F). With the notch off no workflow has one.
-        agentRung: notchAgentRung(getDb(), notchEnabled()),
+        // decision F).
+        agentRung: notchAgentRung(getDb()),
         // A card the boundary closed with its blocked effect (#1152).
         onWorkflowCardClosed: (approvalId) => {
           const request = approvalManager.getRequest(approvalId);

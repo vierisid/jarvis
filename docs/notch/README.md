@@ -1,14 +1,14 @@
 # The notch
 
-A desktop surface that is still being built: Jarvis in a shape at the top
-centre of the screen, one line at a time. It ships dark. This page states what
-"dark" guarantees, the messages that exist so far, and how to try a build.
+Jarvis in a shape at the top centre of the screen, one line at a time. It is
+always on: there is no switch, it is the app. This page states what it
+guarantees, the messages that exist so far, and how to try a build.
 
 Where things are:
 
 | What | Where |
 |---|---|
-| The switch, and telling a desktop app to host the notch | `src/notch/switch.ts`, `src/notch/attach.ts` |
+| Telling a desktop app to host the notch | `src/notch/attach.ts` |
 | What the brain and the page say to each other | `src/notch/protocol.ts` |
 | What the notch is showing, held by the brain | `src/notch/surface.ts` |
 | Canned moments for trying it, and their gate | `src/notch/demo.ts`, `src/notch/demo-gate.ts`, `src/cli/notch.ts` |
@@ -16,16 +16,13 @@ Where things are:
 | The window, its shape and its rules | `sidecar/notch*.go` |
 | The keys | `sidecar/notch_keys.go` (the deciding), `notch_keyboard.go`, `notch_keys_winlogic.go`, `notch_keys_windows.go`, `notch_keys_darwin.go` |
 
-## The switch
+## Always on
 
-- `JARVIS_NOTCH=1` in the brain's environment turns the notch on. Any other
-  value is off, including `true` (`src/notch/switch.ts`).
-- It is classified as a setting, not a secret (`JARVIS_SETTINGS_ENV_NAMES` in
-  `src/util/model-exec-env.ts`), so a brain restarted from the assistant's own
-  shell keeps the owner's choice.
+- There is no switch. Until 8 December 2026 the notch shipped dark behind
+  `JARVIS_NOTCH=1`; that variable is no longer read.
 - A desktop app advertises the capability `notch` to say it understands
   `notch.*`. It hosts nothing until the brain tells it to.
-- When a desktop app connects, a brain with the switch on sends it
+- When a desktop app connects, the brain sends it
   `notch.configure {enabled: true}` (`src/notch/attach.ts`).
 
 The decision is the brain's alone. A desktop app cannot turn the surface on by
@@ -33,25 +30,22 @@ itself, and `sidecar.yaml` has no setting for it.
 
 ## Invariants this protects
 
-1. **Off means silent.** With the switch off the brain registers no notch
-   listener, sends no `notch.*` message to any desktop app, holds no notch
-   state, and has no notch route: absent, not refused. The page's built files
-   ship in `ui/dist` like any other asset and are inert: the page draws
-   nothing until a brain answers its hello, and a brain with the switch off
-   never does.
+1. **No notch, no harm.** If the brain cannot make the notch's surface it
+   starts without it, says so on the dashboard, and the rest of the notch is
+   not made. The page's built files ship in `ui/dist` like any other asset and
+   are inert: the page draws nothing until a brain answers its hello.
 2. **Old desktop apps are left alone.** A desktop app that does not advertise
-   `notch` is never sent `notch.*`, whatever the switch says. One that
+   `notch` is never sent `notch.*`. One that
    advertises it but reports `surface: "none"` is never asked for a window.
 3. **The switch does not outlive its connection.** The desktop app keeps it in
-   memory and turns it off on disconnect, which also closes the window. A brain
-   that reconnects with the notch off says nothing, so nothing stale survives a
-   brain restart.
+   memory and turns it off on disconnect, which also closes the window, so
+   nothing stale survives a brain restart.
 4. **A malformed request changes nothing.** `notch.configure` without a boolean
    `enabled` is refused and the switch stays where it was. `notch.spawn` is
    refused while the switch is off.
-5. **`bun run dev:local` does not turn it on.** The launcher builds its
-   environment from scratch and carries `JARVIS_NOTCH` across only when the
-   caller set it to exactly `1` (`scripts/integration/dev-env.ts`).
+5. **`bun run dev:local` carries only the demo secret.** The launcher builds
+   its environment from scratch and carries `JARVIS_NOTCH_DEMO` across
+   (`scripts/integration/dev-env.ts`).
 6. **Only the brain's own page renders.** `notch.spawn` pins its URL to the
    brain origin in the enrolment token and signs it in with a short-lived
    access token, exactly as `panel.spawn` does.
@@ -100,7 +94,7 @@ itself, and `sidecar.yaml` has no setting for it.
     of its four messages is dropped, and an answer about a line that is no
     longer on the notch is dropped as late.
 13. **The demo endpoint is shut unless opened on purpose.** `POST
-    /api/notch/demo` exists only with the switch on, a `JARVIS_NOTCH_DEMO`
+    /api/notch/demo` answers only with a `JARVIS_NOTCH_DEMO`
     secret of 16 or more characters, and not on a hosted install, and every
     request must echo the secret. Otherwise it answers 404. It can make the
     notch show sample sentences, make the fixed test items (below), and, on a
@@ -324,8 +318,8 @@ What holds for all of them:
     owner's words did not ask for is asked about. An app started with
     arguments, or a shell, a script host or an installer started at all, is
     not a plain app open: it is a command by another name, here and in 44.
-    Everywhere but a notch turn, and with the switch off, opening an app is
-    reviewed on screen as it always was.
+    Everywhere but a notch turn, opening an app is reviewed on screen as it
+    always was.
     The agent is told in the per-turn part of its prompt (`NOTCH_TURN_NOTE`)
     that it does not ask on its own account before opening an app or doing
     what it was just told to, only before a delete or a payment.
@@ -726,7 +720,7 @@ What holds for all of them:
     removes files in a way none of the signs catch, or a button with no
     name the screen can read, goes ahead like anything else.
     Everywhere but a notch turn (dashboard chat, Telegram, background
-    agents, workflows), and with the switch off, nothing changes.
+    agents, workflows), nothing changes.
 24. **A tap cannot land on the wrong thing.** A line that came by itself
     takes no yes and no Esc for 0.7 s, counted in the page from when it was
     drawn. After that an Esc pressed for the app in front does land on the
@@ -804,12 +798,11 @@ one paragraph, opens as a sheet that stays until it is closed.
 33. **Words are not in a log or in a broadcast.** The brain logs how long a
     transcript was, never what it said. `notch.message` and `notch.talk` are
     not passed on to dashboards with the other desktop app events.
-34. **Nothing is spoken back.** With the switch on no reply, confirmation,
-    suggestion or workflow note is synthesised, live voice is off whatever
-    the settings say, and the desktop app refuses to play speech. The speech
-    settings are not changed: with the switch off everything speaks as it
-    did, and the settings page's voice preview still plays.
-35. **It does not listen for its name.** With the switch on the brain says so
+34. **Nothing is spoken back.** No reply, confirmation, suggestion or
+    workflow note is synthesised, live voice is off whatever the settings
+    say, and the desktop app refuses to play speech. The settings page's
+    voice preview still plays.
+35. **It does not listen for its name.** The brain says so
     when a desktop app connects, and that desktop app never opens the
     microphone for the wake word. A desktop app too old to understand still
     sends what it hears, and the brain drops it untranscribed. The talk keys
@@ -828,11 +821,10 @@ one paragraph, opens as a sheet that stays until it is closed.
     (`NOTCH_SCRIPT_TOOLS`). Words can be sent through the dev route only
     while it is the model that answers.
 
-### What this branch changes with the switch off
+### What the notch changed in the rest of the product
 
-Invariant 1 is about the notch. These are changes to the product itself, made
-because the notch needed them to be true, and they hold whether or not the
-switch is on:
+These are changes to the product itself, made because the notch needed them
+to be true:
 
 - **A payment is approved on the dashboard only** (`approvalDashboardOnly`).
   A notification button or a chat reply could approve one before. Decided by
@@ -843,8 +835,8 @@ switch is on:
   same words due in the same minute are one commitment; one cut off by a
   restart is closed, not run again; nothing is announced or run while Jarvis
   is paused; a turn that came back as error text is a failure.
-- **The audit trail has a channel `notch`**, unused while the switch is off.
-  With the switch on, since 26 November 2026, what the notch itself does is
+- **The audit trail has a channel `notch`.** Since 26 November 2026, what the
+  notch itself does is
   written there too, under the agent name of the notch and tool names that
   begin with `notch_` (see "What the notch did, written down").
 - **On Windows an app that cannot be started by its name is looked up in the
@@ -854,14 +846,13 @@ switch is on:
   started as the Start menu starts it, when exactly one app answers to it.
 - **The wake listener opens the microphone when the brain has answered the
   registration**, not at the moment of connecting (`wakeHold`,
-  `sidecar/pebble_wake.go`). A brain with the switch off answers at once, so
-  this is milliseconds; a brain too old to answer is given three seconds.
+  `sidecar/pebble_wake.go`). A brain too old to answer is given three
+  seconds.
 - **A recording on the talk keys ended by a slip is a new key action**
   (`talk-cancel`). The keys are only watched while a notch is up.
 - **The turn store has a door for the brain itself**
   (`BriefChatTransport.submit`, `onEvent`, `cancelTurn`) and a rule for
-  whether a spoken reply may be spoken (`speakAllowed`). Nothing calls them
-  with the switch off.
+  whether a spoken reply may be spoken (`speakAllowed`).
 - **A sheet row that opens something shows its small word** (the page's
   `blocks.ts`). No sheet used both before.
 - **An app is found by the way a person says its name**
@@ -905,11 +896,10 @@ switch is on:
   fraction of the main display. Refused on a window that runs as
   administrator, where Windows would drop it without a word.
 
-And these are behind the switch:
+And these hold with a notch up:
 
 - **Pause also holds the model loops** (`setPauseHoldsLoops`, `whenRunnable`).
-  Background model calls wait for Resume. One line in `daemon/index.ts`
-  makes it the rule everywhere.
+  Background model calls wait for Resume.
 - **Suggestions join the count** and are not spoken or toasted.
 - **Nothing is spoken and nothing listens for the wake word** (invariants 34
   and 35).
@@ -3500,8 +3490,8 @@ way), not done, may have been done, taken back.
     all the same. A table that cannot be made when the notch is attached is
     one line in the log: the notch starts, and writes nothing down.
 268. **It is kept as long as the audit trail is.** Nothing is cleared. The
-    table is made when the notch is attached: with the switch off there is
-    no table and nothing is written.
+    table is made when the notch is attached: with no notch there is no
+    table and nothing is written.
 
 What is written down, and where:
 
@@ -4632,7 +4622,7 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
 - On Linux the window opens as an ordinary always-on-top panel: no shape, no
   focus rule, no fullscreen rule.
 - There is no per-machine opt-out: every desktop app that advertises the
-  capability is told to host it when the brain's switch is on.
+  capability is told to host it.
 
 ## Messages
 
@@ -4662,7 +4652,7 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
 | brain to desktop app | `notch.hold` | `{what, ms}` (up to five minutes), or `{}` to hold nothing | `{held}`. With the talk keys down, "Put (what) here" stands beside the pointer over a place that can take it |
 | brain to desktop app | `recorder_start` field `quiet` | `true` for a recording started from the notch | The pebble's line and the two notifications are left out for that recording. Its `ui_interaction` events now also carry `press_keys` steps, and for a click `win`, `pt` and `mods` |
 | brain to desktop app | `panel.spawn` field `center` | `true` for the card that says it is installed | The panel is placed in the middle of the main screen, a little above the centre, whatever `bounds` says of its place. Without a frame it also gets round corners where the system gives them. An older desktop app ignores the field |
-| brain to desktop app | `register_ack` field `notch` | `true` when the switch is on; absent otherwise | The desktop app does not open the microphone for the wake word |
+| brain to desktop app | `register_ack` field `notch` | always `true` (absent from a brain older than 8 December 2026 that had the notch off) | The desktop app does not open the microphone for the wake word |
 
 The page talks to the desktop app through these functions on `window`:
 
@@ -4926,8 +4916,8 @@ A window cut to a polygon has a stepped edge: each pixel is in or out.
 
 ## Trying a build
 
-One command builds the desktop app from the checkout and runs the brain with
-the switch on, against data kept apart from any installed Jarvis:
+One command builds the desktop app from the checkout and runs the brain,
+against data kept apart from any installed Jarvis:
 
 ```sh
 scripts/notch/try.sh
@@ -5249,10 +5239,9 @@ belong to the machine's owner and to whoever holds the signing key:
   `signing` environment that is limited to `main` and release tags, so a branch
   build cannot use it as things stand.
 
-With the switch on and a current desktop app connected, the brain prints:
+With a current desktop app connected, the brain prints:
 
 ```
-[notch] switch on
 [notch] "notch-dev" ready, surface: window
 [notch] "notch-dev" is showing the notch
 ```

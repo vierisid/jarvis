@@ -199,7 +199,7 @@ describe('the environment the engine runs in', () => {
     CLAUDE_CODE_ENTRYPOINT: 'sdk-ts', CLAUDECODE: '1', AI_AGENT: 'claude-code/2.1', CLAUDE_CODE_SESSION_ID: 's', CLAUDE_PROJECT_DIR: '/p',
     COLLAB_INTERACTIVE: '0', COLLAB_UNATTENDED_TASKS: '1', COLLAB_DATA_DIR: '/elsewhere', COLLAB_CHANNELS: '0', COLLAB_DESKTOP_NOTIFY: '1',
     COLLAB_SERVER_URL: 'https://collab.invalid', COLLAB_KEYSTORE: 'file', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus',
-    JARVIS_NOTCH: '1', JARVIS_DEBUG_RPC: 'secret', OPENAI_API_KEY: 'sk-x', ANTHROPIC_API_KEY: 'sk-y',
+    JARVIS_NOTCH_DEMO: 'a-secret-of-sixteen-or-more', JARVIS_DEBUG_RPC: 'secret', OPENAI_API_KEY: 'sk-x', ANTHROPIC_API_KEY: 'sk-y',
   };
 
   test('nothing of a coding agent reaches it: the engine would take itself for a session nobody watches', () => {
@@ -209,7 +209,7 @@ describe('the environment the engine runs in', () => {
 
   test('nothing of the brain reaches it', () => {
     const env = engineEnv(base, '/data/peers');
-    for (const name of ['JARVIS_NOTCH', 'JARVIS_DEBUG_RPC', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY']) expect(env[name]).toBeUndefined();
+    for (const name of ['JARVIS_NOTCH_DEMO', 'JARVIS_DEBUG_RPC', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY']) expect(env[name]).toBeUndefined();
   });
 
   test('its folder, its notices and its silence are set here, whatever was set outside', () => {

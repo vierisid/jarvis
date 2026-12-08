@@ -1,15 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { appOpenNeedsNoApproval, ownerAskedOnNotch, plainAppOpen } from './app-open.ts';
 import { approvalDashboardOnly, approvalDecidableBy, DASHBOARD_DECIDER, NOTCH_DECIDER } from './approval.ts';
 import { rawUiGate } from './ui-intent.ts';
 import { resolveToolGate } from './tool-action-map.ts';
 import { withBriefTurn } from '../brief/chat-context.ts';
 import { inTurnOf } from './standing-fixture.ts';
-import { NOTCH_SWITCH } from '../notch/switch.ts';
 
-let before: string | undefined;
-beforeEach(() => { before = process.env[NOTCH_SWITCH]; process.env[NOTCH_SWITCH] = '1'; });
-afterEach(() => { if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before; });
 
 const open = (executable: unknown, args?: unknown): Record<string, unknown> => ({ executable, ...(args === undefined ? {} : { args }) });
 /** Runs `fn` inside a turn the owner spoke on the notch. */
@@ -109,11 +105,6 @@ describe('where it needs no approval', () => {
     expect(inTurnOf('shown', () => ownerAskedOnNotch())).toBe(false);
     expect(inTurnOf('shown', () => appOpenNeedsNoApproval('desktop_launch_app', open('steam')))).toBe(false);
     expect(inTurnOf('shown', () => rawUiGate('desktop_launch_app', open('steam'))?.confirm)).toBe('always');
-  });
-
-  test('never with the notch switch off', () => {
-    delete process.env[NOTCH_SWITCH];
-    expect(spoken(() => appOpenNeedsNoApproval('desktop_launch_app', open('steam')))).toBe(false);
   });
 
   test('the review that every desktop action gets is lifted for it, and for nothing else', () => {

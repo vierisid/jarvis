@@ -10,7 +10,6 @@ import { setOwnerWordProbe } from '../authority/owner-word.ts';
 import { buildTaintGating } from '../authority/taint-gating.ts';
 import { withBriefTurn } from '../brief/chat-context.ts';
 import { inTurnOf } from '../authority/standing-fixture.ts';
-import { NOTCH_SWITCH } from '../notch/switch.ts';
 import type { RoleDefinition } from '../roles/types.ts';
 import { closeDb, initDatabase } from '../vault/schema.ts';
 import { AgentOrchestrator } from './orchestrator.ts';
@@ -52,9 +51,8 @@ const namedLikeNotch = <T>(fn: () => T): T =>
 const onDashboard = <T>(fn: () => T): T =>
   withBriefTurn({ conversationId: 'c', turnId: 't', requestId: 'req-1', signal: new AbortController().signal, progress: () => {} }, fn);
 
-let before: string | undefined;
-beforeEach(() => { before = process.env[NOTCH_SWITCH]; process.env[NOTCH_SWITCH] = '1'; initDatabase(':memory:', { quiet: true }); });
-afterEach(() => { if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before; closeDb(); });
+beforeEach(() => { initDatabase(':memory:', { quiet: true }); });
+afterEach(() => { closeDb(); });
 
 describe('"open Steam", asked on the notch', () => {
   test('opens it, with no approval', async () => {
@@ -214,25 +212,15 @@ describe('everywhere else it is asked about as it always was', () => {
     }
     expect(h.calls).toHaveLength(1);
   });
-
-  test('and with the notch switch off, also in a turn that carries a notch id', async () => {
-    delete process.env[NOTCH_SWITCH];
-    const h = build();
-    expect(String(await onNotch(() => h.run('desktop_click', { element_id: 52 }, new Set())))).toContain('AWAITING_APPROVAL');
-    expect(h.calls).toEqual([]);
-  });
 });
 
 describe('everywhere else, opening an app is reviewed as it always was', () => {
-  test('a dashboard turn, a turn with no chat behind it, and the notch switch off', async () => {
+  test('a dashboard turn, and a turn with no chat behind it', async () => {
     const dashboard = build();
     expect(String(await onDashboard(() => dashboard.run('desktop_launch_app', { executable: 'steam' }, new Set())))).toContain('AWAITING_APPROVAL');
     const bare = build();
     expect(String(await bare.run('desktop_launch_app', { executable: 'steam' }, new Set()))).toContain('AWAITING_APPROVAL');
-    delete process.env[NOTCH_SWITCH];
-    const off = build();
-    expect(String(await onNotch(() => off.run('desktop_launch_app', { executable: 'steam' }, new Set())))).toContain('AWAITING_APPROVAL');
-    expect([dashboard.calls.length, bare.calls.length, off.calls.length]).toEqual([0, 0, 0]);
+    expect([dashboard.calls.length, bare.calls.length]).toEqual([0, 0]);
   });
 });
 

@@ -38,7 +38,7 @@ function fake(options: { browser?: boolean; fail?: string; calendar?: boolean } 
   return { deps, went, ran, thought, looked };
 }
 
-afterEach(() => { initNotchDemoGate({ hosted: false, notch: true }, {}); });
+afterEach(() => { initNotchDemoGate({ hosted: false }, {}); });
 
 describe('the mail study route', () => {
   const ask = (routes: ReturnType<typeof notchRoutes>, body: unknown, token?: string): Promise<Response> =>
@@ -52,27 +52,27 @@ describe('the mail study route', () => {
   // not be there for anyone who does not hold the secret the brain was started with.
   test('is not there without the secret, with a wrong one, or with the gate shut', async () => {
     const { deps, went } = fake();
-    const routes = notchRoutes(true, { study: deps });
+    const routes = notchRoutes({ study: deps });
     const body = { op: 'navigate', url: 'https://mail.google.com/mail/u/0/' };
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     expect((await ask(routes, body)).status).toBe(404);
     expect((await ask(routes, body, 'not-the-secret-at-all')).status).toBe(404);
-    initNotchDemoGate({ hosted: true, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
+    initNotchDemoGate({ hosted: true }, { [NOTCH_DEMO_ENV]: SECRET });
     expect((await ask(routes, body, SECRET)).status).toBe(404);
-    initNotchDemoGate({ hosted: false, notch: true }, {});
+    initNotchDemoGate({ hosted: false }, {});
     expect((await ask(routes, body, SECRET)).status).toBe(404);
     expect(went).toEqual([]);
   });
 
   test('is not there on a brain that was given no study', async () => {
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
-    expect((await ask(notchRoutes(true, {}), { op: 'run', name: 'shape-signin' }, SECRET)).status).toBe(404);
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
+    expect((await ask(notchRoutes({}), { op: 'run', name: 'shape-signin' }, SECRET)).status).toBe(404);
   });
 
   test('with the secret, goes to Gmail', async () => {
     const { deps, went } = fake();
-    initNotchDemoGate({ hosted: false, notch: true }, { [NOTCH_DEMO_ENV]: SECRET });
-    const res = await ask(notchRoutes(true, { study: deps }), { op: 'navigate', url: 'https://mail.google.com/mail/u/0/' }, SECRET);
+    initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
+    const res = await ask(notchRoutes({ study: deps }), { op: 'navigate', url: 'https://mail.google.com/mail/u/0/' }, SECRET);
     expect(res.status).toBe(200);
     expect(went).toEqual([{ url: 'https://mail.google.com/mail/u/0/' }]);
   });

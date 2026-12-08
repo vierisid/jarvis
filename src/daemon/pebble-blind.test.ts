@@ -87,16 +87,16 @@ test('the daemon pushes the observer pause on connect, on the long-press, and fr
   expect(index.match(/pushObserverPause\(pebbleBlindDeps, observerPause\(/g)).toBeNull();
 });
 
-test('sleep means it sees nothing: with the notch on, going to sleep and waking push the pause', () => {
+test('sleep means it sees nothing: going to sleep and waking push the pause', () => {
   // Asleep, both observers are paused whatever the switches say; awake, the switches decide.
   expect(whileAsleep({ screen: false, clipboard: false }, true)).toEqual({ screen: true, clipboard: true });
   expect(whileAsleep({ screen: false, clipboard: false }, false)).toEqual({ screen: false, clipboard: false });
   expect(whileAsleep({ screen: true, clipboard: false }, false)).toEqual({ screen: true, clipboard: false });
   const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
   const sleep = index.slice(index.indexOf('const emergencyController = new EmergencyController();'), index.indexOf('const approvalDelivery = new ApprovalDelivery();'));
-  // Only with the notch on, and on every change of the pause.
-  expect(sleep).toMatch(/if \(notchEnabled\(\)\) \{[\s\S]*asleepNow = \(\) => emergencyController\.getState\(\) !== 'normal';[\s\S]*emergencyController\.subscribe\(\(\) => \{[\s\S]*pushObserverPause\(pebbleBlindDeps, asleepPause\(/);
-  // With the notch off nothing is asleep, so nothing changes.
+  // On every change of the pause.
+  expect(sleep).toMatch(/asleepNow = \(\) => emergencyController\.getState\(\) !== 'normal';[\s\S]*emergencyController\.subscribe\(\(\) => \{[\s\S]*pushObserverPause\(pebbleBlindDeps, asleepPause\(/);
+  // Before the controller is made nothing is asleep.
   expect(index).toContain('let asleepNow: () => boolean = () => false;');
 });
 

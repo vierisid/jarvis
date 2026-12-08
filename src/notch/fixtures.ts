@@ -36,7 +36,7 @@
  *             the file is the proof that it ran once.
  *
  * The route that reaches this is behind the demo gate (./demo-gate.ts): a
- * secret, never on a hosted install, and absent with the notch switch off.
+ * secret, and never on a hosted install.
  */
 import type { ToolRegistry } from '../actions/tools/registry.ts';
 import type { ApprovalManager, ApprovalRequest } from '../authority/approval.ts';

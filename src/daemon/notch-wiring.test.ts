@@ -1,6 +1,6 @@
 /**
- * The notch's part of the brain's start (./notch-wiring.ts), held by what it does: with the switch off nothing
- * of it is made and Pause keeps its meaning; a part that cannot be made leaves the brain up, puts back what
+ * The notch's part of the brain's start (./notch-wiring.ts), held by what it does: with no surface nothing
+ * more of it is made and Pause keeps its meaning; a part that cannot be made leaves the brain up, puts back what
  * was set for it and tells the dashboard; a notch that is made is held for the way down; and on the way down
  * the notch is stopped first, with the commitment executor beside it.
  *
@@ -23,7 +23,6 @@ import * as wiring from './notch-wiring.ts';
 
 const { createNotch, notchIsUp, notchRefreshWhere, notchShowing, notchSuggestionsNow, notchTurnsReady, resetNotchWiring, startNotch, stopNotchFirst } = wiring;
 
-const realSwitch = process.env.JARVIS_NOTCH;
 const realError = console.error;
 const printed: string[] = [];
 const told: string[] = [];
@@ -50,7 +49,6 @@ afterEach(() => {
   setOwnerWordProbe(null);
   setNotchFrontSource(null);
   setCaptureGuard(null);
-  if (realSwitch === undefined) delete process.env.JARVIS_NOTCH; else process.env.JARVIS_NOTCH = realSwitch;
   closeDb();
 });
 
@@ -87,16 +85,7 @@ const late = (over: Record<string, unknown> = {}) => ({
 const holdsLoops = (): boolean => { setActiveEmergencyController(paused); paused.pause(); const holds = pauseIsHolding(); paused.resume(); return holds; };
 
 describe('the surface, made where a desktop app may connect', () => {
-  test('with the switch off nothing of the notch is made, and no listener is asked for', () => {
-    delete process.env.JARVIS_NOTCH;
-    const { manager, asked } = sidecars();
-    createNotch(early(manager));
-    expect(wiring.notchSurface).toBeNull();
-    expect(asked).toEqual([]);
-  });
-
   test('one that cannot be made leaves the brain up: no surface, and the dashboard is told once', () => {
-    process.env.JARVIS_NOTCH = '1';
     const { manager } = sidecars({ onEvent: () => { throw new Error('no port'); } });
     expect(() => createNotch(early(manager))).not.toThrow();
     expect(wiring.notchSurface).toBeNull();
@@ -107,9 +96,10 @@ describe('the surface, made where a desktop app may connect', () => {
 });
 
 describe('the real things on the notch', () => {
-  test('with no surface nothing is made, and Pause keeps its meaning of the switch being off', () => {
-    delete process.env.JARVIS_NOTCH;
-    createNotch(early(sidecars().manager));
+  test('with no surface nothing is made, and Pause keeps its meaning of a brain with no notch', () => {
+    // A surface that could not be made: the rest of the notch is not made either.
+    createNotch(early(sidecars({ onEvent: () => { throw new Error('no port'); } }).manager));
+    expect(wiring.notchSurface).toBeNull();
     const { manager, asked } = sidecars();
     // Left on by something before: the start of the notch puts it back to off.
     setPauseHoldsLoops(true);
@@ -121,7 +111,6 @@ describe('the real things on the notch', () => {
   });
 
   test('a making that throws leaves the brain up: no notch, what was set for it put back, and the dashboard told', () => {
-    process.env.JARVIS_NOTCH = '1';
     createNotch(early(sidecars().manager));
     expect(wiring.notchSurface).not.toBeNull();
     let asked = 0;
@@ -143,7 +132,6 @@ describe('the real things on the notch', () => {
   });
 
   test('a notch that is made is held for the way down, and Pause holds the loops', () => {
-    process.env.JARVIS_NOTCH = '1';
     createNotch(early(sidecars().manager));
     const stops: string[] = [];
     // The real things on the notch, made by a stand-in: the wiring around them is what is held here.

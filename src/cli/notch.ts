@@ -60,7 +60,7 @@ export async function cmdNotch(args: string[], deps: NotchCliDeps = defaultDeps)
   const secret = deps.env[NOTCH_DEMO_ENV];
   if (!secret) {
     deps.err(`${NOTCH_DEMO_ENV} is not set.`);
-    deps.err(`Start the brain with JARVIS_NOTCH=1 and ${NOTCH_DEMO_ENV}=<a secret of 16 or more characters>, then run this with the same ${NOTCH_DEMO_ENV}.`);
+    deps.err(`Start the brain with ${NOTCH_DEMO_ENV}=<a secret of 16 or more characters>, then run this with the same ${NOTCH_DEMO_ENV}.`);
     return 2;
   }
   const port = givenPort ?? deps.port();
@@ -86,7 +86,7 @@ export async function cmdNotch(args: string[], deps: NotchCliDeps = defaultDeps)
 
   if (res.status === 404) {
     deps.err(`The brain on port ${port} has no notch ${what}.`);
-    deps.err(`Either it was started without JARVIS_NOTCH=1 and a ${NOTCH_DEMO_ENV} secret, or its secret is not this one.`);
+    deps.err(`Either it was started without a ${NOTCH_DEMO_ENV} secret, or its secret is not this one.`);
     return 1;
   }
   if (res.status === 400) {

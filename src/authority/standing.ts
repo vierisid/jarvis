@@ -65,7 +65,6 @@
  * that had read nothing asked back starts as any typed turn does.
  */
 import { currentBriefTurn, type BriefExecutionContext } from '../brief/chat-context.ts';
-import { notchEnabled } from '../notch/switch.ts';
 import { OWNER_ACTS, type OwnerAct } from './words-cover.ts';
 
 /** Who wrote the words of a turn started on the notch. */
@@ -177,12 +176,11 @@ export function revokeStanding(context: BriefExecutionContext): void {
 
 /**
  * The standing of the turn the code running now belongs to, while that turn
- * is still going. Null with the notch switch off, outside a turn, in a turn
+ * is still going. Null outside a turn, in a turn
  * that was given none, and once the turn has ended or been stopped (Esc):
  * whatever it left running has no standing from it.
  */
 export function currentStanding(): TurnStanding | null {
-  if (!notchEnabled()) return null;
   const turn = currentBriefTurn();
   if (!turn || turn.over === true || turn.signal.aborted) return null;
   return granted.get(turn) ?? null;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the desktop app from this checkout and run the brain with the notch
-# switch on, against data that is kept apart from any installed Jarvis.
+# Build the desktop app from this checkout and run the brain with the notch,
+# against data that is kept apart from any installed Jarvis.
 #
 #   scripts/notch/try.sh              build, start everything (Ctrl-C stops the brain)
 #   scripts/notch/try.sh --token      also print a fresh enrolment token
@@ -253,7 +253,7 @@ mkdir -p "$DATA_DIR"
 TOKEN=""
 if [ "$FRESH_TOKEN" = 1 ] || [ ! -f "$DATA_DIR/.notch-enrolled" ]; then
   say "Enrolment token for the desktop app"
-  ENROLLED="$(JARVIS_NOTCH=1 bun run dev:local --data-dir "$DATA_DIR" --port "$PORT" --enroll "$DEVICE")"
+  ENROLLED="$(bun run dev:local --data-dir "$DATA_DIR" --port "$PORT" --enroll "$DEVICE")"
   printf '%s\n' "$ENROLLED"
   TOKEN="$(printf '%s\n' "$ENROLLED" | grep -E '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' | tail -n 1 || true)"
   date > "$DATA_DIR/.notch-enrolled"
@@ -271,7 +271,7 @@ if [ ! -s "$DEMO_SECRET_FILE" ]; then
 fi
 export JARVIS_NOTCH_DEMO="$(cat "$DEMO_SECRET_FILE")"
 
-say "Starting the brain with the notch switch on"
+say "Starting the brain"
 echo "Data:  $DATA_DIR   (separate from any installed Jarvis)"
 echo "Brain: http://localhost:$PORT"
 echo "Demo:  in a second terminal, run scripts/notch/demo.sh"
@@ -325,4 +325,4 @@ fi
 # would otherwise find it here, before the notch is up.
 echo "Ready when a line of the brain says that \"$DEVICE\" shows the notch."
 echo
-JARVIS_NOTCH=1 exec bun run dev:local --data-dir "$DATA_DIR" --port "$PORT"
+exec bun run dev:local --data-dir "$DATA_DIR" --port "$PORT"

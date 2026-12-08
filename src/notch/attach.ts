@@ -3,9 +3,8 @@
  *
  * The decision is the brain's alone. A desktop app advertises the `notch`
  * capability to say it understands `notch.*`; it hosts nothing until the brain
- * sends `notch.configure {enabled: true}`. That keeps "dark" in one place: a
- * desktop app cannot turn the surface on by itself, and a brain with the
- * switch off never mentions it.
+ * sends `notch.configure {enabled: true}`, which every brain does: the notch is
+ * always on.
  */
 
 /** The capability a desktop app advertises when it understands `notch.*`. */
@@ -24,7 +23,6 @@ export interface NotchSidecar {
 }
 
 export interface AttachNotchOptions {
-  enabled: boolean;
   /** The page the notch shows. It must be on the brain's own origin. */
   pageUrl?: string;
   log?: (line: string) => void;
@@ -159,11 +157,8 @@ export interface NotchReopen {
 }
 
 export function attachNotch(port: NotchSidecarPort, options: AttachNotchOptions): void {
-  // Off: register nothing, so no later code path can reach dispatchRPC.
-  if (!options.enabled) return;
   const log = options.log ?? ((line: string) => console.log(line));
   const wait = options.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
-  log('[notch] switch on');
   /** Which connection of a desktop app is the newest: an older one's second try is not made. */
   const turns = new Map<string, number>();
 

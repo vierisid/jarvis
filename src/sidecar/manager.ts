@@ -35,7 +35,6 @@ import { classifySidecarVersion, isUpdateAvailable, SIDECAR_LATEST_VERSION, SIDE
 import { chmodWithWarning, secureDirectory, secureWriteFile } from '../util/fs-secure.ts';
 import { computeAnonId } from '../telemetry/anon-id.ts';
 import { loadOrGenerateSidecarKeys, enrollDevice, buildEnrollmentUrls, isLocalhostBrainUrl } from './enrollment.ts';
-import { notchEnabled } from '../notch/switch.ts';
 
 export { buildEnrollmentUrls, isLocalhostBrainUrl } from './enrollment.ts';
 
@@ -899,10 +898,9 @@ export class SidecarManager implements Service {
               update_status: verdict,
               latest: SIDECAR_LATEST_VERSION,
               ...(verdict === 'suggested' ? { update_suggested: true, recommended: SIDECAR_RECOMMENDED_VERSION } : {}),
-              // With the notch on Jarvis does not listen for its name, and a
-              // desktop app told so here never opens the microphone for it.
-              // A brain with the switch off does not mention the notch.
-              ...(notchEnabled() ? { notch: true } : {}),
+              // The notch is always on: Jarvis does not listen for its name,
+              // and a desktop app told so here never opens the microphone for it.
+              notch: true,
             }));
           } catch { /* best-effort */ }
           if (verdict === 'suggested') {

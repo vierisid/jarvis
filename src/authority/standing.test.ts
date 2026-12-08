@@ -7,13 +7,9 @@ import { ownerAskedOnNotch } from './app-open.ts';
 import { NOTCH_SHOWN_SOURCE, currentStanding, grantStanding, isUnusedStanding, mintStanding, ownersOwnWords, revokeStanding, type TurnStanding } from './standing.ts';
 import { currentBriefTurn, outsideBriefTurn, withBriefTurn, type BriefExecutionContext } from '../brief/chat-context.ts';
 import { BriefChatTransport, type ScopedChatInput } from '../brief/chat-transport.ts';
-import { NOTCH_SWITCH } from '../notch/switch.ts';
 import { getOrCreateConversation } from '../vault/conversations.ts';
 import { closeDb, getDb, initDatabase } from '../vault/schema.ts';
 
-let before: string | undefined;
-beforeEach(() => { before = process.env[NOTCH_SWITCH]; process.env[NOTCH_SWITCH] = '1'; });
-afterEach(() => { if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before; });
 
 /** A standing as it is made when nothing is said of its words: they cover nothing. */
 const of = (origin: TurnStanding['origin']): TurnStanding => ({ origin, words: '', own: '', covers: [], answers: false, held: [], earlier: [] });
@@ -115,7 +111,7 @@ describe('a standing is made in one place and tied to one turn', () => {
     expect(standing.origin).toBe('shown');
   });
 
-  test('it ends with the turn, with Esc, with the switch, and outside the turn', () => {
+  test('it ends with the turn, with Esc, and outside the turn', () => {
     const controller = new AbortController();
     const context = bare('req-1', controller);
     grantStanding(context, mintStanding('spoken'));
@@ -123,13 +119,7 @@ describe('a standing is made in one place and tied to one turn', () => {
     expect(currentStanding()).toBeNull();
     // Detached work (a background task) leaves the turn, and its standing with it.
     expect(withBriefTurn(context, () => outsideBriefTurn(() => currentStanding()))).toBeNull();
-    delete process.env[NOTCH_SWITCH];
-    expect(withBriefTurn(context, () => currentStanding())).toBeNull();
-    process.env[NOTCH_SWITCH] = '1';
     expect(withBriefTurn(context, () => ownerAskedOnNotch())).toBe(true);
-    process.env[NOTCH_SWITCH] = 'true';
-    expect(withBriefTurn(context, () => currentStanding())).toBeNull();
-    process.env[NOTCH_SWITCH] = '1';
     controller.abort();
     expect(withBriefTurn(context, () => currentStanding())).toBeNull();
     const ended = bare('req-2');

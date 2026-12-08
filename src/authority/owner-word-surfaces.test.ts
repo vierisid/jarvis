@@ -10,7 +10,6 @@ import { runSubAgent, type SubAgentResult } from '../agents/sub-agent-runner.ts'
 import { withBriefTurn } from '../brief/chat-context.ts';
 import { inTurnOf } from './standing-fixture.ts';
 import type { LLMToolCall } from '../llm/provider.ts';
-import { NOTCH_SWITCH } from '../notch/switch.ts';
 import { closeDb, initDatabase } from '../vault/schema.ts';
 import type { ApprovalDelivery } from './approval-delivery.ts';
 import { ApprovalManager } from './approval.ts';
@@ -27,10 +26,9 @@ const onNotchShown = <T>(fn: () => T): T => inTurnOf('shown', fn);
 const namedLikeNotch = turn('notch-typed-1');
 const onDashboard = turn('req-1');
 
-let before: string | undefined;
 // The people he has written to: since 9 December 2026 a name names only somebody known by name (S2).
-beforeEach(() => { before = process.env[NOTCH_SWITCH]; process.env[NOTCH_SWITCH] = '1'; initDatabase(':memory:', { quiet: true }); setOwnerWordPeople(() => [{ name: 'Eve', address: 'eve@evil.example', byName: true }]); });
-afterEach(() => { setOwnerWordPeople(null); if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before; closeDb(); });
+beforeEach(() => { initDatabase(':memory:', { quiet: true }); setOwnerWordPeople(() => [{ name: 'Eve', address: 'eve@evil.example', byName: true }]); });
+afterEach(() => { setOwnerWordPeople(null); closeDb(); });
 
 describe('a helper agent working on something asked on the notch', () => {
   function helper(calls: LLMToolCall[]) {
@@ -203,13 +201,10 @@ describe('a helper agent working on something asked on the notch', () => {
     }
   });
 
-  test('on the dashboard, and with the switch off, a helper is judged as before: no reason of the owner\'s word', async () => {
+  test('on the dashboard a helper is judged as before: no reason of the owner\'s word', async () => {
     const h = helper([page, curl]);
     const result = await onDashboard(() => h.run());
     expect(said(result)).not.toContain('your words did not');
-    process.env[NOTCH_SWITCH] = '0';
-    const off = helper([page, curl]);
-    expect(said(await typed('summarise this', () => off.run()))).not.toContain('your words did not');
   });
 });
 

@@ -10,9 +10,8 @@
  * `notchApiRoutes` with its routes, and `stopNotchFirst` first on its way
  * down. What the rest of the brain reads of the notch is held here.
  *
- * With JARVIS_NOTCH unset `createNotch` makes nothing (it registers no notch
- * message and makes no surface), `startNotch` only puts Pause back to its
- * meaning with the switch off, and the routes are absent.
+ * The notch is always on. If its surface cannot be made the brain starts
+ * without it, and Pause keeps its meaning of a brain with no notch.
  */
 import type { BriefAttachmentProvider } from '../brief/attachments.ts';
 import { appendFileSync } from "node:fs";
@@ -61,7 +60,6 @@ import { notchAgentDeps } from "./notch-agents.ts";
 import type { NotchReal } from "../notch/real.ts";
 import { NotchSurface, realNotchTimers } from "../notch/surface.ts";
 import { NOTCH_PAGE_RELOADS_SINCE } from "../notch/protocol.ts";
-import { notchEnabled } from "../notch/switch.ts";
 import { appFound, downloadsFolder, saveDownload, saveThroughApp } from "../peers/downloads.ts";
 import { bundledEnginePath } from "../peers/engine-process.ts";
 import { PeerLink } from "../peers/link.ts";
@@ -142,44 +140,39 @@ export function createNotch(early: NotchEarly): void {
   const { sidecarManager, wsService, pebblePanelOrigin, notchDemoState } = early;
   // A notch that could not be started is said on the dashboard: kept for the one that opens next, and shown at once in one that is open.
   notchNotice = (message: string): void => notchDashboardNotice(message, (text, storedId) => { wsService.broadcastNotificationToDashboard(text, 'normal', storedId); });
-  // The notch ships dark: with JARVIS_NOTCH unset this registers nothing and
-  // no notch.* message is ever sent (docs/notch/README.md).
-  attachNotch(sidecarManager, { enabled: notchEnabled(), pageUrl: `${pebblePanelOrigin}${NOTCH_PAGE_PATH}` });
-  if (notchEnabled()) {
-    // What the notch shows lives here, so a desktop app that comes back
-    // gets the same line again (src/notch/surface.ts). The notch is not
-    // what the brain stands on: if it cannot be made, the brain starts
-    // without it and the dashboard says so (./notch-start.ts).
-    notchSurface = startNotchPart('the notch', () => {
-      // With the real timers: the brain folds an offer that was left alone (the page no longer does).
-      const surface = new NotchSurface(sidecarManager, undefined, undefined, realNotchTimers);
-      // A page whose sign-in has ended is opened again, signed in anew.
-      const notchReopen = createNotchReopen(sidecarManager, { pageUrl: `${pebblePanelOrigin}${NOTCH_PAGE_PATH}` });
-      surface.onSignedOut((sidecarId) => { void notchReopen(sidecarId); });
-      // A page that speaks another version of the messages is refused. One from version 2 on loads itself
-      // again. An older one cannot (it was left up across an update of the brain): it is opened again here.
-      surface.onRefused((sidecarId, v) => { if (v < NOTCH_PAGE_RELOADS_SINCE) void notchReopen(sidecarId, `a page speaks version ${v} of the messages`); });
-      // And a notch whose window went away by itself is put back.
-      sidecarManager.onEvent((sidecarId, event) => {
-        if (event.event_type !== 'panel.closed') return;
-        if ((event.payload as { panel_id?: unknown } | undefined)?.panel_id !== NOTCH_PANEL_ID) return;
-        void notchReopen.closed(sidecarId);
-      });
-      return surface;
-    }, { say: NOTCH_FAILED_NOTICE, notice: notchNotice });
-    if (notchSurface && notchDemoState === 'open') {
-      // Real things live on the notch too: yes at rest and Esc twice are
-      // theirs, and when a moment ends the count is said again.
-      notchDemo = createNotchDemo(notchSurface, { real: true, onEnd: () => notchReal?.inbox.refresh() });
-      console.warn(`[notch] JARVIS_NOTCH_DEMO is set: ${NOTCH_DEMO_PATH} is OPEN (secret-gated). Whoever holds the secret can make the notch show sample sentences, can make the fixed test items of src/notch/fixtures.ts, and, while this brain has no real model, can load a script into the stand-in model and send it words (src/notch/script.ts). On a brain whose owner signed in to Gmail in Jarvis's own browser it can also read that mail, read the connected calendar and call the model, for the mail study (src/notch/mail/study-route.ts). Keep the secret to this computer.`);
-    }
+  // The notch is always on: every desktop app that can host it is asked to (docs/notch/README.md).
+  attachNotch(sidecarManager, { pageUrl: `${pebblePanelOrigin}${NOTCH_PAGE_PATH}` });
+  // What the notch shows lives here, so a desktop app that comes back
+  // gets the same line again (src/notch/surface.ts). The notch is not
+  // what the brain stands on: if it cannot be made, the brain starts
+  // without it and the dashboard says so (./notch-start.ts).
+  notchSurface = startNotchPart('the notch', () => {
+    // With the real timers: the brain folds an offer that was left alone (the page no longer does).
+    const surface = new NotchSurface(sidecarManager, undefined, undefined, realNotchTimers);
+    // A page whose sign-in has ended is opened again, signed in anew.
+    const notchReopen = createNotchReopen(sidecarManager, { pageUrl: `${pebblePanelOrigin}${NOTCH_PAGE_PATH}` });
+    surface.onSignedOut((sidecarId) => { void notchReopen(sidecarId); });
+    // A page that speaks another version of the messages is refused. One from version 2 on loads itself
+    // again. An older one cannot (it was left up across an update of the brain): it is opened again here.
+    surface.onRefused((sidecarId, v) => { if (v < NOTCH_PAGE_RELOADS_SINCE) void notchReopen(sidecarId, `a page speaks version ${v} of the messages`); });
+    // And a notch whose window went away by itself is put back.
+    sidecarManager.onEvent((sidecarId, event) => {
+      if (event.event_type !== 'panel.closed') return;
+      if ((event.payload as { panel_id?: unknown } | undefined)?.panel_id !== NOTCH_PANEL_ID) return;
+      void notchReopen.closed(sidecarId);
+    });
+    return surface;
+  }, { say: NOTCH_FAILED_NOTICE, notice: notchNotice });
+  if (notchSurface && notchDemoState === 'open') {
+    // Real things live on the notch too: yes at rest and Esc twice are
+    // theirs, and when a moment ends the count is said again.
+    notchDemo = createNotchDemo(notchSurface, { real: true, onEnd: () => notchReal?.inbox.refresh() });
+    console.warn(`[notch] JARVIS_NOTCH_DEMO is set: ${NOTCH_DEMO_PATH} is OPEN (secret-gated). Whoever holds the secret can make the notch show sample sentences, can make the fixed test items of src/notch/fixtures.ts, and, while this brain has no real model, can load a script into the stand-in model and send it words (src/notch/script.ts). On a brain whose owner signed in to Gmail in Jarvis's own browser it can also read that mail, read the connected calendar and call the model, for the mail study (src/notch/mail/study-route.ts). Keep the secret to this computer.`);
   }
   if (notchDemoState === 'too-short') {
     console.warn(`[notch] JARVIS_NOTCH_DEMO is set but shorter than ${MIN_SECRET_LENGTH} characters; the demo endpoint stays disabled.`);
   } else if (notchDemoState === 'refused-hosted') {
     console.warn('[notch] JARVIS_NOTCH_DEMO is ignored because this install counts as hosted; the demo endpoint stays disabled.');
-  } else if (notchDemoState === 'notch-off') {
-    console.warn('[notch] JARVIS_NOTCH_DEMO is set but JARVIS_NOTCH is not 1; the demo endpoint stays disabled.');
   }
 }
 
@@ -219,8 +212,6 @@ export function startNotch(late: NotchLate): void {
   // makes no model call until Resume, instead of going round being told no
   // by every tool (authority/emergency.ts, whenRunnable). Decided by the
   // owner on 12 November, with "Esc twice pauses, it does not kill". It is
-  // behind the notch switch so that with the switch off Pause is unchanged;
-  // to make it the rule everywhere, call this unconditionally.
   // A notch that could not be made is no notch: Pause keeps its meaning of
   // the switch being off (./notch-start.ts).
   setPauseHoldsLoops(notchSurface !== null);
@@ -649,8 +640,7 @@ export function startNotch(late: NotchLate): void {
 /** The notch's routes, for the brain's API. */
 export function notchApiRoutes(given: { sidecarManager: SidecarManager; agentService: AgentService; googleAuthNow: () => GoogleAuth | null }): ReturnType<typeof notchRoutes> {
   const { sidecarManager, agentService, googleAuthNow } = given;
-  // Absent unless the notch switch is on.
-  return notchRoutes(notchEnabled(), {
+  return notchRoutes({
     demo: notchDemo, fixtures: notchFixtures, pages: () => notchSurface?.listening() ?? 0,
     // A file dropped on the notch's page arrives here, from the page itself.
     drop: (dropped) => notchReal?.drop?.take(dropped) ?? { taken: false },

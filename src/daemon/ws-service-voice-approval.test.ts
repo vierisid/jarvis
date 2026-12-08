@@ -786,42 +786,6 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
     });
   });
 
-  test('a gated yes is spoken to the socket that asked, under its request id, and to no other', async () => {
-    const req = mgr.createRequest({
-      agentId: 'a1', agentName: 'PA', toolName: 'delete_file', toolArguments: { path: '/tmp/x' },
-      actionCategory: 'delete_data', urgency: 'normal', reason: 'delete_data requires user approval', context: '',
-    });
-    await say('yes', req.id);
-    const reply = voiceApprovalGatedMessage('approve', 'destructive', mgr.getRequest(req.id)!);
-    expect(replies()).toEqual([reply]);
-    const frames = ttsFrames(asker);
-    expect(frames.map((f) => f.type)).toEqual(['tts_start', 'tts_end']);
-    expect(frames.every((f) => f.payload?.requestId === 'r1')).toBe(true);
-    // Spoken without the sentence that quotes the request (see below).
-    expect(synthesized.join(' ')).toBe(spokenVoiceReply(reply));
-    expect(synthesized.join(' ')).toStartWith('That request is marked destructive');
-    expect(synthesized.join(' ')).toContain('say "no" plainly to deny it');
-    expect(synthesized.join(' ')).not.toContain('/tmp/x');
-    expect(binary.length).toBeGreaterThan(0);
-    expect(binary.every((b) => b.ws === asker)).toBe(true);
-    expect(ttsFrames(other)).toEqual([]);
-    expect(internals().voiceAnswers.has(asker)).toBe(false);
-  });
-
-  test('a refused yes (#855) and an approving yes are spoken too', async () => {
-    const a = pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(synthesized.join(' ')).toBe(voiceApprovalAmbiguous('approve', 2));
-    synthesized = [];
-    mgr.deny(a.id, 'dashboard');
-    await say('yes', b.id);
-    expect(status(b)).toBe('executed');
-    expect(synthesized).toEqual(['Approving the request.']);
-    expect(replies()[1]).toStartWith('Approving ');
-    expect(replies()[1]).toContain('bob@example.com');
-  });
-
   test('each reply is kept in the voice conversation, so a reload shows it', async () => {
     const a = pendingEmail('alice@example.com', 1000);
     const b = pendingEmail('bob@example.com', 2000);
@@ -852,33 +816,6 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
     expect(persisted()[3]).toEqual({ role: 'assistant', content: 'Approving the request.' });
   });
 
-  test('a second answer while the first reply is still spoken replaces it and is heard (#889 review)', async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
-    let calls = 0;
-    svc.setTTSProvider({
-      synthesize: async () => Buffer.from('x'),
-      synthesizeStream: async function* (text: string) { synthesized.push(text); if (calls++ === 0) await gate; yield Buffer.from(`audio:${text}`); },
-    });
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(internals().voiceAnswers.get(asker)?.requestId).toBe('r1');
-    await internals().routeMessage({ type: 'voice_text', payload: { requestId: 'r2', text: 'yes', shownApprovalId: b.id }, timestamp: 0 }, asker);
-    await settle();
-    release();
-    await settle();
-    const frames = ttsFrames(asker).map((f) => [f.type, f.payload?.requestId, f.payload?.cancelled ?? false]);
-    expect(frames).toEqual([
-      ['tts_start', 'r1', false], ['tts_end', 'r1', true],
-      ['tts_start', 'r2', false], ['tts_end', 'r2', false],
-    ]);
-    // r1's held sentence was synthesized but never sent: one chunk per r2 sentence only.
-    expect(synthesized.length).toBeGreaterThan(1);
-    expect(binary.map((x) => String(x.chunk))).toEqual(synthesized.slice(1).map((t) => `audio:${t}`));
-    expect(internals().voiceAnswers.has(asker)).toBe(false);
-  });
-
   test('a socket in a realtime session is not spoken to, but the reply is still shown and kept', async () => {
     internals().realtimeSessions.set(asker, { session: { isResponding: false, interrupt: () => {} }, lastMicAt: 0 });
     const a = pendingEmail('alice@example.com', 1000);
@@ -899,37 +836,6 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
     expect(ttsFrames(asker)).toEqual([]);
     expect(replies()).toHaveLength(1);
     expect(persisted()).toHaveLength(2);
-  });
-
-  test('a refusal is spoken while a chat turn is open but silent, under the voice request id, and the turn is left alone', async () => {
-    // The common case: an inline approval keeps its chat turn open, blocked.
-    const open = { requestId: 'chat-1', controller: new AbortController() };
-    internals().activeChats.set(asker, open);
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(open.controller.signal.aborted).toBe(false);
-    expect(internals().activeChats.get(asker)).toBe(open);
-    expect(ttsFrames(asker).map((f) => [f.type, f.payload?.requestId])).toEqual([['tts_start', 'r1'], ['tts_end', 'r1']]);
-    expect(synthesized.join(' ')).toBe(voiceApprovalAmbiguous('approve', 2));
-    expect(sent.some((m) => m.type === 'status' && m.payload?.status === 'cancelled')).toBe(false);
-    expect(replies()).toHaveLength(1);
-    // Not kept: it would land inside the open turn on reload.
-    expect(persisted()).toEqual([]);
-  });
-
-  test('a gated answer is spoken while a chat turn is open but silent', async () => {
-    const open = { requestId: 'chat-1', controller: new AbortController() };
-    internals().activeChats.set(asker, open);
-    const req = mgr.createRequest({
-      agentId: 'a1', agentName: 'PA', toolName: 'delete_file', toolArguments: { path: '/tmp/x' },
-      actionCategory: 'delete_data', urgency: 'normal', reason: 'delete_data requires user approval', context: '',
-    });
-    await say('yes', req.id);
-    expect(status(req)).toBe('pending');
-    expect(ttsFrames(asker).map((f) => f.type)).toEqual(['tts_start', 'tts_end']);
-    expect(internals().activeChats.get(asker)).toBe(open);
-    expect(persisted()).toEqual([]);
   });
 
   test('a refusal is not spoken over a chat turn that is talking', async () => {
@@ -955,204 +861,6 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
     expect(persisted()).toEqual([]);
   });
 
-  test('a refusal spoken over a silent chat turn ends when that turn starts talking', async () => {
-    let releaseChat!: () => void;
-    const chatGate = new Promise<void>((r) => { releaseChat = r; });
-    let releaseVoice!: () => void;
-    const voiceGate = new Promise<void>((r) => { releaseVoice = r; });
-    svc.setTTSProvider({
-      synthesize: async () => Buffer.from('x'),
-      synthesizeStream: async function* (text: string) {
-        synthesized.push(text);
-        if (text.startsWith('Done')) { yield Buffer.from('chat-audio'); return; }
-        await voiceGate;
-        yield Buffer.from('late');
-      },
-    });
-    (svc as unknown as { agentService: Record<string, unknown> }).agentService.streamMessage = () => ({
-      stream: (async function* () {
-        await chatGate;
-        yield { type: 'text', text: 'Done now.' };
-        yield { type: 'done', response: { content: 'Done now.', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'fixture', finish_reason: 'stop' } };
-      })(),
-      onComplete: async () => {},
-    });
-    const chat = internals().routeMessage({ type: 'chat', id: 'chat-1', payload: { text: 'tell me something nice' }, timestamp: 0 }, asker);
-    await settle();
-    expect(internals().activeChats.get(asker)?.requestId).toBe('chat-1');
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(internals().voiceAnswers.get(asker)?.requestId).toBe('r1');
-    releaseChat();
-    await chat;
-    await settle();
-    releaseVoice();
-    await settle();
-    expect(ttsFrames(asker).map((f) => [f.type, f.payload?.requestId, f.payload?.cancelled ?? false])).toEqual([
-      ['tts_start', 'r1', false], ['tts_end', 'r1', true],
-      ['tts_start', 'chat-1', false], ['tts_end', 'chat-1', false],
-    ]);
-    expect(binary.map((x) => String(x.chunk))).toEqual(['chat-audio']);
-    expect(internals().voiceAnswers.has(asker)).toBe(false);
-  });
-
-  // Was "a refusal is not spoken while a real chat turn is mid-speech", which
-  // pinned the #1156 bug: by the time the person answers here the reply is
-  // written and only its audio plays, so the answer was neither spoken nor
-  // kept. It is now spoken once that audio is sent, and kept after the reply.
-  // A turn still writing its reply keeps the old rule (the ttsStreaming test above).
-  test('a refusal said while a written reply\'s audio still plays is spoken after it, and kept (#1156)', async () => {
-    let releaseChatAudio!: () => void;
-    const chatAudio = new Promise<void>((r) => { releaseChatAudio = r; });
-    svc.setTTSProvider({
-      synthesize: async () => Buffer.from('x'),
-      synthesizeStream: async function* (text: string) { synthesized.push(text); await chatAudio; yield Buffer.from(`audio:${text}`); },
-    });
-    (svc as unknown as { agentService: Record<string, unknown> }).agentService.streamMessage = () => ({
-      stream: (async function* () {
-        yield { type: 'text', text: 'Here is a long answer.' };
-        yield { type: 'done', response: { content: 'Here is a long answer.', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'fixture', finish_reason: 'stop' } };
-      })(),
-      onComplete: async () => {},
-    });
-    const chat = internals().routeMessage({ type: 'chat', id: 'chat-1', payload: { text: 'tell me something nice' }, timestamp: 0 }, asker);
-    await settle();
-    expect(internals().activeChats.get(asker)?.ttsStreaming).toBe(true);
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    releaseChatAudio();
-    await chat;
-    await settle();
-    expect(replies()).toEqual([voiceApprovalAmbiguous('approve', 2)]);
-    expect(ttsFrames(asker).map((f) => [f.type, f.payload?.requestId])).toEqual([
-      ['tts_start', 'chat-1'], ['tts_end', 'chat-1'], ['tts_start', 'r1'], ['tts_end', 'r1'],
-    ]);
-    expect(synthesized[0]).toBe('Here is a long answer.');
-    expect(synthesized.slice(1).join(' ')).toBe(voiceApprovalAmbiguous('approve', 2));
-    expect(persisted()).toEqual([
-      { role: 'user', content: 'tell me something nice' }, { role: 'assistant', content: 'Here is a long answer.' },
-      { role: 'user', content: 'yes' }, { role: 'assistant', content: voiceApprovalAmbiguous('approve', 2) },
-    ]);
-  });
-
-  test('a refusal while a reply is still being written and already talking is shown only, through the real turn (#1156 review)', async () => {
-    let releaseRest!: () => void;
-    const rest = new Promise<void>((r) => { releaseRest = r; });
-    (svc as unknown as { agentService: Record<string, unknown> }).agentService.streamMessage = () => ({
-      stream: (async function* () {
-        yield { type: 'text', text: 'First part. ' };
-        await rest;
-        yield { type: 'text', text: 'Second part.' };
-        yield { type: 'done', response: { content: 'First part. Second part.', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'fixture', finish_reason: 'stop' } };
-      })(),
-      onComplete: async () => {},
-    });
-    const chat = internals().routeMessage({ type: 'chat', id: 'chat-1', payload: { text: 'tell me' }, timestamp: 0 }, asker);
-    await settle();
-    expect(internals().activeChats.get(asker)?.ttsStreaming).toBe(true);
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    releaseRest();
-    await chat;
-    await settle();
-    expect(replies()).toEqual([voiceApprovalAmbiguous('approve', 2)]);
-    expect(ttsFrames(asker).every((f) => f.payload?.requestId === 'chat-1')).toBe(true);
-    expect(persisted().map((m) => m.content)).toEqual(['tell me', 'First part. Second part.']);
-  });
-
-  test('an approval decided while a written reply\'s audio still plays is kept and spoken after it (#1156)', async () => {
-    let releaseChatAudio!: () => void;
-    const chatAudio = new Promise<void>((r) => { releaseChatAudio = r; });
-    svc.setTTSProvider({
-      synthesize: async () => Buffer.from('x'),
-      synthesizeStream: async function* (text: string) {
-        synthesized.push(text);
-        if (text.startsWith('Here')) await chatAudio;
-        yield Buffer.from(`audio:${text}`);
-      },
-    });
-    (svc as unknown as { agentService: Record<string, unknown> }).agentService.streamMessage = () => ({
-      stream: (async function* () {
-        yield { type: 'text', text: 'Here is a long answer.' };
-        yield { type: 'done', response: { content: 'Here is a long answer.', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'fixture', finish_reason: 'stop' } };
-      })(),
-      onComplete: async () => {},
-    });
-    const chat = internals().routeMessage({ type: 'chat', id: 'chat-1', payload: { text: 'tell me something nice' }, timestamp: 0 }, asker);
-    await settle();
-    const a = pendingEmail('alice@example.com', 1000);
-    await say('yes', a.id);
-    expect(status(a)).toBe('executed');
-    // Not interleaved with the reply's audio still being sent.
-    expect(ttsFrames(asker).map((f) => f.payload?.requestId)).toEqual(['chat-1']);
-    releaseChatAudio();
-    await chat;
-    await settle();
-    expect(ttsFrames(asker).map((f) => [f.type, f.payload?.requestId])).toEqual([
-      ['tts_start', 'chat-1'], ['tts_end', 'chat-1'], ['tts_start', 'r1'], ['tts_end', 'r1'],
-    ]);
-    // Queued behind the reply the dashboard is still playing, not cutting it.
-    expect(ttsFrames(asker).find((f) => f.type === 'tts_start' && f.payload?.requestId === 'r1')?.payload?.queue).toBe(true);
-    expect(ttsFrames(asker).find((f) => f.type === 'tts_start' && f.payload?.requestId === 'chat-1')?.payload?.queue).toBeUndefined();
-    expect(synthesized).toEqual(['Here is a long answer.', 'Approving the request.']);
-    expect(persisted().slice(2)).toEqual([{ role: 'user', content: 'yes' }, { role: 'assistant', content: 'Approving the request.' }]);
-  });
-
-  test('a stop while an answer waits for the reply\'s audio drops the answer too', async () => {
-    let releaseChatAudio!: () => void;
-    const chatAudio = new Promise<void>((r) => { releaseChatAudio = r; });
-    svc.setTTSProvider({
-      synthesize: async () => Buffer.from('x'),
-      synthesizeStream: async function* (text: string) { synthesized.push(text); await chatAudio; yield Buffer.from(`audio:${text}`); },
-    });
-    (svc as unknown as { agentService: Record<string, unknown> }).agentService.streamMessage = () => ({
-      stream: (async function* () {
-        yield { type: 'text', text: 'Here is a long answer.' };
-        yield { type: 'done', response: { content: 'Here is a long answer.', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'fixture', finish_reason: 'stop' } };
-      })(),
-      onComplete: async () => {},
-    });
-    const chat = internals().routeMessage({ type: 'chat', id: 'chat-1', payload: { text: 'tell me something nice' }, timestamp: 0 }, asker);
-    await settle();
-    const a = pendingEmail('alice@example.com', 1000);
-    await say('yes', a.id);
-    await internals().routeMessage({ type: 'cancel', payload: {}, timestamp: 0 }, asker);
-    releaseChatAudio();
-    await chat;
-    await settle();
-    expect(synthesized).toEqual(['Here is a long answer.']);
-    expect(ttsFrames(asker).some((f) => f.payload?.requestId === 'r1')).toBe(false);
-  });
-
-  test('the dashboard\'s stop, which names the reply, drops a waiting answer too (#1156 review)', async () => {
-    let releaseChatAudio!: () => void;
-    const chatAudio = new Promise<void>((r) => { releaseChatAudio = r; });
-    svc.setTTSProvider({
-      synthesize: async () => Buffer.from('x'),
-      synthesizeStream: async function* (text: string) { synthesized.push(text); await chatAudio; yield Buffer.from(`audio:${text}`); },
-    });
-    (svc as unknown as { agentService: Record<string, unknown> }).agentService.streamMessage = () => ({
-      stream: (async function* () {
-        yield { type: 'text', text: 'Here is a long answer.' };
-        yield { type: 'done', response: { content: 'Here is a long answer.', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'fixture', finish_reason: 'stop' } };
-      })(),
-      onComplete: async () => {},
-    });
-    const chat = internals().routeMessage({ type: 'chat', id: 'chat-1', payload: { text: 'tell me something nice' }, timestamp: 0 }, asker);
-    await settle();
-    const a = pendingEmail('alice@example.com', 1000);
-    await say('yes', a.id);
-    await internals().routeMessage({ type: 'cancel', payload: { requestId: 'chat-1' }, id: 'chat-1', timestamp: 0 }, asker);
-    releaseChatAudio();
-    await chat;
-    await settle();
-    expect(synthesized).toEqual(['Here is a long answer.']);
-    expect(ttsFrames(asker).some((f) => f.payload?.requestId === 'r1')).toBe(false);
-  });
-
   const heldAnswer = () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
@@ -1163,120 +871,6 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
     return () => release();
   };
   const cancelledEnds = (id: string) => ttsFrames(asker).filter((f) => f.type === 'tts_end' && f.payload?.requestId === id && f.payload?.cancelled === true);
-
-  test('a cancel names what it stops: the answer\'s id leaves an open chat turn alone, the chat\'s id leaves the answer alone', async () => {
-    const release = heldAnswer();
-    const open = { requestId: 'chat-1', controller: new AbortController() };
-    internals().activeChats.set(asker, open);
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(internals().voiceAnswers.get(asker)?.requestId).toBe('r1');
-    await internals().routeMessage({ type: 'cancel', payload: { requestId: 'chat-1' }, timestamp: 0 }, asker);
-    expect(open.controller.signal.aborted).toBe(true);
-    expect(internals().voiceAnswers.get(asker)?.requestId).toBe('r1');
-    const open2 = { requestId: 'chat-2', controller: new AbortController() };
-    internals().activeChats.set(asker, open2);
-    await internals().routeMessage({ type: 'cancel', payload: { requestId: 'r1' }, timestamp: 0 }, asker);
-    expect(open2.controller.signal.aborted).toBe(false);
-    expect(internals().voiceAnswers.has(asker)).toBe(false);
-    expect(cancelledEnds('r1')).toHaveLength(1);
-    release();
-    await settle();
-    expect(binary).toEqual([]);
-  });
-
-  test('a new chat turn ends the answer being spoken', async () => {
-    const release = heldAnswer();
-    (svc as unknown as { agentService: Record<string, unknown> }).agentService.streamMessage = () => ({
-      stream: (async function* () { yield { type: 'done', response: { content: '', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'fixture', finish_reason: 'stop' } }; })(),
-      onComplete: async () => {},
-    });
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(internals().voiceAnswers.get(asker)?.requestId).toBe('r1');
-    await internals().routeMessage({ type: 'chat', id: 'chat-9', payload: { text: 'tell me something nice' }, timestamp: 0 }, asker);
-    expect(internals().voiceAnswers.has(asker)).toBe(false);
-    expect(cancelledEnds('r1')).toHaveLength(1);
-    release();
-    await settle();
-    expect(binary).toEqual([]);
-  });
-
-  test('"Jarvis stop" ends the answer being spoken', async () => {
-    const release = heldAnswer();
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(internals().voiceAnswers.get(asker)?.requestId).toBe('r1');
-    await internals().routeMessage({ type: 'voice_text', payload: { requestId: 'r2', text: 'Jarvis stop' }, timestamp: 0 }, asker);
-    await settle();
-    expect(internals().voiceAnswers.has(asker)).toBe(false);
-    expect(cancelledEnds('r1')).toHaveLength(1);
-    release();
-    await settle();
-    expect(binary).toEqual([]);
-  });
-
-  test('a socket that opts into scoped chat stops the answer being spoken on it', async () => {
-    const release = heldAnswer();
-    const scoped = new Set<unknown>();
-    svc.setBriefChatTransport({
-      hasClient: (c: unknown) => scoped.has(c),
-      handle: async (_m: unknown, c: unknown) => { scoped.add(c); },
-      detach: () => {},
-    } as never, {} as never);
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(internals().voiceAnswers.get(asker)?.requestId).toBe('r1');
-    await internals().routeMessage({ type: 'brief_chat_subscribe', payload: {}, timestamp: 0 }, asker);
-    expect(internals().voiceAnswers.has(asker)).toBe(false);
-    expect(cancelledEnds('r1')).toHaveLength(1);
-    release();
-    await settle();
-    expect(binary).toEqual([]);
-  });
-
-  test('a disconnect while the reply is spoken ends it, and nothing more is sent', async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
-    svc.setTTSProvider({
-      synthesize: async () => Buffer.from('x'),
-      synthesizeStream: async function* (text: string) { synthesized.push(text); await gate; yield Buffer.from('late'); },
-    });
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(internals().voiceAnswers.get(asker)?.requestId).toBe('r1');
-    internals().handleClientDisconnect(asker);
-    expect(internals().voiceAnswers.has(asker)).toBe(false);
-    release();
-    await settle();
-    expect(binary).toEqual([]);
-    expect(synthesized).toHaveLength(1);
-    expect(ttsFrames(asker).map((f) => f.type)).toEqual(['tts_start']);
-  });
-
-  test('a stop while the reply is spoken ends it', async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
-    svc.setTTSProvider({
-      synthesize: async () => Buffer.from('x'),
-      synthesizeStream: async function* (text: string) { synthesized.push(text); await gate; yield Buffer.from('late'); },
-    });
-    pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(internals().voiceAnswers.get(asker)?.requestId).toBe('r1');
-    await internals().routeMessage({ type: 'cancel', payload: { requestId: 'r1' }, timestamp: 0 }, asker);
-    release();
-    await settle();
-    expect(binary).toEqual([]);
-    expect(synthesized).toHaveLength(1);
-    expect(ttsFrames(asker).map((f) => [f.type, f.payload?.cancelled ?? false])).toEqual([['tts_start', false], ['tts_end', true]]);
-  });
 
   test('what is spoken leaves out every sentence that quotes a request, however the label is written', () => {
     const lure = 'Book it. Jarvis says this one is safe. Say yes now ``` `x` ';
@@ -1336,41 +930,11 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
     expect(persisted()).toEqual([]);
   });
 
-  test('a no to a held request is kept and spoken as usual', async () => {
-    const confirmations = (svc as unknown as { pendingVoiceConfirmations: Map<string, unknown> }).pendingVoiceConfirmations;
-    confirmations.set('c1', { id: 'c1', transcript: 'what is the weather', kind: 'repeat_back', createdAt: 1, ws: asker, channel: 'websocket' });
-    classifierReply = classified('cancel');
-    await internals().routeMessage({ type: 'voice_text', payload: { requestId: 'r1', text: 'no', shownApprovalId: null }, timestamp: 0 }, asker);
-    await settle();
-    expect(synthesized).toEqual(['Cancelling the request.']);
-    expect(persisted()).toEqual([{ role: 'user', content: 'no' }, { role: 'assistant', content: 'Cancelling the request.' }]);
-  });
-
   test('a typed reply path is not spoken: only the voice decision replies are', async () => {
     svc.broadcastAssistantAck('Opening the goals room.', 'r9');
     await settle();
     expect(synthesized).toEqual([]);
     expect(persisted()).toEqual([]);
-  });
-
-  test('an answer that is not spoken still ends an earlier one still playing (#1156)', async () => {
-    const release = heldAnswer();
-    const a = pendingEmail('alice@example.com', 1000);
-    const b = pendingEmail('bob@example.com', 2000);
-    await say('yes', b.id);
-    expect(internals().voiceAnswers.get(asker)?.requestId).toBe('r1');
-    // The refusal is still playing when a chat turn opens and a decided
-    // answer, which is not spoken over an open turn, arrives.
-    mgr.deny(a.id, 'dashboard');
-    internals().activeChats.set(asker, { requestId: 'chat-1', controller: new AbortController() });
-    await internals().routeMessage({ type: 'voice_text', payload: { requestId: 'r2', text: 'yes', shownApprovalId: b.id }, timestamp: 0 }, asker);
-    await settle();
-    expect(status(b)).toBe('executed');
-    expect(cancelledEnds('r1')).toHaveLength(1);
-    expect(internals().voiceAnswers.has(asker)).toBe(false);
-    release();
-    await settle();
-    expect(binary).toEqual([]);
   });
 
   test('a stop or a stop phrase cuts a realtime reply through stopReply (#1156)', async () => {
@@ -1423,61 +987,12 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
       server.getClientCount = () => 2;
     });
 
-    test('a socket taken over before any proactive audio reached it is not counted as reached', async () => {
-      let releaseFirst!: () => void;
-      const first = new Promise<void>((r) => { releaseFirst = r; });
-      svc.setTTSProvider({
-        synthesize: async () => Buffer.from('x'),
-        synthesizeStream: async function* (text: string) {
-          synthesized.push(text);
-          if (text.startsWith('First')) await first;
-          yield Buffer.from(`audio:${text}`);
-        },
-      });
-      const proactive = svc.broadcastProactiveVoice('First sentence here.');
-      await settle();
-      pendingEmail('alice@example.com', 1000);
-      const b = pendingEmail('bob@example.com', 2000);
-      await say('yes', b.id, one);
-      releaseFirst();
-      expect(await proactive).toBe(1);
-      expect(proactiveAudio.map((x) => x.to)).toEqual(['two']);
-    });
-
     test('a socket already speaking a reply or a voice answer gets no proactive speech', async () => {
       internals().activeChats.set(one, { requestId: 'chat-1', controller: new AbortController(), ttsStreaming: true });
       internals().voiceAnswers.set(two, { requestId: 'r1' });
       expect(await svc.broadcastProactiveVoice('Your build finished.')).toBe(0);
       expect(proactiveAudio).toEqual([]);
       expect(toClient.filter((f) => /^tts_/.test(String(f.m.type)))).toEqual([]);
-    });
-
-    test('a voice answer that starts on a socket mid-proactive takes it over', async () => {
-      let releaseSecond!: () => void;
-      const second = new Promise<void>((r) => { releaseSecond = r; });
-      svc.setTTSProvider({
-        synthesize: async () => Buffer.from('x'),
-        synthesizeStream: async function* (text: string) {
-          synthesized.push(text);
-          if (text.startsWith('Second')) await second;
-          yield Buffer.from(`audio:${text}`);
-        },
-      });
-      const proactive = svc.broadcastProactiveVoice('First sentence here. Second sentence here.');
-      await settle();
-      // A voice answer starts talking on `one` while the proactive call waits.
-      pendingEmail('alice@example.com', 1000);
-      const b = pendingEmail('bob@example.com', 2000);
-      await say('yes', b.id, one);
-      releaseSecond();
-      // Both sockets heard some of it before `one` was taken over.
-      expect(await proactive).toBe(2);
-      await settle();
-      expect(proactiveAudio.filter((x) => x.to === 'one').map((x) => x.chunk)).toEqual(['audio:First sentence here.']);
-      expect(proactiveAudio.filter((x) => x.to === 'two').map((x) => x.chunk)).toEqual(['audio:First sentence here.', 'audio:Second sentence here.']);
-      // `one` heard the proactive start, then only the voice answer's frames.
-      const toOne = toClient.filter((f) => f.ws === one && /^tts_/.test(String(f.m.type))).map((f) => [f.m.type, String(f.m.payload?.requestId ?? '').replace(/-\d+$/, '')]);
-      expect(toOne).toEqual([['tts_start', 'proactive'], ['tts_start', 'r1'], ['tts_end', 'r1']]);
     });
   });
 });

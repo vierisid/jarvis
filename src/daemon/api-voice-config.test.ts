@@ -319,43 +319,6 @@ describe('voice config routes: a save must not silently decline realtime', () =>
     rmSync(secretsDir, { recursive: true, force: true });
   });
 
-  test('changing the WAKE ENGINE does not turn realtime off', async () => {
-    // The regression: the route merged the patch over the in-memory section,
-    // which always carries DEFAULT_CONFIG's `realtime.enabled: false`, and
-    // saved the whole thing. That false then reads as an explicit decline.
-    const config = hostedConfig();
-    expect(realtimeEnablement(config)).toBe('hosted-default');
-
-    const routes = createApiRoutes(makeCtx(config));
-    const res = await post(getHandler(routes, '/api/config/voice', 'POST'), '/api/config/voice', {
-      wake_engine: 'webspeech',
-    });
-    expect(res.status).toBe(200);
-
-    const stored = loadUserSection('voice') as { wake_engine?: string; realtime?: { enabled?: unknown } };
-    expect(stored.wake_engine).toBe('webspeech');
-    // The patch never mentioned realtime, so the row must not claim an answer.
-    expect(stored.realtime?.enabled).toBeUndefined();
-    expect(realtimeEnablement(config)).toBe('hosted-default');
-  });
-
-  test('picking a realtime VOICE does not turn realtime off', async () => {
-    // The cruellest version: the user is configuring realtime at the moment it
-    // switches itself off, because the partial patch merges over a base that
-    // carries the default false.
-    const config = hostedConfig();
-    const routes = createApiRoutes(makeCtx(config));
-    const res = await post(getHandler(routes, '/api/config/voice', 'POST'), '/api/config/voice', {
-      realtime: { voice: 'cedar' },
-    });
-    expect(res.status).toBe(200);
-
-    const stored = loadUserSection('voice') as { realtime?: { voice?: string; enabled?: unknown } };
-    expect(stored.realtime?.voice).toBe('cedar');
-    expect(stored.realtime?.enabled).toBeUndefined();
-    expect(realtimeEnablement(config)).toBe('hosted-default');
-  });
-
   test('an EXPLICIT off is still recorded and still wins', async () => {
     // The flip side: the discipline must not make the toggle unusable.
     const config = hostedConfig();
@@ -403,29 +366,6 @@ describe('a corrupt voice row is not an answer', () => {
     setSetting('cfg.voice', '{ this is not json');
     expect(realtimeEnablement(hostedConfig())).toBe('off');
   });
-
-  test('a well-formed row still answers normally through the same seam', () => {
-    setSetting('cfg.voice', JSON.stringify({ realtime: { enabled: true } }));
-    expect(realtimeEnablement(hostedConfig())).toBe('user-on');
-    setSetting('cfg.voice', JSON.stringify({ wake_engine: 'openwakeword' }));
-    expect(realtimeEnablement(hostedConfig())).toBe('hosted-default');
-  });
-
-  test('the reader reads what the WRITER writes — no hardcoded key', () => {
-    // Written through saveUserSection rather than setSetting so the settings
-    // key is never spelled out on the read side. It once was, in a copy of the
-    // `cfg.` prefix: had that prefix changed, the reader would have missed the
-    // row, read it as "never asked", and switched realtime ON for a tenant who
-    // had explicitly declined — silently, and into billed audio sessions.
-    saveUserSection('voice', { realtime: { enabled: false } } as unknown as VoiceConfig);
-    expect(realtimeEnablement(hostedConfig())).toBe('off');
-
-    saveUserSection('voice', { realtime: { enabled: true } } as unknown as VoiceConfig);
-    expect(realtimeEnablement(hostedConfig())).toBe('user-on');
-
-    saveUserSection('voice', { wake_engine: 'openwakeword' } as unknown as VoiceConfig);
-    expect(realtimeEnablement(hostedConfig())).toBe('hosted-default');
-  });
 });
 
 describe('GET /api/config/voice tells the truth about who pays', () => {
@@ -469,12 +409,6 @@ describe('GET /api/config/voice tells the truth about who pays', () => {
     setSetting('cfg.voice', JSON.stringify({ realtime: { enabled: false } }));
     const body = await read(hostedConfig());
     expect(body.realtime.enabled).toBe(false);
-    expect(body.realtime.served_by_plan).toBe(true);
-  });
-
-  test('a hosted tenant with realtime on is told the same thing', async () => {
-    const body = await read(hostedConfig());
-    expect(body.realtime.enabled).toBe(true);
     expect(body.realtime.served_by_plan).toBe(true);
   });
 

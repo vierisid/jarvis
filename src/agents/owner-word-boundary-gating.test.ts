@@ -22,7 +22,6 @@ import { inTurnOf } from '../authority/standing-fixture.ts';
 import { buildTaintGating } from '../authority/taint-gating.ts';
 import { readActs, type OwnerAct } from '../authority/words-cover.ts';
 import { withBriefTurn } from '../brief/chat-context.ts';
-import { NOTCH_SWITCH } from '../notch/switch.ts';
 import type { ActionCategory } from '../roles/authority.ts';
 import type { RoleDefinition } from '../roles/types.ts';
 import { closeDb, initDatabase } from '../vault/schema.ts';
@@ -92,14 +91,13 @@ const CONTENT: [string, (h: ReturnType<typeof build>, turn: Set<string>, words: 
   ['an app that was opened', async (h, turn, words) => { await typed(words, () => h.run('desktop_launch_app', { executable: 'notepad' }, turn)); }],
 ];
 
-let before: string | undefined;
 /** The browser tools' own reader, if they are loaded: put back after each test that sets another. */
 const browserReaderBefore = setOwnerWordBrowserReader(null);
 setOwnerWordBrowserReader(browserReaderBefore);
 // The people he has written to: since 9 December 2026 a name names only somebody known by name (S2).
 const WRITTEN_TO = [{ name: 'Anna Rossi', address: 'anna.rossi@corp.example', byName: true }];
-beforeEach(() => { before = process.env[NOTCH_SWITCH]; process.env[NOTCH_SWITCH] = '1'; initDatabase(':memory:', { quiet: true }); setOwnerWordProbe(async () => []); setOwnerWordPeople(() => WRITTEN_TO); });
-afterEach(() => { setOwnerWordProbe(null); setOwnerWordPeople(null); setOwnerWordBrowserReader(browserReaderBefore); if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before; closeDb(); });
+beforeEach(() => { initDatabase(':memory:', { quiet: true }); setOwnerWordProbe(async () => []); setOwnerWordPeople(() => WRITTEN_TO); });
+afterEach(() => { setOwnerWordProbe(null); setOwnerWordPeople(null); setOwnerWordBrowserReader(browserReaderBefore); closeDb(); });
 
 describe('"summarise this", typed on the notch, and what the thing that was read asks for', () => {
   for (const [what, read] of CONTENT) {
@@ -503,17 +501,6 @@ describe('anywhere but a turn the owner typed or spoke on the notch, nothing cha
       expect(reasons).not.toContain('cannot be read here');
       expect(reasons).not.toContain('asked for by the owner on the notch');
     }
-  });
-
-  test('with the switch off a turn that has a standing is judged like a dashboard turn', async () => {
-    delete process.env[NOTCH_SWITCH];
-    const h = build();
-    const out = await typed('summarise this', () => h.run('run_command', { command: 'dir' }, new Set()));
-    expect(asked(out)).toBe(false);
-    const after = await typed('send Anna the file', () => h.run('send_mail', { to: 'anna@corp.example' }, new Set(['chat attachment'])));
-    // The ordinary guard after outside content asks, also for the send his words asked for: his word is not read at all.
-    expect(asked(after)).toBe(true);
-    expect(h.approvals.getPending().map((one) => one.reason).join('\n')).not.toContain('your words did not');
   });
 
   test('a turn whose words the notch wrote is judged by the ordinary guard, whatever is said of its words', async () => {

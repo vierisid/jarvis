@@ -10,9 +10,8 @@
  * what guards the machine that their words do not name. The rows below that
  * said `unasked-command` or `unasked-install` say `go` since that day.
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import type { ActionCategory } from '../roles/authority.ts';
-import { NOTCH_SWITCH } from '../notch/switch.ts';
 import { resolveToolGate } from './tool-action-map.ts';
 import { inTurnOf } from './standing-fixture.ts';
 import {
@@ -22,12 +21,10 @@ import {
 } from './owner-word.ts';
 import { OWNER_ACTS, readActs, type OwnerAct } from './words-cover.ts';
 
-let before: string | undefined;
 /** The browser tools' own reader, if they are loaded: put back after each test that sets another. */
 const browserReaderBefore = setOwnerWordBrowserReader(null);
 setOwnerWordBrowserReader(browserReaderBefore);
-beforeEach(() => { before = process.env[NOTCH_SWITCH]; process.env[NOTCH_SWITCH] = '1'; });
-afterEach(() => { setOwnerWordProbe(null); setOwnerWordPeople(null); setOwnerWordBrowserReader(browserReaderBefore); if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before; });
+afterEach(() => { setOwnerWordProbe(null); setOwnerWordPeople(null); setOwnerWordBrowserReader(browserReaderBefore); });
 
 /** A turn the owner typed `words` in. `outside`: it has read something they did not write. */
 const turn = (words: string, outside = true) => (): OwnerTurn => ({ outside, covers: readActs(words), words });
@@ -965,13 +962,6 @@ describe('what the turn has read, where the code runs', () => {
       expect(inTurnOf('shown', () => currentOwnerTurn(), { said })).toBeNull();
       expect(inTurnOf(null, () => currentOwnerTurn())).toBeNull();
       expect(currentOwnerTurn()).toBeNull();
-    });
-  });
-
-  test('with the switch off there is no such turn', () => {
-    delete process.env[NOTCH_SWITCH];
-    withOutsideContent(new Set(['browser_snapshot']), () => {
-      expect(inTurnOf('typed', () => currentOwnerTurn(), { said: { words: 'send it', covers: ['send'] } })).toBeNull();
     });
   });
 });
