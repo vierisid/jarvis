@@ -1,6 +1,7 @@
 /**
  * `JarvisNotifierAdapter` covers the four channels the workflow notifier
- * piece supports: dashboard, M8 (telegram/discord/...), voice, desktop.
+ * piece supports: dashboard, M8 (telegram/discord/...), desktop (and an old
+ * "voice" step, delivered as dashboard).
  * Tests here stub each backend so the routing logic can be exercised
  * without spinning up real adapters.
  */
@@ -19,49 +20,33 @@ function makeDeps(overrides: Partial<NotifierDeps> = {}): NotifierDeps {
   };
 }
 
-describe("JarvisNotifierAdapter: voice channel", () => {
-  test("delivers via sendVoice when wired", async () => {
-    const spoken: string[] = [];
-    const adapter = new JarvisNotifierAdapter(
-      makeDeps({
-        sendVoice: async (t) => {
-          spoken.push(t);
-          return true;
-        },
-      }),
-    );
-    const r = await adapter.notify({ message: "hello world", channels: ["voice"] });
-    expect(spoken).toEqual(["hello world"]);
-    expect(r.delivered).toContain("voice");
-    expect(r.failed).toEqual([]);
+// Nothing is spoken any more: a stored workflow that still names "voice"
+// gets a dashboard notification instead, never a silent drop.
+describe("JarvisNotifierAdapter: an old voice step", () => {
+  test("is delivered to the dashboard, and says so in the log", async () => {
+    const shown: string[] = [];
+    const logged: string[] = [];
+    const realLog = console.log;
+    console.log = (...line: unknown[]) => { logged.push(line.map(String).join(' ')); };
+    try {
+      const adapter = new JarvisNotifierAdapter(makeDeps({ broadcastToDashboard: (t) => { shown.push(t); return 1; } }));
+      const r = await adapter.notify({ message: "hello world", channels: ["voice"] });
+      expect(shown).toHaveLength(1);
+      expect(shown[0]).toContain("hello world");
+      expect(r.delivered).toEqual(["dashboard"]);
+      expect(r.failed).toEqual([]);
+    } finally {
+      console.log = realLog;
+    }
+    expect(logged.some((l) => l.includes('"voice" channel no longer speaks'))).toBe(true);
   });
 
-  test("reports failed when sendVoice isn't wired", async () => {
-    const adapter = new JarvisNotifierAdapter(makeDeps());
-    const r = await adapter.notify({ message: "x", channels: ["voice"] });
-    expect(r.delivered).not.toContain("voice");
-    expect(r.failed[0]?.channel).toBe("voice");
-    expect(r.failed[0]?.error).toMatch(/TTS provider not configured/);
-  });
-
-  test("a sendVoice that throws after starting may have played part of it: unknown", async () => {
-    const adapter = new JarvisNotifierAdapter(
-      makeDeps({
-        sendVoice: async () => {
-          throw new Error("websocket closed");
-        },
-      }),
-    );
-    const r = await adapter.notify({ message: "x", channels: ["voice"] });
-    expect(r.failed).toEqual([]);
-    expect(r.unknown).toEqual([{ channel: "voice", error: "websocket closed" }]);
-  });
-
-  test("nothing spoken is failed, not delivered", async () => {
-    const adapter = new JarvisNotifierAdapter(makeDeps({ sendVoice: async () => false }));
-    const r = await adapter.notify({ message: "x", channels: ["voice"] });
-    expect(r.delivered).toEqual([]);
-    expect(r.failed[0]?.channel).toBe("voice");
+  test("named together with the dashboard, it is delivered once", async () => {
+    let calls = 0;
+    const adapter = new JarvisNotifierAdapter(makeDeps({ broadcastToDashboard: () => { calls++; return 1; } }));
+    const r = await adapter.notify({ message: "x", channels: ["voice", "dashboard"] });
+    expect(calls).toBe(1);
+    expect(r.delivered).toEqual(["dashboard"]);
   });
 });
 

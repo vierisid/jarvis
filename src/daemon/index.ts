@@ -1958,7 +1958,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         broadcastNotification: (text, priority) => wsService.broadcastNotification(text, priority),
         getServer: () => wsService.getServer(),
         // Nothing is spoken back (decision C).
-        broadcastProactiveVoice: async () => 0,
       } : wsService,
       ...(notchSuggestions ? { desktop: notchSuggestions.toast, desktopWithReceipt: notchSuggestions.toastWithReceipt } : {}),
       channels: channelService, reactor, coalescer, agent: () => bgAgent,

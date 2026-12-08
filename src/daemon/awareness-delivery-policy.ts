@@ -14,7 +14,7 @@ import { sendDesktopNotification as defaultDesktop, type DesktopReceipt } from '
 import { deliverOpportunityNotification } from './opportunity-notification.ts';
 import { ScreenAlerts, screenIssueKey } from '../failures/interruptions.ts';
 
-type DeliverySockets = Pick<WebSocketService, 'broadcastAwarenessEvent' | 'broadcastNotification' | 'broadcastProactiveVoice'> & {
+type DeliverySockets = Pick<WebSocketService, 'broadcastAwarenessEvent' | 'broadcastNotification'> & {
   getServer(): Pick<WebSocketServer, 'getClientCount' | 'broadcastWithReceipt'>;
 };
 export interface AwarenessDeliveryDependencies {
@@ -47,7 +47,7 @@ export class AwarenessDeliveryPolicy {
     const { sockets: wsService, channels: channelService, reactor, coalescer, eventBus: sharedEventBus } = this.deps;
     // An event that arrives after awareness was turned off (a capture still in
     // flight, #1314 follow-up) carries what was read from the screen: it is
-    // dropped, so no flow, dashboard, model, channel, toast or voice gets it.
+    // dropped, so no flow, dashboard, model, channel, or toast gets it.
     if (!awarenessHistoryVisible()) return;
     const awarenessWarnedTypes = this.awarenessWarnedTypes;
     const sendDesktopNotification = this.deps.desktop ?? defaultDesktop;
@@ -87,7 +87,7 @@ export class AwarenessDeliveryPolicy {
     } else {
       coalescer.addEvent(classified);
     }
-    // Push suggestions as chat notifications + voice + desktop
+    // Push suggestions as chat notifications + desktop
     if (event.type === 'suggestion_ready' && !event.data.opportunityId) {
       const title = String(event.data.title ?? '');
       const body = String(event.data.body ?? '');
@@ -102,12 +102,9 @@ export class AwarenessDeliveryPolicy {
         // already interrupted: the dashboard only.
         wsService.broadcastNotification(text, 'normal');
       } else if (hasWsClients) {
-        // Primary: deliver via WebSocket + voice
+        // Primary: deliver via WebSocket
         wsService.broadcastNotification(text, 'urgent', stillOn);
         sendDesktopNotification(`JARVIS: ${title}`, body, { urgency: 'normal' });
-        wsService.broadcastProactiveVoice(body, stillOn).catch(err =>
-          console.error('[Daemon] Awareness TTS error:', err)
-        );
       } else {
         // Fallback: no dashboard clients; deliver via external channels + persistent desktop
         console.log('[Daemon] No WS clients; routing suggestion to external channels');
@@ -154,28 +151,6 @@ export class AwarenessDeliveryPolicy {
             }
             wsService.broadcastNotification(solutionText, 'urgent', stillOn);
             sendDesktopNotification(`JARVIS: ${heading}`, solution.slice(0, 200), { urgency: 'critical', expireMs: 15000 });
-            // Strip markdown for TTS; voice should sound natural
-            const voiceText = solution
-              .replace(/#{1,6}\s*/g, '')
-              .replace(/\*{1,2}([^*]+)\*{1,2}/g, '$1')
-              .replace(/`([^`]+)`/g, '$1')
-              .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-              .replace(/\n{2,}/g, '. ')
-              .replace(/\n/g, ' ')
-              .replace(/\s{2,}/g, ' ')
-              .trim()
-              .slice(0, 300);
-            console.log(`[Daemon] Speaking error solution (${voiceText.length} chars): "${voiceText.slice(0, 80)}..."`);
-            wsService.broadcastProactiveVoice(
-              awaiting
-                ? `I need your approval to fix the error in ${appName}. ${voiceText}`
-                : `I found a fix for the error in ${appName}. ${voiceText}`,
-              stillOn,
-            ).then(() =>
-              console.log('[Daemon] Error solution TTS delivered')
-            ).catch(err =>
-              console.error('[Daemon] Error solution TTS failed:', err instanceof Error ? err.message : err)
-            );
           } else {
             screenAlerts.researchEnded(errorKey);
           }
@@ -221,24 +196,6 @@ export class AwarenessDeliveryPolicy {
             }
             wsService.broadcastNotification(solutionText, 'urgent', stillOn);
             sendDesktopNotification(`JARVIS: ${heading}`, solution.slice(0, 200), { urgency: 'critical', expireMs: 15000 });
-            const voiceText = solution
-              .replace(/#{1,6}\s*/g, '')
-              .replace(/\*{1,2}([^*]+)\*{1,2}/g, '$1')
-              .replace(/`([^`]+)`/g, '$1')
-              .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-              .replace(/\n{2,}/g, '. ')
-              .replace(/\n/g, ' ')
-              .replace(/\s{2,}/g, ' ')
-              .trim()
-              .slice(0, 300);
-            wsService.broadcastProactiveVoice(
-              awaiting
-                ? `I need your approval to help with what you're working on in ${sAppName}. ${voiceText}`
-                : `I found something that might help with what you're working on in ${sAppName}. ${voiceText}`,
-              stillOn,
-            ).catch(err =>
-              console.error('[Daemon] Struggle solution TTS failed:', err instanceof Error ? err.message : err)
-            );
           } else {
             screenAlerts.researchEnded(struggleKey);
           }
@@ -256,10 +213,9 @@ export class AwarenessDeliveryPolicy {
       suggestion, this.deps.sockets.getServer(), this.deps.channels,
       this.deps.desktopWithReceipt, { quiet: this.quiet },
     );
-    // No toast or spoken copy of a recording once awareness is off (#1314 review).
+    // No toast of a recording once awareness is off (#1314 review).
     if (channel === 'websocket' && !this.quiet && awarenessHistoryVisible()) {
       (this.deps.desktop ?? defaultDesktop)(`JARVIS: ${suggestion.title}`, suggestion.body, { urgency: 'normal' });
-      this.deps.sockets.broadcastProactiveVoice(suggestion.body, { shouldContinue: awarenessHistoryVisible }).catch(err => console.error('[Daemon] Awareness TTS error:', err));
     }
     return channel;
   }

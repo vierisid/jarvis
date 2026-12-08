@@ -1611,32 +1611,6 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
     },
 
     /**
-     * Phase C — tutorial narration TTS broadcast. Speaks `text`
-     * through the existing TTS provider so the AppShell's `useVoice`
-     * picks it up via the regular `tts_start` + binary chunks path.
-     * The orb pulses speaking; the tutorial bubble mirrors it.
-     * Synchronous-ish: returns when synthesis completes (so the UI
-     * can advance to listening for the next "next" command).
-     */
-    '/api/onboarding/tutorial/speak': {
-      POST: async (req: Request) => {
-        try {
-          const body = (await readJson(req)) as { text?: string };
-          const text = typeof body.text === 'string' ? body.text.trim() : '';
-          if (!text) return error('Missing text.', 400);
-          if (!ctx.wsService) return error('WS service unavailable.', 503);
-          // Reuse the proactive TTS broadcast — it already wraps with
-          // tts_start (with containsWake flag), streams binary chunks,
-          // and emits tts_end. No new transport.
-          await ctx.wsService.broadcastProactiveVoice(text);
-          return json({ ok: true });
-        } catch (err) {
-          return errorFromException(err);
-        }
-      },
-    },
-
-    /**
      * Atomic Phase A setup endpoint. Saves LLM + STT + TTS config + flips
      * the `onboarding.setup_completed_at` flag in one shot, then hot-
      * reloads the LLM providers and TTS provider so the next chat

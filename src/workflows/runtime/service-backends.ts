@@ -690,10 +690,6 @@ export function buildSandboxServiceBackends(
     // every notification to every connected channel.
     broadcastToChannels: (channels, text) =>
       opts.channelService.tryBroadcastToChannels(channels, text),
-    // Voice channel = TTS over the same WS path used by awareness
-    // suggestions. Nothing is spoken when no client is connected or no TTS
-    // provider is configured, and then it reports failed, not delivered.
-    sendVoice: async (text) => (await opts.wsService.broadcastProactiveVoice(text)) > 0,
     // Drives `auto`-channel expansion so unconfigured external channels
     // don't surface as failures on every notification. Explicit
     // `["telegram"]` still bypasses this and attempts delivery either way.
@@ -862,7 +858,6 @@ export function buildSandboxServiceBackends(
               }
               return report;
             },
-            sendVoice: async text => { checkpoint(); return (await sent(() => opts.wsService.broadcastProactiveVoice(text))) > 0; },
             ...(opts.sendDesktop ? { sendDesktop: async (title: string, body: string) => { checkpoint(); return sent(() => opts.sendDesktop!(title, body)); } } : {}),
           });
           const report = await guardedNotifier.notify({ message: args.message as string, channels: args.channels as any, priority: args.priority as any,

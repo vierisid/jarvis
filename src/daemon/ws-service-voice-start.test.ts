@@ -191,15 +191,6 @@ describe('proactive TTS and live realtime sessions', () => {
 
   const session = (isResponding: boolean, lastMicAt = 0) => ({ session: { isResponding }, lastMicAt });
 
-  test('a socket whose user is talking into the session gets no clip', async () => {
-    const talking = fakeClient();
-    const { svc, internals, synthesized } = withClients(talking);
-    internals.realtimeSessions.set(talking.socket, session(false, Date.now()));
-    expect(await svc.broadcastProactiveVoice('Heads up.')).toBe(0);
-    expect(synthesized()).toBe(0);
-    expect(talking.json).toEqual([]);
-  });
-
   test("an urgent notification's channel echo carries its sender's stop check (#1314 follow-up)", async () => {
     const { svc } = makeService();
     const echoes: Array<{ text: string; delivery?: { shouldContinue?: () => boolean } }> = [];
@@ -213,14 +204,6 @@ describe('proactive TTS and live realtime sessions', () => {
     allowed = false;
     expect(echoes[0]!.delivery?.shouldContinue?.()).toBe(false);
     expect(echoes[1]!.delivery).toBeUndefined();
-  });
-
-  test('a speaker already stopped says nothing and opens no audio session', async () => {
-    const listener = fakeClient();
-    const { svc, synthesized } = withClients(listener);
-    expect(await svc.broadcastProactiveVoice('Heads up.', { shouldContinue: () => false })).toBe(0);
-    expect(synthesized()).toBe(0);
-    expect(listener.json).toEqual([]);
   });
 });
 

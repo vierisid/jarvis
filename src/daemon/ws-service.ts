@@ -1117,15 +1117,6 @@ export class WebSocketService implements Service {
   }
 
   /**
-   * Proactive speech: there is none, since the notch replaced the spoken
-   * voice. Resolves how many clients were sent audio, which is always 0, so a
-   * caller never reports silence as spoken.
-   */
-  async broadcastProactiveVoice(_text: string, _options: { shouldContinue?: () => boolean } = {}): Promise<number> {
-    return 0;
-  }
-
-  /**
    * Broadcast a workflow execution event to all connected clients.
    */
   broadcastWorkflowEvent(event: { type: string; workflowId: string; executionId?: string; nodeId?: string; data: Record<string, unknown>; timestamp: number }): void {

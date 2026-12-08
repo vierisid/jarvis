@@ -986,14 +986,6 @@ describe('#889: a reply to a spoken yes or no is spoken to the asker and kept', 
       server.getClients = () => new Set([one, two]);
       server.getClientCount = () => 2;
     });
-
-    test('a socket already speaking a reply or a voice answer gets no proactive speech', async () => {
-      internals().activeChats.set(one, { requestId: 'chat-1', controller: new AbortController(), ttsStreaming: true });
-      internals().voiceAnswers.set(two, { requestId: 'r1' });
-      expect(await svc.broadcastProactiveVoice('Your build finished.')).toBe(0);
-      expect(proactiveAudio).toEqual([]);
-      expect(toClient.filter((f) => /^tts_/.test(String(f.m.type)))).toEqual([]);
-    });
   });
 });
 
