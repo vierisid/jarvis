@@ -165,9 +165,8 @@ export class RealtimeVoiceSession {
         }
       }
     });
-    // The one place both realtime surfaces (the dashboard socket in ws-service
-    // and the pebble in pebble-realtime) receive session errors, so the hosted
-    // rule lives here rather than in each of them. The proxy relays upstream
+    // The one place a realtime surface (the dashboard socket in ws-service)
+    // receives session errors, so the hosted rule lives here. The proxy relays upstream
     // realtime `error` events verbatim (LiteLLM does not rewrite websocket
     // frames), and the dashboard prints this string into the chat as a system
     // line: that is how "You have no credits remaining. Add credits..." from

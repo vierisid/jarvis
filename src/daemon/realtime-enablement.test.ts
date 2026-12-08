@@ -25,9 +25,6 @@ const selfHosted = (over: Record<string, unknown> = {}): JarvisConfig =>
 /** Stands in for the vault row `cfg.voice`. undefined = never saved. */
 const stored = (value: unknown) => () => value;
 
-describe('who realtime is on for', () => {
-});
-
 describe('resolving a session from that decision', () => {
   test('a hosted tenant with NO voice block resolves against the uj-realtime alias', () => {
     // The block being absent is the normal state for the tenant this fixes,
@@ -88,31 +85,6 @@ describe('the money boundary — a default-on session must never touch a BYO key
     // Resolution succeeds; the CATALOG gate is what says no at session start,
     // and it only applies because modelsUrl is present.
     expect(res.ok && res.resolved.modelsUrl).toBeTruthy();
-  });
-});
-
-describe('the operator kill switch', () => {
-  const KEY = 'JARVIS_REALTIME_VOICE';
-  const restore = (v: string | undefined) => {
-    if (v === undefined) delete process.env[KEY];
-    else process.env[KEY] = v;
-  };
-
-  test('JARVIS_REALTIME_VOICE=0 still disables realtime on a hosted install', () => {
-    // loader.ts applies the env override LAST over every merge and documents
-    // "0"/"false" as an explicit disable. It is the lever an operator reaches
-    // for to stop opening billed audio sessions fleet-wide — which matters
-    // most on exactly the fleet where realtime just became default-on.
-    const before = process.env[KEY];
-    try {
-      process.env[KEY] = '0';
-      // The loader has already turned "0" into enabled:false in the merged
-      // config; what must not happen is the hosted default overriding it.
-      expect(realtimeEnablement(hosted(), stored(undefined))).toBe('off');
-      expect(realtimeEnablement(hosted(), stored({ realtime: { enabled: true } }))).toBe('off');
-    } finally {
-      restore(before);
-    }
   });
 });
 

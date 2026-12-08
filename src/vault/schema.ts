@@ -971,7 +971,8 @@ function createTables(db: Database): void {
     )
   `);
 
-  // Backfill for the first-run dashboard intro (src/sidecar/first-run.ts): a
+  // Backfill for the first-run dashboard intro (removed with the pebble follower on
+  // 8 December 2026; nothing reads the flag now, and this is harmless): a
   // brain that has ALREADY had a sidecar connect is not a first run, so pre-set
   // the flag rather than popping an unannounced window on an established
   // install's next connect. A fresh brain has an empty sidecars table, inserts

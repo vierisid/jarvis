@@ -1,5 +1,6 @@
 /**
- * The pebble's short spoken confirmation for a fast-path turn (#964).
+ * The pebble's short confirmation for a fast-path turn (#964): shown in the
+ * bubble and mirrored to the dashboard, never spoken.
  *
  * One copy, used by every fast path in src/daemon/index.ts. A turn can be
  * cancelled at any await before or during the confirmation (the user presses
@@ -7,13 +8,7 @@
  * cancels it puts the pebble in its next state themselves (`idle`, `muted`),
  * so a cancelled confirmation must not touch the pebble at all:
  *
- * - cancelled before it starts: no bubble, no heartbeat, no audio. It used to
- *   set `speaking` with the text first and only then look at the flag, and
- *   return without going back to idle, so the pebble was left in `speaking`
- *   with a reply to a turn the user had already dismissed.
- * - cancelled while the speech was being synthesized: the clip is not played.
- *   The canceller has already stopped audio; playing it after that spoke over
- *   the dismissal.
+ * - cancelled before it starts: no bubble and no heartbeat.
  * - cancelled during the hold: the canceller's state stands, so no `idle`.
  *
  * NO IMPORTS: everything live is passed in, so this is testable without the
@@ -26,13 +21,8 @@ export interface SpeakConfirmationDeps {
   setState: (sidecarId: string, state: string, text?: string) => Promise<void>;
   /** Mirror the text to the dashboard, and only there (#1026). Errors are swallowed. */
   heartbeat: (text: string) => void;
-  /** The current TTS synthesizer, or null when TTS is off. Read per call: settings can swap it. */
-  synthesizer: () => ((text: string) => Promise<Buffer>) | null;
-  /** Start non-blocking playback of a synthesized clip on the pebble. */
-  play: (sidecarId: string, audio: Buffer) => Promise<void>;
-  /** Wait roughly as long as the clip takes to play. */
+  /** Wait while the bubble is read. */
   hold: (ms: number) => Promise<void>;
-  warn?: (message: string, err: unknown) => void;
   /** The text was shown for this turn (not cancelled first), so the turn can be remembered (#1157). */
   spoken?: (ctrl: ConfirmationCtrl, text: string) => void;
 }
@@ -56,17 +46,6 @@ export function makeSpeakConfirmation(deps: SpeakConfirmationDeps): SpeakConfirm
     deps.spoken?.(ctrl, text);
     if (!ctrl.cancelled) {
       try { deps.heartbeat(text); } catch { /* ignore */ }
-    }
-    const synthesize = deps.synthesizer();
-    if (synthesize && !ctrl.cancelled) {
-      try {
-        const audio = await synthesize(text);
-        // A cancel that lands while this play RPC is in flight can still start
-        // the clip after the canceller's stop_audio; that window is one RPC.
-        if (!ctrl.cancelled) await deps.play(sidecarId, audio);
-      } catch (err) {
-        deps.warn?.('[ambient-ui] confirmation TTS failed:', err);
-      }
     }
     if (ctrl.cancelled) return;
     await deps.hold(confirmationHoldMs(text));

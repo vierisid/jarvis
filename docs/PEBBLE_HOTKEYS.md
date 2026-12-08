@@ -1,5 +1,10 @@
 # Pebble global hotkeys
 
+> **No longer used by the brain (8 December 2026).** The notch replaced the
+> pebble that followed the cursor: the brain no longer sends `pebble.spawn`, so
+> these hotkeys are never registered, and `pebble:` in `config.yaml` is
+> ignored. The page is kept for the sidecar code that still implements them.
+
 Two global hotkeys reach the pebble:
 
 - **summon** - `Ctrl+Shift+Space`. Toggles listening and shows the bubble, the

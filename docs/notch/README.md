@@ -759,7 +759,6 @@ agent either: which those are is decided by one table, described under
 | The desktop app's recordings, made into words | `src/notch/talk.ts` |
 | The microphone while the keys are held | `sidecar/notch_talk.go` |
 | What the notch is given from the product | `src/daemon/notch-asks.ts` |
-| Nothing is spoken: the one question every speaking place asks | `src/notch/silence.ts` |
 | The stand-in model, and its dev route | `src/llm/scripted.ts`, `src/notch/script.ts` |
 
 What the person sees. While the keys are held the line listens. When they
@@ -798,14 +797,16 @@ one paragraph, opens as a sheet that stays until it is closed.
 33. **Words are not in a log or in a broadcast.** The brain logs how long a
     transcript was, never what it said. `notch.message` and `notch.talk` are
     not passed on to dashboards with the other desktop app events.
-34. **Nothing is spoken back.** No reply, confirmation, suggestion or
-    workflow note is synthesised, live voice is off whatever the settings
-    say, and the desktop app refuses to play speech. The settings page's
-    voice preview still plays.
-35. **It does not listen for its name.** The brain says so
-    when a desktop app connects, and that desktop app never opens the
-    microphone for the wake word. A desktop app too old to understand still
-    sends what it hears, and the brain drops it untranscribed. The talk keys
+34. **Nothing is spoken back.** The brain has no code left that speaks: no
+    reply, confirmation, suggestion or workflow note is synthesised (the
+    pebble's voice, its live realtime session and the dashboard reply's
+    speech were removed on 8 December 2026), live voice is off whatever the
+    settings say, and the desktop app refuses to play speech.
+    The settings page's voice preview (`/api/tts/preview`) still plays.
+35. **It does not listen for its name.** The brain says so when a desktop
+    app connects, and that desktop app never opens the microphone for the
+    wake word. The brain no longer handles the wake word at all: what a
+    desktop app too old to understand still sends is not read. The talk keys
     are the only way to speak to it.
 36. **A memory holds only what was said.** "Remember that..." is split into
     who, what and the rest by one small model call. If the reply is not

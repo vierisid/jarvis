@@ -32,7 +32,6 @@ import { getUserProfileForPrompt } from '../vault/user-profile.ts';
 import { formatUserProfileForPrompt } from '../user/profile.ts';
 import { routeByConfidence, intentToRoomKey, intentIsBackToThread, type Intent, type RoomKey } from '../voice/intent.ts';
 import { matchWindowControl, type WindowControl } from '../voice/window-control.ts';
-import { containsStopPhrase, containsWakePhrase } from '../voice/wake-phrase.ts';
 import {
   createInterviewSession,
   runInterviewTurn,
@@ -76,7 +75,6 @@ import { findFacts } from '../vault/facts.ts';
 import { roomActionArgs, roomActionEntityArg, roomActionTargetKind, roomActionTimeArg, SETTLED_TIME_ARG, withoutEntityPin } from './room-action-targets.ts';
 import type { BriefCapabilities } from '../brief/capabilities.ts';
 import { safeChatIdentity, type BriefChatTransport } from '../brief/chat-transport.ts';
-import { notchSilent } from '../notch/silence.ts';
 import { currentBriefTurn } from '../brief/chat-context.ts';
 import { reportExecutionActivity } from '../actions/progress-context.ts';
 import type { RealtimeTaint } from '../agents/realtime-taint.ts';
@@ -676,8 +674,6 @@ export class WebSocketService implements Service {
     this.briefChat = { transport, capabilities };
   }
 
-  getTTSProvider(): TTSProvider | null { return this.ttsProvider; }
-
   /** Old clients retain their mirroring protocol; opted-in sockets only get scoped chat. */
   private broadcastLegacyChat(message: WSMessage): void {
     if (!this.briefChat) { this.wsServer.broadcast(message); return; }
@@ -1121,117 +1117,12 @@ export class WebSocketService implements Service {
   }
 
   /**
-   * Synthesize TTS for a proactive message and broadcast audio to all clients.
-   * Used for awareness suggestions and other unsolicited voice notifications.
-   * Resolves how many clients were sent audio: 0 when it was skipped or no
-   * audio was synthesized, so a caller never reports silence as spoken.
-   *
-   * `shouldContinue` is asked before speaking starts, before each sentence
-   * and before each audio chunk is sent (#1314 follow-up): a caller whose
-   * permission to speak can lapse mid-message (screen-derived help once
-   * awareness is turned off) stops there, and the clients get tts_end.
+   * Proactive speech: there is none, since the notch replaced the spoken
+   * voice. Resolves how many clients were sent audio, which is always 0, so a
+   * caller never reports silence as spoken.
    */
-  async broadcastProactiveVoice(text: string, options: { shouldContinue?: () => boolean } = {}): Promise<number> {
-    // Nothing is spoken with the notch on. 0 is the truth: nobody heard it.
-    if (notchSilent()) return 0;
-    const proceed = () => !options.shouldContinue || options.shouldContinue();
-    if (!proceed()) return 0;
-    if (!this.ttsProvider || !text) {
-      console.log(`[WSService] Proactive TTS skipped: ${!this.ttsProvider ? 'no TTS provider' : 'empty text'}`);
-      return 0;
-    }
-
-    if (this.wsServer.getClientCount() === 0) {
-      console.log('[WSService] Proactive TTS skipped: no connected clients');
-      return 0;
-    }
-
-    // A socket mid-turn in its realtime session would get a clip talking over
-    // the model, and the open mic would feed that clip back into the session.
-    // Only the audio is skipped for it; a session merely left open (it lives
-    // for max_session_minutes) still gets proactive voice.
-    // Nor to a socket already speaking a reply or a voice answer (#1156): its
-    // audio would interleave with theirs in the one playback queue.
-    const targets = [...this.wsServer.getClients()].filter((client) => !this.realtimeTurnActive(client)
-      && !this.activeChats.get(client)?.ttsStreaming && !this.voiceAnswers.has(client));
-    if (targets.length === 0) {
-      console.log('[WSService] Proactive TTS skipped: every client is mid-turn or already speaking');
-      return 0;
-    }
-    // A reply or voice answer that starts talking on one of them takes it
-    // back (proactiveVoice); from then on nothing more is sent there.
-    const token = Symbol('proactive');
-    for (const client of targets) this.proactiveVoice.set(client, token);
-    const owned = () => targets.filter((client) => this.proactiveVoice.get(client) === token);
-    // Sockets sent any audio: a socket taken over first heard none (#1156 review).
-    const reached = new Set<ServerWebSocket<unknown>>();
-
-    let chunkCount = 0;
-    try {
-      const requestId = `proactive-${Date.now()}`;
-
-      // Signal TTS start to the target clients (with wake-phrase guard flag -
-      // proactive TTS knows the full text up front so we can compute
-      // it once).
-      const startMsg: WSMessage = {
-        type: 'tts_start',
-        payload: { requestId, containsWake: containsWakePhrase(text) },
-        timestamp: Date.now(),
-      };
-      checkpointExecution();
-      for (const client of targets) this.wsServer.sendToClient(client, startMsg);
-
-      // Sentence-split like the reply path: proactive text goes to the
-      // provider whole otherwise, and the hosted provider truncates a single
-      // over-long input (billed per character, capped per request) — split
-      // sentences synthesize completely and fail independently.
-      const { splitIntoSentences } = await import('../comms/voice.ts');
-      for (const sentence of splitIntoSentences(text)) {
-        checkpointExecution();
-        if (!proceed()) break;
-        try {
-          for await (const chunk of this.ttsProvider.synthesizeStream(sentence)) {
-            checkpointExecution();
-            if (!proceed()) break;
-            // Send binary audio to the target clients
-            for (const ws of owned()) {
-              try {
-                ws.sendBinary(chunk);
-                reached.add(ws);
-              } catch { /* client may have disconnected */ }
-            }
-            chunkCount++;
-          }
-        } catch (err) {
-          checkpointExecution();
-          console.error('[WSService] Proactive TTS sentence error:', err instanceof Error ? err.message : err);
-        }
-      }
-
-      // Signal TTS end
-      const endMsg: WSMessage = {
-        type: 'tts_end',
-        payload: { requestId },
-        timestamp: Date.now(),
-      };
-      for (const client of owned()) this.wsServer.sendToClient(client, endMsg);
-      console.log(`[WSService] Proactive TTS complete: "${text.slice(0, 60)}..." (${chunkCount} chunks)`);
-      return reached.size;
-    } catch (err) {
-      console.error('[WSService] Proactive TTS error:', err instanceof Error ? err.message : err);
-      // Still send tts_end so client doesn't get stuck
-      try {
-        for (const client of owned()) {
-          this.wsServer.sendToClient(client, { type: 'tts_end', payload: {}, timestamp: Date.now() });
-        }
-      } catch { /* ignore */ }
-      // Preserve cancellation in the delivery report after closing the UI's
-      // audio session. A canceled stream must not be reported as delivered.
-      checkpointExecution();
-      return reached.size;
-    } finally {
-      for (const client of owned()) this.proactiveVoice.delete(client);
-    }
+  async broadcastProactiveVoice(_text: string, _options: { shouldContinue?: () => boolean } = {}): Promise<number> {
+    return 0;
   }
 
   /**
@@ -1831,96 +1722,6 @@ CRITICAL — when in genuine doubt between "make in a new project" vs "add to th
       // confined to the project instead of merely aimed at it.
       const { stream, onComplete } = this.agentService.streamMessage(text, channel, siteContext, scope, chatContextKey);
 
-      // Set up streaming TTS: speak sentences as they arrive
-      // Never with the notch on: the reply is text there (src/notch/silence.ts).
-      const ttsActive = !!(this.ttsProvider && ws) && !notchSilent();
-      let ttsSentenceQueue: string[] = [];
-      let ttsSpeaking = false;
-      let ttsStartSent = false;
-      let ttsStreamFullyDone = false; // set AFTER relayStream returns, not on the 'done' event
-      let ttsSentenceCount = 0;
-      let ttsChunkCount = 0;
-
-      const speakNextSentence = async () => {
-        if (activeChat?.controller.signal.aborted) {
-          ttsSentenceQueue = [];
-          return;
-        }
-        if (ttsSpeaking || !ttsActive || !ws) return;
-        const sentence = ttsSentenceQueue.shift();
-        if (!sentence) {
-          // Queue empty — send tts_end only if stream is fully done
-          if (ttsStreamFullyDone && ttsStartSent) {
-            console.log(`[WSService] TTS complete: ${ttsSentenceCount} sentences, ${ttsChunkCount} audio chunks`);
-            this.wsServer.sendToClient(ws, {
-              type: 'tts_end',
-              payload: { requestId },
-              id: requestId,
-              timestamp: Date.now(),
-            });
-            ttsStartSent = false; // prevent duplicate tts_end
-            if (activeChat) activeChat.ttsStreaming = false;
-            retainActiveForTTS = false;
-            if (activeChat) this.releaseActiveChat(ws, activeChat);
-          }
-          return;
-        }
-
-        // Wake-phrase self-trigger guard: tell the UI whether this
-        // sentence contains "Jarvis" so it can suppress the wake
-        // recognizer for the duration of the audio (otherwise TTS
-        // playback echoes through the mic and self-triggers).
-        const sentenceHasWake = containsWakePhrase(sentence);
-        // A spoken stop phrase ("say 'Jarvis, stop'…") would echo through the
-        // mic and hit the UI's stop-phrase bypass, cancelling the very reply
-        // that's explaining it. Flag it so the UI suppresses stop matches too.
-        const sentenceHasStop = containsStopPhrase(sentence);
-
-        // Send tts_start exactly once before the first audio chunk
-        if (!ttsStartSent) {
-          ttsStartSent = true;
-          // The turn talks now: a voice answer still playing would be mixed
-          // into its audio, so it ends here (#889).
-          if (activeChat) activeChat.ttsStreaming = true;
-          this.stopVoiceAnswer(ws);
-          // Proactive speech on this socket stops here too (#1156).
-          this.proactiveVoice.delete(ws);
-          this.wsServer.sendToClient(ws, {
-            type: 'tts_start',
-            payload: { requestId, containsWake: sentenceHasWake, containsStop: sentenceHasStop },
-            id: requestId,
-            timestamp: Date.now(),
-          });
-        } else if (sentenceHasWake) {
-          // Subsequent sentence in the same turn that contains "Jarvis" —
-          // notify so the UI can flip suppression on mid-turn. (We never
-          // un-suppress mid-turn because earlier audio with "Jarvis" may
-          // still be in the speaker buffer.)
-          this.wsServer.sendToClient(ws, {
-            type: 'tts_text',
-            payload: { requestId, containsWake: true, containsStop: sentenceHasStop },
-            id: requestId,
-            timestamp: Date.now(),
-          });
-        }
-
-        ttsSpeaking = true;
-        ttsSentenceCount++;
-        try {
-          if (this.ttsProvider) {
-            for await (const chunk of this.ttsProvider.synthesizeStream(sentence)) {
-              if (activeChat?.controller.signal.aborted) break;
-              ttsChunkCount++;
-              this.wsServer.sendBinary(ws, chunk);
-            }
-          }
-        } catch (err) {
-          console.error('[WSService] TTS sentence error:', err);
-        }
-        ttsSpeaking = false;
-        speakNextSentence();
-      };
-
       // Relay stream to all WebSocket clients, collect full text.
       // onSentence fires for each complete sentence during streaming.
       // NOTE: exactly one 'done' event reaches the relay per request — the
@@ -1937,17 +1738,9 @@ CRITICAL — when in genuine doubt between "make in a new project" vs "add to th
         // acknowledgment/final prose becomes visible instead of leaving the
         // orb stuck there until the whole tool loop completes.
         onTextStart: () => this.broadcastThinkingEnd(requestId),
-        ...(ttsActive ? {
-          onSentence: (sentence: string) => {
-            if (activeChat?.controller.signal.aborted) return;
-            ttsSentenceQueue.push(sentence);
-            speakNextSentence();
-          },
-        } : {}),
       });
 
       if (activeChat?.controller.signal.aborted) {
-        ttsSentenceQueue = [];
         if (taskCommitment) {
           try {
             const updated = updateCommitmentStatus(taskCommitment.id, 'failed', 'Stopped by user');
@@ -1959,24 +1752,6 @@ CRITICAL — when in genuine doubt between "make in a new project" vs "add to th
           }
         }
         return undefined;
-      }
-
-      // Stream is now fully done (all tool loop turns complete)
-      ttsStreamFullyDone = true;
-      if (ttsActive) {
-        if (!ttsSpeaking && ttsSentenceQueue.length === 0 && ttsStartSent) {
-          // Everything already played, send tts_end now
-          this.wsServer.sendToClient(ws!, {
-            type: 'tts_end',
-            payload: { requestId },
-            id: requestId,
-            timestamp: Date.now(),
-          });
-          ttsStartSent = false;
-          if (activeChat) activeChat.ttsStreaming = false;
-        }
-        // Otherwise speakNextSentence will send tts_end when queue drains
-        retainActiveForTTS = ttsSpeaking || ttsSentenceQueue.length > 0 || ttsStartSent;
       }
 
       // Persist assistant response. The turn is done and was shown: failing to
@@ -3836,106 +3611,6 @@ CRITICAL — when in genuine doubt between "make in a new project" vs "add to th
         addMessage(conversationId, { role: 'assistant', content: spoken });
       } catch (err) {
         console.warn('[WSService] could not keep a voice decision reply:', err);
-      }
-    }
-    this.speakVoiceAnswer(spoken, requestId, ws, opts.decided).catch((err) =>
-      console.warn('[WSService] could not speak a voice decision reply:', err));
-  }
-
-  /**
-   * Speak `text` to `ws` alone, never to other dashboards (#881's narrowed
-   * delivery), under the voice turn's own `requestId`. Skipped with no TTS
-   * provider, and on a socket with a realtime session, whose model speaks for
-   * itself and whose open mic would take the clip back in.
-   *
-   * A chat turn open on the socket is never cancelled or superseded; it may be
-   * the turn this answer unblocks. While it is open:
-   *   - an answer that `decided` something is not spoken, since the turn's
-   *     own reply says what came of it;
-   *   - one that decided nothing (refused or gated) is spoken unless the turn
-   *     has started talking (`ttsStreaming`, from its tts_start to its
-   *     tts_end). That is the common case: an inline approval keeps its turn
-   *     open, so a refusal there was never heard. A turn that spoke before it
-   *     blocked still counts as talking for the rest of the turn, since its
-   *     later audio carries no new tts_start and would be dropped after this
-   *     answer's tts_end; such a refusal is shown only.
-   * If the turn starts talking, it ends this answer (handleChat's tts_start).
-   *
-   * A turn whose reply is written and only its audio is still playing is
-   * done deciding anything: this answer waits for that audio to be sent and
-   * is spoken after it (#1156), instead of being dropped.
-   *
-   * The open turn is not necessarily the one waiting on the card answered: a
-   * decided answer is then shown only even so. Telling the two apart needs the
-   * turn that raised the card, which the request does not record.
-   *
-   * A stop, a cancel, a new chat turn, a disconnect or the next voice answer
-   * ends it too.
-   */
-  private async speakVoiceAnswer(text: string, requestId: string, ws: ServerWebSocket<unknown>, decided: boolean, afterReply = false): Promise<void> {
-    const tts = this.ttsProvider;
-    if (!tts || !text.trim()) return;
-    // An earlier answer still playing is stale now, whether or not this one
-    // is spoken (#1156): a refusal kept talking under a later decision.
-    this.stopVoiceAnswer(ws);
-    // With the notch on the answer is shown, never said (src/notch/silence.ts).
-    if (notchSilent()) return;
-    if (this.realtimeSessions.has(ws)) return;
-    const open = this.activeChats.get(ws);
-    if (open?.replied) {
-      // Held here, so a stop, a cancel or the next answer ends it as usual.
-      const held = { requestId, controller: new AbortController(), started: false };
-      this.voiceAnswers.set(ws, held);
-      await this.chatSettled(ws, open);
-      if (this.voiceAnswers.get(ws) !== held || held.controller.signal.aborted) return;
-      this.voiceAnswers.delete(ws);
-      // The turn was stopped, not finished: the person asked for silence
-      // (the stop button and a barge-in cancel name the reply), so nothing
-      // queued behind it speaks either (#1156 review).
-      if (open.controller.signal.aborted) return;
-      // Whatever holds the socket now is judged afresh, and it is queued
-      // behind the reply's audio still playing on the dashboard.
-      return this.speakVoiceAnswer(text, requestId, ws, decided, true);
-    }
-    if (open && (decided || open.ttsStreaming)) return;
-    const active = { requestId, controller: new AbortController(), started: false };
-    this.voiceAnswers.set(ws, active);
-    const aborted = () => active.controller.signal.aborted;
-    try {
-      for (const sentence of splitIntoSentences(text)) {
-        if (aborted()) break;
-        if (!active.started) {
-          active.started = true;
-          // Proactive speech on this socket stops here (#1156).
-          this.proactiveVoice.delete(ws);
-          this.wsServer.sendToClient(ws, {
-            type: 'tts_start',
-            // `queue`: play after the reply's audio the dashboard still has,
-            // rather than cutting it off (#1156). Any other clip supersedes.
-            payload: { requestId, containsWake: containsWakePhrase(text), containsStop: containsStopPhrase(text), ...(afterReply ? { queue: true } : {}) },
-            id: requestId,
-            timestamp: Date.now(),
-          });
-        }
-        try {
-          for await (const chunk of tts.synthesizeStream(sentence)) {
-            if (aborted()) break;
-            this.wsServer.sendBinary(ws, chunk);
-          }
-        } catch (err) {
-          console.error('[WSService] voice decision TTS sentence error:', err);
-        }
-      }
-    } finally {
-      if (this.voiceAnswers.get(ws) === active) this.voiceAnswers.delete(ws);
-      // A stop already sent its own tts_end.
-      if (active.started && !aborted()) {
-        this.wsServer.sendToClient(ws, {
-          type: 'tts_end',
-          payload: { requestId },
-          id: requestId,
-          timestamp: Date.now(),
-        });
       }
     }
   }

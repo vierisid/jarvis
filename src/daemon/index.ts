@@ -100,14 +100,10 @@ import { endRecordingForDesktopOff, onRecordingStopped } from "../actions/tools/
 import { createObservation } from "../vault/observations.ts";
 import { ObserverService, mapEventType } from "./observer-service.ts";
 import { WebSocketService } from "./ws-service.ts";
-import { PebbleRealtimeManager, wireRealtimeReadvertisement } from "./pebble-realtime.ts";
-import { hostedRealtimeIncluded, warmRealtimeGateFor } from './realtime-gate.ts';
+import { warmRealtimeGateFor } from './realtime-gate.ts';
 import { resolveRealtimeVoice } from "../config/realtime.ts";
-import { pebbleHotkeyRequestKey, resolvePebbleHotkeys, shouldCloseBeforeSpawn } from "../config/pebble-hotkeys.ts";
 import { isHostedInstall, realtimeEnablement } from "./usejarvis-ai.ts";
 import { configureHostedDashboard, hostedDashboardDefault } from './hosted-dashboard';
-import { REALTIME_NAV_TOOLS } from "./realtime-nav-tools.ts";
-import { RealtimeBudgetTracker, realtimeBudgetFile } from "./realtime-budget.ts";
 import { EventReactor } from "./event-reactor.ts";
 import { EventCoalescer } from "./event-coalescer.ts";
 import { CommitmentExecutor } from "./commitment-executor.ts";
@@ -138,7 +134,7 @@ import { ApprovalManager, approvalNeedsClick, executionState, onApprovalDeadline
 import { applyEmergencyState } from "./emergency-state.ts";
 import { AuditTrail } from "../authority/audit.ts";
 import { isUpdateAvailable, SIDECAR_LATEST_VERSION, SIDECAR_RECOMMENDED_VERSION } from "../sidecar/compat.ts";
-import { containsWakePhrase, hasSpokenContent, wakeCommandFrom } from "../voice/wake-phrase.ts";
+import { hasSpokenContent } from "../voice/wake-phrase.ts";
 import { AuthorityLearner } from "../authority/learning.ts";
 import { EmergencyController, setActiveEmergencyController } from "../authority/emergency.ts";
 import { ApprovalDelivery, approvalToast, taskCompleteBody } from "../authority/approval-delivery.ts";
@@ -153,15 +149,7 @@ import { bindingRefusalNotifier, workflowRunNotice } from "../workflows/runtime/
 import { ensureUiBuilt } from "./ui-autobuild.ts";
 import { localIntegrationEnabled, buildLocalIntegrationUi } from "./local-integration.ts";
 import { SidecarManager, buildEnrollmentUrls } from "../sidecar/manager.ts";
-import {
-  beginDashboardIntro,
-  finishDashboardIntro,
-  dashboardSpawnOutcome,
-  type DashboardSpawnSettled,
-} from "../sidecar/first-run.ts";
-import type { ConnectedSidecar } from "../sidecar/types.ts";
 import { initNotchDemoGate } from "../notch/demo-gate.ts";
-import { notchSilent } from "../notch/silence.ts";
 import { initScriptedModelGate } from "../llm/scripted.ts";
 import { notchTurnNote } from "./notch-asks.ts";
 import { notchAgentRung } from "./notch-agents.ts";
@@ -214,7 +202,7 @@ import { makeSpeakConfirmation } from "./pebble-confirmation.ts";
 import { runRoomPanelIntent, type RoomPanelDeps } from "./pebble-room-panel.ts";
 import { makeFastPathTurns, PEBBLE_CHANNEL } from "./pebble-dialogue.ts";
 import { startChannelMessageRetention } from "./channel-message-retention.ts";
-import { isGonePanelError, makePalettePick, makePebbleNavTool } from "./pebble-nav-tool.ts";
+import { isGonePanelError, makePalettePick } from "./pebble-nav-tool.ts";
 import { observerPause, pebbleBlinded, pushObserverPause, pushPebbleBlinded, whileAsleep, type ObserverPause } from "./pebble-blind.ts";
 import { captureMayBeKept } from "../awareness/capture-guard.ts";
 import { createSidecarOfflineNotifier } from "./sidecar-offline-notice.ts";
@@ -223,24 +211,6 @@ import { skipGenericSidecarEvent } from "./sidecar-event-routing.ts";
 import { bindDesktopSwitch, bindScreenCaptureSwitch, desktopEnabledFromSection, desktopValueNeedsWarning, isDesktopEnabled, isScreenCaptureEnabled } from "../actions/tools/desktop-guard.ts";
 import { osFamily } from "../util/execution-environment.ts";
 import { isLocalBrowserDisabled, isNoLocalTools } from "../actions/tools/local-tools-guard.ts";
-
-/** Sentences synthesized at once for one sidecar's Pebble speech (see runResponseCycle). */
-const PEBBLE_TTS_CONCURRENCY = 4;
-
-/**
- * One synthesis limiter per sidecar, shared by every response cycle on it. A
- * barge-in cancels a cycle whose in-flight syntheses cannot be stopped, and a
- * limiter per cycle would let the next cycle start four more beside them.
- */
-const pebbleSynthLimiters = new Map<string, ReturnType<typeof createLimiter>>();
-function pebbleSynthLimiter(sidecarId: string): ReturnType<typeof createLimiter> {
-  let limiter = pebbleSynthLimiters.get(sidecarId);
-  if (!limiter) {
-    limiter = createLimiter(PEBBLE_TTS_CONCURRENCY);
-    pebbleSynthLimiters.set(sidecarId, limiter);
-  }
-  return limiter;
-}
 
 // Constants
 const DEFAULT_PORT = 3142;  // JARVIS port
@@ -1223,28 +1193,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
       // turn that happens to be in flight.
       const pendingSummons = new Map<string, { cancelled: boolean; sessionId?: string }>();
 
-      // Fallback timers for the bare-"Jarvis" listening state. If the sidecar's
-      // session capture never produces an `audio.session_end` (dropped event,
-      // VAD wedged, user walked away), the pebble would stay `listening` forever
-      // with wake-word suppressed. These recover it. Cleared the moment a session
-      // IS consumed in onComplete, so they never interrupt a real response cycle.
-      // Generous: longer than any normal VAD capture (pre-speech + hard-cap), so
-      // it only fires when session_end genuinely never came, not on a slow start.
-      const WAKE_LISTEN_FALLBACK_MS = 30_000;
-      const pendingListenTimers = new Map<string, ReturnType<typeof setTimeout>>();
-      const clearListenTimer = (sidecarId: string) => {
-        const t = pendingListenTimers.get(sidecarId);
-        if (t) {
-          clearTimeout(t);
-          pendingListenTimers.delete(sidecarId);
-        }
-      };
-
-      // Per-sidecar guard so the wake-word handler can't race itself: a second
-      // wake segment may arrive while the first is still transcribing, before
-      // pendingSummons is claimed. Set synchronously on entry, cleared in finally.
-      const wakeInFlight = new Set<string>();
-
       // setState pairs the visual state with optional bubble body text. The
       // text wins over the per-state placeholder ("speaking…", "listening —
       // go ahead.") so we can surface the live LLM response instead of the
@@ -1269,179 +1217,16 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         }
       };
 
-      // Realtime nav-tool execution for the pebble: open a native room panel (or
-      // window-manage it) on the pebble's machine, mirroring the one-shot intent
-      // path (pebble-nav-tool.ts). dashboardURL/boundsForRoom/trackPanel/
-      // untrackPanel/findPanel are defined further down in this same scope;
-      // the deps below only call them at tool-call time, by when they're
-      // initialised. Returns a confirmation, or null if `name` isn't a nav tool
-      // so the caller falls through to the agent tool bridge.
-      const executePebbleNavTool = makePebbleNavTool({
-        dispatchRPC: (sidecarId, method, params) => sidecarManager.dispatchRPC(sidecarId, method, params),
-        dashboardURL: (key) => dashboardURL(key),
-        boundsForRoom: (key, w, h) => boundsForRoom(key, w, h),
-        trackPanel: (sidecarId, entry) => trackPanel(sidecarId, entry),
-        untrackPanel: (sidecarId, id) => untrackPanel(sidecarId, id),
-        findPanel: (sidecarId, hint) => findPanel(sidecarId, hint),
-      });
-
-      // ─────────────────── Native pebble realtime voice ───────────────────
-      // The summon hotkey toggles a perpetual realtime (gpt-realtime) session
-      // when realtime is enabled. The sidecar is the audio device: it streams
-      // mic PCM up (`pebble.audio_frame`) and plays streamed PCM down
-      // (`pebble.play_pcm`); the daemon runs the realtime session itself. See
-      // PebbleRealtimeManager + PebbleAudioTransport — all the OpenAI protocol
-      // logic is reused from the dashboard realtime path.
-      let pebbleRealtimeBudget: RealtimeBudgetTracker | undefined;
-      const pebbleRealtime = new PebbleRealtimeManager({
-        dispatchRPC: (sidecarId, method, params) => sidecarManager.dispatchRPC(sidecarId, method, params ?? {}),
-        dispatchNotify: (sidecarId, method, params) => sidecarManager.dispatchNotify(sidecarId, method, params ?? {}),
-        getAudioChannel: (sidecarId) => sidecarManager.getAudioChannel(sidecarId),
-        resolve: () => {
-          const cfg = agentService.getConfig();
-          return resolveRealtimeVoice(cfg, realtimeEnablement(cfg));
-        },
-        // Agent tools + the nav tools (open_dashboard_room, …) so realtime voice
-        // can drive the desktop UI just like the one-shot path ("open settings").
-        tools: () => [...agentService.getOrchestrator().getRealtimeTools(), ...REALTIME_NAV_TOOLS],
-        instructions: () => agentService.buildRealtimeVoiceInstructions(),
-        executeToolCall: async (sidecarId, name, args, blockedCategories, taint) => {
-          // Nav tools open a native panel on the pebble's machine (the realtime
-          // model otherwise had no way to honor "open workflows / settings").
-          const nav = await executePebbleNavTool(sidecarId, name, args);
-          if (nav !== null) return nav;
-          // Judged against this pebble session's own taint (#928), which the
-          // voice session clears at its own turn boundary.
-          return agentService.getOrchestrator().executeRealtimeToolCall(name, args, { blockedCategories, taint });
-        },
-        // The same ledger file as the dashboard's sessions, so one monthly
-        // budget covers both surfaces (#1156).
-        budget: () => {
-          pebbleRealtimeBudget ??= RealtimeBudgetTracker.fromFile(realtimeBudgetFile(agentService.getConfig().daemon?.data_dir));
-          return pebbleRealtimeBudget;
-        },
-        onState: (sidecarId, state, text) => { void setState(sidecarId, state, text); },
-        onStatus: (sidecarId, status, detail) => {
-          console.log(`[pebble-realtime] ${sidecarId} ${status}${detail ? `: ${detail}` : ''}`);
-          // Echo lifecycle to the sidecar so it can stop capture / show the
-          // reason when the daemon closes or errors the session.
-          void sidecarManager.dispatchRPC(sidecarId, 'pebble.realtime_status', { state: status, detail: detail ?? '' })
-            .catch(() => {/* sidecar may lack the handler / be gone */});
-        },
-        // Plan-gate refusal → re-push configure_realtime with the now-cached
-        // definitive verdict so the summon key downgrades to one-shot capture.
-        // (advertiseRealtime is defined just below; only ever called at runtime.)
-        readvertise: (sidecarId) => {
-          void advertiseRealtime(sidecarId).catch((err) =>
-            console.warn('[pebble-realtime] post-refusal re-advertisement failed:', err),
-          );
-        },
-        // The session never became usable. Re-advertising would not help here:
-        // the advertisement is computed from the plan gate, and the plan gate is
-        // exactly what said yes. Switch this sidecar off realtime directly and
-        // let the summon hotkey do a one-shot capture instead. Without it every
-        // press opened a session the server dropped a moment later: the pebble
-        // flashed listening, went back to idle with nothing captured, and the
-        // reason lived only in the daemon log. Scoped to the connection, since
-        // a reconnect and a settings reload both re-advertise -- so a transient
-        // outage heals itself.
-        onUnusableSession: (sidecarId, detail) => {
-          console.warn(
-            `[pebble-realtime] ${sidecarId} got no usable live session (${detail}) - ` +
-            'falling back to one-shot voice capture for this connection',
-          );
-          void sidecarManager.dispatchRPC(sidecarId, 'pebble.configure_realtime', { enabled: false })
-            .catch((err) => console.warn('[pebble-realtime] fallback downgrade failed:', err));
-        },
-      });
-
-      // Tell each pebble-capable sidecar whether realtime is available so its
-      // summon hotkey knows to toggle a live session vs. the one-shot capture.
-      const advertiseRealtime = async (sidecarId: string) => {
-        const cfg = agentService.getConfig();
-        const res = resolveRealtimeVoice(cfg, realtimeEnablement(cfg));
-        // The advertisement must agree with the starters' plan gate, or the
-        // summon hotkey opens sessions the plan refuses at dial.
-        const enabled = res.ok && (await hostedRealtimeIncluded(res.resolved));
-        // Realtime switched off (or excluded) while a live session is open: end
-        // the billed session here rather than trusting the sidecar to report
-        // back, since the RPC below is swallowed on an older or half-dead
-        // sidecar. stop() is idempotent and its closed echo makes the sidecar
-        // stop without re-emitting.
-        if (!enabled) pebbleRealtime.stop(sidecarId);
-        console.log(`[pebble-realtime] configure_realtime → ${sidecarId} enabled=${enabled}${res.ok ? '' : ` (${res.reason})`}`);
-        await sidecarManager.dispatchRPC(sidecarId, 'pebble.configure_realtime', { enabled })
-          .catch((err) => console.warn(`[pebble-realtime] configure_realtime dispatch failed (older sidecar?):`, err));
-      };
-      // Re-advertise after a settings reload: the advertisement is otherwise
-      // computed once at CONNECT, so a sidecar that attached while the plan
-      // excluded realtime keeps its summon hotkey in one-shot mode until it
-      // reconnects — even after an upgrade. reloadAll clears the gate cache,
-      // so this re-asks the catalog rather than repeating a stale verdict.
-      const readvertiseRealtime = async () => {
-        for (const s of sidecarManager.listConnected()) {
-          if (s.capabilities.includes('pebble')) await advertiseRealtime(s.id);
-        }
-      };
-      // Re-pushed on a `voice` save (the realtime toggle) and on every
-      // reloadAll (SIGHUP and POST /api/config/reload); see
-      // wireRealtimeReadvertisement for why the pebble needs both.
-      if (settingsReload) wireRealtimeReadvertisement(settingsReload, readvertiseRealtime);
-      sidecarManager.onSidecarConnected((sidecar) => {
-        if (!sidecar.capabilities.includes('pebble')) return;
-        // The listener is typed `=> void` and the dispatch loop only catches
-        // SYNCHRONOUS throws, so an async body would surface a rejection as
-        // an unhandled one. Keep the contract: fire and swallow here.
-        void advertiseRealtime(sidecar.id).catch((err) =>
-          console.warn('[pebble-realtime] advertisement failed:', err),
-        );
-      });
-
-      // Sidecar → daemon realtime control + mic stream.
-      const pebbleMicFrames = new Map<string, number>(); // sidecarId -> frame count (diagnostic)
-      sidecarManager.onEvent((sidecarId, event) => {
-        if (event.event_type === 'pebble.realtime_start') {
-          console.log(`[pebble-realtime] realtime_start from ${sidecarId} — opening session`);
-          pebbleMicFrames.set(sidecarId, 0);
-          void pebbleRealtime.start(sidecarId);
-        } else if (event.event_type === 'pebble.realtime_stop') {
-          console.log(`[pebble-realtime] realtime_stop from ${sidecarId}`);
-          pebbleRealtime.stop(sidecarId);
-        } else if (event.event_type === 'pebble.audio_frame') {
-          const data = (event.payload as { data?: unknown })?.data;
-          if (typeof data === 'string') {
-            const n = (pebbleMicFrames.get(sidecarId) ?? 0) + 1;
-            pebbleMicFrames.set(sidecarId, n);
-            // Confirm the mic stream is flowing without spamming: first frame, then every ~5s.
-            if (n === 1 || n % 125 === 0) console.log(`[pebble-realtime] mic frames from ${sidecarId}: ${n}`);
-            pebbleRealtime.pushMicChunk(sidecarId, Buffer.from(data, 'base64'));
-          }
-        }
-      });
-      // Mic PCM arriving on the dedicated audio channel (binary, isolated from
-      // the bulk control connection) — the preferred path; the pebble.audio_frame
-      // event above is the fallback when no audio channel is connected.
-      sidecarManager.onAudioFrame((sidecarId, frame) => {
-        const n = (pebbleMicFrames.get(sidecarId) ?? 0) + 1;
-        pebbleMicFrames.set(sidecarId, n);
-        if (n === 1 || n % 125 === 0) console.log(`[pebble-realtime] mic frames (audio channel) from ${sidecarId}: ${n}`);
-        pebbleRealtime.pushMicChunk(sidecarId, frame);
-      });
       sidecarManager.onSidecarDisconnected((sidecarId) => {
-        pebbleRealtime.stop(sidecarId);
-        // Per-sidecar transient state — drop with the connection so the maps
-        // stay bounded by connected sidecars, not lifetime-distinct ones.
-        clearListenTimer(sidecarId);
+        // Per-sidecar transient state, dropped with the connection so the map
+        // stays bounded by connected sidecars, not lifetime-distinct ones.
         lastTrayState.delete(sidecarId);
-        pebbleMicFrames.delete(sidecarId);
       });
 
-      // STT + TTS providers for the pebble's voice loop. Both built from
-      // the same jarvisConfig.* the dashboard uses so API keys / provider
-      // choice (OpenAI Whisper / Groq / Local / Sarvam for STT;
-      // edge-tts / ElevenLabs / Sarvam for TTS) carry over.
+      // The STT provider for the pebble's voice loop, built from the same
+      // jarvisConfig.stt the dashboard uses so API keys and provider choice
+      // carry over. Nothing is spoken back (the notch), so there is no TTS here.
       let pebbleSTT: import('../comms/voice.ts').STTProvider | null = null;
-      let pebbleTTS: import('../comms/voice.ts').TTSProvider | null = null;
       // Guard on the BINDING result, not on config.stt existing (like
       // channel-service): the hosted default applies even when the section
       // is absent, and an outer config.stt check would leave pebble STT
@@ -1459,24 +1244,9 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
       } catch (err) {
         console.warn('[ambient-ui] failed to init STT provider:', err);
       }
-      if (jarvisConfig.tts?.enabled) {
-        try {
-          const { createTTSProvider } = await import('../comms/voice.ts');
-          const { effectiveTtsForBinding, usejarvisVoiceCredentials } = await import('./usejarvis-ai.ts');
-          const ttsBinding = effectiveTtsForBinding(jarvisConfig);
-          pebbleTTS = ttsBinding
-            ? createTTSProvider(ttsBinding, usejarvisVoiceCredentials(jarvisConfig))
-            : null;
-          if (pebbleTTS) {
-            console.log(`[ambient-ui] TTS provider for pebble: ${ttsBinding?.provider ?? 'edge-tts'}`);
-          }
-        } catch (err) {
-          console.warn('[ambient-ui] failed to init TTS provider:', err);
-        }
-      }
 
-      // Settings hot reload: rebuild the pebble's providers whenever the
-      // stt/tts sections change (dashboard save, voice command, reloadAll).
+      // Settings hot reload: rebuild the pebble's STT provider whenever the
+      // stt section changes (dashboard save, voice command, reloadAll).
       // The dashboard-side wsService providers have their own appliers in
       // the main registration block.
       settingsReload?.registerApplier('stt', async (cfg) => {
@@ -1486,107 +1256,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         pebbleSTT = sttBinding ? createSTTProvider(sttBinding, usejarvisVoiceCredentials(cfg)) : null;
         console.log(`[ambient-ui] STT provider ${pebbleSTT ? `set to ${sttBinding?.provider}` : 'cleared'} (settings reload)`);
       });
-      settingsReload?.registerApplier('tts', async (cfg) => {
-        pebbleTTS = null;
-        if (cfg.tts?.enabled) {
-          const { createTTSProvider } = await import('../comms/voice.ts');
-          const { effectiveTtsForBinding, usejarvisVoiceCredentials } = await import('./usejarvis-ai.ts');
-          const ttsBinding = effectiveTtsForBinding(cfg);
-          pebbleTTS = ttsBinding ? createTTSProvider(ttsBinding, usejarvisVoiceCredentials(cfg)) : null;
-        }
-        console.log(`[ambient-ui] TTS provider ${pebbleTTS ? 'rebuilt' : 'cleared'} (settings reload)`);
-      });
-
-      // ttsMimeType maps the configured TTS provider to a MIME hint the
-      // sidecar uses when sniffing audio bytes. (The sidecar primarily
-      // uses magic-byte detection; this is just the fallback hint.)
-      const ttsMimeType = (cfg: typeof jarvisConfig.tts): string => {
-        if (!cfg) return 'audio/mp3';
-        switch (cfg.provider) {
-          case 'sarvam':
-            return 'audio/wav';
-          case 'elevenlabs':
-          case 'edge':
-          case 'usejarvis': // proxy /audio/speech is asked for response_format: 'mp3'
-          default:
-            return 'audio/mp3';
-        }
-      };
-
-      // (T17e replaced the artificial typewriter pacing with the LLM's
-      // own token cadence — see runResponseCycle below.)
-
-      // estimateAudioDurationMs returns the playback duration of the
-      // synthesized clip in milliseconds. WAV: parse `data` chunk against
-      // sample rate/channels/bits. MP3: skip any ID3v2 tag, find the first
-      // MPEG sync frame, read its bitrate from the header, and compute
-      // `bytes * 8 / bitrate`. Reading the actual bitrate is necessary
-      // because providers vary widely (edge-tts ≈ 48 kbps, ElevenLabs
-      // ≈ 128 kbps) and an assumed bitrate produces wildly wrong durations.
-      // Returns null when the format isn't recognized so the caller can
-      // fall back to a chars-based heuristic.
-      const estimateAudioDurationMs = (audio: Buffer): number | null => {
-        if (audio.length < 4) return null;
-        // WAV
-        if (audio[0] === 0x52 && audio[1] === 0x49 && audio[2] === 0x46 && audio[3] === 0x46) {
-          let pos = 12;
-          let sampleRate = 0, channels = 0, bitsPerSample = 0, dataLen = 0;
-          while (pos + 8 <= audio.length) {
-            const id = audio.subarray(pos, pos + 4).toString('ascii');
-            const size = audio.readUInt32LE(pos + 4);
-            pos += 8;
-            if (pos + size > audio.length) break;
-            if (id === 'fmt ' && size >= 16) {
-              channels = audio.readUInt16LE(pos + 2);
-              sampleRate = audio.readUInt32LE(pos + 4);
-              bitsPerSample = audio.readUInt16LE(pos + 14);
-            } else if (id === 'data') {
-              dataLen = size;
-            }
-            pos += size;
-          }
-          if (sampleRate && channels && bitsPerSample && dataLen) {
-            const samples = dataLen / (channels * bitsPerSample / 8);
-            return Math.round((samples / sampleRate) * 1000);
-          }
-          return null;
-        }
-        // MP3 — parse the first frame header for an accurate bitrate.
-        // Use readUInt8 throughout to keep TS happy under
-        // noUncheckedIndexedAccess; bounds are already validated.
-        let pos = 0;
-        if (audio.length >= 10 && audio.readUInt8(0) === 0x49 && audio.readUInt8(1) === 0x44 && audio.readUInt8(2) === 0x33) {
-          // ID3v2 header: 10 bytes + synchsafe size in bytes 6..9.
-          const tagSize =
-            ((audio.readUInt8(6) & 0x7f) << 21) |
-            ((audio.readUInt8(7) & 0x7f) << 14) |
-            ((audio.readUInt8(8) & 0x7f) << 7) |
-            (audio.readUInt8(9) & 0x7f);
-          pos = 10 + tagSize;
-        }
-        // MPEG-1 / MPEG-2 Layer 3 bitrate tables (kbps; index 0 = free, 15 = bad).
-        const v1L3 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
-        const v2L3 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
-        while (pos + 4 <= audio.length) {
-          const b0 = audio.readUInt8(pos);
-          const b1 = audio.readUInt8(pos + 1);
-          if (b0 === 0xff && (b1 & 0xe0) === 0xe0) {
-            const b2 = audio.readUInt8(pos + 2);
-            const versionBits = (b1 >> 3) & 0x03; // 11=v1, 10=v2, 00=v2.5
-            const layerBits = (b1 >> 1) & 0x03;   // 01=Layer 3
-            const bitrateIdx = (b2 >> 4) & 0x0f;
-            const sampleRateIdx = (b2 >> 2) & 0x03;
-            if (layerBits !== 0 && bitrateIdx !== 0 && bitrateIdx !== 0x0f && sampleRateIdx !== 0x03) {
-              const kbps = versionBits === 0x03 ? v1L3[bitrateIdx] : v2L3[bitrateIdx];
-              if (kbps) {
-                return Math.round((audio.length * 8) / kbps);
-              }
-            }
-          }
-          pos++;
-        }
-        return null;
-      };
 
       // Wrap raw PCM s16 mono in a minimal RIFF/WAVE header so the
       // STT provider (which uploads via multipart and labels as audio.webm
@@ -1615,91 +1284,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         return Buffer.concat([header, pcm]);
       };
 
-      // The very first sidecar ever to connect to THIS brain gets the dashboard
-      // opened alongside the pebble: a lone pebble on a fresh install reads as
-      // "nothing happened", and on Linux there is no tray to find the dashboard
-      // from. Scoped to the brain (first-run.ts persists the flag in the vault),
-      // so a re-issued enrollment token or a second machine is NOT a first run.
-      // Distinct from the sidecar-local "Open dashboard at startup" preference,
-      // which the sidecar honours itself on every launch.
-      //
-      // Marked shown only when the spawn succeeds; a failed attempt leaves it
-      // for the next connect, up to MAX_DASHBOARD_INTRO_ATTEMPTS.
-      //
-      // Never throws: this is a nicety, and the caller's catch block owns the
-      // pebble's spawn bookkeeping — a failure here must not un-guard that.
-      const openFirstRunDashboard = async (sidecar: ConnectedSidecar): Promise<void> => {
-        // Without the 'windows' capability the sidecar has no panel service at
-        // all, so the spawn could only fail — leave the intro for a capable
-        // sidecar instead of spending an attempt here.
-        if (!sidecar.capabilities.includes('windows')) return;
-        let started = false;
-        let shown = false;
-        // Everything lives inside the try — the intro helpers do synchronous
-        // SQLite I/O and can throw on a sick vault, and the caller's catch owns
-        // the pebble's spawn bookkeeping.
-        try {
-          started = beginDashboardIntro();
-          if (!started) return;
-          let settled: DashboardSpawnSettled;
-          try {
-            // The full dashboard SPA at '#/' — the same window (and the same
-            // panel id) the tray's "Open dashboard" opens, so this can never
-            // produce a duplicate. NOT dashboardURL(), which renders a single
-            // chrome-less room body.
-            const result = await sidecarManager.dispatchRPC(sidecar.id, 'panel.spawn', {
-              id: 'tray:chat',
-              url: `${pebblePanelOrigin}/#/`,
-              title: 'JARVIS',
-              bounds: { x: -1, y: -1, w: 1100, h: 760 },
-              resizable: true,
-              multi_instance: false,
-            });
-            settled = { ok: true, result };
-          } catch (error) {
-            settled = { ok: false, error };
-          }
-          // See dashboardSpawnOutcome for why each outcome counts as it does.
-          const outcome = dashboardSpawnOutcome(settled);
-          shown = outcome !== 'failed';
-          switch (outcome) {
-            case 'opened':
-              console.log(`[ambient-ui] first-run dashboard opened on ${sidecar.id}`);
-              break;
-            case 'already-open':
-              console.log(`[ambient-ui] first-run dashboard already open on ${sidecar.id}`);
-              break;
-            case 'detached':
-              console.log(`[ambient-ui] first-run dashboard spawn still running on ${sidecar.id}; counting it as shown`);
-              break;
-            case 'failed':
-              console.warn(
-                `[ambient-ui] first-run dashboard open failed on ${sidecar.id}; will retry on a later connect:`,
-                settled.ok ? settled.result : settled.error,
-              );
-              break;
-          }
-        } catch (err) {
-          console.warn(`[ambient-ui] first-run dashboard bookkeeping failed on ${sidecar.id}:`, err);
-        } finally {
-          if (started) {
-            try {
-              finishDashboardIntro(shown);
-            } catch (err) {
-              console.warn('[ambient-ui] could not record the first-run dashboard attempt:', err);
-            }
-          }
-        }
-      };
-
-      // The hotkeys this daemon last ASKED each sidecar for, keyed by sidecar
-      // id. Deliberately NOT cleared on disconnect, unlike spawnedOn: it is the
-      // memory that lets a reconnect skip the close below (see there), and it
-      // has to outlive the sidecar going away and coming back. Bounded by the
-      // number of sidecars that enrol during one daemon lifetime, not by
-      // reconnects, since the ids are the stable enrolled ones.
-      const pebbleHotkeysRequested = new Map<string, string>();
-
       sidecarManager.onSidecarConnected(async (sidecar) => {
         if (!sidecar.capabilities.includes('pebble')) {
           console.log(`[ambient-ui] Sidecar ${sidecar.id} lacks 'pebble' capability — skipping native pebble spawn`);
@@ -1723,7 +1307,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         const ctrl = pendingSummons.get(sidecarId);
         if (ctrl) ctrl.cancelled = true;
         pendingSummons.delete(sidecarId);
-        clearListenTimer(sidecarId);
       });
 
       // ─────────────────────────── Sub-pebble rail ───────────────────────────
@@ -2235,11 +1818,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
           existing.cancelled = true;
           pendingSummons.delete(sidecarId);
           setState(sidecarId, 'idle', '');
-          // Cut off any in-flight TTS playback. Best-effort — the RPC
-          // is a no-op when nothing is playing (e.g. dismissed during
-          // listening/thinking). Without this, the audio keeps playing
-          // through to the end even though the bubble is back to idle.
-          sidecarManager.dispatchRPC(sidecarId, 'pebble.stop_audio', {}).catch(() => { /* sidecar may not have audio */ });
           console.log(`[ambient-ui] pebble.summon (dismiss) on ${sidecarId}`);
           return;
         }
@@ -2832,20 +2410,7 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         setState,
         spoken: (ctrl, text) => pebbleFastPathTurns.spoke(ctrl, text),
         heartbeat: (text) => wsService.broadcastHeartbeatToDashboard(text),
-        synthesizer: () => {
-          // With the notch on nothing is spoken: the confirmation is shown only.
-          const tts = notchSilent() ? null : pebbleTTS;
-          return tts ? (text) => tts.synthesize(text) : null;
-        },
-        play: async (sidecarId, audio) => {
-          await sidecarManager.dispatchRPC(sidecarId, 'pebble.play_audio', {
-            data: audio.toString('base64'),
-            mime_type: ttsMimeType(jarvisConfig.tts),
-            blocking: false,
-          });
-        },
         hold: (ms) => new Promise<void>((r) => setTimeout(r, ms)),
-        warn: (message, err) => console.warn(message, err),
       });
 
       // tryHandleSubPebbleCloseIntent — close one or more backgrounded
@@ -3411,51 +2976,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         });
       };
 
-      // extractCompleteSentences pulls full sentences off the head of
-      // `buffer` and returns them, leaving any in-progress trailing
-      // fragment in `remainder`. A "sentence" here is text terminated by
-      // ., !, or ? followed by whitespace. Decimal numbers ("3.14") are
-      // safe because the regex requires whitespace after the dot.
-      const sentenceBoundary = /([.!?]+)(\s+|$)/g;
-      const extractCompleteSentences = (buffer: string): { sentences: string[]; remainder: string } => {
-        const sentences: string[] = [];
-        let lastEnd = 0;
-        sentenceBoundary.lastIndex = 0;
-        let m: RegExpExecArray | null;
-        while ((m = sentenceBoundary.exec(buffer)) !== null) {
-          // Don't treat end-of-buffer match (\s+|$ matched $) as complete
-          // — that's an in-progress fragment to keep buffering.
-          const matchEnd = m.index + m[0].length;
-          if (matchEnd >= buffer.length && m[2] === '') break;
-          const chunk = buffer.slice(lastEnd, matchEnd).trim();
-          if (chunk) sentences.push(chunk);
-          lastEnd = matchEnd;
-        }
-        return { sentences, remainder: buffer.slice(lastEnd) };
-      };
-
-      // stripMarkdownForSpeech flattens markdown to plain prose so TTS doesn't
-      // read syntax aloud ("asterisk asterisk", "hash hash"). The bubble still
-      // receives the raw markdown (the sidecar renders it styled); only the
-      // synthesized audio gets the cleaned text.
-      const stripMarkdownForSpeech = (s: string): string =>
-        s
-          .replace(/```[\s\S]*?```/g, ' ')          // fenced code blocks
-          .replace(/`([^`]*)`/g, '$1')              // inline code
-          .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')    // images
-          .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')  // links -> text
-          .replace(/^\s{0,3}#{1,6}\s+/gm, '')       // ATX headings
-          .replace(/^\s{0,3}>\s?/gm, '')            // blockquote markers
-          .replace(/^\s*[-*+]\s+/gm, '')            // bullet markers
-          .replace(/^\s*\d+[.)]\s+/gm, '')          // numbered markers
-          .replace(/(\*\*|__)(.*?)\1/g, '$2')       // bold
-          .replace(/(\*|_)(.*?)\1/g, '$2')          // italic
-          .replace(/~~(.*?)~~/g, '$1')              // strikethrough
-          .replace(/^\s*([-*_]\s*){3,}$/gm, ' ')    // horizontal rules
-          .replace(/\|/g, ' ')                      // table pipes
-          .replace(/\s+/g, ' ')
-          .trim();
-
       // runResponseCycle — streams the LLM response token-by-token.
       // Each completed sentence is synthesized and queued on the sidecar
       // immediately so playback starts within ~1 s of the LLM's first
@@ -3531,9 +3051,7 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
           .catch(() => { /* ignore */ });
 
         let firstTokenAt = 0;
-        let firstAudioDispatchAt = 0;
         let visibleText = '';
-        let unsynth = '';
         /**
          * Who owns the pebble's bubble text right now. Every writer bumps it;
          * an action narration captures it and stays quiet if it has moved on by
@@ -3543,73 +3061,10 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         let pebbleBubbleGen = 0;
         let speakingStarted = false;
         let speakingFlipPending: Promise<void> | null = null;
-        let lastPlaybackEnd = Date.now();
-        let totalAudioMs = 0;
-        const pendingTTS: Promise<unknown>[] = [];
-        // Synthesis started for every sentence at once, so a long reply fired a
-        // burst of parallel hosted TTS requests large enough to trip a per-key
-        // limit. Bounded per SIDECAR, shared with any cycle a barge-in starts;
-        // only the synthesize call holds a slot, so waiting on the previous
-        // clip below can never deadlock the queue.
-        const synthLimit = pebbleSynthLimiter(sidecarId);
-        // Serializes clip DISPATCH (not synthesis) so sentences play in order
-        // even when a later, shorter sentence synthesizes faster than an earlier
-        // one. Each job awaits the previous before queueing its clip + bumping
-        // lastPlaybackEnd, keeping playback order and the end estimate correct.
-        let ttsTail: Promise<unknown> = Promise.resolve();
-
         const flipToSpeaking = async () => {
           if (speakingStarted) return;
           speakingStarted = true;
           await setState(sidecarId, 'speaking', '');
-        };
-
-        const enqueueSentence = (sentence: string): void => {
-          // With the notch on a reply is shown, never spoken (src/notch/silence.ts).
-          if (!pebbleTTS || notchSilent()) return;
-          const speakText = stripMarkdownForSpeech(sentence);
-          if (!speakText) return; // sentence was pure markdown (e.g. a code fence)
-          const prev = ttsTail;
-          const job = (async () => {
-            const ttsStart = Date.now();
-            try {
-              const audio = await synthLimit(async () => {
-                // Checked once the slot is ours: a turn cancelled while this
-                // sentence queued must not pay for speech it will never play.
-                if (ctrl.cancelled) return null;
-                return pebbleTTS!.synthesize(speakText);
-              });
-              // Synthesis may have finished out of order; wait for the previous
-              // sentence's clip to be queued before queueing ours.
-              await prev;
-              if (ctrl.cancelled || !audio) return;
-              const clipMs = estimateAudioDurationMs(audio) ?? sentence.length * 60;
-              totalAudioMs += clipMs;
-              const now = Date.now();
-              // Estimate when this clip will finish playing on the sidecar:
-              // if the queue is empty (last clip already done) it starts now;
-              // otherwise it queues behind the previous clip.
-              if (now > lastPlaybackEnd) lastPlaybackEnd = now + clipMs;
-              else lastPlaybackEnd += clipMs;
-
-              await sidecarManager.dispatchRPC(sidecarId, 'pebble.play_audio', {
-                data: audio.toString('base64'),
-                mime_type: ttsMimeType(jarvisConfig.tts),
-                blocking: false,
-              });
-              if (firstAudioDispatchAt === 0) {
-                firstAudioDispatchAt = Date.now();
-                console.log(
-                  `[ambient-ui] first audio dispatched at +${firstAudioDispatchAt - cycleStart}ms ` +
-                  `(tts=${Date.now() - ttsStart}ms, sentence="${sentence.slice(0, 60)}${sentence.length > 60 ? '…' : ''}")`,
-                );
-              }
-            } catch (err) {
-              console.warn('[ambient-ui] sentence TTS failed:', err);
-            }
-          })();
-          ttsTail = job;
-          pendingTTS.push(job);
         };
 
         let fullText = '';
@@ -3790,12 +3245,9 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
           };
           for await (const event of stream) {
             if (ctrl.cancelled) {
-              // User dismissed mid-stream. Stop sidecar playback + drain queue.
+              // User dismissed mid-stream.
               for (const t of pointTimers) clearTimeout(t);
               pointTimers.length = 0;
-              try {
-                await sidecarManager.dispatchRPC(sidecarId, 'pebble.stop_audio', {});
-              } catch { /* ignore */ }
               return;
             }
             if (event.type === 'text' && event.text) {
@@ -3815,7 +3267,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
                 tagBuffer = '';
               }
               visibleText += cleanChunk;
-              unsynth += cleanChunk;
               fullText += cleanChunk;
 
               // Flip to speaking on first token so the bubble starts
@@ -3828,11 +3279,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
               // waiting on coordinates must not write over it.
               pebbleBubbleGen++;
               void setState(sidecarId, 'speaking', visibleText);
-
-              // Emit any complete sentences for synthesis.
-              const { sentences, remainder } = extractCompleteSentences(unsynth);
-              for (const s of sentences) enqueueSentence(s);
-              unsynth = remainder;
             } else if (event.type === 'tool_call') {
               // T26 — action narration. When the LLM calls a tool that
               // performs a visible action (browser click, desktop click,
@@ -3957,15 +3403,9 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
           // silently drop content.
           if (tagBuffer) {
             visibleText += tagBuffer;
-            unsynth += tagBuffer;
             fullText += tagBuffer;
             tagBuffer = '';
           }
-          // Flush any tail fragment as the last sentence.
-          const tail = unsynth.trim();
-          if (tail) enqueueSentence(tail);
-          unsynth = '';
-
           // The finished exchange, so the next Pebble turn has history to
           // resolve "do that" against (#927). A dismissed turn returned above.
           if (!streamFailed && !ctrl.cancelled) agentService.recordPebbleExchange(opts?.historyText ?? userText, fullText);
@@ -4006,40 +3446,18 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
           }
         }
 
-        // Wait for all pending TTS synths to settle so totalAudioMs is final.
-        await Promise.allSettled(pendingTTS);
-
         const firstTokenMs = firstTokenAt > 0 ? firstTokenAt - llmStart : 0;
-        const firstAudioMs = firstAudioDispatchAt > 0 ? firstAudioDispatchAt - llmStart : 0;
         console.log(
-          `[ambient-ui] JARVIS (${llmMs}ms LLM, ${firstTokenMs}ms to first token, ${firstAudioMs}ms to first audio) → ` +
+          `[ambient-ui] JARVIS (${llmMs}ms LLM, ${firstTokenMs}ms to first token) → ` +
           `"${fullText.slice(0, 200)}${fullText.length > 200 ? '…' : ''}"`,
         );
-        console.log(
-          `[ambient-ui] timings: llm=${llmMs}ms total_audio≈${totalAudioMs}ms ` +
-          `total_pre_first_audio=${firstAudioMs || llmMs}ms`,
-        );
 
-        // Hold speaking state until the last queued clip finishes. The
-        // sidecar's queue worker plays clips back-to-back; lastPlaybackEnd
-        // tracks our best estimate of when the last clip's audio ends.
-        //
-        // When TTS is off (totalAudioMs === 0), the bubble would otherwise
-        // close immediately — too fast to read the answer. Hold it open for
-        // a text-length-derived reading window so no-TTS users get time
-        // to actually read what JARVIS said. User can dismiss anytime by
-        // pressing the summon hotkey.
-        let readingHoldMs = 0;
-        if (totalAudioMs === 0 && fullText.length > 0) {
-          // ~60 ms/char gives skim time; clamp 6–30 s so short answers
-          // don't linger and very long ones don't trap the rail forever.
-          readingHoldMs = Math.min(30_000, Math.max(6_000, fullText.length * 60));
-          console.log(`[ambient-ui] no TTS — holding bubble ${readingHoldMs}ms for reading`);
-        }
-        const remainingMs = Math.max(
-          readingHoldMs,
-          lastPlaybackEnd - Date.now(),
-        );
+        // Nothing is spoken, so the bubble would otherwise close at once, too
+        // fast to read the answer. Hold it open for a reading window derived
+        // from the text: ~60 ms/char gives skim time; clamped to 6-30 s so
+        // short answers don't linger and very long ones don't trap the rail.
+        // The user can dismiss it any time with the summon hotkey.
+        const remainingMs = fullText.length > 0 ? Math.min(30_000, Math.max(6_000, fullText.length * 60)) : 0;
         if (remainingMs > 0) {
           // Sleep in 100 ms slices so dismissal (ctrl.cancelled) cuts
           // through the hold without waiting the full timeout.
@@ -4059,9 +3477,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
 
       audioSessions.onComplete(async (session) => {
         const ctrl = pendingSummons.get(session.sidecarId);
-        // A session arrived: the listening phase is over, so cancel the bare-wake
-        // fallback timer before it can interrupt the response cycle that follows.
-        clearListenTimer(session.sidecarId);
         if (!ctrl || ctrl.cancelled) return; // user dismissed mid-capture
 
         console.log(
@@ -4110,142 +3525,9 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         }
       });
 
-      // T16 — sidecar wake-word path. The sidecar's WakeListenerService
-      // emits one `audio.wake_segment` per VAD-detected utterance. We
-      // transcribe and word-search for "jarvis"; on a hit, we either
-      //   - run the LLM directly with the trailing command (single-shot,
-      //     "Jarvis play music" works without saying it twice), or
-      //   - if only "jarvis" alone (bare, or trailed by nothing but
-      //     punctuation), fire a normal listening summon so the user can
-      //     speak the command after the bubble pops up.
-      // Suppressed when a summon cycle is already running so the
-      // continuous wake stream doesn't fight with the active turn.
-      sidecarManager.onEvent(async (sidecarId, event) => {
-        if (event.event_type !== 'audio.wake_segment') return;
-        // With the notch on Jarvis does not listen for its name. A desktop app
-        // that is new enough never opens the microphone for it; this is for
-        // one that is not: its audio is dropped here, untranscribed.
-        if (notchSilent()) return;
-        // Suppress while an active summon is in flight — the user already
-        // got JARVIS's attention via the summon hotkey (or a prior wake).
-        if (pendingSummons.has(sidecarId)) return;
-        if (!pebbleSTT) return;
-        // Claim a synchronous in-flight flag before the first await so a
-        // concurrent wake segment can't start a second response cycle.
-        if (wakeInFlight.has(sidecarId)) return;
-        wakeInFlight.add(sidecarId);
-        try {
-
-        const payload = (event.payload as Record<string, unknown> | undefined) ?? {};
-        const binary = (event.binary as { type?: string; data?: string } | undefined);
-        if (!binary || binary.type !== 'inline' || typeof binary.data !== 'string') return;
-
-        let pcm: Buffer;
-        try {
-          pcm = Buffer.from(binary.data, 'base64');
-        } catch {
-          return;
-        }
-        const sampleRate = Number(payload.sample_rate ?? 16000);
-        const channels = Number(payload.channels ?? 1);
-
-        let transcript = '';
-        const sttStart = Date.now();
-        try {
-          const wav = pcmToWav(pcm, sampleRate, channels);
-          transcript = (await pebbleSTT.transcribe(wav)).trim();
-        } catch (err) {
-          console.warn('[ambient-ui] wake-segment STT error:', err);
-          return;
-        }
-        const sttMs = Date.now() - sttStart;
-        if (!transcript) return;
-        if (!containsWakePhrase(transcript)) {
-          // Most segments — user talking about other things. Quietly drop.
-          return;
-        }
-        console.log(`[ambient-ui] wake-segment matched (${sttMs}ms STT, ${transcript.length} chars)`);
-
-        const command = wakeCommandFrom(transcript);
-        // Re-check: a manual summon may have claimed the slot while
-        // we were transcribing (the entry guard at the top ran before the STT
-        // await). The deliberate press wins, so bail rather than clobber its ctrl
-        // and resolve its session_end against ours.
-        if (pendingSummons.has(sidecarId)) return;
-        // Claim the summon slot so the rest of this cycle owns it.
-        const ctrl = { cancelled: false };
-        pendingSummons.set(sidecarId, ctrl);
-
-        if (!command) {
-          // Just "Jarvis" alone, "Hey Jarvis!" included (`wakeCommandFrom`
-          // won't hand back bare punctuation): flip to listening and trigger a fresh
-          // session capture on the sidecar so the user's next utterance
-          // gets transcribed + run through the LLM. The session_end
-          // event will land in `audioSessions.onComplete` above, which
-          // sees the pendingSummons we just set and runs the response
-          // cycle. The session capture's own VAD hard-cap normally bounds the
-          // wait, but a dropped session_end would otherwise wedge us in
-          // `listening` forever, so arm a fallback (cleared in onComplete the
-          // instant a session is actually consumed, so it never cuts a response).
-          await setState(sidecarId, 'listening', '');
-          try {
-            const res = (await sidecarManager.dispatchRPC(sidecarId, 'pebble.start_listening', {})) as
-              | { started?: boolean; reason?: string }
-              | undefined;
-            if (res?.started === false) {
-              // The sidecar refused to open the mic — the user muted it between
-              // the wake segment being captured and this call landing. Give the
-              // slot back now instead of holding `listening` until the fallback
-              // timer fires, and leave the pebble showing why.
-              console.log(`[ambient-ui] wake → start_listening refused (${res.reason ?? 'unknown'})`);
-              ctrl.cancelled = true;
-              clearSummon(sidecarId, ctrl);
-              // No text argument for the muted case: the sidecar has already
-              // put the reason in the bubble, and passing text here would
-              // overwrite it with the default per-state copy.
-              if (res.reason === 'muted') await setState(sidecarId, 'muted');
-              else await setState(sidecarId, 'idle', '');
-              return;
-            }
-            console.log(`[ambient-ui] wake → listening (capture started)`);
-            clearListenTimer(sidecarId);
-            pendingListenTimers.set(sidecarId, setTimeout(() => {
-              pendingListenTimers.delete(sidecarId);
-              if (pendingSummons.get(sidecarId) !== ctrl) return; // already consumed/replaced
-              console.warn('[ambient-ui] wake → listening: no session_end within fallback window — resetting to idle');
-              ctrl.cancelled = true;
-              clearSummon(sidecarId, ctrl);
-              void setState(sidecarId, 'idle', '');
-            }, WAKE_LISTEN_FALLBACK_MS));
-          } catch (err) {
-            console.warn('[ambient-ui] wake → start_listening failed:', err);
-            ctrl.cancelled = true;
-            clearSummon(sidecarId, ctrl);
-            await setState(sidecarId, 'idle', '');
-          }
-          return;
-        }
-
-        try {
-          console.log(`[ambient-ui] wake → command: "${command}"`);
-          await runResponseCycle(sidecarId, command, ctrl);
-        } catch (err) {
-          console.warn('[ambient-ui] wake voice cycle error:', err);
-          await setState(sidecarId, 'idle', '');
-        } finally {
-          clearSummon(sidecarId, ctrl);
-        }
-
-        } finally {
-          wakeInFlight.delete(sidecarId);
-        }
-      });
-
       // The sidecar turned a mic request away because the user has the mic muted
       // from the tray. Mute is sidecar-owned local state, so mostly this is
-      // informational — the two paths that could open a cycle already handle
-      // their own refusal (`pebble.summon` carries a `muted` flag, and
-      // `pebble.start_listening` answers `started: false`).
+      // informational: `pebble.summon` carries a `muted` flag of its own.
       //
       // What's left is the narrow race: mute landing AFTER a press was reported
       // unmuted, or mid-capture, which leaves a summon slot with no audio ever
@@ -4262,7 +3544,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         const ctrl = pendingSummons.get(sidecarId);
         if (!ctrl || !payload.session_id || ctrl.sessionId !== payload.session_id) return;
         ctrl.cancelled = true;
-        clearListenTimer(sidecarId);
         clearSummon(sidecarId, ctrl);
         void setState(sidecarId, 'muted'); // no text — the sidecar's bubble already says why
       });
@@ -4665,10 +3946,8 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
       void pushObserverPause(pebbleBlindDeps, asleepPause(observerPause(cfg.awareness?.enabled !== false, isDesktopEnabled())));
       notchRefreshWhere();
     });
-    // voice: resolveRealtimeVoice reads live config per call, so the dashboard
-    // needs no applier, but a connected pebble keeps the realtime verdict it
-    // was sent; its re-push applier is wired beside the pebble voice loop
-    // (wireRealtimeReadvertisement).
+    // voice: resolveRealtimeVoice reads live config per call, so it needs no
+    // applier.
 
     // ── Tray menu live data (design: usejarvis-tray §00) ──
     // Push a status snapshot to each connected sidecar every few seconds so the
@@ -4993,9 +4272,7 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         stream: input => agentService.streamMessage(input.text, 'websocket', notchTurnNote(), null, input.contextKey, input),
       },
       send: (client, message) => wsService.getServer().sendToClient(client, message),
-      tts: () => wsService.getTTSProvider(),
-      // With the notch on a reply is never spoken (src/notch/silence.ts).
-      speakAllowed: () => !notchSilent(),
+      // No tts: a reply is shown, never spoken (the notch replaced the voice).
       // Which Telegram or Discord threads are a guest's, against the channel
       // owner as configured now (#1313 follow-up): their rows are framed. A
       // forward in the owner's own thread is framed on its own (holdsForward).

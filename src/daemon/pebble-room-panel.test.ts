@@ -25,8 +25,6 @@ function harness(opts: {
   const speak = makeSpeakConfirmation({
     setState: async (_id, state, text) => { events.push(`state:${state}${text ? `:${text}` : ''}`); },
     heartbeat: (text) => { events.push(`heartbeat:${text}`); },
-    synthesizer: () => async (text) => { events.push(`synth:${text}`); return Buffer.from('clip'); },
-    play: async () => { events.push('play'); },
     hold: async () => {},
   });
   // Cast, not a typed literal: `heartbeat` is extra here once the module
@@ -53,9 +51,9 @@ function harness(opts: {
   return { events, ctrl, tracked, deps };
 }
 
-/** Every line the person could see or hear: bubble, dashboard mirror, speech. */
+/** Every line the person could see: bubble and dashboard mirror (nothing is spoken). */
 const said = (events: string[]) => events
-  .filter((e) => e.startsWith('heartbeat:') || e.startsWith('synth:') || e.startsWith('state:speaking:'))
+  .filter((e) => e.startsWith('heartbeat:') || e.startsWith('state:speaking:'))
   .map((e) => e.slice(e.indexOf(':') + 1).replace(/^speaking:/, ''));
 
 describe('pebble open/close <room> says what happened (#1026)', () => {
@@ -67,7 +65,7 @@ describe('pebble open/close <room> says what happened (#1026)', () => {
     expect(spawnAt).toBeGreaterThanOrEqual(0);
     // The bug mirrored "Opening Settings." to the dashboard before the spawn ran.
     expect(firstLine).toBeGreaterThan(spawnAt);
-    expect(said(events)).toEqual(['Opened Settings.', 'Opened Settings.', 'Opened Settings.']);
+    expect(said(events)).toEqual(['Opened Settings.', 'Opened Settings.']);
     expect(tracked).toEqual([{ id: 'p1', key: 'settings', title: 'Settings' }]);
   });
 
@@ -76,7 +74,7 @@ describe('pebble open/close <room> says what happened (#1026)', () => {
     await runRoomPanelIntent(deps, 's1', SETTINGS_OPEN, ctrl);
     expect(events).toContain('rpc:spawn');
     expect(said(events).some((t) => /Open(ing|ed)/.test(t))).toBe(false);
-    expect(said(events)).toEqual(["I couldn't open Settings.", "I couldn't open Settings.", "I couldn't open Settings."]);
+    expect(said(events)).toEqual(["I couldn't open Settings.", "I couldn't open Settings."]);
     expect(tracked).toEqual([]);
   });
 

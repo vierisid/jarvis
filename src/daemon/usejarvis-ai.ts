@@ -1,7 +1,6 @@
 import type { JarvisConfig, LLMConfig, STTConfig, TTSConfig } from '../config/types.ts';
 import type { HostedVoiceCredentials } from '../comms/voice.ts';
-import { loadUserSection, loadUserSectionStrict } from './user-settings.ts';
-import { notchSilent } from '../notch/silence.ts';
+import { loadUserSection } from './user-settings.ts';
 
 /**
  * Hosted "Usejarvis AI" wiring (the platform's LLM proxy).
@@ -333,79 +332,15 @@ export type RealtimeEnablement =
   | 'hosted-default'
   | 'off';
 
-export function realtimeEnablement(
-  config: JarvisConfig,
-  loadStored: (section: 'voice') => unknown = loadUserSectionStrict,
-): RealtimeEnablement {
-  // Live voice answers out loud by design, so with the notch on it is off,
-  // whatever the settings say (src/notch/silence.ts).
-  if (notchSilent()) return 'off';
-  const configured = config.voice?.realtime?.enabled === true;
-  if (!hasUsejarvisAi(config)) return configured ? 'user-on' : 'off';
-  // An explicit TRUE needs no disambiguation, and must not cost a vault read:
-  // DEFAULT_CONFIG says false, so a true in the merged config can only have
-  // come from the user or from JARVIS_REALTIME_VOICE. Only FALSE is ambiguous.
-  if (configured) return 'user-on';
-  // ...except when the env var is SET, where false is not ambiguous at all.
-  //
-  // Read it as: applyEnvOverrides runs LAST over every merge (boot and reload),
-  // so if the var were a truthy value `configured` would be true and we would
-  // have returned above. Reaching here with it set therefore means the loader
-  // turned it into an explicit false — "0" / "false" / "no" / "" per loader.ts.
-  // That is the operator's kill switch on exactly the fleet where realtime just
-  // became default-on, so it has to outrank the default. (The truthiness table
-  // is deliberately NOT duplicated here; the loader owns it.)
-  if (process.env.JARVIS_REALTIME_VOICE !== undefined) return 'off';
-  let choice: boolean | null = null;
-  try {
-    choice = storedRealtimeChoice(loadStored('voice'));
-  } catch (err) {
-    // The vault is the only place the user's answer lives, so an unreadable
-    // one means we cannot tell "declined" from "never asked". Fall back to the
-    // merged config rather than the hosted default: turning realtime ON for
-    // someone who may have switched it off is the worse of the two mistakes,
-    // and it opens a billed audio session to do it. Corrupt JSON reaches here
-    // too (loadUserSectionStrict throws rather than reading as silence), because a
-    // damaged row is not an answer either.
-    warnVaultOnce(err);
-    return configured ? 'user-on' : 'off';
-  }
-  if (choice === true) return 'user-on';
-  if (choice === false) return 'off';
-  return 'hosted-default';
+export function realtimeEnablement(_config: JarvisConfig): RealtimeEnablement {
+  // Live voice answers out loud by design, and nothing is spoken any more (the
+  // notch replaced the voice): it is off, whatever the settings say.
+  return 'off';
 }
 
-
-/** Once, not per call: GET /api/config/voice is polled every 15s per dashboard
- *  and every voice_start reads this, so a broken vault would flood the log. */
-let vaultWarned = false;
-function warnVaultOnce(err: unknown): void {
-  if (vaultWarned) return;
-  vaultWarned = true;
-  console.warn('[UsejarvisAI] could not read the stored voice section; leaving realtime as configured:', err);
-}
-
-/** Test seam for the warn-once latches. */
+/** Test seam for the warn-once latch. */
 export function resetRealtimeVaultWarningForTest(): void {
-  vaultWarned = false;
   malformedBlockWarned = false;
-}
-
-/**
- * The user's own answer, or null if they never gave one.
- *
- * Read from the STORED `cfg.voice` row, not the merged config: DEFAULT_CONFIG
- * sets `enabled: false`, so the in-memory value cannot tell "turned it off"
- * from "never touched" — the same trap effectiveTtsForBinding documents for
- * Edge being the default TTS provider. Only a boolean actually persisted under
- * `realtime.enabled` counts as an answer.
- */
-function storedRealtimeChoice(stored: unknown): boolean | null {
-  if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return null;
-  const rt = (stored as Record<string, unknown>).realtime;
-  if (typeof rt !== 'object' || rt === null || Array.isArray(rt)) return null;
-  const enabled = (rt as Record<string, unknown>).enabled;
-  return typeof enabled === 'boolean' ? enabled : null;
 }
 
 export function effectiveSttForBinding(
