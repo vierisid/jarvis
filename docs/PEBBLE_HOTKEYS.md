@@ -23,7 +23,7 @@ pebble:
 ```
 
 The defaults live in exactly one place - `PEBBLE_DEFAULT_SUMMON_HOTKEY` and
-`PEBBLE_DEFAULT_PALETTE_HOTKEY` in `src/config/pebble-hotkeys.ts`. The
+`PEBBLE_DEFAULT_PALETTE_HOTKEY` in `src/config/pebble-hotkeys.ts` (since deleted). The
 resolution path is per-platform capable (it is handed the connecting sidecar's
 OS, so a hosted brain on a Linux VPS resolves for the Mac that actually has the
 keyboard), but the override table is empty: one pair ships to all three.

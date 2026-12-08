@@ -322,7 +322,7 @@ func TestKeyNameParityAcrossBackends(t *testing.T) {
 		// Whatever the shipped defaults are, they must parse everywhere.
 		//
 		// KEEP IN SYNC WITH PEBBLE_DEFAULT_SUMMON_HOTKEY and
-		// PEBBLE_DEFAULT_PALETTE_HOTKEY in src/config/pebble-hotkeys.ts, which
+		// PEBBLE_DEFAULT_PALETTE_HOTKEY in src/config/pebble-hotkeys.ts, removed from the brain 8 Dec 2026, which
 		// is the one place the shipped pair is decided. This copy and the one
 		// in hotkeys_linux_test.go exist because the Go side cannot import a
 		// TypeScript constant; grep for PEBBLE_DEFAULT_ to find them all.
