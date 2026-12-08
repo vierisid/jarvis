@@ -62,7 +62,7 @@ import type { NotchBlock, NotchPart } from './protocol.ts';
 import type { NotchLineExtras, NotchStage } from './stage.ts';
 import { playDecidable, playSend } from './decide.ts';
 import { NotchStageEnded } from './stage.ts';
-import type { PeerItem, PeerLink, PeerPerson, PeerRequest, PeerSent } from '../peers/link.ts';
+import type { PeerDecision, PeerItem, PeerLink, PeerPerson, PeerRequest, PeerSent } from '../peers/link.ts';
 import { PEER_AGENT_SENTENCE_MAX, PEER_FILE_WHAT_MAX, PEER_LOOK_APP_MAX, PEER_LOOK_WHAT_MAX, PEER_OPTIONS_MAX, PEER_OPTION_MAX, peerNoteRead, peerNoteText, peerPlain } from '../peers/notes.ts';
 import type { PeerNote } from '../peers/notes.ts';
 import type { PeerRequestRow, PeerStore, PeerSentRow } from '../peers/store.ts';
@@ -613,10 +613,12 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
         blocks: [
           { kind: 'row', lead: 'You', say: ['This Jarvis'], small: 'You say yes or no to what is asked of it.' },
           ...people.map((one, at): NotchBlock => ({ kind: 'row', lead: one.name.charAt(0).toUpperCase(), say: [one.name],
-            small: `${one.own ? 'Your own.' : onACall(one.id) ? `On a call. Their ${NOTCH_NAME} holds things for them.` : one.orgs?.length ? `In ${one.orgs.join(', ')}.` : 'In your team.'} ${one.own ? '' : `${NOTCH_PEOPLE_RULE_WORDS[rules[at] ?? 'asks']}.`}`.trim(),
+            small: `${one.own ? 'Your own.' : `${roleOf(one) ? `${cap(roleOf(one))}. ` : ''}${onACall(one.id) ? `On a call. Their ${NOTCH_NAME} holds things for them.` : one.orgs?.length ? `In ${one.orgs.join(', ')}.` : 'In your team.'}`} ${one.own ? '' : `${NOTCH_PEOPLE_RULE_WORDS[rules[at] ?? 'asks']}.`}`.trim(),
             ...(one.own || !signedIn ? {} : { buttons: [{ id: `rule${at}`, label: rules[at] === 'asks' ? 'Answer without asking' : 'Ask me every time', quiet: true }] }) })),
           ...(jobs()?.rows() ?? []).map((row, at): NotchBlock => ({ kind: 'row', lead: row.dir === 'out' ? `To ${row.with}` : `From ${row.with}`, say: [cap(row.what)], small: row.small,
             ...(row.dir === 'out' && row.state === 'taken' ? { buttons: [{ id: `jobback${at}`, label: 'Ask for it back', quiet: true }] } : {}) })),
+          // How a role is given: by saying it. Shown while somebody here has none.
+          ...(people.some((one) => !one.own && !roleOf(one)) ? [{ kind: 'note' as const, say: ['Give somebody a role by saying it: ', em(`${people.find((one) => !one.own && !roleOf(one))!.name.split(' ')[0]} is support`), '. After that, "tell support" goes to them.'] }] : []),
           ...(signedIn ? [] : [{ kind: 'note' as const, say: ['Signing in to your team. Nothing goes out and nothing comes in until then.'] }]),
           { kind: 'note', say: [people.length ? 'Who is in your team is set in your dashboard, under Teams.' : 'Nobody else is here yet. Your team is set up in your dashboard, under Teams.'] },
         ],

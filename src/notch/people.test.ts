@@ -4388,7 +4388,7 @@ describe('a question of the engine that comes late is not answered by the line o
     anna.engine.contacts.set(LEO, { deviceId: LEO, localName: 'Leo', ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
     leo.engine.contacts.set(SAM, { deviceId: SAM, localName: 'Sam', ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
     leo.engine.contacts.set(ANNA, { deviceId: ANNA, localName: 'Anna', ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
-    for (const one of [sam, anna, leo]) { one.store.setOrg('Northwind'); await one.refresh(); }
+    for (const one of [sam, anna, leo]) await one.refresh();
     return { server, sam, anna, leo };
   }
 
@@ -4482,7 +4482,6 @@ describe('a word or a question for several people', () => {
     anna.engine.contacts.set(SAM, { deviceId: SAM, localName: 'Sam', ownDevice: null, serverDisplayName: 'sam-laptop', createdAt: 1 });
     sam.engine.contacts.set(ANNA, { deviceId: ANNA, localName: more.anna ?? 'Anna', ownDevice: null, serverDisplayName: 'anna-laptop', createdAt: 1 });
     for (const name of more.also ?? []) sam.engine.contacts.set(idOf(name), { deviceId: idOf(name), localName: name, ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
-    anna.store.setOrg('Northwind');
     await anna.refresh();
     await sam.refresh();
     return { server, sam, leo, anna };
@@ -4951,7 +4950,6 @@ describe('a role for each person of the organisation', () => {
     anna.engine.signedIn = true;
     anna.engine.contacts.set(SAM, { deviceId: SAM, localName: 'Sam', ownDevice: null, serverDisplayName: 'sam-laptop', createdAt: 1 });
     sam.engine.contacts.set(ANNA, { deviceId: ANNA, localName: 'Anna', ownDevice: null, serverDisplayName: 'anna-laptop', createdAt: 1 });
-    anna.store.setOrg('Northwind');
     await anna.refresh();
     await sam.refresh();
     return { server, sam, leo, anna };

@@ -1135,60 +1135,60 @@ What happens:
 
 ### Rules
 
-154. **The block is all of it or none.** Every field is there and has its shape (the secrets 64
+171. **The block is all of it or none.** Every field is there and has its shape (the secrets 64
      hex, the engine's path absolute, every address https or this machine itself), or the block
      is ignored and nothing here runs. It is read at the brain's start; its secrets
      and addresses are read again on SIGHUP, but turning managed mode on or off, or another
      engine or relay, needs a restart.
-155. **Every run of the engine gets the same three settings**, the reads too (rule 3, which this
+172. **Every run of the engine gets the same three settings**, the reads too (rule 3, which this
      widens): `COLLAB_SERVER_URL` is the relays, `COLLAB_TRUST_CONTROL_PLANE_VOUCHES` is `1`, and
      `COLLAB_KEYSTORE` is `file`, whatever the environment says. A run without the second falls
      back to the engine's stored setting, which is off, and would read every teammate as
      unverified. A headless server has no desktop keychain (rule 128 keeps the key in the
      engine's own folder there too).
-156. **Two dialogs are answered by the brain, and only these two** (rule 1 holds for every other).
+173. **Two dialogs are answered by the brain, and only these two** (rule 1 holds for every other).
      "Sign in at this server?" is answered yes only when the server is hosting's relays, and not
      sooner than a person could have read it (rule 7). The page is answered by handing it to
      hosting. Like rule 39 for the host of an organisation: the block in the system config was
      the yes. A question about another server, or a page that is not hosting's, is closed.
-157. **Only hosting's page goes to hosting, and nothing goes to a browser.** A page is hosting's
+174. **Only hosting's page goes to hosting, and nothing goes to a browser.** A page is hosting's
      when its origin and path are exactly those of `authorize_url`. Any other is sent nowhere.
      The page is never opened in a browser in managed mode (rule 9 has nothing to open).
-158. **The way back goes to the engine's own door and nowhere else.** The page must name exactly
+175. **The way back goes to the engine's own door and nowhere else.** The page must name exactly
      one door, `redirect_uri` as plain http to 127.0.0.1 with a port and the path `/callback`, and
      exactly one `state`; a page that does not is not the engine's sign-in, and nothing of it is
      sent. The way back hosting answers must have that door's origin and path and that one state,
      always. Anything else is not followed (rule 40, for the same reason). A second page that
      comes while one is being handed over is not sent, and after the brain stops nothing is
      knocked on. Hosting's answers are read under a cap in bytes.
-159. **What goes to hosting is signed.** The login and the roster are POSTs of
+176. **What goes to hosting is signed.** The login and the roster are POSTs of
      `{instanceId, at, ...}` with `x-jarvis-signature`: hex HMAC-SHA256 of the exact bytes,
      keyed by `secret`. No URL of the engine's, and no word of it, is in a log.
-160. **A teammate has the name their organisation gave them** (rule 10 does not hold here). A
+177. **A teammate has the name their organisation gave them** (rule 10 does not hold here). A
      vouched contact arrives with no name of its own, and the person never typed one: the roster
      names it, NFKC-normalised and cleaned as a typed name is. Two names that could be taken for
-     each other are told apart as rule 166 says. A contact the roster does not name keeps a name
+     each other are told apart as rule 183 says. A contact the roster does not name keeps a name
      the owner typed, if it has one, and is otherwise nobody here.
-161. **The engine decides who can be reached; the roster only names.** A person is a contact the
+178. **The engine decides who can be reached; the roster only names.** A person is a contact the
      engine holds as active and trusted. One the roster names and the engine does not hold is
      nobody. One the engine marks removed, or no longer listed by its server ("no longer
      reachable"), is not shown.
-162. **One read connects, and only on the doorbell** (rule 4 does not hold for it). After the
+179. **One read connects, and only on the doorbell** (rule 4 does not hold for it). After the
      doorbell the engine's command line lists its contacts without `--offline`, so that it asks
      its server for them. It sends nothing to anybody and has no flags.
-163. **The doorbell is checked before anything is done.** The signature over the exact bytes, keyed
+180. **The doorbell is checked before anything is done.** The signature over the exact bytes, keyed
      by `doorbell_secret`, compared by bytes in constant time; then `{event: "roster_changed"}`;
      then `at` no more than five minutes from now, and newer than the last ring taken: the same
      ring sent again is refused (409). It is answered at once with a 2xx, and hosting rings again
      until it gets one. After the brain stopped its peers it answers `rung: false`. It carries no data: the worst a forged one could do is an
      early read. Under `/api/webhooks/`, two segments, so it is not the workflow ingress.
-164. **Nothing of getting in is done here.** No organisation is made, joined, hosted or left, nobody
+181. **Nothing of getting in is done here.** No organisation is made, joined, hosted or left, nobody
      is invited or removed, and the engine's folder is never set aside: its keys are this
      device's at hosting. All of that is in the hosting dashboard.
-165. **Everything after getting in is as it was.** Telling, asking, requests and their yes, files,
+182. **Everything after getting in is as it was.** Telling, asking, requests and their yes, files,
      a time for both, the rule per person, jobs, agents: the same code, the same lines, the same
      questions to the person. A request from a teammate is still the person's to say yes to.
-166. **No teammate's name can be taken for another's.** Teammates choose their own names, so a
+183. **No teammate's name can be taken for another's.** Teammates choose their own names, so a
      name could be chosen to catch what is meant for somebody else. Two names clash when they
      look the same (folded to lower case, marks off, the Cyrillic and Greek letters and the
      digits that look like Latin letters read as those, fullwidth forms as what they stand for),
@@ -1200,7 +1200,7 @@ What happens:
      first name two people share) sends nothing by itself: the owner is asked which one, and
      "None of them" sends nothing. Rule 152's "that very name is who was named" does not hold
      for such a name.
-167. **A device hosting no longer takes is replaced, once an hour at most.** When hosting answers
+184. **A device hosting no longer takes is replaced, once an hour at most.** When hosting answers
      the sign-in with 409 and exactly "device is no longer usable; the engine must make a new
      one" (the device was revoked, removed, or the account moved to another), the engine is
      stopped, its folder is set aside as `peers/engine.retired-<time>` (one such copy is kept, an
