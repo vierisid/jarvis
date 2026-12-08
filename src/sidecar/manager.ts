@@ -70,14 +70,6 @@ export function sanitizeIanaTimezone(value: unknown): string | undefined {
   return IANA_TZ_RE.test(trimmed) ? trimmed : undefined;
 }
 
-/** Send handle for a sidecar's dedicated realtime-audio pipe. */
-export interface SidecarAudioChannel {
-  /** Send a raw PCM playback frame (s16/mono/24 kHz) to the sidecar. */
-  sendPCM(buf: Buffer): void;
-  /** Tell the sidecar to flush playback immediately (barge-in). */
-  sendFlush(): void;
-}
-
 /**
  * Every sidecar event type delivered to `onEvent` listeners. An event type
  * missing from this list is silently dropped by the scheduler, so a listener
@@ -88,12 +80,7 @@ export interface SidecarAudioChannel {
 export const SIDECAR_EVENT_TYPES: readonly string[] = [
   'screen_capture', 'context_changed', 'idle_detected', 'clipboard_change', 'file_change',
   'process_started', 'process_stopped', 'notification',
-  'pebble.summon', 'pebble.palette', 'pebble.blind_toggle', 'pebble.open_answer',
   'panel.bounds_changed', 'panel.closed',
-  'audio.session_start', 'audio.session_end', 'audio.wake_segment',
-  'region.captured', 'region.cancelled',
-  'sub_pebble.clicked', 'sub_pebble.open_full',
-  'pebble.realtime_start', 'pebble.realtime_stop', 'pebble.audio_frame', 'pebble.mic_blocked',
   'tray.set_pause', 'tray.set_mute', 'notify.action',
   // Skill recorder: one event per click/commit while a recording is live,
   // and one when the sidecar ends the recording (cap hit, RPC stop).
@@ -198,7 +185,6 @@ export class SidecarManager implements Service {
    * this socket are raw PCM (mic in / playback out).
    */
   private audioChannels = new Map<string, ServerWebSocket<unknown>>();
-  private audioFrameListeners = new Set<(sidecarId: string, frame: Buffer) => void>();
 
   constructor(dataDir: string) {
     this.dataDir = dataDir;
@@ -319,7 +305,7 @@ export class SidecarManager implements Service {
       // evicts.
       // notch.where too: "looking away" has to be known here before the
       // capture that was queued ahead of it is looked at.
-      this.scheduler.setDirectTypes(['pebble.realtime_start', 'pebble.realtime_stop', 'pebble.audio_frame', 'update_progress', 'notch.where']);
+      this.scheduler.setDirectTypes(['update_progress', 'notch.where']);
 
       this.rpcTracker.onDetachedComplete((rpcId, result, error) => {
         if (error) {
@@ -1041,9 +1027,12 @@ export class SidecarManager implements Service {
     this.eventListeners.add(listener);
   }
 
-  // ───────────────────────── Realtime audio channel ─────────────────────────
+  // ───────────────────────── The audio channel ─────────────────────────
+  // The Pebble's realtime voice used it; that voice is gone (8 December 2026).
+  // A desktop app still opens it, so it is still accepted, and what comes in
+  // on it is dropped.
 
-  /** Register the pebble's dedicated audio pipe (replaces any stale one). */
+  /** Register a desktop app's audio pipe (replaces any stale one). */
   registerAudioChannel(sidecarId: string, ws: ServerWebSocket<unknown>): void {
     const prev = this.audioChannels.get(sidecarId);
     if (prev && prev !== ws) {
@@ -1059,26 +1048,6 @@ export class SidecarManager implements Service {
       this.audioChannels.delete(sidecarId);
       console.log(`[SidecarManager] realtime audio channel closed for ${sidecarId}`);
     }
-  }
-
-  /** Route an inbound mic PCM frame from the audio channel to listeners. */
-  handleAudioFrame(sidecarId: string, frame: Buffer): void {
-    for (const listener of this.audioFrameListeners) listener(sidecarId, frame);
-  }
-
-  /** Listen for inbound mic PCM frames (wired to the realtime session). */
-  onAudioFrame(listener: (sidecarId: string, frame: Buffer) => void): void {
-    this.audioFrameListeners.add(listener);
-  }
-
-  /** A send handle for the audio pipe, or null when no channel is connected. */
-  getAudioChannel(sidecarId: string): SidecarAudioChannel | null {
-    const ws = this.audioChannels.get(sidecarId);
-    if (!ws) return null;
-    return {
-      sendPCM: (buf: Buffer) => { try { ws.send(buf); } catch { /* gone */ } },
-      sendFlush: () => { try { ws.send(JSON.stringify({ t: 'flush' })); } catch { /* gone */ } },
-    };
   }
 
   /**

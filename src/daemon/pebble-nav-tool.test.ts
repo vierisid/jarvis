@@ -81,13 +81,4 @@ describe('a window that is gone (#1157)', () => {
     for (const text of texts) expect(isGonePanelError(new Error(`HANDLER_ERROR: panel.set_window_state[p1]: ${text}`))).toBe(true);
     expect(isGonePanelError(new Error('HANDLER_ERROR: panel.spawn: panel already exists'))).toBe(false);
   });
-
-  test('the dashboard window-action path drops a dead id with the same check', () => {
-    // index.ts's window-action intent kept dead ids for focus/maximize/minimize/restore:
-    // its /unknown panel/ never matched the sidecar's text.
-    const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
-    expect(index).not.toMatch(/\/unknown panel\/i\.test/);
-    expect(index).toContain("const gone = isGonePanelError(err);\n            if (action === 'close' || gone) {");
-    expect(index).toContain("gone ? `${target.title} isn't open any more.` : \"I couldn't do that with the window.\"");
-  });
 });

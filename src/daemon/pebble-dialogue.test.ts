@@ -245,51 +245,6 @@ describe('#927: Pebble turns are kept as a conversation', () => {
   });
 });
 
-describe('#927: the Pebble response cycle stores what it finished', () => {
-  // index.ts's response cycle is one closure inside the daemon's startup, so
-  // its wiring is pinned from source, as pebble-confirmation.test.ts does.
-  // Whitespace-tolerant, so a reformat does not break the pin while a changed
-  // condition or argument still does.
-  const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
-  const start = src.indexOf('const runResponseCycleTurn = async (');
-  const end = src.indexOf('audioSessions.onComplete(', start);
-  const cycle = src.slice(start, end);
-  const RECORD = /if\s*\(\s*!streamFailed\s*&&\s*!ctrl\.cancelled\s*\)\s*agentService\.recordPebbleExchange\(\s*opts\?\.historyText\s*\?\?\s*userText\s*,\s*fullText\s*,?\s*\)/;
-
-  test('the cycle is where the pin looks', () => {
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    expect(cycle).toMatch(/agentService\.streamMessage\(\s*userText\s*,\s*PEBBLE_CHANNEL\s*,/);
-  });
-
-  test('a finished, unfailed, undismissed turn is stored, through the agent, before the turn hands off', () => {
-    const m = RECORD.exec(cycle);
-    expect(m).not.toBeNull();
-    const call = m!.index;
-    // Exactly one store in the cycle, and no direct (mode-blind) one.
-    expect(cycle.match(/recordPebbleExchange\(/g)?.length).toBe(1);
-    // After the stream loop has drained, not inside it.
-    expect(call).toBeGreaterThan(cycle.search(/for\s+await\s*\(\s*const\s+event\s+of\s+stream\s*\)/));
-    expect(call).toBeLessThan(cycle.search(/void\s+onComplete\(\s*fullText\s*\)/));
-  });
-
-  test('a region-capture turn is stored as what the user said, not the image framing', () => {
-    const regionCall = src.search(/await\s+runResponseCycle\(\s*sidecarId\s*,\s*promptText\s*,\s*ctrl\s*,\s*\{/);
-    expect(regionCall).toBeGreaterThan(-1);
-    const args = src.slice(regionCall, src.indexOf('});', regionCall));
-    expect(args).toMatch(/historyText\s*:\s*userText\b/);
-    // promptText is the framed one; userText is the spoken text it wraps.
-    expect(src).toMatch(/const\s+promptText\s*=\s*`\$\{userText\}\\n\\n\(I've attached a screenshot/);
-  });
-
-  test('a stream error marks the turn failed, so the fallback line is never stored', () => {
-    const errBranch = cycle.search(/event\.type\s*===\s*'error'/);
-    expect(errBranch).toBeGreaterThan(-1);
-    const branch = cycle.slice(errBranch, cycle.indexOf('break;', errBranch));
-    expect(branch).toMatch(/streamFailed\s*=\s*true/);
-  });
-});
-
 describe('the router hears that a turn from the notch is authorised by the owner\'s asking', () => {
   beforeEach(() => { initDatabase(':memory:'); });
   afterEach(() => { closeDb(); });

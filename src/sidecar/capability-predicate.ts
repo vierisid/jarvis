@@ -2,14 +2,14 @@
  * "Can this sidecar serve that capability right now?", in one place (#611).
  *
  * THIS MODULE IMPORTS NOTHING, and that is a requirement rather than an
- * accident. Its first caller is `src/daemon/pebble-narration.ts`, which
+ * accident. Its first caller is `src/daemon/pebble-narration.ts` (removed with the pebble, 8 December 2026), which
  * imported nothing at all before this file existed. That purity is what keeps
  * a security-relevant routing decision assertable by reading one file, and it
  * is why #590's fail-closed branch could be tested at all.
  *
  * Note precisely what the property is and is not. It is about THIS module's
  * import graph, not about what a test costs to stand up: `pebble-narration.test.ts`
- * already imports `remote-element-point.ts`, `sidecar-route.ts`, `rpc.ts` and
+ * already imports `remote-element-point.ts` (removed with the pebble, 8 December 2026), `sidecar-route.ts`, `rpc.ts` and
  * `types.ts`. `capability-predicate.test.ts` pins the graph, because #611's
  * whole premise is that a comment asking people to remember something does not
  * hold.
@@ -24,7 +24,7 @@
  * What it is NOT is `src/daemon/`. The single runtime-import direction in this
  * tree is daemon -> actions (the only `actions -> daemon` edge is an `import
  * type`), so a predicate in `src/daemon/` imported by
- * `src/actions/browser/remote-element-point.ts` would be the first inversion of
+ * `src/actions/browser/remote-element-point.ts` (removed with the pebble, 8 December 2026) would be the first inversion of
  * it. `src/util/` was the other candidate and is where this repo has
  * consolidated duplicates before (`util/redact.ts`, `util/subprocess-env.ts`,
  * both zero-import and both carrying a note about copies that drifted); it was
@@ -37,8 +37,8 @@
  * WHY IT IS SHARED. #611 counted three copies and asked for one. The count was
  * low. There are SIX:
  *
- *   1. `servesBrowser`              src/daemon/pebble-narration.ts
- *   2. `remoteBrowserPebbleTarget`  src/actions/browser/remote-element-point.ts
+ *   1. `servesBrowser`              src/daemon/pebble-narration.ts (removed with the pebble, 8 December 2026)
+ *   2. `remoteBrowserPebbleTarget`  src/actions/browser/remote-element-point.ts (removed with the pebble, 8 December 2026)
  *   3. `autoTargetForCapability`    src/actions/tools/sidecar-route.ts
  *   4. `resolveTarget`              src/workflows/runtime/machine-binding.ts
  *   5. `assertDispatch`             src/workflows/runtime/machine-binding.ts (negated)
@@ -114,7 +114,7 @@
  * sidecar type satisfies it with no conversion and no cast.
  *
  * `SidecarInfo` satisfies this, and so do the local literals
- * `pebble-narration.ts` and `remote-element-point.ts` already declare. Declared
+ * `pebble-narration.ts` (removed with the pebble, 8 December 2026) and `remote-element-point.ts` (removed with the pebble, 8 December 2026) already declare. Declared
  * here rather than imported because importing it would cost this module its
  * zero-import property for a type that is erased at runtime anyway.
  *
@@ -123,7 +123,7 @@
  * `remoteBrowserPebbleTarget` refuses to do.
  *
  * ALL THREE FIELDS OPTIONAL, which costs a compile-time warning that the
- * neighbouring file went out of its way to buy. `pebble-narration.ts` declares
+ * neighbouring file went out of its way to buy. `pebble-narration.ts` (removed with the pebble, 8 December 2026) declares
  * `unavailable_capabilities` on its own routing type precisely so that a caller
  * assembling a narrower literal cannot silently disable the unavailability
  * term ("type-invisible soundness is one unrelated edit away from being

@@ -826,12 +826,9 @@ export class WebSocketServer {
 
           const sidecarId = (ws.data as any)?.sidecar_id as string | undefined;
           if (sidecarId && self.sidecarManager) {
-            // Audio channel: binary frames are mic PCM; route them to the
-            // realtime session (text frames, if any, are control — ignored here).
-            if ((ws.data as any)?.channel === 'audio') {
-              if (message instanceof Buffer) self.sidecarManager.handleAudioFrame(sidecarId, message);
-              return;
-            }
+            // Audio channel: nothing listens to it any more (the Pebble's
+            // realtime voice is gone), so what arrives on it is dropped.
+            if ((ws.data as any)?.channel === 'audio') return;
             self.sidecarManager.handleSidecarMessage(ws, message);
             return;
           }

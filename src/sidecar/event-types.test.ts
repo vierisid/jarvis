@@ -10,12 +10,7 @@ import { SIDECAR_EVENT_TYPES } from './manager.ts';
 const REQUIRED = [
   'screen_capture', 'context_changed', 'idle_detected', 'clipboard_change', 'file_change',
   'process_started', 'process_stopped', 'notification',
-  'pebble.summon', 'pebble.palette', 'pebble.blind_toggle', 'pebble.open_answer',
   'panel.bounds_changed', 'panel.closed',
-  'audio.session_start', 'audio.session_end', 'audio.wake_segment',
-  'region.captured', 'region.cancelled',
-  'sub_pebble.clicked', 'sub_pebble.open_full',
-  'pebble.realtime_start', 'pebble.realtime_stop', 'pebble.audio_frame', 'pebble.mic_blocked',
   'tray.set_pause', 'tray.set_mute', 'notify.action',
   'ui_interaction', 'ui_recording',
   'notch.message',

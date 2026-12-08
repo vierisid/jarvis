@@ -54,6 +54,6 @@ test('saving the awareness choice notifies the section-saved listener the applie
   expect(saved).toEqual(['awareness']);
   const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
   expect(index).toContain('setSectionSavedListener((section) => settingsReload?.sectionChanged(section));');
-  const press = index.slice(index.indexOf("event.event_type !== 'pebble.blind_toggle'"), index.indexOf("console.log(`[ambient-ui] blind toggle"));
+  const press = index.slice(index.indexOf('setNotchSetWatching(async (nextEnabled: boolean)'), index.indexOf('watching was switched'));
   expect(press).toContain('persistAwarenessChoice(nextEnabled);');
 });

@@ -12,7 +12,7 @@
  *
  * The STRUCTURAL ones pin the import graph. #611's whole premise is that a
  * comment asking people to remember something does not hold, so the constraint
- * it names -- `pebble-narration.ts` must stay testable with no daemon, no
+ * it names -- `pebble-narration.ts` (removed with the pebble, 8 December 2026) must stay testable with no daemon, no
  * sidecar and no browser -- is checked rather than requested. Note what that
  * property is and is not: it is about the SHIPPED modules' imports, not about
  * what a test costs to stand up. `pebble-narration.test.ts` imports plenty.
@@ -129,7 +129,7 @@ describe('#611 the leaf stays a leaf, and its caller stays assertable alone', ()
 
   test('capability-predicate.ts imports nothing at all', () => {
     // If this file ever grows a dependency, it stops being usable from
-    // pebble-narration.ts and the sharing in #611 has to be undone.
+    // pebble-narration.ts (removed with the pebble, 8 December 2026) and the sharing in #611 has to be undone.
     expect(specifiers(read('./capability-predicate.ts'))).toEqual([]);
   });
 
@@ -138,48 +138,6 @@ describe('#611 the leaf stays a leaf, and its caller stays assertable alone', ()
     expect(src).not.toMatch(/\brequire\s*\(/);
     expect(src).not.toMatch(/\bimport\s*\(/);
   });
-
-  test('pebble-narration.ts imports only this leaf', () => {
-    // The constraint #611 names. It imported nothing before; it may now import
-    // this one module and nothing else, because this module costs nothing to
-    // stand up. A second entry here means the fail-closed routing decision is
-    // no longer provable by reading that one file.
-    expect(specifiers(read('../daemon/pebble-narration.ts')))
-      .toEqual(['../sidecar/capability-predicate.ts']);
-  });
-
-  test('pebble-narration.ts has no dynamic imports', () => {
-    const src = read('../daemon/pebble-narration.ts');
-    expect(src).not.toMatch(/\brequire\s*\(/);
-    expect(src).not.toMatch(/\bimport\s*\(/);
-  });
-});
-
-describe('#611 no copy of the predicate is left in the files that moved', () => {
-  const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
-  const MOVED = ['../daemon/pebble-narration.ts', '../actions/browser/remote-element-point.ts'];
-
-  for (const file of MOVED) {
-    test(`${file} has no hand-rolled capability test of any shape`, () => {
-      const src = read(file);
-      // Two patterns, because one is not enough. A verbatim copy-paste brings
-      // back the `unavailable_capabilities?.some(...)` scan -- but the drift
-      // the header calls DANGEROUS is a copy that keeps `connected &&
-      // capabilities.includes(X)` and drops the unavailability term entirely,
-      // which the first pattern cannot see. Matching the advertisement test
-      // catches both, and is safe here because neither file has any remaining
-      // reason to call `.includes` on a capability list.
-      expect(src).not.toMatch(/unavailable_capabilities\s*\)?\s*\??\.\s*(some|find|filter)\s*\(/);
-      expect(src).not.toMatch(/capabilities\s*\)?\s*\??\.\s*includes\s*\(/);
-    });
-
-    test(`${file} routes the question through the shared predicate exactly once`, () => {
-      // An inline check can sit happily NEXT TO a shared call, so presence is
-      // not enough; the count is what says the shared call is the only answer.
-      const calls = read(file).match(/servesCapability\s*\(/g) ?? [];
-      expect(calls.length).toBe(1);
-    });
-  }
 });
 
 describe('#611 the record of the remaining copies is complete and enforced', () => {
@@ -248,8 +206,8 @@ describe('#611 no seventh copy appears elsewhere in the tree', () => {
     'src/sidecar/capability-predicate.ts',
     'src/sidecar/capability-predicate.test.ts',
     // Declares the field on its routing type on purpose; no longer tests it.
-    'src/daemon/pebble-narration.ts',
-    'src/actions/browser/remote-element-point.ts',
+    'src/daemon/pebble-narration.ts (removed with the pebble, 8 December 2026)',
+    'src/actions/browser/remote-element-point.ts (removed with the pebble, 8 December 2026)',
   ]);
 
   test('every file touching unavailable_capabilities is one we know about', () => {

@@ -60,7 +60,7 @@ export const SITE_CHAT_ROUTING_NOTE =
  * What the ROUTER is told on a Pebble turn (#927).
  *
  * The Pebble hands its "execute, don't ask" directive to the task tier as
- * `siteContext` (pebbleActionDirectives in daemon/pebble-desktop-context.ts,
+ * `siteContext` (pebbleActionDirectives in daemon/pebble-desktop-context.ts (removed with the pebble, 8 December 2026),
  * via buildPanelContext in daemon/index.ts), and the router never
  * sees it. The router is the tier that decides whether anything runs at all,
  * and its static prompt tells it it does no real work and knows no state, so

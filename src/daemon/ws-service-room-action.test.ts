@@ -203,17 +203,6 @@ describe("the pebble's tab switch hears only its own sidecar's panels (#1026)", 
     await answer(anonymous, idSentTo(anonymous), true);
     expect(await pending).toBe('accepted');
   });
-
-  test('the pebble names its sidecar when it asks', () => {
-    const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
-    const start = src.indexOf('const tryHandleInPanelAction = async (');
-    const end = src.indexOf('tabSwitchReply(target.title, tabRaw, outcome)', start);
-    expect(start).toBeGreaterThan(0);
-    expect(end).toBeGreaterThan(start);
-    const body = src.slice(start, end);
-    const call = body.slice(body.indexOf('await wsService.requestRoomAction({'));
-    expect(call.slice(0, call.indexOf(');') + 2)).toContain('}, undefined, { sidecar: sidecarId });');
-  });
 });
 
 // #965: the dashboard's own voice paths (the classifier and the realtime nav
