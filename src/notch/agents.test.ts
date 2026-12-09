@@ -502,6 +502,8 @@ describe('make an agent', () => {
     for (const said of ['every 2 weeks send Sam the report for every other Friday at 4', 'every 2 weeks send Sam the summary of every other week every other Friday at 4',
       'every 2 weeks send Sam the summary of every other week every other Friday']) expect([said, agentSentence(said)]).toEqual([said, null]);
     expect(agentSentence('every 3 weeks remind me payroll is every other Friday')).toEqual({ when: 'Monday at 9:00', job: 'remind me payroll is every other Friday', weeks: 3 });
+    // "At" a place is no hour.
+    expect(agentSentence('every 2 weeks send Sam the notes from every other week at the office')).toEqual({ when: 'Monday at 9:00', job: 'send Sam the notes from every other week at the office', weeks: 2 });
     // An opening "daily" before something to do is the schedule, and the weeks stay the job's, as for "every day".
     expect(agentSentence('daily send me the numbers every 3 weeks')).toEqual({ when: 'day at 9:00', job: 'send me the numbers every 3 weeks' });
     // A "daily" that names a thing is no second schedule beside the weeks (review of the fifth round).

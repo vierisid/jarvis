@@ -437,7 +437,7 @@ function weeksOutsideNames(job: string): boolean {
     // A name's weeks with a day or an hour after them are a cadence all the same: "the report for every other
     // Friday at 4" (review of the eighth round).
     const tail = text.slice(hit.end);
-    if (!insideName(text, hit.at) || new RegExp(`^\\s*(?:(?:on\\s+)?${WEEK_DAY}\\s+)?at\\b|^\\s*on\\s+${WEEK_DAY}\\b`, 'i').test(tail)) return true;
+    if (!insideName(text, hit.at) || new RegExp(`^\\s*(?:(?:on\\s+)?${WEEK_DAY}\\s+)?at\\s+(?:\\d|noon|midday|midnight|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter)\\b|^\\s*on\\s+${WEEK_DAY}\\b`, 'i').test(tail)) return true;
     // Put by in a word that names nothing, so that a name word before it does not seem to stand before the next.
     text = `${text.slice(0, hit.at)} x ${text.slice(hit.end)}`;
   }
