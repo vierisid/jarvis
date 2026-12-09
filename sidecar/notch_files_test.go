@@ -450,6 +450,10 @@ func TestNotchFilePrivateApostrophesAndRunsOfMarks(t *testing.T) {
 	private := []string{
 		"identity document.pdf", "national id.pdf", "birth cert.pdf", "carta d' identit\u00e0.pdf", "Carta - di - credito.pdf",
 		"driver's license.pdf", "Driver\u2019s License.jpg", "drivers license.png", "permesso__di__soggiorno.jpg",
+		// A scan named by the phone or a date in front; the guards above must not open these.
+		"IMG2024greencard.jpg", "2024greencard.pdf", "2025workpermit.pdf", "2024residencepermit.pdf", "2024taxid.pdf", "mygreencard.pdf", "myworkpermit.pdf",
+		// Other dashes and marks a word processor puts in.
+		"Carta \u2013 di \u2013 credito.pdf", "Carta\u2010di\u2010credito.pdf", "carta`identit\u00e0.pdf", "carta d\u00b4identita.pdf",
 	}
 	for _, name := range private {
 		if !notchFilePrivate(name) {

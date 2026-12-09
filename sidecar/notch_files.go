@@ -80,10 +80,16 @@ type notchFileSeen struct {
 // held. It begins a word now, but for "taxi". Since 9 December 2026 also a
 // tax id written as one word ("taxid.pdf", which the "taxi" exception let
 // through), a credit card, the health card ("tessera sanitaria"), the
-// residence permit ("permesso di soggiorno") and "carta di identita".
+// residence permit ("permesso di soggiorno") and "carta di identita", their
+// other everyday names ("documento d'identita", "bancomat", "certificato di
+// nascita"), and in English an identity document, a national id, a birth
+// certificate, a work or residence permit, a green card, a health or debit
+// card and "driver's license". Words that only hold one of these inside
+// another ("syntax ids", "homework permit", "evergreen cards") are not
+// private; a date or "my" in front ("2024greencard.pdf") still is.
 var notchFilePrivateNames = []*regexp.Regexp{
 	// English.
-	regexp.MustCompile(`(?i)(pass(word|wd|phrase|code)?s?\b|\bpwd\b|secret|credential|\btokens?\b|private[ _-]?key|\bkeys?\b|recovery|seed[ _-]?phrase|\bwallet|\b2fa\b|\bpin\b|\bpuk\b|backup[ _-]?codes?|\blogins?\b|\bbank|\biban\b|statement|pay[ _-]?(slip|stub|roll|check|cheque)|salary|\bstipend|\bwages?\b|\btax([^i]|$)|taxes\b|(\b|my)tax[ _-]?ids?\b|identity[ _-]?documents?|national[ _-]?ids?\b|birth[ _-]?cert|\b(credit|debit)[ _-]?cards?\b|\b(residence|work)[ _-]?permits?\b|\bgreen[ _-]?cards?\b|\b(health|insurance)[ _-]?(insurance[ _-]?)?cards?\b|passport|\bid[ _-]?card|identity[ _-]?card|driv\w*(['\x{2019} ]?s)?[ _-]?licen[cs]e|birth[ _-]?certificate|social[ _-]?security|\bssn\b|medical|diagnos|prescription|blood[ _-]?test)`),
+	regexp.MustCompile(`(?i)(pass(word|wd|phrase|code)?s?\b|\bpwd\b|secret|credential|\btokens?\b|private[ _-]?key|\bkeys?\b|recovery|seed[ _-]?phrase|\bwallet|\b2fa\b|\bpin\b|\bpuk\b|backup[ _-]?codes?|\blogins?\b|\bbank|\biban\b|statement|pay[ _-]?(slip|stub|roll|check|cheque)|salary|\bstipend|\bwages?\b|\btax([^i]|$)|taxes\b|(\b|\d|my)tax[ _-]?ids?\b|identity[ _-]?documents?|national[ _-]?ids?\b|birth[ _-]?cert|\b(credit|debit)[ _-]?cards?\b|(\b|\d|my)(residence|work)[ _-]?permits?\b|(\b|\d|my)green[ _-]?cards?\b|\b(health|insurance)[ _-]?(insurance[ _-]?)?cards?\b|passport|\bid[ _-]?card|identity[ _-]?card|driv\w*(['\x{2019} ]?s)?[ _-]?licen[cs]e|birth[ _-]?certificate|social[ _-]?security|\bssn\b|medical|diagnos|prescription|blood[ _-]?test)`),
 	// Italian.
 	regexp.MustCompile(`(?i)(busta[ _-]?paga|cedolin[oi]|stipend[io]|estratt[oi][ _-]?conto|conto[ _-]?corrente|bonific[oi]|\bbanc[ah]|bancari[oa]|passaport[oi]|(carta|document[oi]|doc)[ _-]?(d['’ ]?|di[ _-]?)?identit|\bcie\b|bancomat|carta[ _-]?prepagata|postepay|carta[ _-]?(di[ _-]?)?soggiorno|tesserin[oi][ _-]?sanitari|(certificato|atto)[ _-]?(di[ _-]?)?nascita|codice[ _-]?fiscale|cart[ae][ _-]?(di[ _-]?)?credito|tessera[ _-]?sanitaria|permess[oi][ _-]?(di[ _-]?)?soggiorno|\bpatente\b|\bredditi\b|\b730\b|\bcud\b|\bisee\b|\bf[ _-]?24\b|modello[ _-]?unico|\btasse\b|\bmutuo\b|referto|referti|cartella[ _-]?clinica|ricetta[ _-]?medica|\bmedic(o|a|i|he)\b|analisi[ _-]?(del[ _-]?)?sangue|chiav[ei]|segret[oi]|credenzial[ei]|parola[ _-]?d['’ ]?ordine|portafogli)`),
 }
@@ -98,14 +104,16 @@ var notchFilePrivateEnding = map[string]bool{
 // it "passwords_2026.xlsx", "Taxes2025.pdf" and "PasswordsBackup.docx" are one
 // long word in which no private word ends, and such files were opened. So a
 // blank is put at each of those before the name is matched. A number that a
-// word begins with stays with it ("2fa").
+// word begins with stays with it ("2fa"). A run of marks between words (dots,
+// dashes of any kind, apostrophes, backticks, blanks) is one blank:
+// "Carta - di - credito.pdf" and "carta d' identita.pdf" read as their words.
 func notchFileNameWords(name string) string {
 	var out strings.Builder
 	var before rune
 	blank := false
 	for _, r := range name {
 		switch {
-		case r == '_', r == '.', r == '-', r == '\'', r == '\u2019', unicode.IsSpace(r):
+		case r == '_', r == '.', r == '\'', r == '`', r == '\u2019', r == '\u00b4', r == '\u02bc', unicode.Is(unicode.Pd, r), unicode.IsSpace(r):
 			// "Carta.di.credito.pdf", "Carta - di - credito.pdf", "carta d' identita.pdf":
 			// a run of such marks is one blank between two words.
 			if !blank {
