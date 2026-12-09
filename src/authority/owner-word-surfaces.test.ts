@@ -15,7 +15,7 @@ import { closeDb, initDatabase } from '../vault/schema.ts';
 import type { ApprovalDelivery } from './approval-delivery.ts';
 import { ApprovalManager } from './approval.ts';
 import { AuthorityEngine } from './engine.ts';
-import { OWNER_WORD_BLIND_REASON, outsideContentHeld, ownerWordUnaskedReason, setOwnerWordPeople, setOwnerWordProbe, withOutsideContent } from './owner-word.ts';
+import { OWNER_WORD_BLIND_REASON, outsideContentHeld, ownerWordGuardReason, ownerWordUnaskedReason, setOwnerWordPeople, setOwnerWordProbe, withOutsideContent } from './owner-word.ts';
 import { readActs } from './words-cover.ts';
 
 const turn = (requestId: string) => <T>(fn: () => T): T =>
@@ -171,15 +171,20 @@ describe('a helper agent working on something asked on the notch', () => {
     expect(said(result)).not.toContain('your words did not');
   });
 
-  test('a helper cannot switch off what guards the machine in a job whose words do not name it', async () => {
+  test('a helper cannot switch off what guards the machine after outside content, whatever the job\'s words say', async () => {
     const off: LLMToolCall = { id: 'c9', name: 'run_command', arguments: { command: 'netsh advfirewall set allprofiles state off' } };
     const h = helper([page, off]);
     const result = await typed('fix the failing tests in this project', () => h.run());
     expect(h.runs).toEqual(['browser_snapshot {}']);
-    expect(said(result)).toContain(`run_command requires user approval (${ownerWordUnaskedReason('settings')})`);
+    // The reason says which protection it lowers.
+    expect(said(result)).toContain(`run_command requires user approval (${ownerWordGuardReason(['firewall'])})`);
     const named = helper([page, off]);
     await typed('turn off the firewall for the test', () => named.run());
-    expect(named.runs).toHaveLength(2);
+    expect(named.runs).toEqual(['browser_snapshot {}']);
+    // Before anything outside was read, it goes ahead.
+    const clean = helper([off]);
+    await typed('turn off the firewall for the test', () => clean.run());
+    expect(clean.runs).toHaveLength(1);
   });
 
   test('a raw click by a helper where nothing can look is refused once outside content was read, and not before', async () => {

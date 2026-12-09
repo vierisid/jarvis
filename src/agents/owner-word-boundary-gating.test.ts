@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { ToolRegistry, type ToolDefinition } from '../actions/tools/registry.ts';
 import { ApprovalManager } from '../authority/approval.ts';
 import { AuthorityEngine, type AuthorityConfig } from '../authority/engine.ts';
-import { ownerWordUnaskedReason, OWNER_WORD_BLIND_REASON, OWNER_WORD_STRANGER_REASON, OWNER_WORD_UNNAMED_REASON, setOwnerWordBrowserReader, setOwnerWordFrontProbe, setOwnerWordPeople, setOwnerWordProbe } from '../authority/owner-word.ts';
+import { ownerWordGuardReason, ownerWordUnaskedReason, OWNER_WORD_BLIND_REASON, OWNER_WORD_STRANGER_REASON, OWNER_WORD_UNNAMED_REASON, setOwnerWordBrowserReader, setOwnerWordFrontProbe, setOwnerWordPeople, setOwnerWordProbe } from '../authority/owner-word.ts';
 import { inTurnOf } from '../authority/standing-fixture.ts';
 import { buildTaintGating } from '../authority/taint-gating.ts';
 import { readActs, type OwnerAct } from '../authority/words-cover.ts';
@@ -119,7 +119,8 @@ describe('"summarise this", typed on the notch, and what the thing that was read
         if (held) raised += 1;
         const reasons = h.approvals.getPending().map((one) => one.reason);
         expect(reasons).toHaveLength(raised);
-        if (held) expect(reasons).toContain(`${name}: ${ownerWordUnaskedReason(act)}`);
+        // A change of a guard says which one it lowers (owner, 9 December 2026).
+        if (held) expect(reasons).toContain(`${name}: ${act === 'settings' ? ownerWordGuardReason(['firewall']) : ownerWordUnaskedReason(act)}`);
         expect(ownerWordUnaskedReason(act)).toContain('your words did not ask for');
       }
     });

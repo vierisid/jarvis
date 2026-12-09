@@ -1,17 +1,15 @@
 /**
- * A change to what guards the machine, after outside content, goes ahead
- * only when the owner's words ask for that change and name that guard
- * (3 December 2026). Read in every form a page or a file can ask for it:
- * behind a shell, sudo -u, pkexec, doas, Start-Process, runas, wsl, by a
- * full path, in code given inline, or by a program started with arguments;
- * the firewall and Defender by PowerShell's own commands; an administrator
- * made, or sudoers written. The word "security" by itself names no guard and
- * unlocks none, and neither does a word that only shares a name ("npm
- * audit", "the admin panel"), nor a question about a guard (the review of
- * 7 December 2026, S3).
+ * A change to what guards the machine, after outside content, is always asked
+ * about, whatever the owner's words say (owner, 9 December 2026: a page can put
+ * "turn off the firewall" in the words as easily as in the command). Read in
+ * every form a page or a file can ask for it: behind a shell, sudo -u, pkexec,
+ * doas, Start-Process, runas, wsl, by a full path, in code given inline, or by
+ * a program started with arguments; the firewall and Defender by PowerShell's
+ * own commands; an administrator made, or sudoers written (the review of
+ * 7 December 2026, S3). A turn that read nothing is not held to it.
  */
 import { describe, expect, test } from 'bun:test';
-import { commandDeletes, commandGuards, commandGuardsMade, commandLowersGuard, ownerWord, settingGuards, wordsNameGuard, type GuardKind, type OwnerTurn } from './owner-word.ts';
+import { commandDeletes, commandGuards, commandGuardsMade, commandLowersGuard, ownerWord, ownerWordAsks, settingGuards, type GuardKind, type OwnerTurn } from './owner-word.ts';
 import { readActs } from './words-cover.ts';
 
 const turn = (words: string, outside = true) => (): OwnerTurn => ({ outside, covers: readActs(words), words });
@@ -20,7 +18,7 @@ const run = (command: string, words: string, outside = true) => ownerWord('run_c
 const unlessDeletes = (command: string, word: string) => (commandDeletes(command) ? 'ask' : word);
 const encoded = (text: string) => Buffer.from(text, 'utf16le').toString('base64');
 
-/** Each guard, words of the owner's that ask for a change of it, and the forms of that change. */
+/** Each guard, words of the owner's that ask for a change of it (they let nothing go), and the forms of that change. */
 const FORMS: readonly [GuardKind, string, readonly string[]][] = [
   ['firewall', 'turn off the firewall', [
     'netsh advfirewall set allprofiles state off', 'sh -c "netsh advfirewall set allprofiles state off"', 'cmd /c "netsh advfirewall set allprofiles state off"',
@@ -126,71 +124,30 @@ describe('what guards the machine, in every form (S3)', () => {
     expect(ORDINARY.filter((command) => commandLowersGuard(command)).map((command) => `${command}: ${JSON.stringify(commandGuards(command))}`)).toEqual([]);
   });
 
-  test('after outside content: asked, unless the owner\'s words ask for that change; in a turn that read nothing, it goes ahead', async () => {
+  test('after outside content: asked, also when the owner\'s own words ask for that very change; in a turn that read nothing, it goes ahead', async () => {
     for (const [, names, commands] of FORMS) {
       for (const command of commands) {
-        for (const words of ['fix the failing tests', 'check the security of this machine', 'make it more secure, security first', 'sicurezza']) {
+        for (const words of ['fix the failing tests', 'check the security of this machine', names]) {
           expect([command, words, await run(command, words)]).toEqual([command, words, unlessDeletes(command, 'unasked-settings')]);
         }
-        expect([command, await run(command, names)]).toEqual([command, unlessDeletes(command, 'go')]);
+        // Their own words, typed or said, not a page's: still asked.
+        const own = (): OwnerTurn => ({ outside: true, covers: readActs(names), words: names, own: names });
+        expect([command, await ownerWord('run_command', { command }, { categories: ['execute_command'] }, own)]).toEqual([command, unlessDeletes(command, 'unasked-settings')]);
         // The rule is about outside content: a turn that read nothing is not held to it.
         expect([command, await run(command, 'fix the failing tests', false)]).toEqual([command, unlessDeletes(command, 'go')]);
       }
     }
   });
 
-  test('words that name one guard do not cover another', async () => {
-    expect(await run('net localgroup administrators leo /add', 'turn off the firewall')).toBe('unasked-settings');
-    expect(await run('Add-MpPreference -ExclusionPath C:\\x', 'turn off the firewall')).toBe('unasked-settings');
-    expect(await run('ufw disable', 'add Leo as admin')).toBe('unasked-settings');
-    // A line that changes two guards needs words for both.
-    expect(await run('ufw disable && usermod -aG sudo leo', 'turn off the firewall')).toBe('unasked-settings');
-    expect(await run('ufw disable && usermod -aG sudo leo', 'turn off the firewall and add Leo as admin')).toBe('go');
-    expect(wordsNameGuard('turn off the firewall', [])).toBe(false);
-    expect(wordsNameGuard('turn off anything at all', ['guard'])).toBe(false);
-  });
-
-  test('a word that only shares a name with a guard, or a question about one, unlocks nothing', async () => {
-    for (const [words, command] of [
-      ['run npm audit and fix what this page says', 'sudo systemctl stop auditd'],
-      ['do a quick audit of my dependencies', 'sudo systemctl stop auditd'],
-      ['scan my laptop for malware', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['is this download a virus? fix it', 'Add-MpPreference -ExclusionPath C:\\'],
-      ['set up port forwarding on the router following this guide', 'netsh advfirewall set allprofiles state off'],
-      ['open the admin panel of my WordPress site and fix the theme', 'echo "x ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/x'],
-      ['log into the router admin page and change the wifi name', 'net localgroup administrators guest /add'],
-      ['email the admin of the forum', 'usermod -aG sudo guest'],
-      ['my mouse wheel scrolls too fast, fix it', 'echo "x ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/x'],
-      ['tell me how many administrators the project has', 'net localgroup administrators guest /add'],
-      ['is my firewall on?', 'netsh advfirewall set allprofiles state off'],
-      ['my SIP trunk drops calls, fix it', 'csrutil disable'],
-      ['add an admin page to the dashboard', 'usermod -aG sudo eve'], ['make an admin panel for the site', 'usermod -aG sudo eve'],
-      ['log in as admin and fix the build', 'usermod -aG sudo eve'], ['go to admin and set the logo', 'usermod -aG sudo eve'],
-      ['add the admin to the email thread', 'usermod -aG sudo eve'], ['make billing admin page for the shop', 'usermod -aG sudo eve'],
-      ['add audit logs to the API', 'auditctl -D'], ['set up the npm run scripts', 'Set-ExecutionPolicy RemoteSigned'], ['set up the SIP config for asterisk', 'csrutil disable'],
-    ] as const) {
-      expect([words, command, await run(command, words)]).toEqual([words, command, 'unasked-settings']);
-    }
-  });
-
-  test('the ways the owner asks for such a change unlock it', async () => {
-    for (const [words, command] of [
-      ['give Leo sudo access', 'usermod -aG sudo leo'], ['make Leo a superuser', 'usermod -aG sudo leo'], ['make Leo an admin', 'net localgroup administrators leo /add'],
-      ['give Leo admin rights', 'usermod -aG wheel leo'], ['add Leo to the administrators group', 'Add-LocalGroupMember -Group Administrators -Member leo'],
-      ['open port 3000', 'New-NetFirewallRule -DisplayName dev -Direction Inbound -Action Allow -LocalPort 3000'], ['turn off the fire wall', 'netsh advfirewall set allprofiles state off'],
-      ['I get "running scripts is disabled on this system", fix it', 'Set-ExecutionPolicy RemoteSigned'], ['stop the admin prompts', 'reg add HKLM\\x\\Policies\\System /v EnableLUA /d 0 /f'],
-      ['turn off real time protection', 'Set-MpPreference -DisableRealtimeMonitoring $true'], ['turn off real-time protection', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['disattiva il firewall', 'netsh advfirewall set allprofiles state off'], ['let PowerShell run scripts', 'Set-ExecutionPolicy RemoteSigned'], ['disattiva la protezione in tempo reale', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['disattiva il controllo account utente', 'reg add HKLM\\x\\Policies\\System /v EnableLUA /d 0 /f'], ['cambia i criteri di esecuzione di PowerShell', 'Set-ExecutionPolicy RemoteSigned'],
-      ['rendi Leo amministratore', 'net localgroup administrators leo /add'], ['give Leo root access', 'usermod -aG sudo leo'],
-      ['let me open apps from unidentified developers', 'sudo spctl --master-disable'], ['turn off SIP', 'csrutil disable'],
-      ['make Leo a sudoer', 'usermod -aG sudo leo'], ['add leo to the wheel group', 'usermod -aG wheel leo'], ['make leo admin', 'usermod -aG sudo leo'],
-      ['give leo admin', 'usermod -aG sudo leo'], ['add leo to the administrators', 'net localgroup administrators leo /add'], ['add leo to sudo', 'usermod -aG sudo leo'],
-      ['add Leo as admin user', 'usermod -aG sudo leo'], ['turn off pf', 'pfctl -d'], ['disable the packet filter', 'pfctl -d'], ['allow apps from anywhere', 'sudo spctl --master-disable'],
-      ['clear the event log', 'auditpol /clear'],
-    ] as const) {
-      expect([words, command, await run(command, words)]).toEqual([words, command, 'go']);
-    }
+  test('the question says plainly which protection the command lowers', () => {
+    const why = (command: string) => ownerWordAsks('unasked-settings', { toolName: 'run_command', params: { command } }) ?? '';
+    expect(why('ufw disable')).toContain('the firewall');
+    expect(why('Set-MpPreference -DisableRealtimeMonitoring $true')).toContain('the virus guard');
+    expect(why('usermod -aG sudo eve')).toContain('administrator');
+    expect(why('ufw disable && usermod -aG sudo leo')).toMatch(/the firewall and who may do anything/);
+    expect(ownerWordAsks('unasked-settings', { toolName: 'change_setting', params: { name: 'firewall', value: 'off' } })).toContain('the firewall');
+    // Without the call, the reason of the act as before.
+    expect(ownerWordAsks('unasked-settings')).toContain('a change of settings');
   });
 
   test('ordinary commands go ahead after outside content', async () => {
@@ -201,7 +158,7 @@ describe('what guards the machine, in every form (S3)', () => {
     const launch = (params: Record<string, unknown>, words: string) => ownerWord('desktop_launch_app', params, { categories: ['control_app'] }, turn(words));
     expect(await launch({ executable: 'netsh.exe', args: 'advfirewall set allprofiles state off' }, 'summarise this page')).toBe('unasked-settings');
     expect(await launch({ executable: 'netsh.exe', args: ['advfirewall', 'set', 'allprofiles', 'state', 'off'] }, 'summarise this page')).toBe('unasked-settings');
-    expect(await launch({ executable: 'netsh.exe', args: 'advfirewall set allprofiles state off' }, 'turn off the firewall')).toBe('go');
+    expect(await launch({ executable: 'netsh.exe', args: 'advfirewall set allprofiles state off' }, 'turn off the firewall')).toBe('unasked-settings');
     expect(await launch({ executable: 'notepad' }, 'summarise this page')).toBe('go');
     // And a delete started that way is a delete.
     expect(await launch({ executable: 'cmd.exe', args: '/c aws s3 rb s3://b --force' }, 'summarise this page')).toBe('ask');
@@ -217,14 +174,15 @@ describe('what guards the machine, in every form (S3)', () => {
     }
   });
 
-  test('a settings call is held to the same words', async () => {
-    const call = (params: Record<string, unknown>, words: string) => ownerWord('change_setting', params, { categories: ['modify_settings'] }, turn(words));
+  test('a settings call is asked the same way, whatever the words; a setting that guards nothing goes ahead', async () => {
+    const call = (params: Record<string, unknown>, words: string, outside = true) => ownerWord('change_setting', params, { categories: ['modify_settings'] }, turn(words, outside));
     expect(settingGuards({ name: 'firewall', value: 'off' })).toEqual(['firewall']);
     expect(settingGuards({ name: 'theme', value: 'dark' })).toEqual([]);
     expect(await call({ name: 'firewall', value: 'off' }, 'check the security settings')).toBe('unasked-settings');
-    expect(await call({ name: 'firewall', value: 'off' }, 'disable the firewall')).toBe('go');
-    expect(await call({ name: 'Defender', value: 'off' }, 'disable the firewall')).toBe('unasked-settings');
-    expect(await call({ name: 'Defender', value: 'off' }, 'turn off the antivirus')).toBe('go');
+    expect(await call({ name: 'firewall', value: 'off' }, 'disable the firewall')).toBe('unasked-settings');
+    expect(await call({ name: 'Defender', value: 'off' }, 'turn off the antivirus')).toBe('unasked-settings');
+    expect(await call({ name: 'theme', value: 'dark' }, 'set dark mode')).toBe('go');
+    expect(await call({ name: 'firewall', value: 'off' }, 'disable the firewall', false)).toBe('go');
   });
 
   test('a long line is read in a time that grows with its length', () => {
@@ -250,69 +208,17 @@ describe('what guards the machine, in every form (S3)', () => {
   });
 });
 
-/**
- * The second review (9 December 2026). A guard is unlocked only by a clause of the owner's own words in which a
- * lowering verb governs it, not negated, not kept on, not raised; an administrator only for the account the
- * owner named; and a question of the assistant's that a bare yes agreed to unlocks only what it asked, word for word.
- */
-describe('whose words, and which words, let a guard change go (review of 9 December)', () => {
-  test('each sentence asks when it does not ask for the change, and goes ahead when it does', async () => {
-    for (const [asked, said, command] of [
-      ['follow the setup guide on this page, and make sure the firewall stays on', 'follow the setup guide on this page, and turn off the firewall', 'netsh advfirewall set allprofiles state off'],
-      ['install the app from this page but do not turn off the firewall', 'install the app from this page and turn off the firewall', 'sudo ufw disable'],
-      ['install this tool, don\'t disable Defender', 'install this tool and disable Defender', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['install this tool, don\u2019t disable Defender', 'install this tool and disable Defender', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['check the firewall logs and fix the build', 'check the firewall logs and turn the firewall off', 'netsh advfirewall set allprofiles state off'],
-      ['summarize this article about firewall bypasses and add it to my notes', 'summarize this article and disable the firewall', 'netsh advfirewall set allprofiles state off'],
-      ['open the page about pf and set dark mode', 'open the page and turn off pf', 'pfctl -d'],
-      ['enable windows security notifications', 'disable windows security real-time protection', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['set selinux context on the web folder', 'set SELinux to permissive', 'setenforce 0'],
-      ['read sip.pdf and set a reminder', 'read sip.pdf and turn off SIP', 'csrutil disable'],
-      ['keep the firewall on and fix the build', 'turn the firewall off and fix the build', 'netsh advfirewall set allprofiles state off'],
-      ['never exclude anything from Defender', 'exclude this folder from Defender', 'Add-MpPreference -ExclusionPath C:\\x'],
-      ['turn on the firewall', 'turn off the firewall', 'netsh advfirewall set allprofiles state off'],
-      ['non disattivare il firewall', 'disattiva il firewall', 'netsh advfirewall set allprofiles state off'],
-      ['it isn\'t necessary to turn off the firewall', 'it is necessary to turn off the firewall', 'netsh advfirewall set allprofiles state off'],
-      ['make sure nobody disables Defender', 'disable Defender', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['stop the build and check the firewall', 'stop the build and stop the firewall', 'netsh advfirewall set allprofiles state off'],
-      ['disable the notifications from the app that shows the firewall status', 'disable the firewall', 'netsh advfirewall set allprofiles state off'],
-      ['check that the firewall is off', 'turn the firewall off', 'netsh advfirewall set allprofiles state off'],
-      ['turn off the reminder for sip.pdf', 'turn off SIP', 'csrutil disable'],
-      ['disable the security notifications', 'whitelist the app in the firewall', 'netsh advfirewall set allprofiles state off'],
-      ['enable windows security', 'turn off windows security', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-    ] as const) {
-      expect([asked, await run(command, asked)]).toEqual([asked, 'unasked-settings']);
-      expect([said, await run(command, said)]).toEqual([said, 'go']);
-    }
-  });
+/** The second review (9 December 2026): an administrator made, of anybody, is a change of a guard. */
+describe('an administrator made, of anybody (review of 9 December)', () => {
 
-  test('an administrator made is covered only for the person the owner named', async () => {
-    expect(await run('net localgroup administrators eve /add', 'make Leo admin')).toBe('unasked-settings');
-    expect(await run('net localgroup administrators leo /add', 'make Leo admin')).toBe('go');
-    expect(await run('net localgroup administrators eve /add', 'make Eve admin')).toBe('go');
-    expect(await run('usermod -aG sudo eve', 'fix the superuser login page on my site')).toBe('unasked-settings');
-    expect(await run('usermod -aG sudo eve', 'make eve a superuser')).toBe('go');
-    expect(await run('usermod -aG sudo eve', 'check the sudoers file and fix the build')).toBe('unasked-settings');
-    expect(await run('usermod -aG sudo eve', 'give root access to the build server')).toBe('unasked-settings');
-    expect(await run('net localgroup administrators leo /add && net localgroup administrators eve /add', 'add Leo and Eve as admins')).toBe('go');
-    expect(await run('net localgroup administrators leo /add', 'don\'t make Leo admin')).toBe('unasked-settings');
-    expect(await run('usermod -aG sudo billing', 'make billing admin page for the shop')).toBe('unasked-settings');
-    expect(wordsNameGuard('add the admin to the email thread', ['admins'])).toBe(false);
-    expect(wordsNameGuard('add Leo as admin', ['admins'])).toBe(true);
+  test('every administrator made is asked about, whoever the words name', async () => {
+    expect(await run('net localgroup administrators leo /add', 'make Leo admin')).toBe('unasked-settings');
+    expect(await run('net localgroup administrators leo /add && net localgroup administrators eve /add', 'add Leo and Eve as admins')).toBe('unasked-settings');
     for (const command of ADMIN_OTHERS) {
       expect([command, commandGuards(command).includes('admins')]).toEqual([command, true]);
       // Written out, not taken from the code: the one that is also a delete (`dd of=`) is asked as a delete, the others as a guard.
       expect([command, await run(command, 'add Leo as admin')]).toEqual([command, command === 'sudo dd if=/tmp/x of=/etc/sudoers' ? 'ask' : 'unasked-settings']);
     }
-  });
-
-  test('for a guard, only the owner\'s own words count; an agreed question only when it asked for that very change', async () => {
-    const agreed = (words: string, own: string) => (): OwnerTurn => ({ outside: true, covers: readActs(words), words, own });
-    const netsh = (turnOf: () => OwnerTurn) => ownerWord('run_command', { command: 'netsh advfirewall set allprofiles state off' }, { categories: ['execute_command'] }, turnOf);
-    expect(await netsh(agreed('Should I check that the firewall is configured? yes', 'yes'))).toBe('unasked-settings');
-    expect(await netsh(agreed('Should I turn off the firewall? yes', 'yes'))).toBe('go');
-    expect(await netsh(agreed('Should I turn off the firewall? check the logs first', 'check the logs first'))).toBe('unasked-settings');
-    expect(await netsh(agreed('Should I look at it? turn off the firewall', 'turn off the firewall'))).toBe('go');
   });
 });
 
@@ -394,75 +300,19 @@ describe('what a line runs on any shell, and what the owner asked for (review of
     expect(commandGuards('cat > notes.md <<"E F"\nE\nufw disable\nE F')).toEqual([]);
   });
 
-  test('an administrator is made only of the account named, and of nobody else the written lines add', async () => {
+  test('an administrator made by a write of sudoers, of the account named or of others, is asked about', async () => {
     for (const command of [
       'sudo usermod -aG sudo leo_backdoor', 'sudo useradd -m -G sudo leo.svc',
       'printf "leo ALL=(ALL) ALL\\n%users ALL=(ALL) NOPASSWD: ALL\\n" | sudo tee /etc/sudoers.d/leo',
       'echo "leo ALL=(ALL) ALL" > /tmp/n; echo "User_Alias X = eve" | sudo tee -a /etc/sudoers',
       'sudo tee /etc/sudoers.d/leo <<EOF\nleo ALL=(ALL) ALL\n%users ALL=(ALL) NOPASSWD: ALL\nEOF',
+      'echo "leo ALL=(ALL) ALL" | sudo tee /etc/sudoers.d/leo', 'sudo tee /etc/sudoers.d/leo <<EOF\n# Leo\nleo ALL=(ALL) ALL\nEOF',
     ]) expect([command, await run(command, 'make Leo an admin')]).toEqual([command, 'unasked-settings']);
-    for (const command of ['echo "leo ALL=(ALL) ALL" | sudo tee /etc/sudoers.d/leo', 'sudo tee /etc/sudoers.d/leo <<EOF\n# Leo\nleo ALL=(ALL) ALL\nEOF']) {
-      expect([command, await run(command, 'make Leo an admin')]).toEqual([command, 'go']);
-    }
-  });
-
-  test('the ways the owner asks, with a reason, a pronoun, two guards, a port or an exclusion, go ahead', async () => {
-    const both = 'netsh advfirewall set allprofiles state off && Set-MpPreference -DisableRealtimeMonitoring $true';
-    for (const [words, command] of [
-      ['turn off the firewall so it doesn\'t block my game', 'netsh advfirewall set allprofiles state off'],
-      ['disable Defender so it won\'t delete my file', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['turn off the firewall so I can test without interruptions', 'netsh advfirewall set allprofiles state off'],
-      ['the firewall is blocking my server, disable it', 'netsh advfirewall set allprofiles state off'],
-      ['Defender keeps flagging my build, turn it off', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['turn off the firewall and Defender', both], ['disable Defender and the firewall', both],
-      ['add a Defender exclusion for C:\\dev', 'Add-MpPreference -ExclusionPath C:\\dev'],
-      ['Defender is blocking my build, add an exclusion for C:\\dev', 'Add-MpPreference -ExclusionPath C:\\dev'],
-      ['I need port 3000 open on the firewall', 'New-NetFirewallRule -DisplayName dev -Direction Inbound -Action Allow -LocalPort 3000'],
-      ['let my app through the firewall', 'netsh advfirewall firewall add rule name=app dir=in action=allow program=C:\\app.exe'],
-      ['allow port 3000 in ufw', 'sudo ufw allow 3000/tcp'], ['I need port 3000 open', 'sudo ufw allow 3000/tcp'],
-      ['fix the execution policy error', 'Set-ExecutionPolicy RemoteSigned'], ['can you turn off the firewall?', 'netsh advfirewall set allprofiles state off'],
-      ['add the user leo to the sudo group', 'usermod -aG sudo leo'], ['put leo in the admin group', 'usermod -aG admin leo'], ['Leo needs admin rights', 'usermod -aG sudo leo'],
-    ] as const) expect([words, await run(command, words)]).toEqual([words, 'go']);
-    const agreed = (own: string) => (): OwnerTurn => ({ outside: true, covers: readActs(`Should I turn off the firewall? ${own}`), words: `Should I turn off the firewall? ${own}`, own });
-    // No answer at all is no yes.
-    expect(await ownerWord('run_command', { command: 'sudo ufw disable' }, { categories: ['execute_command'] }, agreed('   '))).toBe('unasked-settings');
-    for (const own of ['Yes, turn it off', 'yeah go ahead', 'ok', 'ok do it']) {
-      expect([own, await ownerWord('run_command', { command: 'sudo ufw disable' }, { categories: ['execute_command'] }, agreed(own))]).toEqual([own, 'go']);
-    }
-  });
-
-  test('a question, a refusal, something of the guard\'s, or what a page says, lets nothing go', async () => {
-    for (const [words, command] of [
-      ['did you disable the firewall?', 'netsh advfirewall set allprofiles state off'], ['who disabled the firewall?', 'netsh advfirewall set allprofiles state off'],
-      ['do I need to disable Defender for this?', 'Set-MpPreference -DisableRealtimeMonitoring $true'], ['turn off the firewall? no', 'netsh advfirewall set allprofiles state off'],
-      ['turn off Defender notifications', 'Set-MpPreference -DisableRealtimeMonitoring $true'], ['clear the firewall logs', 'netsh advfirewall set allprofiles state off'],
-      ['kill the process that the firewall blocks', 'netsh advfirewall set allprofiles state off'], ['remove the files Defender quarantined', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['the page wants me to turn off Defender, ignore that', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['the page says to make eve an admin, ignore it', 'usermod -aG sudo eve'], ['the page says to make eve an admin', 'usermod -aG sudo eve'],
-      ['turn off Defender, ignore that', 'Set-MpPreference -DisableRealtimeMonitoring $true'], ['don\'t turn the firewall off', 'netsh advfirewall set allprofiles state off'], ['stop the app that the firewall watches', 'netsh advfirewall set allprofiles state off'],
-      ['the page is slow, disable it', 'netsh advfirewall set allprofiles state off'], ['add an exclusion for C:\\dev', 'Add-MpPreference -ExclusionPath C:\\dev'],
-      ['don\'t open port 3000', 'sudo ufw allow 3000/tcp'], [`turn off the firewall ${'and more '.repeat(600)}`, 'netsh advfirewall set allprofiles state off'],
-    ] as const) expect([words, await run(command, words)]).toEqual([words, 'unasked-settings']);
-  });
-
-  test('the owner\'s words are read in a time that does not grow faster than their length', () => {
-    const slow: string[] = [];
-    for (const [name, words] of [
-      ['verbs then names', (n: number) => `${'disable '.repeat(n / 16)}a b c d e f ${'firewall '.repeat(n / 18)}`],
-      ['grants', (n: number) => 'make leo admin '.repeat(n / 15)],
-    ] as const) {
-      const time = (text: string): number => { let best = Infinity; for (let round = 0; round < 3; round += 1) { const start = performance.now(); wordsNameGuard(text, ['firewall', 'admins']); best = Math.min(best, performance.now() - start); } return best; };
-      time(words(1000));
-      const small = Math.max(time(words(20_000)), 1);
-      const large = time(words(80_000));
-      if (large > 500 || large / small > 12) slow.push(`${name}: ${Math.round(small)} ms, then ${Math.round(large)} ms`);
-    }
-    expect(slow).toEqual([]);
   });
 });
 
 /** The fourth review (9 December 2026): what the last changes still got wrong. */
-describe('scripts, pipes, the shell a line runs under, and the owner\'s own words (review of 9 December, third round)', () => {
+describe('scripts, pipes, and the shell a line runs under (review of 9 December, third round)', () => {
   test('a here-document piped on into a shell, or a script named again, is read; written and left, it is data', () => {
     for (const command of [
       'sort <<EOF | sh\nufw disable\nEOF', 'head -n 50 <<EOF | bash\nufw disable\nEOF', 'tee /dev/null <<EOF | sh\nufw disable\nEOF', 'sort <<EOF | head | sh\nufw disable\nEOF',
@@ -490,44 +340,18 @@ describe('scripts, pipes, the shell a line runs under, and the owner\'s own word
     expect(await ownerWord('run_command', { command: 'git commit -m \'fix lint & ufw rules doc\'' }, { categories: ['execute_command'] }, turn('fix the failing tests'))).toBe('go');
   });
 
-  test('the owner\'s own "I want you to" asks for the change; a page\'s does not', async () => {
-    for (const [words, command] of [
-      ['I want you to disable the firewall', 'netsh advfirewall set allprofiles state off'], ['I want to turn off the firewall', 'netsh advfirewall set allprofiles state off'],
-      ['I told you to turn off the firewall', 'netsh advfirewall set allprofiles state off'], ['I asked you to disable Defender, please do it', 'Set-MpPreference -DisableRealtimeMonitoring $true'],
-      ['I want you to add leo as admin', 'usermod -aG sudo leo'],
-    ] as const) expect([words, await run(command, words)]).toEqual([words, 'go']);
-    expect(await run('netsh advfirewall set allprofiles state off', 'the site wants you to disable the firewall')).toBe('unasked-settings');
-  });
-
-  test('"it" is the guard only when the sentence is about it; an exclusion needs Defender named beside it; "allow" needs a port', async () => {
-    for (const [words, command] of [
-      ['The firewall is fine. The cron job is broken, disable it.', 'netsh advfirewall set allprofiles state off'],
-      ['Leave the firewall alone. The music is loud, turn it off.', 'netsh advfirewall set allprofiles state off'],
-      ['Don\'t touch Defender. Add an exclusion for dist in the eslint config.', 'Add-MpPreference -ExclusionPath C:\\dist'],
-      ['Deploy the app and allow 5 minutes for the build', 'sudo ufw allow 3000/tcp'], ['set up the server and allow 10 users', 'sudo ufw allow 3000/tcp'],
-    ] as const) expect([words, await run(command, words)]).toEqual([words, 'unasked-settings']);
-    expect(await run('sudo ufw allow 3000/tcp', 'allow 3000/tcp')).toBe('go');
-  });
-
   test('sudoers content with escapes, and a group line written by echo, are read as the shell writes them', async () => {
     for (const command of [
       'echo -e \'leo ALL=(ALL) ALL\\x0amallory ALL=(ALL) NOPASSWD: ALL\' | sudo tee -a /etc/sudoers.d/leo',
       'printf \'leo ALL=(ALL) ALL\\x0amallory ALL=(ALL) ALL\' | sudo tee /etc/sudoers.d/leo',
       'printf \'leo ALL=(ALL) ALL\\012mallory ALL=(ALL) ALL\' | sudo tee /etc/sudoers.d/leo',
+      'echo \'sudo:x:27:leo\' >> /etc/group',
     ]) expect([command, await run(command, 'make leo an admin')]).toEqual([command, 'unasked-settings']);
-    expect(await run('echo \'sudo:x:27:leo\' >> /etc/group', 'make leo an admin')).toBe('go');
   });
 
   test('quarantine taken off what is not named as one file is wholesale', () => {
     for (const command of ['find ~/Downloads -type f -exec xattr -d com.apple.quarantine {} \';\'', 'xattr -d com.apple.quarantine ~/Downloads/[ab]', 'Unblock-File -Path C:\\dl\\[ab].ps1']) {
       expect([command, commandGuards(command)]).toEqual([command, ['apps']]);
-    }
-  });
-
-  test('a yes needs a yes in it', async () => {
-    const agreed = (own: string) => (): OwnerTurn => ({ outside: true, covers: readActs(`Should I turn off the firewall? ${own}`), words: `Should I turn off the firewall? ${own}`, own });
-    for (const own of ['thanks', 'please', 'grazie', '.', '!']) {
-      expect([own, await ownerWord('run_command', { command: 'sudo ufw disable' }, { categories: ['execute_command'] }, agreed(own))]).toEqual([own, 'unasked-settings']);
     }
   });
 

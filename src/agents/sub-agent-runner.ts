@@ -584,7 +584,7 @@ async function executeTool(
     if (onOwnersWord) {
       // Allowed, and asked for by the owner: it runs like any allowed call.
       console.log(`[Authority] ${toolCall.name} (${actionCategory}) goes ahead in a helper: ${OWNER_WORD_REASON}`);
-    } else if (decision.requiresApproval || gate.confirm === 'always' || ownerWordAsks(word)) {
+    } else if (decision.requiresApproval || gate.confirm === 'always' || ownerWordAsks(word) !== null) {
       // (`ask`: a delete or a payment in something the owner asked for on the
       // notch; `unseen`: a raw click on a screen that could not be read; the
       // others: what the owner's words did not ask for, after outside content.
@@ -594,7 +594,7 @@ async function executeTool(
         // Nobody can hold the approval, so the call is refused. The row says
         // approval was required and nothing ran.
         audit('approval_required', false);
-        const why = ownerWordAsks(word);
+        const why = ownerWordAsks(word, { toolName: toolCall.name, params: toolCall.arguments });
         return { text: `[AUTHORITY DENIED] ${toolCall.name} requires user approval${why ? ` (${why})` : ''}. Sub-agents cannot request approvals directly.`, failed: true };
       }
       // The dispatch judges the call with the same identity the gate did,

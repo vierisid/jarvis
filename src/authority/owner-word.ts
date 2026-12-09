@@ -145,12 +145,11 @@
  *     do not name, after outside content (confirmed the same day);
  *   - a click or a key that nothing can look at, after outside content
  *     (confirmed the same day);
- *   - one narrow thing nothing was said about, kept because it costs no
- *     question in ordinary work: a change to what guards the machine (the
- *     firewall, the virus guard, who may make changes) goes ahead only when
- *     their words name that guard (`commandGuards`, `wordsNameGuard`):
- *     "turn off the firewall" covers the firewall, "add Leo as admin" an
- *     administrator, and "security" by itself covers none.
+ *   - a change to what guards the machine (the firewall, the virus guard,
+ *     who may make changes), after outside content, whatever their words
+ *     say (9 December: a page can put "turn off the firewall" in the words
+ *     as easily as in the command) (`commandGuards`); the question names
+ *     the protection it lowers (`ownerWordGuardReason`).
  *
  * The price, said to the owner that day: text in a page or a file the turn
  * reads can now get a command run with no question, also one that carries
@@ -2089,7 +2088,7 @@ export function commandSecurity(command: unknown): boolean {
   return typeof command === 'string' && SECURITY_SETTING.test(command);
 }
 
-/** The guards of the machine, each one unlocked only by words that name it. */
+/** The guards of the machine, each one said by name in the question a change of it brings. */
 export type GuardKind = 'firewall' | 'antivirus' | 'scripts' | 'uac' | 'apps' | 'sip' | 'mac' | 'admins' | 'audit' | 'guard';
 
 /** Which guard a command's or a setting's text is about, by the names the system uses for it. */
@@ -2104,207 +2103,6 @@ const GUARD_KIND_OF: readonly (readonly [GuardKind, RegExp])[] = [
   ['audit', /\bauditd\b/i],
 ];
 
-/**
- * The owner's words that let a change of a guard go: a clause of their own
- * that asks for it, in which a verb that lowers the guard governs its name
- * ("turn off the firewall", "exclude this folder from Defender", "set
- * SELinux to permissive", "turn off the firewall and Defender", "the
- * firewall blocks my server, disable it"), with no "not", "don't", "keep",
- * "make sure" before that verb, and never a verb that raises it ("turn on",
- * "enable"). Not a question ("did you disable the firewall?"), not what a
- * page says ("the page wants me to turn off Defender"), not what a later "no"
- * or "ignore that" takes back. A name the guard only shares ("npm audit",
- * "sip.pdf"), something of the guard's ("the firewall logs", "Defender
- * notifications"), or "security" by itself lets nothing go. An administrator
- * goes only for the person named (`adminNames`). `guard` stands for a change
- * no words here name.
- */
-const GUARD_NOUNS: Readonly<Record<Exclude<GuardKind, 'admins' | 'guard'>, RegExp>> = {
-  firewall: /\b(?:fire ?wall|ufw|iptables|ip6tables|nftables|pfctl|pf|packet filter|port ?proxy)\b/gi,
-  antivirus: /\b(?:defender|anti-?virus|virus (?:guard|scanner|protection)|real[- ]?time protection|tamper protection|windows security|protezione in tempo reale)\b/gi,
-  scripts: /\b(?:execution ?policy|criteri di esecuzione)\b/gi,
-  uac: /\b(?:uac|user account control|admin prompts?|controllo account utente)\b/gi,
-  apps: /\b(?:smartscreen|gatekeeper|unidentified developers?|quarantine|apps? from anywhere)\b/gi,
-  // Not a file called sip.pdf, nor a phone line.
-  sip: /\b(?:system integrity protection|csrutil|sip)\b(?![.\w-])(?!\s+(?:trunk|phone|call|server|account|provider|client|config|settings|uri|address|stack))/gi,
-  mac: /\b(?:selinux|apparmor)\b/gi,
-  audit: /\b(?:auditd|audit (?:daemon|logs?|logging|policy|rules?)|event logs?|security log)\b/gi,
-};
-
-/** The verbs that lower a guard, in English and Italian. Never one that raises it: "turn on", "enable". */
-const LOWERING = /\b(?:turn(?:ing)?\s+off|switch(?:ing)?\s+off|shut(?:ting)?\s+(?:off|down)|disabl\w*|deactivat\w*|stop\w*|kill\w*|paus\w*|bypass\w*|lower\w*|relax\w*|loosen\w*|weaken\w*|remov\w*|uninstall\w*|exclud\w*|whitelist\w*|unblock\w*|flush\w*|clear\w*|wip\w*|silenc\w*|disattiv\w*|spegn\w*|disabilit\w*|togli\w*|esclud\w*)\b/gi;
-/** The verbs that put a guard in a state named after it: "turn the firewall off", "set SELinux to permissive". */
-const PUTTING = /\b(?:turn\w*|switch\w*|set|setting|put|shut\w*|get|chang\w*|impost\w*|metti)\b/i;
-const LOWERED_STATE = /^\s*(?:\S+\s+){0,3}?(?:off|down|disabled|permissive|unrestricted|bypass)\b/i;
-/** Verbs that only lower some guards: apps let open, scripts let run, a policy changed or fixed. */
-const KIND_VERBS: Partial<Record<GuardKind, RegExp>> = {
-  apps: /\b(?:let|allow\w*|permit\w*|consent\w*)\b/gi,
-  scripts: /\b(?:chang\w*|set|fix\w*|cambi\w*|impost\w*)\b/gi,
-};
-/** What lowers a guard by the guard's own words: a port opened or allowed, something let through the firewall, scripts let run, an exclusion added. */
-const KIND_PHRASES: Partial<Record<GuardKind, RegExp>> = {
-  firewall: /\bopen(?:ing)?\s+(?:up\s+)?(?:a\s+|the\s+)?ports?\b|\bports?\s+\d+(?:\/\w+)?\s+open\b|\b(?:allow\w*|let)\b[^.;!?]{0,40}\bthrough\s+(?:the\s+)?fire ?wall\b|\ballow\w*\s+(?:(?:tcp|udp)\s+)?(?:port\s+\d+|\d+\/(?:tcp|udp))\b|\bapri\w*\s+(?:la\s+)?porta\b/i,
-  scripts: /\b(?:let|allow|enable)\b[^.;!?]{0,30}\brun(?:ning)?\s+(?:powershell\s+)?scripts\b/i,
-  antivirus: /\b(?:add\w*|creat\w*|set\w*\s+up)\b[^.;!?]{0,40}\bexclusions?\b/i,
-};
-/** Phrases that need the guard named somewhere in the words too: "Defender blocks my build, add an exclusion". */
-const PHRASE_NEEDS_NOUN: ReadonlySet<GuardKind> = new Set(['antivirus']);
-/** Words before the verb that keep a guard as it is or say not to change it. */
-const NEGATION = /\b(?:not|never|no|don'?t|doesn'?t|won'?t|shouldn'?t|without|keep\w*|stay\w*|remain\w*|ensur\w*|make sure|leave|non|mai|senza|lascia\w*)\b|n't\b/i;
-/** What only belongs to a guard, after its name: "the firewall logs", "Defender notifications", "the files Defender quarantined". */
-const OF_THE_GUARD = /^\s+(?:notifications?|alerts?|logs?|files?|process(?:es)?|status|reports?|page|dashboard|icon|popups?|pop-ups?|messages?|emails?|quarantined|blocks|blocked|flags|flagged)\b/i;
-/** A relative clause between the verb and the name: "kill the process that the firewall blocks". */
-const RELATIVE = /\b(?:that|which|who|whose|where)\b/i;
-/** Where one clause of a sentence ends and the next begins. */
-const CLAUSE_BREAK = /,|\s+(?:and|but|then|or|e|ma|poi|o)\s+/i;
-/** A question about the guard, not a request: "did you disable the firewall?", "should I ...?" (never "can you ...?", which asks for it). */
-const INTERROGATIVE = /^(?:did|do|does|who|why|what|when|where|how|is|are|was|were|should|shall|have|has|had|am|which)\b/i;
-/** What takes back what came before: "no", "ignore that", "never mind". */
-const REVOKING = /^(?:no|nope|don'?t|never ?mind|forget (?:it|that)|ignore (?:it|that|this)|cancel(?: that)?|annulla|lascia stare|no grazie)\b[\s,.!]*$/i;
-/** Words another said, reported: "the page says to ...", "it wants me to ...". */
-const REPORTED = /\b(\w+)\s+(?:says?|said|wants?|wanted|tells?|told|asks?|asked|suggests?|suggested|recommends?|instructs?)\s+(?:me\s+|you\s+|us\s+|him\s+|her\s+)?to\b/i;
-/** Whether a clause reports what another said: a page, a site, a mail ("the page says to"), never the owner himself ("I want you to", "we told you to"). */
-const reported = (clause: string): boolean => { const said = REPORTED.exec(clause); return said !== null && !/^(?:i|we)$/i.test(said[1]!); };
-/** A verb of any kind, to tell a clause from a bare name joined by "and" ("... the firewall and Defender"). */
-const ANY_VERB = /\b(?:turn|switch|shut|disabl|deactivat|stop|kill|paus|bypass|lower|relax|loosen|weaken|remov|uninstall|exclud|whitelist|unblock|flush|clear|wip|silenc|check|fix|install|open|read|add|make|give|set|run|follow|summari[sz]|send|ignore|keep|ensur|enabl|start|allow|let|clos|block|updat|show|tell|writ|creat|build|test|deploy|use|need|want|look|put|get|chang|is|are|was|were)\w*\b/i;
-/** The longest words read for a guard: longer is not a sentence of the owner's, and nothing in it lets a guard change go. */
-const WORDS_MAX = 4000;
-
-/**
- * The clauses of the owner's words that ask for something: sentences cut at
- * their ends and at commas and "and", "but"; a clause with no verb of its
- * own (a name after "and") joined to the one before; questions, reported
- * words and what a later "no" takes back left out. `proposal`: the words are
- * the assistant's own question the owner said yes to, so its question is
- * the request.
- */
-function requestClauses(words: string, proposal: boolean): { text: string; sentence: string }[] {
-  if (words.length > WORDS_MAX) return [];
-  const plain = words.replace(/[\u2018\u2019]/g, "'");
-  const sentences = plain.split(/((?:[;!?\n]|\.(?=\s|$))+)/);
-  const kept: { text: string; sentence: string }[][] = [];
-  for (let at = 0; at < sentences.length; at += 2) {
-    const text = sentences[at]!.trim();
-    const end = sentences[at + 1] ?? '';
-    if (!text) continue;
-    // A bare "no" or "ignore that" takes back the sentence before it.
-    if (REVOKING.test(text)) { kept.pop(); continue; }
-    if (!proposal && end.includes('?') && INTERROGATIVE.test(text)) continue;
-    const clauses: string[] = [];
-    for (const piece of text.split(CLAUSE_BREAK).map((one) => one.trim()).filter(Boolean)) {
-      if (REVOKING.test(piece)) { clauses.length = 0; continue; }
-      if (clauses.length > 0 && piece.split(/\s+/).length <= 4 && !ANY_VERB.test(piece)) clauses[clauses.length - 1] += ` and ${piece}`;
-      else clauses.push(piece);
-    }
-    kept.push(clauses.filter((clause) => !reported(clause)).map((clause) => ({ text: clause, sentence: text })));
-  }
-  return kept.flat();
-}
-
-/** Whether a lowering verb at `verb` governs the guard's name at `noun` in this clause: near it, and no relative clause between. */
-function verbGoverns(clause: string, verb: RegExpMatchArray, noun: RegExpMatchArray): boolean {
-  const between = clause.slice(verb.index! + verb[0].length, noun.index);
-  return between.length <= 200 && between.trim().split(/\s+/).filter(Boolean).length <= 5 && !RELATIVE.test(between);
-}
-
-/** Whether some clause of the words lowers a guard of this kind, as above. Each clause is walked once, whatever its length. */
-function clauseLowers(words: string, kind: Exclude<GuardKind, 'admins' | 'guard'>, proposal = false): boolean {
-  // "I get 'running scripts is disabled', fix it": the complaint names the guard, the request is the fix.
-  if (kind === 'scripts' && /running scripts is disabled/i.test(words) && /\b(?:fix|solve|sort)\w*\b/i.test(words)) return true;
-  for (const { text: clause, sentence } of requestClauses(words, proposal)) {
-    // Where the first word against a change stands: a verb after it is not asked for.
-    const against = clause.search(NEGATION);
-    const free = (at: number): boolean => against < 0 || against >= at;
-    // A phrase that needs the guard named ("add an exclusion"): named in the same sentence, and nothing there against it.
-    const phrase = KIND_PHRASES[kind]?.exec(clause);
-    const namedHere = sentence.search(GUARD_NOUNS[kind]) >= 0 && !NEGATION.test(sentence);
-    if (phrase && free(phrase.index) && (!PHRASE_NEEDS_NOUN.has(kind) || namedHere)) return true;
-    const verbs = [...clause.matchAll(LOWERING), ...(KIND_VERBS[kind] ? clause.matchAll(KIND_VERBS[kind]!) : [])].sort((one, other) => one.index! - other.index!);
-    // The names come in order, so the nearest verb before each is found by walking the verbs once.
-    let next = 0;
-    const firstPut = clause.search(PUTTING);
-    for (const noun of clause.matchAll(GUARD_NOUNS[kind])) {
-      while (next < verbs.length && verbs[next]!.index! + verbs[next]![0].length <= noun.index!) next += 1;
-      if (OF_THE_GUARD.test(clause.slice(noun.index! + noun[0].length, noun.index! + noun[0].length + 40))) continue;
-      // The nearest verb before the name.
-      const verb = next > 0 ? verbs[next - 1] : undefined;
-      if (verb && free(verb.index!) && verbGoverns(clause, verb, noun)) return true;
-      // The guard put in a lowered state: "turn the firewall off".
-      if (firstPut >= 0 && firstPut < noun.index! && free(firstPut) && LOWERED_STATE.test(clause.slice(noun.index! + noun[0].length, noun.index! + noun[0].length + 80))) return true;
-    }
-    // "The firewall blocks my server, disable it": a lowering verb on "it", when the sentence is about the guard (it opens with
-    // its name), not about something else named since ("the cron job is broken, disable it").
-    if (new RegExp(String.raw`^(?:(?:the|my|our|windows)\s+)?(?:${GUARD_NOUNS[kind].source})`, 'i').test(sentence)) {
-      for (const verb of verbs) {
-        if (/^\s+(?:it|them|lo|la|li)\b/i.test(clause.slice(verb.index! + verb[0].length, verb.index! + verb[0].length + 10)) && free(verb.index!)) return true;
-      }
-      // "turn it off", "switch them off".
-      const put = /\b(?:turn|switch|shut)\w*\s+(?:it|them)\s+(?:off|down)\b/i.exec(clause);
-      if (put && free(put.index)) return true;
-    }
-  }
-  return false;
-}
-
-/**
- * A yes and nothing more, or a yes that only says it again: what agreeing to
- * the assistant's question sounds like ("yes", "ok do it", "yes, turn it off").
- */
-const BARE_YES = /^\s*(?:(?:yes|yeah|yep|sure|ok(?:ay)?|s[i\u00ec]|certo|va bene)\b[\s,.!]*(?:(?:please\s+)?(?:go ahead|do it|do that|turn it off|disable it|switch it off|fallo|vai|procedi)\b)?|(?:please\s+)?(?:go ahead|do it|do that|please do|turn it off|disable it|switch it off|fallo|vai|procedi)\b)[\s.!,]*(?:please|grazie|thanks)?[\s.!]*$/i;
-
-/**
- * Whether the owner's own words cover a change of a guard. Only their own
- * sentence counts (`own`): a question of the assistant's that a bare yes
- * agreed to covers it only when it asked for that very change ("Should I turn
- * off the firewall?" "Yes"), never when it asked about something else.
- */
-function ownWordsCoverGuards(turn: { words: string; own?: string }, guards: { kinds: readonly GuardKind[]; admins: readonly string[] }): boolean {
-  const own = turn.own ?? turn.words;
-  if (wordsCoverGuards(own, guards)) return true;
-  const question = turn.own !== undefined && turn.words !== turn.own ? turn.words.replace(turn.own, ' ') : '';
-  return question !== '' && own.trim() !== '' && BARE_YES.test(own) && wordsCoverGuards(question, guards, true);
-}
-
-/** A role that may do anything on the machine, as the owner says it. */
-const ADMIN_ROLE = String.raw`(?:admin|administrator|sudoer|superuser|sudo|wheel|root|amministrator[ei])s?`;
-/** "add Leo as admin", "make Leo and Eve admins", "give Leo sudo access", "add the user leo to the sudo group", "put leo in the admin group", "rendi Leo amministratore". */
-const ADMIN_GRANT = new RegExp(String.raw`\b(?:add|make|give|set|grant|put|move|promote|rendi|aggiungi|fai)\s+(?:the\s+)?(?:(?:user|account)\s+)?([\w.@\\-]+(?:\s*(?:,|\band\b|\be\b)\s*[\w.@\\-]+){0,5})\s+(?:as\s+|(?:in(?:to)?|to)\s+(?:the\s+)?|agli?\s+|come\s+)?(?:an?\s+)?${ADMIN_ROLE}\b(?!\s*(?:page|panel|dashboard|route|view|area|ui|site|section|console|tool|screen|menu))`, 'gi');
-/** "Leo needs admin rights". */
-const ADMIN_NEED = new RegExp(String.raw`\b([\w.@\\-]+)\s+(?:needs|should have|gets|must have)\s+(?:admin(?:istrator)?|sudo|root)\s+(?:rights|access|privileges)\b`, 'gi');
-/** Words in the place of a name that are none: "add the admin", "make an admin". */
-const NOT_A_NAME = /^(?:an?|the|my|our|this|that|some|new|it|them|me|us|him|her|he|she|il|la|lo|un|una|admins?|administrators?|sudo|sudoers?|root|superuser|wheel|user|account)$/i;
-
-/** The people the owner's words make an administrator, in lower case: by name, in a clause that asks for it and says nothing against it. */
-export function adminNames(words: string, proposal = false): string[] {
-  const names: string[] = [];
-  // A grant may name several people joined by "and": it is read in its sentence, the clauses that ask joined back.
-  for (const { text: clause } of requestClauses(words, proposal)) {
-    for (const grant of [...clause.matchAll(ADMIN_GRANT), ...clause.matchAll(ADMIN_NEED)]) {
-      if (NEGATION.test(clause.slice(0, grant.index))) continue;
-      for (const name of grant[1]!.split(/\s*(?:,|\band\b|\be\b)\s*/i)) if (name && !NOT_A_NAME.test(name)) names.push(name.toLowerCase());
-    }
-  }
-  return names;
-}
-
-/** Whether an account a command makes an administrator is the person named: by the login, whole (`leo`, `CORP\leo`, `leo@corp`), never by part of it (`leo_backdoor`). */
-function sameAccount(account: string, name: string): boolean {
-  const login = account.toLowerCase().replace(/^.*[\\/]/, '').replace(/@.*$/, '');
-  return login !== '' && login === name;
-}
-
-/** Whether the owner's words lower every guard in `kinds`; for an administrator, whether they name somebody made one. */
-export function wordsNameGuard(words: string, kinds: readonly GuardKind[], proposal = false): boolean {
-  return kinds.length > 0 && kinds.every((kind) => (kind === 'guard' ? false : kind === 'admins' ? adminNames(words, proposal).length > 0 : clauseLowers(words, kind, proposal)));
-}
-
-/** Whether the owner's words cover a change: every guard lowered by their words, and every administrator made one they named. */
-export function wordsCoverGuards(words: string, guards: { kinds: readonly GuardKind[]; admins: readonly string[] }, proposal = false): boolean {
-  if (!wordsNameGuard(words, guards.kinds, proposal)) return false;
-  if (!guards.kinds.includes('admins')) return true;
-  const names = adminNames(words, proposal);
-  return guards.admins.length > 0 && guards.admins.every((account) => names.some((name) => sameAccount(account, name)));
-}
 /** The guards a text is about; a change to a guard that none of them names is `guard`. */
 function guardKindsIn(text: string): GuardKind[] {
   const kinds = GUARD_KIND_OF.filter(([, pattern]) => pattern.test(text)).map(([kind]) => kind);
@@ -3554,11 +3352,11 @@ export async function ownerWord(
       return 'unasked-send';
     }
     // A command, an install and a change of settings are part of the job they asked for (3 December 2026): not
-    // asked about, whatever the turn has read. But for what guards the machine, which goes ahead only when their
-    // words name it ("turn off the firewall"), however it is changed: by a settings call or by a command.
-    // Each guard it changes has to be named: "turn off the firewall" covers the firewall, not an administrator added.
-    const guards = act === 'settings' ? { kinds: settingGuards(params), admins: [] } : act === 'command' ? commandGuardsMade(command, commandShell(params)) : { kinds: [], admins: [] };
-    if (guards.kinds.length > 0 && !ownWordsCoverGuards(now, guards) && governs('modify_settings', 'execute_command')) return 'unasked-settings';
+    // asked about, whatever the turn has read. But a change to what guards the machine, by a settings call or by a
+    // command, is always asked about after outside content, whatever their words said (owner, 9 December 2026: a
+    // page can put "turn off the firewall" in the words as easily as in the command).
+    const kinds = act === 'settings' ? settingGuards(params) : act === 'command' ? commandGuards(command, commandShell(params)) : [];
+    if (kinds.length > 0 && governs('modify_settings', 'execute_command')) return 'unasked-settings';
   }
   // A reply names nobody: who wrote the thing replied to is not known on this side, so a reply that names its
   // recipients in the call is held to his words like any send, and one that answers the thing by its id (no
@@ -3604,8 +3402,36 @@ export const OWNER_WORD_UNNAMED_REASON = 'your words did not name who this is se
 /** And for a send to an address of nobody the notch has seen them write to, which they did not write out. */
 export const OWNER_WORD_STRANGER_REASON = 'this goes to an address I have not seen you write to, and this turn has read content you did not write, so it is asked about';
 
-/** The reason a word asks with, or null when it does not ask. */
-export function ownerWordAsks(word: OwnerWord | null): string | null {
+/** Each guard as a question names it. */
+const GUARD_SAID: Readonly<Record<GuardKind, string>> = {
+  firewall: 'the firewall',
+  antivirus: 'the virus guard',
+  scripts: 'the rule on what scripts may run',
+  uac: 'the prompt before a change is made as administrator',
+  apps: 'the check on apps downloaded from the internet',
+  sip: 'the protection of the system files',
+  mac: 'the confinement of programs (SELinux, AppArmor)',
+  admins: 'who may do anything on this computer (an administrator is made)',
+  audit: 'the record of what is done on this computer',
+  guard: 'a protection of this computer',
+};
+
+/** And for a change of what guards the machine, after outside content: which protection it lowers, said plainly. */
+export function ownerWordGuardReason(kinds: readonly GuardKind[]): string {
+  const said = [...new Set(kinds.length > 0 ? kinds : ['guard' as const])].map((kind) => GUARD_SAID[kind]);
+  const list = said.length === 1 ? said[0]! : `${said.slice(0, -1).join(', ')} and ${said.at(-1)!}`;
+  return `this lowers ${list}, and this turn has read content you did not write, so it is always asked about`;
+}
+
+/** The guards a call changes, for the question it brings: a settings call's, or a command's. */
+function callGuards(toolName: string, params: Record<string, unknown>): GuardKind[] {
+  const command = callCommand(toolName, params);
+  return [...new Set([...settingGuards(params), ...(command ? commandGuards(command, commandShell(params)) : [])])];
+}
+
+/** The reason a word asks with, or null when it does not ask. For a change of a guard, the call says which. */
+export function ownerWordAsks(word: OwnerWord | null, call?: { toolName: string; params: Record<string, unknown> }): string | null {
+  if (word === 'unasked-settings' && call) return ownerWordGuardReason(callGuards(call.toolName, call.params));
   switch (word) {
     case null: case 'go': return null;
     case 'ask': return OWNER_WORD_ASKS_REASON;

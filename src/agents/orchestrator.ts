@@ -2228,7 +2228,7 @@ export class AgentOrchestrator {
       // So is a raw click on a screen that could not be read first, and what
       // the owner's words did not ask for after outside content was read:
       // those say so, also where the ordinary rules would have asked anyway.
-      const asks = ownerWordAsks(word);
+      const asks = ownerWordAsks(word, { toolName: toolCall.name, params: toolCall.arguments });
       if (asks && decision.allowed && (!decision.requiresApproval || word !== 'ask')) {
         decision = { ...decision, requiresApproval: true, reason: `${toolCall.name}: ${asks}` };
       }

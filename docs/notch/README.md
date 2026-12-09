@@ -395,44 +395,33 @@ What holds for all of them:
     decision of his: a delete and a payment, always; a send his words did
     not ask for, and a send to somebody they do not name, after outside
     content; a click or a key nothing can look at, after outside content.
-    And one thing nothing was said about, kept because it costs no question
-    in ordinary work: a change to what guards the machine (the firewall,
-    the virus guard, who may make changes) goes ahead only when his words
-    name that guard, however it is made (`commandGuards`): also inside a
-    shell, past `sudo -u`, `pkexec` or `doas`, by a full path; the firewall
-    and Defender by PowerShell's own commands (`Set-NetFirewallProfile`,
-    `Add-MpPreference -ExclusionPath`); an administrator made (`net
-    localgroup administrators ... /add`, `usermod -aG sudo`, `dseditgroup`)
-    or sudoers written; also when a program is started with arguments
-    (`netsh.exe` with `advfirewall set ... off`) or the command is handed
-    on by `Start-Process`, `runas`, `wsl`, `osascript` or code given inline
-    (`os.system(...)`). A command that only looks (`ufw status`, `iptables
-    -L`) or raises a guard (`ufw enable`, `setenforce 1`) is none, and
-    neither is RemoteSigned for one user or one window, nor one downloaded
-    script unblocked. Only his own sentence counts, not a question of the
-    assistant's he said yes to, unless that question asked for that very
-    change and his answer was a bare yes. In it, a clause has to lower that
-    guard with a verb that governs it, and say nothing against it: "turn
-    off the firewall" covers the firewall and nothing else, "exclude this
-    folder from Defender" the virus guard; "make sure the firewall stays
-    on", "don't disable Defender", "turn on the firewall" and "check the
-    firewall logs" cover nothing; neither does a question ("did you disable
-    the firewall?"), what a page says ("the page wants me to turn off
-    Defender"), or what a following "no" or "ignore that" takes back. A
-    reason after the verb ("turn off the firewall so it doesn't block my
-    game"), "it" for a guard he named ("Defender flags my build, turn it
-    off"), two guards at once ("the firewall and Defender"), a port ("I
-    need port 3000 open") and an exclusion ("add a Defender exclusion")
-    count. An administrator is covered only for the person he names, by
-    login: "make Leo admin" covers `leo`, never `eve`, `leo_backdoor` or
-    `leo.rossi`, and never an account the command does not say (`visudo`,
-    or a sudoers line for a `%group`).
-    "Security" by itself covers none, nor a word that only shares a name
-    ("npm audit", "the admin panel", "sip.pdf"), nor a question ("is my
-    firewall on?") (`wordsCoverGuards`). The price, said to
-    him that day: text in a page or a file the turn reads can now get a
-    command run with no question, also one that carries data off the
-    machine.
+    And a change to what guards the machine (the firewall, the virus
+    guard, who may make changes), after outside content, is always asked
+    about, whatever his words say (his decision of 9 December 2026: a page
+    can put "turn off the firewall" in the words as easily as in the
+    command, so no words let it go). However it is made (`commandGuards`):
+    also inside a shell, past `sudo -u`, `pkexec` or `doas`, by a full
+    path; the firewall and Defender by PowerShell's own commands
+    (`Set-NetFirewallProfile`, `Add-MpPreference -ExclusionPath`); an
+    administrator made (`net localgroup administrators ... /add`, `usermod
+    -aG sudo`, `useradd -ou0`, `dseditgroup`) or sudoers written, also to a
+    path not read on the line (`tee $F` with a grant in it, `tee
+    /etc/sudoers.?/x`, `sudo -D /etc tee sudoers.d/x`); also when a
+    program is started with arguments (`netsh.exe` with `advfirewall set
+    ... off`) or the command is handed on by `Start-Process`, `runas`,
+    `wsl`, `osascript`, a terminal (`x-terminal-emulator -e`, `kitty`,
+    `screen -dm`, `tmux new-session`, `tmux send-keys`) or code given
+    inline (`os.system(...)`). A command that only looks (`ufw status`,
+    `iptables -L`) or raises a guard (`ufw enable`, `ufw deny 23/tcp`, `ufw
+    default deny incoming`, `iptables -A ... -j DROP`, `New-NetFirewallRule
+    -Action Block`, `setenforce 1`) is none, and neither is RemoteSigned for
+    one user, any policy for one window (`Set-ExecutionPolicy Bypass -Scope
+    Process`), one downloaded script unblocked, a guard changed inside a
+    container (`docker exec web iptables -F`, unless it is let at the
+    machine's own: `--privileged`, the host's network), nor a copy of
+    sudoers kept in a project (`roles/base/files/sudoers`). The question
+    says which protection the command lowers ("this lowers the firewall,
+    ..."). In a turn that has read nothing it goes ahead, as before.
     **Off means off (3 December 2026).** Asked whether the notch should go
     on asking about these with the product's own guard for outside content
     switched off in the dashboard (`authority.taint_gating`), as it did, he
