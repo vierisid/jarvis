@@ -102,10 +102,12 @@ export function updateInProgress(state: SidecarUpdateState | undefined): boolean
  * The only shapes a sidecar's own manual command takes (sidecar/updater.go
  * ManualCommand). Anything else is not shown: the user is invited to paste
  * it into a terminal, so a sidecar must not be able to put arbitrary text
- * there.
+ * there. The sidecar still calls itself Jarvis in "Quit Jarvis first"; a later
+ * one may say Pillow, so both names are taken (sidecar-update.test.ts reads
+ * the sidecar's own literal).
  */
 const TRUSTED_MANUAL_COMMAND =
-  /^(Quit Pillow first, then run: )?(bun add|npm install) -g @usejarvis\/sidecar@(latest|\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$|^Download and run the installer: https:\/\/github\.com\/vierisid\/jarvis\/releases\/tag\/installer-latest$|^Replace \/[^\s;&|`$<>]+ with bin\/jarvis from @usejarvis\/sidecar-linux-(x64|arm64)@\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)? \(npm pack @usejarvis\/sidecar-linux-(x64|arm64)@\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?\)$/;
+  /^(Quit (Jarvis|Pillow) first, then run: )?(bun add|npm install) -g @usejarvis\/sidecar@(latest|\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?)$|^Download and run the installer: https:\/\/github\.com\/vierisid\/jarvis\/releases\/tag\/installer-latest$|^Replace \/[^\s;&|`$<>]+ with bin\/jarvis from @usejarvis\/sidecar-linux-(x64|arm64)@\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)? \(npm pack @usejarvis\/sidecar-linux-(x64|arm64)@\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?\)$/;
 
 /**
  * How to update a sidecar that cannot do it itself (older sidecars, or an
