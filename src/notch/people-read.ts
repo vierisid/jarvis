@@ -68,18 +68,58 @@ export const WORD_NAMES = new Set([
 ]);
 
 /**
+ * The roles the notch knows by name ("support", "sales", "the CEO"): read by people.ts when a role is given, and
+ * by `peopleNameReserved` so that nobody here is called by one.
+ */
+export const NOTCH_ROLE_KNOWN = '(?:customer support|customer success|customer service|support|success|sales|design|designer|finance|accounting|accountant|bookkeeping|legal|lawyer|marketing|engineering|engineer|developer|development|dev|product|ops|operations|hr|recruiting|admin|assistant|ceo|cto|cfo|coo|founder|intern|manager|pm|qa|testing|billing|payroll|security|data|research|content|social|pr|press|partnerships|procurement|logistics|shipping)';
+/** What may stand after a role: "support team", "sales lead". */
+export const NOTCH_ROLE_TAIL = '(?:\\s+(?:team|people|person|guys?|folks|lead|contact|desk))?';
+
+/**
+ * Words the owner says that are no one's name: who he speaks of ("me", "them", "everyone", "the team"), and the
+ * product's own names. A teammate's name in managed mode is chosen by the teammate, so one of these as a name
+ * would catch the owner's own sentences ("tell me a joke" to a teammate called Me).
+ */
+const RESERVED_NAME_WORDS = new Set([
+  // Who is spoken of.
+  'i', 'me', 'my', 'mine', 'myself', 'you', 'your', 'yours', 'yourself', 'yourselves', 'he', 'him', 'his', 'himself',
+  'she', 'her', 'hers', 'herself', 'it', 'its', 'itself', 'we', 'us', 'our', 'ours', 'ourselves', 'they', 'them',
+  'their', 'theirs', 'themselves', 'themself', 'this', 'that', 'these', 'those',
+  // Several, anybody, nobody.
+  'everyone', 'everybody', 'all', 'team', 'anyone', 'anybody', 'someone', 'somebody', 'nobody', 'noone', 'none',
+  'people', 'staff', 'group', 'others', 'other', 'both', 'each', 'every', 'the', 'a', 'an', 'some', 'any',
+  // The product.
+  'pillow', 'jarvis', 'notch', NOTCH_NAME.toLowerCase(),
+]);
+const RESERVED_ROLE = new RegExp(`^(?:(?:the|our|my|a|an)\\s+)?${NOTCH_ROLE_KNOWN}${NOTCH_ROLE_TAIL}$`, 'iu');
+
+/**
+ * Whether a name chosen by somebody else is also words the owner says: 'whole' when the whole name is (a word
+ * of `RESERVED_NAME_WORDS` or a role, or only such words: "Me", "The Team", "Support"), 'first' when only its
+ * first word is ("Them Rossi"). Such a word alone never names that person; 'first' is still named by the whole
+ * name, 'whole' only by the name with its mark after it.
+ */
+export function peopleNameReserved(name: string): 'whole' | 'first' | null {
+  const words = name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\s'-]/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  if (words.length === 0) return null;
+  const reserved = (word: string): boolean => RESERVED_NAME_WORDS.has(word) || RESERVED_ROLE.test(word);
+  if (RESERVED_ROLE.test(words.join(' ')) || words.every(reserved) || (words[0] === 'no' && words[1] === 'one' && words.length === 2)) return 'whole';
+  return reserved(words[0]!) ? 'first' : null;
+}
+
+/**
  * Who of these people a sentence names: by their whole name, or by a first
  * name that only one of them has. As speech is written down: "Leo", "Leo's",
  * "Leos". The places in the list, in its order.
  */
-export function peopleNamed(text: string, people: readonly { name: string }[]): number[] {
+export function peopleNamed(text: string, people: readonly { name: string; reserved?: 'whole' | 'first' }[]): number[] {
   const said = text.replace(/\s+/g, ' ');
   const found: number[] = [];
   people.forEach((person, at) => {
     const whole = person.name.replace(/\s+/g, ' ').trim();
     const first = whole.split(' ')[0] ?? '';
     if (!whole) return;
-    const alone = people.filter((other) => (other.name.trim().split(/\s+/)[0] ?? '').toLowerCase() === first.toLowerCase()).length === 1;
+    const alone = people.filter((other) => (other.name.trim().split(/\s+/)[0] ?? '').toLowerCase() === first.toLowerCase()).length === 1 && !person.reserved;
     for (const name of alone && first !== whole ? [whole, first] : [whole]) {
       if (name.length < 2) continue;
       // A name that is also a word is a name only as it is written: with its capital.
@@ -98,13 +138,13 @@ export function peopleNamed(text: string, people: readonly { name: string }[]): 
  * is written; a name typed small is left to the model, and to the line that
  * shows for whom it is before it goes.
  */
-export function peopleStranger(text: string, people: readonly { name: string }[]): boolean {
+export function peopleStranger(text: string, people: readonly { name: string; reserved?: 'whole' | 'first' }[]): boolean {
   const ways: string[] = [];
   for (const person of people) {
     const whole = person.name.replace(/\s+/g, ' ').trim();
     const first = whole.split(' ')[0] ?? '';
     if (whole.length >= 2) ways.push(whole);
-    if (first.length >= 2 && first !== whole) ways.push(first);
+    if (first.length >= 2 && first !== whole && !person.reserved) ways.push(first);
   }
   if (ways.length === 0) return false;
   ways.sort((a, b) => b.length - a.length);
@@ -135,17 +175,17 @@ const TELLS = /^(?:(?:please|ok|okay|hey|jarvis|pillow|can you|could you|would y
  * after the first name, as a surname is written, and by what follows it: "tell Leo Happy birthday" is Leo, and so
  * is a name in the words ("tell Anna I met Leo Rossi"). A surname in small letters is not told apart.
  */
-export function peopleOtherSurname(text: string, people: readonly { name: string }[]): boolean {
+export function peopleOtherSurname(text: string, people: readonly { name: string; reserved?: 'whole' | 'first' }[]): boolean {
   const said = text.replace(/\s+/g, ' ').trim();
   const wholes = people.map((person) => person.name.replace(/\s+/g, ' ').trim().toLowerCase());
   // Somebody here as a list says them, with what joins them: taken off the end of what comes before a name.
-  const callings = people.flatMap((person) => { const whole = person.name.replace(/\s+/g, ' ').trim(); const first = whole.split(' ')[0] ?? ''; return first && first !== whole ? [whole, first] : [whole]; })
+  const callings = people.flatMap((person) => { const whole = person.name.replace(/\s+/g, ' ').trim(); const first = whole.split(' ')[0] ?? ''; return first && first !== whole && !person.reserved ? [whole, first] : [whole]; })
     .filter((name) => name.length >= 2).sort((a, b) => b.length - a.length).map(escaped);
   const listed = new RegExp(`(?<![\\p{L}\\p{N}])(?:${callings.join('|') || '(?!)'})\\s*(?:,\\s*(?:(?:and|or)\\s+)?|\\s(?:and|or|&)\\s+|&\\s*)$`, 'iu');
   for (const person of people) {
     const whole = person.name.replace(/\s+/g, ' ').trim();
     const [first = '', ...rest] = whole.split(' ');
-    if (rest.length === 0 || first.length < 2) continue;
+    if (rest.length === 0 || first.length < 2 || person.reserved) continue;
     if (people.filter((other) => (other.name.trim().split(/\s+/)[0] ?? '').toLowerCase() === first.toLowerCase()).length !== 1) continue;
     const theirs = rest.map((part) => part.toLowerCase());
     // A first name that is also a word ("will") is a name only with its capital, as `peopleNamed` reads it.

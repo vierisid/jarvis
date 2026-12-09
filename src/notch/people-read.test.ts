@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { NOTCH_PEOPLE_READ_MORE, NOTCH_PEOPLE_READ_PEOPLE, NOTCH_PEOPLE_READ_SAID_MAX, NOTCH_PEOPLE_READ_SYSTEM, peopleIndirect, peopleNamed, peopleReadMessages, peopleOtherSurname, peopleReadParse, peopleStranger } from './people-read.ts';
+import { NOTCH_PEOPLE_READ_MORE, NOTCH_PEOPLE_READ_PEOPLE, NOTCH_PEOPLE_READ_SAID_MAX, NOTCH_PEOPLE_READ_SYSTEM, peopleIndirect, peopleNameReserved, peopleNamed, peopleReadMessages, peopleOtherSurname, peopleReadParse, peopleStranger } from './people-read.ts';
 import { PEER_FILE_WHAT_MAX } from '../peers/notes.ts';
 
 const PEOPLE = [{ name: 'Leo Rossi' }, { name: 'Anna Bianchi' }, { name: 'Will Hart' }, { name: 'Leo Marchetti' }];
@@ -170,5 +170,22 @@ describe('what the model answered', () => {
 
   test('what cannot be seen is taken out of the words before they are counted or sent', () => {
     expect(peopleReadParse('{"kind":"tell","to":[1],"words":"I love\\u200b you\\n\\u0007"}', 2, said)).toEqual({ kind: 'tell', to: [0], words: 'I love you' });
+  });
+});
+
+describe('a name that is also words the owner says', () => {
+  test('is reserved whole, by its first word, or not at all', () => {
+    for (const name of ['Me', 'them', 'Everyone', 'The Team', 'Support', 'the sales team', 'Pillow', 'Jarvis', 'Notch', 'No One', 'Him']) expect(peopleNameReserved(name)).toBe('whole');
+    for (const name of ['Them Rossi', 'Me Too Lee', 'Dev Patel', 'Pillow Smith']) expect(peopleNameReserved(name)).toBe('first');
+    for (const name of ['Leo Bianchi', 'Ada', 'Hermione', 'Meg', 'Theo', 'Will Smith', 'Rossi Them']) expect(peopleNameReserved(name)).toBeNull();
+  });
+
+  test('its first word alone names nobody, in a sentence and beside others', () => {
+    const people = [{ name: 'Leo Bianchi' }, { name: 'Them Rossi', reserved: 'first' as const }];
+    expect(peopleNamed('tell them I am late', people)).toEqual([]);
+    expect(peopleNamed('tell Them Rossi I am late', people)).toEqual([1]);
+    expect(peopleNamed('tell Leo I am late', people)).toEqual([0]);
+    expect(peopleStranger('tell them and Leo hi', people)).toBe(false);
+    expect(peopleOtherSurname('tell Them Bianchi hi', people)).toBe(false);
   });
 });

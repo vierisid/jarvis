@@ -572,6 +572,10 @@ describe('a dropped file that is for somebody else', () => {
     expect(dropSendTo('Leo', people)).toBeNull();
     expect(dropSendTo('Leo', people, true)).toBe(LEO);
     expect(dropSendTo('summarise it', people, true)).toBeNull();
+    // A teammate whose name begins with a word he says is not that word alone, only the whole name.
+    const them = { id: 'y', name: 'Them Rossi', reserved: 'first' as const };
+    expect(dropSendTo('send it to them', [LEO, them])).toBeNull();
+    expect(dropSendTo('send it to Them Rossi', [LEO, them])).toBe(them);
   });
 
   test('with people in the organisation the card offers them, and a click sends the file as it was dropped', async () => {

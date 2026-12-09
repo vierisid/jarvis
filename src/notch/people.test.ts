@@ -20,7 +20,7 @@ import type { NotchLine, NotchToPage } from './protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface } from './surface.ts';
 import { attachNotchLostLines } from './lost.ts';
 import type { NotchSurfacePort } from './surface.ts';
-import { PeerLink } from '../peers/link.ts';
+import { PeerLink, deviceTag } from '../peers/link.ts';
 import { PEER_FILE_MAX, PEER_FILE_PART, peerNoteRead, peerNoteText } from '../peers/notes.ts';
 import { PeerStore } from '../peers/store.ts';
 import { NOTCH_NOT_CAUGHT } from './asks.ts';
@@ -452,6 +452,56 @@ describe('managed by hosting', () => {
     expect(sam.said()).toStartWith('Telling Ada Byron: Major outage in prod');
     await sam.done();
     expect(sentTo(sam)).toEqual([LEO, LEO, BIANCHI, BIANCHI]);
+  });
+
+  // A teammate chooses their own roster name: one that is also words the owner says must never catch his sentences.
+  const ME = 'Mee0000000000000000006';
+  const THEM = 'The0000000000000000007';
+  const EVERYONE = 'Eve0000000000000000008';
+  const THE_TEAM = 'Tea0000000000000000009';
+  const HIM = 'Him000000000000000000A';
+  const SUPPORT = 'Sup000000000000000000B';
+  const PILLOW = 'Pil000000000000000000C';
+  const reservedTeam = (): { id: string; name: string }[] => [
+    { id: LEO, name: 'Leo Bianchi' }, { id: ME, name: 'Me' }, { id: THEM, name: 'Them Rossi' }, { id: EVERYONE, name: 'Everyone' },
+    { id: THE_TEAM, name: 'The Team' }, { id: HIM, name: 'Him' }, { id: SUPPORT, name: 'Support' }, { id: PILLOW, name: 'Pillow' },
+  ];
+
+  test('a roster name that is a word the owner says never catches his sentence', async () => {
+    const sam = await managedWith(reservedTeam());
+    const reserved = [ME, THEM, EVERYONE, THE_TEAM, HIM, SUPPORT, PILLOW];
+    for (const sentence of ['tell me a joke', 'tell them I am late', 'ask him if he is coming', 'tell everyone the build is green', 'tell the team I am late', 'tell support the printer is down', 'tell pillow hi', 'ping me when it is done']) {
+      await sam.say(sentence);
+      expect(sam.said()).not.toContain('Which one?');
+      for (let i = 0; i < 3 && sam.kind(); i++) await sam.done();
+      expect(sentTo(sam).filter((to) => reserved.includes(to as string))).toEqual([]);
+    }
+    // A teammate with an ordinary name is reached as before.
+    expect(await sam.say('tell Leo hi')).toBe(true);
+    expect(sam.said()).toStartWith('Telling Leo Bianchi: Hi');
+    await sam.done();
+    expect(sentTo(sam)).toEqual([LEO]);
+  });
+
+  test('such a teammate is reached by the whole name, or by the name with its mark, and the sheet says how', async () => {
+    const sam = await managedWith(reservedTeam());
+    expect(await sam.say('tell Them Rossi the deck is ready')).toBe(true);
+    expect(sam.said()).toStartWith('Telling Them Rossi: The deck is ready');
+    await sam.done();
+    expect(sentTo(sam)).toEqual([THEM]);
+    await sam.done();
+    expect(await sam.say(`tell Me (#${deviceTag(ME)}) the deck is ready`)).toBe(true);
+    expect(sam.said()).toStartWith(`Telling Me (#${deviceTag(ME)}): The deck is ready`);
+    await sam.done();
+    expect(sentTo(sam)).toEqual([THEM, ME]);
+    await sam.done();
+    await sam.open();
+    const blocks = sam.blocks();
+    expect(blocks).toContain(`Me (#${deviceTag(ME)})`);
+    expect(blocks).toContain('is a word you say, so it never stands for them alone');
+    expect(blocks).toContain('alone is a word you say, not ');
+    // The role note suggests an ordinary name, never one of these.
+    expect(blocks).toContain('Leo is support');
   });
 
   test('a request from a teammate is still asked of the person, never answered by the brain', async () => {

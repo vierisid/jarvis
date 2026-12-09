@@ -192,6 +192,12 @@ export interface PeerPerson {
    * a sentence that says this asks which one is meant).
    */
   called?: string;
+  /**
+   * Set on the notch (src/notch/people.ts), never by the link: the name is also words the owner says
+   * (`peopleNameReserved`). 'first': its first word alone names nobody, the whole name still does. 'whole': only
+   * the name with a mark after it does.
+   */
+  reserved?: 'whole' | 'first';
 }
 
 export interface PeerAccount {
