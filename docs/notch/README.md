@@ -4110,7 +4110,9 @@ other.
     detto" bring back the last answer the notch gave to an instruction: a
     one-line answer as a line, a longer one on its sheet, and "I have not
     said anything in the last ten minutes that I could repeat." when there
-    is none. Only an answer that ended in the last ten minutes, the time
+    is none. What the notch did itself ("Took back my last paste.", and
+    "repeat that" itself) is no answer to say again. Only an answer that
+    ended in the last ten minutes, the time
     the last answer is offered again at the top of Home
     (`NOTCH_LAST_ANSWER_MS`): one of hours ago is not what "that" means
     (review of 7 December 2026). "What was that" is among these words, as
@@ -4142,7 +4144,10 @@ other.
     "Today at 9:00 has already passed.", and a yes given after today's
     hour went by hands nothing on and puts the line up again with that
     note (review of 7 December 2026), as a time to move a thing to that
-    is not ahead is not taken (`notchMoveAt`). Not proven with a real model: that the assistant
+    is not ahead is not taken (`notchMoveAt`). The moment is fixed when
+    the time is given: "today at 23:30" given in the evening and said yes
+    to after midnight has passed. Said over the line, "today" and
+    "tomorrow" are the one moment as typed; they were every day. Not proven with a real model: that the assistant
     then sets the one time.
 275. **A role names its person, for a watch and a chase too** (3 December
     2026). The owner: "when I say, 'get the reply from support', then it

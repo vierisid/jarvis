@@ -582,7 +582,9 @@ export function ledgerWord(row: Pick<NotchAskRow, 'state' | 'kind'>): string {
  * 2026, C13). `rows` are the newest first; one still running, or turned away, has no answer.
  */
 export function lastAnswerAgain(rows: readonly NotchAskRow[], now: number): { say: string | null; heading: string; blocks: NotchBlock[] } | null {
-  const last = rows.find((row) => !!row.answer && row.endedAt !== null);
+  // What the notch did itself is no answer: "Took back my last paste.", and "repeat that" itself, whose row says
+  // "Said the last answer again." before it runs (review of phase 2: it said that, and never anything else).
+  const last = rows.find((row) => !!row.answer && row.endedAt !== null && row.kind !== 'notch');
   if (!last?.answer || last.endedAt === null || now - last.endedAt >= NOTCH_LAST_ANSWER_MS) return null;
   const shape = answerShape(last.answer);
   return { say: shape.kind === 'line' ? shape.text : null, heading: 'I said', blocks: ledgerDetail(last) };

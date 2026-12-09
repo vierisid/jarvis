@@ -239,8 +239,9 @@ function saidValue(word: NotchWord, words: readonly string[]): { value: string; 
     const hour = when.time ?? (when.part === 'afternoon' ? '15:00' : when.part === 'morning' ? '10:00' : null);
     const sure = { time: true as const, ...(when.time !== null && !when.guessed ? { sure: true as const } : {}) };
     if (word.read === 'sched') {
-      const named = when.day && when.day !== 'today' && when.day !== 'tomorrow' ? when.day : null;
-      return { value: `${named ?? (when.day ? 'day' : day ?? 'day')} at ${hour ?? time ?? '9:00'}`, used: when.used, ...sure };
+      // "Today" and "tomorrow" are one moment, said as typed (README 274): they were every day, said.
+      const named = when.day ?? null;
+      return { value: `${named ?? day ?? 'day'} at ${hour ?? time ?? '9:00'}`, used: when.used, ...sure };
     }
     return { value: `${when.day ?? day ?? ''} at ${hour ?? time ?? '9:00'}`.trim(), used: when.used, ...sure };
   }

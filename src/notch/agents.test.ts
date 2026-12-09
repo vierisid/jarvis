@@ -317,6 +317,32 @@ describe('make an agent', () => {
     expect(h.once).toEqual(['Tomorrow at 9:00, send Leo the Stripe numbers. Once, at that time: not every day.']);
   });
 
+  // The review of phase 2: the moment is the one meant when it was given, not "today" read again after midnight.
+  test('"today at 23:30" given in the evening and said yes to after midnight is past, and is not handed on for the new day', async () => {
+    const h = harness();
+    h.advance(new Date(2026, 11, 9, 18, 0).getTime() - h.now());
+    await h.speak('Every Monday at 9:00 send Leo the Stripe numbers');
+    await h.reply('word', { word: 'when', value: 'today at 23:30' });
+    expect(h.said()).toBe('Once, today at 23:30, send Leo the Stripe numbers.');
+    h.advance(new Date(2026, 11, 10, 0, 10).getTime() - h.now());
+    await h.reply('yes');
+    expect(h.once).toEqual([]);
+    expect(h.said()).toBe('Once, today at 23:30, send Leo the Stripe numbers. Today at 23:30 has already passed.');
+  });
+
+  // The review of phase 2: said over the line, "tomorrow" was every day (README 274 says said or typed).
+  test('"tomorrow" and "today" said over the line are one moment, as typed', async () => {
+    const h = harness();
+    h.advance(new Date(2026, 11, 9, 10, 0).getTime() - h.now());
+    await h.speak('Every Monday at 9:00 send Leo the Stripe numbers');
+    expect(await h.sayOver('tomorrow at 9')).toBe('Once, tomorrow at 9:00, send Leo the Stripe numbers.');
+    expect(h.line()).toMatchObject({ yes: 'do it once' });
+    const late = harness();
+    late.advance(new Date(2026, 11, 9, 10, 0).getTime() - late.now());
+    await late.speak('Every Monday at 9:00 send Leo the Stripe numbers');
+    expect(await late.sayOver('today at 9')).toBe('Every Monday at 9:00, send Leo the Stripe numbers. Today at 9:00 has already passed.');
+  });
+
   // The owner, 3 December 2026: "every 2 weeks send Leo the numbers" could not be read as a schedule, and went to
   // the assistant with nothing said. "Put it as something that needs to be added."
   test('a schedule on every so many weeks is read, however it is said, and kept as the week it is on and how many', () => {

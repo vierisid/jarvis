@@ -625,6 +625,12 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
     const line = (): NotchPart[] => (gone ? [...hinted(), ' ', `${cap(gone)} has already passed.`] : hinted());
     /** Whether a moment of today, read from the words, is no longer ahead. */
     const past = (when: NotchWhen | null): boolean => !!when && when.days.length === 0 && when.rel === 'today' && whenMoment(when, now()) === null;
+    /**
+     * The moment one time stands for, fixed when it was given: a yes after midnight to "today at 23:30" set the
+     * evening before was handed on for the new day (review of phase 2).
+     */
+    let onceAt: number | null = null;
+    const fix = (when: NotchWhen | null): void => { onceAt = when && when.days.length === 0 && when.rel ? whenMoment(when, now()) : null; };
     deps.inbox.add({
       id, subject: id, class: 'person', speaks: true, urgent: true, asked: true,
       title: said,
@@ -648,6 +654,7 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
               // One moment where a schedule stood, or a schedule again: it is another thing that the yes does,
               // so the line is put anew with the key that says which ("do it once", "make agent").
               if (once) sentence.once = true; else delete sentence.once;
+              fix(once ? read : null);
               // One moment is not every so many weeks.
               if (once) delete sentence.weeks;
               delete sentence.guessed;
@@ -656,7 +663,7 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
               stage.put({ id: lineId, kind: 'offer', say: line(), yes: once ? 'do it once' : 'make agent', mood: 'look', fold: 0 });
               continue;
             }
-            if (read && once) sentence.when = sayWhen(read);
+            if (read && once) { sentence.when = sayWhen(read); fix(read); }
             if (read && read.days.length > 0) {
               // The time was given again. In words (typed or said): a bare hour is a guess again, said with
               // its half of the day it is the owner's own. Stepped to: another one is the owner's, the same
@@ -671,7 +678,7 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
           if (answer.act !== 'yes') return 'settled';
           // Today's moment went by while the line was up: not handed on. The line is put anew, as the yes was
           // taken by the one that stood, and says so.
-          if (sentence.once && sentence.when && past(readWhen(sentence.when, { exact: true }))) {
+          if (sentence.once && sentence.when && (onceAt === null || onceAt <= now())) {
             gone = sentence.when;
             lineId = stage.id();
             stage.put({ id: lineId, kind: 'offer', say: line(), yes: 'do it once', mood: 'look', fold: 0 });

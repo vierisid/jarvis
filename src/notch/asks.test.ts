@@ -2753,6 +2753,13 @@ describe('"repeat that" reads the last answer of the last ten minutes', () => {
     expect(lastAnswerAgain(ledger.asked(12), ended + NOTCH_LAST_ANSWER_MS)).toBeNull();
     expect(lastAnswerAgain(ledger.asked(12), ended + 3 * 3_600_000)).toBeNull();
     expect(lastAnswerAgain([], now)).toBeNull();
+    // What the notch did itself is no answer: "repeat that" itself, and "undo", are passed over (review of phase 2).
+    for (const id of ['undo', 'repeat']) {
+      ledger.open(id, 'typed', id);
+      ledger.claim(id, 'notch');
+      ledger.finish(id, 'done', { answer: id === 'undo' ? 'Took back my last paste.' : 'Said the last answer again.' });
+    }
+    expect(lastAnswerAgain(ledger.asked(12), now)?.say).toBe('Installs are up 12%.');
     // A long answer comes back as its sheet.
     now += 60_000;
     answered('d', 'line one\nline two\nline three\nline four\nline five');

@@ -382,6 +382,16 @@ describe('what is said over a line, as intents of the one table', () => {
 
 // The owner, 3 December 2026: "repeat that" asked "Do the job again?" when a job had been shown. Asked whether it
 // should say the notch's last answer again instead, he said yes; "do it again" is the job.
+// The review of phase 2: "tomorrow" or "today" said over a schedule was every day. README 274: said or typed, it is
+// one moment, and the value is what the typed reader makes of it.
+test('"today" and "tomorrow" said over a schedule are that day, at the hour said or the hour it had', () => {
+  const line: NotchLine = { id: 's', kind: 'offer', say: ['Every ', { word: { name: 'when', value: 'Monday at 9:00', options: ['Monday at 9:00'], label: 'Schedule', read: 'sched' } }, ', send it.'], yes: 'make agent' };
+  expect(saidAbout(line, 'tomorrow at 9')).toMatchObject([{ act: 'word', word: 'when', value: 'tomorrow at 9:00' }]);
+  expect(saidAbout(line, 'today at 5pm')).toMatchObject([{ act: 'word', word: 'when', value: 'today at 17:00' }]);
+  expect(saidAbout(line, 'tomorrow')).toMatchObject([{ act: 'word', word: 'when', value: 'tomorrow at 9:00' }]);
+  expect(saidAbout(line, 'friday at 10')).toMatchObject([{ act: 'word', word: 'when', value: 'Friday at 10:00' }]);
+});
+
 describe('"repeat that": the last answer again', () => {
   test('the words, however they are said, in English and Italian; with a count or a span they are still the job', () => {
     for (const said of ['repeat that', 'Repeat that.', 'repeat it', 'repeat this', 'repeat', 'repeat that again', 'say that again', 'say it again', 'say again', 'come again?', 'what did you say', 'What did you just say?',
