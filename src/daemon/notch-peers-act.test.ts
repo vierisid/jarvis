@@ -266,6 +266,10 @@ describe('a command that sends something out, installs or changes a setting is n
   ['cd app && npm test && git push', 'sends'],
   ['npm install -g left-pad', 'installs'], ['pip install requests', 'installs'], ['cd app && npm install', 'installs'], ['bash -c "pip install requests"', 'installs'],
   ['sudo apt-get install -y jq', 'installs'], ['winget install Git.Git', 'installs'],
+  // Inside a shell however it is started: past sudo with its options, by its full path, by eval, -c with options after it, or as base64.
+  ['sudo -u root bash -c "npm i -g x"', 'installs'], ['sudo -E bash -c "npm install -g x"', 'installs'], ['/bin/bash -c "npm i -g x"', 'installs'],
+  ['eval "npm install -g x"', 'installs'], ['bash -c -- "npm i -g x"', 'installs'], ['C:\\Windows\\System32\\cmd.exe /c npm i -g x', 'installs'],
+  [`powershell -enc ${Buffer.from('npm install -g x', 'utf16le').toString('base64')}`, 'installs'], [`powershell -enc ${Buffer.from('scp a h:', 'utf16le').toString('base64')}`, 'sends'],
   ['defaults write com.apple.dock autohide -bool true', 'settings'], ['gsettings set org.gnome.desktop.interface color-scheme prefer-dark', 'settings'],
   ['Set-ExecutionPolicy Unrestricted', 'settings'], ['netsh advfirewall set allprofiles state off', 'settings'],
   // What is none of these.

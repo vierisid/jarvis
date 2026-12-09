@@ -36,7 +36,7 @@
 import { runWithAdmission } from '../llm/background-budget.ts';
 import { wrapUntrusted } from '../roles/untrusted.ts';
 import type { ApprovalRequest } from '../authority/approval.ts';
-import { callDeletesOrPays, commandInstalls, commandParts, commandSecurity, commandSets, commandText } from '../authority/owner-word.ts';
+import { callDeletesOrPays, commandInstalls, commandParts, commandSecurity, commandSets, commandText, commandUnwrapped } from '../authority/owner-word.ts';
 import type { ActionCategory } from '../roles/authority.ts';
 import { notchApprovalExact, notchApprovalSentence, notchApprovalWay } from '../notch/approvals.ts';
 import type { BackgroundTurnOptions } from './background-agent-service.ts';
@@ -124,12 +124,6 @@ const SENDS_OUT: readonly RegExp[] = [
   new RegExp(`${RUNS}(?:aws\\s+s3\\s+(?:cp|mv|sync)\\b|gsutil\\s+(?:-\\S+\\s+)*(?:cp|mv|rsync)\\b|az\\s+storage\\s.*\\bupload|rclone\\s+(?:copy|copyto|sync|move|moveto)\\b)`, 'i'),
 ];
 
-/** A part with a shell's own wrapping taken off: `bash -c "npm install x"` is read as `npm install x` too. */
-const unwrapped = (part: string): string[] => {
-  const inner = /^(?:sudo\s+)?(?:bash|sh|zsh|dash|fish|cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh(?:\.exe)?)\s+(?:[-/]\w+\s+)*["']?(.*?)["']?$/i.exec(part)?.[1];
-  return inner && inner !== part ? [part, inner] : [part];
-};
-
 /**
  * What a command would do that is never done on a colleague's word, when
  * any part of it does: it sends something off this machine, installs
@@ -140,7 +134,8 @@ const unwrapped = (part: string): string[] => {
  */
 export function peerCommandNever(command: string): PeerStepNever | null {
   if (!command.trim()) return null;
-  const parts = commandParts(command).flatMap(unwrapped);
+  // Each part with a shell's own wrapping taken off too (`bash -c "npm install x"`): the reading the owner's turn uses.
+  const parts = commandParts(command).flatMap((part) => commandUnwrapped(part));
   if (parts.some((part) => SENDS_OUT.some((pattern) => pattern.test(part)))) return 'sends';
   if (parts.some((part) => commandInstalls(part))) return 'installs';
   if (parts.some((part) => commandSets(part)) || commandSecurity(command)) return 'settings';

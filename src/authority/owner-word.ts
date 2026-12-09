@@ -19,7 +19,8 @@
  *   - a category the call's own gate names (`delete_data`, `make_payment`):
  *     a tool that deletes, the model's own declared intent, an on-screen
  *     action whose control reads as "Delete" or "Buy now" (`uiEffectHints`);
- *   - a command that deletes, read from its text (`commandDeletes`);
+ *   - a command that deletes or pays, read from its text (`commandDeletes`,
+ *     `commandPays`), also inside a shell or past `sudo` (`commandUnwrapped`);
  *   - a Delete key (`keysDelete`);
  *   - for a raw click, what the machine says is at that place, read the same
  *     way as a control's label (the probe, set by the daemon). When a
@@ -274,7 +275,698 @@ function pushThrowsAway(command: string): boolean {
 
 export function commandDeletes(command: unknown): boolean {
   if (typeof command !== 'string' || !command.trim()) return false;
-  return DELETES.some((pattern) => pattern.test(command)) || pushThrowsAway(command);
+  if (DELETES.some((pattern) => pattern.test(command)) || pushThrowsAway(command)) return true;
+  const read = readCommand(command);
+  // A line nested deeper than it is read, or given in a form too long to read: what it runs is not known, so it is held to be a delete.
+  return read.unread || read.runs.some(invocationDeletes) || inlineCode(read.runs).some((code) => INLINE_DELETES.test(code));
+}
+
+/**
+ * Whether a command's text moves money: a request that writes to a payment
+ * service's API (a charge, a payout, a transfer, a refund, a subscription),
+ * code given on the command line that calls one or its library, or Stripe's
+ * own command line told to. A request that only reads (a list of charges) is
+ * none.
+ */
+export function commandPays(command: unknown): boolean {
+  if (typeof command !== 'string' || !command.trim()) return false;
+  const { runs } = readCommand(command);
+  if (runs.some((run) => stripePays(run) || (requestWrites(run) && run.args.some(namesPaymentApi)))) return true;
+  // Code given inline (`python -c`, `node -e`): a payment library told to move money, or a payment API's address in a request that writes.
+  return inlineCode(runs).some((code) => PAYMENT_LIBRARY.test(code) || (INLINE_WRITES.test(code) && commandWords(code).some(namesPaymentApi)));
+}
+
+/**
+ * One program as a command line runs it: its name (no folder, no `.exe`,
+ * lower case) and the words after it, with their quotes taken off. What only
+ * runs what follows (`sudo -u root`, `env FOO=1`, `nohup`, `xargs -I {}`,
+ * `timeout 5`, `aws-vault exec prod --`, `op run --`, `uv run`) and a package
+ * runner (`npx`, `bunx`, `pnpm dlx`, `yarn dlx`, `npm exec`) are stepped
+ * past: the program is the one they run.
+ */
+export interface Invocation {
+  program: string;
+  args: string[];
+  /** A command handed to the program as text (`npx -c "..."`, `flock -c "..."`). */
+  inner?: string;
+}
+
+/** The words of a part, split at spaces, with quotes taken off. A quote left open runs to the end. */
+function commandWords(text: string): string[] {
+  const words: string[] = [];
+  let at = 0;
+  const end = text.length;
+  while (at < end) {
+    while (at < end && /\s/.test(text[at]!)) at += 1;
+    if (at >= end) break;
+    let word = '';
+    while (at < end && !/\s/.test(text[at]!)) {
+      const letter = text[at]!;
+      if (letter === '"' || letter === "'") {
+        const close = text.indexOf(letter, at + 1);
+        const stop = close < 0 ? end : close;
+        word += text.slice(at + 1, stop);
+        at = stop + 1;
+      } else {
+        word += letter;
+        at += 1;
+      }
+    }
+    words.push(word);
+  }
+  return words;
+}
+
+/** A part with brackets and spaces taken off both ends, by a walk (a pattern anchored at the end is slow on long runs of spaces). */
+function trimmedPart(part: string): string {
+  let start = 0;
+  let end = part.length;
+  while (start < end && /[\s({]/.test(part[start]!)) start += 1;
+  while (end > start && /[\s)}]/.test(part[end - 1]!)) end -= 1;
+  return part.slice(start, end);
+}
+
+/** A word that is a path on Windows: a drive, `.\`, `\\server`, or a program file named with its extension. */
+const WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|\.{1,2}\\|\\\\)|\\[^\\]*\.(?:exe|cmd|bat|com|ps1)$/i;
+/** Other names for a program: the module `python -m awscli` and `pipx run awscli` run is aws. */
+const PROGRAM_ALIAS: Readonly<Record<string, string>> = { awscli: 'aws', aws2: 'aws', 'aws-cli': 'aws', 'stripe-cli': 'stripe', opentofu: 'tofu' };
+
+/**
+ * A program's own name, from the word that runs it: no folder, no `.exe`,
+ * lower case. A backslash is a folder in a Windows path, and elsewhere the
+ * shell's escape, which it takes off (`\rm`, `aw\s`).
+ */
+function programName(word: string): string {
+  const plain = WINDOWS_PATH.test(word) ? word : word.replace(/\\/g, '');
+  const name = (plain.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.(?:exe|cmd|bat|com|ps1)$/, '');
+  return PROGRAM_ALIAS[name] ?? name;
+}
+
+/** The words that only run what follows, and those of their options that take a value. */
+const WRAPPER_VALUES: Readonly<Record<string, readonly string[]>> = {
+  sudo: ['-u', '-g', '-h', '-p', '-C', '-D', '-r', '-t', '-U', '-T', '-R', '--user', '--group', '--host', '--prompt', '--close-from', '--chdir', '--role', '--type', '--other-user', '--command-timeout', '--chroot'],
+  doas: ['-u', '-C'],
+  pkexec: ['--user'],
+  run0: ['-u', '--user', '-g', '--group', '-D', '--chdir', '--setenv', '--unit', '--property', '--description', '--slice', '--nice'],
+  runuser: ['-u', '-g', '-G', '--user', '--group', '--supp-group'],
+  env: ['-u', '--unset', '-C', '--chdir'],
+  nice: ['-n', '--adjustment'],
+  ionice: ['-c', '-n', '-p', '-P', '-u', '--class', '--classdata'],
+  timeout: ['-s', '-k', '--signal', '--kill-after'],
+  stdbuf: ['-i', '-o', '-e'],
+  xargs: ['-I', '-n', '-L', '-P', '-d', '-s', '-E', '-a', '--arg-file', '--delimiter', '--max-args', '--max-lines', '--max-procs', '--max-chars', '--eof', '--replace', '--process-slot-var'],
+  time: ['-f', '-o', '--format', '--output'],
+  exec: ['-a'],
+  caffeinate: ['-t', '-w'],
+  watch: ['-n', '--interval', '-d'],
+  strace: ['-o', '-e', '-p', '-s', '-u', '-E', '-P', '-I', '-b', '-a', '-X', '-O', '-S'],
+  ltrace: ['-o', '-e', '-p', '-s', '-u', '-n', '-a'],
+  command: [], builtin: [], nohup: [], setsid: [], busybox: [], toybox: [], unbuffer: [], chronic: [], noglob: [], coproc: [],
+  then: [], do: [], else: [], if: [], elif: [], while: [], until: [], '!': [], '{': [], '(': [],
+};
+
+/**
+ * Programs that run another program for its environment, its secrets or its
+ * lock: the word after them that they need (`exec`, `run`), their options
+ * that take a value, how many words of their own come before the program (the
+ * profile of `aws-vault exec prod`, the folder of `direnv exec .`), and the
+ * option that hands them a command as text.
+ */
+interface Runs { sub?: readonly string[]; values: readonly string[]; own: number; text?: readonly string[] }
+const RUNS_ANOTHER: Readonly<Record<string, Runs>> = {
+  'aws-vault': { sub: ['exec'], values: ['--duration', '-d', '--region', '--mfa-token', '-t', '--prompt', '--backend'], own: 1 },
+  op: { sub: ['run'], values: ['--env-file', '--account', '--config', '--session'], own: 0 },
+  doppler: { sub: ['run'], values: ['-p', '--project', '-c', '--config', '--token', '--scope', '--mount'], own: 0, text: ['--command'] },
+  infisical: { sub: ['run'], values: ['--env', '--path', '--projectId', '--token', '--domain'], own: 0, text: ['--command'] },
+  dotenv: { values: ['-e', '-c', '-v', '-f', '-p'], own: 0 },
+  direnv: { sub: ['exec'], values: [], own: 1 },
+  uv: { sub: ['run'], values: ['--with', '--from', '-p', '--python', '--project', '--directory', '--package', '--env-file', '--extra', '--group'], own: 0 },
+  uvx: { values: ['--from', '--with', '-p', '--python'], own: 0 },
+  poetry: { sub: ['run'], values: ['-C', '--directory', '-P', '--project'], own: 0 },
+  pipenv: { sub: ['run'], values: [], own: 0 },
+  bundle: { sub: ['exec'], values: ['--gemfile'], own: 0 },
+  pipx: { sub: ['run'], values: ['--spec', '--python', '--pip-args'], own: 0 },
+  flock: { values: ['-w', '--wait', '--timeout', '-E', '--conflict-exit-code'], own: 1, text: ['-c', '--command'] },
+  chroot: { values: ['--userspec', '--groups'], own: 1 },
+};
+
+/** Package runners: they fetch a package and run its program. Their options that take a value. */
+const RUNNER_VALUES: readonly string[] = ['-p', '--package', '--cache', '--registry', '--userconfig', '-w', '--workspace'];
+
+/** The deepest a command is read inside another (`sudo bash -c "sh -c '...'"`). */
+const UNWRAP_DEPTH = 4;
+/** The longest command given as base64 that is read (`powershell -EncodedCommand`); a longer one is not read, and held to be a delete. */
+const ENCODED_MAX = 65_536;
+
+/**
+ * Whether an option word takes the next word as its value: it is one of
+ * `values`, or a cluster of short options walked letter by letter. The first
+ * letter that takes a value takes the rest of the cluster (`sudo -uroot`),
+ * or, when it is the last letter, the next word (`sudo -iu postgres`).
+ */
+function takesValue(word: string, values: readonly string[]): boolean {
+  if (values.includes(word)) return true;
+  if (!/^-[A-Za-z]{2,}$/.test(word)) return false;
+  for (let at = 1; at < word.length; at += 1) {
+    if (values.includes(`-${word[at]}`)) return at === word.length - 1;
+  }
+  return false;
+}
+
+/** The words after the options of a program, past the value of each option in `values`; `--opt=value` is one word. */
+function positionals(args: readonly string[], values: readonly string[] = []): string[] {
+  const out: string[] = [];
+  for (let at = 0; at < args.length; at += 1) {
+    const word = args[at]!;
+    if (word.startsWith('-') && word.length > 1) {
+      if (takesValue(word, values)) at += 1;
+      continue;
+    }
+    out.push(word);
+  }
+  return out;
+}
+
+/**
+ * The words after the `count`-th positional (options before it, with their
+ * values, are stepped past, and so is `--`): what `ssh host ...` runs. One
+ * walk, whatever the number of `--`.
+ */
+function afterPositionals(args: readonly string[], values: readonly string[], count: number): string[] {
+  let seen = 0;
+  for (let at = 0; at < args.length; at += 1) {
+    const word = args[at]!;
+    // An option, and `--` with it, is stepped past.
+    if (word.startsWith('-') && word.length > 1) {
+      if (takesValue(word, values)) at += 1;
+      continue;
+    }
+    seen += 1;
+    if (seen === count) return args.slice(at + 1);
+  }
+  return [];
+}
+
+/** The first of a program's positionals that is one of its own verbs, and the positionals after it. */
+function verbOf(args: readonly string[], verbs: ReadonlySet<string>): [string, string[]] {
+  const words = positionals(args).map((word) => word.toLowerCase());
+  const at = words.findIndex((word) => verbs.has(word));
+  return at < 0 ? ['', []] : [words[at]!, words.slice(at + 1)];
+}
+
+/** The program a part runs, past every word that only runs what follows; null when nothing is run. */
+export function invocation(part: string): Invocation | null {
+  let words = commandWords(trimmedPart(part));
+  for (let rounds = 0; rounds < 16 && words.length > 0; rounds += 1) {
+    const name = programName(words[0]!);
+    if (/^[A-Za-z_]\w*=/.test(words[0]!)) { words = words.slice(1); continue; }
+    const values = WRAPPER_VALUES[name];
+    if (values) {
+      let at = 1;
+      let split = false;
+      for (; at < words.length; at += 1) {
+        const word = words[at]!;
+        if (word === '--') { at += 1; break; }
+        // `command -v rm` only says where rm is.
+        if (name === 'command' && /^-[vV]$/.test(word)) return null;
+        if (name === 'env' && (word === '-S' || word === '--split-string')) { words = [...commandWords(words[at + 1] ?? ''), ...words.slice(at + 2)]; split = true; break; }
+        if (!word.startsWith('-') || word.length === 1) break;
+        if (takesValue(word, values)) at += 1;
+      }
+      if (split) continue;
+      // `timeout 5 rm`: the time it is given.
+      if (name === 'timeout' && /^\d/.test(words[at] ?? '')) at += 1;
+      words = words.slice(at);
+      continue;
+    }
+    const another = RUNS_ANOTHER[name];
+    if (another && (!another.sub || another.sub.includes(words[1] ?? ''))) {
+      let at = another.sub ? 2 : 1;
+      let dashes = false;
+      for (; at < words.length; at += 1) {
+        const word = words[at]!;
+        if (word === '--') { at += 1; dashes = true; break; }
+        if (another.text?.includes(word) && words[at + 1] !== undefined) return { program: name, args: words.slice(1), inner: words[at + 1]! };
+        if (!word.startsWith('-') || word.length === 1) break;
+        if (takesValue(word, another.values)) at += 1;
+      }
+      if (!dashes) {
+        at += another.own;
+        // `aws-vault exec prod -- aws ...`: the two dashes may come after its own words too.
+        if (words[at] === '--') at += 1;
+      }
+      words = words.slice(at);
+      continue;
+    }
+    const runner = name === 'npx' || name === 'bunx' || name === 'pnpx' ? 1
+      : (name === 'pnpm' || name === 'yarn') && /^(?:dlx|exec)$/.test(words[1] ?? '') ? 2
+        : (name === 'npm' && /^(?:exec|x)$/.test(words[1] ?? '')) || (name === 'bun' && words[1] === 'x') ? 2 : 0;
+    if (runner > 0) {
+      let at = runner;
+      for (; at < words.length; at += 1) {
+        const word = words[at]!;
+        if (word === '--') { at += 1; break; }
+        if ((word === '-c' || word === '--call' || word === '--shell-mode') && words[at + 1] !== undefined) return { program: name, args: words.slice(1), inner: words[at + 1]! };
+        if (!word.startsWith('-') || word.length === 1) break;
+        if (takesValue(word, RUNNER_VALUES)) at += 1;
+      }
+      // The package as named, with its version and scope taken off: `@scope/rimraf@5` runs rimraf.
+      const spec = words[at];
+      if (spec === undefined) return null;
+      words = [spec.replace(/^@[^/]+\//, '').replace(/@.*$/, ''), ...words.slice(at + 1)];
+      continue;
+    }
+    break;
+  }
+  if (words.length === 0) return null;
+  const program = programName(words[0]!);
+  // `python -m awscli s3 rm ...` runs the module as its program.
+  if (/^python[\d.]*$/.test(program) && words[1] === '-m' && words[2]) return { program: programName(words[2]), args: words.slice(3) };
+  return { program, args: words.slice(1) };
+}
+
+/** The shells, and the programs that run a command given to them as text. */
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'ash', 'yash', 'fish', 'csh', 'tcsh', 'su']);
+const POWERSHELL_VALUES = /^-(?:ExecutionPolicy|ep|ex|WindowStyle|w|win|Version|v|Configuration|config|OutputFormat|of|o|InputFormat|if|inp|PSConsoleFile|WorkingDirectory|wd|SettingsFile|settings|CustomPipeName)$/i;
+const SSH_VALUES = ['-b', '-c', '-D', '-E', '-e', '-F', '-I', '-i', '-J', '-L', '-l', '-m', '-O', '-o', '-p', '-Q', '-R', '-S', '-W', '-w', '-B'];
+const DOCKER_VALUES = ['-e', '--env', '-u', '--user', '-w', '--workdir', '--env-file', '--detach-keys', '-v', '--volume', '-p', '--publish', '--name', '--network', '--net',
+  '--platform', '-l', '--label', '--mount', '-h', '--hostname', '--add-host', '--cpus', '-m', '--memory', '--restart', '--pull', '--device', '--cap-add', '--cap-drop',
+  '--security-opt', '--tmpfs', '--ulimit', '--log-driver', '--log-opt', '--dns', '--gpus', '--ipc', '--pid', '--shm-size', '--stop-signal', '--entrypoint', '--index'];
+/** Images whose program is not the first word of what they are given: `docker run amazon/aws-cli s3 rb ...` runs aws. */
+const IMAGE_PROGRAM: Readonly<Record<string, string>> = { 'aws-cli': 'aws', terraform: 'terraform', opentofu: 'tofu', curl: 'curl', 'stripe-cli': 'stripe', helm: 'helm', kubectl: 'kubectl', 'azure-cli': '', 'cloud-sdk': '' };
+/**
+ * Words a program runs as they are (`docker exec`, `kubectl exec --`, `find
+ * -exec`), written back as one command, each quoted again where it holds a
+ * space or a break: `psql -c "select 1; truncate users"` stays one command.
+ */
+function asCommand(words: readonly string[]): string {
+  return words.map((word) => (/^[^\s;&|'"`$(){}<>]+$/.test(word) ? word : !word.includes("'") ? `'${word}'` : `"${word}"`)).join(' ');
+}
+
+/** What a command not read stands for (base64 too long to read): held to be a delete. */
+const UNREAD = Symbol('unread');
+
+/**
+ * The command text a program is given to run, when it is one that runs
+ * text: a shell's `-c` or `<<<`, cmd's `/c`, PowerShell's `-Command` or
+ * `-EncodedCommand`, `eval`, `su -c`, `script -c`, `find -exec`, and what
+ * runs a command on another machine or in a container (`ssh host ...`,
+ * `docker exec`, `docker run`, `kubectl exec -- ...`).
+ */
+function innerCommand(run: Invocation): string | null | typeof UNREAD {
+  if (run.inner !== undefined) return run.inner;
+  const { program, args } = run;
+  if (SHELLS.has(program)) {
+    const here = args.findIndex((word) => word.startsWith('<<<'));
+    if (here >= 0) return args[here] === '<<<' ? (args[here + 1] ?? null) : args[here]!.slice(3);
+    const at = args.findIndex((word) => /^-[A-Za-z]*c[A-Za-z]*$/.test(word) || word === '--command');
+    if (at < 0) return null;
+    // Bash takes the first word after -c that is no option: `bash -c -e -- "..."`.
+    for (let next = at + 1; next < args.length; next += 1) {
+      const word = args[next]!;
+      if (word === '-o' || word === '-O' || word === '+o' || word === '+O') { next += 1; continue; }
+      if (word === '--' || /^[-+]/.test(word)) continue;
+      return word;
+    }
+    return null;
+  }
+  if (program === 'cmd') {
+    const at = args.findIndex((word) => /^\/[ck]$/i.test(word));
+    return at >= 0 ? args.slice(at + 1).join(' ') : null;
+  }
+  if (program === 'powershell' || program === 'pwsh') {
+    for (let at = 0; at < args.length; at += 1) {
+      const word = args[at]!;
+      if (/^[-/]e(?:c|n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?)?)?)?)?)?)?)?(?::.*)?$/i.test(word)) {
+        const colon = word.indexOf(':');
+        const text = colon >= 0 ? word.slice(colon + 1) : (args[at + 1] ?? '');
+        if (text.length > ENCODED_MAX) return UNREAD;
+        return Buffer.from(text, 'base64').toString('utf16le');
+      }
+      if (/^[-/]f(?:i(?:l(?:e)?)?)?$/i.test(word)) return null;
+      if (POWERSHELL_VALUES.test(word)) { at += 1; continue; }
+      if (word.startsWith('-') || word.startsWith('/')) continue;
+      return args.slice(at).join(' ');
+    }
+    return null;
+  }
+  if (program === 'eval' || program === 'iex' || program === 'invoke-expression') return args.join(' ') || null;
+  if (program === 'script') {
+    const at = args.findIndex((word) => /^-[A-Za-z]*c$/.test(word) || word === '--command');
+    return at >= 0 ? (args[at + 1] ?? null) : null;
+  }
+  if (program === 'find') {
+    const at = args.findIndex((word) => /^-(?:exec|execdir|ok|okdir)$/.test(word));
+    if (at < 0) return null;
+    const rest = args.slice(at + 1);
+    const stop = rest.findIndex((word) => word === ';' || word === '\\;' || word === '+' || word === '\\');
+    return asCommand(stop < 0 ? rest : rest.slice(0, stop)) || null;
+  }
+  if (program === 'ssh') return afterPositionals(args, SSH_VALUES, 1).join(' ') || null;
+  if (program === 'docker' || program === 'podman' || program === 'docker-compose') {
+    const rest = program === 'docker-compose' ? ['compose', ...args] : args;
+    const [verb = '', sub = ''] = positionals(rest, DOCKER_VALUES);
+    if (verb === 'exec') return asCommand(afterPositionals(rest.slice(rest.indexOf('exec') + 1), DOCKER_VALUES, 1)) || null;
+    if (verb === 'compose' && (sub === 'exec' || sub === 'run')) return asCommand(afterPositionals(rest.slice(rest.indexOf(sub) + 1), DOCKER_VALUES, 1)) || null;
+    if (verb === 'run' || (verb === 'container' && sub === 'run')) {
+      const after = rest.slice(rest.indexOf('run') + 1);
+      const entry = after.findIndex((word) => word === '--entrypoint');
+      const given = afterPositionals(after, DOCKER_VALUES, 1);
+      const image = positionals(after, DOCKER_VALUES)[0] ?? '';
+      const own = entry >= 0 ? after[entry + 1] : IMAGE_PROGRAM[image.replace(/[:@].*$/, '').split('/').pop() ?? ''];
+      return asCommand([...(own ? [own] : []), ...given]) || null;
+    }
+    return null;
+  }
+  if (program === 'kubectl' || program === 'oc') {
+    const [verb] = verbOf(args, KUBECTL_VERBS);
+    const dashes = args.indexOf('--');
+    return (verb === 'exec' || verb === 'run' || verb === 'debug') && dashes >= 0 ? asCommand(args.slice(dashes + 1)) || null : null;
+  }
+  if (program === 'gcloud') {
+    // `gcloud compute ssh vm -- cmd`: what follows the two dashes runs on the machine.
+    if (verbOf(args, GCLOUD_VERBS)[0] === 'ssh' && args.includes('--')) return args.slice(args.indexOf('--') + 1).join(' ') || null;
+    const at = args.findIndex((word) => word === '--command' || word.startsWith('--command='));
+    return at < 0 ? null : args[at] === '--command' ? (args[at + 1] ?? null) : args[at]!.slice('--command='.length);
+  }
+  return null;
+}
+
+/** A shell that reads its commands from what is piped in: `echo "..." | sh`, `| pwsh -Command -`, `| iex`. */
+function readsPipedIn(run: Invocation): boolean {
+  if (SHELLS.has(run.program)) return !run.args.some((word) => /^-[A-Za-z]*c[A-Za-z]*$/.test(word) || word.startsWith('<<<') || !word.startsWith('-'));
+  if (run.program === 'powershell' || run.program === 'pwsh') return run.args.length === 0 || run.args.includes('-');
+  return (run.program === 'iex' || run.program === 'invoke-expression') && run.args.length === 0;
+}
+
+/** What a line runs, read whole: each part and each command inside one; and whether some of it could not be read. */
+interface ReadCommand { texts: string[]; runs: Invocation[]; unread: boolean }
+
+function readParts(parts: readonly string[], depth: number, into: ReadCommand): void {
+  let before: Invocation | null = null;
+  for (const part of parts) {
+    into.texts.push(part);
+    const run = invocation(part);
+    if (!run) { before = null; continue; }
+    into.runs.push(run);
+    let inner = innerCommand(run);
+    // `echo "aws s3 rb ..." | sh`: what was written into the shell is what it runs.
+    if (inner === null && before && /^(?:echo|printf|write-output|echo\.)$/.test(before.program) && readsPipedIn(run)) inner = before.args.filter((word) => !/^-[neE]+$/.test(word)).join(' ');
+    before = run;
+    if (inner === UNREAD) { into.unread = true; continue; }
+    if (inner === null || !inner.trim() || inner === part) continue;
+    // Deeper than any command written by hand: what it runs is not read, and so it is held to be a delete.
+    if (depth >= UNWRAP_DEPTH) { into.unread = true; continue; }
+    readParts(commandSegments(inner), depth + 1, into);
+  }
+}
+
+/**
+ * The commands of a line, split where the shell splits them: at `; & |`, a
+ * newline, `{ }`, a backtick and `$(`, but not at a `;` or `&` inside quotes
+ * (`psql -c "SELECT 1; TRUNCATE users"` is one command, and so is `curl -d
+ * "a=1&b=2" ...`). A backtick and `$(` run a command inside double quotes
+ * too, so they split there. One walk, whatever the line.
+ */
+function commandSegments(command: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  let quote = '';
+  const cut = (end: number, next: number): void => {
+    const part = command.slice(start, end).trim();
+    if (part) out.push(part);
+    start = next;
+  };
+  for (let at = 0; at < command.length; at += 1) {
+    const letter = command[at]!;
+    const substitution = letter === '`' || (letter === '$' && command[at + 1] === '(');
+    if (quote) {
+      if (letter === quote) quote = '';
+      else if (quote === '"' && substitution) { cut(at, letter === '$' ? at + 2 : at + 1); if (letter === '$') at += 1; }
+      continue;
+    }
+    if (letter === '"' || letter === "'") { quote = letter; continue; }
+    if (substitution) { cut(at, letter === '$' ? at + 2 : at + 1); if (letter === '$') at += 1; continue; }
+    // A brace that stands as a word of its own opens or closes a block (`{ cmd; }`, PowerShell's `if (...) { cmd }`); `{}` and `${x}` are words.
+    const brace = (letter === '{' || letter === '}') && /^$|[\s;]/.test(command[at - 1] ?? '') && /^$|[\s;]/.test(command[at + 1] ?? '');
+    if (/[;&|\n\r]/.test(letter) || brace) cut(at, at + 1);
+  }
+  cut(command.length, command.length);
+  return out;
+}
+
+/**
+ * What a line runs, read anew each time (nothing is kept between calls, so
+ * nothing a caller does to it carries over). Shells do not all quote alike
+ * (a backslash before a quote in bash, an apostrophe in cmd, a `#`
+ * comment), so the line is also read split at every break, quotes or not,
+ * and what either reading finds counts: a quote that only seemed open hides
+ * nothing.
+ */
+function readCommand(command: string): ReadCommand {
+  const into: ReadCommand = { texts: [], runs: [], unread: false };
+  const segments = commandSegments(command);
+  readParts(segments, 0, into);
+  const parts = commandParts(command);
+  if (parts.length !== segments.length || parts.some((part, at) => part !== segments[at])) readParts(parts, 0, into);
+  return into;
+}
+
+/**
+ * A part, and every command it runs inside it: `bash -c "npm install x"`
+ * is read as `npm install x` too, also past `sudo -u root`, `env`, a full
+ * path, cmd's `/c`, PowerShell's `-Command` and `-EncodedCommand`, `eval`,
+ * `ssh host`, `docker exec`.
+ */
+export function commandUnwrapped(part: string): string[] {
+  const into: ReadCommand = { texts: [], runs: [], unread: false };
+  readParts([part], 0, into);
+  return into.texts;
+}
+
+/** Every program a command line runs, each read past what only runs it. */
+export function invocations(command: string): Invocation[] {
+  return readCommand(command).runs;
+}
+
+/**
+ * Code given on the command line to a program that runs it (`python -c`,
+ * `python3 -Ic`, `node -e`, `node --eval=...`, `ruby -e`, `php -r`, `deno
+ * eval`): the interpreter's own words, never another program's.
+ */
+function inlineCode(runs: readonly Invocation[]): string[] {
+  const code: string[] = [];
+  for (const run of runs) {
+    if (!INTERPRETERS.has(run.program)) continue;
+    if (run.program === 'deno' && run.args[0] === 'eval' && run.args[1] !== undefined) code.push(run.args[1]);
+    for (let at = 0; at < run.args.length; at += 1) {
+      const word = run.args[at]!;
+      if (/^--(?:eval|print|command)=/.test(word)) code.push(word.slice(word.indexOf('=') + 1));
+      else if (/^(?:-[A-Za-z]*[ceErp]|--eval|--print|--command)$/.test(word) && run.args[at + 1] !== undefined) code.push(run.args[at + 1]!);
+    }
+  }
+  return code;
+}
+
+/** The methods a request is made with, by a program's own options for it (`-X DELETE`, `--method=DELETE`, `-Method Delete`). */
+function requestMethods(run: Invocation): string[] {
+  const methods: string[] = [];
+  const { program, args } = run;
+  for (let at = 0; at < args.length; at += 1) {
+    const word = args[at]!;
+    const next = args[at + 1];
+    if (program === 'curl' || program === 'gh' || program === 'glab') {
+      // -X in a cluster of curl's letters, but not after one that takes a value (`-dX` is data "X").
+      const short = /^-([A-Za-z0-9]*)X(.*)$/.exec(word);
+      if (short && !/[AbcCdDeEFHKmoPQrTuUwxyYz]/.test(short[1]!)) methods.push(short[2] || (next ?? ''));
+      else if (word === '--request' || word === '--method') methods.push(next ?? '');
+      else if (/^--(?:request|method)=/.test(word)) methods.push(word.slice(word.indexOf('=') + 1));
+    }
+    if (program === 'wget' || program === 'wget2') {
+      if (word === '--method') methods.push(next ?? '');
+      else if (word.startsWith('--method=')) methods.push(word.slice('--method='.length));
+    }
+    if (program === 'az' && (word === '-m' || word === '--method')) methods.push(next ?? '');
+    // PowerShell, and Windows PowerShell's curl and wget, which are its own.
+    const ps = /^-(?:me|met|meth|metho|method|custommethod)(?::(.*))?$/i.exec(word);
+    if (ps && /^(?:invoke-webrequest|invoke-restmethod|iwr|irm|curl|wget)$/.test(program)) methods.push(ps[1] ?? next ?? '');
+  }
+  // HTTPie and xh: the method is a word of its own before the address.
+  if (/^(?:http|https|xh|xhs|httpie)$/.test(program)) {
+    const method = args.find((word) => /^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/i.test(word));
+    if (method) methods.push(method);
+  }
+  // A method that is not a word as written (`-X $M`) is not known, and is held to be a DELETE.
+  return methods.map((method) => (/[$`%(]/.test(method) ? 'DELETE' : method.toUpperCase()));
+}
+
+/** Whether a request writes (a body, a form, a file, or a method that writes), rather than only reads. */
+function requestWrites(run: Invocation): boolean {
+  const { program, args } = run;
+  if (!REQUESTERS.has(program)) return false;
+  const methods = requestMethods(run);
+  if (methods.some((method) => method !== 'GET' && method !== 'HEAD')) return true;
+  if (methods.length > 0 && /^(?:http|https|xh|xhs|httpie)$/.test(program)) return false;
+  if (program === 'curl') {
+    // -G sends the data as the query of a GET.
+    if (args.some((word) => word === '--get' || /^-[A-Za-z]*G[A-Za-z]*$/.test(word))) return false;
+    return args.some((word) => /^-[A-Za-z0-9]*[dFT]/.test(word) || /^--(?:data|form|upload-file|json)/.test(word));
+  }
+  if (program === 'wget' || program === 'wget2') return args.some((word) => /^--(?:post|body)-(?:data|file)/.test(word));
+  // HTTPie's data items (`a=1`, `a:=1`, `a@file`) make it a POST; `a==1` is only the query.
+  if (/^(?:http|https|xh|xhs|httpie)$/.test(program)) return args.some((word) => word === '-f' || word === '--form' || word === '--raw' || /^[^-=:@][^=:@]*(?:=(?!=)|:=|@)/.test(word));
+  return args.some((word) => /^-(?:Body|InFile|Form)$/i.test(word));
+}
+
+/** The programs that remove by their own name. */
+const DELETE_PROGRAMS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'srm', 'rimraf', 'del', 'del-cli', 'trash', 'trash-put', 'sdelete', 'sdelete64', 'dropdb', 'dropuser']);
+/** The programs that run SQL (or a database's own language) given to them. */
+const SQL_CLIENTS = new Set(['psql', 'mysql', 'mariadb', 'sqlite3', 'sqlite', 'duckdb', 'sqlcmd', 'osql', 'isql', 'sqlplus', 'clickhouse-client', 'clickhouse', 'cockroach', 'snowsql', 'mongosh', 'mongo', 'invoke-sqlcmd', 'bq', 'cqlsh']);
+// DELETE as a statement, not as a privilege or an event (`GRANT SELECT, DELETE ON`, `ON DELETE CASCADE`, `BEFORE DELETE ON`).
+const SQL_REMOVES = /\b(?:DROP\s+(?!(?:NOT\s+NULL|DEFAULT|CONSTRAINT|IDENTITY|EXPRESSION)\b)[A-Za-z]|TRUNCATE\s+(?:TABLE\s+)?(?:ONLY\s+)?[\w"`[]|(?<!\b(?:ON|BEFORE|AFTER|OF|FOR|OR)\s+)DELETE\s+(?!ON\b)(?:FROM\s+)?[\w"`[])|\.(?:drop|dropDatabase|deleteMany|deleteOne|remove|findOneAndDelete)\s*\(/i;
+/** What removes in code given on the command line: a request with the method DELETE, a database emptied. */
+const INLINE_DELETES = /\b(?:requests|httpx|axios|session|client)\.delete\s*\(|method\s*[:=]\s*['"]DELETE['"]|\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA)|TRUNCATE\s+TABLE|DELETE\s+FROM)\b/i;
+
+/** SQL with its block comments taken out, by a walk (`drop/**\/table` is `drop table`). */
+function withoutSqlComments(text: string): string {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf('/*', at);
+    if (open < 0) return out + text.slice(at);
+    out += `${text.slice(at, open)} `;
+    const close = text.indexOf('*/', open + 2);
+    if (close < 0) return out;
+    at = close + 2;
+  }
+}
+
+const GCLOUD_VERBS = new Set(['delete', 'rm', 'describe', 'list', 'create', 'update', 'get', 'set', 'add', 'remove', 'publish', 'ssh', 'scp', 'deploy', 'start', 'stop', 'reset',
+  'resume', 'suspend', 'cp', 'mv', 'ls', 'cat', 'import', 'export', 'call', 'submit', 'enable', 'disable', 'login', 'read', 'patch', 'restart', 'tail', 'print-access-token', 'activate', 'unset']);
+const KUBECTL_VERBS = new Set(['get', 'describe', 'create', 'apply', 'delete', 'edit', 'patch', 'replace', 'logs', 'exec', 'run', 'expose', 'scale', 'rollout', 'label', 'annotate', 'set',
+  'explain', 'cp', 'port-forward', 'proxy', 'top', 'cordon', 'uncordon', 'drain', 'taint', 'auth', 'config', 'debug', 'wait', 'diff', 'kustomize', 'api-resources', 'api-versions',
+  'cluster-info', 'version', 'plugin', 'attach', 'autoscale', 'certificate', 'completion', 'events']);
+const HELM_VERBS = new Set(['install', 'upgrade', 'uninstall', 'delete', 'del', 'un', 'list', 'ls', 'status', 'get', 'history', 'rollback', 'repo', 'search', 'show', 'template', 'lint',
+  'package', 'pull', 'push', 'dependency', 'create', 'test', 'version', 'env', 'plugin', 'registry', 'verify', 'completion']);
+const TERRAFORM_VERBS = new Set(['init', 'validate', 'plan', 'apply', 'destroy', 'console', 'fmt', 'force-unlock', 'get', 'graph', 'import', 'login', 'logout', 'metadata', 'output',
+  'providers', 'refresh', 'show', 'state', 'taint', 'test', 'untaint', 'version', 'workspace', 'run-all', 'run', 'stack', 'hclfmt']);
+const GH_GROUPS = new Set(['repo', 'release', 'secret', 'variable', 'gist', 'label', 'run', 'cache', 'ssh-key', 'gpg-key', 'project', 'codespace', 'extension', 'workflow', 'ruleset',
+  'issue', 'pr', 'mr', 'alias', 'ci', 'schedule', 'snippet', 'deploy-key', 'environment', 'cluster', 'incident', 'token']);
+/** Other tools of a cloud, a host or a framework, and the verbs they remove by. */
+const OTHER_DELETERS = new Set(['rclone', 's3cmd', 's5cmd', 'mc', 'azcopy', 'cdk', 'serverless', 'sls', 'sam', 'eksctl', 'doctl', 'fly', 'flyctl', 'vercel', 'netlify', 'heroku',
+  'firebase', 'wrangler', 'helmfile', 'argocd', 'hcloud', 'linode-cli', 'supabase', 'prisma', 'rails', 'rake', 'mysqladmin', 'artisan']);
+const OTHER_VERB = /^(?:delete|destroy|purge|remove|rm|rb|del|deletefile|rmdir|rmdirs|wipe|reset|drop|uninstall)$|:(?:delete|destroy|drop|reset|purge|wipe|fresh|refresh)$|^db:schema:load$/;
+
+/** Whether a program, as run, removes something: a cloud's own delete, a whole stack torn down, a database emptied, a DELETE request. */
+function invocationDeletes(run: Invocation): boolean {
+  const { program, args } = run;
+  if (DELETE_PROGRAMS.has(program)) return true;
+  if (requestMethods(run).includes('DELETE')) return true;
+  if (REQUESTERS.has(program) && args.some((word) => /\/_delete_by_query\b/.test(word))) return true;
+  // SQL with its comments and its string values taken out: `SET state = 'DELETE PENDING'` is a value, not a statement.
+  if (SQL_CLIENTS.has(program) && SQL_REMOVES.test(withoutSqlComments(args.join(' ')).replace(/'(?:[^']|'')*'/g, "''"))) return true;
+  // Help about a delete is no delete.
+  if (args.includes('--help')) return false;
+  if (OTHER_DELETERS.has(program) || (program === 'php' && run.args[0] === 'artisan')) {
+    const words = positionals(args);
+    // A framework's own task names it after a colon (`rails db:drop`, `artisan migrate:fresh`): a word of its own is a name it was given (`rails generate controller reset`).
+    const tasks = /^(?:rails|rake|php|artisan)$/.test(program) ? words.filter((word) => word.includes(':')) : words.slice(0, 4);
+    if (tasks.some((word) => OTHER_VERB.test(word)) || args.includes('--force-reset')) return true;
+    // A mirror removes what the other side has and this one does not.
+    return (program === 'rclone' && words[0] === 'sync') || args.some((word) => /^--delete-(?:removed|destination(?:=true)?)$/.test(word));
+  }
+  switch (program) {
+    case 'aws': {
+      const words = positionals(args, ['--profile', '--region', '--output', '--endpoint-url', '--query', '--ca-bundle', '--cli-read-timeout', '--cli-connect-timeout', '--color', '--cli-binary-format']);
+      const [service, operation = ''] = words;
+      if (words.at(-1) === 'help') return false;
+      return (service === 's3' && (/^(?:rm|rb)$/.test(operation) || (operation === 'sync' && args.includes('--delete'))))
+        || /^(?:delete|terminate|batch-delete|deregister)-|^schedule-key-deletion$/.test(operation);
+    }
+    case 'gcloud': {
+      const [verb] = verbOf(args, GCLOUD_VERBS);
+      return verb === 'delete' || verb === 'rm';
+    }
+    case 'bq':
+      return positionals(args)[0] === 'rm';
+    case 'gsutil': {
+      const [verb = ''] = positionals(args, ['-o', '-h', '-u', '-i']);
+      return /^(?:rm|rb)$/.test(verb) || (verb === 'rsync' && args.some((word) => /^-[A-Za-z]*d[A-Za-z]*$/.test(word)));
+    }
+    case 'az': {
+      // Its command is the words before the first option, the last of them its verb: `az group delete -n x`.
+      const firstOption = args.findIndex((word) => word.startsWith('-'));
+      const path = firstOption < 0 ? args : args.slice(0, firstOption);
+      return /^(?:delete|purge|delete-batch)$/i.test(path.at(-1) ?? '');
+    }
+    case 'gh': case 'glab': {
+      const [group = '', verb = ''] = positionals(args, ['-R', '--repo']);
+      return GH_GROUPS.has(group) && /^delete(?:-|$)/.test(verb);
+    }
+    case 'terraform': case 'tofu': case 'terragrunt': {
+      const [verb, rest] = verbOf(args, TERRAFORM_VERBS);
+      return verb === 'destroy' || ((verb === 'run-all' || verb === 'run') && rest[0] === 'destroy')
+        || (verb === 'apply' && args.some((word) => /^--?destroy$/.test(word))) || (verb === 'workspace' && rest[0] === 'delete');
+    }
+    case 'pulumi': {
+      const words = positionals(args, ['-s', '--stack', '-C', '--cwd']);
+      return words.slice(0, 2).some((word) => word === 'destroy' || word === 'down') || (words[0] === 'stack' && words[1] === 'rm');
+    }
+    case 'kubectl': case 'oc':
+      return verbOf(args, KUBECTL_VERBS)[0] === 'delete';
+    case 'helm':
+      return /^(?:uninstall|delete|del|un)$/.test(verbOf(args, HELM_VERBS)[0]);
+    case 'redis-cli': case 'valkey-cli': case 'keydb-cli':
+      // A flush anywhere (also in a script given to EVAL); DEL and UNLINK as the command, not as a key's name (`GET del`).
+      return args.some((word) => /\bflush(?:all|db)\b/i.test(word)) || /^(?:del|unlink)$/i.test(positionals(args, ['-h', '-p', '-a', '-n', '-u', '-s', '-r', '-i', '-d', '--user', '--pass'])[0] ?? '');
+    case 'docker': case 'podman': case 'docker-compose': {
+      // `docker compose down -v` removes the volumes, the data in them.
+      const words = positionals(args);
+      return (words.includes('down') && args.some((word) => word === '-v' || word === '--volumes'));
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * A payment service's API, by its address: Stripe, PayPal, Square, Adyen,
+ * Braintree, Mollie, Checkout.com, Wise, Razorpay, GoCardless. The API's own
+ * host, whole (a page of the service's site is none), where a slash, an @, a
+ * quote or the start comes before it.
+ */
+const PAYMENT_HOST = /(?<=^|[/@'"=(\s])(?:api\.stripe\.com|api(?:-m)?(?:\.sandbox)?\.paypal\.com|connect\.squareup(?:sandbox)?\.com|(?:checkout|pal)-(?:test|live)\.adyen\.com|[\w-]+-(?:checkout|pal)-live\.adyenpayments\.com|payments(?:\.sandbox)?\.braintree-api\.com|api(?:\.sandbox)?\.braintreegateway\.com|api\.mollie\.com|api(?:\.sandbox)?\.checkout\.com|api(?:\.sandbox)?\.(?:transferwise|wise)\.com|api\.razorpay\.com|api(?:-sandbox)?\.gocardless\.com)\.?(?::\d+)?(?=\/)/i;
+/** A step of such an address that moves money (or, for Braintree, the one place everything is sent). */
+const MONEY_STEP = /^(?:charges|payouts?|payment_intents|payments?|transfers?|refunds?|captures?|transactions|topups|subscriptions|outbound_payments|outbound_transfers|graphql|pay)\b/i;
+/** What Stripe's own command line moves money with. */
+const STRIPE_MONEY = /^(?:charges|payouts|payment_intents|transfers|refunds|topups|invoices|subscriptions)$/;
+/** The programs that make a request. */
+const REQUESTERS = new Set(['curl', 'wget', 'wget2', 'http', 'https', 'xh', 'xhs', 'httpie', 'invoke-webrequest', 'invoke-restmethod', 'iwr', 'irm']);
+/** The programs that run code given on the command line. */
+const INTERPRETERS = new Set(['python', 'python3', 'node', 'bun', 'deno', 'ruby', 'perl', 'php', 'pwsh', 'powershell']);
+/** A payment library told to move money, in code given on the command line (`stripe.Charge.create`, `stripe.payouts.create(`). */
+/** Code that writes a request (a POST, PUT or PATCH, or a body), as opposed to one that only reads. */
+const INLINE_WRITES = /\.(?:post|put|patch)\s*\(|method\s*[:=]\s*['"]?(?:POST|PUT|PATCH)\b|\b(?:data|json|body)\s*[=:]|-Method\s+['"]?(?:Post|Put|Patch)\b|-Body\b/i;
+const PAYMENT_LIBRARY = /\b(?:Charge|PaymentIntent|Payout|Transfer|Refund|Subscription)\.create\b|\.(?:charges|payouts|transfers|refunds|paymentIntents|subscriptions)\.create\s*\(|\b(?:PaymentIntent|Invoice|Charge)\.(?:confirm|capture|pay)\b|\.(?:paymentIntents|invoices|charges)\.(?:confirm|capture|pay)\s*\(/;
+
+function namesPaymentApi(word: string): boolean {
+  const host = PAYMENT_HOST.exec(word);
+  if (!host) return false;
+  const path = word.slice(host.index + host[0].length).split(/[\s?#'"]/)[0] ?? '';
+  return path.split('/').some((step) => MONEY_STEP.test(step));
+}
+
+/** Whether Stripe's own command line, as run, moves money. */
+function stripePays(run: Invocation): boolean {
+  if (run.program !== 'stripe' || run.args.includes('--help') || run.args.includes('-h')) return false;
+  const words = positionals(run.args, ['--api-key', '--stripe-account', '-d', '--data', '-p', '--project-name', '--stripe-version']);
+  const at = words.findIndex((word) => STRIPE_MONEY.test(word) || /^(?:post|delete)$/.test(word));
+  if (at < 0) return false;
+  const [what = '', how = ''] = words.slice(at);
+  if (/^(?:post|delete)$/.test(what)) return /^\/?v1\/(?:charges|payouts|payment_intents|transfers|refunds|topups|subscriptions|treasury\/outbound_(?:payments|transfers)|invoices\/[^/\s]+\/pay)/.test(how);
+  // An invoice moves money only when it is paid; one drafted or sent is no payment.
+  if (what === 'invoices') return how === 'pay';
+  return how !== '' && !/^(?:list|retrieve|search|upcoming)$/.test(how);
 }
 
 /**
@@ -306,7 +998,8 @@ export function commandText(toolName: string, params: Record<string, unknown>): 
 /** What can be told from the call itself, without asking any machine: it deletes, or it pays. */
 export function callDeletesOrPays(toolName: string, params: Record<string, unknown>, categories: readonly ActionCategory[]): boolean {
   if (categories.some((category) => STILL_ASKED.has(category))) return true;
-  if (commandDeletes(commandText(toolName, params))) return true;
+  const command = commandText(toolName, params);
+  if (commandDeletes(command) || commandPays(command)) return true;
   if (toolName === 'desktop_press_keys' && keysDelete(params.keys ?? params.key)) return true;
   if (toolName === 'browser_press_key' && keysDelete(params.keys ?? params.key, false)) return true;
   return false;

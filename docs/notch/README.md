@@ -607,7 +607,26 @@ What holds for all of them:
     (`delete_data`, `make_payment`, which is how an on-screen action on a
     control called "Delete" or "Buy now" arrives); a command whose text
     removes something (`commandDeletes`: `rm`, `del`, `Remove-Item`, `git
-    clean`, an uninstall, a `DROP TABLE` and their kin); a Delete key; and
+    clean`, an uninstall, a `DROP TABLE` and their kin; a cloud's own
+    delete, `aws s3 rm`, `gcloud ... delete`, `gsutil rm`, `az ... delete`;
+    `rimraf` and `del-cli`, also by `npx`, `bunx`, `pnpm dlx`, `yarn dlx`;
+    `gh repo delete`, `gh release delete`; `terraform destroy`, `pulumi
+    destroy`, `kubectl delete`, `helm uninstall`; `TRUNCATE` or `DELETE` in
+    a SQL client, `redis-cli FLUSHALL`; a request with the method DELETE);
+    a command whose text moves money (`commandPays`: a request that writes
+    to a payment service's API, Stripe, PayPal, Square, Adyen, Braintree
+    and their kin, at an address that charges, pays out, transfers,
+    refunds or subscribes; code given on the command line that calls one;
+    or Stripe's own command line told to. A request that only reads, a
+    list of charges, is none). Each is read also behind a shell (`sh -c`,
+    `cmd /c`, `powershell -Command` or `-EncodedCommand`, `echo ... | sh`),
+    past `sudo`, `env`, `nohup`, `xargs`, `time`, a secrets or package
+    runner (`aws-vault exec`, `op run`, `doppler run`, `uv run`), on
+    another machine or in a container (`ssh host ...`, `docker exec`,
+    `kubectl exec`), and by the program's full path (`commandUnwrapped`;
+    a colleague's request is read through the same shells); a line nested
+    deeper than four commands, or base64 too long to read, is held to be a
+    delete; a Delete key; and
     for a raw click, what the machine says is at that place, read the same
     way (`notchPressReads`); when a machine that can look fails to, also on
     a second try, the click is asked about ("the screen could not be
