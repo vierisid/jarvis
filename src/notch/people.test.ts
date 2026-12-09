@@ -5043,8 +5043,11 @@ describe('a role for each person of the organisation', () => {
       ["Leo's role is field tech", 'field tech'], ['the role of Leo is Customer Success', 'customer success'], ['give Leo the role of design', 'design'], ["set Leo's role to night shift", 'night shift'],
     ] as const) {
       expect([said, routes(sam, said)]).toEqual([said, 'Give Leo a role.']);
+      const had = sam.store.meta(`role:${LEO}`);
       sam.people.route(said)!.run();
       await settle();
+      // A role he already gave is replaced after one question (the owner, 9 December 2026).
+      if (had && had !== role) { expect([said, sam.options()]).toEqual([said, [`Make it ${role}`, `Keep ${had}`]]); await sam.pick(0); }
       expect([said, sam.store.meta(`role:${LEO}`)]).toEqual([said, role]);
       await sam.done();
     }
@@ -5086,6 +5089,78 @@ describe('a role for each person of the organisation', () => {
     expect(after).toEqual(before);
     // A role nobody has is a word like any other.
     expect(routes(sam, 'tell sales hi')).toBeNull();
+  });
+
+  // The owner, 9 December 2026 (review C4): a role is set only by a clear sentence; place words are never one.
+  test('where somebody is, or what they do today, is no role: place words are never one, and nothing is set', async () => {
+    const { sam } = await org();
+    for (const said of ['Leo is in the office', 'Anna is on reception', 'Leo is at reception', 'Leo is on the front desk', 'Leo is at the desk', 'Leo works in the office',
+      'Leo is home', 'Leo is in the building', 'Leo is downstairs', 'Leo is the admin today', 'Leo is in the office today', "Leo's role is reception", "Leo's role is the front desk",
+      "set Leo's role to office", 'Leo is in the lobby', 'Leo handles it', 'Leo handles everything', 'Leo is in the warehouse', 'Leo handles it today', 'Leo is in charge of the warehouse',
+      // The review of 9 December 2026: what somebody is in charge of once, a place said with "at" or "in", payroll.
+      'Leo is responsible for the delay', 'Leo is responsible for delays', 'Leo takes care of the kids', 'Leo looks after my cat', 'Leo handles the meeting', 'Leo handles it well',
+      'Leo handles all invoices', 'Leo is in charge of lunch', "Leo's role is at reception", "Leo's role is in the office", "Leo's role is the meeting rooms", "Leo's role is the offices downstairs",
+      'Leo is on payroll', 'Leo is on the payroll', 'Leo is in the office now',
+      'Leo handles drinks', 'Leo is in charge of music', 'Leo handles pressure', 'Leo is responsible for snacks', 'Leo handles groceries']) {
+      expect([said, routes(sam, said)]).toEqual([said, null]);
+    }
+    expect(sam.store.meta(`role:${LEO}`)).toBeNull();
+    expect(sam.store.meta(`role:${ANNA}`)).toBeNull();
+  });
+
+  test('a clear sentence sets a role: "Leo handles invoices", "Leo is our accountant", "Leo\'s role is sales"', async () => {
+    const { sam } = await org();
+    for (const [said, role] of [['Leo handles invoices', 'invoices'], ['Leo is our accountant', 'accountant'], ["Leo's role is sales", 'sales'], ['Leo is responsible for payroll', 'payroll'],
+      ['Leo is in charge of shipping', 'shipping'], ['Leo is in sales', 'sales'], ["Leo's role is weekend support", 'weekend support'], ["Leo's role is morning shift", 'morning shift'],
+      ['Leo is support now', 'support'], ['Leo handles customer complaints', 'customer complaints'], ['Leo handles refunds', 'refunds'], ['Leo is responsible for marketing', 'marketing']] as const) {
+      expect([said, routes(sam, said)]).toEqual([said, 'Give Leo a role.']);
+      sam.people.route(said)!.run();
+      await settle();
+      if (sam.options()) await sam.pick(0);
+      expect([said, sam.store.meta(`role:${LEO}`)]).toEqual([said, role]);
+      await sam.done();
+    }
+  });
+
+  test('a role already set is replaced only after one question; the same role again, or taking it away, asks nothing', async () => {
+    const { sam } = await org();
+    await sam.say('Leo is support');
+    await sam.done();
+    expect(sam.store.meta(`role:${LEO}`)).toBe('support');
+    // Kept: nothing changes.
+    await sam.say('Leo does sales');
+    expect(sam.said()).toBe('Leo is support. Make Leo sales instead?');
+    expect(sam.options()).toEqual(['Make it sales', 'Keep support']);
+    await sam.pick(1);
+    expect(sam.store.meta(`role:${LEO}`)).toBe('support');
+    // Not answered: nothing changes either.
+    await sam.say("Leo's role is sales");
+    await sam.no();
+    expect(sam.store.meta(`role:${LEO}`)).toBe('support');
+    // Replaced, after the one question.
+    await sam.say("Leo's role is sales");
+    await sam.pick(0);
+    expect(sam.store.meta(`role:${LEO}`)).toBe('sales');
+    expect(sam.said()).toBe('Leo is sales now. Say "tell sales …" and it goes to Leo.');
+    await sam.done();
+    // The same again: said, and no question.
+    await sam.say('Leo is sales');
+    expect(sam.options()).toBeUndefined();
+    expect(sam.said()).toBe('Leo is sales now. Say "tell sales …" and it goes to Leo.');
+    await sam.done();
+    await sam.say('Leo has no role');
+    expect(sam.options()).toBeUndefined();
+    expect(sam.store.meta(`role:${LEO}`)).toBeNull();
+    await sam.done();
+    // Changed by another sentence while the question was up: the pick does nothing, and says so.
+    await sam.say('Leo is support');
+    await sam.done();
+    await sam.say('Leo does sales');
+    expect(sam.options()).toEqual(['Make it sales', 'Keep support']);
+    sam.store.setMeta(`role:${LEO}`, 'design');
+    await sam.pick(0);
+    expect(sam.store.meta(`role:${LEO}`)).toBe('design');
+    expect(sam.said()).toBe('Leo is design now. Nothing changed.');
   });
 
   test('two people with one role are both meant: one line names both', async () => {

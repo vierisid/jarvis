@@ -1704,14 +1704,33 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     return low ? others().filter((one) => roleOf(one).toLowerCase() === low) : [];
   };
   /** Words that are no role: they stand where a name would for other reasons, or name everybody. */
-  const NOT_A_ROLE = new Set(['it', 'me', 'him', 'her', 'them', 'us', 'you', 'this', 'that', 'these', 'those', 'everyone', 'everybody', 'all', 'team', 'nobody', 'one', 'here', 'there', 'late', 'busy', 'out', 'in', 'away', 'back', 'ready', 'right', 'wrong', 'sick', 'off', 'on']);
+  const NOT_A_ROLE = new Set(['it', 'me', 'him', 'her', 'them', 'us', 'you', 'this', 'that', 'these', 'those', 'everyone', 'everybody', 'all', 'team', 'nobody', 'one', 'here', 'there', 'late', 'busy', 'out', 'in', 'away', 'back', 'ready', 'right', 'wrong', 'sick', 'off', 'on',
+    'everything', 'anything', 'nothing', 'something', 'stuff', 'things']);
+  /**
+   * A time at the end: "Leo handles it today" says what Leo does today, and gives no role. Only at the end, or all
+   * of it: "weekend support" and "morning shift" are roles.
+   */
+  const ROLE_TIME = /(?:^|\s)(?:today|tonight|tomorrow|now|yesterday|this (?:week|month|morning|afternoon|evening)|next week|this|next|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/;
+  /**
+   * Where somebody is, never what they do (the owner, 9 December 2026: "Leo is in the office", "Anna is on
+   * reception" had set a role). A place word is no role however it is said, with the word "role" too.
+   */
+  const ROLE_PLACE = /^(?:(?:at|in|on|from|the|our|my|front|back|head|home|main|ground|top|first|second)\s+)*(?:offices?|reception|desks?|home|buildings?|downstairs|upstairs|lobby|warehouses?|kitchen|floors?|sites?|hq|headquarters|outside|inside|abroad|garage|basement|canteen|meeting rooms?|rooms?)(?:\s+(?:downstairs|upstairs|outside|inside|here|there))?$/;
+  /**
+   * What somebody is in charge of that is a role, after "handles", "is in charge of", "is responsible for": the
+   * roles people have (`ROLE_KNOWN`), and the work of an office ("Leo handles invoices"). Anything else ("Leo
+   * handles drinks", "Leo is responsible for the delay") says something about Leo, and needs the word "role" to be
+   * one (the reviews of 9 December 2026).
+   */
+  const CHARGE_WORK = '(?:invoices|invoicing|refunds|returns|orders|payments|accounts|accounts payable|accounts receivable|contracts|hiring|onboarding|complaints|customer complaints|customers|clients|bookings|scheduling|purchasing|inventory|deliveries|suppliers|vendors|support tickets|tickets|expenses|taxes|bookkeeping)';
   /** Roles that are set by a plain "Leo is support": the ones people have. Any other word needs "role" said ("Leo's role is field tech"). */
-  const ROLE_KNOWN = '(?:customer support|customer success|customer service|support|success|sales|design|designer|finance|accounting|accountant|bookkeeping|legal|lawyer|marketing|engineering|engineer|developer|development|dev|product|ops|operations|hr|recruiting|admin|assistant|ceo|cto|cfo|coo|founder|intern|manager|pm|qa|testing|billing|payroll|security|data|research|content|social|pr|press|partnerships|procurement|logistics|shipping|warehouse|reception|office)';
+  const ROLE_KNOWN = '(?:customer support|customer success|customer service|support|success|sales|design|designer|finance|accounting|accountant|bookkeeping|legal|lawyer|marketing|engineering|engineer|developer|development|dev|product|ops|operations|hr|recruiting|admin|assistant|ceo|cto|cfo|coo|founder|intern|manager|pm|qa|testing|billing|payroll|security|data|research|content|social|pr|press|partnerships|procurement|logistics|shipping)';
   const ROLE_TAIL = '(?:\\s+(?:team|people|person|guys?|folks|lead|contact|desk))?';
   /** A role as it is kept: lower case, one space between words, no article. Null when it is none. */
   const roleWord = (text: string): string | null => {
     const role = peerPlain(text, NOTCH_PEOPLE_ROLE_MAX + 1).toLowerCase().replace(/[.!?]+$/, '').replace(/^(?:the|our|my|a|an)\s+/, '').replace(/\s+(?:person|guy|lead|contact)$/, '').replace(/\s+/g, ' ').trim();
     if (role.length < 2 || role.length > NOTCH_PEOPLE_ROLE_MAX || !/^[\p{L}\p{N}][\p{L}\p{N} &/-]*$/u.test(role) || NOT_A_ROLE.has(role)) return null;
+    if (ROLE_PLACE.test(role) || ROLE_TIME.test(role) || NOT_A_ROLE.has(role.split(' ')[0]!)) return null;
     // A role that is somebody's name here would make the name mean two people.
     if (others().some((one) => one.name.toLowerCase() === role || one.name.split(' ')[0]!.toLowerCase() === role)) return null;
     return role;
@@ -1723,11 +1742,15 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    *   "Leo is support"              "Leo is our designer"                "Leo does sales"
    *   "make Leo our accountant"     "Leo has no role"                    "remove Leo's role"
    *
-   * With the word "role" any word or two is one. Without it, only the roles people have (`ROLE_KNOWN`): "Leo is
-   * late" and "Leo is the best" say something about Leo, and are an instruction like any other.
+   * With the word "role" any word or two is one, and so after "handles", "is in charge of", "is responsible for"
+   * ("Leo handles invoices"). Otherwise only the roles people have (`ROLE_KNOWN`): "Leo is late" and "Leo is the
+   * best" say something about Leo, and are an instruction like any other. Where somebody is, or what they do
+   * today, is never a role (the owner, 9 December 2026): "Leo is in the office", "Anna is on reception", "Leo is
+   * the admin today".
    */
   function roleSaid(text: string): { person: PeerPerson; role: string } | null {
-    const said = text.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(new RegExp(`^${LEAD}`, 'iu'), '');
+    // "Leo is support now", as the line that set it says it back: the "now" is no part of the role.
+    const said = text.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(new RegExp(`^${LEAD}`, 'iu'), '').replace(/,?\s+now$/i, '');
     for (const one of others().slice().sort((a, b) => b.name.length - a.name.length)) {
       const first = one.name.split(' ')[0]!;
       const alone = others().filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1;
@@ -1737,21 +1760,60 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
         const named = new RegExp(`^(?:${them}(?:'s|’s) role is|the role of ${them} is|(?:set|make|change) ${them}(?:'s|’s) role (?:to|as)|give ${them} the role(?: of)?|${them} has the role(?: of)?)\\s+(.+)$`, 'iu').exec(said);
         if (named) { const role = roleWord(named[1]!); return role ? { person: one, role } : null; }
         const plain = new RegExp(`^(?:${them} (?:is|does|handles|runs|leads|covers|is in|is on|works in|works on|is in charge of|is responsible for)|make ${them}|set ${them} as)\\s+((?:(?:our|the|my)\\s+)?${ROLE_KNOWN}${ROLE_TAIL})$`, 'iu').exec(said);
-        if (plain) { const role = roleWord(plain[1]!.replace(/\s+(?:team|people|folks|desk|guys?)$/i, '')); return role ? { person: one, role } : null; }
+        if (plain) {
+          // "Leo is on payroll" is somebody paid, "Leo is on the support team" a role: "is on" only with a team.
+          if (new RegExp(`^${them} is on `, 'iu').test(said) && !/\s(?:team|people|folks|guys?)$/i.test(plain[1]!)) return null;
+          const role = roleWord(plain[1]!.replace(/\s+(?:team|people|folks|desk|guys?)$/i, ''));
+          return role ? { person: one, role } : null;
+        }
+        // "Leo handles invoices": what somebody is in charge of is a role, when it is a role people have or the
+        // work of an office (`CHARGE_WORK`), with no article before it ("Leo handles the meeting" is one meeting).
+        const charge = new RegExp(`^${them} (?:handles|is in charge of|is responsible for)\\s+(${ROLE_KNOWN}|${CHARGE_WORK})$`, 'iu').exec(said);
+        if (charge) {
+          const role = roleWord(charge[1]!);
+          return role ? { person: one, role } : null;
+        }
       }
     }
     return null;
   }
+  /**
+   * Gives the role, or takes it away. A role he already gave is replaced only after one question (the owner, 9
+   * December 2026: an everyday sentence had overwritten a role without a word): it is a question about his own
+   * list, put to him, and anything but the first pick keeps the role there was.
+   */
   function setRole(who: PeerPerson, role: string): void {
     const was = roleOf(who);
-    store.setMeta(`role:${who.id}`, role || null);
-    inbox.refresh();
-    // That a role was set, never which or whose.
-    log(`[notch] a role was ${role ? 'given to' : 'taken from'} somebody of the organisation`);
-    inbox.present('people-role', (stage) => stage.say(role
+    const keep = (): void => {
+      store.setMeta(`role:${who.id}`, role || null);
+      inbox.refresh();
+      // That a role was set, never which or whose.
+      log(`[notch] a role was ${role ? 'given to' : 'taken from'} somebody of the organisation`);
+    };
+    const said = (): NotchPart[] => (role
       ? [em(who.name), ' is ', em(role), ' now. Say "tell ', role, ' …" and it goes to ', em(who.name), '.']
-      : was ? [em(who.name), ' has no role now.'] : [em(who.name), ' had no role.'], 4200, { mark: 'check', who: who.name }));
+      : was ? [em(who.name), ' has no role now.'] : [em(who.name), ' had no role.']);
+    // A new role, the same one again, or none: at once.
+    if (!role || !was || was.toLowerCase() === role.toLowerCase()) {
+      keep();
+      inbox.present('people-role', (stage) => stage.say(said(), 4200, { mark: 'check', who: who.name }));
+      return;
+    }
+    inbox.present('people-role', async (stage) => {
+      const answer = await stage.choose([em(who.name), ' is ', em(was), '. Make ', em(who.name), ' ', em(role), ' instead?'], [`Make it ${role}`, `Keep ${was}`], { who: who.name });
+      // Anything but the first pick: the role there is stays.
+      if (answer.act !== 'pick' || answer.index !== 0) return;
+      // Changed meanwhile, by another sentence: nothing is done, and that is said.
+      const now = roleOf(who);
+      if (now !== was) {
+        await stage.say(now ? [em(who.name), ' is ', em(now), ' now. Nothing changed.'] : [em(who.name), ' has no role now. Nothing changed.'], 3600, { who: who.name });
+        return;
+      }
+      keep();
+      await stage.say(said(), 4200, { mark: 'check', who: who.name });
+    });
   }
+
   /**
    * A sentence with a role where a name would stand, with the names put there: "tell support the server is
    * down" is "tell Leo the server is down", and with two people of that role "tell Leo and Anna ...". Only

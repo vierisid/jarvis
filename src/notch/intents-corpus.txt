@@ -157,6 +157,13 @@ pillow, watch me => teach: Began watching what you show me.
 pillow, tell me when Sam replies => standing: Keep an eye on mail from one person.
 pillow, every Monday send Sam the numbers => agents: Make an agent from a sentence.
 hey pillow, what can you do => canDo: Show what the notch can do.
+# Roles (the owner, 9 December 2026): only a clear sentence gives one, and where somebody is is never one.
+Leo is in the office => read+turn
+Anna is on reception => read+turn
+Leo is the admin today => read+turn
+Leo handles invoices => people: Give Leo a role.
+Leo is our accountant => people: Give Leo a role.
+Leo's role is sales => people: Give Leo a role.
 # questions
 how do I cook rice => read+turn
 how do I export this as PDF => point(how; list and picture of the window to the model)+turn

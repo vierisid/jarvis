@@ -1088,6 +1088,18 @@ it is.
      "Leo is support now. Say "tell support …" and it goes to Leo." Taken away with "Leo has no
      role". "Leo is late" and "Leo is the best" say something about Leo, and are instructions
      like any other. A pronoun, somebody's name here, and "team" or "everyone" are no role.
+     Changed 9 December 2026 (the owner, on the review): only a clear sentence gives one.
+     "Leo handles invoices", "Leo is in charge of shipping" give a role when what follows is
+     a role people have or the work of an office (`CHARGE_WORK`: invoices, refunds, payroll,
+     hiring...). "Leo handles drinks", "Leo handles the meeting", "Leo is responsible for the
+     delay" give none; with the word "role" any word or two is one. "Is on" only with a team: "Leo is on payroll" is no role.
+     A place is never a role, with "role" said or not: "Leo is in the office", "Anna is on
+     reception", "Leo works in the warehouse", "Leo's role is front desk" or "at reception".
+     Nor is what somebody does today ("Leo handles it today"); "weekend support" is a role. A role already given is replaced only
+     after one question: "Leo is support. Make Leo sales instead?", Make it sales / Keep
+     support; anything but the first pick keeps it, and a role changed meanwhile by another
+     sentence is kept and said ("Leo is design now. Nothing changed."). The same role again,
+     or none, asks nothing. "Leo is support now", as the line says it back, sets it.
 166. **Said where a name would stand, a role is whoever has it** (`withRoles`). "Tell support
      the server is down", "ask the support team if the refund went through", "send the deck to
      support", "find a time with support": each is done by the same code as with the name, with
