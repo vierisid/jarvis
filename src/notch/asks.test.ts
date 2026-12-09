@@ -784,7 +784,8 @@ describe('"Remember that"', () => {
       ['remember that Leo likes tea please', 'Leo likes tea'], ['remember that Leo likes tea, thanks', 'Leo likes tea'], ['remember that Anna calls for me', 'Anna calls for me'],
       ['remember that Leo likes tea. Thanks', 'Leo likes tea'],
       // "Down" is the particle of "note that down", not the first word of a fact (independent review of the branch).
-      ['remember that down the street there is a pharmacy', 'down the street there is a pharmacy'], ['remember that my favourite word is thanks', 'my favourite word is thanks'], ['remember that I say thank you', 'I say thank you'],
+      ['remember that down the street there is a pharmacy', 'down the street there is a pharmacy'],
+      ['remember that down-to-earth clients pay on time', 'down-to-earth clients pay on time'], ['remember that down-payment is 5000 euros', 'down-payment is 5000 euros'], ['remember that my favourite word is thanks', 'my favourite word is thanks'], ['remember that I say thank you', 'I say thank you'],
     ] as const) expect([said, rememberSentence(said)]).toEqual([said, fact]);
     // The polite tail is no part of the fact, and what points back is none (review of phase 2).
     // "Down" with filler after it is still the particle (review of the independent review's fixes).
