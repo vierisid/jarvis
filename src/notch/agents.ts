@@ -206,7 +206,13 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   // Hidden from the reader of a time, and given back in the job (independent review of the branch: "sends the
   // weekly report every 2 weeks" was made every week).
   // Only where weeks are said: with none, the sentence is read as it always was.
-  const named = !weeksIn(rest) ? rest : rest.replace(/\b(the|a|an|my|your|our|their|his|her|its|this|that)\s+(weekly|daily)\b/gi, (_, by: string, kind: string) => `${by} ${kind}${NAMED}`);
+  // Any "weekly" or "daily" with a word after it that is no part of a time ("these weekly numbers", "Sam's daily
+  // report"); and weeks said between two commas lose them, as one aside ("sends me, every other week, a report").
+  let named = !weeksIn(rest) ? rest : rest.replace(/\b(weekly|daily)(?=\s+(?!(?:on|at|from|every|each|in|by|before|after|to|for)\b)[\p{L}])/giu, (kind: string) => `${kind}${NAMED}`);
+  const aside = weeksIn(named);
+  if (aside && /,\s*$/.test(named.slice(0, aside.at)) && /^\s*,/.test(named.slice(aside.end))) {
+    named = `${named.slice(0, aside.at).replace(/,\s*$/, ' ')}${named.slice(aside.at, aside.end)}${named.slice(aside.end).replace(/^\s*,/, ' ')}`.replace(/\s+/g, ' ');
+  }
   const found = weeksIn(named);
   let every: typeof found = null;
   let schedule: ReturnType<typeof scheduleIn> = null;
@@ -348,7 +354,8 @@ function weeksIn(text: string): { text: string; weeks: number; at: number; end: 
  * then never rewritten: each of its words was said, outside the weeks (review of 7 December 2026, C1).
  */
 function weeksInSchedule(text: string, found: { at: number; end: number }, job: string): boolean {
-  const words = (said: string): string[] => said.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+  // Read as the reader of a time reads them: "p.m." is "pm", "nine" is "9", "9h30" is "9:30".
+  const words = (said: string): string[] => whenWords(said);
   const before = words(text.slice(0, found.at));
   const outside = `${text.slice(0, found.at)} ${text.slice(found.end)}`;
   // Inside what the job names only when the sentence has a schedule of its own besides: "every day send me the
@@ -358,7 +365,8 @@ function weeksInSchedule(text: string, found: { at: number; end: number }, job: 
   const said = words(job);
   // A job that still says a time of its own is two schedules, which is none: "every 2 weeks tell Sam every day
   // at 9 the numbers". "Weekly" and "daily" in a job are what a thing is called: "the weekly report".
-  if (said.length === 0 || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b`, 'i').test(job)) return false;
+  // Nor one that begins where a second schedule was cut out: "every 2 weeks and every Monday send me the numbers".
+  if (said.length === 0 || /^(?:and|or|but)$/.test(said[0]!) || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b`, 'i').test(job)) return false;
   // Both ways: every word of the job was said outside the weeks, and every word said outside the weeks and the
   // job is a word of a time. A job that lost a word, or kept a day ("Friday sends me the report"), is not this.
   // In the order they were said: "the weekly report" is not "the report weekly".
@@ -376,7 +384,7 @@ function weeksInSchedule(text: string, found: { at: number; end: number }, job: 
 /** A word before the weeks that makes them part of what the job names, not when it is done. */
 const WEEKS_INSIDE = /^(?:the|a|an|my|your|our|their|his|her|its|this|that|these|those|of|about|for|from|during|covering|over|per|is|are|was|were|be|been)$/;
 /** A word that can be part of a schedule: a day, an hour, a part of the day, and the small words between. */
-const TIME_WORD = new RegExp(`^(?:${WEEK_DAY}|weekdays?|days?|at|on|in|the|and|every|each|morning|afternoon|evening|night|noon|midnight|am|pm|a\\.?m|p\\.?m|o'clock|\\d{1,2}|\\d{1,2}[:.]\\d{2}|\\d{1,2}(?:am|pm))$`, 'i');
+const TIME_WORD = new RegExp(`^(?:${WEEK_DAY}|weekdays?|days?|working|at|on|in|the|and|to|every|each|morning|afternoon|evening|night|noon|midday|midnight|half|quarter|past|am|pm|\\d{1,2}|\\d{1,2}:\\d{2}|\\d{1,2}(?:am|pm))$`, 'i');
 
 export interface NotchAgent {
   flowId: string;
