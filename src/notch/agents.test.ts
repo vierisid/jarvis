@@ -399,6 +399,18 @@ describe('make an agent', () => {
       ['every Monday at 9, every other week, send the report', 'Monday at 9:00', 'send the report'],
       ['make an agent that sends the report on every other Monday', 'Monday at 9:00', 'send the report'],
     ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job, weeks: 2 }]);
+    // Weeks beside the day or the hour, or after a job that asks something, in the middle of the sentence: the
+    // schedule's, and the job is the rest as said (independent review of the branch: these were no schedule).
+    for (const [said, when, job] of [
+      ['make an agent that tells me every 2 weeks on Monday what is due', 'Monday at 9:00', 'tell me what is due'],
+      ['make an agent that emails Anna every other Friday the timesheet', 'Friday at 9:00', 'email Anna the timesheet'],
+      ['make an agent that sends Leo every other Monday at 9 the numbers', 'Monday at 9:00', 'send Leo the numbers'],
+      ['make an agent that sends me what is new every 2 weeks', 'Monday at 9:00', 'send me what is new'],
+      ['make an agent that checks what was paid every 2 weeks', 'Monday at 9:00', 'check what was paid'],
+      ['make an agent that tells me if anything is late every other Friday', 'Friday at 9:00', 'tell me if anything is late'],
+      ['make an agent that tells me who is behind every other Monday', 'Monday at 9:00', 'tell me who is behind'],
+      ['make an agent that checks in every other Monday', 'Monday at 9:00', 'check in'],
+    ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job, weeks: 2 }]);
     // A job that ends in a word wanting the weeks after it keeps them, word for word, and is by the week; so does
     // one on every day, which is no day of a week (review of phase 2).
     for (const [said, when, job] of [

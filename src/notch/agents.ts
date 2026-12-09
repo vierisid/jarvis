@@ -318,24 +318,32 @@ function weeksIn(text: string): { text: string; weeks: number; at: number; end: 
 }
 
 /**
- * Whether the words that say the weeks are the schedule's own, read from the job the schedule left (`job`):
- * they open the sentence and the job is said after them, as it was ("every 2 weeks on Monday send Leo the
- * numbers"), or they close it and the job is all that stood before them ("sends the report every 2 weeks on
- * Monday"). Anywhere else they are part of the job: "every day send me the fortnightly report".
+ * Whether the words that say the weeks are the schedule's own, and the job the schedule left (`job`) is the rest
+ * of the sentence as it was said. They are the schedule's wherever they stand, at its start, after the job, or
+ * beside the day or the hour said elsewhere ("sends Leo every other Monday at 9 the numbers", "tells me who is
+ * behind every other Monday"), unless they are inside what the job names: after a word that makes them part of
+ * a thing ("the fortnightly report", "the summary of every other week", "payroll is every 2 weeks"). The job is
+ * then never rewritten: each of its words was said, outside the weeks (review of 7 December 2026, C1).
  */
 function weeksInSchedule(text: string, found: { at: number; end: number }, job: string): boolean {
-  const trim = (said: string): string => said.replace(/^[\s,;:-]+|[\s,;:-]+$/g, '');
-  const what = trim(job);
-  if (!what) return false;
-  // The job is word for word as it was said, on one side of the weeks: the rest of the sentence went to the
-  // schedule. After them, they opened what was said or followed its day or hour.
-  if (text.slice(found.end).includes(what)) return true;
-  // Before them, the weeks close the sentence or follow its day or hour. Not when the job says something of its
-  // own that the weeks may be about: "remind me that payroll is every 2 weeks".
-  // Nor when the job ends in a word that wants the weeks after it: "send Sam the summary of every other week".
-  return text.slice(0, found.at).includes(what) && !/\b(?:that|which|who|whose|because|when|whenever|if|whether|is|are|was|were)\b/i.test(what)
-    && !/\b(?:of|for|from|about|during|covering|over|in|on|to|at|by|with|per|since|until|into|across|through|the|a|an|and|or|but|than|each|every|this|that|my|your|our|their|his|her|its)$/i.test(what);
+  const words = (said: string): string[] => said.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+  const before = words(text.slice(0, found.at));
+  if (WEEKS_INSIDE.test(before.at(-1) ?? '')) return false;
+  const left = [...before, ...words(text.slice(found.end))];
+  const said = words(job);
+  // A job that still says a time of its own is two schedules, which is none: "every 2 weeks tell Sam every day
+  // at 9 the numbers".
+  if (said.length === 0 || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b|\\b(?:daily|weekly)\\b`, 'i').test(job)) return false;
+  for (const word of said) {
+    const at = left.indexOf(word);
+    if (at < 0) return false;
+    left.splice(at, 1);
+  }
+  return true;
 }
+
+/** A word before the weeks that makes them part of what the job names, not when it is done. */
+const WEEKS_INSIDE = /^(?:the|a|an|my|your|our|their|his|her|its|this|that|these|those|of|about|for|from|during|covering|over|per|is|are|was|were|be|been)$/;
 
 export interface NotchAgent {
   flowId: string;
