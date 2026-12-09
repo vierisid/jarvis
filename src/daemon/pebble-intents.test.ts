@@ -64,7 +64,7 @@ describe('background agent trigger', () => {
     ['spawn a background agent to compare laptops', 'compare laptops'],
     ['Hey Jarvis, in the background, summarize my inbox', 'summarize my inbox'],
     ['Okay, please, in the background: summarize my inbox', 'summarize my inbox'],
-    // The dashboard's hint says the product's new name (AgentStripRoom: 'Say "Pillow, in the background..."').
+    // The product's new name opens it too (R2).
     ['Pillow, in the background, summarize my inbox', 'summarize my inbox'],
     ['Hey Pillow, in the background, summarize my inbox', 'summarize my inbox'],
   ])('starts an agent for "%s"', (said, task) => {
@@ -77,11 +77,12 @@ describe('background agent trigger', () => {
     expect(parseBackgroundTask(wakeCommandFrom('ok Jarvis, in the background, compare laptops'))).toBe('compare laptops');
   });
 
-  test('what the dashboard tells a person to say starts an agent', () => {
+  // The spoken opener went with the voice (nothing outside these tests calls parseBackgroundTask now): the
+  // dashboard must not tell a person to say what nothing hears.
+  test('the dashboard does not tell a person to say something to start an agent', () => {
     const room = readFileSync(new URL('../../ui/src/v2/rooms/agentStrip/AgentStripRoom.tsx', import.meta.url), 'utf8');
-    const phrase = /Say "([^"]+?)(?:…|\.\.\.)" to launch one/.exec(room)?.[1];
-    expect(phrase).toBeDefined();
-    expect(parseBackgroundTask(`${phrase}, research flights to Tokyo`)).toBe('research flights to Tokyo');
+    expect(room).toContain('agent-strip__empty-line');
+    expect(room).not.toMatch(/\bSay "|in the background(?:…|\.\.\.)/);
   });
 
   test('a trigger with nothing after it is not a command', () => {
