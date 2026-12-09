@@ -27,6 +27,7 @@ let available = true;
 let fetches = 0;
 let failWorklet = false;
 const contexts: AudioDevice[] = [];
+const worklets: Array<{ port: { onmessage: ((e: { data: ArrayBuffer }) => void) | null } }> = [];
 const sent: string[] = [];
 const decoded: ArrayBuffer[] = [];
 const raw: Array<{ rate: number; length: number }> = [];
@@ -108,7 +109,7 @@ beforeEach(() => {
     return originals.interval.call(window, handler, delay, ...args);
   }) as typeof window.setInterval;
   globals.AudioContext = AudioDevice;
-  globals.AudioWorkletNode = class extends AudioSource { port = { onmessage: null }; };
+  globals.AudioWorkletNode = class extends AudioSource { port: { onmessage: ((e: { data: ArrayBuffer }) => void) | null } = { onmessage: null }; constructor() { super(); worklets.push(this); } };
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
     value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
@@ -581,6 +582,32 @@ describe("socket drop and reconnect", () => {
     expect(voice.voiceState).toBe("speaking");
     await act(async () => { sources().at(-1)!.onended?.(); });
     expect(voice.voiceState).toBe("idle");
+  });
+});
+
+// Nothing is spoken back any more, so no tts_end follows a voice turn: the
+// turn's own end settles the orb, and the next press records at once.
+describe("the end of a dashboard voice turn", () => {
+  test("settles processing, so the next recording is not blocked", async () => {
+    available = false;
+    await mount();
+    await act(async () => { voice.startRecording(); });
+    expect(voice.voiceState).toBe("recording");
+    // Some speech: one block of samples from the recorder.
+    await act(async () => { worklets.at(-1)!.port.onmessage?.({ data: new Float32Array(4800).fill(0.2).buffer }); });
+    await act(async () => { voice.stopRecording(); });
+    expect(voice.voiceState).toBe("processing");
+    await act(async () => { voice.handleTurnEnd(); });
+    expect(voice.voiceState).toBe("idle");
+    await act(async () => { voice.startRecording(); });
+    expect(voice.voiceState).toBe("recording");
+  });
+
+  test("a turn end leaves a recording already under way alone", async () => {
+    await mount();
+    await beginRealtime();
+    await act(async () => { voice.handleTurnEnd(); });
+    expect(voice.voiceState).toBe("recording");
   });
 });
 

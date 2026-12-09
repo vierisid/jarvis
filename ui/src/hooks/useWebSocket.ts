@@ -274,6 +274,8 @@ export type VoiceCallbacks = {
    *  `cancelled` - the daemon stopped this speech (a stop, a cancel from
    *  elsewhere, a superseding turn): drop what is queued, do not play it out. */
   onTTSEnd: (requestId?: string, bargeIn?: boolean, cancelled?: boolean) => void;
+  /** A chat turn ended (status done or cancelled): a voice turn's orb settles here. */
+  onTurnEnd?: () => void;
   /**
    * `requestId` is set when the error ended a turn this tab did not send as
    * text (another tab's, or a voice turn): the voice hook reacts only to its own.
@@ -1122,6 +1124,7 @@ export function useWebSocket({ enabled = true, chat, observer }: { enabled?: boo
       msg.type === "status"
       && (msg.payload?.status === "done" || msg.payload?.status === "cancelled")
     ) {
+      voiceCallbacksRef.current?.onTurnEnd?.();
       const requestId = String(msg.payload?.requestId ?? msg.id ?? "");
       if (
         currentChatRequestIdRef.current

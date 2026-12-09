@@ -188,6 +188,7 @@ function AppShellLive() {
       onTTSStart: voice.handleTTSStart,
       onTTSContainsWake: voice.handleTTSContainsWake,
       onTTSEnd: voice.handleTTSEnd,
+      onTurnEnd: voice.handleTurnEnd,
       onError: voice.handleError,
       onRealtimeClosed: voice.handleRealtimeClosed,
       onRealtimeError: voice.handleRealtimeError,
