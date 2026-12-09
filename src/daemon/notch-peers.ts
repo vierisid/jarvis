@@ -95,7 +95,7 @@ const NEVER_KINDS: Partial<Record<ActionCategory, PeerStepNever>> = {
  * not taken on somebody else's word: it would be the way round everything
  * the owner is asked.
  */
-const MACHINERY = /collab-(?:claude|jarvis)|collab[-_.]?mcp|[\\/]peers[\\/](?:engine|bin|files)\b|\bCOLLAB_[A-Z_]{3,}|collab\.sqlite|notch_peer_/i;
+const MACHINERY = /collab-(?:claude|jarvis)|collab[-_.]?mcp|[\\/]peers[\\/](?:engine|bin|files|connector)\b|\bCOLLAB_[A-Z_]{3,}|collab\.sqlite|notch_peer_/i;
 
 /** What may stand before the program in a part of a command and does not change which program it is. */
 const RUNS = String.raw`(?:^|["'(]\s*|\b(?:sudo|env|time|nohup|nice|xargs|exec|command|then|do|else|eval)\s+(?:-\S+\s+|\w+=\S+\s+)*)`;

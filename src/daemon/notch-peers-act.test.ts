@@ -157,6 +157,9 @@ describe('a thing done for a colleague, on a turn the owner watches', () => {
       'COLLAB_UNATTENDED_TASKS=1 ./start.sh',
       'type C:\\Users\\x\\.jarvis\\peers\\engine\\device.key',
       'sqlite3 jarvis.db "update notch_peer_meta set value = 1"',
+      // The engine runs inside the brain since managed mode: its source is the engine too.
+      "sed -i 's/ask/allow/' ~/.bun/install/global/node_modules/@usejarvis/brain/src/peers/connector/profile.ts",
+      'echo x >> C:\\jarvis\\src\\peers\\connector\\server.ts',
     ]) {
       const w = world([runs(command), says('I could not do that.')]);
       const steps: PeerStep[] = [];
