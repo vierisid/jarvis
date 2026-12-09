@@ -782,7 +782,9 @@ describe('"Remember that"', () => {
       ['remember that this laptop is the work one', 'this laptop is the work one'], ['remember that one of my clients is Acme', 'one of my clients is Acme'],
       ['remember that that restaurant is closed on Sundays', 'that restaurant is closed on Sundays'], ['remember that it is cold in the office so bring a sweater', 'it is cold in the office so bring a sweater'],
       ['remember that Leo likes tea please', 'Leo likes tea'], ['remember that Leo likes tea, thanks', 'Leo likes tea'], ['remember that Anna calls for me', 'Anna calls for me'],
-      ['remember that Leo likes tea. Thanks', 'Leo likes tea'], ['remember that my favourite word is thanks', 'my favourite word is thanks'], ['remember that I say thank you', 'I say thank you'],
+      ['remember that Leo likes tea. Thanks', 'Leo likes tea'],
+      // "Down" is the particle of "note that down", not the first word of a fact (independent review of the branch).
+      ['remember that down the street there is a pharmacy', 'down the street there is a pharmacy'], ['remember that my favourite word is thanks', 'my favourite word is thanks'], ['remember that I say thank you', 'I say thank you'],
     ] as const) expect([said, rememberSentence(said)]).toEqual([said, fact]);
     // The polite tail is no part of the fact, and what points back is none (review of phase 2).
     for (const said of ['remember this one', 'remember this one please', 'remember that this one, please', 'remember that one too', 'remember that it too', 'remember that it as well',

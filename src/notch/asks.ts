@@ -487,7 +487,7 @@ export function rememberSentence(text: string): string | null {
   const bare = what.replace(/(?:[,.]\s*(?:please|thanks|thank you|grazie|per favore))+$|\s+please$/i, '').replace(/[.!,\s]+$/, '');
   // Nothing but words that point back, with filler: "this one", "that one too", "it as well", "him for later".
   const pointing = /^(?:(?:this|that|it|one|these|those|him|her|them|here|there|too|also|as well|for me|for later|for now|later|now|please)(?:[,\s]+|$))+$/i;
-  if (bare.split(/\s+/).length < 2 || /^down\b/i.test(bare) || /^(?:that|this|it)\s*,/i.test(bare) || pointing.test(bare)) return null;
+  if (bare.split(/\s+/).length < 2 || /^down(?:$|\s*[:,])/i.test(bare) || /^(?:that|this|it)\s*,/i.test(bare) || pointing.test(bare)) return null;
   // A thing, and who did something with it once: "file I sent you", "place we went", "guy you met". Not a habit
   // or a rule said of the owner ("sometimes I work from home", "clients you onboard need a contract").
   if (/^[a-z]+ (?:i|you|we|he|she|they) (?:\w+ed|sent|went|met|told|gave|made|saw|said|wrote|did|had|got|bought|took|left|found|brought|shown|showed|read|forwarded)(?: (?:me|you|him|her|us|them|it|yesterday|today|earlier|before|last \w+))*$/i.test(bare)) return null;
