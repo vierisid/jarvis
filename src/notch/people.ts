@@ -1917,9 +1917,19 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   const meetingThereIs = (said: string, one: PeerPerson): boolean => calledAs(one, others()).some((them) =>
     new RegExp(`\\b(?:the|my|our|your|that|this|his|her|their|(?:today|tonight|tomorrow|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|week|month)['’]s)\\s+(?:[\\p{L}\\p{N}:.-]+\\s+){0,2}?(?:meeting|call|catch[- ]?up|sync|chat|appointment|1:1|one[- ]on[- ]one)\\s+with\\s+${them}`, 'iu').test(said));
 
-  /** "... and Anna too", "Anna as well", "also Anna", "as well as Anna": somebody who is added to the ones a word is for. */
-  const addedIn = (said: string, one: PeerPerson): boolean => calledAs(one, others()).some((them) =>
-    new RegExp(`${them}\\s*,?\\s+(?:too|as well|also)\\s*(?:[,.!?;:]|$)|\\b(?:as well as|along with|together with|plus|and also|also)\\s+(?:(?:to|for)\\s+)?${them}`, 'iu').test(said));
+  /**
+   * "..., Anna too", "... and Anna as well", "..., and also Anna", "Leo as well as Anna": somebody who is added to
+   * the ones a word is for. Only where the addition stands apart from the words, after a comma or an "and", or
+   * right beside another of them: in "let Leo know I saw Anna too" Anna is in what Leo is told, and is not told
+   * herself (the owner's review, 9 December 2026, C11).
+   */
+  const addedIn = (said: string, one: PeerPerson): boolean => {
+    const all = others();
+    const rest = all.filter((other) => other.id !== one.id).flatMap((other) => calledAs(other, all));
+    return calledAs(one, all).some((them) =>
+      new RegExp(`(?:,|\\band)\\s+(?:also\\s+)?${them}\\s*,?\\s+(?:too|as well|also)\\s*(?:[,.!?;:]|$)|(?:,\\s*|\\band\\s+)(?:and\\s+)?also\\s+(?:(?:to|for)\\s+)?${them}`, 'iu').test(said)
+      || (rest.length > 0 && new RegExp(`(?:${rest.join('|')})\\s*,?\\s+(?:as well as|along with|together with|plus|and also)\\s+(?:(?:to|for)\\s+)?${them}`, 'iu').test(said)));
+  };
   /**
    * Whether a word that was read as for several is for each of them: they
    * stand in one list ("Leo and Anna", "Leo, Anna and Dana"), or are added

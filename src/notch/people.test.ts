@@ -4948,6 +4948,33 @@ describe('a word or a question for several people', () => {
     expect(leo.engine.inbox.length + anna.engine.inbox.length).toBe(0);
   });
 
+  // The owner's review, 9 December 2026 (C11): "let Leo know I saw Anna too" went to Anna as well, and the line
+  // that burns before it goes named both. Somebody spoken of in the words is not somebody they are for.
+  test('a name in the words, with "too" or "as well" after it, is not somebody the word goes to', async () => {
+    const { sam, leo, anna } = await org({ reads: true, also: ['Dana'] });
+    for (const [said, says] of [
+      ['let Leo know I saw Anna too', '{"kind":"tell","to":[1,2],"words":"I saw Anna too."}'],
+      ['let Leo know I met Anna as well', '{"kind":"tell","to":[1,2],"words":"I met Anna as well."}'],
+      ['let Leo know that Dana called Anna also', '{"kind":"tell","to":[1,2,3],"words":"Dana called Anna also."}'],
+    ] as const) {
+      sam.readState.says = says;
+      expect([said, await sam.hear(said)]).toEqual([said, 'nothing']);
+      expect([said, sam.line()]).toEqual([said, null]);
+    }
+    expect(sam.engine.sent).toEqual([]);
+    expect(leo.engine.inbox.length + anna.engine.inbox.length).toBe(0);
+    // Said in the fixed words, it is a word to Leo alone, with her name in it.
+    expect(sam.people.route('tell Leo I had lunch with Anna too')?.did).toBe('Tell Leo: I had lunch with Anna too');
+    // Added apart from the words, she is one of them.
+    sam.readState.says = '{"kind":"tell","to":[1,2],"words":"I am late"}';
+    for (const said of ['let Leo know I am late, and Anna too', 'I need Leo as well as Anna to know I am late', 'let Leo know I am late and also Anna']) {
+      expect([said, await sam.hear(said)]).toEqual([said, sam.people.route(said) ? 'fixed' : 'read']);
+      expect([said, sam.said()]).toEqual([said, 'Telling Leo and Anna: I am late…']);
+      await sam.answer('undo');
+      await sam.done();
+    }
+  });
+
   // The owner's review, 9 December 2026 (C18): a whole name that is nobody here went to somebody of its first name.
   test('a whole name that is nobody here is not somebody of the same first name: it goes to nobody here', async () => {
     const { sam, leo } = await org({ reads: true });

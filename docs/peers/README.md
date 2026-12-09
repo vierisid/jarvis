@@ -1048,6 +1048,9 @@ Anna hi", "I need Leo and Anna to know I am late", "let Leo know I am late, Anna
      reading may now name several for a word or a question (`people-read.ts`). It is taken only
      when each of them stands in the sentence as somebody it is for: in one list with another
      ("Leo and Anna"), or added by a word ("... Anna too", "also Anna", "as well as Anna").
+     Since 9 December 2026 (review C11) the word adds her only where it stands apart from
+     the words: after a comma or "and" ("..., Anna too", "... and also Anna"), or beside
+     another of them ("Leo as well as Anna"). "Let Leo know I saw Anna too" is for Leo alone.
      "Let Leo know that Anna lost her keys", read as for both, goes to nobody (`forEachOf`). So
      does a reading for fewer than were named together (143).
 161. **Words about the readers are turned to them, for all of them or not at all.** "Tell Leo
