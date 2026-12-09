@@ -412,6 +412,25 @@ func TestNotchASiteInANeverWatchedProgramIsNotTold(t *testing.T) {
 	}
 }
 
+// On a Mac the program in front comes by its own name, "Safari", and the list
+// holds keys, "safari". The browser is on the list whatever the case: its site
+// is not asked and no icon is fetched for it.
+func TestNotchANeverWatchedBrowserMatchesWhateverTheCase(t *testing.T) {
+	never := notchNeverList([]string{"Safari"})
+	for _, app := range []string{"Safari", "safari", "SAFARI", " Safari ", "/Applications/Safari.app"} {
+		if !notchNeverHasApp(never, app) {
+			t.Errorf("%q is on the list as %q and is not found there", app, never)
+		}
+		front := notchFront{App: app, Title: "Results - Lumen Clinic", Site: "lumen-clinic.example"}
+		if look := notchLookFor(front, never); look != notchLookNever {
+			t.Errorf("%q on the list: the look is %q, so its site icon is fetched", app, look)
+		}
+	}
+	if notchNeverHasApp(never, "Chrome") || notchLookFor(notchFront{App: "Chrome", Site: "example.com"}, never) != notchLooking {
+		t.Error("a browser that is not on the list is taken for one that is")
+	}
+}
+
 // And through the object the platform feeds: going from tab to tab in that
 // browser tells the brain nothing new.
 func TestNotchTabsOfANeverWatchedBrowserAreNoNews(t *testing.T) {

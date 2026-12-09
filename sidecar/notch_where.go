@@ -97,12 +97,8 @@ func notchBankTitle(title string) bool {
 // notchLookFor decides whether to look, for the app in front. The person's own
 // list comes first: they said never. Then a password, then a bank.
 func notchLookFor(front notchFront, never []string) notchLook {
-	if front.App != "" {
-		for _, app := range never {
-			if app == front.App {
-				return notchLookNever
-			}
-		}
+	if notchNeverHasApp(never, front.App) {
+		return notchLookNever
 	}
 	if notchNeverHasSite(never, front.Site) {
 		return notchLookNever
@@ -129,7 +125,10 @@ func notchLookFor(front notchFront, never []string) notchLook {
 // notchNeverHasApp says whether a program is on the list by its own name.
 // Its site is then not read at all: nothing is asked of a window the person
 // said never to watch.
+// The list holds keys ("safari"); the app may come by its own name ("Safari",
+// on a Mac), so it is keyed the same way before the two are compared.
 func notchNeverHasApp(never []string, app string) bool {
+	app = notchAppKey(app)
 	if app == "" {
 		return false
 	}
