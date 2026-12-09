@@ -1950,9 +1950,17 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       if (content && lead.index >= content.index) break;
       const end = lead.index + lead[0].length;
       const names_ = run.exec(said.slice(end));
-      if (names_) return said.slice(0, end + names_[0].length);
+      // From the verb: a name in a clause before it ("if Anna also comes, tell Leo ...") is in the words.
+      if (names_) return said.slice(lead.index, end + names_[0].length);
     }
-    return content ? said.slice(0, content.index) : said;
+    // No verb: from the last clause before where the words begin that has a name in it, not a clause of its own
+    // before it ("if Anna also comes, I need Leo to know ...").
+    const upTo = said.slice(0, content ? content.index : said.length);
+    const clauses = upTo.split(/(?<=[,;])/u);
+    const named = new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.join('|') || '(?!)'})`, 'iu');
+    let at = clauses.length - 1;
+    while (at > 0 && !named.test(clauses[at]!)) at -= 1;
+    return clauses.slice(at).join('');
   };
   /**
    * "Leo and also Anna", "Leo as well as Anna", "Leo, Anna too": somebody who is added to the ones a word is for.

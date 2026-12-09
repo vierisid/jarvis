@@ -4985,6 +4985,12 @@ describe('a word or a question for several people', () => {
       ['let Leo know I will email Anna too', '{"kind":"tell","to":[1,2],"words":"I will email Anna too."}'],
       ['let Leo know I will tell Anna and Dana too', '{"kind":"tell","to":[1,2,3],"words":"I will tell Anna and Dana too."}'],
       ['I need Leo to know I will remind Anna as well', '{"kind":"tell","to":[1,2],"words":"I will remind Anna as well."}'],
+      // A name in a clause before the verb (the review of 9 December 2026).
+      ['if Anna also comes, tell Leo to bring chairs', '{"kind":"tell","to":[1,2],"words":"Bring chairs."}'],
+      ['if Anna too is free, tell Leo the deck is late', '{"kind":"tell","to":[1,2],"words":"The deck is late."}'],
+      ['whether Anna also comes or not, tell Leo I am late', '{"kind":"tell","to":[1,2],"words":"I am late."}'],
+      ['that Anna also came, let Leo know', '{"kind":"tell","to":[1,2],"words":"Anna also came."}'],
+      ['if Anna also comes, I need Leo to know', '{"kind":"tell","to":[1,2],"words":"Anna comes."}'],
     ] as const) {
       sam.readState.says = says;
       expect([said, says, await sam.hear(said)]).toEqual([said, says, 'nothing']);
