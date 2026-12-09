@@ -54,7 +54,6 @@
 
 /* the drop: the Pillow symbol (components/brand). Its eyes carry the state. */
 .obw-drop { flex-shrink: 0; }
-@keyframes obw-brS { 0%, 100% { opacity: 0.62; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.05); } }
 @keyframes obw-br { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 @keyframes obw-mic { 0%, 100% { height: 18%; } 50% { height: 100%; } }
 
