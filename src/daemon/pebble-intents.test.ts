@@ -162,17 +162,17 @@ describe('in-panel navigation', () => {
   });
 
   test('switches the tab of the open panel', () => {
-    expect(planInPanelAction('switch to the voice tab', lookups(['settings'])))
-      .toMatchObject({ kind: 'switch_tab', tab: 'voice', target: { key: 'settings' } });
+    expect(planInPanelAction('switch to the channels tab', lookups(['settings'])))
+      .toMatchObject({ kind: 'switch_tab', tab: 'channels', target: { key: 'settings' } });
   });
 
   test('a room named after the tab picks that panel, with or without "window"', () => {
     // The hint used to be one letter ("s"), and "window" tripped the browser check.
-    for (const said of ['go to the voice tab in settings', 'go to the voice tab in the settings window']) {
+    for (const said of ['go to the channels tab in settings', 'go to the channels tab in the settings window']) {
       expect(planInPanelAction(said, lookups(['settings', 'agents'])))
-        .toMatchObject({ kind: 'switch_tab', tab: 'voice', target: { key: 'settings' } });
+        .toMatchObject({ kind: 'switch_tab', tab: 'channels', target: { key: 'settings' } });
     }
-    expect(planInPanelAction('go to the voice tab in chrome', lookups(['settings']))).toBeNull();
+    expect(planInPanelAction('go to the channels tab in chrome', lookups(['settings']))).toBeNull();
   });
 });
 
@@ -213,21 +213,21 @@ describe('in-panel navigation names only tabs the room has (#933)', () => {
   });
 
   test('without a room named, the open panel that has the tab is the one switched', () => {
-    // Agents is the most recent, and has no voice tab. This used to send
+    // Agents is the most recent, and has no channels tab. This used to send
     // "voice" to Agents and say "Switched Agents to voice."
-    expect(planInPanelAction('switch to the voice tab', lookups(['settings', 'agents'])))
-      .toMatchObject({ kind: 'switch_tab', tab: 'voice', target: { key: 'settings' } });
-    expect(planInPanelAction('switch to the voice tab', lookups(['agents']))).toBeNull();
+    expect(planInPanelAction('switch to the channels tab', lookups(['settings', 'agents'])))
+      .toMatchObject({ kind: 'switch_tab', tab: 'channels', target: { key: 'settings' } });
+    expect(planInPanelAction('switch to the channels tab', lookups(['agents']))).toBeNull();
     // Shared tab names go to the most recent room that has them.
     expect(planInPanelAction('switch to the constellation tab', lookups(['memory', 'goals'])))
       .toMatchObject({ kind: 'switch_tab', tab: 'constellation', target: { key: 'goals' } });
   });
 
   test('a room named outright that lacks the tab is answered, not switched', () => {
-    expect(planInPanelAction('switch to the voice tab in agents', lookups(['agents', 'settings'])))
-      .toEqual({ kind: 'say', text: "Agents doesn't have a voice tab." });
+    expect(planInPanelAction('switch to the channels tab in agents', lookups(['agents', 'settings'])))
+      .toEqual({ kind: 'say', text: "Agents doesn't have a channels tab." });
     // Workflows has no tab handler at all.
-    expect(planInPanelAction('switch to the voice tab in the workflows window', lookups(['workflows'])))
+    expect(planInPanelAction('switch to the channels tab in the workflows window', lookups(['workflows'])))
       .toEqual({ kind: 'say', text: "Workflows doesn't have tabs I can switch." });
     // But a phrase that is no room's tab may be a place inside the room, so
     // the model gets it rather than a refusal.
