@@ -442,7 +442,13 @@ What holds for all of them:
     send to somebody his words do not name; the rest of the name decides
     ("to Anna Rossi"). The question for an address of nobody he wrote to
     says so: "an address I have not seen you write to". Addresses are
-    compared as written (accents count). There is no store of saved
+    compared as written (accents count). A whole name that is not theirs
+    does not name them by its first word (review C18): "send it to Anna
+    Bianchi" is asked about when the Anna he knows is Anna Rossi. A surname
+    is told by its capital and what follows it ("send Anna Excel sheet" is
+    Anna), or in small letters by being the name of somebody else known or
+    by ending the place after "to" ("send the report to anna verdi").
+    There is no store of saved
     contacts yet: `byName` is how one would be handed in.
     **What earlier turns read goes with the next ones (3 December 2026).**
     A new request started clean, though what a page or a file had said a

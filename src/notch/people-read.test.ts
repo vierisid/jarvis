@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { NOTCH_PEOPLE_READ_MORE, NOTCH_PEOPLE_READ_PEOPLE, NOTCH_PEOPLE_READ_SAID_MAX, NOTCH_PEOPLE_READ_SYSTEM, peopleIndirect, peopleNamed, peopleReadMessages, peopleReadParse, peopleStranger } from './people-read.ts';
+import { NOTCH_PEOPLE_READ_MORE, NOTCH_PEOPLE_READ_PEOPLE, NOTCH_PEOPLE_READ_SAID_MAX, NOTCH_PEOPLE_READ_SYSTEM, peopleIndirect, peopleNamed, peopleReadMessages, peopleOtherSurname, peopleReadParse, peopleStranger } from './people-read.ts';
 import { PEER_FILE_WHAT_MAX } from '../peers/notes.ts';
 
 const PEOPLE = [{ name: 'Leo Rossi' }, { name: 'Anna Bianchi' }, { name: 'Will Hart' }, { name: 'Leo Marchetti' }];
@@ -39,6 +39,33 @@ describe('a name that is nobody here, beside one that is', () => {
       expect(peopleStranger(text, TWO)).toBe(false);
     }
     expect(peopleStranger('send Leo and Bob the deck', [])).toBe(false);
+  });
+});
+
+// The owner's review, 9 December 2026 (C18): a whole name that is nobody here is not somebody of its first name.
+describe('a first name with another surname after it', () => {
+  const HERE = [{ name: 'Leo Bianchi' }, { name: 'Anna' }, { name: 'Will Hart' }];
+  test('is somebody else: "tell Leo Rossi hi" is not Leo Bianchi', () => {
+    for (const text of ['tell Leo Rossi hi', 'send the deck to Leo Rossi', 'ask leo Rossi if he comes', "get the logo from Leo Rossi's laptop", 'tell Will Smith hi', 'let Leo Rossi know I am late',
+      'send Leo Rossi the deck', 'please tell Leo Rossi that the deck is late',
+      // Later in a list of them (the review of 9 December 2026).
+      'tell Anna and Leo Rossi hi', 'send Anna, Will Hart and Leo Rossi the deck', 'let Anna and Leo Rossi know I am late', 'send the deck to Anna & Leo Rossi']) {
+      expect([text, peopleOtherSurname(text, HERE)]).toEqual([text, true]);
+    }
+  });
+  test('their own surname, a first name alone, a word a message opens with, a day, or a word in small letters are not', () => {
+    for (const text of ['tell Leo Bianchi hi', 'tell Leo hi', 'tell Leo Thanks for the deck', 'tell Leo Monday works', "tell Leo I'm late", 'tell Leo The review moved', 'tell Leo rossi is here',
+      'tell Anna Rossi hi', 'tell Leo, Rossi called', 'will Smith come', 'Leo Bianchi and Anna',
+      // The review of 9 December 2026: what a message opens with, and a name in the words of a word to somebody else.
+      'tell Leo Happy birthday', "tell Leo Don't forget the deck", 'ask Leo Does Friday work', 'tell Leo Congrats on the launch', 'tell Leo Lunch is ready',
+      'tell Anna I met Leo Rossi', 'tell Anna that Leo Rossi called', 'tell Anna I talked to Leo Rossi', 'let Anna know Leo Rossi is here',
+      'tell Leo Congrats', 'tell Leo Stop', 'tell Anna and Leo Happy birthday']) {
+      expect([text, peopleOtherSurname(text, HERE)]).toEqual([text, false]);
+    }
+    // Two people of one first name: that first name alone names neither, and is left to the rules for that.
+    expect(peopleOtherSurname('tell Leo Rossi hi', [{ name: 'Leo Bianchi' }, { name: 'Leo Marchetti' }])).toBe(false);
+    // The whole name of somebody here is nobody else.
+    expect(peopleOtherSurname('tell Leo Rossi hi', [{ name: 'Leo Bianchi' }, { name: 'Leo Rossi' }])).toBe(false);
   });
 });
 

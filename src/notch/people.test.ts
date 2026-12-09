@@ -4948,6 +4948,25 @@ describe('a word or a question for several people', () => {
     expect(leo.engine.inbox.length + anna.engine.inbox.length).toBe(0);
   });
 
+  // The owner's review, 9 December 2026 (C18): a whole name that is nobody here went to somebody of its first name.
+  test('a whole name that is nobody here is not somebody of the same first name: it goes to nobody here', async () => {
+    const { sam, leo } = await org({ reads: true });
+    sam.engine.contacts.set(LEO, { deviceId: LEO, localName: 'Leo Bianchi', ownDevice: null, serverDisplayName: 'leo-laptop', createdAt: 1 });
+    await sam.refresh();
+    sam.readState.says = '{"kind":"tell","to":[1],"words":"Hi"}';
+    for (const said of ['tell Leo Rossi hi', 'send the deck to Leo Rossi', 'let Leo Rossi know I am late']) {
+      expect([said, sam.people.route(said)?.did ?? null]).toEqual([said, null]);
+      expect([said, await sam.hear(said)]).toEqual([said, 'nothing']);
+      expect([said, sam.line()]).toEqual([said, null]);
+    }
+    expect(sam.engine.sent).toEqual([]);
+    expect(leo.engine.inbox.length).toBe(0);
+    // His whole name, his first name alone, or a word a message opens with: it is him.
+    for (const [said, did] of [['tell Leo Bianchi hi', 'Tell Leo Bianchi: Hi'], ['tell Leo hi', 'Tell Leo Bianchi: Hi'], ['tell Leo Thanks for the deck', 'Tell Leo Bianchi: Thanks for the deck']] as const) {
+      expect([said, sam.people.route(said)?.did ?? null]).toEqual([said, did]);
+    }
+  });
+
   test('with two people of one first name, "Leo and Anna" goes to neither, and not to Leo alone; the whole name does', async () => {
     const { sam } = await org({ reads: true, anna: 'Anna Rossi', also: ['Anna Bianchi'] });
     expect(routes(sam, 'tell Leo and Anna hi')).toBeNull();

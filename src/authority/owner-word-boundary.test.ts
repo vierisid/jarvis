@@ -512,6 +512,24 @@ describe('who a send goes to, where the people the owner writes with are known',
     expect(await send('send it to bob@corp.example.evil.example', 'bob@corp.example')).toBe('stranger');
   });
 
+  // Review C18, 9 December 2026: a whole name that is not a known person's does not go to somebody of the same first
+  // name; it is asked about, as a name that does not say who.
+  test('a whole name that is nobody he knows does not go to somebody of the same first name: it is asked about', async () => {
+    setOwnerWordPeople(() => KNOWN);
+    // In small letters, a surname of somebody else known is one too.
+    setOwnerWordPeople(() => [...KNOWN, { name: 'Marta Bianchi', address: 'marta@shop.example', byName: false }]);
+    for (const words of ['send the report to Anna Bianchi', 'send Anna Bianchi the report', 'email Anna Bianchi', "send Anna Bianchi's team the report", 'send the report to anna bianchi', 'send the report to anna verdi', 'email anna verdi the report']) {
+      expect([words, await send(words, 'a.rossi@corp.example')]).toEqual([words, 'unnamed']);
+    }
+    // Her own whole name, her first name alone, or a word after it that is no surname: she is named.
+    for (const words of ['send the report to Anna Rossi', 'send Anna Rossi the report', 'send Anna the report', "send Anna Monday's notes", 'send Anna OK the report', 'send Anna urgent notes', 'tell Anna I am late',
+      "send Anna's copy", 'send Anna and Leo the report', 'send Anna Excel sheet', 'send Anna Slack link', 'email Anna Congratulations on the launch', 'send it to anna rossi', 'send it to anna now', 'send it to anna too', 'send anna urgent notes']) {
+      expect([words, await send(words, 'a.rossi@corp.example')]).toEqual([words, 'go']);
+    }
+    // Said twice, once with her surname: she is named.
+    expect(await send('send Anna Bianchi and then Anna Rossi the report', 'a.rossi@corp.example')).toBe('go');
+  });
+
   test('an address he wrote out names itself, known or not; a chat or a channel is matched on its own words, as before', async () => {
     setOwnerWordPeople(() => KNOWN);
     expect(await send('send the file to new.client@startup.example', 'new.client@startup.example')).toBe('go');

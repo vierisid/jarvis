@@ -1056,7 +1056,13 @@ Anna hi", "I need Leo and Anna to know I am late", "let Leo know I am late, Anna
      and the words go as they were said, to all of them (148).
 162. **Two people of one first name: the whole name has to be said.** With Anna Rossi and Anna
      Bianchi here, "tell Leo and Anna hi" is for nobody, and never for Leo alone. "Tell Leo and
-     Anna Rossi hi" goes to both.
+     Anna Rossi hi" goes to both. And a whole name that is nobody here is not somebody of its
+     first name (9 December 2026, review C18): with Leo Bianchi the only Leo, "tell Leo Rossi
+     hi" is for nobody here, by the fixed words or the reading (`peopleOtherSurname`). Only
+     where the name says who it is for (after "tell", "send", "to"..., or later in a list of
+     them: "tell Anna and Leo Rossi hi"), never in the words of a
+     word to somebody else ("tell Anna I met Leo Rossi"). A surname is told by its capital and
+     by what follows it: "tell Leo Happy birthday" is Leo. In small letters it is not told apart.
 163. **At most 6 people, and names of 100 letters together.** The line has to name every one
      of them before it goes, and it holds three rows. With many names the words on it begin
      shorter, never shorter than 40 letters; all of the words still go. More people than that:

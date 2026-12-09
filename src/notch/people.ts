@@ -63,7 +63,7 @@ import { attachNotchPeopleFiles, isFileNote } from './people-files.ts';
 import type { PeerFileFound } from './people-files.ts';
 import { attachNotchPeopleTime, isTimeNote, peerTimeMinutes } from './people-time.ts';
 import { attachNotchPeopleJobs, isJobNote } from './people-jobs.ts';
-import { NOTCH_PEOPLE_READ_MS, peopleIndirect, peopleNamed, peopleReadMessages, peopleReadParse, peopleStranger } from './people-read.ts';
+import { NOTCH_PEOPLE_READ_MS, peopleIndirect, peopleNamed, peopleOtherSurname, peopleReadMessages, peopleReadParse, peopleStranger } from './people-read.ts';
 import type { PeopleReading } from './people-read.ts';
 import type { NotchJobChases, NotchPeopleJobs } from './people-jobs.ts';
 import { chaseWhat } from './standing.ts';
@@ -2198,7 +2198,9 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    */
   const AS_SAID = new Set(['people.org', 'people.role']);
   const byRoles: NotchIntent[] = intents.map((intent) => (AS_SAID.has(intent.id) ? intent : { ...intent, match: (text, how) => intent.match(withRoles(text), how) }));
-  const route = (text: string): Hit | null => routeByIntents(byRoles, text);
+  // "Tell Leo Rossi hi", and the only Leo here is Leo Bianchi: a whole name that is nobody here is not taken for
+  // Leo by his first name (the owner's review, 9 December 2026, C18). It is for nobody here.
+  const route = (text: string): Hit | null => (peopleOtherSurname(text, others()) ? null : routeByIntents(byRoles, text));
 
   /** A word to somebody, or a question for them: "tell Anna I'm late", "ask Leo if he is coming". */
   function said(text: string): Hit | null {
@@ -2259,7 +2261,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const list = all.filter((one, at) => named.includes(at) || must.some((each) => each.id === one.id));
     if (!think || list.length === 0) return null;
     // "Send Leo and Bob the deck", and Bob is nobody here: it goes to all who were named or to nobody.
-    if (peopleStranger(text, all)) { log('[notch] a sentence about somebody names somebody else as well, who is not here: not read'); return null; }
+    if (peopleStranger(text, all) || peopleOtherSurname(text, all)) { log('[notch] a sentence about somebody names somebody else as well, who is not here: not read'); return null; }
     const stop = new AbortController();
     let timer: ReturnType<typeof setTimeout> | null = null;
     const late = new Promise<null>((resolve) => { timer = setTimeout(() => { stop.abort(); resolve(null); }, readMs); });
@@ -2363,7 +2365,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const named = peopleNamed(text, all);
     if (all.length === 0 || named.length === 0) return null;
     // "Send Leo and Bob the deck", and Bob is nobody here: it goes to all who were named or to nobody.
-    if (peopleStranger(text, all)) { log('[notch] a sentence about somebody names somebody else as well, who is not here: not read as a word for anybody'); return null; }
+    if (peopleStranger(text, all) || peopleOtherSurname(text, all)) { log('[notch] a sentence about somebody names somebody else as well, who is not here: not read as a word for anybody'); return null; }
     const list = all.filter((_one, at) => named.includes(at));
     return {
       names: list.map((one) => one.name),

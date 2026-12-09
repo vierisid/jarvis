@@ -121,6 +121,58 @@ export function peopleStranger(text: string, people: readonly { name: string }[]
   return new RegExp(`(?<=\\S\\s)${name}\\s*,\\s*${also}${mark}(?:\\s*,|\\s(?:and|or|&)\\s)`, 'u').test(said);
 }
 
+/** Capitalised words that may follow a first name and are no surname: what a message opens with, days, months. */
+const NOT_A_SURNAME = /^(?:i|i'm|i’m|i'll|i’ll|i'd|i’d|hi|hello|hey|thanks|thank|please|sorry|good|great|yes|no|ok|okay|the|this|that|these|those|we|you|it|its|my|our|your|let|can|could|will|would|do|did|is|are|was|were|what|when|where|why|how|who|if|and|but|so|on|in|at|for|to|about|congrats|congratulations|stop|done|wait|call|welcome|happy|remember|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+
+/** What may follow a whole name where it is who something is for: nothing, or the start of the words. */
+const SURNAME_FOLLOWS = /^(?:|the|a|an|my|our|this|that|these|those|his|her|their|its|it|some|all|hi|hello|thanks|please|now|today|tomorrow|and|or|to|if|whether|about|know|i|i'm|i’m)$/i;
+/** Verbs after which the next words are who something is for, and the words before the place a name is that. */
+const FOR_WHOM = /^(?:(?:please|ok|okay|hey|jarvis|pillow|can you|could you|would you|will you)[,\s]+)*(?:tell|ask|message|ping|remind|chase|let|send|email|forward|give|show)\s+(?:both\s+)?$|(?:^|\s)(?:to|from|with)\s+$/i;
+/** A sentence that opens by telling somebody: what comes after is the words, and names in them are no one it is for. */
+const TELLS = /^(?:(?:please|ok|okay|hey|jarvis|pillow|can you|could you|would you|will you)[,\s]+)*(?:tell|ask|message|ping|remind|let)\s+(?:both\s+)?/i;
+
+/**
+ * Whether a sentence says somebody's first name with another surname after it, where it says who it is for:
+ * "tell Leo Rossi hi", "send the deck to Leo Rossi", and the only Leo here is Leo Bianchi. That whole name is
+ * nobody here, and it is not taken for Leo by his first name (the owner's review, 9 December 2026, C18): the
+ * sentence is for nobody here, as one that names a stranger (`peopleStranger`). Told by the capital of the word
+ * after the first name, as a surname is written, and by what follows it: "tell Leo Happy birthday" is Leo, and so
+ * is a name in the words ("tell Anna I met Leo Rossi"). A surname in small letters is not told apart.
+ */
+export function peopleOtherSurname(text: string, people: readonly { name: string }[]): boolean {
+  const said = text.replace(/\s+/g, ' ').trim();
+  const wholes = people.map((person) => person.name.replace(/\s+/g, ' ').trim().toLowerCase());
+  // Somebody here as a list says them, with what joins them: taken off the end of what comes before a name.
+  const callings = people.flatMap((person) => { const whole = person.name.replace(/\s+/g, ' ').trim(); const first = whole.split(' ')[0] ?? ''; return first && first !== whole ? [whole, first] : [whole]; })
+    .filter((name) => name.length >= 2).sort((a, b) => b.length - a.length).map(escaped);
+  const listed = new RegExp(`(?<![\\p{L}\\p{N}])(?:${callings.join('|') || '(?!)'})\\s*(?:,\\s*(?:(?:and|or)\\s+)?|\\s(?:and|or|&)\\s+|&\\s*)$`, 'iu');
+  for (const person of people) {
+    const whole = person.name.replace(/\s+/g, ' ').trim();
+    const [first = '', ...rest] = whole.split(' ');
+    if (rest.length === 0 || first.length < 2) continue;
+    if (people.filter((other) => (other.name.trim().split(/\s+/)[0] ?? '').toLowerCase() === first.toLowerCase()).length !== 1) continue;
+    const theirs = new Set(rest.map((part) => part.toLowerCase()));
+    // A first name that is also a word ("will") is a name only with its capital, as `peopleNamed` reads it.
+    const strict = WORD_NAMES.has(first.toLowerCase());
+    for (const hit of said.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escaped(first)} (\\p{L}[\\p{L}'’-]*)(?:[\\s,.!?;:]+([\\p{L}'’]+))?`, strict ? 'gu' : 'giu'))) {
+      // Only where the name says who it is for, and not inside the words of a sentence that tells somebody. A
+      // name later in a list of them is in that place too: "tell Anna and Leo Rossi hi" (the review of 9 December).
+      let before = said.slice(0, hit.index);
+      for (let was = ''; was !== before;) { was = before; before = before.replace(listed, ''); }
+      const tells = TELLS.exec(said);
+      if (!FOR_WHOM.test(before) || (tells && before.length !== tells[0].length)) continue;
+      const raw = hit[1]!;
+      const next = raw.replace(/['’]s$/u, '');
+      if (!/^\p{Lu}/u.test(next) || theirs.has(next.toLowerCase()) || NOT_A_SURNAME.test(next)) continue;
+      // The whole name of somebody here is nobody else.
+      if (wholes.includes(`${first} ${next}`.toLowerCase())) continue;
+      if (next === raw && !SURNAME_FOLLOWS.test(hit[2] ?? '')) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 const THIRD = /(?<![\p{L}\p{N}'’])(?:(?:he|she|they)(?:['’](?:s|d|ll|re|ve))?|him|his|himself|her|hers|herself|them|their|theirs|themselves|themself)(?![\p{L}\p{N}])/iu;
 
 /**

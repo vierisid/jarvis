@@ -567,8 +567,33 @@ export function wordsName(words: string, recipient: string, known?: readonly Own
     const whole_ = (word: string): boolean => byName.some((one) => partsOf(one).includes(word));
     const names = (word: string, one: OwnerWordPerson): boolean => partsOf(one).some((part) => part === word || (word.length >= 4 && part.startsWith(word) && !whole_(word)));
     const addresses = (word: string): Set<string> => new Set(byName.filter((one) => names(word, one)).map(addressOf));
+    // A whole name that is not theirs does not name them by its first word (review C18, 9 December 2026): "send
+    // it to Anna Bianchi" is not Anna Rossi. A surname is a capitalised word right after the name, as speech and
+    // typing give it; every time the word is said, one that is not a word of their name follows it.
+    const tokens = words.replace(ADDRESS_ANY, ' ').split(/[^\p{L}\p{N}'’]+/u).filter(Boolean);
+    // A word after the name is a surname when what follows it is what follows a whole name ("to Anna Bianchi",
+    // "send Anna Bianchi the report"), not more of a thing ("send Anna Excel sheet"); in small letters, only
+    // when it is a word of the name of somebody else known ("send it to anna bianchi" with a Bianchi known).
+    const otherNames = new Set(known.flatMap((other) => wordsOf(other.name)));
+    const otherSurname = (word: string, one: OwnerWordPerson): boolean => {
+      const at = tokens.flatMap((token, i) => (plain(token) === word ? [i] : []));
+      return at.length > 0 && at.every((i) => {
+        const raw = tokens[i + 1];
+        if (!raw) return false;
+        const next = raw.replace(/['’]s$/u, '');
+        const low = plain(next);
+        if (low.length < 3 || NO_NAME.has(low) || NOT_A_SURNAME.test(low) || partsOf(one).includes(low)) return false;
+        if (/^\p{Lu}\p{Ll}/u.test(next)) return next !== raw || SURNAME_FOLLOWS.test(plain(tokens[i + 2] ?? ''));
+        // In small letters a word closes a whole name when it ends the place after "to" or a verb of sending
+        // ("send the report to anna verdi"), and is no word of time or the like (the review of 9 December 2026).
+        const lead = plain(tokens[i - 1] ?? '');
+        const closes = (TO_WORD.test(lead) || SEND_VERB.test(lead)) && SURNAME_FOLLOWS.test(plain(tokens[i + 2] ?? '')) && !NOT_A_SURNAME_SMALL.test(low);
+        return otherNames.has(low) || closes;
+      });
+    };
+    const them = byName.find((one) => addressOf(one) === address)!;
     // A word that fits two people he knows by different addresses names neither of them: it is asked which.
-    return slot.some((word) => { const fits = addresses(word); return fits.size === 1 && fits.has(address); });
+    return slot.some((word) => { const fits = addresses(word); return fits.size === 1 && fits.has(address) && !otherSurname(word, them); });
   }
   const named = address ? address.slice(0, address.indexOf('@')) : whole;
   const parts = wordsOf(named);
@@ -610,6 +635,12 @@ function strangerTo(recipient: string, known: readonly OwnerWordPerson[] | null)
   return !!address && !!known && known.length > 0 && !known.some((one) => one.byName && addressOf(one) === address);
 }
 
+/** Capitalised words that follow a name and are no surname: days, months, and the like ("send Anna Monday's notes"). */
+const NOT_A_SURNAME = /^(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|today|tomorrow|tonight|please|thanks|thank|here|this|that|the)$/;
+/** What may follow a whole name: nothing, or the start of what is sent or said ("to Anna Bianchi the report"). */
+/** Small words that may end a name's place and are no surname: "send it to anna now". */
+const NOT_A_SURNAME_SMALL = /^(?:too|also|again|asap|first|later|soon|right|back|instead|then|tonight|yesterday|urgently|quickly|directly|only|anyway|as|well)$/;
+const SURNAME_FOLLOWS = /^(?:|the|a|an|my|our|this|that|these|those|his|her|their|its|it|some|all|hi|hello|thanks|please|now|today|tomorrow|and|or|to|if|whether|about|know|i|i'm|i’m)$/;
 const ADDRESS_ANY = /[^\s<>"'(),;“”‘\[\]]+@[^\s<>"'(),;“”\[\]]+/g;
 /** The first address in a recipient, lower case, accents kept. Empty when there is none. */
 function mailAddressIn(recipient: string): string {
