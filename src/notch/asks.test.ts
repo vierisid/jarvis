@@ -3,7 +3,7 @@ import { NOTCH_DAY_ONE_ORDER, attachNotchDayOne, type NotchDayOne, type NotchDay
 import { NotchSettings } from './settings.ts';
 import { Database } from 'bun:sqlite';
 import type { BriefChatEvent, BriefChatPayload, BriefTurnRef, BriefTurnState } from '../brief/contracts.ts';
-import { NOTCH_HEARD_MS, NOTCH_HOME_WAITING, NOTCH_LAST_ANSWER_MS, NOTCH_NOT_CAUGHT, NotchFilesNotKept, answerShape, attachNotchAsks, lastAnswerAgain, ledgerDetail, ledgerWord, plainLines, rememberSentence } from './asks.ts';
+import { NOTCH_CARRIED_UNKNOWN, NOTCH_HEARD_MS, NOTCH_HOME_WAITING, NOTCH_LAST_ANSWER_MS, NOTCH_NOT_CAUGHT, NotchFilesNotKept, answerShape, attachNotchAsks, lastAnswerAgain, ledgerDetail, ledgerWord, plainLines, rememberSentence } from './asks.ts';
 import type { NotchAskFile, NotchAsksDeps, NotchRemembered, NotchTurnDoor } from './asks.ts';
 import { NOTCH_HOME_BUTTON, NotchInbox } from './inbox.ts';
 import type { NotchAsksFor } from './intents.ts';
@@ -21,7 +21,7 @@ const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await P
 /** A turn store that does what it is told, turn by turn. */
 function fakeDoor() {
   const listeners = new Set<(event: BriefChatEvent) => void>();
-  const turns = new Map<string, { ref: BriefTurnRef; text: string; state: BriefTurnState; reply: string; error?: { code: string; message: string }; who?: string | null; real?: boolean; asksFor?: unknown; covers?: readonly string[] | null }>();
+  const turns = new Map<string, { ref: BriefTurnRef; text: string; state: BriefTurnState; reply: string; error?: { code: string; message: string }; who?: string | null; real?: boolean; asksFor?: unknown; covers?: readonly string[] | null; earlier?: readonly string[] | null }>();
   let sequence = 0;
   let busy = false;
   let ready = true;
@@ -39,7 +39,7 @@ function fakeDoor() {
       if (busy) throw Object.assign(new Error('Conversation already has an active turn'), { status: 409 });
       if (turns.has(turn.turnId)) return;
       turns.set(turn.turnId, { ref: { conversationId: turn.conversationId, turnId: turn.turnId, requestId: turn.requestId }, text: turn.text, state: 'running', reply: '',
-        who: turn.standing?.origin ?? null, real: isUnusedStanding(turn.standing), asksFor: 'asksFor' in turn ? turn.asksFor : 'not given', covers: turn.standing?.covers ?? null });
+        who: turn.standing?.origin ?? null, real: isUnusedStanding(turn.standing), asksFor: 'asksFor' in turn ? turn.asksFor : 'not given', covers: turn.standing?.covers ?? null, earlier: turn.standing?.earlier ?? null });
     },
     cancel(ref) { if (turns.get(ref.turnId)?.state === 'running') emit(ref.turnId, { kind: 'terminal', state: 'cancelled' }); },
     onEvent(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
@@ -62,6 +62,8 @@ function fakeDoor() {
     asksFor: (): unknown[] => [...turns.values()].map((turn) => turn.asksFor),
     /** What the standing of each turn says its words cover, as the door was given it. */
     covers: (): (readonly string[] | null | undefined)[] => [...turns.values()].map((turn) => turn.covers),
+    /** What the turns before each turn read, as its standing carries it. */
+    earlier: (): (readonly string[] | null)[] => [...turns.values()].map((turn) => turn.earlier ?? null),
     /** Who wrote the words of each turn, as the door was told, and whether what it was told is the notch's own mint. */
     who: (): [string | null, boolean][] => [...turns.values()].map((turn) => [turn.who ?? null, turn.real === true]),
   };
@@ -2764,5 +2766,28 @@ describe('"repeat that" reads the last answer of the last ten minutes', () => {
     now += 60_000;
     answered('d', 'line one\nline two\nline three\nline four\nline five');
     expect(lastAnswerAgain(ledger.asked(12), now)).toMatchObject({ say: null, heading: 'I said' });
+  });
+});
+
+// The review of 7 December 2026 (C12): the turns whose reads go with the next were picked from the last 21 instructions
+// of every kind, so a turn of the conversation could fall out behind the notch's own commands.
+describe('what the turns before read goes with the next, counted among that conversation\'s turns', () => {
+  test('a turn before many of the notch\'s own commands still hands on what it read', async () => {
+    const h = harness({ deps: { side: (text) => (text === 'undo' ? { did: 'Took back my last paste.', run: () => {} } : null) } });
+    const clear = async (): Promise<void> => { for (let i = 0; i < 5 && h.line(); i++) await h.answer('done'); };
+    await h.type('summarise the page');
+    await settle();
+    h.door.end(h.door.running());
+    await settle();
+    await clear();
+    for (let i = 0; i < 25; i++) { await h.type('undo'); await settle(); await clear(); }
+    expect(h.ledger.asked(40).filter((row) => row.kind === 'notch')).toHaveLength(25);
+    await h.type('now send it');
+    await settle();
+    const earlier = h.door.earlier();
+    expect(earlier).toHaveLength(2);
+    // Its reads are not known here (it ran before anything kept them): taken as read.
+    expect(earlier[1]).toEqual([NOTCH_CARRIED_UNKNOWN]);
+    expect(earlier[0]).toEqual([]);
   });
 });

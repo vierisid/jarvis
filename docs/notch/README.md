@@ -471,9 +471,12 @@ What holds for all of them:
     A new request started clean, though what a page or a file had said a
     moment ago was still in the conversation: text hidden there could act
     in the next request with nothing asked. Asked whether to close that,
-    he said yes. So the last 20 instructions of the conversation, no older
+    he said yes. So the last 20 turns of the conversation, no older
     than 12 hours, hand on what they read (`carried` in `asks.ts`,
-    `TurnStanding.earlier`), and one whose reads are not known is taken as
+    `turnsOf` in `ledger.ts`, `TurnStanding.earlier`); only turns of that
+    conversation are counted, where the last 21 instructions of any kind
+    were, so a turn could fall out behind the notch's own commands (review
+    of 7 December 2026), and one whose reads are not known is taken as
     having read. With anything handed on, the turn counts as having read
     outside content from its first step, for what is held to his words: a
     send, and what guards the machine. It does not count for a click

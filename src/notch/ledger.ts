@@ -221,6 +221,17 @@ export class NotchLedger {
     ).all(limit).map(parse);
   }
 
+  /**
+   * The turns of one conversation, newest first: at most `limit`, none made before `since`, and not `except` (the
+   * turn that asks). Only turns of that conversation count towards the limit (review of 7 December 2026, C12: the
+   * last instructions of every kind and every conversation were counted, so a turn of this one could fall out).
+   */
+  turnsOf(conversationId: string, since: number, limit: number, except = ''): NotchAskRow[] {
+    return this.db.query<Stored, [string, number, string, number]>(
+      "SELECT * FROM notch_asks WHERE kind = 'turn' AND conversation_id = ? AND created_at >= ? AND id != ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+    ).all(conversationId, since, except, limit).map(parse);
+  }
+
   /** Drops rows older than `days`, and holds of the keys in which nothing was caught after a day. */
   prune(days = 90): void {
     const now = this.now();

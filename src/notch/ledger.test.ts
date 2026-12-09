@@ -113,3 +113,43 @@ describe('the ledger of what was asked on the notch', () => {
     expect(new NotchLedger(db).get('a')?.heard).toBe('kept');
   });
 });
+
+// The review of 7 December 2026 (C12): what the turns before one read went with it from the last 21 instructions of
+// any kind and any conversation, so a turn of this conversation could fall out behind the others.
+describe('the turns of one conversation, for what they read', () => {
+  test('only turns of that conversation count, at most as many as asked, none older than asked, never the one that asks', () => {
+    const { ledger: l, tick } = ledger();
+    let n = 0;
+    const turn = (conversation: string): string => {
+      const id = `t${++n}`;
+      l.open(id, 'typed', `words ${id}`);
+      l.claim(id, 'turn', { conversationId: conversation, turnId: `turn-${id}`, requestId: `r-${id}` });
+      l.finish(id, 'done', { answer: 'ok' });
+      tick(1000);
+      return id;
+    };
+    const other = (kind: 'remember' | 'notch'): void => {
+      const id = `o${++n}`;
+      l.open(id, 'typed', `words ${id}`);
+      l.claim(id, kind);
+      l.finish(id, 'done', { answer: 'ok' });
+      tick(1000);
+    };
+    const oldest = turn('c1');
+    const mine = Array.from({ length: 19 }, () => turn('c1'));
+    // Many of another conversation, and many that were no turn: they push nothing of c1 out.
+    for (let i = 0; i < 30; i++) { turn('c2'); other(i % 2 ? 'remember' : 'notch'); }
+    const asking = turn('c1');
+    const got = l.turnsOf('c1', 0, 20, asking).map((row) => row.id);
+    expect(got).toEqual([...mine].reverse().concat(oldest));
+    // At most as many as asked: the oldest is the one left out.
+    expect(l.turnsOf('c1', 0, 19, asking).map((row) => row.id)).toEqual([...mine].reverse());
+    // The one that asks is not among them; without it named, it is the newest.
+    expect(l.turnsOf('c1', 0, 20).map((row) => row.id)[0]).toBe(asking);
+    // None made before `since`: the boundary is kept.
+    const first = l.get(oldest)!.createdAt;
+    expect(l.turnsOf('c1', first, 50, asking).map((row) => row.id)).toContain(oldest);
+    expect(l.turnsOf('c1', first + 1, 50, asking).map((row) => row.id)).not.toContain(oldest);
+    expect(l.turnsOf('c3', 0, 50)).toEqual([]);
+  });
+});

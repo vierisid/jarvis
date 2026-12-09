@@ -1617,12 +1617,11 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
    * `NOTCH_CARRIED_MS`) hand on what they read. One whose reads are not known is taken as having read.
    */
   const carried = (id: string, conversationId: string): string[] => {
-    const since = Date.now() - NOTCH_CARRIED_MS;
     const marks = new Set<string>();
     let rows: NotchAskRow[] = [];
-    try { rows = ledger.asked(NOTCH_CARRIED_TURNS + 1); } catch { return [NOTCH_CARRIED_UNKNOWN]; }
-    for (const row of rows.filter((one) => one.id !== id).slice(0, NOTCH_CARRIED_TURNS)) {
-      if (row.kind !== 'turn' || row.conversationId !== conversationId || row.createdAt < since) continue;
+    // The last turns of this conversation: those of another, and what was no turn, are not counted among them.
+    try { rows = ledger.turnsOf(conversationId, Date.now() - NOTCH_CARRIED_MS, NOTCH_CARRIED_TURNS, id); } catch { return [NOTCH_CARRIED_UNKNOWN]; }
+    for (const row of rows) {
       const read = row.turnId ? turnOutsideRead(row.turnId) : null;
       if (read === null) marks.add(NOTCH_CARRIED_UNKNOWN); else for (const mark of read) marks.add(mark);
     }
