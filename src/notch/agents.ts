@@ -209,7 +209,8 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
     const without = `${rest.slice(0, found.at)} ${rest.slice(found.end)}`.replace(/\s+/g, ' ').replace(/(?:\s*,)+\s*,/g, ',').replace(/^[\s,]+|[\s,]+$/g, '');
     for (const text of [found.text, without]) {
       const read = scheduleIn(text, stored);
-      if (read && weeksInSchedule(rest, found, read.rest)) { every = found; schedule = read; break; }
+      // Every day is no day of a week: "every day ... every 2 weeks" keeps its weeks in the job, as said.
+      if (read && !/^day\b/.test(read.when) && weeksInSchedule(rest, found, read.rest)) { every = found; schedule = read; break; }
     }
   }
   if (!every) schedule = scheduleIn(rest, stored);
@@ -331,7 +332,9 @@ function weeksInSchedule(text: string, found: { at: number; end: number }, job: 
   if (text.slice(found.end).includes(what)) return true;
   // Before them, the weeks close the sentence or follow its day or hour. Not when the job says something of its
   // own that the weeks may be about: "remind me that payroll is every 2 weeks".
-  return text.slice(0, found.at).includes(what) && !/\b(?:that|which|who|whose|because|when|whenever|if|whether|is|are|was|were)\b/i.test(what);
+  // Nor when the job ends in a word that wants the weeks after it: "send Sam the summary of every other week".
+  return text.slice(0, found.at).includes(what) && !/\b(?:that|which|who|whose|because|when|whenever|if|whether|is|are|was|were)\b/i.test(what)
+    && !/\b(?:of|for|from|about|during|covering|over|in|on|to|at|by|with|per|since|until|into|across|through|the|a|an|and|or|but|than|each|every|this|that|my|your|our|their|his|her|its)$/i.test(what);
 }
 
 export interface NotchAgent {

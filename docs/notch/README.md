@@ -4156,7 +4156,14 @@ other.
     `src/notch/agents.ts`), from two weeks to eight. They are read from
     the schedule only, said before the job or after all of it: "every day
     send me the fortnightly report" is every day, and its job is the
-    fortnightly report word for word (review of 7 December 2026). The line says "Every
+    fortnightly report word for word (review of 7 December 2026). Said
+    after the job they are the schedule's when they close the sentence or
+    stand after the day or the hour ("every Monday at 9 send the report
+    every other week"), not when the job ends in a word that wants them
+    ("the summary of every other week") nor on every day. Where it stops:
+    with words after them ("... every 2 weeks to Leo", "... please") they
+    stay in the job, word for word, and what is made is by the week; the
+    line shows it. The line says "Every
     2 weeks on Monday at 9:00, send Leo the numbers.", and its lit time is
     the day and the hour, changed as for any agent. What the product's
     workflows can keep is a week, so what is built is the same job by the

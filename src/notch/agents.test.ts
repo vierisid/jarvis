@@ -373,6 +373,15 @@ describe('make an agent', () => {
       ['every Monday at 9, every other week, send the report', 'Monday at 9:00', 'send the report'],
       ['make an agent that sends the report on every other Monday', 'Monday at 9:00', 'send the report'],
     ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job, weeks: 2 }]);
+    // A job that ends in a word wanting the weeks after it keeps them, word for word, and is by the week; so does
+    // one on every day, which is no day of a week (review of phase 2).
+    for (const [said, when, job] of [
+      ['every Monday send Sam the summary of every other week', 'Monday at 9:00', 'send Sam the summary of every other week'],
+      ['every Monday send the numbers for every other week', 'Monday at 9:00', 'send the numbers for every other week'],
+      ['every Monday send the report covering every other week', 'Monday at 9:00', 'send the report covering every other week'],
+      ['every Monday email Anna about every other week', 'Monday at 9:00', 'email Anna about every other week'],
+      ['every day send me the report every 2 weeks', 'day at 9:00', 'send me the report every 2 weeks'],
+    ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job }]);
     // Said first, but the job that is left is not the owner's own words: the hour was taken out of it. No agent.
     expect(agentSentence('every 2 weeks tell Sam every day at 9 the numbers')).toBeNull();
   });

@@ -637,6 +637,9 @@ can you make an agent that sends the report every 2 weeks on Monday => every 2 w
 every Monday at 9 send the report every other week => every 2 weeks, Monday at 9:00 | send the report
 every Monday and Friday at 9 every 2 weeks send the report => every 2 weeks, Monday and Friday at 9:00 | send the report
 make an agent that sends the report on every other Monday => every 2 weeks, Monday at 9:00 | send the report
+# Not when the job ends in a word that wants them after it, nor on every day (review of phase 2): weekly, word for word.
+every Monday send Sam the summary of every other week => Monday at 9:00 | send Sam the summary of every other week
+every day send me the report every 2 weeks => day at 9:00 | send me the report every 2 weeks
 every monday at 9, friday at 4pm send the report => no agent
 every day send me the news at 5.10 => day at 17:10 (read as the afternoon) | send me the news
 ogni lunedì manda i numeri a Sam => no agent
