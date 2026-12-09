@@ -388,6 +388,7 @@ paste => turn
 # Only the plain words of undo are the notch's in a reply: the rest is the answer, written for the assistant (review of
 # 7 December 2026, C6). Pause is the control word, asked of the notch however politely; not the speaker's own wish.
 undo that => teach: Took back my last paste.
+undo please => teach: Took back my last paste.
 please revert that => turn
 can you undo that => turn
 can you pause => pause: Stopped everything.

@@ -149,7 +149,9 @@ export function runItRequest(text: string): { count: number | null } | null {
  * there is asked of the assistant, not of the notch (review of 7 December 2026, C6).
  */
 export function undoRequest(text: string, options: { bare?: boolean } = {}): boolean {
-  if (new RegExp(`^${LEAD}(?:undo|take (?:it|that) back|annulla)(?: (?:it|that|this|the paste|my paste|your paste|the last (?:one|thing|paste)))?[\\s.!]*$`, 'i').test(text.trim())) return true;
+  // With the words of thanks after it ("undo please", "annulla per favore"), still the plain word.
+  const tail = text.trim().replace(/(?:[,\s]+(?:please|thanks|thank you|now|per favore|grazie))+[\s.!]*$/i, '');
+  if (new RegExp(`^${LEAD}(?:undo|take (?:it|that) back|annulla)(?: (?:it|that|this|the paste|my paste|your paste|the last (?:one|thing|paste)))?[\\s.!]*$`, 'i').test(tail)) return true;
   if (options.bare) return false;
   // And said as people say it: "can you undo that", "oops undo", "undo that please", "would you undo that for
   // me", "revert that", "undo what you just did". Not the speaker's own wish ("I want to undo that"): that says

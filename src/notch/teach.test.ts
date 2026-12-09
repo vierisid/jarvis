@@ -96,8 +96,9 @@ describe('what is said to start, to end and to run a showing', () => {
     for (const said of ['I want to undo that', 'I need to undo that', "I'd like to undo that", 'I would like to revert that', 'ok I want to undo it']) expect([said, undoRequest(said)]).toEqual([said, false]);
     expect(undoRequest('I want you to undo that')).toBe(true);
     // In a reply to the assistant's question, only the plain words: the rest is the answer, written for the assistant.
-    for (const said of ['undo', 'undo that', 'ok undo it', 'take it back', 'Jarvis, undo that']) expect([said, undoRequest(said, { bare: true })]).toEqual([said, true]);
-    for (const said of ['please revert that', 'revert that', 'can you undo that', 'undo that please', 'oops undo', 'would you undo that for me']) {
+    // With the words of thanks after it, still the plain word (review of phase 2).
+    for (const said of ['undo', 'undo that', 'ok undo it', 'take it back', 'Jarvis, undo that', 'undo please', 'undo that please', 'please undo', 'undo it now', 'annulla per favore']) expect([said, undoRequest(said, { bare: true })]).toEqual([said, true]);
+    for (const said of ['please revert that', 'revert that', 'can you undo that', 'oops undo', 'would you undo that for me']) {
       expect([said, undoRequest(said, { bare: true })]).toEqual([said, false]);
       expect([said, undoRequest(said)]).toEqual([said, true]);
     }

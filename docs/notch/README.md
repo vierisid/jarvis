@@ -3965,8 +3965,11 @@ other.
     say what he means to do, and stopped everything or took back a paste;
     "I want you to pause" is still the word), and in a reply to the
     assistant's question only the plain words of undo are the notch's
-    ("undo", "undo that"): "please revert that" there is the answer,
-    written for the assistant. With a draft open it was the bare "undo"
+    ("undo", "undo that", with "please" or "thanks" before or after):
+    "please revert that" there is the answer, written for the assistant.
+    The wish rule narrows the owner's "stop everything" of 3 December:
+    "I want to stop everything" is not the pause, "stop everything" and
+    "I need you to stop everything" are. With a draft open it was the bare "undo"
     already (rule 270's B14).
 261. **Every intent says what kind of act it is.** None, answer, screen,
     send, create, command, install or settings (`act`, described at the top

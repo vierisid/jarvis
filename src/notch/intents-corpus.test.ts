@@ -664,7 +664,7 @@ const ROWS: Record<string, [number, number]> = {
   '@ route job reply': [22, 0],
   '@ route job front reply': [2, 0],
   '@ route job reply spoken': [4, 0],
-  '@ route reply': [20, 0],
+  '@ route reply': [21, 0],
   '@ route held': [8, 0],
   '@ route draft spoken': [28, 0],
   '@ route line spoken': [15, 0],
@@ -685,7 +685,7 @@ const ROWS: Record<string, [number, number]> = {
   '@ when word-day': [6, 0],
   '@ when word-free': [2, 0],
 };
-const TOTALS = { routing: 376, routingWrong: 0, times: 131, timesWrong: 0 };
+const TOTALS = { routing: 377, routingWrong: 0, times: 131, timesWrong: 0 };
 
 const read = corpus();
 /** For every routing row, the intents that matched its sentence when it was decided, the one that took it first. */
