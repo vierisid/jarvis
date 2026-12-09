@@ -206,9 +206,9 @@ test("an accepted history entry restores the real Settings tab without remountin
   }) as typeof fetch;
   await mount(<Settings mode="expanded" />);
   const nav = new NavigationCompatibility(browserNavigationHost({ roomAvailable: () => false, canLeave: async () => true, explain() {}, revealConversationItem() {} })); nav.setAccess(cap);
-  await React.act(async () => { await nav.navigate("realtime-voice"); });
+  await React.act(async () => { await nav.navigate("voice-settings"); });
   const voiceURL = location.href;
-  expect(element.querySelector('[aria-selected="true"]')?.textContent).toBe("Voice");
+  expect(element.querySelector('[aria-selected="true"]')?.textContent).toBe("Channels");
   await React.act(async () => { await nav.navigate("devices"); });
   const settingsRoot = element.firstElementChild;
   expect(element.querySelector('[aria-selected="true"]')?.textContent).toBe("Sidecar");
@@ -217,10 +217,10 @@ test("an accepted history entry restores the real Settings tab without remountin
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
   expect(element.firstElementChild).toBe(settingsRoot);
-  expect(element.querySelector('[aria-selected="true"]')?.textContent).toBe("Voice");
+  expect(element.querySelector('[aria-selected="true"]')?.textContent).toBe("Channels");
   await mount(<p>Another retained room</p>);
   await mount(<Settings mode="expanded" />);
-  expect(element.querySelector('[aria-selected="true"]')?.textContent).toBe("Voice");
+  expect(element.querySelector('[aria-selected="true"]')?.textContent).toBe("Channels");
   const { requestSettingsTab } = await import("../../v2/shell/settings-tab-request");
   await React.act(async () => { requestSettingsTab("sidecar"); });
   await mount(<p>Another retained room</p>);

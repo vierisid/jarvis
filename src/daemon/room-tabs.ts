@@ -13,7 +13,7 @@
  */
 
 export const ROOM_TABS = {
-  settings: ['general', 'profile', 'llm', 'channels', 'voice', 'integrations', 'billing', 'sidecar'],
+  settings: ['general', 'profile', 'llm', 'channels', 'integrations', 'billing', 'sidecar'],
   agents: ['command', 'orbital', 'builder'],
   authority: ['approvals', 'audit', 'grants', 'learning'],
   memory: ['constellation', 'explorer', 'browser'],

@@ -4002,14 +4002,6 @@ function ackForRoomAction(ra: HeldRoomAction, title: string): string {
       return a.provider
         ? `Setting STT to ${String(a.provider)}.`
         : `Updating STT provider.`;
-    case 'enable_tts':
-      return `Turning on text to speech.`;
-    case 'disable_tts':
-      return `Turning off text to speech.`;
-    case 'set_tts_provider':
-      return a.provider ? `Switching TTS to ${String(a.provider)}.` : `Updating TTS provider.`;
-    case 'set_tts_voice':
-      return a.voice ? `Setting voice to ${String(a.voice)}.` : `Updating voice.`;
     case 'restart_daemon':
       return `Restarting Jarvis. The dashboard will reconnect in a few seconds.`;
     case 'replay_onboarding': {

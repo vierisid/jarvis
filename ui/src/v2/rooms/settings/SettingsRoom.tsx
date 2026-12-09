@@ -5,7 +5,6 @@ import {
   Cog,
   CreditCard,
   MessagesSquare,
-  Mic,
   Server,
   UserCircle2,
   type LucideIcon,
@@ -25,7 +24,6 @@ import { GeneralTab } from "./tabs/GeneralTab";
 import { ProfileTab } from "./tabs/ProfileTab";
 import { LLMTab } from "./tabs/LLMTab";
 import { ChannelsTab } from "./tabs/ChannelsTab";
-import { VoiceTab } from "./tabs/VoiceTab";
 import { IntegrationsTab } from "./tabs/IntegrationsTab";
 import { SidecarTab } from "./tabs/SidecarTab";
 import { BillingTab } from "./tabs/BillingTab";
@@ -45,7 +43,6 @@ const TAB_META: Record<SettingsTab, { label: string; icon: LucideIcon }> = {
   profile: { label: "Profile", icon: UserCircle2 },
   llm: { label: "LLM", icon: Bot },
   channels: { label: "Channels", icon: MessagesSquare },
-  voice: { label: "Voice", icon: Mic },
   integrations: { label: "Integrations", icon: Cable },
   billing: { label: "Billing", icon: CreditCard },
   sidecar: { label: "Sidecar", icon: Server },
@@ -250,29 +247,6 @@ export function SettingsRoomBody({ mode }: { mode: RoomBodyMode }) {
         setTab("channels");
         return answerFrom(data.setSTTProvider(provider as any));
       }
-      case "enable_tts": {
-        setTab("channels");
-        return answerFrom(data.setTTS({ enabled: true }));
-      }
-      case "disable_tts": {
-        setTab("channels");
-        return answerFrom(data.setTTS({ enabled: false }));
-      }
-      case "set_tts_provider": {
-        const provider = String(args.provider).toLowerCase();
-        if (!["edge", "elevenlabs", "sarvam"].includes(provider)) return false;
-        setTab("channels");
-        return answerFrom(data.setTTS({ provider: provider as any }));
-      }
-      case "set_tts_voice": {
-        // Not String(args.voice): a voice left out became the voice
-        // "undefined", which no card showed (#1008).
-        const voice = typeof args.voice === "string" ? args.voice.trim() : "";
-        if (!voice) return false;
-        setTab("channels");
-        return answerFrom(data.setTTS({ voice }));
-      }
-
       // ── General ──
       case "restart_daemon": {
         // Answered from the route, so a restart it refuses (no keepalive
@@ -385,7 +359,6 @@ export function SettingsRoomBody({ mode }: { mode: RoomBodyMode }) {
             {tab === "profile" && <ProfileTab data={data} onToast={showToast} />}
             {tab === "llm" && <LLMTab data={data} onToast={showToast} />}
             {tab === "channels" && <ChannelsTab data={data} onToast={showToast} />}
-            {tab === "voice" && <VoiceTab data={data} onToast={showToast} />}
             {tab === "integrations" && <IntegrationsTab data={data} onToast={showToast} />}
             {tab === "billing" && showBilling && <BillingTab data={data} onToast={showToast} />}
             {tab === "sidecar" && <SidecarTab data={data} onToast={showToast} />}

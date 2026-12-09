@@ -110,13 +110,13 @@ describe('ROOM_ACTIONS matches the rooms\' handlers', () => {
   });
 
   test('isRoomAction fails closed', () => {
-    expect(isRoomAction('settings', 'enable_tts')).toBe(true);
+    expect(isRoomAction('settings', 'enable_telegram')).toBe(true);
     expect(isRoomAction('settings', 'set_primary_llm')).toBe(false);
     expect(isRoomAction('usage', 'switch_tab')).toBe(false);
     expect(isRoomAction('__proto__', 'toString')).toBe(false);
     expect(isRoomAction('constructor', 'name')).toBe(false);
     expect(isRoomAction('settings', undefined)).toBe(false);
-    expect(isRoomAction('settings', ['enable_tts'])).toBe(false);
+    expect(isRoomAction('settings', ['enable_telegram'])).toBe(false);
   });
 });
 
@@ -896,7 +896,7 @@ describe('a side-effecting room action is answered from its settled work (#1015)
     // Not vacuous: every side-effecting action in the table was read.
     const listed = Object.entries(ROOM_ACTIONS).flatMap(([room, a]) => Object.keys(a).filter((x) => !isPresentationRoomAction(room, x)));
     expect(cases.length).toBe(listed.length);
-    expect(cases.length).toBeGreaterThan(30);
+    expect(cases.length).toBeGreaterThan(26);
     const early = cases.flatMap(({ room, action, nodes }) => earlyAnswers(nodes).map((e) => `${room}/${action}: ${e}`));
     expect(early).toEqual([]);
     const around = workAroundSwitch();

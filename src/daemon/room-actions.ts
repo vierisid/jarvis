@@ -68,10 +68,6 @@ export const ROOM_ACTIONS = {
     enable_discord: ['modify_settings'],
     disable_discord: ['modify_settings'],
     set_stt_provider: ['modify_settings'],
-    enable_tts: ['modify_settings'],
-    disable_tts: ['modify_settings'],
-    set_tts_provider: ['modify_settings'],
-    set_tts_voice: ['modify_settings'],
     // Restarts the 24/7 service through launchctl or systemctl.
     restart_daemon: ['execute_command'],
     // Scope "all" (the default) clears the user profile.

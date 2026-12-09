@@ -3,40 +3,11 @@ import { RotateCcw } from "lucide-react";
 import type {
   STTProvider,
   SettingsHook,
-  TTSProvider,
 } from "../useSettingsData";
 import { allowedFieldText, allowedToSend, parseDiscordIds, parseTelegramIds } from "./channel-ids";
 import { settingsFocusFromHref } from "../../../shell/settings-tab-request";
 import { ownerNotice, recipientNotice } from "./channel-recipient";
 
-import { UJ_VOICES, EDGE_VOICES } from "../../../../../../src/comms/voice-options";
-
-const EDGE_RATES = [
-  { id: "-20%", label: "Slow" },
-  { id: "+0%", label: "Normal" },
-  { id: "+15%", label: "Fast" },
-  { id: "+30%", label: "Very fast" },
-];
-
-const SARVAM_LANGUAGES = [
-  "en-IN",
-  "hi-IN",
-  "ta-IN",
-  "te-IN",
-  "kn-IN",
-  "ml-IN",
-];
-
-const SARVAM_SPEAKERS = [
-  "anushka",
-  "amit",
-  "priya",
-  "rohan",
-  "simran",
-  "kabir",
-  "arya",
-  "hitesh",
-];
 
 // #908: an enabled channel needs at least one ID; only listed users may
 // message the bot. #909/#916: the first ID is the channel's owner, the only
@@ -84,12 +55,6 @@ function RecipientNotice({ text }: { text: string | null }) {
   );
 }
 
-interface ElevenLabsVoice {
-  voice_id: string;
-  name: string;
-  category: string;
-}
-
 export function ChannelsTab({
   data,
   onToast,
@@ -97,7 +62,7 @@ export function ChannelsTab({
   data: SettingsHook;
   onToast: (text: string, tone?: "ok" | "warn") => void;
 }) {
-  const { channelStatus, channelCfg, sttCfg, ttsCfg } = data;
+  const { channelStatus, channelCfg, sttCfg } = data;
 
   // A link can ask for speech-to-text to be what is in view
   // (`?settingsFocus=stt`): it is the third part of a long tab, below two
@@ -130,11 +95,6 @@ export function ChannelsTab({
   const [sttEndpoint, setSttEndpoint] = useState("http://localhost:8080");
   const [sttServerType, setSttServerType] = useState("whisper_cpp");
 
-  // TTS extras
-  const [elKey, setElKey] = useState("");
-  const [elVoices, setElVoices] = useState<ElevenLabsVoice[]>([]);
-  const [elVoicesLoading, setElVoicesLoading] = useState(false);
-  const [sarvKey, setSarvKey] = useState("");
 
   // Seed editable fields from the server config. Depend on the primitive
   // *values*, not the `channelCfg`/`sttCfg` objects: those get a fresh
@@ -157,17 +117,6 @@ export function ChannelsTab({
     if (sttCfg?.local_endpoint) setSttEndpoint(sttCfg.local_endpoint);
     if (sttCfg?.local_server_type) setSttServerType(sttCfg.local_server_type);
   }, [sttCfg?.local_endpoint, sttCfg?.local_server_type]);
-
-  useEffect(() => {
-    if (ttsCfg?.provider !== "elevenlabs") return;
-    if (!ttsCfg?.elevenlabs?.has_api_key) return;
-    setElVoicesLoading(true);
-    fetch("/api/tts/voices?provider=elevenlabs")
-      .then((r) => (r.ok ? r.json() : []))
-      .then((v) => setElVoices(Array.isArray(v) ? v : []))
-      .catch(() => setElVoices([]))
-      .finally(() => setElVoicesLoading(false));
-  }, [ttsCfg?.provider, ttsCfg?.elevenlabs?.has_api_key]);
 
   return (
     <div>
@@ -510,348 +459,6 @@ export function ChannelsTab({
         )}
       </section>
 
-      {/* TTS */}
-      <section className="v2-set__section">
-        <div className="v2-set__section-head">
-          <div>
-            <h3 className="v2-set__section-title">Text-to-Speech (TTS)</h3>
-            <div className="v2-set__section-sub">
-              Voice responses from Pillow via the dashboard. Hot-reloaded.
-            </div>
-          </div>
-        </div>
-
-        <label className="v2-set__toggle-row">
-          <button
-            type="button"
-            className="v2-set__toggle"
-            data-checked={!!ttsCfg?.enabled}
-            aria-checked={!!ttsCfg?.enabled}
-            role="switch"
-            onClick={async () => {
-              const r = await data.setTTS({ enabled: !ttsCfg?.enabled });
-              onToast(r.message, r.ok ? "ok" : "warn");
-            }}
-          />
-          <span>Enable TTS</span>
-        </label>
-
-        <div className="v2-set__field">
-          <label className="v2-set__field-label">Provider</label>
-          <div style={{ display: "flex", gap: "var(--s-2)", alignItems: "center" }}>
-            <select
-              className="v2-set__select"
-              value={ttsCfg?.provider ?? "edge"}
-              onChange={async (e) => {
-                const r = await data.setTTS({ provider: e.target.value as TTSProvider });
-                onToast(r.message, r.ok ? "ok" : "warn");
-              }}
-            >
-              {ttsCfg?.usejarvis_available && (
-                <option value="usejarvis">Pillow AI (included)</option>
-              )}
-              <option value="edge">Edge TTS (free)</option>
-              <option value="elevenlabs">ElevenLabs (API key)</option>
-              <option value="sarvam">Sarvam AI (Indian languages)</option>
-            </select>
-            {ttsCfg?.usejarvis_available && ttsCfg?.provider !== "usejarvis" && (
-              <button
-                type="button"
-                className="v2-set__btn v2-set__btn--icon"
-                title="Reset to your plan's included voice"
-                aria-label="Reset to your plan's included voice"
-                onClick={async () => {
-                  const r = await data.resetVoiceProvider("tts");
-                  onToast(r.message, r.ok ? "ok" : "warn");
-                }}
-              >
-                <RotateCcw size={14} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {ttsCfg?.provider === "usejarvis" && (
-          <div className="v2-set__field">
-            <label className="v2-set__field-label">Voice</label>
-            <select
-              className="v2-set__select"
-              value={UJ_VOICES.includes(ttsCfg?.voice ?? "") ? (ttsCfg?.voice as string) : "alloy"}
-              onChange={async (e) => {
-                const r = await data.setTTS({ voice: e.target.value });
-                onToast(r.message, r.ok ? "ok" : "warn");
-              }}
-            >
-              {UJ_VOICES.map((v) => (
-                <option key={v} value={v}>
-                  {v.charAt(0).toUpperCase() + v.slice(1)}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className="v2-set__btn"
-              onClick={async () => {
-                const voice = UJ_VOICES.includes(ttsCfg?.voice ?? "") ? ttsCfg?.voice : "alloy";
-                const res = await fetch("/api/tts/preview", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ provider: "usejarvis", voice }),
-                });
-                if (!res.ok) {
-                  const body = await res.json().catch(() => ({ error: "Preview failed" }));
-                  onToast((body as { error?: string }).error ?? "Preview failed", "warn");
-                  return;
-                }
-                const buf = await res.arrayBuffer();
-                const url = URL.createObjectURL(new Blob([buf], { type: "audio/mpeg" }));
-                const a = new Audio(url);
-                a.onended = () => URL.revokeObjectURL(url);
-                await a.play().catch(() => URL.revokeObjectURL(url));
-              }}
-            >
-              Listen
-            </button>
-          </div>
-        )}
-
-        {ttsCfg?.provider === "edge" && (
-          <>
-            {ttsCfg?.edge_unavailable ? (
-              <div className="v2-set__hint v2-set__hint--warn" role="status">
-                Edge TTS is unavailable in this region: Microsoft's service refused the connection, so Pillow
-                cannot speak with it. Choose another provider above.
-              </div>
-            ) : (
-              <div className="v2-set__hint">
-                Edge TTS is a free Microsoft service that is not available in every region. If Pillow stays
-                silent, choose another provider above.
-              </div>
-            )}
-            <div className="v2-set__field">
-              <label className="v2-set__field-label">Voice</label>
-              <select
-                className="v2-set__select"
-                value={ttsCfg?.voice ?? "en-US-AriaNeural"}
-                onChange={async (e) => {
-                  const r = await data.setTTS({ voice: e.target.value });
-                  onToast(r.message, r.ok ? "ok" : "warn");
-                }}
-              >
-                {EDGE_VOICES.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="v2-set__field">
-              <label className="v2-set__field-label">Speaking rate</label>
-              <select
-                className="v2-set__select"
-                value={ttsCfg?.rate ?? "+0%"}
-                onChange={async (e) => {
-                  const r = await data.setTTS({ rate: e.target.value });
-                  onToast(r.message, r.ok ? "ok" : "warn");
-                }}
-              >
-                {EDGE_RATES.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </>
-        )}
-
-        {ttsCfg?.provider === "elevenlabs" && (
-          <>
-            <p className="v2-set__hint">
-              Get your API key from elevenlabs.io/app/settings/api-keys.
-            </p>
-            <div className="v2-set__field">
-              <label className="v2-set__field-label">ElevenLabs API key</label>
-              <div style={{ display: "flex", gap: "var(--s-2)" }}>
-                <input
-                  className="v2-set__input"
-                  type="password"
-                  placeholder="leave empty to keep existing"
-                  value={elKey}
-                  onChange={(e) => setElKey(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="v2-set__btn v2-set__btn--primary"
-                  disabled={!elKey}
-                  onClick={async () => {
-                    const r = await data.setTTS({
-                      elevenlabs: { api_key: elKey },
-                    });
-                    if (r.ok) setElKey("");
-                    onToast(r.message, r.ok ? "ok" : "warn");
-                  }}
-                >
-                  Save key
-                </button>
-              </div>
-              <p className="v2-set__hint">
-                {ttsCfg?.elevenlabs?.has_api_key
-                  ? "API key configured."
-                  : "No key configured. Save first, then voices will load."}
-              </p>
-            </div>
-            <div className="v2-set__field">
-              <label className="v2-set__field-label">Voice</label>
-              {elVoicesLoading ? (
-                <p className="v2-set__hint">Loading voices…</p>
-              ) : elVoices.length > 0 ? (
-                <select
-                  className="v2-set__select"
-                  value={ttsCfg?.elevenlabs?.voice_id ?? ""}
-                  onChange={async (e) => {
-                    const r = await data.setTTS({
-                      elevenlabs: { voice_id: e.target.value },
-                    });
-                    onToast(r.message, r.ok ? "ok" : "warn");
-                  }}
-                >
-                  <option value="">Default (Rachel)</option>
-                  {elVoices.map((v) => (
-                    <option key={v.voice_id} value={v.voice_id}>
-                      {v.name} ({v.category})
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <p className="v2-set__hint">Save API key first to load voices.</p>
-              )}
-            </div>
-            <div className="v2-set__field">
-              <label className="v2-set__field-label">Model</label>
-              <select
-                className="v2-set__select"
-                value={ttsCfg?.elevenlabs?.model ?? "eleven_flash_v2_5"}
-                onChange={async (e) => {
-                  const r = await data.setTTS({
-                    elevenlabs: { model: e.target.value },
-                  });
-                  onToast(r.message, r.ok ? "ok" : "warn");
-                }}
-              >
-                <option value="eleven_flash_v2_5">Flash v2.5 (fast, low latency)</option>
-                <option value="eleven_multilingual_v2">Multilingual v2 (higher quality)</option>
-              </select>
-            </div>
-          </>
-        )}
-
-        {ttsCfg?.provider === "sarvam" && (
-          <>
-            <p className="v2-set__hint">High-quality TTS for Indian languages.</p>
-            <div className="v2-set__field">
-              <label className="v2-set__field-label">Sarvam subscription key</label>
-              <div style={{ display: "flex", gap: "var(--s-2)" }}>
-                <input
-                  className="v2-set__input"
-                  type="password"
-                  placeholder="leave empty to keep existing"
-                  value={sarvKey}
-                  onChange={(e) => setSarvKey(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="v2-set__btn v2-set__btn--primary"
-                  disabled={!sarvKey}
-                  onClick={async () => {
-                    const r = await data.setTTS({
-                      sarvam: { api_key: sarvKey },
-                    });
-                    if (r.ok) setSarvKey("");
-                    onToast(r.message, r.ok ? "ok" : "warn");
-                  }}
-                >
-                  Save key
-                </button>
-              </div>
-              <p className="v2-set__hint">
-                {ttsCfg?.sarvam?.has_api_key ? "API key configured." : "No key configured."}
-              </p>
-            </div>
-            <div className="v2-set__field">
-              <label className="v2-set__field-label">Model</label>
-              <select
-                className="v2-set__select"
-                value={ttsCfg?.sarvam?.model ?? "bulbul:v3"}
-                onChange={async (e) => {
-                  const r = await data.setTTS({
-                    sarvam: { model: e.target.value },
-                  });
-                  onToast(r.message, r.ok ? "ok" : "warn");
-                }}
-              >
-                <option value="bulbul:v3">Bulbul v3</option>
-                <option value="bulbul:v2">Bulbul v2</option>
-              </select>
-            </div>
-            <div className="v2-set__field">
-              <label className="v2-set__field-label">Language</label>
-              <select
-                className="v2-set__select"
-                value={ttsCfg?.sarvam?.language ?? "en-IN"}
-                onChange={async (e) => {
-                  const r = await data.setTTS({
-                    sarvam: { language: e.target.value },
-                  });
-                  onToast(r.message, r.ok ? "ok" : "warn");
-                }}
-              >
-                {SARVAM_LANGUAGES.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="v2-set__field">
-              <label className="v2-set__field-label">Speaker</label>
-              <select
-                className="v2-set__select"
-                value={ttsCfg?.sarvam?.speaker ?? "anushka"}
-                onChange={async (e) => {
-                  const r = await data.setTTS({
-                    sarvam: { speaker: e.target.value },
-                  });
-                  onToast(r.message, r.ok ? "ok" : "warn");
-                }}
-              >
-                {SARVAM_SPEAKERS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="v2-set__field">
-              <label className="v2-set__field-label">Sampling rate</label>
-              <select
-                className="v2-set__select"
-                value={ttsCfg?.sarvam?.sampling_rate ?? 48000}
-                onChange={async (e) => {
-                  const r = await data.setTTS({
-                    sarvam: { sampling_rate: Number(e.target.value) },
-                  });
-                  onToast(r.message, r.ok ? "ok" : "warn");
-                }}
-              >
-                <option value={16000}>16 kHz</option>
-                <option value={24000}>24 kHz</option>
-                <option value={48000}>48 kHz (high fidelity)</option>
-              </select>
-            </div>
-          </>
-        )}
-      </section>
     </div>
   );
 }

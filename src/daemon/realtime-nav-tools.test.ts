@@ -9,8 +9,8 @@ import { pebbleRoomActionResult } from './realtime-nav-tools.ts';
 
 describe('pebbleRoomActionResult', () => {
   test('says the action was not run, alongside what happened to the room', () => {
-    expect(pebbleRoomActionResult('Opened Settings.', 'disable_tts'))
-      .toBe('Opened Settings. I did not run "disable_tts" inside it; tell the user it has not been done.');
+    expect(pebbleRoomActionResult('Opened Settings.', 'disable_telegram'))
+      .toBe('Opened Settings. I did not run "disable_telegram" inside it; tell the user it has not been done.');
     expect(pebbleRoomActionResult("I couldn't open Settings.", ''))
       .toBe("I couldn't open Settings. I did not run the action inside it; tell the user it has not been done.");
   });
