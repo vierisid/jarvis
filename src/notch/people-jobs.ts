@@ -98,7 +98,7 @@ interface Returned extends Retold { peer: string; what: string; steps: { at: num
  * Only a refusal counts: with no line ("down", "signed out", "offline") nothing went out, and it is simply tried
  * at the next look.
  */
-interface Retold { tries?: number; next?: number }
+interface Retold { tries?: number; next?: number; unsure?: number }
 
 /**
  * Told again after a refusal: first at the next look of the people's clock (`NOTCH_PEOPLE_TICK_MS` in
@@ -340,12 +340,18 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
   /** Whether it is time to tell it again. */
   const due = (one: Retold): boolean => (one.next ?? 0) <= now();
   /**
-   * A tell that did not go: the same with its next time, or null when it is given up. Only a refusal is counted
-   * ("refused", or "withheld": not sent by the engine). With no line ("down", "signed out", "offline"), or when it
-   * may have gone ("unknown"), it is tried at the next look, and not counted (review of phase 3).
+   * A tell that did not go: the same with its next time, or null when it is given up. Only a refusal ("refused")
+   * is counted toward giving up. With no line ("down", "signed out", "offline") nothing went, and it is tried at
+   * the next look. When it may have gone ("unknown"), or the engine held it back ("withheld": while that colleague
+   * has a request open here), it is told again later and later, as a refusal is, and never given up for it: each
+   * try of an "unknown" may be one more copy at the other end (review of phase 3).
    */
   const refused = <T extends Retold>(one: T, why: string): T | null => {
-    if (why !== 'refused' && why !== 'withheld') return one;
+    if (why === 'unknown' || why === 'withheld') {
+      const unsure = (one.unsure ?? 0) + 1;
+      return { ...one, unsure, next: now() + Math.min(NOTCH_JOB_TELL_FIRST_MS * 2 ** (unsure - 1), NOTCH_JOB_TELL_MAX_MS) };
+    }
+    if (why !== 'refused') return one;
     const tries = (one.tries ?? 0) + 1;
     if (tries >= NOTCH_JOB_TELL_TRIES) return null;
     return { ...one, tries, next: now() + Math.min(NOTCH_JOB_TELL_FIRST_MS * 2 ** (tries - 1), NOTCH_JOB_TELL_MAX_MS) };
@@ -379,9 +385,9 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
       if (!due(back)) continue;
       const was = store.meta(key);
       const told = await link.tell(back.peer, peerNoteText(`Handed back: ${back.what}.`, { kind: 'job-return', of: key.slice('job-ret:'.length), steps: back.steps }), back.replyTo ? { replyTo: back.replyTo } : {});
-      if (told.ok) { keep(key, null); log('[notch] a job that was handed back was told to whoever gave it, later'); continue; }
       // Changed or gone while it was told: what it is now stands (review of phase 3).
       if (store.meta(key) !== was) continue;
+      if (told.ok) { keep(key, null); log('[notch] a job that was handed back was told to whoever gave it, later'); continue; }
       const again = refused(back, told.why);
       keep(key, again);
       if (!again) gaveUp(key, back.peer, (name) => ['I could not tell ', em(name), ' that you handed back ', back.what, '. I stopped trying: it is with nobody now.']);

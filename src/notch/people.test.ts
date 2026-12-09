@@ -3944,8 +3944,17 @@ describe('a job that changes hands', () => {
       };
       await leo.yes();
       await leo.done();
-      for (let at = 0; at < 3 * NOTCH_JOB_TELL_TRIES; at++) { server.clock += 30_000; await leo.people.tick(); }
-      expect(tries).toBe(1 + 3 * NOTCH_JOB_TELL_TRIES);
+      // Told again later and later, as for a refusal, since each try may be one more copy at the other end; never
+      // given up for it (review of the last follow-ups).
+      const waits: number[] = [];
+      for (let at = 0; at < 3 * NOTCH_JOB_TELL_TRIES; at++) {
+        const before = tries;
+        let waited = 0;
+        while (tries === before) { server.clock += 30_000; waited += 30_000; await leo.people.tick(); }
+        waits.push(waited);
+      }
+      expect(waits.slice(0, 9)).toEqual([30_000, 30_000, 60_000, 120_000, 240_000, 480_000, 960_000, 1_920_000, 3_600_000]);
+      expect(waits.at(-1)).toBe(3_600_000);
       expect(leo.logs.filter((line) => line.includes('could not be told to whoever gave it'))).toEqual([]);
     });
 
@@ -3969,6 +3978,31 @@ describe('a job that changes hands', () => {
       const going = leo.people.tick();
       await settle();
       // Meanwhile it is taken away here (given back, say).
+      leo.store.setMeta(key, null);
+      leo.store.setMeta('jobs', JSON.stringify((JSON.parse(leo.store.meta('jobs')!) as string[]).filter((one) => one !== key)));
+      release();
+      await going;
+      expect(leo.store.meta(key)).toBeNull();
+    });
+
+    test('the same for a "done" whose tell was out when the record was taken away', async () => {
+      const { sam, leo } = await handedOver();
+      await sam.done();
+      await sam.done();
+      await leo.yes();
+      await leo.done();
+      const key = (JSON.parse(leo.store.meta('jobs')!) as string[]).find((one) => one.startsWith('job-in:'))!;
+      leo.chaseState.list[0]!.state = 'done';
+      const tell = leo.link.tell.bind(leo.link);
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      leo.link.tell = async (to, words, more) => {
+        if (!words.includes('"kind":"job-done"')) return tell(to, words, more);
+        await held;
+        return { ok: false, why: 'refused' };
+      };
+      const going = leo.people.tick();
+      await settle();
       leo.store.setMeta(key, null);
       leo.store.setMeta('jobs', JSON.stringify((JSON.parse(leo.store.meta('jobs')!) as string[]).filter((one) => one !== key)));
       release();
