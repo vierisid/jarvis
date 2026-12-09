@@ -220,6 +220,9 @@ export class NotchInbox {
     if (item.speaks && open && !this.playing && this.surface.current().line === null) {
       // Not while they are typing, and not in their quiet hours: it waits in the count for a still moment.
       if (!this.quietEnough(item)) { entry.missed = true; this.pushCount(); return; }
+      // Nor while hands are still at work with nothing on the notch: a job that was stopped finishes the round in
+      // hand, and its line may have left before the hands did (review of 7 December 2026, C14).
+      if (!item.asked && this.handsAtWork(entry)) { entry.missed = true; this.pushCount(); return; }
       this.start(entry, { unasked: true }, null);
       return;
     }
@@ -232,7 +235,7 @@ export class NotchInbox {
       // approval over a job that was pasting, Esc cancelled the promise or denied the approval, and the hands
       // went on (the audit of 1 December 2026). What the person does themselves (the talk keys, a tap) still
       // takes the notch, and brings the job's line back after it.
-      if (!item.asked && this.entries.some((other) => other !== entry && other.item.hands?.() === true)) { entry.missed = true; this.pushCount(); return; }
+      if (!item.asked && this.handsAtWork(entry)) { entry.missed = true; this.pushCount(); return; }
       const was = this.halt();
       this.start(entry, { unasked: true }, null);
       // The notch goes back to what was waited on: the thing just replaced if
@@ -255,8 +258,9 @@ export class NotchInbox {
     this.shownCount = -1;
     if (!this.free()) { this.pushCount(); return; }
     const missed = this.entries.filter((entry) => entry.missed).sort((a, b) => Number(b.item.urgent ?? false) - Number(a.item.urgent ?? false) || a.seq - b.seq);
-    // What may not speak yet keeps its turn for the next still moment.
-    const may = missed.filter((entry) => this.quietEnough(entry.item));
+    // What may not speak yet keeps its turn for the next still moment. What nobody asked for waits until hands
+    // that are still at work have stopped (review of 7 December 2026, C14).
+    const may = missed.filter((entry) => this.quietEnough(entry.item) && (entry.item.asked === true || !this.handsAtWork(entry)));
     const first = may[0];
     if (first) {
       this.start(first, { unasked: true }, null);
@@ -266,6 +270,11 @@ export class NotchInbox {
       return;
     }
     this.pushCount();
+  }
+
+  /** Whether hands are at work on the person's screen for an item other than `entry` (`NotchItem.hands`). */
+  private handsAtWork(entry: Entry): boolean {
+    return this.entries.some((other) => other !== entry && other.item.hands?.() === true);
   }
 
   /** Whether an item may speak up by itself now: one the person asked for, or with a window running, always may. */

@@ -1744,7 +1744,10 @@ question): it waits in the count and speaks when the job's line is over
 answers the line that is up, and with another line over a job that was
 pasting it cancelled the promise or denied the approval while the hands went
 on. What the person does themselves (the talk keys, a tap) still takes the
-notch, and the job has it back afterwards. A job
+notch, and the job has it back afterwards. The same when the job's line has
+left before its hands stopped (stopped, they finish the round in hand): what
+comes by itself waits until the hands have stopped, and only then speaks
+(review of 7 December 2026). A job
 gets there in three ways: the person does it twice by hand and Jarvis offers
 to do the rest; the person shows it once ("Watch me"); or the person shows a
 thing and then a place ("put it there").

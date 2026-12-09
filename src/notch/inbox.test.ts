@@ -686,6 +686,45 @@ describe('second batch of the edge-case audit', () => {
     expect(h.said()).toBe('talk2?');
   });
 
+  // The review of 7 December 2026 (C14): stopped hands finish the round in hand, and the job's line may leave first.
+  // What came by itself then started at once, with the hands still moving under it.
+  test('with nothing on the notch, what comes by itself waits until hands still at work have stopped', async () => {
+    const h = harness();
+    let atWork = true;
+    h.inbox.add({
+      id: 'job', subject: 'job', class: 'person', speaks: true, urgent: true, asked: true, returns: true, hands: () => atWork, title: () => ['job'],
+      // Its line is over (Esc, and the wait for the round in hand ran out), but the hands are not done.
+      play: async () => 'waits',
+    });
+    await settle();
+    expect(h.line()).toBeNull();
+    h.inbox.add(item('urgent', 'clock', { urgent: true }));
+    await settle();
+    expect(h.line()).toBeNull();
+    expect(h.count()).toBeGreaterThan(0);
+    // Calmed while the hands still move: still nothing.
+    h.inbox.calmed();
+    await settle();
+    expect(h.line()).toBeNull();
+    // The hands have stopped: it speaks.
+    atWork = false;
+    h.inbox.calmed();
+    await settle();
+    expect(h.said()).toBe('urgent?');
+  });
+
+  test('what the person asks for still comes while hands are at work with nothing on the notch', async () => {
+    const h = harness();
+    h.inbox.add({
+      id: 'job', subject: 'job', class: 'person', speaks: true, urgent: true, asked: true, returns: true, hands: () => true, title: () => ['job'],
+      play: async () => 'waits',
+    });
+    await settle();
+    h.inbox.add(item('talk', 'person', { urgent: true, asked: true, once: true }));
+    await settle();
+    expect(h.said()).toBe('talk?');
+  });
+
   test('hands that are no longer at work hold nothing back', async () => {
     const h = harness();
     h.inbox.add(item('job', 'person', { urgent: true, asked: true, returns: true, hands: () => false }));
