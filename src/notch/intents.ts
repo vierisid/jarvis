@@ -321,7 +321,14 @@ export function notchOwnFirst(table: readonly NotchIntent[], text: string, how?:
 
 /** A part's own `route`: the first of its intents that takes the words. */
 /** Words that only ask politely, in front of a command of a few fixed words. */
-const POLITE_LEAD = /^(?:(?:ok(?:ay)?|so|um+|uh+|er+|oops|hey|hi|right|well|now|and|then|just|please|kindly|actually|jarvis|pillow|hold on|wait|can you|could you|would you mind|would you|will you|can we|could we|i need you to|i want you to|i(?:'d| would) like you to|i need to|i want to|i(?:'d| would) like to|go ahead and|per favore|puoi|potresti)[,\s]+)+/i;
+const POLITE_WORDS = 'ok(?:ay)?|so|um+|uh+|er+|oops|hey|hi|right|well|now|and|then|just|please|kindly|actually|jarvis|pillow|hold on|wait|can you|could you|would you mind|would you|will you|can we|could we|i need you to|i want you to|i(?:\'d| would) like you to|go ahead and|per favore|puoi|potresti';
+const POLITE_LEAD = new RegExp(`^(?:(?:${POLITE_WORDS}|i need to|i want to|i(?:'d| would) like to)[,\\s]+)+`, 'i');
+/**
+ * The same without the speaker's own wish ("I want to", "I need to", "I'd like to"): for the words that stop or
+ * take back at once, "I want to pause" says what the speaker means to do, not what the notch is to do (review of
+ * 7 December 2026, C6). "I want you to pause" is still asked of the notch.
+ */
+const POLITE_LEAD_ASKED = new RegExp(`^(?:(?:${POLITE_WORDS})[,\\s]+)+`, 'i');
 /** And behind it. */
 const POLITE_TAIL = /(?:[,\s]+(?:please|thanks|thank you|for me|now|right now|for now|per favore|grazie|adesso|ora|subito))+$/i;
 
@@ -334,9 +341,9 @@ const POLITE_TAIL = /(?:[,\s]+(?:please|thanks|thank you|for me|now|right now|fo
  * them let in three or four small words of its own, and of fourteen ordinary ways to say "pause" eleven went
  * to the assistant, with no model under them to read it either (the audit of 1 December 2026).
  */
-export function notchPlainCommand(text: string): string {
+export function notchPlainCommand(text: string, options: { wish?: boolean } = {}): string {
   const said = text.trim().replace(/[\u2019`\u00b4]/g, "'").replace(/\s+/g, ' ').replace(/[\s.!?]+$/, '');
-  return said.replace(POLITE_LEAD, '').replace(POLITE_TAIL, '').replace(/[\s,.!?]+$/, '').trim();
+  return said.replace(options.wish === false ? POLITE_LEAD_ASKED : POLITE_LEAD, '').replace(POLITE_TAIL, '').replace(/[\s,.!?]+$/, '').trim();
 }
 
 export function routeByIntents(list: readonly NotchIntent[], text: string, how?: NotchIntentHow): NotchIntentHit | null {

@@ -213,6 +213,10 @@ describe('"pause", typed or said', () => {
       'Pillow, pause', 'um pause', 'just pause', 'pause, please', 'hey pause for me', 'per favore, pausa']) expect([said, pauseWord(said)]).toEqual([said, true]);
     for (const said of ['can you pause the video', 'could you pause the upload please', 'pause and then send it', "don't pause", 'can you not pause', 'pause for a second and think about it', 'would you pause the music for me',
       'I need you to pause the campaign', 'pause it']) expect([said, pauseWord(said)]).toEqual([said, false]);
+    // The review of 7 December 2026 (C6): the speaker's own wish is not asked of the notch. "I want to pause" may be
+    // about a break of his own, and it stopped everything. Asked of the notch, it is still the word.
+    for (const said of ['I want to pause', 'I need to pause', "I'd like to pause", 'I would like to pause everything', 'ok I want to pause', 'I want to stop everything']) expect([said, pauseWord(said)]).toEqual([said, false]);
+    for (const said of ['I want you to pause', "I'd like you to pause", 'I need you to stop everything']) expect([said, pauseWord(said)]).toEqual([said, true]);
   });
 
   // The owner, 3 December 2026, asked whether "stop everything" should stop everything, as "pause" does: yes.

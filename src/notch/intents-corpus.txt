@@ -76,6 +76,14 @@ do the rest => read+turn
 do 3 more => read+turn
 undo => teach: Took back my last paste.
 undo that => teach: Took back my last paste.
+# Polite words around undo and pause are taken; the speaker's own wish is not asked of the notch (review of
+# 7 December 2026, C6: "I want to pause" stopped everything, "I want to undo that" took back a paste).
+please revert that => teach: Took back my last paste.
+can you undo that => teach: Took back my last paste.
+can you pause => pause: Stopped everything.
+I want you to pause => pause: Stopped everything.
+I want to pause => read+turn
+I want to undo that => read+turn
 done => read+turn
 that's it => read+turn
 watch me => teach: Began watching what you show me.
@@ -372,6 +380,13 @@ settings => turn
 undo => teach: Took back my last paste.
 watch me => turn
 paste => turn
+# Only the plain words of undo are the notch's in a reply: the rest is the answer, written for the assistant (review of
+# 7 December 2026, C6). Pause is the control word, asked of the notch however politely; not the speaker's own wish.
+undo that => teach: Took back my last paste.
+please revert that => turn
+can you undo that => turn
+can you pause => pause: Stopped everything.
+I want to pause => turn
 # A reply is not read for who is named, is not kept as a memory and is not answered by pointing: the model that
 # reads words about people is not asked, and nothing of the window is read.
 tell Anna I'm late => turn
@@ -426,6 +441,8 @@ remind me at 5 => mail: Write the reply again, as told.
 open with a thank you for the deck => mail: Write the reply again, as told.
 open by saying sorry for the delay => mail: Write the reply again, as told.
 undo that => mail: Write the reply again, as told.
+please revert that => mail: Write the reply again, as told.
+I want to pause => mail: Write the reply again, as told.
 I'll show you how it works on Thursday => mail: Write the reply again, as told.
 # Not marked, not decided: the draft's own key says "send", and rule 206 of docs/notch/README.md counts "send it" and
 # "do it" as a yes to the line that is up. Mail reads what is said over its own lines and takes neither (said.ts

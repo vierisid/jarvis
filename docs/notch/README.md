@@ -3954,6 +3954,14 @@ other.
     "can you remember where I put the keys" are instructions. "Can you
     pause" had been held to be no pause on 26 November; that row of the
     test was changed with this.
+    Two limits since the review of 7 December 2026: the speaker's own wish
+    is not asked of the notch ("I want to pause", "I need to undo that"
+    say what he means to do, and stopped everything or took back a paste;
+    "I want you to pause" is still the word), and in a reply to the
+    assistant's question only the plain words of undo are the notch's
+    ("undo", "undo that"): "please revert that" there is the answer,
+    written for the assistant. With a draft open it was the bare "undo"
+    already (rule 270's B14).
 261. **Every intent says what kind of act it is.** None, answer, screen,
     send, create, command, install or settings (`act`, described at the top
     of `intents.ts`), and whether it acts at once, waits for a yes or goes

@@ -54,8 +54,9 @@ const HOLD = 'stopped';
 export function pauseWord(text: string): boolean {
   if (/^(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|now)[,\s]+)*(?:pause|pause (?:everything|it all|jarvis|pillow|yourself)|pausa|pausa tutto|metti(?:ti)? in pausa)(?:[,\s]+(?:please|now|per favore))?[\s.!]*$/i.test(text.trim())) return true;
   // And said as people say it: "can you pause", "ok so pause", "I need you to pause", "pause now thanks",
-  // "would you mind pausing", "pause everything for now". Still nothing else in the sentence.
-  return /^(?:pause|pausing|paus(?:e|ing) (?:everything|it all|all|jarvis|pillow|yourself)|stop(?:ping)? (?:everything|it all|all of it|all)|pausa|pausa tutto|metti(?:ti)? in pausa|ferma(?:ti)? tutto|blocca tutto)$/i.test(notchPlainCommand(text));
+  // "would you mind pausing", "pause everything for now". Still nothing else in the sentence. Not the speaker's own
+  // wish: "I want to pause" may be about a break of his own, and it stopped everything (review of 7 December 2026).
+  return /^(?:pause|pausing|paus(?:e|ing) (?:everything|it all|all|jarvis|pillow|yourself)|stop(?:ping)? (?:everything|it all|all of it|all)|pausa|pausa tutto|metti(?:ti)? in pausa|ferma(?:ti)? tutto|blocca tutto)$/i.test(notchPlainCommand(text, { wish: false }));
 }
 
 /**

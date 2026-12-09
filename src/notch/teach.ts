@@ -142,12 +142,19 @@ export function runItRequest(text: string): { count: number | null } | null {
   return { count: null };
 }
 
-/** "Undo", "undo that", "take it back": the last thing Jarvis pasted is taken back. */
-export function undoRequest(text: string): boolean {
+/**
+ * "Undo", "undo that", "take it back": the last thing Jarvis pasted is taken back. `bare`: only the words
+ * themselves, with the few small words they always had around them ("ok undo that"), not the polite ways of
+ * asking: in a reply to the assistant's question the words are an answer written for it, and "please revert that"
+ * there is asked of the assistant, not of the notch (review of 7 December 2026, C6).
+ */
+export function undoRequest(text: string, options: { bare?: boolean } = {}): boolean {
   if (new RegExp(`^${LEAD}(?:undo|take (?:it|that) back|annulla)(?: (?:it|that|this|the paste|my paste|your paste|the last (?:one|thing|paste)))?[\\s.!]*$`, 'i').test(text.trim())) return true;
-  // And said as people say it: "can you undo that", "oops undo", "undo that please", "I want to undo that",
-  // "would you undo that for me", "revert that", "undo what you just did".
-  return /^(?:undo|revert|take (?:it|that) back|annulla)(?: (?:it|that|this|the paste|my paste|your paste|the last (?:one|thing|paste)|what you (?:just )?did))?$/i.test(notchPlainCommand(text));
+  if (options.bare) return false;
+  // And said as people say it: "can you undo that", "oops undo", "undo that please", "would you undo that for
+  // me", "revert that", "undo what you just did". Not the speaker's own wish ("I want to undo that"): that says
+  // what he means to do, not what the notch is to do.
+  return /^(?:undo|revert|take (?:it|that) back|annulla)(?: (?:it|that|this|the paste|my paste|your paste|the last (?:one|thing|paste)|what you (?:just )?did))?$/i.test(notchPlainCommand(text, { wish: false }));
 }
 
 /** When a job is done by the week: on its days, at a time. The one type for a time (./when.ts). */
@@ -947,8 +954,9 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
     // Taking back is still the notch's own when the words answer a question the assistant asked.
     inReply: true,
     over: ['said.answer'],
-    match(text) {
-      if (stopped || !undoRequest(text)) return null;
+    match(text, how) {
+      // In a reply, only the plain words: what else is said there is the answer (review of 7 December 2026, C6).
+      if (stopped || !undoRequest(text, { bare: how?.reply === true })) return null;
       return { did: 'Took back my last paste.', run: () => { if (!deps.jobs.undoLast()) tell(['Nothing of mine to undo.'], 'look', 2800); } };
     },
   }, {

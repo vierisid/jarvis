@@ -98,5 +98,10 @@ describe('a command with the polite words around it taken off', () => {
       // What says more than a command of a few words is left with it.
       ['can you pause the music', 'pause the music'], ['please send Leo the deck now', 'send Leo the deck'], ['', ''],
     ] as const) expect([said, notchPlainCommand(said)]).toEqual([said, plain]);
+    // Without the speaker's own wish (review of 7 December 2026, C6): it stays in front of the command.
+    for (const [said, plain] of [
+      ['I want to undo that', 'I want to undo that'], ['ok I need to pause', 'I need to pause'], ["I'd like to pause", "I'd like to pause"],
+      ['I want you to pause', 'pause'], ['can you pause', 'pause'],
+    ] as const) expect([said, notchPlainCommand(said, { wish: false })]).toEqual([said, plain]);
   });
 });
