@@ -760,7 +760,10 @@ answer back".
     tried at the next look and not counted; a tell that may have gone, or one the engine held
     back, is told again later and later the same way and given up after as many tries, counted
     on its own. Every try of one tell carries the same key (`idempotencyKey`, kept with the
-    job), so that one that went and is told again is the same message for the engine. A record
+    job), so that one that went and is told again is the same message for the engine; a "done"
+    that became "let go" meanwhile is another message, with its own key. Given up after a tell
+    that may have gone, the owner is told "I could not make sure Sam heard ...", not that it was
+    not told. A record
     taken away while a tell was out is not written back. One look of the clock at a time (review of 7 December 2026).
 111. **Nobody's mail is written in a name unseen.** What the taker's chase sends is on the sheet
     the taker says yes to, to whom, and the follow-up in full with when it goes, as for a chase

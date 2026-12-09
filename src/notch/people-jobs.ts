@@ -369,10 +369,11 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
     return { ...one, tries, next: now() + Math.min(NOTCH_JOB_TELL_FIRST_MS * 2 ** (tries - 1), NOTCH_JOB_TELL_MAX_MS) };
   };
   /** Given up: one line in the log, and the owner is told once, as news, what the other side never heard. */
-  const gaveUp = (key: string, peer: string, parts: (name: string) => NotchPart[]): void => {
+  const gaveUp = (key: string, peer: string, why: string, parts: (lead: NotchPart[]) => NotchPart[]): void => {
     log(`[notch] a job could not be told to whoever gave it after ${NOTCH_JOB_TELL_TRIES} tries: no longer tried`);
     const name = deps.person(peer)?.name ?? 'the person who gave it';
-    const said = parts(name);
+    // Refused, it was not told. Otherwise it may have gone, and is said so (review of the independent review's fixes).
+    const said = parts(why === 'refused' ? ['I could not tell ', em(name)] : ['I could not make sure ', em(name), ' heard']);
     const id = `people-job-untold:${key}`;
     inbox.add({
       id, subject: id, class: 'rest', speaks: true, once: true,
@@ -403,7 +404,7 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
       if (told.ok) { keep(key, null); log('[notch] a job that was handed back was told to whoever gave it, later'); continue; }
       const again = refused(back, told.why);
       keep(key, again);
-      if (!again) gaveUp(key, back.peer, (name) => ['I could not tell ', em(name), ' that you handed back ', back.what, '. I stopped trying: it is with nobody now.']);
+      if (!again) gaveUp(key, back.peer, told.why, (lead) => [...lead, ' that you handed back ', back.what, '. I stopped trying: it may be with nobody now.']);
     }
     // A job that was taken here and has ended: whoever gave it hears it, once.
     for (const key of names()) {
@@ -427,7 +428,7 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
           if (again) { keep(key, again); continue; }
           const what = mine.what;
           keep(key, { peer: mine.peer, chase: mine.chase, what, unheard: true });
-          gaveUp(key, mine.peer, (name) => ['I could not tell ', em(name), ' that you took ', what, '. I stopped trying.']);
+          gaveUp(key, mine.peer, said.why, (lead) => [...lead, ' that you took ', what, '. I stopped trying.']);
           continue;
         }
         mine = { peer: mine.peer, chase: mine.chase, what: mine.what, ...(mine.key ? { key: mine.key } : {}) };
@@ -437,13 +438,13 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
       const how = !chase ? 'dropped' : chase.state === 'done' ? 'done' : chase.state === 'dropped' ? 'dropped' : null;
       if (!how) continue;
       const was = store.meta(key);
-      const told = await link.tell(mine.peer, peerNoteText(how === 'done' ? `Done: ${mine.what}.` : `I let ${mine.what} go.`, { kind: 'job-done', of: key.slice('job-in:'.length), how }), { key: `${mine.key}:job-done` });
+      const told = await link.tell(mine.peer, peerNoteText(how === 'done' ? `Done: ${mine.what}.` : `I let ${mine.what} go.`, { kind: 'job-done', of: key.slice('job-in:'.length), how }), { key: `${mine.key}:job-done-${how}` });
       if (store.meta(key) !== was) continue;
       if (told.ok) { keep(key, null); continue; }
       const again = refused(mine, told.why);
       keep(key, again);
       const what = mine.what;
-      if (!again) gaveUp(key, mine.peer, (name) => ['I could not tell ', em(name), how === 'done' ? ' that ' : ' that you let ', what, how === 'done' ? ' is done. I stopped trying.' : ' go. I stopped trying.']);
+      if (!again) gaveUp(key, mine.peer, told.why, (lead) => [...lead, how === 'done' ? ' that ' : ' that you let ', what, how === 'done' ? ' is done. I stopped trying.' : ' go. I stopped trying.']);
     }
   }
 

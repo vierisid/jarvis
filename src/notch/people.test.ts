@@ -3963,7 +3963,33 @@ describe('a job that changes hands', () => {
       await settle();
       const note = leo.inbox.waiting().find((item) => item.id.startsWith('people-job-untold:'));
       const said = leo.said() || (note ? note.title().map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('') : '');
-      expect(said).toMatch(/^I could not tell Sam that you took .+\. I stopped trying\.$/);
+      // It may have gone: said so, not that it was not told.
+      expect(said).toMatch(/^I could not make sure Sam heard that you took .+\. I stopped trying\.$/);
+    });
+
+    test('a job kept before tells had a key is given one, kept with it, and told with it every time', async () => {
+      const { sam, leo, server } = await handedOver();
+      await sam.done();
+      await sam.done();
+      const keys: (string | undefined)[] = [];
+      const tell = leo.link.tell.bind(leo.link);
+      leo.link.tell = async (to, words, more) => {
+        if (!words.includes('"kind":"job-yes"')) return tell(to, words, more);
+        keys.push(more?.key);
+        return { ok: false, why: 'unknown' };
+      };
+      await leo.yes();
+      await leo.done();
+      // As it was kept before this: no key.
+      const key = (JSON.parse(leo.store.meta('jobs')!) as string[]).find((one) => one.startsWith('job-in:'))!;
+      const { key: _was, ...old } = JSON.parse(leo.store.meta(key)!) as Record<string, unknown>;
+      leo.store.setMeta(key, JSON.stringify(old));
+      for (let at = 0; at < 20; at++) { server.clock += 60_000; await leo.people.tick(); }
+      const given = (JSON.parse(leo.store.meta(key)!) as { key?: string }).key;
+      expect(given).toMatch(/^[0-9a-f-]{36}$/);
+      const clock = keys.slice(1);
+      expect(clock.length).toBeGreaterThan(2);
+      expect(new Set(clock)).toEqual(new Set([`${given}:job-yes`]));
     });
 
     test('a job record taken away while its tell was out stays away when the tell comes back refused', async () => {
@@ -4020,7 +4046,7 @@ describe('a job that changes hands', () => {
       expect(leo.store.meta(key)).toBeNull();
       // Told with the job's own key, so that a "done" told again is the same message.
       expect(doneKeys).toHaveLength(1);
-      expect(doneKeys[0]).toMatch(/^[0-9a-f-]{36}:job-done$/);
+      expect(doneKeys[0]).toMatch(/^[0-9a-f-]{36}:job-done-done$/);
     });
 
     test('a hand-back refused every time is given up the same way, and said once', async () => {
@@ -4050,7 +4076,7 @@ describe('a job that changes hands', () => {
       await settle();
       const note = leo.inbox.waiting().find((item) => item.id.startsWith('people-job-untold:'));
       const said = leo.said() || (note ? note.title().map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('') : '');
-      expect(said).toMatch(/^I could not tell Sam that you handed back .+\. I stopped trying: it is with nobody now\.$/);
+      expect(said).toMatch(/^I could not tell Sam that you handed back .+\. I stopped trying: it may be with nobody now\.$/);
     });
 
     test('a look of the clock that comes while one is still telling waits for it, and tells nothing twice', async () => {
