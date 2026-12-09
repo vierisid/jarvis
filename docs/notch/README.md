@@ -3903,7 +3903,10 @@ other.
     - "It" in "do it again" is the job that was last shown or last done,
       whichever came later (`lastJob`). It was the newest one ever shown:
       with two jobs, running the older from its row and saying "do it
-      again" did the other.
+      again" did the other. A job run after a showing of the same thing
+      twice wins over that showing's rounds too: while the showing was
+      under three minutes old, "do it again" went on with its rows
+      (review of 7 December 2026).
     - With a walk that stopped before its end ('Say "go on" to pick it
       up.'), "go on", "continue" and the walk's other words go on with the
       walk and are not asked of the table (`sided` in `src/notch/asks.ts`):

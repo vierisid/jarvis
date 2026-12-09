@@ -609,7 +609,12 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
         const placed = learned.placed && (onlyPlace || await windowThere(learned.placed)) ? learned.placed : null;
         const plan = placed ? placedPlan(learned, placed) : skillPlan(learned);
         if (!deps.jobs.start(plan, by)) tell(['I am in the middle of something else.']);
-        else lastJob = learned.id;
+        else {
+          lastJob = learned.id;
+          // A job that was run is what "do it again" means now, not the rounds of a showing before it: they ran
+          // first when the showing was under three minutes old (review of 7 December 2026, C8).
+          fresh = null;
+        }
       })();
     };
     if (!effect.deletes || asked) {

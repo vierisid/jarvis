@@ -487,6 +487,37 @@ describe('a job to do again at a time of the week', () => {
 
   // The audit of 1 December 2026: "it" was the newest job ever shown. With two, running the older one from its
   // row and then saying "do it again" did the other one.
+  // The review of 7 December 2026 (C8): with a showing of the same thing twice under three minutes old, "do it
+  // again" went on with its rounds, though another job had been run after it.
+  test('"do it again" is the job last run, also when a showing of rounds is still fresh', async () => {
+    const h = harness({ left: null });
+    await learned(h);
+    await h.reply('no');
+    await h.pass(4000);
+    await h.say('Watch me');
+    for (const step of [...rowShown(0, h.now()), ...rowShown(1, h.now() + 10)]) await h.does(step);
+    await h.reply('yes');
+    await settle();
+    expect(h.said()).toBe('Learned it in 4 steps, done twice. I can take it from here.');
+    await h.reply('no');
+    await h.pass(4000);
+    h.inbox.present('home', (stage) => h.teach.open(stage));
+    await settle();
+    const sheet = h.line();
+    const rows = sheet && 'blocks' in sheet ? (sheet.blocks as { id?: string }[]) : [];
+    // The older job, the one shown first, is run from its row.
+    await h.reply('button', { button: 'run', row: rows[1]!.id });
+    await settle();
+    expect(h.ran).toEqual([{ skill: 'shown-notepad', from: 0 }]);
+    await h.pass(8000);
+    h.sent.length = 0;
+    expect(await h.say('do it again')).toBe('Did the job again.');
+    await settle();
+    if (h.line()?.kind === 'offer') { await h.reply('yes'); await settle(); }
+    expect(h.ran).toEqual([{ skill: 'shown-notepad', from: 0 }, { skill: 'shown-notepad', from: 0 }]);
+    expect(h.sent.filter((request) => request.do === 'keys' && request.keys === 'ctrl,v')).toEqual([]);
+  });
+
   test('"do it again" is the job that was last done, not the newest one that was shown', async () => {
     const h = harness();
     await learned(h);
