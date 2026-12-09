@@ -64,6 +64,9 @@ describe('background agent trigger', () => {
     ['spawn a background agent to compare laptops', 'compare laptops'],
     ['Hey Jarvis, in the background, summarize my inbox', 'summarize my inbox'],
     ['Okay, please, in the background: summarize my inbox', 'summarize my inbox'],
+    // The dashboard's hint says the product's new name (AgentStripRoom: 'Say "Pillow, in the background..."').
+    ['Pillow, in the background, summarize my inbox', 'summarize my inbox'],
+    ['Hey Pillow, in the background, summarize my inbox', 'summarize my inbox'],
   ])('starts an agent for "%s"', (said, task) => {
     expect(parseBackgroundTask(said)).toBe(task);
   });
@@ -72,6 +75,13 @@ describe('background agent trigger', () => {
     // The wake path hands over what follows the LAST "jarvis".
     expect(parseBackgroundTask(wakeCommandFrom('keep Jarvis in the background while I work'))).toBeNull();
     expect(parseBackgroundTask(wakeCommandFrom('ok Jarvis, in the background, compare laptops'))).toBe('compare laptops');
+  });
+
+  test('what the dashboard tells a person to say starts an agent', () => {
+    const room = readFileSync(new URL('../../ui/src/v2/rooms/agentStrip/AgentStripRoom.tsx', import.meta.url), 'utf8');
+    const phrase = /Say "([^"]+?)(?:…|\.\.\.)" to launch one/.exec(room)?.[1];
+    expect(phrase).toBeDefined();
+    expect(parseBackgroundTask(`${phrase}, research flights to Tokyo`)).toBe('research flights to Tokyo');
   });
 
   test('a trigger with nothing after it is not a command', () => {
