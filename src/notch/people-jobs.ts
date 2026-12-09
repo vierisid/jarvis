@@ -340,11 +340,12 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
   /** Whether it is time to tell it again. */
   const due = (one: Retold): boolean => (one.next ?? 0) <= now();
   /**
-   * A tell that did not go: the same with its next time, or null when it is given up. With no line of our own
-   * it is tried at the next look, and not counted.
+   * A tell that did not go: the same with its next time, or null when it is given up. Only a refusal is counted
+   * ("refused", or "withheld": not sent by the engine). With no line ("down", "signed out", "offline"), or when it
+   * may have gone ("unknown"), it is tried at the next look, and not counted (review of phase 3).
    */
   const refused = <T extends Retold>(one: T, why: string): T | null => {
-    if (why === 'down' || why === 'signed_out' || why === 'offline') return one;
+    if (why !== 'refused' && why !== 'withheld') return one;
     const tries = (one.tries ?? 0) + 1;
     if (tries >= NOTCH_JOB_TELL_TRIES) return null;
     return { ...one, tries, next: now() + Math.min(NOTCH_JOB_TELL_FIRST_MS * 2 ** (tries - 1), NOTCH_JOB_TELL_MAX_MS) };
@@ -376,8 +377,11 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
       const back = read<Returned>(key);
       if (!back) { keep(key, null); continue; }
       if (!due(back)) continue;
+      const was = store.meta(key);
       const told = await link.tell(back.peer, peerNoteText(`Handed back: ${back.what}.`, { kind: 'job-return', of: key.slice('job-ret:'.length), steps: back.steps }), back.replyTo ? { replyTo: back.replyTo } : {});
       if (told.ok) { keep(key, null); log('[notch] a job that was handed back was told to whoever gave it, later'); continue; }
+      // Changed or gone while it was told: what it is now stands (review of phase 3).
+      if (store.meta(key) !== was) continue;
       const again = refused(back, told.why);
       keep(key, again);
       if (!again) gaveUp(key, back.peer, (name) => ['I could not tell ', em(name), ' that you handed back ', back.what, '. I stopped trying: it is with nobody now.']);
@@ -394,7 +398,10 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
       if (!due(mine)) continue;
       // The yes that could not be told when it was taken: first, and before anything else about it.
       if (mine.untold) {
+        const was = store.meta(key);
         const said = await link.tell(mine.peer, peerNoteText(JOB_YES, { kind: 'job-yes', of: key.slice('job-in:'.length) }), mine.replyTo ? { replyTo: mine.replyTo } : {});
+        // Changed or gone while it was told (asked back, say): what it is now stands.
+        if (store.meta(key) !== was) continue;
         if (!said.ok) {
           const again = refused(mine, said.why);
           if (again) { keep(key, again); continue; }
@@ -409,7 +416,9 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
       }
       const how = !chase ? 'dropped' : chase.state === 'done' ? 'done' : chase.state === 'dropped' ? 'dropped' : null;
       if (!how) continue;
+      const was = store.meta(key);
       const told = await link.tell(mine.peer, peerNoteText(how === 'done' ? `Done: ${mine.what}.` : `I let ${mine.what} go.`, { kind: 'job-done', of: key.slice('job-in:'.length), how }));
+      if (store.meta(key) !== was) continue;
       if (told.ok) { keep(key, null); continue; }
       const again = refused(mine, told.why);
       keep(key, again);

@@ -3929,6 +3929,53 @@ describe('a job that changes hands', () => {
       expect(JSON.parse(leo.store.meta('jobs') ?? '[]')).toEqual([]);
     });
 
+    // The review of phase 3: a tell that may have gone ("unknown") is no refusal, and a record taken away while a
+    // tell was out is not written back when it comes back refused.
+    test('a tell that may have gone is not counted toward giving up', async () => {
+      const { sam, leo, server } = await handedOver();
+      await sam.done();
+      await sam.done();
+      let tries = 0;
+      const tell = leo.link.tell.bind(leo.link);
+      leo.link.tell = async (to, words, more) => {
+        if (!words.includes('"kind":"job-yes"')) return tell(to, words, more);
+        tries++;
+        return { ok: false, why: 'unknown' };
+      };
+      await leo.yes();
+      await leo.done();
+      for (let at = 0; at < 3 * NOTCH_JOB_TELL_TRIES; at++) { server.clock += 30_000; await leo.people.tick(); }
+      expect(tries).toBe(1 + 3 * NOTCH_JOB_TELL_TRIES);
+      expect(leo.logs.filter((line) => line.includes('could not be told to whoever gave it'))).toEqual([]);
+    });
+
+    test('a job record taken away while its tell was out stays away when the tell comes back refused', async () => {
+      const { sam, leo } = await handedOver();
+      await sam.done();
+      await sam.done();
+      const line = breaks(leo, 'job-yes');
+      await leo.yes();
+      await leo.done();
+      line.broken = false;
+      const key = (JSON.parse(leo.store.meta('jobs')!) as string[]).find((one) => one.startsWith('job-in:'))!;
+      const tell = leo.link.tell.bind(leo.link);
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      leo.link.tell = async (to, words, more) => {
+        if (!words.includes('"kind":"job-yes"')) return tell(to, words, more);
+        await held;
+        return { ok: false, why: 'refused' };
+      };
+      const going = leo.people.tick();
+      await settle();
+      // Meanwhile it is taken away here (given back, say).
+      leo.store.setMeta(key, null);
+      leo.store.setMeta('jobs', JSON.stringify((JSON.parse(leo.store.meta('jobs')!) as string[]).filter((one) => one !== key)));
+      release();
+      await going;
+      expect(leo.store.meta(key)).toBeNull();
+    });
+
     test('a hand-back refused every time is given up the same way, and said once', async () => {
       const { sam, leo, server } = await taken();
       await sam.say("ask Leo for Dana's answer back");

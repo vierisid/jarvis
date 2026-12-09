@@ -756,8 +756,9 @@ answer back".
     line is down. Refused by the other side (a colleague who has left), it is told again later
     and later (30 seconds doubled, at most an hour apart) and given up after 12 refusals, about
     five hours: one line in the log, and the owner is told once what the other never heard
-    ("I could not tell Sam that you took ... I stopped trying."). With no line of our own it is
-    not counted. One look of the clock at a time (review of 7 December 2026).
+    ("I could not tell Sam that you took ... I stopped trying."). Only a refusal is counted: with
+    no line of our own, or a tell that may have gone, it is tried at the next look. A record
+    taken away while a tell was out is not written back. One look of the clock at a time (review of 7 December 2026).
 111. **Nobody's mail is written in a name unseen.** What the taker's chase sends is on the sheet
     the taker says yes to, to whom, and the follow-up in full with when it goes, as for a chase
     they start. Since 26 November 2026 the taker's yes burns the chase's fuse of five seconds
