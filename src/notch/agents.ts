@@ -208,7 +208,16 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   // Only where weeks are said: with none, the sentence is read as it always was.
   // Any "weekly" or "daily" with a word after it that is no part of a time ("these weekly numbers", "Sam's daily
   // report"); and weeks said between two commas lose them, as one aside ("sends me, every other week, a report").
-  let named = !weeksIn(rest) ? rest : rest.replace(/\b(weekly|daily)(?=\s+(?!(?:on|at|from|every|each|in|by|before|after|to|for)\b)[\p{L}])/giu, (kind: string) => `${kind}${NAMED}`);
+  // Not the one that opens the sentence, which is its schedule ("daily send me ..."), nor the end of "bi-weekly".
+  const nameOf = (kind: string, at: number): string => {
+    if (at === 0) return kind;
+    const before = rest.slice(0, at);
+    const after = rest.slice(at + kind.length);
+    const owned = /(?:\b(?:the|a|an|my|your|our|their|his|her|its|this|that|these|those)|'s)\s+$/i.test(before);
+    const thing = /^\s+(?!(?:on|at|from|every|each|in|by|before|after|to|for)\b)\p{L}/iu.test(after);
+    return owned || thing ? `${kind}${NAMED}` : kind;
+  };
+  let named = !weeksIn(rest) ? rest : rest.replace(/(?<![\p{L}-])(weekly|daily)\b/giu, (kind: string, _: string, at: number) => nameOf(kind, at));
   const aside = weeksIn(named);
   if (aside && /,\s*$/.test(named.slice(0, aside.at)) && /^\s*,/.test(named.slice(aside.end))) {
     named = `${named.slice(0, aside.at).replace(/,\s*$/, ' ')}${named.slice(aside.at, aside.end)}${named.slice(aside.end).replace(/^\s*,/, ' ')}`.replace(/\s+/g, ' ');
