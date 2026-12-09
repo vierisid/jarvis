@@ -70,7 +70,7 @@ const NOT_A_NAME = /^(the|a|an|my|me|his|her|their|it|this|that|he|she|they|him|
 /** Somebody who is meant and not named: "he", "they", "this one". The notch asks who. */
 const SOMEBODY = /^(?:he|she|they|it|this|that|him|her|them|someone|somebody|anyone|anybody|this one|that one)$/i;
 const ADDRESS = /[^\s<>,;"']+@[^\s<>,;"']+\.[a-z]{2,}/i;
-const LEAD = '(?:(?:ok(?:ay)?|hey|jarvis|please|now|and|then|so)[,\\s]+)*';
+const LEAD = '(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|now|and|then|so)[,\\s]+)*';
 
 /** Who a sentence names: an address as it stands, or a name. Empty when it names nobody. */
 function whoOf(raw: string): string {

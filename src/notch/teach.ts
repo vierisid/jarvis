@@ -49,7 +49,7 @@ const em = (text: string): NotchPart => ({ em: text });
 const word = (name: string, value: string, options: string[], more: Partial<NotchWord> = {}): NotchPart =>
   ({ word: { name, value, options, ...more } });
 
-const LEAD = '(?:(?:ok(?:ay)?|hey|jarvis|please|now|so)[,\\s]+)*';
+const LEAD = '(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|now|so)[,\\s]+)*';
 
 /** "Watch me", "watch this", "let me show you": the person is about to show a job. */
 export function watchMeRequest(text: string): boolean {

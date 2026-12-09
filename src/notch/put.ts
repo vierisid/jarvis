@@ -163,7 +163,7 @@ export function takesAThing(thing: NotchThing | undefined): boolean {
   return thing.role === 'Document' || thing.role === 'Edit' || thing.role === 'ComboBox' || thing.role === 'DataItem';
 }
 
-const LEAD = '(?:(?:ok(?:ay)?|hey|jarvis|please|now|and|then|so)[,\\s]+)*';
+const LEAD = '(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|now|and|then|so)[,\\s]+)*';
 
 /** The form the words ask for, when they name one: "as a table", "a bulleted list", "plain text". */
 export function putForm(text: string): NotchPutForm | null {

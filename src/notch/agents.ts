@@ -62,7 +62,7 @@ export const NOTCH_AGENT_GOOD_RUNS = 5;
 /** How often the agents' runs are looked at. */
 export const NOTCH_AGENT_TICK_MS = 30_000;
 
-const LEAD = '(?:(?:ok(?:ay)?|hey|jarvis|please|now|and|then|so)[,\\s]+)*';
+const LEAD = '(?:(?:ok(?:ay)?|hey|jarvis|pillow|please|now|and|then|so)[,\\s]+)*';
 /** How a request is put when it is put politely. A request put as a question is still a request. */
 const POLITE = "(?:(?:can|could|would|will) you(?: please)?|please|i (?:want|need)(?: you)? to|i(?: would|'d) like(?: you)? to)\\s+";
 const MAKE = '(?:make|create|build|set up|add|give)(?: me)?';

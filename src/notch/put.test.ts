@@ -306,7 +306,7 @@ describe('the form a thing is put in', () => {
       expect([said, putRequest(said)]).toEqual([said, false]);
     }
     for (const said of ['paste', 'Paste here.', 'put them in the sheet', 'paste the table into my doc', 'insert the numbers here', 'incollalo qui']) expect([said, putRequest(said)]).toEqual([said, true]);
-    for (const said of ['yes', 'Here', 'as a list', 'As a table.', 'table', 'make it a list', 'plain text', 'yes, as a table', 'in a table']) expect(putAnswer(said)).toBe(true);
+    for (const said of ['yes', 'Here', 'as a list', 'As a table.', 'table', 'make it a list', 'plain text', 'yes, as a table', 'in a table', 'Pillow, yes', 'pillow, as a list']) expect(putAnswer(said)).toBe(true);
     for (const said of ['the table is wrong', 'yes and then email it to Anna', 'what is a table', 'list my meetings']) expect(putAnswer(said)).toBe(false);
   });
 

@@ -153,6 +153,9 @@ can you tell Leo I love him => people: Tell Leo: I love him
 tell me about Leo => read+turn
 my organisation => people: Open the organisation.
 pillow, my organisation => people: Open the organisation.
+pillow, watch me => teach: Began watching what you show me.
+pillow, tell me when Sam replies => standing: Keep an eye on mail from one person.
+pillow, every Monday send Sam the numbers => agents: Make an agent from a sentence.
 hey pillow, what can you do => canDo: Show what the notch can do.
 # questions
 how do I cook rice => read+turn
