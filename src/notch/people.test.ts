@@ -4993,7 +4993,8 @@ describe('a word or a question for several people', () => {
     expect(sam.engine.sent).toEqual([]);
     // Added where it says whom it is for, she is one of them.
     sam.readState.says = '{"kind":"tell","to":[1,2],"words":"I am late"}';
-    for (const said of ['I need Leo as well as Anna to know I am late', 'I need Leo and also Anna to know I am late', 'can you let Leo, Anna too, know that I am late']) {
+    for (const said of ['I need Leo as well as Anna to know I am late', 'I need Leo and also Anna to know I am late', 'can you let Leo, Anna too, know that I am late',
+      'if you can, tell Leo and also Anna the deck is late', 'I know it is late, but I need Leo and also Anna to know I am late']) {
       expect([said, await sam.hear(said)]).toEqual([said, sam.people.route(said) ? 'fixed' : 'read']);
       expect([said, sam.said()]).toEqual([said, 'Telling Leo and Anna: I am late…']);
       await sam.answer('undo');

@@ -1070,9 +1070,10 @@ Anna hi", "I need Leo and Anna to know I am late", "I need Leo, Anna too, to kno
      word to somebody else ("tell Anna I met Leo Rossi"). A surname is told by its capital and
      by what follows it: "tell Leo Happy birthday" is Leo, and so is "tell Leo Ciao", a word
      that ends a word to him. In small letters, as one types, "tell leo rossi hi" is somebody
-     else too; "tell Leo bring the deck" is not. All in small letters a word and a surname look
-     alike, so "tell leo meeting tomorrow" is taken for a whole name nobody has and said not to
-     be caught: that is the price of "tell leo rossi tomorrow" not going to the Leo there is.
+     else too, whatever follows ("tell leo rossi call me"); "tell Leo bring the deck" is not, nor
+     is "tell leo ciao". All in small letters a word and a surname look alike, so "tell leo
+     meeting tomorrow" is taken for a whole name nobody has and said not to be caught: that is
+     the price of "tell leo rossi call me" not going to the Leo there is.
      "message Leo Verdi" is somebody else; after "message", "ping" a name may be all there is.
      An initial that is not his ("Leo R.") is
      somebody else. Said in the fixed words, nothing goes and the line says "I did not catch
