@@ -221,6 +221,12 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
     return owned || thing ? `${kind}${NAMED}` : kind;
   };
   let named = !weeksIn(rest) ? rest : rest.replace(/(?<![\p{L}-])(weekly|daily)\b/giu, (kind: string, _: string, at: number) => nameOf(kind, at));
+  // A fortnight that names a thing ("the fortnightly numbers") is hidden too, when the weeks are also said as
+  // the schedule elsewhere: "every other Monday send the fortnightly numbers" (review of the seventh round).
+  if (weeksIn(rest)) {
+    const hidden = hideNamedWeeks(named);
+    if (hidden !== named && weeksIn(hidden)) named = hidden;
+  }
   const aside = weeksIn(named);
   if (aside && /,\s*$/.test(named.slice(0, aside.at)) && /^\s*,/.test(named.slice(aside.end))) {
     named = `${named.slice(0, aside.at).replace(/,\s*$/, ' ')}${named.slice(aside.at, aside.end)}${named.slice(aside.end).replace(/^\s*,/, ' ')}`.replace(/\s+/g, ' ');
@@ -404,7 +410,7 @@ function weeksInSchedule(text: string, found: { at: number; end: number }, job: 
   // at 9 the numbers". "Weekly" and "daily" in a job are what a thing is called: "the weekly report".
   // Nor one that begins where a second schedule was cut out: "every 2 weeks and every Monday send me the numbers".
   // Nor one that still says weeks of its own: "fortnightly send Sam the numbers every 3 weeks".
-  if (said.length === 0 || /^(?:and|or|but)$/.test(said[0]!) || weeksIn(job) !== null || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b`, 'i').test(job)) return false;
+  if (said.length === 0 || /^(?:and|or|but)$/.test(said[0]!) || weeksOutsideNames(job) || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b`, 'i').test(job)) return false;
   // Both ways: every word of the job was said outside the weeks, and every word said outside the weeks and the
   // job is a word of a time. A job that lost a word, or kept a day ("Friday sends me the report"), is not this.
   // In the order they were said: "the weekly report" is not "the report weekly".
@@ -417,6 +423,21 @@ function weeksInSchedule(text: string, found: { at: number; end: number }, job: 
     from = at;
   }
   return left.every((word) => TIME_WORD.test(word));
+}
+
+/** "Fortnightly", "biweekly" and "bi-weekly" where they name a thing (after "the", "my", a possessive...), hidden as names. */
+function hideNamedWeeks(text: string): string {
+  return text.replace(/\b(?:fortnightly|bi-?weekly)\b/gi, (word: string, at: number) => (insideName(text, at) ? `${word}${NAMED}` : word));
+}
+
+/** Whether a job still says weeks that are no part of a name it says: then it is a second cadence. */
+function weeksOutsideNames(job: string): boolean {
+  let text = job;
+  for (let hit = weeksIn(text); hit; hit = weeksIn(text)) {
+    if (!insideName(text, hit.at)) return true;
+    text = `${text.slice(0, hit.at)}${' '.repeat(hit.end - hit.at)}${text.slice(hit.end)}`;
+  }
+  return false;
 }
 
 /** Whether the words before the weeks make them part of what the job names: "the", "of", "is", or a possessive ("Sam's"). */

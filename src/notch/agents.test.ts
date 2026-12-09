@@ -488,6 +488,15 @@ describe('make an agent', () => {
     expect(agentSentence('weekly prep the fortnightly numbers')).toEqual({ when: 'Monday at 9:00', job: 'prep the fortnightly numbers' });
     expect(agentSentence("every Monday send Sam's bi-weekly pay")).toEqual({ when: 'Monday at 9:00', job: "send Sam's bi-weekly pay" });
     for (const said of ['every other Monday send Sam the numbers every Monday', 'fortnightly send Sam the numbers every 3 weeks on Tuesday']) expect([said, agentSentence(said)]).toEqual([said, null]);
+    // Weeks that name a thing beside weeks that are the schedule: the schedule's are taken, the name is kept (review
+    // of the seventh round: these were no agent, or every day).
+    for (const [said, when, job] of [
+      ['every other Monday send the fortnightly numbers', 'Monday at 9:00', 'send the fortnightly numbers'],
+      ['make an agent that sends my biweekly report fortnightly at 9', 'Monday at 9:00', 'send my biweekly report'],
+      ['make an agent that sends the fortnightly numbers every other Monday', 'Monday at 9:00', 'send the fortnightly numbers'],
+      ['fortnightly send me my bi-weekly numbers', 'Monday at 9:00', 'send me my bi-weekly numbers'],
+      ['every 2 weeks send Sam the summary of every other week', 'Monday at 9:00', 'send Sam the summary of every other week'],
+    ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job, weeks: 2 }]);
     // An opening "daily" before something to do is the schedule, and the weeks stay the job's, as for "every day".
     expect(agentSentence('daily send me the numbers every 3 weeks')).toEqual({ when: 'day at 9:00', job: 'send me the numbers every 3 weeks' });
     // A "daily" that names a thing is no second schedule beside the weeks (review of the fifth round).
