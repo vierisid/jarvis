@@ -460,7 +460,7 @@ func TestNotchFilePrivateApostrophesAndRunsOfMarks(t *testing.T) {
 			t.Errorf("%q is not held private", name)
 		}
 	}
-	open := []string{"syntax-ids.md", "Syntax ID.pdf", "network-permits.yaml", "framework permits.md", "homework permit.docx", "evergreen cards.pdf", "report.v2.final.docx"}
+	open := []string{"syntax-ids.md", "Syntax ID.pdf", "network-permits.yaml", "framework permits.md", "homework permit.docx", "evergreen cards.pdf", "report.v2.final.docx", "armygreencards.png", "economygreencard.pdf", "alchemyworkpermit.md"}
 	for _, name := range open {
 		if notchFilePrivate(name) {
 			t.Errorf("%q is held private, and need not be", name)
