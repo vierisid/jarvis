@@ -458,12 +458,12 @@ What holds for all of them:
     Bianchi" is asked about when the Anna he knows is Anna Rossi. A surname
     is told by its capital and what follows it ("send Anna Excel sheet" is
     Anna), or in small letters by being the name of somebody else known or,
-    with the first name typed small too, by what follows it, as with a
-    capital ("send the report to anna verdi today"); all in small letters
-    a word looks like a surname, and such a send is asked about rather than
-    going to the Anna he knows. An initial that is not hers
-    ("Anna B.") and a joined surname that is not hers whole ("Anna
-    Rossi-X") are somebody else (`src/authority/surname.ts`).
+    with the first name typed small too, whatever follows it ("send the
+    report to anna verdi asap"); all in small letters a word looks like a
+    surname, and such a send ("send anna urgent notes") is asked about
+    rather than going to the Anna he knows. An initial that is not hers
+    ("Anna B.") and a joined surname, a capital on each side, that is not
+    hers whole ("Anna Rossi-X") are somebody else (`src/authority/surname.ts`).
     There is no store of saved
     contacts yet: `byName` is how one would be handed in.
     **What earlier turns read goes with the next ones (3 December 2026).**

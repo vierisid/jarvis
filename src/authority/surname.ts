@@ -13,16 +13,17 @@
  *     sentence that tells somebody something it is the message ("tell Leo Ciao"), unless it is the surname of
  *     somebody else known.
  *   - In small letters: the name of somebody else known ("send it to anna bianchi" with a Bianchi known), or,
- *     where the first name was typed in small letters too, a word followed by what follows a whole name ("tell
- *     leo rossi hi", "send the report to anna verdi today"). A word typed small after a name typed with its capital
- *     is a word ("tell Leo bring the deck"). All in small letters a word and a surname look alike: "tell leo
- *     meeting tomorrow" is taken for a whole name, and asked about or said not to be caught.
+ *     where the first name was typed in small letters too, any word that is no common word ("tell leo rossi call
+ *     me", "send the report to anna verdi asap"), except one alone at the end of a word to him ("tell leo ciao"). A
+ *     word typed small after a name typed with its capital is a word ("tell Leo bring the deck"). All in small
+ *     letters a word and a surname look alike: "tell leo meeting tomorrow" is taken for a whole name, and asked
+ *     about or said not to be caught.
  */
 
 const plain = (text: string): string => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** What may follow a whole name where it is who something is for: the start of what is sent or said. */
-const FOLLOWS = /^(?:the|a|an|my|our|this|that|these|those|his|her|their|its|it|some|all|hi|hello|thanks|please|now|today|tomorrow|and|or|to|if|whether|about|know|i|i'm|i’m)$/;
+const FOLLOWS = /^(?:the|a|an|my|our|this|that|these|those|his|her|their|its|it|some|all|hi|hello|hey|thanks|please|now|today|tonight|tomorrow|asap|and|or|to|if|whether|about|know|i|i'm|i’m)$/;
 /** Words that may follow a first name and are no surname: what a message opens with, days, months. */
 const NOT_A_SURNAME = /^(?:i|i'm|i’m|i'll|i’ll|i'd|i’d|hi|hello|hey|thanks|thank|please|sorry|good|great|yes|no|ok|okay|the|this|that|these|those|here|we|you|it|its|my|our|your|let|can|could|will|would|do|did|is|are|was|were|what|when|where|why|how|who|if|and|but|so|on|in|at|for|to|about|congrats|congratulations|stop|done|wait|call|welcome|happy|remember|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)$/;
 /** Small words that may end the place of a name and are no surname: "send it to anna now". */
@@ -62,11 +63,10 @@ export function otherSurnameAfter(at: SurnameAfter): boolean {
   // "Anna B.": an initial that is not one of theirs.
   if (/^\p{Lu}$/u.test(next) && low !== 'i' && low !== 'a') return !own.some((word) => word.startsWith(low));
   if (low.length < 3 || NOT_A_SURNAME.test(low) || at.common?.(low)) return false;
-  // "Anna Rossi-X": only their whole surname is theirs. A joined surname begins with a capital and a word of two
-  // letters or more ("Rossi-Verdi", "D'Amico-Verdi", "Rossi-verdi"); "follow-up" and "X-ray" are words. Then it is
-  // read as any capitalised word.
+  // "Anna Rossi-X": only their whole surname is theirs. A joined surname has a capital on each side ("Rossi-Verdi",
+  // "D'Amico-Verdi"); "Follow-up", "Check-in" and "X-ray" are words. Then it is read as any capitalised word.
   if (/[-‐]/u.test(next)) {
-    if (own.includes(low) || !/^\p{Lu}[\p{L}'’]+[-‐]\p{L}/u.test(next)) return false;
+    if (own.includes(low) || !/^\p{Lu}[\p{L}'’]*[-‐]\p{Lu}/u.test(next)) return false;
   } else if (ownParts.has(low)) return false;
   const tells = TELLS.test(at.lead);
   if (/^\p{Lu}/u.test(next)) {
@@ -76,11 +76,11 @@ export function otherSurnameAfter(at: SurnameAfter): boolean {
     return FOLLOWS.test(after);
   }
   if (at.others.has(low)) return true;
-  // In small letters only where the first name was written small too, and where what follows is what follows a
-  // whole name. A word and a surname look the same there: "tell leo meeting tomorrow" is taken for a whole name
-  // nobody has, and is said not to have been caught, rather than "tell leo rossi tomorrow" going to the Leo there
-  // is (the reviews of 9 December 2026: who it goes to comes first; a question or a "not caught" is the price).
+  // In small letters only where the first name was written small too. A word and a surname look the same there:
+  // "tell leo meeting tomorrow" is taken for a whole name nobody has, and is said not to have been caught, rather
+  // than "tell leo rossi call me" going to the Leo there is (the reviews of 9 December 2026: who it goes to comes
+  // first; a question or a "not caught" is the price). A word alone at the end of a word to him is the message.
   if (/^\p{Lu}/u.test(at.first) || NOT_A_SURNAME_SMALL.test(low)) return false;
-  if (!after) return !tells;
-  return FOLLOWS.test(after);
+  // Whatever follows: all in small letters nothing tells a surname from a word but the words that are none.
+  return after !== '' || !tells;
 }
