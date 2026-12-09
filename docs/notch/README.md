@@ -2110,7 +2110,12 @@ applied).
     through is no look: the step waits and is tried at every tick, and
     after ten minutes (`NOTCH_CHASE_LOOK_WAIT_MS`) the chase asks, as one
     whose mail could not go: "I could not send Sam the follow-up: I cannot
-    see whether Sam answered. What now?". A step is quiet: written in the
+    see whether Sam answered. What now?". Since 9 December 2026 (review
+    C10) a look that got through, but could not read all of one person's
+    mail (a thread of theirs that did not open), holds only
+    that person's step, with what is true: "I cannot read all of Sam's
+    mail"; everybody else's goes. A search that fails is the page's, and
+    is a look that did not get through. A step is quiet: written in the
     chase's log, not said. After the second mail it comes back and asks:
     call them (handed back, and nothing more is written), wait until
     Monday, or let it go. An answer says "Done." once, also while it was

@@ -58,8 +58,8 @@ function harness(options: {
   db?: Database;
   /** Called while a mail is on its way, with how many have been handed to the mailbox. */
   onSend?: (n: number) => void;
-  /** Whether the look before a step gets through now: 'no' says it did not, 'throws' is a mailbox that fails. */
-  look?: () => 'yes' | 'no' | 'throws';
+  /** Whether the look before a step gets through now: 'no' says it did not, 'throws' is a mailbox that fails; `unseen`, whose mail could not all be read. */
+  look?: () => 'yes' | 'no' | 'throws' | { unseen: string[] };
 } = {}) {
   let toSurface: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
   /** How often Gmail was opened to sign in. */
@@ -107,7 +107,7 @@ function harness(options: {
       if (through === 'throws') throw new Error('the page did not answer');
       if (through === 'no') return false;
       const came = arriving; arriving = []; if (came.length) read(came);
-      return true;
+      return typeof through === 'object' ? through : true;
     },
     owner: () => options.ownerNow?.() ?? options.owner ?? 'Vieri',
     ...(options.signIn ? { signIn: async () => { signIns += 1; if (options.signIn === 'fails') throw new Error('no desktop app'); } } : {}),
@@ -828,6 +828,38 @@ describe('until it is done', () => {
       expect(h.standing.chase(id)).toMatchObject({ state: 'on', nudges: 2 });
     });
   }
+
+  // Review of 9 December 2026 (C10): one person whose mail could not be read held every due chase, and each said
+  // it could not look in the mail. Now only theirs waits, with the true reason, and the others go.
+  test('one person whose mail cannot all be read holds only their own step: the other chase sends, and theirs says why', async () => {
+    let through: 'yes' | { unseen: string[] } = 'yes';
+    const leo: StandingPerson = { name: 'Leo Bianchi', address: 'leo@northwind.example', thread: { id: 'bbbbbbbbbbbbbbbb', subject: 'The budget' } };
+    const h = harness({ waitMs: 2 * 60_000, look: () => through, people: { sam: SAM, [SAM.address]: SAM, leo, [leo.address]: leo } });
+    await started(h);
+    await h.pass(9000);
+    await started(h, "Get Leo's answer on the budget by Friday");
+    await h.pass(9000);
+    const [samChase, leoChase] = [h.standing.handable().find((one) => one.name.startsWith('Sam'))!, h.standing.handable().find((one) => one.name.startsWith('Leo'))!];
+    expect(h.sent.length).toBe(2);
+    h.advance(2 * 60_000);
+    through = { unseen: ['SAM@northwind.example'] };
+    await h.standing.tick();
+    await settle();
+    // Leo's follow-up went; Sam's waits.
+    expect(h.sent.map((one) => one.address)).toEqual([SAM.address, leo.address, leo.address]);
+    expect(h.standing.chase(leoChase.id)).toMatchObject({ state: 'on', nudges: 2 });
+    expect(h.standing.chase(samChase.id)).toMatchObject({ state: 'on', nudges: 1 });
+    expect(h.logs).toContain('[notch] the mail of somebody being chased could not all be read: their step waits');
+    expect(h.logs).not.toContain('[notch] the look before a step of a chase did not get through: the step waits');
+    h.advance(NOTCH_CHASE_LOOK_WAIT_MS);
+    await h.standing.tick();
+    await settle();
+    expect(h.standing.chase(samChase.id)).toMatchObject({ state: 'stuck', nudges: 1 });
+    expect(h.standing.chase(samChase.id)!.steps.at(-1)!.text).toBe('I could not read all that Sam wrote since this began, so the follow-up was not sent.');
+    expect(h.said()).toBe("I could not send Sam the follow-up: I cannot read all of Sam's mail. What now?");
+    // Nothing of Sam's reason was said of Leo's chase.
+    expect(h.standing.chase(leoChase.id)!.steps.map((one) => one.text).filter((text) => text.startsWith('I could not'))).toEqual([]);
+  });
 
   test('a look that gets through again before the ten minutes are over: the follow-up goes, and the wait is forgotten', async () => {
     let through: 'yes' | 'no' = 'no';

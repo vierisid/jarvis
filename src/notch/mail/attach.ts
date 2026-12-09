@@ -19,7 +19,7 @@ import type { Database } from 'bun:sqlite';
 import type { NotchActions } from '../actions.ts';
 import type { NotchInbox } from '../inbox.ts';
 import type { NotchFeatureDef } from '../feature.ts';
-import type { StandingLookFrom, StandingMail } from '../standing.ts';
+import type { StandingLookFrom, StandingLookUnseen, StandingMail } from '../standing.ts';
 import { firstWay } from '../ways.ts';
 import type { MailBrowser } from './browser.ts';
 import { browserCalendar } from './calendar.ts';
@@ -189,33 +189,45 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * not in it, and the follow-up went to someone who had answered three days
  * before (the audit of 1 December 2026).
  *
- * False when it could not be done: no way to the mailbox, a search that did
- * not answer, or a thread of theirs that could not be read. Then nothing is
- * known about an answer, and the step waits.
+ * False when it could not be done at all: no way to the mailbox. Where it
+ * could not be done for some of them (an address that cannot be searched, a
+ * thread of theirs that could not be read),
+ * their addresses come back in `unseen`: nothing is known about their answer,
+ * and their step waits. Everybody else's was looked at, and goes on (review
+ * of 9 December 2026: one person whose mail could not be read held every due
+ * chase, each with a reason that was not true of it).
  */
-export async function lookForAnswers(box: Pick<Mailbox, 'reader' | 'search'> | null, from: readonly StandingLookFrom[], now: () => number, read: (threads: MailThread[]) => void, log: (line: string) => void): Promise<boolean> {
+export async function lookForAnswers(box: Pick<Mailbox, 'reader' | 'search'> | null, from: readonly StandingLookFrom[], now: () => number, read: (threads: MailThread[]) => void, log: (line: string) => void): Promise<boolean | StandingLookUnseen> {
   if (from.length === 0) return true;
-  try {
-    const reader = await box?.reader();
-    if (!box || !reader) return false;
-    for (const one of from) {
-      const address = one.address.trim().toLowerCase();
-      // Only what is an address goes into the search: it is put in Gmail's own search field.
-      if (!/^[^\s@(){}"]+@[^\s@(){}"]+$/.test(address)) return false;
+  let reader: MailReader | null = null;
+  try { reader = (await box?.reader()) ?? null; } catch (error) {
+    log(`[notch] the look before a step of a chase failed (${error instanceof Error ? error.name : 'error'})`);
+    return false;
+  }
+  if (!box || !reader) return false;
+  const unseen: string[] = [];
+  for (const one of from) {
+    const address = one.address.trim().toLowerCase();
+    // Only what is an address goes into the search: it is put in Gmail's own search field.
+    if (!/^[^\s@(){}"]+@[^\s@(){}"]+$/.test(address)) { unseen.push(address); continue; }
+    try {
       const days = Math.max(1, Math.ceil((now() - one.since) / DAY_MS) + 1);
       const rows = (await box.search(`from:${address} newer_than:${days}d`, 1)).slice(0, CHASE_LOOK_THREADS);
       if (rows.length === 0) continue;
       const threads = await reader.read(rows);
       read(threads);
       // One of their threads could not be read: whether they answered in it is not known.
-      if (rows.some((row) => !threads.some((thread) => thread.id === row.id))) return false;
+      if (rows.some((row) => !threads.some((thread) => thread.id === row.id))) unseen.push(address);
+    } catch (error) {
+      // A search or a reading that fails is the mailbox's, not this person's: the page that answers one search
+      // answers them all. As a look that did not get through (the review of 9 December 2026). The kind of
+      // failure only: what a page said is not written down.
+      log(`[notch] the look before a step of a chase failed (${error instanceof Error ? error.name : 'error'})`);
+      return false;
     }
-    return true;
-  } catch (error) {
-    // The kind of failure only: what a page said is not written down.
-    log(`[notch] the look before a step of a chase failed (${error instanceof Error ? error.name : 'error'})`);
-    return false;
   }
+  if (unseen.length === 0) return true;
+  return { unseen };
 }
 
 export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): NotchMailLayer {

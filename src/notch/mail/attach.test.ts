@@ -374,17 +374,35 @@ describe('the look before a chase writes again', () => {
     expect(await look(null, [])).toEqual({ through: true, told: [], logs: [] });
   });
 
-  test('no way to the mailbox, a search that fails, or a thread of theirs that could not be read: it did not get through', async () => {
+  // Review of 9 December 2026 (C10): a search or a thread that fails is that person's, and comes back as theirs
+  // (`unseen`); only no way to the mailbox at all is a look that did not get through.
+  test('no way to the mailbox, or a search that fails: it did not get through. A thread of theirs that could not be read: their mail is unseen', async () => {
     expect((await look(null)).through).toBe(false);
     expect((await look(box({ reader: 'none' }))).through).toBe(false);
     // What the page said is not written down: the kind of failure only.
+    // A search that fails is the page's, and every search would: as no look at all, with no person blamed.
     expect(await look(box({ search: 'throws' }))).toEqual({ through: false, told: [], logs: ['[notch] the look before a step of a chase failed (Error)'] });
+    const searched = box({ search: 'throws' });
+    await look(searched, [{ address: sam.address, since: NOW - DAY }, { address: 'leo@lumen.example', since: NOW - DAY }]);
+    expect(searched.searched).toHaveLength(1);
     // What could be read is still told: an answer in it ends the chase all the same.
-    expect(await look(box({ found: [row('a1'), row('a2')], unread: ['a2'] }))).toEqual({ through: false, told: ['a1'], logs: [] });
+    expect(await look(box({ found: [row('a1'), row('a2')], unread: ['a2'] }))).toEqual({ through: { unseen: [sam.address] }, told: ['a1'], logs: [] });
     // What is no address is not put in Gmail's search field.
     const odd = box({ found: [row('a1')] });
-    expect((await look(odd, [{ address: 'sam@northwind.example OR from:anyone', since: NOW - DAY }])).through).toBe(false);
+    expect((await look(odd, [{ address: 'sam@northwind.example OR from:anyone', since: NOW - DAY }])).through).toEqual({ unseen: ['sam@northwind.example or from:anyone'] });
     expect(odd.searched).toEqual([]);
+  });
+
+  test('one person whose mail cannot all be read holds only their own look: the others are searched, read and told', async () => {
+    const b = box({ found: [row('a1'), row('a2')], unread: ['a2'] });
+    const leo = { address: 'Leo@Lumen.example', since: NOW - DAY };
+    const got = await look(b, [{ address: sam.address, since: NOW - DAY }, leo]);
+    // The same stand-in answers both searches: Sam's a2 is unread, so is the one found for Leo.
+    expect(got.through).toEqual({ unseen: [sam.address, 'leo@lumen.example'] });
+    let first = true;
+    const one: ReturnType<typeof box> = { ...b, search: async (query: string) => { b.searched.push(query); const out = first ? [row('a2')] : [row('b1')]; first = false; return out; } };
+    expect(await look(one, [{ address: sam.address, since: NOW - DAY }, leo])).toEqual({ through: { unseen: [sam.address] }, told: ['b1'], logs: [] });
+    expect(b.searched.at(-1)).toBe('from:leo@lumen.example newer_than:2d');
   });
 
   test('the layer gives the chase this look: with no way to the mailbox it did not get through', async () => {

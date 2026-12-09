@@ -211,15 +211,18 @@ export interface StandingMail {
    * last two days is not enough: someone who answered on Friday was written
    * to again on Monday, after a weekend with the lid closed (the audit of 1
    * December 2026). False when the look did not get through: then nothing is
-   * known, and the step waits.
+   * known, and the step waits. `unseen`: it got through, but the mail of
+   * these addresses could not all be read: only their steps wait.
    */
-  look(from?: readonly StandingLookFrom[]): Promise<boolean | void>;
+  look(from?: readonly StandingLookFrom[]): Promise<boolean | void | StandingLookUnseen>;
   /** The owner's first name, for signing. '' when it is not known yet. */
   owner(): string;
 }
 
 /** Whose mail is looked for before a step, and since when. */
 export interface StandingLookFrom { address: string; since: number }
+/** A look that got through, but not to all of the mail of these addresses (lower case). */
+export interface StandingLookUnseen { unseen: string[] }
 
 /** `handed`: somebody else took it, with its history (./people-jobs.ts). It is not done and not dropped, and it can come back. */
 export type NotchChaseState = 'on' | 'stuck' | 'done' | 'dropped' | 'handed';
@@ -1122,7 +1125,7 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
    * known, so nothing is sent. The step waits for a look that works, and a
    * chase that has waited long asks what now, as one whose mail could not go.
    */
-  function notSeen(due: readonly NotchChase[]): void {
+  function notSeen(due: readonly NotchChase[], theirs = false): void {
     for (const was of due) {
       const chase = store.chase(was.id);
       if (!chase || chase.state !== 'on') { unseenSince.delete(was.id); continue; }
@@ -1131,11 +1134,14 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
       if (now() - since < NOTCH_CHASE_LOOK_WAIT_MS) continue;
       unseenSince.delete(chase.id);
       const which = chase.nudges === 0 ? 'the first mail' : 'the follow-up';
-      step(chase, `I could not look in your mail whether ${first(chase.name)} answered, so ${which} was not sent.`);
+      // Their own mail could not all be read, or the mailbox could not be looked at: said as what it was.
+      step(chase, theirs
+        ? `I could not read all that ${first(chase.name)} wrote since this began, so ${which} was not sent.`
+        : `I could not look in your mail whether ${first(chase.name)} answered, so ${which} was not sent.`);
       store.putChase(chase);
-      chaseStuck(chase, { kind: 'send', why: `I cannot see whether ${first(chase.name)} answered` });
+      chaseStuck(chase, { kind: 'send', why: theirs ? `I cannot read all of ${first(chase.name)}'s mail` : `I cannot see whether ${first(chase.name)} answered` });
     }
-    log('[notch] the look before a step of a chase did not get through: the step waits');
+    log(theirs ? '[notch] the mail of somebody being chased could not all be read: their step waits' : '[notch] the look before a step of a chase did not get through: the step waits');
   }
   async function tick(): Promise<void> {
     if (stopped) return;
@@ -1159,11 +1165,16 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
       }
       // The outcome is checked before every step: nothing is sent to someone who has answered. All they wrote
       // since their chase began is looked for, and a look that did not get through is no look: the step waits.
-      let seen = false;
-      try { seen = (await deps.mail.look(due.map((chase) => ({ address: chase.address, since: chase.createdAt - NOTCH_STANDING_SLACK_MS })))) !== false; } catch { /* as a look that did not get through */ }
-      if (!seen) { notSeen(due); return; }
-      for (const chase of due) unseenSince.delete(chase.id);
-      for (const was of due) {
+      let looked: boolean | void | StandingLookUnseen = false;
+      try { looked = await deps.mail.look(due.map((chase) => ({ address: chase.address, since: chase.createdAt - NOTCH_STANDING_SLACK_MS }))); } catch { /* as a look that did not get through */ }
+      if (looked === false) { notSeen(due); return; }
+      // Somebody's mail could not all be read: only their steps wait, and everybody else's go (review of 9 December 2026).
+      const unseen = new Set(typeof looked === 'object' && looked !== null ? looked.unseen.map((one) => one.trim().toLowerCase()) : []);
+      const waits = due.filter((chase) => unseen.has(chase.address.trim().toLowerCase()));
+      if (waits.length > 0) notSeen(waits, true);
+      const goes = due.filter((chase) => !unseen.has(chase.address.trim().toLowerCase()));
+      for (const chase of goes) unseenSince.delete(chase.id);
+      for (const was of goes) {
         if (stopped || deps.paused?.()) return;
         const chase = store.chase(was.id);
         if (!chase || chase.state !== 'on') continue;
