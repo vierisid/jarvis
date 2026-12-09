@@ -364,7 +364,7 @@ describe('make an agent', () => {
     expect(h.did).toEqual(['build Every Monday at 9:00, send Leo the numbers.', 'enable flow-1']);
     expect(h.agents.store.list()).toMatchObject([{ flowId: 'flow-1', sentence: 'Every 2 weeks on Monday at 9:00, send Leo the numbers.' }]);
     const first = nextWhen({ days: [1], hour: 9, minute: 0 }, h.now());
-    expect(h.agents.store.every('flow-1')).toEqual({ weeks: 2, firstAt: first, rests: false });
+    expect(h.agents.store.every('flow-1')).toEqual({ weeks: 2, firstAt: first, rests: false, kept: false });
     const WEEK = 7 * 86_400_000;
     const at = (ms: number): void => { h.advance(ms - h.now()); h.agents.tick(); };
     // Before its first time it is on, and nothing is touched.
@@ -525,6 +525,60 @@ describe('make an agent', () => {
       at(first + 2 * WEEK + 60_000);
       expect(h.flows.get('flow-1')!.enabled).toBe(false);
       expect(switches()).toEqual(['pause flow-1']);
+    });
+
+    // The review of phase 1: a Resume in a week between was rested again by the second tick after it.
+    test('Resume on a resting card holds through every tick of that week, and the next week between is rested again', async () => {
+      const { h, first, at, switches } = await resting();
+      await h.speak('my agents');
+      await h.reply('button', { row: 'flow-1', button: 'open' });
+      await h.reply('button', { button: 'resume' });
+      for (const day of [1, 2, 3, 4, 5, 6]) at(first + day * 86_400_000);
+      at(first + WEEK - 60_000);
+      expect(h.flows.get('flow-1')!.enabled).toBe(true);
+      expect(switches()).toEqual(['pause flow-1', 'resume flow-1']);
+      expect(h.agents.store.every('flow-1')).toMatchObject({ rests: false, kept: true });
+      // That Monday has passed: the next is its own, and it stays on; the one after is rested as ever.
+      at(first + WEEK + 60_000);
+      expect(h.agents.store.every('flow-1')).toMatchObject({ rests: false, kept: false });
+      at(first + 2 * WEEK + 60_000);
+      expect(switches()).toEqual(['pause flow-1', 'resume flow-1', 'pause flow-1']);
+    });
+
+    test('switched on outside the notch in a week between, it holds through every tick of that week', async () => {
+      const { h, first, at, switches } = await resting();
+      h.flows.get('flow-1')!.enabled = true;
+      for (const day of [1, 2, 3, 4, 5, 6]) at(first + day * 86_400_000);
+      expect(h.flows.get('flow-1')!.enabled).toBe(true);
+      expect(switches()).toEqual(['pause flow-1']);
+    });
+
+    test('Pause and then Resume on a resting card runs it that week too', async () => {
+      const { h, first, at, switches } = await resting();
+      await h.speak('my agents');
+      await h.reply('button', { row: 'flow-1', button: 'open' });
+      await h.reply('button', { button: 'pause' });
+      await h.reply('button', { button: 'pause' });
+      for (const day of [2, 3, 4]) at(first + day * 86_400_000);
+      expect(h.flows.get('flow-1')!.enabled).toBe(true);
+      expect(switches()).toEqual(['pause flow-1', 'resume flow-1']);
+    });
+
+    test('Pause on a card left up while its week came is done to the agent as it is now', async () => {
+      const { h, first, at, switches } = await resting();
+      await h.speak('my agents');
+      await h.reply('button', { row: 'flow-1', button: 'open' });
+      expect(card(h).rows).toContain('Rests this week: it is on every 2 weeks');
+      // Its week comes with the card up: the notch switches it on.
+      at(first + WEEK + 60_000);
+      expect(h.flows.get('flow-1')!.enabled).toBe(true);
+      await h.reply('button', { button: 'pause' });
+      expect(h.flows.get('flow-1')!.enabled).toBe(false);
+      expect(switches()).toEqual(['pause flow-1', 'resume flow-1', 'pause flow-1']);
+      expect(h.actions.since(0).at(0)).toMatchObject({ kind: 'agent_paused', what: 'Paused Tony', outcome: 'done' });
+      at(first + 2 * WEEK + 60_000);
+      at(first + 3 * WEEK + 60_000);
+      expect(h.flows.get('flow-1')!.enabled).toBe(false);
     });
 
     test('Resume on a resting card runs it this week, and a Pause after it is not undone by its own week', async () => {

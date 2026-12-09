@@ -4151,9 +4151,15 @@ other.
     2026): the card of one that rests has Pause, which keeps it off past
     its own week, and Resume, which runs it this week; Undo in the list of
     what was done is offered while it rests and keeps it off; and one he
-    switched on in a week between is his from then on, so a pause of his
-    afterwards, from the notch or from anywhere else, is not undone when its
-    week comes. Where it stops: the brain has to be running
+    switched on in a week between, from its card or from anywhere else,
+    runs that week and is not rested again before its own week, while a
+    pause of his afterwards is not undone when its own week comes. The weeks
+    between after that are rested as ever. A Pause pressed on a card that
+    was left up while its week came pauses it as it is then. What the notch
+    cannot see: switched on and off again outside the notch between two of
+    its looks (30 seconds), or while the brain is not running, it is still
+    taken for one the notch rests, and switched on for its week; the card's
+    Pause keeps it off. Where it stops: the brain has to be running
     for the switch (it is made at the first tick after a start, so only a
     start in the half minute before the time can miss it); a month ("every
     month on the 1st") is still not read here and goes to the assistant;

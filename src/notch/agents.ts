@@ -370,17 +370,21 @@ export class NotchAgentStore {
   }
 
   /** How many weeks apart an agent is on, when it is not every week: with its first time, and whether the notch rests it now. */
-  every(flowId: string): { weeks: number; firstAt: number; rests: boolean } | null {
+  /**
+   * `rests`: the notch switched it off for a week between. `kept`: the owner switched it on in a week between, so
+   * it runs that week and is not rested again before its own week comes (`rests` 2 in the table).
+   */
+  every(flowId: string): { weeks: number; firstAt: number; rests: boolean; kept: boolean } | null {
     const row = this.db.query('SELECT weeks, first_at, rests FROM notch_agents WHERE flow_id = ?').get(flowId) as { weeks: number; first_at: number; rests: number } | null;
-    return row && row.weeks > 1 ? { weeks: row.weeks, firstAt: row.first_at, rests: row.rests === 1 } : null;
+    return row && row.weeks > 1 ? { weeks: row.weeks, firstAt: row.first_at, rests: row.rests === 1, kept: row.rests === 2 } : null;
   }
 
   setEvery(flowId: string, weeks: number, firstAt: number): void {
     this.db.run('UPDATE notch_agents SET weeks = ?, first_at = ?, rests = 0 WHERE flow_id = ?', [weeks, firstAt, flowId]);
   }
 
-  setRests(flowId: string, rests: boolean): void {
-    this.db.run('UPDATE notch_agents SET rests = ? WHERE flow_id = ?', [rests ? 1 : 0, flowId]);
+  setRests(flowId: string, rests: boolean | 'kept'): void {
+    this.db.run('UPDATE notch_agents SET rests = ? WHERE flow_id = ?', [rests === 'kept' ? 2 : rests ? 1 : 0, flowId]);
   }
 
   list(): NotchAgent[] {
@@ -920,13 +924,17 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
       }
       if (answer.button === 'pause' || (answer.button === 'resume' && resting)) {
         const how: NotchActionAsked = { seen: 'sheet', how: notchAskedHow(stage, 'pick') };
-        // Paused while it rests: it is off already, and the owner's own pause from now on. The notch lets it be.
-        if (resting && answer.button === 'pause') { store.setRests(flowId, false); noted('agent_paused', agent.name, `Paused ${agent.name}`, how); continue; }
-        const pausing = agent.enabled;
-        const did = deps.workflows.pause(flowId, pausing);
-        // Paused by the owner: never the notch's to switch on again.
-        if (did && pausing) store.setRests(flowId, false);
-        noted('agent_paused', agent.name, `${pausing ? 'Paused' : 'Resumed'} ${agent.name}`, how, did ? 'done' : 'not_done');
+        // What the owner pressed, as the card showed it; done to the agent as it is now, which the clock may have
+        // changed while the card was up (its week came, and the notch switched it on).
+        const off = answer.button === 'pause' && (resting || agent.enabled);
+        const fresh = agents().find((one) => one.flowId === flowId);
+        if (!fresh) continue;
+        let did = true;
+        if (fresh.enabled !== !off) did = deps.workflows.pause(flowId, off);
+        // Paused by the owner: never the notch's to switch on again. Resumed by him in a week between: it runs
+        // that week, and is not rested again before its own (review of 7 December 2026, C2).
+        if (did) store.setRests(flowId, !off && ownWeek(fresh) === false ? 'kept' : false);
+        noted('agent_paused', agent.name, `${off ? 'Paused' : 'Resumed'} ${agent.name}`, how, did ? 'done' : 'not_done');
         continue;
       }
       if (answer.button === 'go') {
@@ -985,24 +993,39 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
    * and on again for one that is. Only what the notch switched off is switched on again: one the owner paused
    * stays paused, and one the owner resumed in a week between runs that week, as he asked.
    */
-  function rest(agent: ReturnType<typeof agents>[number]): void {
+  /**
+   * Whether the next time an agent on every so many weeks comes round falls in one of its own weeks. Null for an
+   * agent on every week, or one whose days cannot be read.
+   */
+  function ownWeek(agent: { flowId: string; sentence: string }): boolean | null {
     const every = store.every(agent.flowId);
-    if (!every) return;
+    if (!every) return null;
     const when = agentSentence(agent.sentence, true)?.when ?? null;
     const by = when ? readWhen(when, { exact: true }) : null;
-    if (!by || by.days.length === 0) return;
+    if (!by || by.days.length === 0) return null;
     const next = nextWhen(by, now());
     // Which of its weeks the next time falls in: weeks of the calendar, from Monday, the week of its first time
     // being its week 0. Counted in days of the calendar, so a change of the clock does not move them (review of
     // 7 December 2026, C3: they were counted in sevens of days from its first time, so "every 2 weeks on Monday
     // and Friday" made on a Wednesday ran on the Friday and the Monday after it).
-    const on = next <= every.firstAt || (calendarWeek(next) - calendarWeek(every.firstAt)) % every.weeks === 0;
+    return next <= every.firstAt || (calendarWeek(next) - calendarWeek(every.firstAt)) % every.weeks === 0;
+  }
+
+  function rest(agent: ReturnType<typeof agents>[number]): void {
+    const every = store.every(agent.flowId);
+    const on = ownWeek(agent);
+    if (!every || on === null) return;
+    if (every.kept) {
+      // Switched on by the owner in a week between: it runs that week, and its own week ends the keeping. A pause
+      // of his after it stands, as the notch switches nothing on while it keeps (review of 7 December 2026, C2).
+      if (on) store.setRests(agent.flowId, false);
+      return;
+    }
     if (!on && agent.enabled && !every.rests) {
       if (deps.workflows.pause(agent.flowId, true)) { store.setRests(agent.flowId, true); log('[notch] an agent on every so many weeks rests this week'); }
     } else if (!on && agent.enabled && every.rests) {
-      // Switched on again by the owner in a week between: from now on it is his. A pause of his after this, from
-      // here or from anywhere else, is not switched off by the notch's rest (review of 7 December 2026, C2).
-      store.setRests(agent.flowId, false);
+      // Switched on again by the owner in a week between, from somewhere else: it runs that week, as he asked.
+      store.setRests(agent.flowId, 'kept');
       log('[notch] an agent the notch rested was switched on by the owner');
     } else if (on && every.rests) {
       // Switched on again only when it is still off: resumed by hand meanwhile, it is on already.
