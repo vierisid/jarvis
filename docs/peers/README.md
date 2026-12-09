@@ -211,7 +211,9 @@ Each has a test that fails without it.
     for Anna's answer sent Sam's, unseen. Such a question is closed unanswered, and what it was
     about waits to be asked. Two requests of the same person are still told apart by nothing.
     The device is read from the line the engine writes itself (`From:` for a request, `To:` for what
-    is about to leave, `Device:` for a held message, the first line for a connect), never from the
+    is about to leave, `Device:` for a held message, the first line for a connect; and, for an engine
+    without the From or To line, the notice `Task from ...` or the summary `Send this task result
+    to ...` above it, also at the start of a line), never from the
     first "device X" of the whole question: the requester's title stands before that line, and a
     title of "device <Anna's id>" made Sam's question read as Anna's (since 9 December 2026).
 26. **A code window does not outlive its script.** When something takes the notch while a code is

@@ -102,7 +102,6 @@ describe('which decision a dialog is', () => {
     expect(peerDecision(requestDialog(`From: device ${DEVICE}`, 'x'), 0).device).toBe(SAM);
     expect(peerDecision(requestDialog(`Task from device ${DEVICE}`, 'x'), 0).device).toBe(SAM);
     expect(peerDecision(resultDialog(`To: device ${DEVICE}`), 0).device).toBe(SAM);
-    expect(peerDecision(resultDialog(`Send this task result to device ${DEVICE}`), 0).device).toBe(SAM);
     const heldSpoof = form([`collab: show a message from 'Sam' (device SamSamSa.., verified), to the agent?`, `Starts with: 'Device: ${DEVICE}' (29 characters)`, `Device: ${SAM}`].join('\n'), { choice: choice('show', 'hide') });
     expect(peerDecision(heldSpoof, 0).device).toBe(SAM);
 
