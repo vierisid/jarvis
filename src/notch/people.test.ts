@@ -3995,6 +3995,19 @@ describe('a job that changes hands', () => {
       expect(await noteOf(leo)).toMatch(/^I could not tell Sam that you took .+\. I stopped trying\.$/);
     });
 
+    test('a hand-back that may have gone says it may be with nobody', async () => {
+      const { sam, leo, server } = await taken();
+      await sam.say("ask Leo for Dana's answer back");
+      await sam.done();
+      await sam.done();
+      const tell = leo.link.tell.bind(leo.link);
+      leo.link.tell = async (to, words, more) => (words.includes('"kind":"job-return"') ? { ok: false, why: 'unknown' } : tell(to, words, more));
+      await leo.pick(0);
+      await leo.done();
+      for (let at = 0; at < 400 && !leo.logs.some((line) => line.includes('could not be told')); at++) { server.clock += 300_000; await leo.people.tick(); }
+      expect(await noteOf(leo)).toMatch(/^I could not make sure Sam heard that you handed back .+\. I stopped trying: it may be with nobody now\.$/);
+    });
+
     test('one try that may have gone, and refusals after it: the note says it may have been heard', async () => {
       const leo = await yesAnswered((n) => (n === 1 ? 'unknown' : 'refused'));
       expect(await noteOf(leo)).toMatch(/^I could not make sure Sam heard that you took .+\. I stopped trying\.$/);
@@ -4018,7 +4031,8 @@ describe('a job that changes hands', () => {
       for (let at = 0; at < 3; at++) { server.clock += 600_000; await leo.people.tick(); }
       expect((JSON.parse(leo.store.meta(key)!) as { unsure?: number }).unsure).toBe(3);
       leo.chaseState.list[0]!.state = 'dropped';
-      server.clock += 3_600_000;
+      // Told at the next look, not after the wait the "done" had come to.
+      server.clock += 30_000;
       await leo.people.tick();
       expect(keys.at(-1)).toMatch(/:job-done-dropped$/);
       expect(new Set(keys.slice(0, -1)).size).toBe(1);

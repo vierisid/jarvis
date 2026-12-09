@@ -418,6 +418,14 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
       // Given up on telling the giver anything: the job stays his here, nothing more is told, and once it has
       // ended it is off the list.
       if (mine.unheard) { if (!chase || chase.state === 'done' || chase.state === 'dropped') keep(key, null); continue; }
+      const how = !chase ? 'dropped' : chase.state === 'done' ? 'done' : chase.state === 'dropped' ? 'dropped' : null;
+      // Another message than the one tried so far ("done" became "let go"): its own count, from the start, and
+      // not after the wait the other one had come to.
+      if (!mine.untold && how && mine.doneHow !== how) {
+        const { tries: _t, unsure: _u, next: _n, maybe: _m, ...rest } = mine;
+        mine = { ...rest, doneHow: how };
+        keep(key, mine);
+      }
       if (!due(mine)) continue;
       mine = keyed(key, mine);
       // The yes that could not be told when it was taken: first, and before anything else about it.
@@ -438,14 +446,8 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
         keep(key, mine);
         log('[notch] a job that was taken was told to whoever gave it, later');
       }
-      const how = !chase ? 'dropped' : chase.state === 'done' ? 'done' : chase.state === 'dropped' ? 'dropped' : null;
       if (!how) continue;
-      // Another message than the one tried so far ("done" became "let go"): its own count, from the start.
-      if (mine.doneHow !== how) {
-        const { tries: _t, unsure: _u, next: _n, maybe: _m, ...rest } = mine;
-        mine = { ...rest, doneHow: how };
-        keep(key, mine);
-      }
+      if (mine.doneHow !== how) { mine = { ...mine, doneHow: how }; keep(key, mine); }
       const was = store.meta(key);
       const told = await link.tell(mine.peer, peerNoteText(how === 'done' ? `Done: ${mine.what}.` : `I let ${mine.what} go.`, { kind: 'job-done', of: key.slice('job-in:'.length), how }), { key: `${mine.key}:job-done-${how}` });
       if (store.meta(key) !== was) continue;
