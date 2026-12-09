@@ -3967,6 +3967,65 @@ describe('a job that changes hands', () => {
       expect(said).toMatch(/^I could not make sure Sam heard that you took .+\. I stopped trying\.$/);
     });
 
+    // Review of the second round: the note followed the last answer only, and a "done" that became "let go" kept
+    // the count of the other message.
+    const noteOf = async (leo: Awaited<ReturnType<typeof handedOver>>['leo']): Promise<string> => {
+      await settle();
+      const note = leo.inbox.waiting().find((item) => item.id.startsWith('people-job-untold:'));
+      return leo.said() || (note ? note.title().map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('') : '');
+    };
+    const yesAnswered = async (answers: (n: number) => string) => {
+      const { sam, leo, server } = await handedOver();
+      await sam.done();
+      await sam.done();
+      let n = 0;
+      const tell = leo.link.tell.bind(leo.link);
+      leo.link.tell = async (to, words, more) => {
+        if (!words.includes('"kind":"job-yes"')) return tell(to, words, more);
+        return { ok: false, why: answers(n++) as 'refused' };
+      };
+      await leo.yes();
+      await leo.done();
+      for (let at = 0; at < 400 && !leo.logs.some((line) => line.includes('could not be told')); at++) { server.clock += 300_000; await leo.people.tick(); }
+      return leo;
+    };
+
+    test('held back by the engine every time, nothing went: the note says it was not told', async () => {
+      const leo = await yesAnswered(() => 'withheld');
+      expect(await noteOf(leo)).toMatch(/^I could not tell Sam that you took .+\. I stopped trying\.$/);
+    });
+
+    test('one try that may have gone, and refusals after it: the note says it may have been heard', async () => {
+      const leo = await yesAnswered((n) => (n === 1 ? 'unknown' : 'refused'));
+      expect(await noteOf(leo)).toMatch(/^I could not make sure Sam heard that you took .+\. I stopped trying\.$/);
+    });
+
+    test('a "done" that became "let go" between tries is another message: its own key, and its count from the start', async () => {
+      const { sam, leo, server } = await handedOver();
+      await sam.done();
+      await sam.done();
+      await leo.yes();
+      await leo.done();
+      const key = (JSON.parse(leo.store.meta('jobs')!) as string[]).find((one) => one.startsWith('job-in:'))!;
+      leo.chaseState.list[0]!.state = 'done';
+      const keys: (string | undefined)[] = [];
+      const tell = leo.link.tell.bind(leo.link);
+      leo.link.tell = async (to, words, more) => {
+        if (!words.includes('"kind":"job-done"')) return tell(to, words, more);
+        keys.push(more?.key);
+        return { ok: false, why: 'unknown' };
+      };
+      for (let at = 0; at < 3; at++) { server.clock += 600_000; await leo.people.tick(); }
+      expect((JSON.parse(leo.store.meta(key)!) as { unsure?: number }).unsure).toBe(3);
+      leo.chaseState.list[0]!.state = 'dropped';
+      server.clock += 3_600_000;
+      await leo.people.tick();
+      expect(keys.at(-1)).toMatch(/:job-done-dropped$/);
+      expect(new Set(keys.slice(0, -1)).size).toBe(1);
+      expect(keys[0]).toMatch(/:job-done-done$/);
+      expect((JSON.parse(leo.store.meta(key)!) as { unsure?: number }).unsure).toBe(1);
+    });
+
     test('a job kept before tells had a key is given one, kept with it, and told with it every time', async () => {
       const { sam, leo, server } = await handedOver();
       await sam.done();
@@ -4076,7 +4135,7 @@ describe('a job that changes hands', () => {
       await settle();
       const note = leo.inbox.waiting().find((item) => item.id.startsWith('people-job-untold:'));
       const said = leo.said() || (note ? note.title().map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('') : '');
-      expect(said).toMatch(/^I could not tell Sam that you handed back .+\. I stopped trying: it may be with nobody now\.$/);
+      expect(said).toMatch(/^I could not tell Sam that you handed back .+\. I stopped trying: it is with nobody now\.$/);
     });
 
     test('a look of the clock that comes while one is still telling waits for it, and tells nothing twice', async () => {
