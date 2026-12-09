@@ -50,6 +50,16 @@ describe('the word a terminal shows', () => {
     expect(installer).toContain(PILLOW_BANNER_LINE);
   });
 
+  // Under the PILLOW banner the installer still said "Downloading J.A.R.V.I.S..." and
+  // "J.A.R.V.I.S. installed successfully!". Paths, the repository and the `jarvis`
+  // command keep their names: only what is said to the person changes.
+  test('what the installer says calls the product Pillow', () => {
+    const said = read('install.sh').split('\n')
+      .filter((line) => /^\s*(#|(echo|info|ok|warn|err)\b)/.test(line))
+      .map((line) => line.replace(/https?:\/\/\S+|\$HOME\/\.jarvis\S*|`jarvis[^`]*`|'jarvis[^']*'|\bjarvis (start|enroll|update|uninstall)\b[^"]*|jarvis command|\bjarvis\.ts\b|\/jarvis\b|\.jarvis\b/g, ''));
+    expect(said.filter((line) => /j\.?a\.?r\.?v\.?i\.?s/i.test(line))).toEqual([]);
+  });
+
   test('nothing draws the old word or its line under it', () => {
     for (const file of DRAWN_IN) {
       const source = read(file);

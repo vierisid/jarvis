@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# ── J.A.R.V.I.S. Installer ──────────────────────────────────────────
+# ── Pillow Installer ──────────────────────────────────────────
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/vierisid/jarvis/main/install.sh | bash
@@ -187,11 +187,11 @@ add_path_to_shell() {
   if ! grep -q "\.bun/bin" "$profile" 2>/dev/null; then
     if [ "$shell_name" = "fish" ]; then
       echo "" >> "$profile"
-      echo "# Bun global bin (added by JARVIS installer)" >> "$profile"
+      echo "# Bun global bin (added by Pillow installer)" >> "$profile"
       echo "set -gx PATH \$HOME/.bun/bin \$PATH" >> "$profile"
     else
       echo "" >> "$profile"
-      echo "# Bun global bin (added by JARVIS installer)" >> "$profile"
+      echo "# Bun global bin (added by Pillow installer)" >> "$profile"
       echo "export PATH=\"\$HOME/.bun/bin:\$PATH\"" >> "$profile"
     fi
     info "Added bun bin to ${profile}"
@@ -209,13 +209,13 @@ main() {
   echo ""
 
   if [ "$OS" = "unknown" ]; then
-    err "Unsupported operating system. JARVIS supports macOS, Linux, and WSL."
+    err "Unsupported operating system. Pillow supports macOS, Linux, and WSL."
     exit 1
   fi
 
   if [ "$OS" = "windows-native" ]; then
-    err "Native Windows installs are not supported for the JARVIS daemon."
-    err "Use WSL2 for the Bun install, or run JARVIS with Docker on Windows."
+    err "Native Windows installs are not supported for the Pillow daemon."
+    err "Use WSL2 for the Bun install, or run Pillow with Docker on Windows."
     err "The Windows sidecar is still supported separately."
     exit 1
   fi
@@ -257,7 +257,7 @@ main() {
   if command -v bun &> /dev/null; then
     BUN_VERSION=$(bun --version)
     if ! version_at_least "$BUN_VERSION" "$MIN_BUN"; then
-      info "Bun v${BUN_VERSION} is older than v${MIN_BUN}, which Jarvis needs. Upgrading..."
+      info "Bun v${BUN_VERSION} is older than v${MIN_BUN}, which Pillow needs. Upgrading..."
       bun upgrade || true
       BUN_VERSION=$(bun --version)
       if ! version_at_least "$BUN_VERSION" "$MIN_BUN"; then
@@ -298,7 +298,7 @@ main() {
 
   # ── Step 2: Clone / Update repo ─────────────────────────────────
 
-  echo -e "${CYAN}[2/3]${RESET} ${BOLD}Downloading J.A.R.V.I.S...${RESET}"
+  echo -e "${CYAN}[2/3]${RESET} ${BOLD}Downloading Pillow...${RESET}"
 
   if ! command -v git &> /dev/null; then
     info "git not found. Installing..."
@@ -352,7 +352,7 @@ main() {
       err "Failed to clone repository. Check your internet connection."
       exit 1
     }
-    ok "Downloaded JARVIS ${LATEST_TAG}"
+    ok "Downloaded Pillow ${LATEST_TAG}"
   fi
 
   echo ""
@@ -391,7 +391,7 @@ main() {
   if command -v jarvis &> /dev/null; then
     ok "jarvis command is available"
   else
-    warn "jarvis installed but not in PATH yet. Restart your terminal or run:"
+    warn "Pillow is installed, but the jarvis command is not in PATH yet. Restart your terminal or run:"
     echo -e "    ${DIM}export PATH=\"\$HOME/.bun/bin:\$PATH\"${RESET}"
   fi
 
@@ -400,7 +400,7 @@ main() {
   # ── Done ─────────────────────────────────────────────────────────
 
   echo ""
-  echo -e "${GREEN}${BOLD}✓ J.A.R.V.I.S. installed successfully!${RESET}"
+  echo -e "${GREEN}${BOLD}✓ Pillow installed successfully!${RESET}"
   echo ""
 
   if [ -n "$PATH_ADDED_PROFILE" ]; then
