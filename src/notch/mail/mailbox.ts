@@ -232,7 +232,7 @@ export function browserMailbox(page: Required<GooglePage>, turn: MailTabTurn, op
     // Four to a turn of the tab: what the owner asks for in the middle of a look waits for one such turn at most.
     read: async (rows) => (await gmailThreads(readingPage, rows, { batch: 4, pauses: [] })).threads,
     // The owner's own latest mail, for their voice.
-    sent: async (days) => (await gmailSearch(page, `in:sent newer_than:${Math.max(1, Math.floor(days))}d`, { pages: 1, step: reading })).map((row) => listed(row)),
+    sent: async (days, pages = 1) => (await gmailSearch(page, `in:sent newer_than:${Math.max(1, Math.floor(days))}d`, { pages: Math.max(1, Math.min(pages, 10)), step: reading })).map((row) => listed(row)),
   };
 
   return {

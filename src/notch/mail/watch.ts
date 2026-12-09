@@ -56,8 +56,8 @@ export interface MailReader {
   list(days: number, pages?: number): Promise<MailListed[]>;
   /** Threads in full. One that could not be read is left out. */
   read(rows: MailListed[]): Promise<MailThread[]>;
-  /** The threads the owner last wrote in, the newest first: read for their voice. */
-  sent?(days: number): Promise<MailListed[]>;
+  /** The threads the owner last wrote in, the newest first: read for their voice. `pages`: how many pages of the list, 1 if left out. */
+  sent?(days: number, pages?: number): Promise<MailListed[]>;
 }
 
 export interface MailWatchDeps {
@@ -110,6 +110,15 @@ const MAIL_VOICE_POOL = 300;
 /** How far back, and how many, of the owner's own threads a full look reads for their voice. */
 const MAIL_VOICE_DAYS = 14;
 const MAIL_VOICE_READ = 24;
+/**
+ * Once, on the first full look after the people known by name came to be those he wrote to (the owner, 9 December
+ * 2026): his Sent of about three months is read for who he wrote to, so that the people he writes with are known by
+ * name soon and not asked about for weeks. At most this many threads, from at most this many pages of the list;
+ * then the usual window again. Done is kept (`MailStore.backfilled`); a look cut short is done again next time.
+ */
+export const MAIL_KNOWN_BACKFILL_DAYS = 92;
+export const MAIL_KNOWN_BACKFILL_READ = 300;
+export const MAIL_KNOWN_BACKFILL_PAGES = 8;
 /** How many replies without a sentence about their thread get one in a look. */
 const MAIL_ABOUT_PER_LOOK = 8;
 /** How long a reply seen to wait is taken to wait still, before a line about it is shown. */
@@ -349,7 +358,27 @@ export class MailWatch {
     }
     if (look.overtaken) this.deps.changed?.();
     await this.fillAbout(reader, owner).catch(() => {});
+    // After the replies, so that they are not kept waiting by it.
+    if (kind === 'sweep') await this.backfillKnown(reader, owner);
     return look;
+  }
+
+  /** The once-only read of three months of his Sent, for whom he wrote to (`MAIL_KNOWN_BACKFILL_DAYS`). */
+  private async backfillKnown(reader: MailReader, owner: MailOwner): Promise<void> {
+    const { store } = this.deps;
+    if (!reader.sent || !this.deps.sent || store.backfilled('known')) return;
+    try {
+      const rows = (await reader.sent(MAIL_KNOWN_BACKFILL_DAYS, MAIL_KNOWN_BACKFILL_PAGES)).slice(0, MAIL_KNOWN_BACKFILL_READ);
+      for (let at = 0; at < rows.length; at += MAIL_READ_BATCH) {
+        // Paused meanwhile: not done, and done again on the next full look.
+        if (this.deps.paused?.()) return;
+        this.deps.sent(await reader.read(rows.slice(at, at + MAIL_READ_BATCH)), owner);
+      }
+      store.markBackfilled('known', this.now());
+      this.log(`[notch] his sent mail of ${MAIL_KNOWN_BACKFILL_DAYS} days was read once for whom he writes to (${rows.length} threads)`);
+    } catch (error) {
+      this.log(`[notch] his sent mail could not be read for whom he writes to: ${error instanceof Error ? error.name : 'error'}; tried again on the next full look`);
+    }
   }
 
   /**

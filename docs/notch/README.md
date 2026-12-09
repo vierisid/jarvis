@@ -442,6 +442,12 @@ What holds for all of them:
     an address he did not write out is asked about too, as one his words
     did not name. Before, nothing read let "send Anna the report" go to
     anna.rossi@evil.example, while one mail read made everything asked.
+    Once, on the first full look after this came in, about three months of
+    his Sent are read for whom he wrote to (at most 300 threads, 8 pages of
+    the list, `MAIL_KNOWN_BACKFILL_*`, kept as done in `notch_mail_once`;
+    a look cut short does it again next time), so that the rows kept from
+    before, known by address only, stop being asked about soon. Then the
+    usual window (24 threads of 14 days) again.
     A name that
     fits two people he knows by different addresses is asked about, as a
     send to somebody his words do not name; the rest of the name decides

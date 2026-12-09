@@ -244,6 +244,19 @@ describe('who the owner writes with', () => {
   });
 });
 
+// The owner, 9 December 2026: three months of his Sent are read once for whom he writes to (./watch.ts).
+describe('what is done once', () => {
+  test('is kept as done, across a restart, by its name alone', () => {
+    const db = new Database(':memory:');
+    const store = new MailStore(db);
+    expect(store.backfilled('known')).toBe(false);
+    store.markBackfilled('known', 5);
+    expect(store.backfilled('known')).toBe(true);
+    expect(store.backfilled('other')).toBe(false);
+    expect(new MailStore(db).backfilled('known')).toBe(true);
+  });
+});
+
 describe('the mail of one person that was waited on', () => {
   test('theirs alone, the newest first, whatever the case of the address, and no more than asked for', () => {
     const store = new MailStore(new Database(':memory:'));

@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import type { MailThought } from './proposer.ts';
 import { MailStore, mailProposalId } from './store.ts';
 import { mailKnownPeople, mailPerson, type MailMessage, type MailPerson, type MailThread } from './thread.ts';
-import { MailWatch, mailCandidate, mailSignature, type MailListed, type MailReader } from './watch.ts';
+import { MAIL_KNOWN_BACKFILL_DAYS, MAIL_KNOWN_BACKFILL_PAGES, MAIL_KNOWN_BACKFILL_READ, MailWatch, mailCandidate, mailSignature, type MailListed, type MailReader } from './watch.ts';
 
 const HOUR = 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 14, 9, 0);
@@ -344,7 +344,8 @@ describe('the owner\'s voice', () => {
     });
     expect(voiced.owner()).toBe('');
     await voiced.look('sweep');
-    expect(sent).toEqual([{ ids: [T2], owner: [me.address] }]);
+    // Once for his voice, and once more by the read of three months of his Sent, on this first full look.
+    expect(sent).toEqual([{ ids: [T2], owner: [me.address] }, { ids: [T2], owner: [me.address] }]);
     expect(read).not.toContain(T2);
     expect(voiced.owner()).toBe(me.address);
   });
@@ -606,5 +607,81 @@ describe('who is on some threads, for the people known', () => {
     expect(people.map((one) => one.address).sort()).toEqual([leo.address, me.address].sort());
     // Once his address is known, a To that names him "Leo" gives him no name at all.
     expect(mailKnownPeople([thread(T1, [message(leo, 20, 'hi', { to: [mailPerson('Leo', me.address)], cc: [] })])], owner).map((one) => one.address)).toEqual([leo.address]);
+  });
+});
+
+// The owner, 9 December 2026: after the people known by name came to be those he wrote to, rows kept from before are
+// known by address only, and every send by name to them was asked about. So, once, three months of his Sent are read.
+describe('the once-only read of his Sent for whom he writes to', () => {
+  function sentWorld(count: number, paused?: () => boolean) {
+    const store = new MailStore(new Database(':memory:'));
+    const own = Array.from({ length: count }, (_one, at) => thread(`19a1b2c3d4e6${String(at).padStart(4, '0')}`, [message(me, 30 + at, 'Ciao.', { to: [mailPerson(`Person ${at}`, `p${at}@corp.example`)], cc: [] })]));
+    const asked: { days: number; pages: number | undefined }[] = [];
+    const told: string[] = [];
+    const reads: number[] = [];
+    const make = () => new MailWatch({
+      reader: async () => ({ through: 'browser', reader: {
+        owner: async () => me.address,
+        list: async () => [],
+        read: async (rows) => { reads.push(rows.length); return rows.map((row) => own.find((one) => one.id === row.id)!).filter(Boolean); },
+        sent: async (days, pages) => { asked.push({ days, pages }); return own.map((one) => listed(one)); },
+      } }),
+      store,
+      think: async () => ({ content: JSON.stringify({ needs_reply: false, why: '', reply: '' }), model: 'm', input: 1, output: 1, cached: 0 }),
+      sent: (threads) => { told.push(...threads.map((one) => one.id)); },
+      ...(paused ? { paused } : {}),
+      now: () => NOW,
+      log: () => {},
+    });
+    return { store, asked, told, reads, make, own };
+  }
+
+  test('the first full look reads three months of it, once: later looks, and a brain started again, keep the usual window', async () => {
+    const w = sentWorld(30);
+    const watch = w.make();
+    await watch.look('recent');
+    // A short look does not: it reads his voice only.
+    expect(w.asked).toEqual([{ days: 14, pages: undefined }]);
+    expect(w.store.backfilled('known')).toBe(false);
+    await watch.look('sweep');
+    expect(w.asked).toEqual([{ days: 14, pages: undefined }, { days: 14, pages: undefined }, { days: MAIL_KNOWN_BACKFILL_DAYS, pages: MAIL_KNOWN_BACKFILL_PAGES }]);
+    expect(MAIL_KNOWN_BACKFILL_DAYS).toBeGreaterThanOrEqual(90);
+    expect(w.store.backfilled('known')).toBe(true);
+    // Every thread of it was handed on for whom he wrote to.
+    expect(new Set(w.told)).toEqual(new Set(w.own.map((one) => one.id)));
+    await watch.look('sweep');
+    expect(w.asked.filter((one) => one.days === MAIL_KNOWN_BACKFILL_DAYS)).toHaveLength(1);
+    const again = w.make();
+    await again.look('sweep');
+    expect(w.asked.filter((one) => one.days === MAIL_KNOWN_BACKFILL_DAYS)).toHaveLength(1);
+    expect(w.asked.at(-1)).toEqual({ days: 14, pages: undefined });
+  });
+
+  test('at most so many threads, a few at a time', async () => {
+    const w = sentWorld(MAIL_KNOWN_BACKFILL_READ + 40);
+    await w.make().look('sweep');
+    const voice = 24;
+    expect(new Set(w.told).size).toBe(MAIL_KNOWN_BACKFILL_READ);
+    expect(w.reads.reduce((a, b) => a + b, 0) - voice).toBeLessThanOrEqual(MAIL_KNOWN_BACKFILL_READ);
+    expect(Math.max(...w.reads)).toBeLessThanOrEqual(6);
+  });
+
+  test('cut short by a pause, it is not done, and the next full look does it', async () => {
+    let resumed = false;
+    let told = 0;
+    // Paused once his voice (24 threads) and one batch of the three months were handed on.
+    const w = sentWorld(30, () => !resumed && told > 24);
+    const watch = w.make();
+    const before = w.told;
+    Object.defineProperty(w, 'told', { get: () => before });
+    const push = before.push.bind(before);
+    before.push = (...ids: string[]) => { told += ids.length; return push(...ids); };
+    await watch.look('sweep');
+    expect(told).toBeGreaterThan(24);
+    expect(told).toBeLessThan(54);
+    expect(w.store.backfilled('known')).toBe(false);
+    resumed = true;
+    await watch.look('sweep');
+    expect(w.store.backfilled('known')).toBe(true);
   });
 });

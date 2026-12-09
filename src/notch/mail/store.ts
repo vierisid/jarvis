@@ -200,6 +200,11 @@ export class MailStore {
     )`);
     const knownColumns = (db.query('PRAGMA table_info(notch_mail_known)').all() as { name: string }[]).map((column) => column.name);
     if (!knownColumns.includes('wrote')) db.run('ALTER TABLE notch_mail_known ADD COLUMN wrote INTEGER NOT NULL DEFAULT 0');
+    // What was done once and is not done again: the read of three months of his Sent for whom he wrote to.
+    db.run(`CREATE TABLE IF NOT EXISTS notch_mail_once (
+      what TEXT PRIMARY KEY,
+      at INTEGER NOT NULL
+    )`);
     db.run('CREATE INDEX IF NOT EXISTS notch_mail_proposals_thread ON notch_mail_proposals (thread_id)');
     db.run('CREATE INDEX IF NOT EXISTS notch_mail_proposals_state ON notch_mail_proposals (state)');
   }
@@ -319,6 +324,14 @@ export class MailStore {
       any = true;
     }
     if (any) this.db.run(`DELETE FROM notch_mail_known WHERE address NOT IN (SELECT address FROM notch_mail_known ORDER BY wrote DESC, at DESC LIMIT ${MAIL_KNOWN_MAX})`);
+  }
+
+  /** Whether something done once is done (`markBackfilled`). */
+  backfilled(what: string): boolean {
+    return this.db.query('SELECT 1 FROM notch_mail_once WHERE what = ?').get(what) !== null;
+  }
+  markBackfilled(what: string, at: number): void {
+    this.db.query('INSERT OR REPLACE INTO notch_mail_once (what, at) VALUES (?, ?)').run(what, at);
   }
 
   /**
