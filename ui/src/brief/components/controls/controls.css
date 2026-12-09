@@ -2,6 +2,9 @@
 .brief-root {
   --brief-control-radius: 8px 0 8px 8px;
   --brief-primary: #D6FF5C; --brief-primary-ink: #1B2400; --brief-primary-hover: #EBFF9E; --brief-primary-pressed: #C3EE3A;
+  /* Citron on white is about 1.15:1, so on a light ground the main button has an edge:
+     the citron mixed half with its ink, #79922E, 3.5:1 on white (primary-edge.test.ts). */
+  --brief-primary-edge: #79922E;
   --brief-control-hover: #EDF1F5; --brief-control-pressed: #E2E7EC;
   --brief-control-disabled: #F0F3F6; --brief-control-dim: #747C84;
   --brief-switch-off: #BEC7D1;
@@ -12,6 +15,7 @@
 }
 :root[data-theme="dark"] .brief-root, :root .brief-root[data-brief-theme="dark"] {
   --brief-primary: #D6FF5C; --brief-primary-ink: #1B2400; --brief-primary-hover: #EBFF9E; --brief-primary-pressed: #C3EE3A;
+  --brief-primary-edge: transparent;
   --brief-control-hover: #272D35; --brief-control-pressed: #333B46;
   --brief-control-disabled: #20252C; --brief-control-dim: #7D8792;
   --brief-switch-off: #45505D;
@@ -19,6 +23,7 @@
 }
 :root .brief-root[data-brief-theme="light"] {
   --brief-primary: #D6FF5C; --brief-primary-ink: #1B2400; --brief-primary-hover: #EBFF9E; --brief-primary-pressed: #C3EE3A;
+  --brief-primary-edge: #79922E;
   --brief-control-hover: #EDF1F5; --brief-control-pressed: #E2E7EC;
   --brief-control-disabled: #F0F3F6; --brief-control-dim: #747C84;
   --brief-switch-off: #BEC7D1;
@@ -49,7 +54,7 @@
    (brand book, "Surfaces"). Nothing else in the dashboard is citron but
    Pillow's eyes. The focus colour stays the product's own: it also marks
    what is selected, and citron there would be all over a page. */
-.brief-root .brief-button--primary { background: var(--brief-primary); color: var(--brief-primary-ink); }
+.brief-root .brief-button--primary { background: var(--brief-primary); border-color: var(--brief-primary-edge); color: var(--brief-primary-ink); }
 .brief-root .brief-button--secondary { background: var(--brief-card); border-color: var(--brief-card-edge); }
 .brief-root .brief-button--danger { background: var(--brief-danger-strong); color: #FFFFFF; }
 .brief-root .brief-button__labels, .brief-root .brief-switch__value { display: inline-grid; min-width: 0; }
