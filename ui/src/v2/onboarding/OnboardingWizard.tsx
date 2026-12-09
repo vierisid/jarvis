@@ -1626,7 +1626,7 @@ export function OnboardingWizard({
               big enough change to force a repaint, which is why only the tail
               of the tour showed it. A fresh node cannot be a stale one. */}
           <div key={tourI} className="obw-spot" style={pos} data-tour-target={brief ? ONBOARDING_TARGETS[TUTORIAL_STEPS[tourI]!].id : undefined}>
-            <div className="sh"><span className="sd"><span className="in" /></span><span className="sl">Pillow · tour</span><span className="sc">{tourI + 1} of {tour.length}</span></div>
+            <div className="sh"><ObwDrop size={18} /><span className="sl">Pillow · tour</span><span className="sc">{tourI + 1} of {tour.length}</span></div>
             <h3>{T.title}</h3>
             <div className="sm">{T.sm}</div>
             {T.t && <div className="stry">{T.t}</div>}

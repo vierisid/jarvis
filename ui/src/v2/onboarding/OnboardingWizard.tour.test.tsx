@@ -132,6 +132,13 @@ describe("tour slides", () => {
     expect(host!.querySelector(".obw-miniapp")?.getAttribute("aria-hidden")).toBe("true");
     expect(host!.textContent).not.toContain("Click the Pebble to try");
   });
+  test("the card's header carries the Pillow mark, not the old teardrop", async () => {
+    await mountTour();
+    const header = spot().querySelector(".sh")!;
+    expect(header.querySelector(".pillow-symbol") !== null).toBe(true);
+    // The old mark was a CSS square turned 45 degrees (.sd) with a pulsing fill (.in).
+    expect(header.querySelector(".sd, .in") === null).toBe(true);
+  });
   test("copy, counter and position always describe the SAME slide", async () => {
     await mountTour();
     for (const [i, want] of SLIDES.entries()) {
