@@ -58,7 +58,7 @@ describe('the word a terminal shows', () => {
   test('what the installer says calls the product Pillow', () => {
     const OLD = /j\.?a\.?r\.?v\.?i\.?s/i;
     // What may keep the name: addresses, paths, the package, and the `jarvis` command.
-    const kept = (text: string) => text.replace(/https?:\/\/\S+|\$HOME\/\.jarvis\S*|`jarvis[^`]*`|\bjarvis (start|enroll|update|uninstall|doctor)\b|jarvis command|\bjarvis\.ts\b|\/jarvis\b|\.jarvis\b|@usejarvis\/\S+/g, '');
+    const kept = (text: string) => text.replace(/https?:\/\/\S+|\$HOME\/\.jarvis\S*|`jarvis(?: (?:start|enroll|update|uninstall|doctor)\b[^`]*)?`|\bjarvis (start|enroll|update|uninstall|doctor)\b|\bJARVIS_[A-Z_]+\b|^'jarvis'$|^"jarvis"$|jarvis command|\bjarvis\.ts\b|\/jarvis\b|\.jarvis\b|@usejarvis\/\S+/g, '');
     // The shell script: every line that prints or explains, and a 'jarvis ...' in shell quotes is a command.
     const shell = read('install.sh').split('\n')
       .filter((line) => /^\s*(#|(echo|info|ok|warn|err|printf)\b)/.test(line))
