@@ -1078,7 +1078,8 @@ Anna hi", "I need Leo and Anna to know I am late", "I need Leo, Anna too, to kno
      people here have ("..., Anna too" with two Annas) goes to nobody, as in 162. A word that
      is nobody's name ("..., London too", "..., Bob too") stays in the words, to Leo alone.
      What is added is not in the words however the model writes it ("I am late. Anna too.",
-     "I am late (Anna too)"), nor in words turned to the readers.
+     "I am late (Anna too)"), nor in words turned to the readers. A name that is also a word
+     ("Will", "May", "Bill") is added only with its capital: "..., will too" is words.
      "Let Leo know that Anna lost her keys", read as for both, goes to nobody (`forEachOf`). So
      does a reading for fewer than were named together (143).
 161. **Words about the readers are turned to them, for all of them or not at all.** "Tell Leo

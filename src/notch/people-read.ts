@@ -56,7 +56,7 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
  * First names that are also plain words. A sentence with "will" or "may" in
  * it names nobody: such a name counts only with its capital letter.
  */
-const WORD_NAMES = new Set([
+export const WORD_NAMES = new Set([
   'will', 'may', 'mark', 'bill', 'rose', 'grace', 'art', 'hope', 'joy', 'june', 'april', 'august', 'frank', 'jack',
   'rob', 'sue', 'pat', 'don', 'ray', 'max', 'grant', 'chase', 'miles', 'rich', 'guy', 'dawn', 'faith', 'bob',
   'drew', 'summer', 'page', 'penny', 'sky', 'star', 'storm', 'nick', 'lane', 'reed', 'cliff', 'dale', 'jay', 'kit',

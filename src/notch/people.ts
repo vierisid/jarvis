@@ -63,7 +63,7 @@ import { attachNotchPeopleFiles, isFileNote } from './people-files.ts';
 import type { PeerFileFound } from './people-files.ts';
 import { attachNotchPeopleTime, isTimeNote, peerTimeMinutes } from './people-time.ts';
 import { attachNotchPeopleJobs, isJobNote } from './people-jobs.ts';
-import { NOTCH_PEOPLE_READ_MS, peopleIndirect, peopleNamed, peopleOtherSurname, peopleReadMessages, peopleReadParse, peopleStranger } from './people-read.ts';
+import { NOTCH_PEOPLE_READ_MS, WORD_NAMES, peopleIndirect, peopleNamed, peopleOtherSurname, peopleReadMessages, peopleReadParse, peopleStranger } from './people-read.ts';
 import type { PeopleReading } from './people-read.ts';
 import type { NotchJobChases, NotchPeopleJobs } from './people-jobs.ts';
 import { chaseWhat } from './standing.ts';
@@ -1978,8 +1978,13 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const all = others();
     for (const one of all) {
       for (const them of calledAs(one, all)) {
-        const found = new RegExp(`\\s*,\\s*(?:and\\s+)?(?:(?:also\\s+)(?:to\\s+)?${them}|${them}\\s*,?\\s+(?:too|as well|also))\\s*[.!?]*\\s*$`, 'iu').exec(said);
-        if (found) return { person: one, at: found.index };
+        const found = new RegExp(`\\s*,\\s*(?:and\\s+)?(?:(?:also\\s+)(?:to\\s+)?(${them})|(${them})\\s*,?\\s+(?:too|as well|also))\\s*[.!?]*\\s*$`, 'iu').exec(said);
+        if (!found) continue;
+        // A name that is also a word ("Will", "May", "Bill") is a name only with its capital, as `peopleNamed`
+        // reads it: "..., will too" is words (the review of 9 December 2026).
+        const written = found[1] ?? found[2] ?? '';
+        if (WORD_NAMES.has(written.toLowerCase()) && !/^\p{Lu}/u.test(written)) continue;
+        return { person: one, at: found.index };
       }
     }
     return null;

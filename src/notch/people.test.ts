@@ -5418,6 +5418,20 @@ describe('a word or a question for several people', () => {
     expect(two.sam.engine.sent).toEqual([]);
   });
 
+  // The review of 9 December 2026: a name that is also a word is added at the end only with its capital.
+  test('a name that is also a word is added at the end only when written with its capital', async () => {
+    const { sam } = await org({ reads: true, also: ['Will', 'Bill'] });
+    expect(sam.people.route('tell Leo I am late, Will too')?.did).toBe('Tell Leo and Will: I am late');
+    expect(sam.people.route('tell Leo I am late, and also Bill')?.did).toBe('Tell Leo and Bill: I am late');
+    expect(sam.people.route('tell Leo I am late, will too')?.did).toBe('Tell Leo: I am late, will too');
+    expect(sam.people.route('tell Leo I am late, bill as well')?.did).toBe('Tell Leo: I am late, bill as well');
+    expect(sam.people.route('tell Leo I am late, and also bill')?.did).toBe('Tell Leo: I am late, and also bill');
+    // Read by the model as for both, in small letters: nobody is added, so it goes to nobody.
+    sam.readState.says = '{"kind":"tell","to":[1,2],"words":"I am late"}';
+    expect(await sam.hear('let Leo know I am late, will too')).toBe('nothing');
+    expect(sam.engine.sent).toEqual([]);
+  });
+
   test('with two people of one first name, "Leo and Anna" goes to neither, and not to Leo alone; the whole name does', async () => {
     const { sam } = await org({ reads: true, anna: 'Anna Rossi', also: ['Anna Bianchi'] });
     expect(routes(sam, 'tell Leo and Anna hi')).toBeNull();
