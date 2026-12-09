@@ -468,13 +468,18 @@ export function rememberSentence(text: string): string | null {
   // remember that". Only "remember that" and "please remember that" were, and nothing else read the sentence.
   const lead = "(?:(?:please|ok(?:ay)?|so|hey|jarvis|pillow|can you|could you|would you|will you|i want you to|i need you to|i(?:'d| would) like you to|per favore)[,\\s]+)*";
   const said = text.replace(/[\u2019`\u00b4]/g, "'");
-  const match = new RegExp(`^\\s*${lead}(?:(?:remember|ricorda(?:ti)?)[,:]?\\s+(?:that\\s+|this:\\s*|che\\s+)?|(?:note|keep in mind|make a note|do(?:n't| not) forget)[,:]?\\s+that\\s+)(.+?)\\s*$`, 'is').exec(said)
+  const match = new RegExp(`^\\s*${lead}(?:(?:remember|ricorda(?:ti)?)[,:]?\\s+(?:that\\s+|this:\\s*|che\\s+)?|(?:note|keep in mind|make a note|do(?:n'?t| not) forget)[,:]?\\s+that\\s+)(.+?)\\s*$`, 'is').exec(said)
     ?? /^\s*(.+?),\s*(?:please\s+)?remember (?:that|this)[\s.!]*$/is.exec(said);
   if (!match) return null;
   const what = match[1]!.replace(/[.!\s]+$/, '').trim();
   // "Remember to call Anna" is a job, not a fact, and a question is not one either: "can you remember where I
   // put the keys" asks, it does not tell.
   if (!what || /^(to|di)\s/i.test(what) || what.endsWith('?') || /^(?:what|where|when|who|whom|whose|why|how|if|whether|which)\b/i.test(what)) return null;
+  // A fact is said in more than one word: "note that down" is no fact "down", nor "remember that" the fact "that"
+  // (review of 7 December 2026, C7). And "remember that file I sent you" points at a thing, the "that" of "that
+  // file": a word for a thing and then who did something with it ("file I sent you", "place we went"). It tells
+  // nothing to keep, and goes to the assistant, which knows what was sent.
+  if (what.split(/\s+/).length < 2 || (/^[a-z]+ /.test(what) && /^\S+ (?:i|you|we|he|she|they)\b/i.test(what))) return null;
   // Something tied to a time ("I have a meeting tomorrow at 3") is not a
   // fact to keep for good: saved as one it would be believed next month, and
   // nothing would remind anybody. It goes to the agent like any other ask.
@@ -837,10 +842,13 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
       ask.phase = 'running';
       ask.activity = 'Writing it to memory.';
       let result: NotchRemembered;
-      // What was heard can be misheard, and a memory is believed later: a
-      // spoken one is shown as it would be saved and takes one yes. A typed
-      // one is the person's own letters, and is saved as written.
-      const confirm = ask.source === 'spoken' && stage
+      // A memory is believed later, so it is shown as it would be saved and
+      // takes one yes. Spoken, what was heard can be misheard; typed, the
+      // letters are the person's own, but whether the sentence was a fact to
+      // keep is the notch's reading of it ("note that down", "remember that
+      // file I sent you"), and that reading is shown before anything is kept
+      // (review of 7 December 2026, C7: a typed one was saved unasked).
+      const confirm = stage
         ? async (fact: string): Promise<boolean> => (await stage.offer(['Remember: ', em(fact), '?'], 'remember', { fold: 0 })).act === 'yes'
         : undefined;
       try {

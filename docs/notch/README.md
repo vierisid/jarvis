@@ -3951,7 +3951,13 @@ other.
     most ordinary ways of saying them went to the assistant (the audit of
     1 December 2026). What is left has still to be the command and nothing
     else: "can you pause the music", "undo my changes to the report" and
-    "can you remember where I put the keys" are instructions. "Can you
+    "can you remember where I put the keys" are instructions. Since the
+    review of 7 December 2026 a fact is more than one word ("note that
+    down" kept the fact "down"), "remember that file I sent you" points at
+    a thing and is no fact, "dont forget that" is read without its
+    apostrophe, and a typed memory is shown as it would be saved and takes
+    one yes, as a spoken one did: that the sentence is a fact to keep is
+    the notch's reading of it. "Can you
     pause" had been held to be no pause on 26 November; that row of the
     test was changed with this.
     Two limits since the review of 7 December 2026: the speaker's own wish

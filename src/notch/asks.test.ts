@@ -744,7 +744,8 @@ describe('"Remember that"', () => {
   test('one that cannot be written says so, and is not left as done', async () => {
     const memory = remembered({ ok: false, why: 'I could not work out what to remember. Nothing was saved.' });
     const h = harness({ deps: { remember: memory.remember } });
-    await h.type('Remember that thing.');
+    // (It read "Remember that thing." until the review of 7 December 2026: one word is no fact since then.)
+    await h.type('Remember that Anna prefers calls.');
     await settle();
     expect(h.said()).toBe('I could not work out what to remember. Nothing was saved.');
     expect(row(h)).toMatchObject({ state: 'failed' });
@@ -764,6 +765,15 @@ describe('"Remember that"', () => {
     // What asks, or is a thing to do, is still no fact to keep.
     for (const said of ['can you remember where I put the keys', 'do you remember what Anna said', 'note the time', "don't forget to send it", 'can you remember to call Anna', 'keep in mind what I said',
       'save that Anna prefers calls']) expect([said, rememberSentence(said)]).toEqual([said, null]);
+    // The review of 7 December 2026 (C7): "note that down" kept the fact "down", "remember that" the fact "that",
+    // and "remember that file I sent you" the fact "file I sent you". A fact is more than one word, and "that file"
+    // with who did something with it points at a thing. "dont forget that" with no apostrophe was missed.
+    for (const said of ['note that down', 'remember that', 'remember this', 'remember that one', 'remember Leo', 'remember that file I sent you', 'Remember that place we went',
+      'remember that thing you told me', 'note that']) expect([said, rememberSentence(said)]).toEqual([said, null]);
+    for (const [said, fact] of [
+      ['dont forget that Leo likes tea', 'Leo likes tea'], ['do not forget that Leo likes tea', 'Leo likes tea'],
+      ['remember that the file I sent you is the final one', 'the file I sent you is the final one'], ['remember that Leo you know is in Rome', 'Leo you know is in Rome'],
+    ] as const) expect([said, rememberSentence(said)]).toEqual([said, fact]);
   });
 });
 
@@ -1250,13 +1260,30 @@ describe('second batch of the edge-case audit', () => {
     expect(yes.said()).toBe('Remembered: Anna prefers colds.');
   });
 
-  test('a typed memory is the person\'s own letters, and is saved as written', async () => {
-    let asked = false;
-    const h = harness({ deps: { remember: async (_what, _sentence, _askId, confirm) => { asked = confirm !== undefined; return { ok: true, said: 'Remembered: Anna prefers calls.', understood: 'x' }; } } });
-    await h.type('Remember that Anna prefers calls.');
+  // The review of 7 December 2026 (C7): a typed memory was saved with nothing asked. The letters are the person's
+  // own, but that the sentence is a fact to keep is the notch's reading of it, and is shown first, as for a spoken one.
+  test('a typed memory is shown as it would be saved and takes one yes, as a spoken one does', async () => {
+    const saved: string[] = [];
+    const remember: NotchAsksDeps['remember'] = async (what, _sentence, _askId, confirm) => {
+      if (!confirm) throw new Error('not asked');
+      if (!(await confirm(what))) return { ok: false, why: 'Not saved.' };
+      saved.push(what);
+      return { ok: true, said: `Remembered: ${what}.`, understood: 'x' };
+    };
+    const no = harness({ deps: { remember } });
+    await no.type('Remember that Anna prefers calls.');
     await settle();
-    expect(asked).toBe(false);
-    expect(h.said()).toBe('Remembered: Anna prefers calls.');
+    expect(no.line()).toMatchObject({ kind: 'offer', yes: 'remember', fold: 0 });
+    expect(no.said()).toBe('Remember: Anna prefers calls?');
+    await no.answer('no');
+    expect(saved).toEqual([]);
+    expect(row(no)).toMatchObject({ state: 'stopped', note: 'Not saved.' });
+    const yes = harness({ deps: { remember } });
+    await yes.type('Remember that Anna prefers calls.');
+    await settle();
+    await yes.answer('yes');
+    expect(saved).toEqual(['Anna prefers calls']);
+    expect(yes.said()).toBe('Remembered: Anna prefers calls.');
   });
 
   test('what is tied to a time is not a memory, and Italian is understood', () => {

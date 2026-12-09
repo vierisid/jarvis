@@ -193,6 +193,11 @@ what do you know about Sam => memory: Show what is remembered.
 what do you remember => memory: Show what is remembered.
 remember that Leo likes tea => remember: Leo likes tea
 remember to call Anna => read+turn
+# A fact is more than one word, and "that file I sent you" points at a thing: neither is kept (review of 7 December
+# 2026, C7: they kept "down" and "file I sent you"). "dont" with no apostrophe is "don't".
+note that down => read+turn
+remember that file I sent you => read+turn
+dont forget that Leo likes tea => remember: Leo likes tea
 my agents => agents: Show the agents.
 the call => calls: Show what came out of the last call.
 call => calls: Show what came out of the last call.

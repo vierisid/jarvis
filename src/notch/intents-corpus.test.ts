@@ -655,7 +655,7 @@ const WHEN: Record<string, (text: string) => string> = {
 
 /** [rows, rows marked wrong] of each section of the file. */
 const ROWS: Record<string, [number, number]> = {
-  '@ route': [169, 0],
+  '@ route': [172, 0],
   '@ route job': [37, 0],
   '@ route job front': [8, 0],
   '@ route shown': [5, 0],
@@ -685,7 +685,7 @@ const ROWS: Record<string, [number, number]> = {
   '@ when word-day': [6, 0],
   '@ when word-free': [2, 0],
 };
-const TOTALS = { routing: 373, routingWrong: 0, times: 129, timesWrong: 0 };
+const TOTALS = { routing: 376, routingWrong: 0, times: 129, timesWrong: 0 };
 
 const read = corpus();
 /** For every routing row, the intents that matched its sentence when it was decided, the one that took it first. */
