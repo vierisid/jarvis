@@ -23,11 +23,13 @@ import type { NotchSurfacePort } from './surface.ts';
 import { PeerLink } from '../peers/link.ts';
 import { PEER_FILE_MAX, PEER_FILE_PART, peerNoteRead, peerNoteText } from '../peers/notes.ts';
 import { PeerStore } from '../peers/store.ts';
+import { NOTCH_NOT_CAUGHT } from './asks.ts';
 import { FakeEngine, FakeServer } from '../peers/testing/fake-engines.ts';
 
 const SAM = 'Sam0000000000000000001';
 const LEO = 'Leo0000000000000000002';
 const ANNA = 'Anna000000000000000003';
+const BIANCHI = 'Bia0000000000000000005';
 
 async function settle(): Promise<void> {
   for (let round = 0; round < 6; round++) {
@@ -399,6 +401,29 @@ describe('managed by hosting', () => {
     await sam.done();
     await sam.say('tell Ada Byron hi');
     expect(sam.said()).toStartWith('Telling Ada Byron: Hi');
+  });
+
+  test('a name several teammates share keeps the rules of a name: another surname (C18), an addition at the end and a list (C11)', async () => {
+    const sam = await managedWith([{ id: LEO, name: 'Ada Lovelace' }, { id: ANNA, name: 'Ada Byron' }, { id: BIANCHI, name: 'Leo Bianchi' }]);
+    // A whole name nobody here has is nobody here, as with a single Ada.
+    expect(await sam.say('tell Ada Rossi hi')).toBe(true);
+    expect(sam.said()).toStartWith(NOTCH_NOT_CAUGHT);
+    await sam.done();
+    // Leo added at the end is one of those it is for, and not in the words.
+    expect(await sam.say('tell Ada hi, Leo too')).toBe(true);
+    expect(sam.said()).toBe('More than one person here can be called Ada. Which one?');
+    await sam.pick(sam.options()!.indexOf('Ada Byron'));
+    expect(sam.said()).toBe('Telling Ada Byron and Leo Bianchi: Hi…');
+    await sam.done();
+    expect(sentTo(sam).sort()).toEqual([ANNA, BIANCHI].sort());
+    expect(sam.said()).toStartWith('Sent to Ada Byron and Leo Bianchi.');
+    await sam.done();
+    // A list of them after the name is not the words: not taken, nothing goes.
+    const before = sentTo(sam).length;
+    expect(await sam.say('tell Ada, Leo and Anna hi')).toBe(true);
+    expect(sam.said()).toStartWith(NOTCH_NOT_CAUGHT);
+    await sam.done();
+    expect(sentTo(sam)).toHaveLength(before);
   });
 
   test('a request from a teammate is still asked of the person, never answered by the brain', async () => {

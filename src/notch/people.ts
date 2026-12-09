@@ -1854,8 +1854,19 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     // "Tell Leo and Leo hi": somebody named twice is one person.
     const to = all ? { person: all.people[0]!, verb: all.verb, words: all.words } : addressed(text);
     if (!to) {
-      const which = ambiguous(text);
-      if (!which) return null;
+      // A name several people here have keeps the rules of any name (C11, C18): what was added at the end is
+      // read off before the name, a whole name that is none of them is nobody here, and a list after the name is
+      // not the words.
+      const found = ambiguous(adds ? text.slice(0, adds.at) : text);
+      if (!found) return null;
+      const all = others();
+      const firstOf = (one: PeerPerson): string => (one.called ?? one.name).split(' ')[0]!.toLowerCase();
+      const people = found.people.filter((one) => !peopleOtherSurname(adds ? text.slice(0, adds.at) : text, [{ name: one.called ?? one.name }, ...all.filter((other) => firstOf(other) !== firstOf(one)).map((other) => ({ name: other.called ?? other.name }))]));
+      if (people.length === 0) return notCaught;
+      const callings = all.flatMap((one) => calledAs(one, all));
+      if (new RegExp(`^(?:${callings.join('|') || '(?!)'})\\s*(?:,|&|\\+|(?:and|or)(?:\\s|$))`, 'iu').test(found.words)) return notCaught;
+      const which = { ...found, people };
+      const more = adds ? adds.people : [];
       return {
         did: `Ask which ${which.called} is meant.`,
         run: () => {
@@ -1864,7 +1875,8 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
             const chosen = answer.act === 'pick' ? which.people[answer.index ?? -1] : undefined;
             if (!chosen) { await stage.say(['Nothing was sent.'], 2000); return; }
             // Once this line is gone: the same road as if the whole name had been said.
-            const then = saidTo({ person: chosen, verb: which.verb, words: which.words }, text);
+            const them = [chosen, ...more.filter((one) => one.id !== chosen.id)];
+            const then = them.length > 1 ? saidAll(text, { people: them, verb: which.verb, words: which.words }) : saidTo({ person: chosen, verb: which.verb, words: which.words }, text);
             if (then) inbox.after(() => { inbox.own(() => { then.run(); }); });
           });
         },
