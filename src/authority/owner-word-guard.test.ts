@@ -198,7 +198,11 @@ describe('what guards the machine, in every form (S3)', () => {
       ['a brace never closed', (n: number) => `{${','.repeat(n)}`],
       ['the same text written to many files not read', (n: number) => `printf "${'\\n'.repeat(n / 4)}"${' | tee $F'.repeat(n / 20)}`],
     ] as const) {
-      const time = (text: string): number => { const start = performance.now(); commandGuards(text); return performance.now() - start; };
+      // The best of five runs: one run of a millisecond or two is mostly the machine's noise, and a loaded machine
+      // made 1 ms, then 15 ms of a line that reads in 1 ms, then 6 ms at best (measured 9 December 2026). The best
+      // of five keeps the meaning: four times the length must not cost much more than four times the time, and a
+      // read that grows with the square of the length (16 times) still fails.
+      const time = (text: string): number => Math.min(...[0, 1, 2, 3, 4].map(() => { const start = performance.now(); commandGuards(text); return performance.now() - start; }));
       time(shape(1000));
       const small = Math.max(time(shape(20_000)), 1);
       const large = time(shape(80_000));
