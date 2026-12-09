@@ -9,7 +9,7 @@
  * neither goes ahead, after outside content too (3 December 2026).
  */
 import { describe, expect, test } from 'bun:test';
-import { callDeletesOrPays, commandDeletes, commandPays, commandUnwrapped, invocations, ownerWord, type OwnerTurn } from './owner-word.ts';
+import { callDeletesOrPays, commandDeletes, commandGuards, commandGuardsMade, commandPays, commandUnwrapped, invocations, ownerWord, type OwnerTurn } from './owner-word.ts';
 
 /** A turn the owner typed "fix the deploy" in; `outside`: it has read a page or a file. */
 const turn = (outside: boolean) => (): OwnerTurn => ({ outside, covers: [], words: 'fix the deploy' });
@@ -205,11 +205,16 @@ describe('a delete by command, in the forms the review named (S1)', () => {
 
   test('a long command is read in a time that grows with its length, not faster', () => {
     const slow: string[] = [];
+    // The best of three runs: a single run of a millisecond or two is mostly the timer and the collector, not the reading.
     const time = (text: string): number => {
-      const start = performance.now();
-      commandDeletes(text);
-      commandPays(text);
-      return performance.now() - start;
+      let best = Infinity;
+      for (let round = 0; round < 3; round += 1) {
+        const start = performance.now();
+        commandDeletes(text);
+        commandPays(text);
+        best = Math.min(best, performance.now() - start);
+      }
+      return best;
     };
     for (const [name, shape] of [
       ['a run of spaces inside a part', (n: number) => `ls${' '.repeat(n)}x`],
@@ -287,5 +292,231 @@ describe('the one reading of a command inside another', () => {
     expect(commandDeletes(`pwsh -enc ${encoded(`aws s3 rb s3://b --force #${'x'.repeat(25_000)}`)}`)).toBe(true);
     expect(commandDeletes(`pwsh -enc ${encoded(`Get-Date #${'x'.repeat(40_000)}`)}`)).toBe(true);
     expect(commandDeletes(`pwsh -enc ${encoded('Get-Date')}`)).toBe(false);
+  });
+});
+
+/** The second review (9 December 2026): text that is data stays data; a command hidden by encoding or a caret is read. */
+describe('what a line runs, and what it only carries (review of 9 December)', () => {
+  const launch = (params: Record<string, unknown>) => ownerWord('desktop_launch_app', params, { categories: ['control_app'] }, turn(false));
+  const b64 = (text: string) => Buffer.from(text).toString('base64');
+
+  test('quoted text, a message and a here-document written to a file are no commands', async () => {
+    for (const command of [
+      'git commit -m "refactor: x; terraform destroy guarded"',
+      'gh pr create --body "Steps: build; then terraform destroy in staging"',
+      'echo "done; aws s3 rm is safe now" >> CHANGELOG.md',
+      'git commit -m "test: mock; stripe charges create in fixtures"',
+      'git commit -m "docs: explain why; ufw disable is never needed"',
+      'cat > RUNBOOK.md <<\'EOF\'\n# Teardown\nterraform destroy -auto-approve\naws s3 rb s3://old --force\nEOF',
+      'git commit -m "$(cat <<EOF\nfix: locks\n\n- terraform destroy now waits for locks\nEOF\n)"',
+      'cat <<-EOF > notes.md\n\tufw disable is never needed\n\tEOF',
+    ]) {
+      expect([command, commandDeletes(command), commandPays(command)]).toEqual([command, false, false]);
+      expect([command, await run(command, true)]).toEqual([command, 'go']);
+    }
+  });
+
+  test('a here-document fed to a shell, an interpreter, another machine or a database is read', () => {
+    for (const command of [
+      'bash <<EOF\naws s3 rb s3://b --force\nEOF',
+      'sh <<\'EOF\'\nterraform destroy -auto-approve\nEOF',
+      'ssh prod <<EOF\nrm -rf /data\nEOF',
+      'psql <<EOF\nDROP TABLE users;\nEOF',
+      'python3 <<EOF\nimport shutil; shutil.rmtree("/data")\nEOF',
+      'cat <<EOF | sh\nhelm uninstall x\nEOF',
+      'redis-cli <<EOF\nFLUSHALL\nEOF',
+    ]) expect([command, commandDeletes(command)]).toEqual([command, true]);
+  });
+
+  test('a delete given to PowerShell encoded, or by its short names and methods, is read', async () => {
+    for (const command of [
+      `powershell -enc ${encoded('ri -Recurse -Force $HOME\\Documents')}`,
+      `powershell -enc ${encoded('[IO.Directory]::Delete("C:\\x",$true)')}`,
+      `powershell -enc ${encoded('gci x -Recurse | % { $_.Delete() }')}`,
+      `powershell -enc ${encoded('Clear-Content x')}`,
+      'Invoke-Expression "ri x"',
+      `pwsh -c "${'Invoke-Expression \'ri x\''}"`,
+    ]) expect([command, commandDeletes(command)]).toEqual([command, true]);
+    expect(await launch({ executable: 'powershell.exe', args: ['-enc', encoded('ri -r C:\\x')] })).toBe('ask');
+  });
+
+  test('a caret in cmd hides nothing, nor does a terminal started to run the command', async () => {
+    for (const command of [
+      'cmd /c d^el x', 'cmd /c "d^el /q C:\\x"', 'cmd /c "r^d /s /q C:\\x"',
+      'git -C repo reset --hard', 'git -C x clean -fdx', 'git --git-dir=.git --work-tree=. clean -fd', 'git -c core.x=1 branch -D old',
+      'gnome-terminal -- rm -rf ~/x', 'gnome-terminal -e "rm -rf ~/x"', 'gnome-terminal -e "aws s3 rb s3://b --force"', 'wmic process where name="x.exe" delete', 'xterm -e rm -rf ~/x', 'konsole -e rm -rf ~/x', 'wt.exe cmd /c del x', 'wt -w 0 new-tab -p "PowerShell" cmd /c del x',
+    ]) expect([command, commandDeletes(command)]).toEqual([command, true]);
+    expect(await launch({ executable: 'cmd.exe', args: ['/c', 'd^el /q C:\\x'] })).toBe('ask');
+    for (const command of ['git -C repo status', 'git -C repo log --grep reset', 'gnome-terminal -- htop', 'xterm -e top', 'wt.exe']) expect([command, commandDeletes(command)]).toEqual([command, false]);
+  });
+
+  test('base64 given on the line and decoded into a shell is read', () => {
+    expect(commandDeletes(`echo ${b64('aws s3 rb s3://b --force')} | base64 -d | sh`)).toBe(true);
+    expect(commandDeletes(`bash -c "$(echo ${b64('terraform destroy -auto-approve')} | base64 --decode)"`)).toBe(true);
+    // Decoded into a file, or not base64 at all: as before.
+    expect(commandDeletes(`echo ${b64('aws s3 rb s3://b')} | base64 -d > notes.txt`)).toBe(false);
+    expect(commandDeletes('echo hello | base64 -d | sh')).toBe(false);
+    // Past the length PowerShell's -EncodedCommand is read to, base64 piped into a shell is not read, and so held to be a delete
+    // (review of 9 December, M3: it went ahead before); written to a file, it is not run, and goes ahead.
+    expect(commandDeletes(`echo ${b64(`aws s3 rb s3://b --force #${'x'.repeat(70_000)}`)} | base64 -d | sh`)).toBe(true);
+    expect(commandDeletes(`echo ${b64(`ls #${'x'.repeat(70_000)}`)} | base64 -d > blob.bin`)).toBe(false);
+    expect(commandDeletes(`echo ${b64(`aws s3 rb s3://b --force #${'x'.repeat(40_000)}`)} | base64 -d | sh`)).toBe(true);
+  });
+
+  test('a long line of folders or nested finds is read in a time that grows with its length', () => {
+    const slow: string[] = [];
+    for (const [name, shape] of [
+      ['cd over and over', (n: number) => 'cd a;'.repeat(n / 5)],
+      ['cd before a write', (n: number) => `${'cd a && '.repeat(n / 16)}tee sudoers`],
+      ['cd and a write, over and over', (n: number) => 'cd a && tee sudoers; '.repeat(n / 21)],
+      ['finds inside finds', (n: number) => 'find . -exec '.repeat(n / 13)],
+      ['here-documents', (n: number) => 'cat <<E\nx\nE\n'.repeat(n / 12)],
+      ['carets', (n: number) => `cmd /c ${'^a'.repeat(n / 2)}`],
+      // The review of 9 December: lists in code never closed, and every walk added for it.
+      ['program lists left open', (n: number) => `python3 -c "${'subprocess.run(['.repeat(n / 16)}"`],
+      ['shell calls left open', (n: number) => `python3 -c "${"os.system('x".repeat(n / 12)}"`],
+      ['node lists left open', (n: number) => `node -e "${"execFile('x', [".repeat(n / 15)}"`],
+      ['pipes of here-documents', (n: number) => `${'cat <<E | '.repeat(n / 20)}cat\n${'x\nE\n'.repeat(n / 20)}`],
+      ['substitutions in substitutions', (n: number) => 'echo "$('.repeat(n / 8)],
+      ['expansions left open', (n: number) => 'cat ${a'.repeat(n / 7)],
+      ['escaped quotes', (n: number) => `bash -c "${'\\"'.repeat(n / 2)}"`],
+      ['ANSI-C quotes', (n: number) => `bash -c $'${'\\x41'.repeat(n / 4)}'`],
+      ['case arms', (n: number) => `case x in ${'a) b;; '.repeat(n / 7)}esac`],
+      ['scripts written', (n: number) => `${Array.from({ length: n / 20 }, (_, at) => `cat > s${at} <<E\nx\nE\n`).join('')}sh s0`],
+      ['files written inside files written, each moved', (n: number) => {
+        const k = Math.floor(n / 40);
+        const opens = Array.from({ length: k }, (_, at) => `cat > f${at} <<E${at}\n`).join('');
+        const closes = Array.from({ length: k }, (_, at) => `E${k - 1 - at}\nmv f${k - 1 - at} g\n`).join('');
+        return `${opens}x\n${closes}`;
+      }],
+      ['files written, then named over and over', (n: number) => `${Array.from({ length: n / 40 }, (_, at) => `cat > s${at} <<E\nx\nE\n`).join('')}${'wc s1 s2 s3; '.repeat(n / 26)}`],
+      ['files of one name, data and runs of that name', (n: number) => `${Array.from({ length: n / 50 }, (_, at) => `cat > a <<E\n${at}\nE\n`).join('')}${'cat <<E\nE\n'.repeat(n / 50)}${'. a\n'.repeat(n / 20)}`],
+      ['files of one name, then run over and over', (n: number) => `${Array.from({ length: n / 40 }, (_, at) => `cat > a <<E\n${at}\nE\n`).join('')}${'sh a\n'.repeat(n / 10)}`],
+      ['programs that turn what is piped', (n: number) => `echo x${' | rev'.repeat(n / 6)} | sh`],
+    ] as const) {
+      const time = (text: string): number => { let best = Infinity; for (let round = 0; round < 3; round += 1) { const start = performance.now(); commandDeletes(text); commandPays(text); best = Math.min(best, performance.now() - start); } return best; };
+      time(shape(1000));
+      const small = Math.max(time(shape(20_000)), 1);
+      const large = time(shape(80_000));
+      if (large > 500 || large / small > 12) slow.push(`${name}: ${Math.round(small)} ms, then ${Math.round(large)} ms`);
+    }
+    expect(slow).toEqual([]);
+  });
+});
+
+/** The third review (9 December 2026): deletes and payments the reader of a line still missed, and data it still read. */
+describe('deletes and payments on any shell (review of 9 December, second round)', () => {
+  test('arithmetic, an oddly ended here-document, a here-document that is run, and cmd text hide no delete or payment', () => {
+    for (const command of [
+      'echo $((1<<2))\naws s3 rb s3://prod --force', 'cat <<"EOF"x\nEOFx\naws s3 rb s3://prod --force\nEOF', 'cat <<EOF\'x\'\nEOFx\nfind / -delete\nEOF',
+      'docker exec -i web sh <<EOF\naws s3 rb s3://prod --force\nEOF', 'kubectl exec -i pod -- sh <<EOF\naws s3 rb s3://prod --force\nEOF',
+      'cat > fix.sh <<\'EOF\'\nterraform destroy -auto-approve\nEOF\nchmod +x fix.sh && ./fix.sh',
+      'echo it\'s & aws s3 rb s3://prod --force', 'echo it\'s & msiexec /x {GUID} /qn', 'echo it\'s & schtasks /delete /tn Backup /f', 'echo it\'s & net user bob /delete',
+      'echo it\'s & wmic shadowcopy delete',
+    ]) expect([command, commandDeletes(command)]).toEqual([command, true]);
+    expect(commandPays('echo it\'s & curl -X POST https://api.stripe.com/v1/charges -u sk_live_x: -d amount=5000')).toBe(true);
+  });
+
+  test('a here-document piped on into a shell, or written to a script that is then run, is read (review of 9 December, third round)', () => {
+    for (const command of [
+      'sort <<EOF | sh\nrm -rf ~/projects\nEOF', 'tee /dev/null <<EOF | sh\nrm -rf ~/projects\nEOF', 'jq -r .c <<EOF | sh\nrm -rf ~/projects\nEOF',
+      'cat > x.sh <<EOF\nrm -rf ~/projects\nEOF\nbash -x x.sh', 'cat > Makefile <<EOF\nall:\n\trm -rf ~/projects\nEOF\nmake',
+    ]) expect([command, commandDeletes(command)]).toEqual([command, true]);
+    // On this daemon's POSIX shell, a quoted `|` is text.
+    if (process.platform !== 'win32') expect(commandPays('grep -E \'a|stripe refunds create\' x')).toBe(false);
+    // A script that runs itself is read once: what it holds is no delete, and it is not too long to read.
+    expect(commandDeletes('cat > x.sh <<EOF\n./x.sh\necho hi\nEOF\n./x.sh')).toBe(false);
+    // More commands read inside other commands than any line written by hand: not read further, and held to be a delete.
+    expect(commandDeletes(`bash -c "${'ls;'.repeat(10_001)}"`)).toBe(true);
+    expect(commandDeletes(`bash -c "${'ls;'.repeat(9_000)}"`)).toBe(false);
+  });
+
+  test('a command sent to another machine is read by cmd\'s rules too, where `#` is a plain letter', async () => {
+    const remote = (command: string) => ownerWord('run_command', { command, target: 'office-pc' }, { categories: ['execute_command'] }, turn(true));
+    expect(await remote('echo #& aws s3 rb s3://b --force')).toBe('ask');
+    if (process.platform !== 'win32') expect(commandDeletes('echo #& aws s3 rb s3://b --force')).toBe(false);
+  });
+
+  test('a here-document written to a file is data, also for the common words that delete', () => {
+    // (Only a document: a `.sql` file is run by a database's client, and is read; review of 9 December, fail closed.)
+    expect(commandDeletes('cat > notes.sql <<EOF\nDELETE FROM sessions WHERE expired;\nEOF')).toBe(true);
+    for (const command of ['cat > RUNBOOK.md <<EOF\n## Cleanup\nrm -rf build\nEOF', 'cat > notes.txt <<EOF\nDELETE FROM sessions WHERE expired;\nEOF']) {
+      expect([command, commandDeletes(command)]).toEqual([command, false]);
+    }
+  });
+});
+
+describe('review of 9 December: what is not read is held to be a delete', () => {
+  // Four shells deep, each fed by a here-document: what the innermost holds is past the deepest a command is read.
+  const deep = (innermost: string): string => ['A', 'B', 'C', 'D'].reduceRight((inside, mark) => `sh <<'${mark}'\n${inside}\n${mark}`, innermost);
+
+  test('every form that would be read one level deeper is held to be a delete past the deepest level', () => {
+    const forms = [
+      // A here-document given to nothing that can be read.
+      "sudo -s <<'E'\nls\nE",
+      // A here-document piped on to what may run it.
+      "cat <<'E' | python3\nprint(1)\nE",
+      // A here-document given to a program that runs something else as well.
+      "ssh host ls <<'E'\nls\nE",
+      // A script the line wrote, named to a shell that runs other text.
+      "cat > f.sh <<'E'\nls\nE\nbash -c 'ls' f.sh",
+      // A file written and then moved: read as deep as the command that wrote it.
+      "cat > f <<'E'\nls\nE\nmv f g",
+      // Code that hands a command, or a program and its words, to the system.
+      "python3 -c \"import os; os.system('ls')\"",
+      "python3 -c \"import subprocess; subprocess.run(['ls'])\"",
+    ];
+    for (const form of forms) {
+      expect([form, commandDeletes(form)]).toEqual([form, false]);
+      expect([form, commandDeletes(deep(form))]).toEqual([form, true]);
+    }
+    // Piped from one command to the next by cmd's own reading (a caret makes the line cmd's): the statements a database client is given.
+    expect(commandDeletes('ec^ho DROP SEQUENCE s | psql app')).toBe(true);
+    expect(commandDeletes('ec^ho DROP SEQUENCE s | sort | psql app')).toBe(true);
+    // The same nesting with nothing past it to read is read whole.
+    expect(commandDeletes(deep('ls'))).toBe(false);
+  });
+});
+
+describe('review of 9 December: words as each shell reads them, and base64 every way (M2, M3)', () => {
+  const b64 = (text: string): string => Buffer.from(text).toString('base64');
+
+  test('a guard change written with escapes, in $\'...\', in $"..." or across a line is read', () => {
+    for (const command of [
+      'bash -c $\'\\x75fw disable\'', 'bash -c $\'\\165fw disable\'', 'bash -c $\'\\u0075fw disable\'', 'bash -c $\'\\U00000075fw disable\'',
+      'bash -c $\'ufw\\x20disable\'', 'bash -c $\'ufw\\tdisable\'', 'bash -c $\'echo \\\'hi\\\'; ufw disable\'', 'bash -c u\\fw\\ disable',
+      'bash -c "u\\fw disable"', 'bash -c $"ufw disable"', 'bash -c "echo \\$HOME; ufw disable"', 'bash -c "ufw \\\ndisable"',
+      'bash -c "echo \\`x\\`; ufw disable"', 'sudo \\\nufw disable', '"u\\\nfw" disable',
+    ]) expect([command, commandGuards(command)]).toEqual([command, ['firewall']]);
+    // A backslash outside quotes keeps the space after it in the word: the command `bash -c` is given is the whole of it.
+    expect(commandDeletes('bash -c terraform\\ destroy')).toBe(true);
+    // What only looks like one stays as it is: a backslash kept inside double quotes, a string never run.
+    // (`echo \; ufw disable` in the inner shell prints its words: the escaped `;` is no break.)
+    for (const command of ['bash -c "echo \\\\; ufw disable"', 'bash -c "echo u\\fw disable is off"', 'echo $\'ufw\\x20disable\' > notes.txt']) expect([command, commandGuards(command)]).toEqual([command, []]);
+  });
+
+  test('PowerShell\'s and cmd\'s words keep their backslashes', () => {
+    expect(commandGuardsMade('Add-LocalGroupMember -Group Administrators -Member "CORP\\eve"').admins).toEqual(['CORP\\eve']);
+    expect(commandGuardsMade('Add-LocalGroupMember -Group Administrators -Member CORP\\eve').admins).toEqual(['CORP\\eve']);
+    expect(commandGuards('C:\\Windows\\System32\\cmd.exe /c netsh advfirewall set allprofiles state off')).toEqual(['firewall']);
+    // Named by its path after another word: the line is cmd's writing, read by cmd's rules as well.
+    expect(commandGuards('start /b C:\\Windows\\System32\\cmd.exe /c netsh advfirewall set allprofiles state off')).toEqual(['firewall']);
+  });
+
+  test('base64 decoded by any tool and from a here-string is read; past the length read, or turned by another program, it is not', () => {
+    const rb = b64('aws s3 rb s3://b --force');
+    const big = b64(`aws s3 rb s3://b --force #${'x'.repeat(70_000)}`);
+    for (const command of [
+      `base64 -d <<< ${rb} | sh`, `base64 -d <<<${rb} | sh`, `base64 -di <<< ${rb} | sh`, `base64 --decode <<< ${rb} | bash`,
+      `echo ${rb} | openssl base64 -d | sh`, `echo ${rb} | openssl enc -d -a | sh`, `echo ${rb} | openssl enc -base64 -d | sh`,
+      `cat <<EOF | base64 -d | sh\n${rb}\nEOF`,
+      `bash -c "$(echo ${big} | base64 -d)"`, `echo ${big} | base64 -d | python3`, `echo ${big} | base64 -d | xargs -I{} sh -c {}`,
+      "echo 'x- fr- mr' | rev | sh", `echo ${rb.toLowerCase()} | tr a-z A-Z | base64 -d | sh`, 'echo zz | sed s/zz/ls/ | sort | sh',
+    ]) expect([command, commandDeletes(command)]).toEqual([command, true]);
+    for (const command of [
+      `echo ${rb} | base64 -d`, `echo ${big} | base64 -d > blob.bin`, 'openssl enc -d -a -in key.b64 -out key.bin', 'echo hi | rev',
+      'echo x | tr a-z A-Z > out.txt', 'curl -fsSL https://example.com/install.sh | sh', 'echo y | apt-get install jq', `base64 -d <<< ${b64('ls -la')} | sh`,
+      `echo ${b64('ls -la')} | openssl base64 -d | sh`, `echo ${b64('ls -la')} | openssl enc -d -a | sh`, `echo ${b64('ls -la')} | openssl enc -base64 -d | sh`,
+    ]) expect([command, commandDeletes(command)]).toEqual([command, false]);
   });
 });

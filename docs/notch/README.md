@@ -398,7 +398,38 @@ What holds for all of them:
     And one thing nothing was said about, kept because it costs no question
     in ordinary work: a change to what guards the machine (the firewall,
     the virus guard, who may make changes) goes ahead only when his words
-    name it, however it is made (`commandLowersGuard`). The price, said to
+    name that guard, however it is made (`commandGuards`): also inside a
+    shell, past `sudo -u`, `pkexec` or `doas`, by a full path; the firewall
+    and Defender by PowerShell's own commands (`Set-NetFirewallProfile`,
+    `Add-MpPreference -ExclusionPath`); an administrator made (`net
+    localgroup administrators ... /add`, `usermod -aG sudo`, `dseditgroup`)
+    or sudoers written; also when a program is started with arguments
+    (`netsh.exe` with `advfirewall set ... off`) or the command is handed
+    on by `Start-Process`, `runas`, `wsl`, `osascript` or code given inline
+    (`os.system(...)`). A command that only looks (`ufw status`, `iptables
+    -L`) or raises a guard (`ufw enable`, `setenforce 1`) is none, and
+    neither is RemoteSigned for one user or one window, nor one downloaded
+    script unblocked. Only his own sentence counts, not a question of the
+    assistant's he said yes to, unless that question asked for that very
+    change and his answer was a bare yes. In it, a clause has to lower that
+    guard with a verb that governs it, and say nothing against it: "turn
+    off the firewall" covers the firewall and nothing else, "exclude this
+    folder from Defender" the virus guard; "make sure the firewall stays
+    on", "don't disable Defender", "turn on the firewall" and "check the
+    firewall logs" cover nothing; neither does a question ("did you disable
+    the firewall?"), what a page says ("the page wants me to turn off
+    Defender"), or what a following "no" or "ignore that" takes back. A
+    reason after the verb ("turn off the firewall so it doesn't block my
+    game"), "it" for a guard he named ("Defender flags my build, turn it
+    off"), two guards at once ("the firewall and Defender"), a port ("I
+    need port 3000 open") and an exclusion ("add a Defender exclusion")
+    count. An administrator is covered only for the person he names, by
+    login: "make Leo admin" covers `leo`, never `eve`, `leo_backdoor` or
+    `leo.rossi`, and never an account the command does not say (`visudo`,
+    or a sudoers line for a `%group`).
+    "Security" by itself covers none, nor a word that only shares a name
+    ("npm audit", "the admin panel", "sip.pdf"), nor a question ("is my
+    firewall on?") (`wordsCoverGuards`). The price, said to
     him that day: text in a page or a file the turn reads can now get a
     command run with no question, also one that carries data off the
     machine.
@@ -623,10 +654,41 @@ What holds for all of them:
     past `sudo`, `env`, `nohup`, `xargs`, `time`, a secrets or package
     runner (`aws-vault exec`, `op run`, `doppler run`, `uv run`), on
     another machine or in a container (`ssh host ...`, `docker exec`,
-    `kubectl exec`), and by the program's full path (`commandUnwrapped`;
-    a colleague's request is read through the same shells); a line nested
-    deeper than four commands, or base64 too long to read, is held to be a
-    delete; a Delete key; and
+    `kubectl exec`), in a terminal it opens (`gnome-terminal --`, `wt`),
+    as base64 decoded into a shell, past cmd's caret (`d^el`), and by the
+    program's full path (`commandUnwrapped`; a colleague's request is read
+    through the same shells). A line is split where the shell splits it,
+    and read as cmd reads it too (where `'` and `#` are plain letters)
+    wherever cmd may run it: on a Windows daemon, for any command sent to
+    another machine (a Windows sidecar runs it with `cmd.exe /C`), and for
+    a line with cmd's own writing (`^`, `%VAR%`) or a quote no POSIX shell
+    would close. On a Linux or Mac daemon's own shell, `rg 'TODO|ufw'` is
+    one command:
+    quoted text, a commit message and a here-document given to a program
+    that only keeps or shows it (`cat > RUNBOOK.md <<EOF`, `git commit -m
+    "$(cat <<EOF ...)"`, `grep -rn "rm -rf" src/`) are data, not commands
+    ("fix; terraform destroy guarded" asks nothing), but only on a line
+    that runs nothing else (fail closed, review of 9 December): every
+    part of it a keeper or a look (`cat`, `tee`, `grep`, `ls`, `cd`, `git`
+    writing or showing a message, `gh pr create`), none with a variable
+    set before it (`GIT_EDITOR=...`), no group, loop or `$(` standing
+    where a command does, and every file it writes a document (`.md`,
+    `.txt`, CHANGELOG). Anywhere else, what it holds is read as commands
+    and its words stay in the line that the words of a delete are looked
+    for in: a here-document piped into a shell, an interpreter, a
+    database or another machine, one inside `{ ... } | bash`, behind
+    `2>&1`, in `bash -c "$(\ncat <<EOF`, written to a script, a hook or
+    git's config and run any way (`mv a.txt b.sh && sh b.sh`, `eval
+    "$(cat a.txt)"`, `crontab a.txt`, `npm test`, `git status`), or read
+    back (`xclip -o | sh`, `git log --format=%B | sh`). No here-document
+    is opened inside `$[ ]` or `${ }`; a `case` arm is read as the command
+    it runs; words are read with the shell's escapes and `$'...'`; base64
+    decoded by any tool (`base64 -d`, `openssl base64 -d`, a here-string)
+    is read, and text the line gave turned by another program (`rev`,
+    `tr`, `xxd`) into a shell is not read. A line nested deeper than four
+    commands, text turned so, or base64 too long to read, is held to be a
+    delete; a
+    Delete key; and
     for a raw click, what the machine says is at that place, read the same
     way (`notchPressReads`); when a machine that can look fails to, also on
     a second try, the click is asked about ("the screen could not be

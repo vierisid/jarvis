@@ -36,7 +36,7 @@
 import { runWithAdmission } from '../llm/background-budget.ts';
 import { wrapUntrusted } from '../roles/untrusted.ts';
 import type { ApprovalRequest } from '../authority/approval.ts';
-import { callDeletesOrPays, commandInstalls, commandParts, commandSecurity, commandSets, commandText, commandUnwrapped } from '../authority/owner-word.ts';
+import { callDeletesOrPays, commandInstalls, commandParts, commandSecurity, commandLowersGuard, commandSets, commandText, commandUnwrapped } from '../authority/owner-word.ts';
 import type { ActionCategory } from '../roles/authority.ts';
 import { notchApprovalExact, notchApprovalSentence, notchApprovalWay } from '../notch/approvals.ts';
 import type { BackgroundTurnOptions } from './background-agent-service.ts';
@@ -138,7 +138,8 @@ export function peerCommandNever(command: string): PeerStepNever | null {
   const parts = commandParts(command).flatMap((part) => commandUnwrapped(part));
   if (parts.some((part) => SENDS_OUT.some((pattern) => pattern.test(part)))) return 'sends';
   if (parts.some((part) => commandInstalls(part))) return 'installs';
-  if (parts.some((part) => commandSets(part)) || commandSecurity(command)) return 'settings';
+  // What guards the machine, also inside a shell, and an administrator made: never on a colleague's word.
+  if (parts.some((part) => commandSets(part)) || commandSecurity(command) || commandLowersGuard(command)) return 'settings';
   return null;
 }
 

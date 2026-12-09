@@ -230,7 +230,8 @@ describe('a step, as it is put to the owner', () => {
 
   test('what is never done on a colleague\'s word', async () => {
     const plain = await requestFor('ls');
-    for (const command of ['rm -rf ~/app', 'rm notes.txt', 'del C:\\data\\x.txt', 'git clean -fd']) expect(peerStep(await requestFor(command), 1)).toMatchObject({ way: 'never', why: 'deletes' });
+    // A delete written in a here-document and piped into what runs it (review of 9 December, PEERS): refused as before the readers.
+    for (const command of ['rm -rf ~/app', 'rm notes.txt', 'del C:\\data\\x.txt', 'git clean -fd', 'cat <<EOF | psql\nDROP TABLE users;\nEOF', 'cat <<\'EOF\' | python3\nimport shutil; shutil.rmtree(\'/srv/x\')\nEOF']) expect(peerStep(await requestFor(command), 1)).toMatchObject({ way: 'never', why: 'deletes' });
     for (const [category, why] of [['delete_data', 'deletes'], ['make_payment', 'pays'], ['send_email', 'sends'], ['send_message', 'sends'], ['install_software', 'installs'], ['modify_settings', 'settings'], ['spawn_agent', 'sends']] as const) {
       expect(peerStep({ ...plain, action_category: category }, 1)).toMatchObject({ way: 'never', why });
     }
@@ -272,6 +273,9 @@ describe('a command that sends something out, installs or changes a setting is n
   [`powershell -enc ${Buffer.from('npm install -g x', 'utf16le').toString('base64')}`, 'installs'], [`powershell -enc ${Buffer.from('scp a h:', 'utf16le').toString('base64')}`, 'sends'],
   ['defaults write com.apple.dock autohide -bool true', 'settings'], ['gsettings set org.gnome.desktop.interface color-scheme prefer-dark', 'settings'],
   ['Set-ExecutionPolicy Unrestricted', 'settings'], ['netsh advfirewall set allprofiles state off', 'settings'],
+  // What guards the machine inside a shell, and an administrator made or sudoers written.
+  ['sudo -u root sh -c "ufw disable"', 'settings'], ['net localgroup administrators leo /add', 'settings'], ['usermod -aG sudo leo', 'settings'],
+  ['echo "leo ALL=(ALL) ALL" | sudo tee /etc/sudoers.d/leo', 'settings'],
   // What is none of these.
   ['ls', null], ['curl -sSL https://a.example/file.json', null], ['curl -o out.json https://a.example/api', null], ['curl -fsS -H "Accept: json" https://a.example', null],
   ['wget https://a.example/x.zip', null], ['git status', null], ['git pull', null], ['git log --oneline -5', null], ['cat mail.txt', null], ['ls ~/mail', null],

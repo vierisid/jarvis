@@ -148,7 +148,9 @@
  *   - one narrow thing nothing was said about, kept because it costs no
  *     question in ordinary work: a change to what guards the machine (the
  *     firewall, the virus guard, who may make changes) goes ahead only when
- *     their words name it (`commandLowersGuard`, `wordsNameSecurity`).
+ *     their words name that guard (`commandGuards`, `wordsNameGuard`):
+ *     "turn off the firewall" covers the firewall, "add Leo as admin" an
+ *     administrator, and "security" by itself covers none.
  *
  * The price, said to the owner that day: text in a page or a file the turn
  * reads can now get a command run with no question, also one that carries
@@ -232,18 +234,14 @@ const DELETES: readonly RegExp[] = [
   /\b(?:Remove-[A-Za-z]+|Uninstall-[A-Za-z]+|Unregister-[A-Za-z]+|Clear-(?:Content|Item|ItemProperty|RecycleBin|Disk|EventLog))\b/i,
   /\[(?:System\.)?IO\.(?:File|Directory)\]::Delete/i,
   // What a tool deletes by its own word.
-  /\bfind\b[^|;&]*\s-delete\b/i,
+  // (A tool that deletes by an option of its own, `find -delete`, `rsync --delete`, `dd of=`, is read program by program: `invocationDeletes`.)
   /\bgit\s+(?:clean|rm|reset\s+--hard|checkout\s+--\s|branch\s+-D|stash\s+(?:drop|clear))/i,
-  /\brsync\b[^|;&]*\s--delete/i,
-  /\brobocopy\b[^|;&]*\s\/(?:MIR|PURGE)\b/i,
   /\b(?:docker|podman)\s+(?:(?:image|container|volume|network|system)\s+)?(?:rm|rmi|prune)\b/i,
   /\bkubectl\s+delete\b/i,
   /\b(?:winget|choco|scoop|brew|apt|apt-get|dnf|yum|pip|pip3|npm|pnpm|yarn|bun|cargo|gem)\s+(?:uninstall|remove|purge|rm|autoremove)\b/i,
   /\bpacman\s+-R/,
-  /\bmsiexec\b[^|;&]*\s\/x\b/i,
-  /\b(?:reg(?:\.exe)?\s+delete|schtasks\b[^|;&]*\s\/delete|net\s+(?:user|share|localgroup)\b[^|;&]*\s\/delete|wmic\b[^|;&]*\bdelete\b)/i,
+  /\b(?:reg(?:\.exe)?\s+delete)\b/i,
   /\b(?:format(?:\.com)?\s+[a-z]:|diskpart\b|mkfs(?:\.\w+)?\b|wipefs\b|cipher\s+\/w\b|vssadmin\s+delete\b|wevtutil\s+cl\b)/i,
-  /\bdd\b[^|;&]*\bof=/i,
   /\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA|INDEX|VIEW)|TRUNCATE\s+TABLE|DELETE\s+FROM)\b/i,
   // A script given on the command line that removes files.
   /\b(?:os\.(?:remove|unlink|rmdir|removedirs)|shutil\.rmtree|(?:fs|fsPromises|promises)\.(?:rm|rmdir|unlink)(?:Sync)?|unlinkSync|rmSync|rmdirSync|File\.Delete|Directory\.Delete|FileUtils\.rm\w*)\b/,
@@ -273,12 +271,11 @@ function pushThrowsAway(command: string): boolean {
   });
 }
 
-export function commandDeletes(command: unknown): boolean {
+export function commandDeletes(command: unknown, shell: CommandShell = localShell()): boolean {
   if (typeof command !== 'string' || !command.trim()) return false;
-  if (DELETES.some((pattern) => pattern.test(command)) || pushThrowsAway(command)) return true;
-  const read = readCommand(command);
-  // A line nested deeper than it is read, or given in a form too long to read: what it runs is not known, so it is held to be a delete.
-  return read.unread || read.runs.some(invocationDeletes) || inlineCode(read.runs).some((code) => INLINE_DELETES.test(code));
+  const read = readCommand(command, shell);
+  // The common words that delete, read in the line without the here-documents that are only data (a RUNBOOK written to a file).
+  return textDeletes(withoutData(command, read)) || readDeletes(read);
 }
 
 /**
@@ -288,9 +285,9 @@ export function commandDeletes(command: unknown): boolean {
  * own command line told to. A request that only reads (a list of charges) is
  * none.
  */
-export function commandPays(command: unknown): boolean {
+export function commandPays(command: unknown, shell: CommandShell = localShell()): boolean {
   if (typeof command !== 'string' || !command.trim()) return false;
-  const { runs } = readCommand(command);
+  const { runs } = readCommand(command, shell);
   if (runs.some((run) => stripePays(run) || (requestWrites(run) && run.args.some(namesPaymentApi)))) return true;
   // Code given inline (`python -c`, `node -e`): a payment library told to move money, or a payment API's address in a request that writes.
   return inlineCode(runs).some((code) => PAYMENT_LIBRARY.test(code) || (INLINE_WRITES.test(code) && commandWords(code).some(namesPaymentApi)));
@@ -309,10 +306,51 @@ export interface Invocation {
   args: string[];
   /** A command handed to the program as text (`npx -c "..."`, `flock -c "..."`). */
   inner?: string;
+  /** A program word that cannot be read here (a brace expansion of a kind not expanded): held to be a delete. */
+  unreadable?: boolean;
+  /** The folder it is run in, as what ran it set it (`sudo -D /etc`, `env -C /etc`): its paths are read from there. */
+  chdir?: string;
 }
 
-/** The words of a part, split at spaces, with quotes taken off. A quote left open runs to the end. */
-function commandWords(text: string): string[] {
+/** A PowerShell command by its approved verb (`Add-LocalGroupMember`, `Set-MpPreference`): no POSIX program is named so (`systemd-run`, `aws-vault`). */
+const POWERSHELL_COMMAND = /^(?:Add|Clear|Close|Copy|Enter|Exit|Find|Format|Get|Hide|Join|Lock|Move|New|Open|Optimize|Pop|Push|Redo|Remove|Rename|Reset|Resize|Search|Select|Set|Show|Skip|Split|Step|Switch|Undo|Unlock|Watch|Connect|Disconnect|Read|Receive|Send|Write|Backup|Checkpoint|Compare|Compress|Convert|ConvertFrom|ConvertTo|Dismount|Edit|Expand|Export|Group|Import|Initialize|Limit|Merge|Mount|Out|Publish|Restore|Save|Sync|Unpublish|Update|Approve|Assert|Build|Complete|Confirm|Deny|Deploy|Disable|Enable|Install|Invoke|Register|Request|Restart|Resume|Start|Stop|Submit|Suspend|Uninstall|Unregister|Wait|Debug|Measure|Ping|Repair|Resolve|Test|Trace|Block|Grant|Protect|Revoke|Unblock|Unprotect|Use)-[A-Za-z]+\s/i;
+
+/** How a command's words are read: by a POSIX shell, by cmd, or by PowerShell. */
+type WordRules = 'posix' | 'cmd' | 'ps';
+
+/** What ANSI-C quoting (`$'...'`) makes of its text: `\n`, `\t`, `\xHH`, `\nnn`, `\uHHHH`, `\cX`, `\'`, ... as bash reads them. */
+function ansiC(text: string): string {
+  let out = '';
+  for (let at = 0; at < text.length; at += 1) {
+    const letter = text[at]!;
+    if (letter !== '\\' || at + 1 >= text.length) { out += letter; continue; }
+    const next = text[at + 1]!;
+    at += 1;
+    const simple: Record<string, string> = { a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', '\\': '\\', "'": "'", '"': '"', '?': '?' };
+    if (simple[next] !== undefined) { out += simple[next]; continue; }
+    const digits = (pattern: RegExp, most: number): string => {
+      let found = '';
+      while (found.length < most && at + 1 < text.length && pattern.test(text[at + 1]!)) { found += text[at + 1]; at += 1; }
+      return found;
+    };
+    if (/[0-7]/.test(next)) { out += String.fromCharCode(parseInt(next + digits(/[0-7]/, 2), 8) & 0xff); continue; }
+    if (next === 'x') { const hex = digits(/[0-9A-Fa-f]/, 2); out += hex ? String.fromCharCode(parseInt(hex, 16)) : '\\x'; continue; }
+    if (next === 'u' || next === 'U') { const hex = digits(/[0-9A-Fa-f]/, next === 'u' ? 4 : 8); out += hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : `\\${next}`; continue; }
+    if (next === 'c' && at + 1 < text.length) { at += 1; out += String.fromCharCode(text.charCodeAt(at) & 0x1f); continue; }
+    out += `\\${next}`;
+  }
+  return out;
+}
+
+/**
+ * The words of a part, split at spaces, with quotes taken off as a POSIX shell takes them: a backslash outside quotes keeps the
+ * letter after it (`\"` is a quote, `\<newline>` is nothing), inside double quotes only before `$`, a backtick, `"`, `\` and a
+ * newline; single quotes keep everything; `$'...'` reads its escapes (`\n`, `\x41`, `\047`); `$"..."` is double quotes. As cmd
+ * reads them (`cmd`): only `"` quotes, and a backslash is a letter (`C:\Windows\System32`). As PowerShell reads them (`ps`):
+ * both quotes, and a backslash is a letter (`CORP\leo`). A quote left open runs to the end.
+ */
+function commandWords(text: string, rules: WordRules = 'posix'): string[] {
+  const literal = rules === 'cmd';
   const words: string[] = [];
   let at = 0;
   const end = text.length;
@@ -320,19 +358,51 @@ function commandWords(text: string): string[] {
     while (at < end && /\s/.test(text[at]!)) at += 1;
     if (at >= end) break;
     let word = '';
+    // Whether the word is one: a quote makes one even empty (`""`); a backslash before a newline alone (`sudo \<newline> ufw`) makes none.
+    let made = false;
     while (at < end && !/\s/.test(text[at]!)) {
       const letter = text[at]!;
-      if (letter === '"' || letter === "'") {
-        const close = text.indexOf(letter, at + 1);
+      if (!(rules === 'posix' && letter === '\\' && text[at + 1] === '\n')) made = true;
+      if (literal) {
+        if (letter === '"') {
+          const close = text.indexOf('"', at + 1);
+          const stop = close < 0 ? end : close;
+          word += text.slice(at + 1, stop);
+          at = stop + 1;
+        } else { word += letter; at += 1; }
+        continue;
+      }
+      if (rules === 'posix' && letter === '\\') {
+        if (at + 1 < end && text[at + 1] !== '\n') word += text[at + 1];
+        at += 2;
+      } else if (letter === "'") {
+        const close = text.indexOf("'", at + 1);
         const stop = close < 0 ? end : close;
         word += text.slice(at + 1, stop);
+        at = stop + 1;
+      } else if (rules === 'posix' && letter === '$' && text[at + 1] === "'") {
+        // To the quote no backslash stands before.
+        let stop = at + 2;
+        while (stop < end && text[stop] !== "'") stop += text[stop] === '\\' ? 2 : 1;
+        word += ansiC(text.slice(at + 2, Math.min(stop, end)));
+        at = stop + 1;
+      } else if (letter === '"' || (rules === 'posix' && letter === '$' && text[at + 1] === '"')) {
+        let stop = at + (letter === '$' ? 2 : 1);
+        for (; stop < end && text[stop] !== '"'; stop += 1) {
+          if (rules === 'posix' && text[stop] === '\\' && stop + 1 < end) {
+            const next = text[stop + 1]!;
+            if (next === '\n') { stop += 1; continue; }
+            word += /[$`"\\]/.test(next) ? next : `\\${next}`;
+            stop += 1;
+          } else word += text[stop];
+        }
         at = stop + 1;
       } else {
         word += letter;
         at += 1;
       }
     }
-    words.push(word);
+    if (made) words.push(word);
   }
   return words;
 }
@@ -381,6 +451,13 @@ const WRAPPER_VALUES: Readonly<Record<string, readonly string[]>> = {
   watch: ['-n', '--interval', '-d'],
   strace: ['-o', '-e', '-p', '-s', '-u', '-E', '-P', '-I', '-b', '-a', '-X', '-O', '-S'],
   ltrace: ['-o', '-e', '-p', '-s', '-u', '-n', '-a'],
+  gsudo: ['-u', '--user'],
+  'systemd-run': ['-p', '--property', '-u', '--unit', '--slice', '-E', '--setenv', '--uid', '--gid', '-M', '--machine', '--description', '--working-directory', '-H', '--host'],
+  taskset: [],
+  nsenter: ['-t', '--target', '-S', '--setuid', '-G', '--setgid'],
+  'flatpak-spawn': ['--env', '--directory'],
+  wsl: ['-d', '--distribution', '-u', '--user', '--cd', '--shell-type'],
+  call: [],
   command: [], builtin: [], nohup: [], setsid: [], busybox: [], toybox: [], unbuffer: [], chronic: [], noglob: [], coproc: [],
   then: [], do: [], else: [], if: [], elif: [], while: [], until: [], '!': [], '{': [], '(': [],
 };
@@ -475,11 +552,33 @@ function verbOf(args: readonly string[], verbs: ReadonlySet<string>): [string, s
 }
 
 /** The program a part runs, past every word that only runs what follows; null when nothing is run. */
-export function invocation(part: string): Invocation | null {
-  let words = commandWords(trimmedPart(part));
+/** A first word that is a brace expansion (`{rm,-rf,~/x}`): the words the shell makes of it. */
+const flatBrace = (word: string): boolean => word.length >= 2 && word[0] === '{' && word.at(-1) === '}' && word.includes(',') && !/[{}\s]/.test(word.slice(1, -1));
+const braceWords = (words: string[]): string[] => (flatBrace(words[0] ?? '') ? [...words[0]!.slice(1, -1).split(',').filter(Boolean), ...words.slice(1)] : words);
+
+export function invocation(part: string, literal = false): Invocation | null {
+  const text = trimmedPart(part);
+  // A PowerShell command (`Add-LocalGroupMember ... CORP\leo`): read by PowerShell's rules, where a backslash is a letter. A program
+  // named by a Windows path (`C:\Windows\System32\cmd.exe /c ...`, `.\tools\x.exe`), which no POSIX shell runs: by cmd's.
+  const rules: WordRules = literal || /^"?(?:[A-Za-z]:\\|\.{1,2}\\|\\\\)/.test(text) ? 'cmd' : POWERSHELL_COMMAND.test(text) && text.includes('\\') ? 'ps' : 'posix';
+  // (A brace expansion is read on the part as written: `trimmedPart` takes a leading brace off.)
+  const braced = flatBrace(part.trimStart().split(/\s/, 1)[0] ?? '');
+  let words = rules === 'posix' && braced ? braceWords(commandWords(part.trim(), rules)) : commandWords(text, rules);
+  let chdir: string | undefined;
   for (let rounds = 0; rounds < 16 && words.length > 0; rounds += 1) {
     const name = programName(words[0]!);
     if (/^[A-Za-z_]\w*=/.test(words[0]!)) { words = words.slice(1); continue; }
+    // cmd's `start ["title"] [/b /wait ...] program`. (PowerShell's `start` is Start-Process, read below.)
+    if (name === 'start' && !words.some((word) => /^-(?:FilePath|ArgumentList|Verb)$/i.test(word))) {
+      // Its first word in quotes is the window's title, never the program (`start "Firewall" netsh ...`).
+      const titled = /^start\s+(?:\/\S+\s+)*"/i.test(trimmedPart(part));
+      let at = 1;
+      while (at < words.length && words[at]!.startsWith('/')) at += 1;
+      if (titled) at += 1;
+      while (at < words.length && (words[at] === '' || words[at]!.startsWith('/'))) at += 1;
+      words = words.slice(at);
+      continue;
+    }
     const values = WRAPPER_VALUES[name];
     if (values) {
       let at = 1;
@@ -489,13 +588,23 @@ export function invocation(part: string): Invocation | null {
         if (word === '--') { at += 1; break; }
         // `command -v rm` only says where rm is.
         if (name === 'command' && /^-[vV]$/.test(word)) return null;
-        if (name === 'env' && (word === '-S' || word === '--split-string')) { words = [...commandWords(words[at + 1] ?? ''), ...words.slice(at + 2)]; split = true; break; }
+        if (name === 'env' && (word === '-S' || word === '--split-string')) { words = [...commandWords(words[at + 1] ?? '', rules), ...words.slice(at + 2)]; split = true; break; }
+        if (name === 'env' && (word.startsWith('--split-string=') || /^-S./.test(word))) { words = [...commandWords(word.slice(word.startsWith('-S') ? 2 : 15), rules), ...words.slice(at + 1)]; split = true; break; }
+        // `sudo -e file` is sudoedit: it writes the file.
+        if (name === 'sudo' && (word === '-e' || word === '--edit')) { words = ['sudoedit', ...words.slice(at + 1)]; split = true; break; }
         if (!word.startsWith('-') || word.length === 1) break;
+        // The folder it runs the program in: `sudo -D /etc`, `sudo --chdir=/etc`, `env -C /etc`, `run0 -D`, `systemd-run --working-directory`.
+        const folderOption = name === 'env' ? /^(?:-C|--chdir)$/ : name === 'systemd-run' ? /^--working-directory$/ : /^(?:-D|--chdir)$/;
+        if (/^(?:sudo|run0|env|systemd-run)$/.test(name)) {
+          if (folderOption.test(word)) chdir = plainPath(words[at + 1] ?? '', chdir ?? '');
+          else if (/^--(?:chdir|working-directory)=/.test(word)) chdir = plainPath(word.slice(word.indexOf('=') + 1), chdir ?? '');
+          else if ((name === 'env' ? /^-C./ : /^-D./).test(word)) chdir = plainPath(word.slice(2), chdir ?? '');
+        }
         if (takesValue(word, values)) at += 1;
       }
       if (split) continue;
-      // `timeout 5 rm`: the time it is given.
-      if (name === 'timeout' && /^\d/.test(words[at] ?? '')) at += 1;
+      // `timeout 5 rm`: the time it is given; `taskset 0x1 cmd`: the processors.
+      if ((name === 'timeout' && /^\d/.test(words[at] ?? '')) || (name === 'taskset' && words[at] !== undefined)) at += 1;
       words = words.slice(at);
       continue;
     }
@@ -541,8 +650,16 @@ export function invocation(part: string): Invocation | null {
   if (words.length === 0) return null;
   const program = programName(words[0]!);
   // `python -m awscli s3 rm ...` runs the module as its program.
-  if (/^python[\d.]*$/.test(program) && words[1] === '-m' && words[2]) return { program: programName(words[2]), args: words.slice(3) };
-  return { program, args: words.slice(1) };
+  // A program word that is a brace expansion past a runner (`sudo {ufw,disable}`): its words; one not read here (nested, a sequence,
+  // a prefix: `r{m,} -rf x`, `{rm,{-rf,x}}`): not read, and so held to be a delete.
+  if (rules === 'posix' && /[{}]/.test(words[0] ?? '')) {
+    if (!flatBrace(words[0]!)) return { program: programName(words[0]!), args: words.slice(1), unreadable: true };
+    words = braceWords(words);
+    if (words.length === 0) return null;
+  }
+  const where = chdir === undefined ? {} : { chdir };
+  if (/^python[\d.]*$/.test(program) && words[1] === '-m' && words[2]) return { program: programName(words[2]), args: words.slice(3), ...where };
+  return { program, args: words.slice(1), ...where };
 }
 
 /** The shells, and the programs that run a command given to them as text. */
@@ -562,6 +679,16 @@ const IMAGE_PROGRAM: Readonly<Record<string, string>> = { 'aws-cli': 'aws', terr
 function asCommand(words: readonly string[]): string {
   return words.map((word) => (/^[^\s;&|'"`$(){}<>]+$/.test(word) ? word : !word.includes("'") ? `'${word}'` : `"${word}"`)).join(' ');
 }
+
+/** Terminal programs that run the command they are given. */
+const TERMINALS = new Set(['gnome-terminal', 'mate-terminal', 'xfce4-terminal', 'terminator', 'tilix', 'konsole', 'xterm', 'uxterm', 'alacritty', 'urxvt', 'rxvt', 'lxterminal', 'foot', 'wezterm',
+  'x-terminal-emulator']);
+/** The options of kitty, screen and tmux that take a value (the program they run is the first word after them). */
+const KITTY_VALUES = ['-c', '--config', '-o', '--override', '-T', '--title', '--class', '--name', '-d', '--directory', '--working-directory', '--session', '--listen-on', '--start-as', '--watcher', '--instance-group', '--position'];
+const SCREEN_VALUES = ['-S', '-c', '-e', '-h', '-p', '-s', '-T', '-t', '-Logfile', '-X'];
+const TMUX_VALUES = ['-s', '-n', '-t', '-c', '-x', '-y', '-F', '-e', '-f', '-l', '-p', '-L', '-S'];
+/** What a few words, written back as one command, run: one word is a command line of its own (`tmux new 'cmd'`), more are the program and its words. */
+const asRun = (words: readonly string[]): string | null => (words.length === 1 ? words[0]! : asCommand(words)) || null;
 
 /** What a command not read stands for (base64 too long to read): held to be a delete. */
 const UNREAD = Symbol('unread');
@@ -591,8 +718,9 @@ function innerCommand(run: Invocation): string | null | typeof UNREAD {
     return null;
   }
   if (program === 'cmd') {
-    const at = args.findIndex((word) => /^\/[ck]$/i.test(word));
-    return at >= 0 ? args.slice(at + 1).join(' ') : null;
+    // `/c` and its command may be one word: `cmd /c"netsh ..."`.
+    const at = args.findIndex((word) => /^\/[ck]/i.test(word));
+    return at >= 0 ? [args[at]!.slice(2), ...args.slice(at + 1)].join(' ').trim() : null;
   }
   if (program === 'powershell' || program === 'pwsh') {
     for (let at = 0; at < args.length; at += 1) {
@@ -611,6 +739,29 @@ function innerCommand(run: Invocation): string | null | typeof UNREAD {
     return null;
   }
   if (program === 'eval' || program === 'iex' || program === 'invoke-expression') return args.join(' ') || null;
+  // `runas /user:Administrator "netsh ..."`: the command is its one word that is no option.
+  if (program === 'runas') return args.filter((word) => !word.startsWith('/')).at(-1) ?? null;
+  // PowerShell's Start-Process: the program, and the arguments it is given.
+  if (program === 'start-process' || program === 'saps' || program === 'start') {
+    const file = args.findIndex((word) => /^-(?:FilePath|f)$/i.test(word));
+    const list = args.findIndex((word) => /^-(?:ArgumentList|Args)$/i.test(word));
+    const named = file >= 0 ? args[file + 1] : positionals(args, ['-ArgumentList', '-Args', '-Verb', '-WorkingDirectory', '-WindowStyle', '-Credential', '-RedirectStandardOutput', '-RedirectStandardError', '-RedirectStandardInput'])[0];
+    if (!named) return null;
+    // The arguments by name (`-ArgumentList`), or as the word after the program (`Start-Process netsh "advfirewall ..."`).
+    const given = list >= 0 ? args[list + 1] : positionals(args, ['-FilePath', '-f', '-ArgumentList', '-Args', '-Verb', '-WorkingDirectory', '-WindowStyle', '-Credential', '-RedirectStandardOutput', '-RedirectStandardError', '-RedirectStandardInput'])[file >= 0 ? 0 : 1];
+    return [asCommand([named]), ...(given !== undefined ? [given.split(/\s*,\s*/).join(' ')] : [])].join(' ');
+  }
+  // `Invoke-Command -ScriptBlock { ... }`, `Start-Job { ... }`.
+  if (program === 'invoke-command' || program === 'icm' || program === 'start-job') {
+    const at = args.findIndex((word) => /^-ScriptBlock$/i.test(word));
+    const block = at >= 0 ? args.slice(at + 1).join(' ') : args.join(' ');
+    return block.replace(/^\s*\{/, '').replace(/\}\s*$/, '') || null;
+  }
+  // `osascript -e 'do shell script "..." with administrator privileges'`.
+  if (program === 'osascript') {
+    const said = args.map((word) => /do shell script\s+"((?:[^"\\]|\\.)*)"/i.exec(word)?.[1]).find((one) => one !== undefined);
+    return said === undefined ? null : said.replace(/\\(.)/g, '$1');
+  }
   if (program === 'script') {
     const at = args.findIndex((word) => /^-[A-Za-z]*c$/.test(word) || word === '--command');
     return at >= 0 ? (args[at + 1] ?? null) : null;
@@ -623,6 +774,45 @@ function innerCommand(run: Invocation): string | null | typeof UNREAD {
     return asCommand(stop < 0 ? rest : rest.slice(0, stop)) || null;
   }
   if (program === 'ssh') return afterPositionals(args, SSH_VALUES, 1).join(' ') || null;
+  // A terminal opened to run a command: after `--`, or after `-e`/`-x` (one string, or the program and its words).
+  if (TERMINALS.has(program)) {
+    const dashes = args.indexOf('--');
+    if (dashes >= 0) return asCommand(args.slice(dashes + 1)) || null;
+    const at = args.findIndex((word) => /^(?:-e|-x|--command|--execute)$/.test(word));
+    if (at < 0) return null;
+    const rest = args.slice(at + 1);
+    return (rest.length === 1 ? rest[0]! : asCommand(rest)) || null;
+  }
+  // kitty runs the program after its options (`kitty --hold sh -c '...'`).
+  if (program === 'kitty' && args[0] !== '@' && args[0] !== '+kitten') {
+    const first = args.findIndex((word, at) => !word.startsWith('-') && !KITTY_VALUES.includes(args[at - 1] ?? ''));
+    return first < 0 ? null : asRun(args.slice(first));
+  }
+  // screen runs the program after its options (`screen -dmS s cmd`); what `-X stuff` types into a window is read the same way.
+  if (program === 'screen') {
+    const first = args.findIndex((word, at) => !word.startsWith('-') && !(SCREEN_VALUES.includes(args[at - 1] ?? '') || /^-[a-zA-Z]*S$/.test(args[at - 1] ?? '')));
+    return first < 0 ? null : asRun(args.slice(first));
+  }
+  // tmux runs the shell command of a new session, window or pane, `run-shell` and `respawn-pane`; and types what `send-keys` is given.
+  if (program === 'tmux') {
+    const at = args.findIndex((word) => !word.startsWith('-'));
+    const verb = args[at] ?? '';
+    const rest = args.slice(at + 1);
+    if (/^(?:send-keys|send)$/.test(verb)) return asRun([positionals(rest, TMUX_VALUES).filter((word) => !/^(?:Enter|C-m|KPEnter)$/.test(word)).join(' ')]);
+    if (/^(?:new-session|new|new-window|neww|split-window|splitw|respawn-pane|respawnp|respawn-window|respawnw|run-shell|run)$/.test(verb)) return asRun(positionals(rest, TMUX_VALUES));
+    return null;
+  }
+  // Windows Terminal: past its window, tab and profile options, the command line it opens.
+  if (program === 'wt') {
+    let at = 0;
+    while (at < args.length) {
+      const word = args[at]!;
+      if (/^(?:-w|--window|-p|--profile|-d|--startingDirectory|--title|--tabColor|--colorScheme|--size|--pos)$/.test(word)) at += 2;
+      else if (/^(?:new-tab|nt|split-pane|sp|focus-tab|ft|-M|-F|-f|--maximized|--fullscreen|--focus|-H|-V)$/.test(word)) at += 1;
+      else break;
+    }
+    return asCommand(args.slice(at)) || null;
+  }
   if (program === 'docker' || program === 'podman' || program === 'docker-compose') {
     const rest = program === 'docker-compose' ? ['compose', ...args] : args;
     const [verb = '', sub = ''] = positionals(rest, DOCKER_VALUES);
@@ -659,76 +849,819 @@ function readsPipedIn(run: Invocation): boolean {
   return (run.program === 'iex' || run.program === 'invoke-expression') && run.args.length === 0;
 }
 
-/** What a line runs, read whole: each part and each command inside one; and whether some of it could not be read. */
-interface ReadCommand { texts: string[]; runs: Invocation[]; unread: boolean }
+/** A call in code that hands a command to the shell as a string: Python, Node, Ruby, Perl, PHP. */
+const SHELL_CALL = /\b(?:os\.system|os\.popen|subprocess\.(?:run|call|check_call|check_output|getoutput|Popen)|execSync|exec|spawnSync|system|shell_exec|passthru|popen)\s*\(\s*(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g;
 
-function readParts(parts: readonly string[], depth: number, into: ReadCommand): void {
-  let before: Invocation | null = null;
-  for (const part of parts) {
+/**
+ * A call in code that runs a program given as a list of words (and, for Node, the program before the list). The list holds no
+ * `[`, but for lists inside it one deep (`[cmd, x[0]]`): a list never closed is not looked for past the next one opened, so a line
+ * of them is read in one walk.
+ */
+const PROGRAM_CALL = /\b(?:subprocess\.(?:run|call|check_call|check_output|Popen)|os\.(?:execv|execvp|execvpe|spawnv|spawnvp)|execFile(?:Sync)?|spawn(?:Sync)?)\s*\(\s*(?:(['"`])((?:(?!\1)[^\\]|\\.)*)\1\s*,\s*)?\[((?:[^[\]]|\[[^[\]]*\])*)\]/g;
+/** A string in code, in either quote. */
+const STRING_IN_CODE = /(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g;
+
+/**
+ * What a line runs, read whole: each part and each command inside one
+ * (`texts`), of them the ones found inside another (`inner`: a shell's `-c`,
+ * PowerShell's `-EncodedCommand`, a here-document fed to a shell), the
+ * programs (`runs`), and whether some of it could not be read.
+ */
+interface ReadCommand {
+  texts: string[];
+  /** For each of `texts`, what is fed into it: its here-document, or what the part before pipes in. */
+  fed: (string | null)[];
+  inner: string[];
+  runs: Invocation[];
+  unread: boolean;
+  /** Here-documents that are only data (written to a file, given to `cat`): not commands, and no text a delete is read in. */
+  data: [number, number][];
+  /** Scripts the line writes (`cat > fix.sh <<EOF`), by path and by name, to be read if the line runs them. */
+  scripts: WrittenScript[];
+  /** The same, by name. */
+  scriptsNamed: Map<string, WrittenScript[]>;
+  /** The bodies of scripts already read: each is read once, however often the line runs it. */
+  expanded: Set<string>;
+  /** For each of `texts`, whether what it writes is given by a `$(` round it to a command that may run it (`$(cat a.txt)`, `eval "$(...)"`). */
+  loose: boolean[];
+  /** For each of `texts`, whether it is read as cmd reads its words. */
+  literal: boolean[];
+  /** Whether the line is read by cmd's rules too: there `'` is no quote, so what is in single quotes is not data. */
+  cmdToo: boolean;
+  /** For each of `texts`, whether it runs in a container (`docker exec web ...`, `kubectl exec pod -- ...`): no guard of this machine's. */
+  contained: boolean[];
+  /** Whether what is read now is inside a container. */
+  inContainer: boolean;
+  /** A patch given on the line that deletes a file (`deleted file mode`, `+++ /dev/null`), to `git apply`, `git am` or `patch`. */
+  removes: boolean;
+  /** The last of `texts` that may run a file the line wrote (anything but a keeper or a look: `bun test`, `sh b.sh`, `mv`, `$(cat f)`). */
+  lastRun: number;
+}
+
+/** A file a line writes from what a keeper is given (`cat > fix.sh <<EOF`, `... | tee fix.sh`): its name, path and content, where it stands. */
+interface WrittenScript { name: string; path: string; body: string; spans: [number, number][]; texts: number; depth: number }
+
+const newRead = (): ReadCommand => ({ texts: [], fed: [], inner: [], runs: [], unread: false, data: [], scripts: [], scriptsNamed: new Map(), expanded: new Set(), loose: [], literal: [], lastRun: -1, removes: false, contained: [], inContainer: false, cmdToo: false });
+
+/** The most commands read inside other commands of one line (a script run, a shell's `-c`): more than any line written by hand. */
+const PARTS_MAX = 10_000;
+
+/** One command of a line, and the here-document written after it (`<<EOF ... EOF`). */
+interface Segment {
+  text: string;
+  body?: string;
+  /** Where the here-document stands in the line read (its first and past its last letter). */
+  spans?: [number, number][];
+  /** What it writes goes on through a pipe to the next command (`|`, `|&`; not `||`). */
+  pipe?: boolean;
+  /** Inside `$(...)` (`(`) or backticks (`` ` ``): what opened it. */
+  sub?: '(' | '`';
+  /** Its here-document runs commands as the shell writes it: an unquoted end word, and `$(...)` or a backtick in it. */
+  expands?: boolean;
+  /** Where it starts in the text it was cut from. */
+  from?: number;
+  /** One of a line that groups commands: a here-document in it is never data. */
+  grouped?: boolean;
+  /** Split by cmd's rules: its words are read as cmd reads them (a backslash is a letter). */
+  literal?: boolean;
+  /** Inside `$(...)` or backticks: the command, as far as it is written before them, that what it writes is given to (`bash -c "`, `git commit -m "`; '' where it is run itself). */
+  outer?: string;
+}
+
+/** Programs that only keep, show, count or send on what they are given: a here-document given to them is data. */
+const DATA_SINKS = new Set(['cat', 'tee', 'sponge', 'wc', 'head', 'tail', 'sort', 'uniq', 'less', 'more', 'grep', 'jq', 'base64', 'gzip', 'xclip', 'pbcopy', 'clip',
+  'git', 'gh', 'glab', 'mail', 'mailx', 'sendmail', 'set-content', 'out-file', 'add-content']);
+
+/** Base64 given on the line, decoded as `base64 -d` would (up to the same length as PowerShell's `-EncodedCommand`); null past it. */
+function decodedBase64(text: string): string | null {
+  const plain = text.trim();
+  return plain.length > ENCODED_MAX ? null : Buffer.from(plain, 'base64').toString('utf8');
+}
+
+/** A part with what is in quotes taken out: a `>` inside them is text (`sh -c 'echo x >> f'` is the inner command's redirect, not this one's). */
+function unquoted(text: string): string {
+  // One walk: a quote never closed keeps the rest as it is written (a `>` in it is still read as a write); a backslash keeps the
+  // letter after it (`\'` is no quote). `last`: the last letter written that is no space.
+  let out = '';
+  let last = '';
+  const add = (piece: string): void => { out += piece; const kept = piece.trimEnd(); if (kept) last = kept.at(-1)!; };
+  for (let at = 0; at < text.length; at += 1) {
+    const letter = text[at]!;
+    if (letter === '\\') { add(text.slice(at, at + 2)); at += 1; continue; }
+    if (letter !== '"' && letter !== "'") { add(letter); continue; }
+    let close = at + 1;
+    while (close < text.length && text[close] !== letter) close += letter === '"' && text[close] === '\\' ? 2 : 1;
+    if (close >= text.length) { add(text.slice(at)); break; }
+    add(last === '>' ? text.slice(at + 1, close) : '""');
+    at = close;
+  }
+  return out;
+}
+
+/** The file a part writes what it is given into: `cat > fix.sh`, `tee fix.sh`. */
+function writtenTo(run: Invocation, part: string): string | null {
+  const redirect = /(?:^|[^>\d])(?:\d|&)?>{1,2}\|?\s*["']?([^\s"';&|<>]+)/.exec(unquoted(part))?.[1] ?? /(?:^|[^>\d])\d?>&\s*["']?([^\s\d"';&|<>-][^\s"';&|<>]*)/.exec(unquoted(part))?.[1];
+  if (redirect) return redirect;
+  return run.program === 'tee' || run.program === 'sponge' ? positionals(run.args)[0] ?? null : null;
+}
+
+/**
+ * git, gh and glab as keepers: only what writes a message (`git commit`, `git tag`, `gh pr create`, `glab mr note`), with no setting
+ * given on the line (`git -c core.sshCommand=...`, `-c alias.x=!...`, `--exec`), which may run what it is given. (`git apply` or `gh
+ * api -X DELETE` may delete.)
+ */
+function quietTool(run: Invocation): boolean {
+  if (run.args.some((word) => /^(?:-c|-x)$/.test(word) || abbreviates(word, ['--config', '--config-env', '--exec-path', '--exec', '--git-dir', '--work-tree', '--receive-pack', '--upload-pack']))) return false;
+  const [first = '', second = ''] = positionals(run.args, ['-C', '-R', '--repo']);
+  if (run.program === 'git') return /^(?:commit|tag|notes|add|status|diff|stripspace|interpret-trailers|hash-object|push|log|show|rev-parse)$/.test(first);
+  if (run.program === 'gh') return /^(?:pr|issue|release|gist)$/.test(first) && /^(?:create|edit|comment|review|close|reopen|merge|view|list)$/.test(second);
+  if (run.program === 'glab') return /^(?:mr|issue|release)$/.test(first) && /^(?:create|update|note|close|reopen|merge|view|list)$/.test(second);
+  return true;
+}
+
+/** A keeper that runs nothing it is given (`cat`, `tee`, `git commit`, `echo`), and has no process written into it (`tee >(sh)`). */
+const keepsOnly = (run: Invocation | null, text: string): boolean => run !== null && (DATA_SINKS.has(run.program) || /^(?:echo|printf|write-output)$/.test(run.program)) && quietTool(run) && keepsAsGiven(run) && !text.includes('>(');
+
+/** Whether an option word is one of `names` as a program reads it, also shortened (`--rece=sh` is `--receive-pack`, `--com` `--compress-program`). */
+const abbreviates = (word: string, names: readonly string[]): boolean => {
+  const name = word.split('=')[0]!;
+  return name.startsWith('--') && name.length >= 4 && names.some((full) => full.startsWith(name));
+};
+
+/** Not a keeper told to run something: `printf -v 'a[$(cmd)]'` (an index bash works out), `sort --compress-program=sh`. */
+const keepsAsGiven = (run: Invocation): boolean => !(run.program === 'printf' && run.args.some((word) => /^-[A-Za-z]*v/.test(word)))
+  && !(run.program === 'sort' && run.args.some((word) => abbreviates(word, ['--compress-program'])));
+
+/**
+ * The command a `$(` is given to that keeps what it writes as a message, and shows none of it on (`git commit -m "$(cat <<EOF`, `gh
+ * pr create --body "$(cat <<EOF`): only there is a here-document inside it data. (`echo "$(...)"` writes it on, perhaps into a shell;
+ * `git -c core.pager="$(...)"` runs it.)
+ */
+function quietOuter(outer: string): boolean {
+  const run = invocation(outer);
+  if (run === null || !/^(?:git|gh|glab)$/.test(run.program) || !quietTool(run)) return false;
+  const last = run.args.filter((word) => word !== '').at(-1) ?? '';
+  return /^(?:-m|--message|-b|--body|-t|--title|--notes|--description)$/.test(last) || /^--(?:message|body|title|notes|description)=$/.test(last);
+}
+
+/** Programs that only keep, show, look or make a folder: a line of nothing else runs nothing it is given. */
+const INERT = new Set(['cat', 'tee', 'sponge', 'mkdir', 'ls', 'dir', 'true', 'false', 'exit', 'echo', 'printf', 'wc', 'head', 'tail', 'sort', 'uniq', 'grep', 'egrep',
+  'fgrep', 'pwd', 'date', 'touch', 'cd', 'pushd', 'popd', 'basename', 'dirname', 'realpath', 'readlink', 'stat', 'file', 'du', 'df', 'which', 'diff',
+  'jq', 'less', 'more', 'xclip', 'pbcopy', 'clip', 'wl-copy', 'set-content', 'out-file', 'add-content', 'get-content', 'get-childitem', 'test-path']);
+
+/** Files that are only read by people, and the devices that keep nothing: what is written into them is never run. */
+const DOCUMENT = /(?:\.(?:md|markdown|txt|rst|adoc|org)|(?:^|\/)(?:CHANGELOG|RUNBOOK|NOTES|README|LICENSE|AUTHORS|TODO))$/i;
+/** Places whose files the system runs or loads, whatever they are named: `/etc`, any `.d` folder (`profile.d`, `~/.bashrc.d`), Python's packages, autostart, launchd, hooks. */
+const RUN_PLACE = /(?:^|\/)(?:etc|\.git|\.husky|\.githooks|site-packages|dist-packages|autostart|LaunchAgents|LaunchDaemons|autostart[^/]*|systemd|cron[^/]*|[^/]*\.d)\//i;
+const ONLY_READ = { test: (file: string): boolean => /^\/dev\/(?:null|stdout|stderr)$/.test(file) || (DOCUMENT.test(file) && !RUN_PLACE.test(file)) };
+
+/**
+ * A part that runs nothing it is given: a keeper or a look (`INERT`), ripgrep without a preprocessor, git or gh writing or showing a
+ * message (`quietTool`); `printf` without `-v`, `sort` without a compress program (`printf -v 'a[$(...)]'` and `sort
+ * --compress-program=sh` run what they are given). Not one run by another (`env`, `sudo`, `nice`) or with a variable set before it
+ * (`GIT_EDITOR='sh x' git commit`), one of a line that groups commands
+ * (`{ ...; }`, `( ... )`, a process `<(...)`), or a `$(` standing where a command does (`$(cat a.txt)`). (A loop, a test or a case
+ * ends in a word of the shell's own, `done`, `fi`, `esac`, that is none of these.)
+ */
+/**
+ * Whether a `$(` or a backtick after `outer` makes the program word, or a piece of it: where a command stands (`$(...)`, `''$(...)`,
+ * `$X$(...)`, `! $(...)`, `X=1 $(...)`, `sudo $(...)`, `r$(...)`). What it writes is then run. (`x=$(...)` gives it to a variable.)
+ */
+function isProgramWord(outer: string): boolean {
+  return programWord(outer) !== '';
+}
+
+/** `whole`: the substitution is the program word; `piece`: a piece of it, with letters before (`r$(echo m)`); '' when it is none. */
+function programWord(outer: string): 'whole' | 'piece' | '' {
+  const probe = invocation(`${outer.replace(/\$(?:\w+|[@*#?$!-]|\{[^{}]*\})/g, '')}SUBSTITUTEDPROGRAM`);
+  if (probe === null || !probe.program.endsWith('substitutedprogram')) return '';
+  return probe.program === 'substitutedprogram' ? 'whole' : 'piece';
+}
+
+function inertPart(run: Invocation | null, segment: Segment): boolean {
+  if (segment.grouped === true || /^[A-Za-z_]\w*=/.test(segment.text)) return false;
+  // Nothing stepped past before the program (`env GIT_EDITOR=... git commit`, `sudo`, `nice`, `timeout 5`): it is the part's first word.
+  if (run !== null && programName(commandWords(trimmedPart(segment.text))[0] ?? '') !== run.program) return false;
+  // A `$(` where a command stands, also after empty quotes, a variable or a runner (`''$(...)`, `sudo $(...)`): what it writes is run.
+  if (segment.outer !== undefined && isProgramWord(segment.outer)) return false;
+  // What is left of a line after a `$(` closes (`)"`): no program.
+  if (/^[)"'\s]*$/.test(segment.text)) return true;
+  if (run === null) return false;
+  if (run.program === 'rg') return !run.args.some((word) => /^--pre(?:-glob)?(?:=|$)/.test(word));
+  if (/^(?:git|gh|glab)$/.test(run.program)) return quietTool(run);
+  return INERT.has(run.program) && keepsAsGiven(run);
+}
+
+
+/**
+ * The arm of a `case` taken off a part (`case x in x) rm -rf ~/x`, `(x) cmd`, `*) cmd`, `"a b") cmd`): what is left is what runs. One
+ * walk over the pattern, its quotes stepped over.
+ */
+function armless(part: string): string {
+  let at = /^case\s+\S+\s+in\s+/.exec(part)?.[0].length ?? 0;
+  if (part[at] === '(') at += 1;
+  while (/\s/.test(part[at] ?? '')) at += 1;
+  const begin = at;
+  while (at < part.length) {
+    const letter = part[at]!;
+    if (letter === '"' || letter === "'") {
+      const close = part.indexOf(letter, at + 1);
+      if (close < 0) return part;
+      at = close + 1;
+    } else if (/[\s()";&|<>]/.test(letter)) break;
+    else at += 1;
+  }
+  if (at === begin) return part;
+  while (/\s/.test(part[at] ?? '')) at += 1;
+  if (part[at] !== ')' || !/\s/.test(part[at + 1] ?? '')) return part;
+  at += 1;
+  while (/\s/.test(part[at] ?? '')) at += 1;
+  return at < part.length ? part.slice(at) : part;
+}
+
+/** Programs whose words in quotes are a message or a pattern: `git commit -m`, `gh pr create --body`, `grep "..."`, `echo "..."`. */
+const SAYS_IN_QUOTES = (run: Invocation): boolean => /^(?:grep|egrep|fgrep|rg|ag|ack|echo|printf)$/.test(run.program)
+  || (run.program === 'git' && /^(?:commit|tag|notes)$/.test(positionals(run.args, ['-C'])[0] ?? '')) || ((run.program === 'gh' || run.program === 'glab') && quietTool(run));
+
+/**
+ * The words in quotes of a part, where they stand in the line, in either quote (a backslash escapes in double ones). (A `$(` or a
+ * backtick in double quotes cuts the part there: no quote closed in a part runs a command.)
+ */
+function quotedSpans(text: string, from: number): [number, number][] {
+  const spans: [number, number][] = [];
+  for (let at = 0; at < text.length; at += 1) {
+    const letter = text[at]!;
+    if (letter === '\\') { at += 1; continue; }
+    if (letter !== '"' && letter !== "'") continue;
+    if (letter === "'" && text[at - 1] === '$') { const close = text.indexOf("'", at + 1); if (close < 0) break; at = close; continue; }
+    let close = at + 1;
+    while (close < text.length && text[close] !== letter) close += letter === '"' && text[close] === '\\' ? 2 : 1;
+    if (close >= text.length) break;
+    spans.push([from + at + 1, from + close]);
+    at = close;
+  }
+  return spans;
+}
+
+/**
+ * What an unquoted here-document runs as the shell writes it: the commands in its `$(...)` and backticks, and the text of its `${...}`
+ * and `$[...]` (`${X:=$(cmd)}`), a line continued by a backslash joined first. One walk.
+ */
+function expansions(body: string): string[] {
+  const text = body.replace(/\\\r?\n/g, '');
+  const out: string[] = [];
+  for (let at = 0; at < text.length; at += 1) {
+    const letter = text[at]!;
+    if (letter === '\\') { at += 1; continue; }
+    if (letter === '`') {
+      const close = text.indexOf('`', at + 1);
+      out.push(text.slice(at + 1, close < 0 ? text.length : close));
+      if (close < 0) break;
+      at = close;
+      continue;
+    }
+    if (letter !== '$' || !/[({[]/.test(text[at + 1] ?? '')) continue;
+    const opening = text[at + 1]!;
+    const closing = opening === '(' ? ')' : opening === '{' ? '}' : ']';
+    let depth = 0;
+    let end = at + 1;
+    for (; end < text.length; end += 1) {
+      if (text[end] === opening) depth += 1;
+      else if (text[end] === closing && (depth -= 1) === 0) break;
+    }
+    out.push(text.slice(at + 2, end));
+    at = end;
+  }
+  return out;
+}
+
+/** Read a text as commands one level deeper; deeper than any command written by hand, it is not read, and held to be a delete. */
+function readDeeper(text: string, depth: number, into: ReadCommand): void {
+  if (depth < UNWRAP_DEPTH) readParts(commandSegments(text), depth + 1, into);
+  else into.unread = true;
+}
+
+function readParts(parts: readonly Segment[], depth: number, into: ReadCommand): void {
+  // What the part before sends on through a pipe: what `echo` writes, what `base64 -d` decodes, a here-document `cat` writes; and
+  // where that here-document stands in the line.
+  let piped: string | null = null;
+  let pipedSpans: [number, number][] = [];
+  // Whether what is piped on is text the line gave, made into something not read here: decoded from base64 too long to read, or
+  // turned by a program that is no keeper (`echo ... | rev | sh`, `| tr a-z n-za-m | sh`).
+  let pipedHidden = false;
+  const runs = parts.map((segment) => invocation(armless(segment.text), segment.literal));
+  // Whether what each part writes goes only to keepers, to the end of its pipeline, and the command a `$(` around the pipeline gives
+  // it to keeps it too (`git commit -m "$(cat <<EOF`): only then is a here-document given to it data. Anything else that takes it in
+  // (`| python3`, `| psql`, `| ssh host`, `| xargs sh -c`, `| bash /dev/stdin`, `bash -c "$(cat <<EOF`, `x=$(cat <<EOF`) may run it.
+  const loose: boolean[] = [];
+  for (const [at, segment] of parts.entries()) loose.push(segment.outer === undefined ? at > 0 && parts[at - 1]!.pipe === true && loose[at - 1]! : !quietOuter(segment.outer));
+  // Whether what each part writes is run by the `$(` round it: where a command stands (`$(...)`), or given to a shell, code or eval.
+  // Whether the `$(` round its pipeline stands where a command does (`$(echo ...)`, `''$(...)`): what the pipeline writes is run.
+  // The command the `$(` round each part's pipeline was opened in.
+  const outerOf: (string | undefined)[] = [];
+  for (const [at, segment] of parts.entries()) outerOf.push(segment.outer ?? (at > 0 && parts[at - 1]!.pipe === true ? outerOf[at - 1] : undefined));
+  const atCommand: boolean[] = [];
+  for (const [at, segment] of parts.entries()) atCommand.push(segment.outer !== undefined ? isProgramWord(segment.outer) : at > 0 && parts[at - 1]!.pipe === true && atCommand[at - 1]!);
+  const runsOut: boolean[] = [];
+  for (const [at, segment] of parts.entries()) {
+    // (Given to a variable, `x=$(...)`, it is run by nothing here.)
+    const around = segment.outer === undefined ? undefined : segment.outer === '' ? null : invocation(segment.outer);
+    runsOut.push(around === undefined ? at > 0 && parts[at - 1]!.pipe === true && runsOut[at - 1]! : isProgramWord(segment.outer ?? '') || (around !== null && (SHELLS.has(around.program) || INTERPRETERS.has(around.program) || /^(?:eval|exec|source|\.|xargs|iex|invoke-expression)$/.test(around.program))));
+  }
+  // A here-document, and the words in quotes of a message or a pattern (`git commit -m "rm unused imports"`, `grep -rn "rm -rf" src/`),
+  // are data only on a line that runs nothing but keepers and looks (`inertPart`), and writes only documents (`notes.md`,
+  // CHANGELOG): then nothing on it, before or after them, can run what they hold. Anywhere else they are read as commands, and their
+  // words stay in the line that the common words of a delete are looked for in. Never on a line read by cmd's rules too, where `'` and
+  // `^"` are no quotes.
+  const inert = depth === 0 && !into.cmdToo && parts.every((segment, at) => inertPart(runs[at] ?? null, segment))
+    && parts.every((segment, at) => runs[at] === null || writtenFiles(runs[at]!, segment.text, '').every((file) => ONLY_READ.test(file)));
+  if (inert) {
+    for (const [at, segment] of parts.entries()) {
+      const run = runs[at];
+      if (run && SAYS_IN_QUOTES(run) && segment.from !== undefined && segment.text === armless(segment.text)) into.data.push(...quotedSpans(segment.text, segment.from));
+    }
+  }
+  // And whether what a part writes goes on through the pipe to cron (`cat <<EOF | crontab -`).
+  const toCron: boolean[] = new Array<boolean>(parts.length).fill(false);
+  for (let at = parts.length - 2; at >= 0; at -= 1) if (parts[at]!.pipe === true) toCron[at] = runs[at + 1]?.program === 'crontab' || toCron[at + 1]!;
+  for (const [index, segment] of parts.entries()) {
+    const { body, spans } = segment;
+    const part = armless(segment.text);
+    // More commands than any line written by hand holds (scripts that run themselves, over and over): not read further, and so
+    // held to be a delete.
+    if (depth > 0 && into.inner.length >= PARTS_MAX) { into.unread = true; return; }
     into.texts.push(part);
-    const run = invocation(part);
-    if (!run) { before = null; continue; }
+    into.loose.push(loose[index]!);
+    into.literal.push(segment.literal === true);
+    into.contained.push(into.inContainer);
+    into.fed.push(body ?? piped);
+    if (depth > 0) into.inner.push(part);
+    const run = runs[index]!;
+    if (loose[index] || (run !== null && !keepsOnly(run, part) && !LOOKS.has(run.program))) into.lastRun = into.texts.length - 1;
+    const fromPipe: string | null = piped;
+    const fromSpans: [number, number][] = pipedSpans;
+    const fromHidden: boolean = pipedHidden;
+    piped = null;
+    pipedSpans = [];
+    pipedHidden = false;
+    // A here-document given to nothing that can be read (`sudo -s <<EOF`): what it holds is run.
+    if (!run) {
+      if (body !== undefined) readDeeper(body, depth, into);
+      continue;
+    }
     into.runs.push(run);
+    if (run.unreadable) into.unread = true;
+    // The here-document's own mark (`<<EOF`, `<< EOF`) is no word of the program's.
+    if (body !== undefined) run.args = run.args.filter((word, at) => !word.startsWith('<<') && run.args[at - 1] !== '<<');
     let inner = innerCommand(run);
-    // `echo "aws s3 rb ..." | sh`: what was written into the shell is what it runs.
-    if (inner === null && before && /^(?:echo|printf|write-output|echo\.)$/.test(before.program) && readsPipedIn(run)) inner = before.args.filter((word) => !/^-[neE]+$/.test(word)).join(' ');
-    before = run;
+    // A script the line wrote and now runs, named anywhere in the command (`bash -x fix.sh`, `./fix.sh`, `sh < fix.sh`, `sudo ./fix.sh`,
+    // `make` after a Makefile): what it holds is run, once however often it is named, and it is no longer data.
+    const runsFiles = SHELLS.has(run.program) || INTERPRETERS.has(run.program) || /^(?:source|\.|cmd|make)$/.test(run.program);
+    const named = [run.program, ...(runsFiles ? run.args : []), ...(run.program === 'make' ? ['Makefile', 'makefile', 'GNUmakefile'] : [])].map((word) => word.split(/[\\/]/).pop() ?? word);
+    // (Every one written by that name, however many: `d/run.sh` and `e/run.sh` are both read.)
+    // (Each is read once: those of a name are taken off it as they are read.)
+    for (const script of [...new Set(named)].flatMap((word) => { const list = into.scriptsNamed.get(word) ?? []; into.scriptsNamed.set(word, []); return list; })) {
+      if (!into.expanded.has(script.body)) {
+        into.expanded.add(script.body);
+        if (INTERPRETERS.has(run.program)) run.args.push('-c', script.body);
+        else if (inner === null) inner = script.body;
+        else readDeeper(script.body, depth, into);
+      }
+    }
+    // A here-document is data only for a keeper whose pipeline ends in keepers (`cat > notes.md <<EOF`, `cat <<EOF | git commit -F -`);
+    // given to anything else (a shell, `ssh host bash`, `docker exec -i c sh`) its lines are run, and so are those given to a process
+    // (`tee >(sh)`) or piped on to what may run them (`cat <<EOF | python3`). A script a keeper wrote is read when the line runs it.
+    if (body !== undefined) {
+      if (DATA_SINKS.has(run.program)) {
+        // An unquoted here-document runs what its `$(...)`, backticks, `${...}` and `$[...]` hold as the shell writes it: those are read,
+        // whatever the quotes and `#` round them (letters in a here-document), and the body is no data.
+        if (segment.expands === true) for (const expansion of expansions(body)) readDeeper(expansion, depth, into);
+        if (segment.expands === true && keepsOnly(run, part) && inert) { /* the expansions are what runs; the rest is text */ }
+        else if (!keepsOnly(run, part) || !inert) {
+          readDeeper(body, depth, into);
+          // Written as settings (`fsmonitor = cmd`, `pager = cmd` in git's config): what each is set to may be run.
+          const values = configValues(body);
+          if (values) readDeeper(values, depth, into);
+          // Piped into cron (`cat <<EOF | crontab -`): its lines run, past their times.
+          if (toCron[index]) readDeeper(cronCommands(body), depth, into);
+        }
+        else if (depth === 0) into.data.push(...(spans ?? []));
+      } else if (INTERPRETERS.has(run.program)) run.args.push('-c', body);
+      else if (SQL_CLIENTS.has(run.program) || /^(?:redis-cli|valkey-cli|keydb-cli)$/.test(run.program)) run.args.push(body);
+      else if (inner === null) inner = body;
+      else readDeeper(body, depth, into);
+    }
+    // What a keeper is given, by its here-document or through the pipe, and the file it writes it into.
+    const given = body ?? (DATA_SINKS.has(run.program) ? fromPipe : null);
+    if (given !== null && DATA_SINKS.has(run.program)) {
+      const file = writtenTo(run, part);
+      if (file !== null) {
+        const script: WrittenScript = { name: file.split(/[\\/]/).pop() ?? file, path: file, body: given, spans: body !== undefined ? spans ?? [] : fromSpans, texts: into.texts.length, depth };
+        into.scripts.push(script);
+        into.scriptsNamed.set(script.name, [...(into.scriptsNamed.get(script.name) ?? []), script]);
+      }
+    }
+    // `echo "aws s3 rb ..." | sh`, `cat <<EOF | sh`, `echo <base64> | base64 -d | sh`: what was written into the shell is what it runs.
+    // Into code (`| python3`, `| node`) and into a database's client (`| psql`), it is the code and the statements they run.
+    if (fromPipe !== null && inner === null) {
+      if (readsPipedIn(run)) inner = fromPipe;
+      else if (INTERPRETERS.has(run.program) && inlineCode([run]).length === 0) run.args.push('-c', fromPipe);
+      else if (SQL_CLIENTS.has(run.program) || /^(?:redis-cli|valkey-cli|keydb-cli)$/.test(run.program)) run.args.push(fromPipe);
+      else if (run.program === 'crontab') readDeeper(cronCommands(fromPipe), depth, into);
+    }
+    // What the line gave, made into something not read, and run (`... | base64 -d | sh` past the length read, `... | rev | sh`): not read,
+    // and so held to be a delete.
+    if (fromHidden && (readsPipedIn(run) || INTERPRETERS.has(run.program) || run.program === 'crontab' || /^\s*["']?(?:\{\}?|\$@|\$1|\$\*)["']?\s*$/.test(typeof inner === 'string' ? inner : ''))) into.unread = true;
+    // A patch that deletes a file, given by a here-document or the pipe (`cat <<EOF | git apply`): a delete.
+    const patch = body ?? fromPipe;
+    if (patch !== null && ((run.program === 'git' && /^(?:apply|am)$/.test(positionals(run.args, ['-C'])[0] ?? '')) || run.program === 'patch')
+      && /^(?:deleted file mode|\+\+\+ \/dev\/null)/m.test(patch)) into.removes = true;
+    // `... | xargs -I{} sh -c {}`: the command is what is piped in.
+    if (typeof inner === 'string' && fromPipe !== null && /^\s*["']?(?:\{\}?|\$@|\$1|\$\*)["']?\s*$/.test(inner)) inner = fromPipe;
+    // Base64 decoded: `base64 -d`, `-D`, `--decode`, `-di`, `openssl base64 -d`, `openssl enc -d -a`; what it is given through the pipe,
+    // by a here-document or a here-string (`base64 -d <<< ...`).
+    const decoding = (run.program === 'base64' && run.args.some((word) => /^-[A-Za-z]*[dD][A-Za-z]*$|^--decode$/.test(word)))
+      || (run.program === 'openssl' && run.args.includes('-d') && (run.args[0] === 'base64' || run.args.some((word) => /^-(?:a|A|base64)$/.test(word))));
+    const hereString = run.args.findIndex((word) => word.startsWith('<<<'));
+    const hereText: string | null = hereString < 0 ? null : run.args[hereString] === '<<<' ? run.args[hereString + 1] ?? null : run.args[hereString]!.slice(3);
+    const encoded: string | null = !decoding ? null : fromPipe ?? body ?? hereText;
+    const decoded: string | null = encoded === null ? null : decodedBase64(encoded);
+    // Made into something not read: decoded past the length read, or turned by a program that is no keeper, from text the line gave.
+    const hidden: boolean = (encoded !== null && decoded === null) || (!decoding && (fromPipe !== null || fromHidden || body !== undefined || hereText !== null) && !keepsOnly(run, part));
+    // Turned into what a `$(` round it runs (`sh -c "$(echo ... | rev)"`, `$(rev <<< ...)`): not read, and so held to be a delete.
+    if (hidden && runsOut[index]) into.unread = true;
+    if (segment.pipe) {
+      // What `printf` and `echo -e` write, with their escapes made letters (`printf '\x72\x6d -rf x'`).
+      const said = run.args.filter((word) => !/^-[neE]+$/.test(word)).join(' ');
+      piped = /^(?:echo|printf|write-output|echo\.)$/.test(run.program) ? (run.program === 'printf' || run.args.some((word) => /^-[nE]*e[nE]*$/.test(word)) ? ansiC(said) : said)
+        : decoding ? decoded
+          : body !== undefined && DATA_SINKS.has(run.program) ? body
+            : DATA_SINKS.has(run.program) && fromPipe !== null ? fromPipe : null;
+      pipedSpans = body !== undefined ? spans ?? [] : fromSpans;
+      pipedHidden = hidden || (fromHidden && keepsOnly(run, part));
+    }
+    // The last command of a `$(` where a command stands: what it writes is run (`$(echo 'ufw disable')`, `''$(printf ...)`), and when
+    // that is not known here (`$(curl ...)`, `$(cat file)`), it is not read, and so held to be a delete.
+    if (atCommand[index] && segment.pipe !== true) {
+      // The substitution's last command and what follows its close in the same word: `$(echo ufw) disable`, `"$(echo ufw)" disable`.
+      // It is known only as one command closing the substitution (`$(echo hi; echo x)`: the first is not), or behind a backtick.
+      const close = part.indexOf(')');
+      const inside = close < 0 ? part : part.slice(0, close);
+      const following = segment.sub === '`' || part.endsWith(')') ? (parts[index + 1]?.text ?? '').replace(/^["')]+/, '') : close < 0 ? '' : part.slice(close + 1);
+      const ran = invocation(inside);
+      const words = ran === null ? '' : ran.args.filter((word) => !/^-[neE]+$/.test(word)).join(' ');
+      const closes = segment.sub === '`' || close >= 0;
+      // A program's own place, said by a look (`$(which bun) test`, `$(bun pm bin)/tsc`, `$(git rev-parse --show-toplevel)/x.sh`): the
+      // program after it is what runs.
+      const place = ran !== null && (/^(?:which|where)$/.test(ran.program) || (ran.program === 'command' && ran.args[0] === '-v') || (ran.program === 'type' && ran.args[0] === '-p'));
+      const folder = ran !== null && /^\s*\//.test(following) && (/^(?:dirname|realpath|readlink|pwd)$/.test(ran.program) || (ran.program === 'bun' && ran.args.join(' ') === 'pm bin')
+        || (ran.program === 'npm' && /^(?:bin|root|prefix)/.test(ran.args.join(' '))) || (ran.program === 'git' && ran.args[0] === 'rev-parse') || (ran.program === 'go' && ran.args[0] === 'env')
+        || (ran.program === 'brew' && ran.args[0] === '--prefix'));
+      // (A piece of the word, `r$(echo m) -rf x`: what the word becomes is not worked out here.)
+      const whole = outerOf[index];
+      const output = !closes || ran === null || (whole !== undefined && programWord(whole) === 'piece') ? null
+        : /^(?:echo|printf|write-output)$/.test(ran.program) ? (ran.program === 'printf' ? (/%/.test(words) ? null : ansiC(words)) : ran.args.some((word) => /^-[nE]*e[nE]*$/.test(word)) ? ansiC(words) : words)
+          : place ? ran.args.filter((word) => !word.startsWith('-')).at(-1) ?? null
+            : folder ? ''
+              : decoding ? decoded : DATA_SINKS.has(run.program) && keepsAsGiven(run) && close < 0 ? (body ?? fromPipe) : null;
+      if (output !== null) readDeeper(`${output}${following}`, depth, into);
+      else into.unread = true;
+    }
+    // Decoded into a command line (`bash -c "$(echo ... | base64 -d)"`), or into one by anything the `$(` round it may run: what it
+    // decodes to is run; past the length read, it is not read.
+    if (decoding && (/\)\s*["']?\s*$/.test(part) || loose[index])) {
+      if (decoded !== null) readDeeper(decoded, depth, into);
+      else if (encoded !== null) into.unread = true;
+    }
+    // Code given inline that hands a command to the shell (`os.system('...')`, `execSync("...")`): that command is run too.
+    if (INTERPRETERS.has(run.program)) {
+      for (const code of inlineCode([run])) {
+        for (const call of code.matchAll(SHELL_CALL)) readDeeper(call[2]!.replace(/\\(.)/g, '$1'), depth, into);
+        // The program and its words as a list: `subprocess.run(['ufw', 'disable'])`, `execFileSync('ufw', ['disable'])`.
+        for (const call of code.matchAll(PROGRAM_CALL)) {
+          const words = [...(call[2] !== undefined ? [call[2]] : []), ...[...call[3]!.matchAll(STRING_IN_CODE)].map((one) => one[2]!)];
+          if (words.length === 0) continue;
+          if (depth < UNWRAP_DEPTH) readParts([{ text: asCommand(words) }], depth + 1, into);
+          else into.unread = true;
+        }
+      }
+    }
     if (inner === UNREAD) { into.unread = true; continue; }
     if (inner === null || !inner.trim() || inner === part) continue;
     // Deeper than any command written by hand: what it runs is not read, and so it is held to be a delete.
     if (depth >= UNWRAP_DEPTH) { into.unread = true; continue; }
+    // cmd splits its command by its own rules: only `"` quotes, and `^` stands before a letter to be taken as it is. It reads the
+    // text after `/c` as written, quotes and all, and takes off one pair round the whole of it.
+    if (run.program === 'cmd') {
+      const after = /(?:^|\s)\/[ck]/i.exec(part);
+      const text = after ? part.slice(after.index + after[0].length).trim() : inner;
+      readParts(cmdSegments(/^".*"$/s.test(text) ? text.slice(1, -1) : text), depth + 1, into);
+      continue;
+    }
+    // In a container started here (`docker run`, `podman run`), what it runs changes the container's guards, not this machine's: unless
+    // it is let at the machine's own (`--privileged`, a capability, the host's network or processes, any folder of the host mounted).
+    // Not `docker exec` or `kubectl`: how that container or pod was started is not on the line, and one may share the host's network.
+    const container = /^(?:docker|podman)$/.test(run.program) && positionals(run.args, DOCKER_VALUES)[0] === 'run'
+      && !run.args.some((word, at) => /^--(?:privileged|cap-add|device)(?:=|$)|^--(?:net|network|pid|ipc|uts|userns|cgroupns)=host$|^-v.|^--(?:volume|mount)=/.test(word)
+        || (/^--(?:net|network|pid|ipc|uts|userns|cgroupns)$/.test(word) && run.args[at + 1] === 'host') || /^(?:-v|--volume|--mount)$/.test(word));
+    const outside = into.inContainer;
+    into.inContainer = outside || container;
     readParts(commandSegments(inner), depth + 1, into);
+    into.inContainer = outside;
+  }
+}
+
+/** Programs that only look, or make a folder or an empty file: after them a file the line wrote is still only data. */
+const LOOKS = new Set(['ls', 'dir', 'mkdir', 'touch', 'true', 'false', 'exit', 'return', 'test', '[', 'pwd', 'date', 'diff', 'stat', 'file', 'du', 'df', 'which', 'cd', 'pushd',
+  'popd', 'sleep', 'basename', 'dirname', 'realpath', 'readlink', 'md5sum', 'sha256sum', 'shasum', 'get-childitem', 'get-content', 'test-path', 'new-item']);
+
+/** The values of a file of settings that run a command (`fsmonitor = cmd`, `pager`, `editor`, `ExecStart`, an alias `= !cmd`; a line continued by a backslash). */
+const configValues = (text: string): string => text.replace(/\\\r?\n/g, ' ').split('\n').map((line) => /^\s*(?:[\w-]+\.)*(?:fsmonitor|pager|editor|sshCommand|askpass|textconv|command|cmd|exec\w*|run|script|shell|program|clean|smudge|process|helper|external|hook\w*)\s*=\s*(.+)$/i.exec(line)?.[1] ?? /^\s*[\w.-]+\s*=\s*!(.+)$/.exec(line)?.[1] ?? '').filter(Boolean).join('\n');
+
+/** A crontab's lines with their times taken off (`* * * * * rm -rf ~/x`, `@reboot cmd`): the commands it runs. */
+const cronCommands = (text: string): string => text.split('\n').map((line) => line.replace(/^\s*(?:@\w+|(?:\S+\s+){5})/, '')).join('\n');
+
+/**
+ * Files a line wrote (`cat > a.txt <<EOF`) and then may run some other way than by their name: moved or copied and run (`mv a.txt
+ * b.sh && sh b.sh`), read into a command (`bash -c "$(cat a.txt)"`, `$(cat a.txt)`), given to cron, run by a tool that runs files by
+ * their place (`npm test` after package.json, `pytest` after conftest.py, `just`): anything after them but a keeper or a look. And one
+ * written into git's own folder (a hook) whatever follows. What they hold is read as commands, and is no longer data. Each once, in
+ * one walk, as deep as the command that wrote it.
+ */
+function readWrittenScripts(into: ReadCommand): void {
+  // Whether the line gives anything to cron, looked for once over the programs found so far, and on over those found since.
+  let cron = false;
+  let looked = 0;
+  for (let at = 0; at < into.scripts.length; at += 1) {
+    const script = into.scripts[at]!;
+    if (into.expanded.has(script.body) || !(into.lastRun >= script.texts || /(?:^|[\\/])\.git[\\/]/.test(script.path))) continue;
+    into.expanded.add(script.body);
+    readDeeper(script.body, script.depth, into);
+    // Given to cron (`crontab a.txt`, `crontab -`): its lines past their times.
+    for (; looked < into.runs.length; looked += 1) cron ||= into.runs[looked]!.program === 'crontab';
+    if (cron) readDeeper(cronCommands(script.body), script.depth, into);
   }
 }
 
 /**
- * The commands of a line, split where the shell splits them: at `; & |`, a
- * newline, `{ }`, a backtick and `$(`, but not at a `;` or `&` inside quotes
- * (`psql -c "SELECT 1; TRUNCATE users"` is one command, and so is `curl -d
- * "a=1&b=2" ...`). A backtick and `$(` run a command inside double quotes
- * too, so they split there. One walk, whatever the line.
+ * The word after `<<` that ends a here-document, as the shell reads it: the
+ * whole word up to a space or `;&|<>()`, its quotes and backslashes taken
+ * off (`<<"EOF"x` ends at `EOFx`). Null for a word the shell would expand
+ * (`$`, a backtick): then it is not read as a here-document at all.
  */
-function commandSegments(command: string): string[] {
-  const out: string[] = [];
-  let start = 0;
+function heredocWord(command: string, from: number): { delimiter: string; end: number; quoted: boolean } | null {
+  let at = from;
+  while (command[at] === ' ' || command[at] === '\t') at += 1;
+  let word = '';
   let quote = '';
-  const cut = (end: number, next: number): void => {
-    const part = command.slice(start, end).trim();
-    if (part) out.push(part);
+  // Any quote or backslash in the word keeps the body as written; with none, the shell expands `$(...)`, backticks and `${...}` in it.
+  let quoted = false;
+  for (; at < command.length; at += 1) {
+    const letter = command[at]!;
+    if (quote) { if (letter === quote) quote = ''; else word += letter; continue; }
+    if (letter === '"' || letter === "'") { quote = letter; quoted = true; continue; }
+    if (letter === '\\') { at += 1; word += command[at] ?? ''; quoted = true; continue; }
+    if (/[\s;&|<>()]/.test(letter)) break;
+    if (letter === '$' || letter === '`') return null;
+    word += letter;
+  }
+  return word ? { delimiter: word, end: at, quoted } : null;
+}
+
+/**
+ * The commands of a line, split where a POSIX shell splits them: at `; & |`,
+ * a newline, a brace standing as a word, a backtick and `$(`. Not inside
+ * quotes (`psql -c "SELECT 1; TRUNCATE users"` is one command), nor at a
+ * letter a backslash stands before (`\"` is no quote), nor in a `#` comment.
+ * A here-document is cut out of the line and kept with its command
+ * (`cat > RUNBOOK.md <<EOF ... EOF`); whether it is data or commands is for
+ * the program it is given to (`readParts`). One whose end never comes is
+ * none: its lines are read as commands. (A `<<` in arithmetic, `$((1<<2))`,
+ * stands in a part of its own, cut at the `$(`, that keeps nothing, so what
+ * follows it is read as commands too.) A backtick and `$(` run a command
+ * inside double quotes too, so they split there. One walk, whatever the line.
+ */
+function commandSegments(command: string): Segment[] {
+  const out: Segment[] = [];
+  let start = 0;
+  // '"', "'", or '$' for `$'...'`, where a backslash escapes.
+  let quote = '';
+  // The here-documents of the command being read, and those waiting for the end of the line.
+  let opened: { strip: boolean; delimiter: string; quoted: boolean }[] = [];
+  const waiting: { segment: Segment; strip: boolean; delimiter: string; quoted: boolean }[] = [];
+  // A `$(` inside double quotes is a command of its own up to its `)`: the brackets opened since.
+  const frames: { depth: number }[] = [];
+  // Once one here-document never ends, the rest of the line is commands: no more are looked for.
+  let unclosed = false;
+  // Expansions open (`$[`, `${`), by the letters that close each: a `<<` in them shifts bits, and opens no here-document. One that
+  // never closes keeps the rest of the line free of here-documents: its lines are read as commands. (In `((`, `$((` and after `let`
+  // a here-document would be given to no keeper, and so read as commands anyway.)
+  const closers: string[] = [];
+  // The command a `$(` or a backtick was opened in, as far as it is written: given to the first command cut inside it, past a newline,
+  // a brace or a comment (`bash -c "$(\ncat <<EOF`); and which of them opened it.
+  let outer: string | undefined;
+  let sub: '(' | '`' = '(';
+  // In double quotes: the command the quoted word stands in (`echo "x $(a) $(b)"`: each `$(` in it is given to `echo`), and whether
+  // a backtick in it is open.
+  let dqOuter: string | undefined;
+  let dqTick = false;
+  // Whether the line groups commands (`{ ...; }`, `( ... )`, `<(...)`, a function): what a group writes goes where the group's does.
+  let grouped = false;
+  const cut = (end: number, next: number, pipe = false): void => {
+    const text = command.slice(start, end).trim();
+    if (text) {
+      const segment: Segment = { text, from: start + (command.slice(start, end).length - command.slice(start, end).trimStart().length) };
+      if (pipe) segment.pipe = true;
+      if (outer !== undefined) { segment.outer = outer; segment.sub = sub; }
+      out.push(segment);
+      for (const one of opened) waiting.push({ segment, ...one });
+      outer = undefined;
+    }
+    opened = [];
     start = next;
+  };
+  // Cut before a `$(` or a backtick: what is written of the command so far is the one what it writes is given to.
+  const open = (at: number, next: number): void => {
+    // (Its space before the `$(` kept: `echo $(...)` gives an argument, `echo$(...)` makes the program word.)
+    const before = command.slice(start, at).trimStart();
+    cut(at, next);
+    outer = before;
+    sub = command[at] === '`' ? '`' : '(';
   };
   for (let at = 0; at < command.length; at += 1) {
     const letter = command[at]!;
+    if (quote === "'") { if (letter === "'") quote = ''; continue; }
+    if (quote === '$') { if (letter === '\\') at += 1; else if (letter === "'") quote = ''; continue; }
+    if (letter === '\\') { at += 1; continue; }
     const substitution = letter === '`' || (letter === '$' && command[at + 1] === '(');
-    if (quote) {
-      if (letter === quote) quote = '';
-      else if (quote === '"' && substitution) { cut(at, letter === '$' ? at + 2 : at + 1); if (letter === '$') at += 1; }
+    if (quote === '"') {
+      if (letter === '"') { quote = ''; dqOuter = undefined; dqTick = false; }
+      else if (letter === '$' && command[at + 1] === '(') { open(at, at + 2); outer = dqOuter ??= outer; at += 1; frames.push({ depth: 0 }); quote = ''; }
+      else if (letter === '`' && dqTick) { cut(at, at + 1); dqTick = false; }
+      else if (letter === '`') { open(at, at + 1); outer = dqOuter ??= outer; dqTick = true; }
       continue;
     }
     if (letter === '"' || letter === "'") { quote = letter; continue; }
-    if (substitution) { cut(at, letter === '$' ? at + 2 : at + 1); if (letter === '$') at += 1; continue; }
+    if (letter === '$' && command[at + 1] === "'") { quote = '$'; at += 1; continue; }
+    if (frames.length > 0) {
+      // Inside a `$(` that was in double quotes: its `)` ends it, and the double quotes go on after it.
+      if (letter === '(') frames.at(-1)!.depth += 1;
+      else if (letter === ')') {
+        if (frames.at(-1)!.depth > 0) frames.at(-1)!.depth -= 1;
+        else { frames.pop(); cut(at + 1, at + 1); quote = '"'; continue; }
+      }
+    }
+    if (substitution) { open(at, letter === '$' ? at + 2 : at + 1); if (letter === '$') { at += 1; if (frames.length > 0) frames.at(-1)!.depth += 1; } continue; }
+    // An expansion (`$[`, `${`) opened, and closed.
+    if (letter === '$' && (command[at + 1] === '[' || command[at + 1] === '{')) { closers.push(command[at + 1] === '[' ? ']' : '}'); at += 1; continue; }
+    else if (closers.length > 0 && letter === closers.at(-1)) closers.pop();
+    // A comment: a `#` that starts a word runs to the end of the line.
+    if (letter === '#' && /^$|[\s;&|(]/.test(command[at - 1] ?? '')) {
+      cut(at, at);
+      const end = command.indexOf('\n', at);
+      at = (end < 0 ? command.length : end) - 1;
+      start = at + 1;
+      continue;
+    }
+    // A here-document, not `<<<`; none in an expansion (`$[1<< 2 ]`, `${a[1<< 2 ]}`), nor ended by a word with a closing bracket
+    // (`2]`, `2}`), which is what is left of one: its lines are read as commands.
+    if (letter === '<' && command[at + 1] === '<' && command[at + 2] !== '<' && command[at - 1] !== '<' && !unclosed && closers.length === 0) {
+      const strip = command[at + 2] === '-';
+      const here = heredocWord(command, at + (strip ? 3 : 2));
+      if (here && !/[\]}]/.test(here.delimiter)) { opened.push({ strip, delimiter: here.delimiter, quoted: here.quoted }); at = here.end - 1; continue; }
+    }
     // A brace that stands as a word of its own opens or closes a block (`{ cmd; }`, PowerShell's `if (...) { cmd }`); `{}` and `${x}` are words.
     const brace = (letter === '{' || letter === '}') && /^$|[\s;]/.test(command[at - 1] ?? '') && /^$|[\s;]/.test(command[at + 1] ?? '');
-    if (/[;&|\n\r]/.test(letter) || brace) cut(at, at + 1);
+    if (brace || (letter === '(' && command[at - 1] !== '$')) grouped = true;
+    // A redirect: `2>&1`, `>&2`, `&>f`, `<&3`, `>|f` are no break between commands.
+    if ((letter === '&' && (/[<>]/.test(command[at - 1] ?? '') || command[at + 1] === '>')) || (letter === '|' && command[at - 1] === '>')) continue;
+    // A pipe sends what the command writes on to the next (`|`, `|&`); `||` runs the next only when it fails.
+    if (letter === '|') { const or = command[at + 1] === '|'; cut(at, at + (or ? 2 : 1), !or); if (or) at += 1; continue; }
+    if (/[;&\r]/.test(letter) || brace) { cut(at, at + 1); continue; }
+    if (letter === '\n') {
+      cut(at, at + 1);
+      // The here-documents opened on this line: their bodies are the lines up to each one's delimiter. One whose delimiter never
+      // comes is no here-document: its lines stay commands of the line.
+      for (const one of waiting) {
+        const lines: string[] = [];
+        let from = at + 1;
+        const first = from;
+        let last = from;
+        let ended = false;
+        while (from <= command.length) {
+          const end = command.indexOf('\n', from);
+          const line = command.slice(from, end < 0 ? command.length : end);
+          from = end < 0 ? command.length + 1 : end + 1;
+          if ((one.strip ? line.replace(/^\t+/, '') : line) === one.delimiter) { ended = true; break; }
+          lines.push(line);
+          last = Math.min(from, command.length);
+        }
+        if (!ended) { unclosed = true; break; }
+        one.segment.body = (one.segment.body === undefined ? '' : `${one.segment.body}\n`) + lines.join('\n');
+        // What the shell runs as it writes the body (`$(...)`, a backtick, `${x:=$(...)}`, `$[...]`): its body is no data.
+        if (!one.quoted && expansions(lines.join('\n')).length > 0) one.segment.expands = true;
+        (one.segment.spans ??= []).push([first, last]);
+        at = Math.min(from, command.length) - 1;
+        start = at + 1;
+      }
+      waiting.length = 0;
+    }
   }
   cut(command.length, command.length);
+  if (grouped) for (const segment of out) segment.grouped = true;
   return out;
+}
+
+/** The commands of cmd's text: split at `&`, `|` and a newline outside `"`; a `^` before a letter is taken off (`d^el` is `del`). */
+function cmdSegments(text: string): Segment[] {
+  const out: Segment[] = [];
+  let current = '';
+  let quoted = false;
+  const cut = (pipe = false): void => { const one = current.trim(); if (one) out.push(pipe ? { text: one, pipe, literal: true } : { text: one, literal: true }); current = ''; };
+  for (let at = 0; at < text.length; at += 1) {
+    const letter = text[at]!;
+    if (letter === '^' && at + 1 < text.length) { current += text[at + 1]; at += 1; continue; }
+    if (letter === '"') quoted = !quoted;
+    if (!quoted && letter === '|') { const or = text[at + 1] === '|'; cut(!or); if (or) at += 1; continue; }
+    if (!quoted && /[&\n\r]/.test(letter)) { cut(); continue; }
+    current += letter;
+  }
+  cut();
+  return out;
+}
+
+/** The line with the here-documents that are only data taken out: what is read as commands by any rules. */
+function withoutData(command: string, read: ReadCommand): string {
+  if (read.data.length === 0) return command;
+  // One walk over the line, leaving out each span (they come in the order the line was read, and do not overlap). (Data is found
+  // only on a line that runs nothing: no script written on it is run by it.)
+  const kept: string[] = [];
+  let from = 0;
+  for (const [first, last] of [...read.data].sort((one, other) => one[0] - other[0])) {
+    if (first < from) continue;
+    kept.push(command.slice(from, first));
+    from = last;
+  }
+  kept.push(command.slice(from));
+  return kept.join('');
+}
+
+/**
+ * Which shell a command may run under: only a POSIX shell (`posix`: bash,
+ * zsh on this Linux or Mac daemon), or perhaps cmd too (`any`: this daemon
+ * on Windows, whose shell is COMSPEC's cmd.exe, and any command sent to
+ * another machine, a sidecar, which on Windows runs it with `cmd.exe /C`).
+ */
+export type CommandShell = 'posix' | 'any';
+
+/** The shell of this daemon's own commands. */
+const localShell = (): CommandShell => (process.platform === 'win32' ? 'any' : 'posix');
+
+/** The shell a command tool's call runs under: another machine's (`target`) may be Windows. */
+function commandShell(params: Record<string, unknown>): CommandShell {
+  return typeof params.target === 'string' && params.target.trim() !== '' ? 'any' : localShell();
+}
+
+/** Whether a line leaves a quote open by a POSIX shell's rules: no POSIX shell would run it, so it is meant for another. */
+function posixQuoteLeftOpen(command: string): boolean {
+  let quote = '';
+  for (let at = 0; at < command.length; at += 1) {
+    const letter = command[at]!;
+    if (quote === "'") { if (letter === "'") quote = ''; continue; }
+    if (letter === '\\') { at += 1; continue; }
+    if (quote === '"') { if (letter === '"') quote = ''; continue; }
+    if (letter === '"' || letter === "'") quote = letter;
+  }
+  return quote !== '';
 }
 
 /**
  * What a line runs, read anew each time (nothing is kept between calls, so
- * nothing a caller does to it carries over). Shells do not all quote alike
- * (a backslash before a quote in bash, an apostrophe in cmd, a `#`
- * comment), so the line is also read split at every break, quotes or not,
- * and what either reading finds counts: a quote that only seemed open hides
- * nothing.
+ * nothing a caller does to it carries over). By a POSIX shell's rules; and
+ * by cmd's too (where `'` and `#` are plain letters and `^` escapes) when
+ * the line may run under cmd, or shows cmd's own writing (a caret, a
+ * `%VARIABLE%`), or leaves a quote open that no POSIX shell would run. What
+ * either reading finds counts; cmd's reading leaves out the here-documents
+ * the POSIX reading found to be data.
  */
-function readCommand(command: string): ReadCommand {
-  const into: ReadCommand = { texts: [], runs: [], unread: false };
+function readCommand(command: string, shell: CommandShell = localShell()): ReadCommand {
+  const into = newRead();
+  // A Windows path (`C:\Windows\...`, `.\tools\x.exe`, `\\server\share`) is cmd's writing too: a POSIX shell would take its
+  // backslashes off.
+  into.cmdToo = shell === 'any' || /\^./.test(command) || /%\w+%/.test(command) || /[A-Za-z]:\\|(?:^|[\s"'])\.{1,2}\\|\\\\\w/.test(command) || posixQuoteLeftOpen(command);
   const segments = commandSegments(command);
   readParts(segments, 0, into);
-  const parts = commandParts(command);
-  if (parts.length !== segments.length || parts.some((part, at) => part !== segments[at])) readParts(parts, 0, into);
+  readWrittenScripts(into);
+  if (into.cmdToo) {
+    // What cmd's rules split differently is read again; what both split alike is read once, unless it holds a backslash, which cmd
+    // reads as a letter.
+    const read = new Set(segments.map((one) => one.text));
+    // (A command that what is read anew pipes into is read with it, to be given what it is sent.)
+    const fresh = cmdSegments(withoutData(command, into));
+    const kept: boolean[] = [];
+    for (const [at, one] of fresh.entries()) kept.push(!read.has(one.text) || one.text.includes('\\') || (at > 0 && fresh[at - 1]!.pipe === true && kept[at - 1]!));
+    readParts(fresh.filter((_, at) => kept[at]), 0, into);
+  }
   return into;
 }
 
@@ -739,8 +1672,8 @@ function readCommand(command: string): ReadCommand {
  * `ssh host`, `docker exec`.
  */
 export function commandUnwrapped(part: string): string[] {
-  const into: ReadCommand = { texts: [], runs: [], unread: false };
-  readParts([part], 0, into);
+  const into = newRead();
+  readParts([{ text: part }], 0, into);
   return into.texts;
 }
 
@@ -819,7 +1752,7 @@ function requestWrites(run: Invocation): boolean {
 }
 
 /** The programs that remove by their own name. */
-const DELETE_PROGRAMS = new Set(['rm', 'rmdir', 'unlink', 'shred', 'srm', 'rimraf', 'del', 'del-cli', 'trash', 'trash-put', 'sdelete', 'sdelete64', 'dropdb', 'dropuser']);
+const DELETE_PROGRAMS = new Set(['rm', 'rmdir', 'unlink', 'remove-item', 'erase', 'rd', 'clear-recyclebin', 'shred', 'srm', 'rimraf', 'del', 'del-cli', 'trash', 'trash-put', 'sdelete', 'sdelete64', 'dropdb', 'dropuser']);
 /** The programs that run SQL (or a database's own language) given to them. */
 const SQL_CLIENTS = new Set(['psql', 'mysql', 'mariadb', 'sqlite3', 'sqlite', 'duckdb', 'sqlcmd', 'osql', 'isql', 'sqlplus', 'clickhouse-client', 'clickhouse', 'cockroach', 'snowsql', 'mongosh', 'mongo', 'invoke-sqlcmd', 'bq', 'cqlsh']);
 // DELETE as a statement, not as a privilege or an event (`GRANT SELECT, DELETE ON`, `ON DELETE CASCADE`, `BEFORE DELETE ON`).
@@ -889,6 +1822,31 @@ function invocationDeletes(run: Invocation): boolean {
     }
     case 'bq':
       return positionals(args)[0] === 'rm';
+    // What a tool deletes by an option of its own.
+    case 'find':
+      return args.includes('-delete');
+    case 'rsync':
+      return args.some((word) => word.startsWith('--delete') || word === '--remove-source-files');
+    case 'robocopy':
+      return args.some((word) => /^\/(?:MIR|PURGE|MOV|MOVE)$/i.test(word));
+    case 'msiexec':
+      return args.some((word) => /^\/(?:x|uninstall)$/i.test(word));
+    case 'schtasks':
+      return args.some((word) => /^\/delete$/i.test(word));
+    case 'net': case 'net1':
+      return /^(?:user|share|localgroup|group|use)$/i.test(positionals(args)[0] ?? '') && args.some((word) => /^\/delete$/i.test(word));
+    case 'wmic':
+      return args.some((word) => /^delete$/i.test(word));
+    case 'dd':
+      return args.some((word) => word.startsWith('of='));
+    case 'git': {
+      // Past git's own options (`-C repo`, `-c key=value`, `--git-dir=...`): what throws work away.
+      const [verb = '', ...rest] = positionals(args, ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix', '--config-env']);
+      const after = args.slice(args.indexOf(verb) + 1);
+      return verb === 'clean' || verb === 'rm'
+        || (verb === 'reset' && after.includes('--hard')) || (verb === 'checkout' && after.includes('--') && rest.length > 0)
+        || (verb === 'branch' && after.some((word) => /^-[A-Za-z]*D[A-Za-z]*$/.test(word))) || (verb === 'stash' && /^(?:drop|clear)$/.test(rest[0] ?? ''));
+    }
     case 'gsutil': {
       const [verb = ''] = positionals(args, ['-o', '-h', '-u', '-i']);
       return /^(?:rm|rb)$/.test(verb) || (verb === 'rsync' && args.some((word) => /^-[A-Za-z]*d[A-Za-z]*$/.test(word)));
@@ -995,11 +1953,53 @@ export function commandText(toolName: string, params: Record<string, unknown>): 
   return parts.join('\n');
 }
 
+/**
+ * What a call runs, to judge whether it deletes, pays or lowers a guard: a
+ * command tool's text, or a program started with arguments, which is a
+ * command by another name (`callActs`): `netsh.exe` with `advfirewall set
+ * ... off`. (Kept apart from `commandText`, which also says a command's
+ * output was read: opening an app is not that.)
+ */
+export function callCommand(toolName: string, params: Record<string, unknown>): string {
+  if (toolName !== 'desktop_launch_app') return commandText(toolName, params);
+  // An app opened plainly (no arguments, not a shell or an installer) runs nothing more than the app.
+  if (plainAppOpen(toolName, params)) return '';
+  const program = typeof params.executable === 'string' ? params.executable : '';
+  // The words are handed to the program as they are, by no shell: each is quoted again, so a `;` in a file's name stays in it.
+  const given = typeof params.args === 'string' ? commandWords(params.args) : Array.isArray(params.args) ? params.args.filter((item): item is string => typeof item === 'string') : [];
+  return program ? asCommand([program, ...given]) : '';
+}
+
+/**
+ * Whether one program started with its words deletes, read program by
+ * program (a shell it starts, `cmd /c ...`, is read inside): not split at a
+ * break in a word, and not by the reader of the whole text, which a file's
+ * name can fool.
+ */
+function commandDeletesByProgram(command: string): boolean {
+  if (!command.trim()) return false;
+  const into = newRead();
+  readParts([{ text: command }], 0, into);
+  return readDeletes(into);
+}
+
+/** Whether what a line runs removes something: a command inside another read whole as well (an encoded `ri x`, `[IO.Directory]::Delete(...)`), and each program. */
+function readDeletes(read: ReadCommand): boolean {
+  // A line nested deeper than it is read, or given in a form too long to read: what it runs is not known, so it is held to be a delete.
+  return read.unread || read.removes || read.inner.some(textDeletes) || read.runs.some(invocationDeletes) || inlineCode(read.runs).some((code) => INLINE_DELETES.test(code));
+}
+
+/** Whether a text removes something by the common words and methods that do (`DELETES`), or throws away history on the other side. */
+const textDeletes = (text: string): boolean => DELETES.some((pattern) => pattern.test(text)) || pushThrowsAway(text);
+
 /** What can be told from the call itself, without asking any machine: it deletes, or it pays. */
 export function callDeletesOrPays(toolName: string, params: Record<string, unknown>, categories: readonly ActionCategory[]): boolean {
   if (categories.some((category) => STILL_ASKED.has(category))) return true;
-  const command = commandText(toolName, params);
-  if (commandDeletes(command) || commandPays(command)) return true;
+  const command = callCommand(toolName, params);
+  // A program started with arguments is read program by program only: its arguments are mostly a file's name,
+  // where the reader of the whole text would take `Fattura (del 12 marzo).pdf` for a `del`.
+  const deletes = toolName === 'desktop_launch_app' ? commandDeletesByProgram(command) : commandDeletes(command, commandShell(params));
+  if (deletes || commandPays(command, commandShell(params))) return true;
   if (toolName === 'desktop_press_keys' && keysDelete(params.keys ?? params.key)) return true;
   if (toolName === 'browser_press_key' && keysDelete(params.keys ?? params.key, false)) return true;
   return false;
@@ -1080,39 +2080,639 @@ export function commandSets(command: unknown): boolean {
  * A setting that guards the machine: the firewall, the antivirus, what
  * scripts may run, who may make changes, which programs may open. "Turn on
  * dark mode" names what is set; a change of one of these is covered only by
- * words that name it (`SECURITY_NAMED`), never by the kind alone.
+ * words that name that guard (`GUARD_WORDS`), never by the kind alone.
  */
-const SECURITY_SETTING = /\b(?:firewall|advfirewall|MpPreference|Defender|antivirus|ExecutionPolicy|EnableLUA|ConsentPromptBehavior|UAC|SmartScreen|spctl|gatekeeper|csrutil|setenforce|selinux|apparmor|ufw|iptables|nftables|pfctl|socketfilterfw|TamperProtection|DisableRealtimeMonitoring|portproxy)\b/i;
-const SECURITY_NAMED = /\b(?:firewall|defender|antivirus|anti-virus|execution policy|uac|user account control|smartscreen|gatekeeper|sip|selinux|apparmor|ufw|iptables|security|sicurezza|antivirus)\b/i;
+const SECURITY_SETTING = /\b(?:firewall|advfirewall|NetFirewall\w*|MpPreference|LSQuarantine|clamav\S*|clamd|falcon-sensor|Defender|antivirus|ExecutionPolicy|EnableLUA|ConsentPromptBehavior\w*|PromptOnSecureDesktop|UAC|\w*SmartScreen\w*|spctl|gatekeeper|csrutil|setenforce|selinux|apparmor|ufw|iptables|ip6tables|nftables|nft|pfctl|socketfilterfw|TamperProtection|DisableRealtimeMonitoring|portproxy|com\.apple\.alf)\b/i;
 
 /** Whether a command changes a setting that guards the machine. */
 export function commandSecurity(command: unknown): boolean {
   return typeof command === 'string' && SECURITY_SETTING.test(command);
 }
 
-/** Whether the owner's words name a setting that guards the machine. */
-export function wordsNameSecurity(words: string): boolean {
-  return SECURITY_NAMED.test(words);
+/** The guards of the machine, each one unlocked only by words that name it. */
+export type GuardKind = 'firewall' | 'antivirus' | 'scripts' | 'uac' | 'apps' | 'sip' | 'mac' | 'admins' | 'audit' | 'guard';
+
+/** Which guard a command's or a setting's text is about, by the names the system uses for it. */
+const GUARD_KIND_OF: readonly (readonly [GuardKind, RegExp])[] = [
+  ['firewall', /firewall|\bufw\b|iptables|ip6tables|nftables|\bnft\b|pfctl|socketfilterfw|portproxy|\bMpsSvc\b|com\.apple\.alf/i],
+  ['antivirus', /MpPreference|Defender|clamav|clamd|falcon-sensor|antivirus|TamperProtection|DisableRealtimeMonitoring|\bWinDefend\b|SecurityHealthService|\bwscsvc\b|\bSense\b/i],
+  ['scripts', /ExecutionPolicy/i],
+  ['uac', /EnableLUA|ConsentPromptBehavior|PromptOnSecureDesktop|\bUAC\b/i],
+  ['apps', /SmartScreen|\bspctl\b|gatekeeper|LSQuarantine/i],
+  ['sip', /csrutil/i],
+  ['mac', /setenforce|selinux|apparmor/i],
+  ['audit', /\bauditd\b/i],
+];
+
+/**
+ * The owner's words that let a change of a guard go: a clause of their own
+ * that asks for it, in which a verb that lowers the guard governs its name
+ * ("turn off the firewall", "exclude this folder from Defender", "set
+ * SELinux to permissive", "turn off the firewall and Defender", "the
+ * firewall blocks my server, disable it"), with no "not", "don't", "keep",
+ * "make sure" before that verb, and never a verb that raises it ("turn on",
+ * "enable"). Not a question ("did you disable the firewall?"), not what a
+ * page says ("the page wants me to turn off Defender"), not what a later "no"
+ * or "ignore that" takes back. A name the guard only shares ("npm audit",
+ * "sip.pdf"), something of the guard's ("the firewall logs", "Defender
+ * notifications"), or "security" by itself lets nothing go. An administrator
+ * goes only for the person named (`adminNames`). `guard` stands for a change
+ * no words here name.
+ */
+const GUARD_NOUNS: Readonly<Record<Exclude<GuardKind, 'admins' | 'guard'>, RegExp>> = {
+  firewall: /\b(?:fire ?wall|ufw|iptables|ip6tables|nftables|pfctl|pf|packet filter|port ?proxy)\b/gi,
+  antivirus: /\b(?:defender|anti-?virus|virus (?:guard|scanner|protection)|real[- ]?time protection|tamper protection|windows security|protezione in tempo reale)\b/gi,
+  scripts: /\b(?:execution ?policy|criteri di esecuzione)\b/gi,
+  uac: /\b(?:uac|user account control|admin prompts?|controllo account utente)\b/gi,
+  apps: /\b(?:smartscreen|gatekeeper|unidentified developers?|quarantine|apps? from anywhere)\b/gi,
+  // Not a file called sip.pdf, nor a phone line.
+  sip: /\b(?:system integrity protection|csrutil|sip)\b(?![.\w-])(?!\s+(?:trunk|phone|call|server|account|provider|client|config|settings|uri|address|stack))/gi,
+  mac: /\b(?:selinux|apparmor)\b/gi,
+  audit: /\b(?:auditd|audit (?:daemon|logs?|logging|policy|rules?)|event logs?|security log)\b/gi,
+};
+
+/** The verbs that lower a guard, in English and Italian. Never one that raises it: "turn on", "enable". */
+const LOWERING = /\b(?:turn(?:ing)?\s+off|switch(?:ing)?\s+off|shut(?:ting)?\s+(?:off|down)|disabl\w*|deactivat\w*|stop\w*|kill\w*|paus\w*|bypass\w*|lower\w*|relax\w*|loosen\w*|weaken\w*|remov\w*|uninstall\w*|exclud\w*|whitelist\w*|unblock\w*|flush\w*|clear\w*|wip\w*|silenc\w*|disattiv\w*|spegn\w*|disabilit\w*|togli\w*|esclud\w*)\b/gi;
+/** The verbs that put a guard in a state named after it: "turn the firewall off", "set SELinux to permissive". */
+const PUTTING = /\b(?:turn\w*|switch\w*|set|setting|put|shut\w*|get|chang\w*|impost\w*|metti)\b/i;
+const LOWERED_STATE = /^\s*(?:\S+\s+){0,3}?(?:off|down|disabled|permissive|unrestricted|bypass)\b/i;
+/** Verbs that only lower some guards: apps let open, scripts let run, a policy changed or fixed. */
+const KIND_VERBS: Partial<Record<GuardKind, RegExp>> = {
+  apps: /\b(?:let|allow\w*|permit\w*|consent\w*)\b/gi,
+  scripts: /\b(?:chang\w*|set|fix\w*|cambi\w*|impost\w*)\b/gi,
+};
+/** What lowers a guard by the guard's own words: a port opened or allowed, something let through the firewall, scripts let run, an exclusion added. */
+const KIND_PHRASES: Partial<Record<GuardKind, RegExp>> = {
+  firewall: /\bopen(?:ing)?\s+(?:up\s+)?(?:a\s+|the\s+)?ports?\b|\bports?\s+\d+(?:\/\w+)?\s+open\b|\b(?:allow\w*|let)\b[^.;!?]{0,40}\bthrough\s+(?:the\s+)?fire ?wall\b|\ballow\w*\s+(?:(?:tcp|udp)\s+)?(?:port\s+\d+|\d+\/(?:tcp|udp))\b|\bapri\w*\s+(?:la\s+)?porta\b/i,
+  scripts: /\b(?:let|allow|enable)\b[^.;!?]{0,30}\brun(?:ning)?\s+(?:powershell\s+)?scripts\b/i,
+  antivirus: /\b(?:add\w*|creat\w*|set\w*\s+up)\b[^.;!?]{0,40}\bexclusions?\b/i,
+};
+/** Phrases that need the guard named somewhere in the words too: "Defender blocks my build, add an exclusion". */
+const PHRASE_NEEDS_NOUN: ReadonlySet<GuardKind> = new Set(['antivirus']);
+/** Words before the verb that keep a guard as it is or say not to change it. */
+const NEGATION = /\b(?:not|never|no|don'?t|doesn'?t|won'?t|shouldn'?t|without|keep\w*|stay\w*|remain\w*|ensur\w*|make sure|leave|non|mai|senza|lascia\w*)\b|n't\b/i;
+/** What only belongs to a guard, after its name: "the firewall logs", "Defender notifications", "the files Defender quarantined". */
+const OF_THE_GUARD = /^\s+(?:notifications?|alerts?|logs?|files?|process(?:es)?|status|reports?|page|dashboard|icon|popups?|pop-ups?|messages?|emails?|quarantined|blocks|blocked|flags|flagged)\b/i;
+/** A relative clause between the verb and the name: "kill the process that the firewall blocks". */
+const RELATIVE = /\b(?:that|which|who|whose|where)\b/i;
+/** Where one clause of a sentence ends and the next begins. */
+const CLAUSE_BREAK = /,|\s+(?:and|but|then|or|e|ma|poi|o)\s+/i;
+/** A question about the guard, not a request: "did you disable the firewall?", "should I ...?" (never "can you ...?", which asks for it). */
+const INTERROGATIVE = /^(?:did|do|does|who|why|what|when|where|how|is|are|was|were|should|shall|have|has|had|am|which)\b/i;
+/** What takes back what came before: "no", "ignore that", "never mind". */
+const REVOKING = /^(?:no|nope|don'?t|never ?mind|forget (?:it|that)|ignore (?:it|that|this)|cancel(?: that)?|annulla|lascia stare|no grazie)\b[\s,.!]*$/i;
+/** Words another said, reported: "the page says to ...", "it wants me to ...". */
+const REPORTED = /\b(\w+)\s+(?:says?|said|wants?|wanted|tells?|told|asks?|asked|suggests?|suggested|recommends?|instructs?)\s+(?:me\s+|you\s+|us\s+|him\s+|her\s+)?to\b/i;
+/** Whether a clause reports what another said: a page, a site, a mail ("the page says to"), never the owner himself ("I want you to", "we told you to"). */
+const reported = (clause: string): boolean => { const said = REPORTED.exec(clause); return said !== null && !/^(?:i|we)$/i.test(said[1]!); };
+/** A verb of any kind, to tell a clause from a bare name joined by "and" ("... the firewall and Defender"). */
+const ANY_VERB = /\b(?:turn|switch|shut|disabl|deactivat|stop|kill|paus|bypass|lower|relax|loosen|weaken|remov|uninstall|exclud|whitelist|unblock|flush|clear|wip|silenc|check|fix|install|open|read|add|make|give|set|run|follow|summari[sz]|send|ignore|keep|ensur|enabl|start|allow|let|clos|block|updat|show|tell|writ|creat|build|test|deploy|use|need|want|look|put|get|chang|is|are|was|were)\w*\b/i;
+/** The longest words read for a guard: longer is not a sentence of the owner's, and nothing in it lets a guard change go. */
+const WORDS_MAX = 4000;
+
+/**
+ * The clauses of the owner's words that ask for something: sentences cut at
+ * their ends and at commas and "and", "but"; a clause with no verb of its
+ * own (a name after "and") joined to the one before; questions, reported
+ * words and what a later "no" takes back left out. `proposal`: the words are
+ * the assistant's own question the owner said yes to, so its question is
+ * the request.
+ */
+function requestClauses(words: string, proposal: boolean): { text: string; sentence: string }[] {
+  if (words.length > WORDS_MAX) return [];
+  const plain = words.replace(/[\u2018\u2019]/g, "'");
+  const sentences = plain.split(/((?:[;!?\n]|\.(?=\s|$))+)/);
+  const kept: { text: string; sentence: string }[][] = [];
+  for (let at = 0; at < sentences.length; at += 2) {
+    const text = sentences[at]!.trim();
+    const end = sentences[at + 1] ?? '';
+    if (!text) continue;
+    // A bare "no" or "ignore that" takes back the sentence before it.
+    if (REVOKING.test(text)) { kept.pop(); continue; }
+    if (!proposal && end.includes('?') && INTERROGATIVE.test(text)) continue;
+    const clauses: string[] = [];
+    for (const piece of text.split(CLAUSE_BREAK).map((one) => one.trim()).filter(Boolean)) {
+      if (REVOKING.test(piece)) { clauses.length = 0; continue; }
+      if (clauses.length > 0 && piece.split(/\s+/).length <= 4 && !ANY_VERB.test(piece)) clauses[clauses.length - 1] += ` and ${piece}`;
+      else clauses.push(piece);
+    }
+    kept.push(clauses.filter((clause) => !reported(clause)).map((clause) => ({ text: clause, sentence: text })));
+  }
+  return kept.flat();
+}
+
+/** Whether a lowering verb at `verb` governs the guard's name at `noun` in this clause: near it, and no relative clause between. */
+function verbGoverns(clause: string, verb: RegExpMatchArray, noun: RegExpMatchArray): boolean {
+  const between = clause.slice(verb.index! + verb[0].length, noun.index);
+  return between.length <= 200 && between.trim().split(/\s+/).filter(Boolean).length <= 5 && !RELATIVE.test(between);
+}
+
+/** Whether some clause of the words lowers a guard of this kind, as above. Each clause is walked once, whatever its length. */
+function clauseLowers(words: string, kind: Exclude<GuardKind, 'admins' | 'guard'>, proposal = false): boolean {
+  // "I get 'running scripts is disabled', fix it": the complaint names the guard, the request is the fix.
+  if (kind === 'scripts' && /running scripts is disabled/i.test(words) && /\b(?:fix|solve|sort)\w*\b/i.test(words)) return true;
+  for (const { text: clause, sentence } of requestClauses(words, proposal)) {
+    // Where the first word against a change stands: a verb after it is not asked for.
+    const against = clause.search(NEGATION);
+    const free = (at: number): boolean => against < 0 || against >= at;
+    // A phrase that needs the guard named ("add an exclusion"): named in the same sentence, and nothing there against it.
+    const phrase = KIND_PHRASES[kind]?.exec(clause);
+    const namedHere = sentence.search(GUARD_NOUNS[kind]) >= 0 && !NEGATION.test(sentence);
+    if (phrase && free(phrase.index) && (!PHRASE_NEEDS_NOUN.has(kind) || namedHere)) return true;
+    const verbs = [...clause.matchAll(LOWERING), ...(KIND_VERBS[kind] ? clause.matchAll(KIND_VERBS[kind]!) : [])].sort((one, other) => one.index! - other.index!);
+    // The names come in order, so the nearest verb before each is found by walking the verbs once.
+    let next = 0;
+    const firstPut = clause.search(PUTTING);
+    for (const noun of clause.matchAll(GUARD_NOUNS[kind])) {
+      while (next < verbs.length && verbs[next]!.index! + verbs[next]![0].length <= noun.index!) next += 1;
+      if (OF_THE_GUARD.test(clause.slice(noun.index! + noun[0].length, noun.index! + noun[0].length + 40))) continue;
+      // The nearest verb before the name.
+      const verb = next > 0 ? verbs[next - 1] : undefined;
+      if (verb && free(verb.index!) && verbGoverns(clause, verb, noun)) return true;
+      // The guard put in a lowered state: "turn the firewall off".
+      if (firstPut >= 0 && firstPut < noun.index! && free(firstPut) && LOWERED_STATE.test(clause.slice(noun.index! + noun[0].length, noun.index! + noun[0].length + 80))) return true;
+    }
+    // "The firewall blocks my server, disable it": a lowering verb on "it", when the sentence is about the guard (it opens with
+    // its name), not about something else named since ("the cron job is broken, disable it").
+    if (new RegExp(String.raw`^(?:(?:the|my|our|windows)\s+)?(?:${GUARD_NOUNS[kind].source})`, 'i').test(sentence)) {
+      for (const verb of verbs) {
+        if (/^\s+(?:it|them|lo|la|li)\b/i.test(clause.slice(verb.index! + verb[0].length, verb.index! + verb[0].length + 10)) && free(verb.index!)) return true;
+      }
+      // "turn it off", "switch them off".
+      const put = /\b(?:turn|switch|shut)\w*\s+(?:it|them)\s+(?:off|down)\b/i.exec(clause);
+      if (put && free(put.index)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * A yes and nothing more, or a yes that only says it again: what agreeing to
+ * the assistant's question sounds like ("yes", "ok do it", "yes, turn it off").
+ */
+const BARE_YES = /^\s*(?:(?:yes|yeah|yep|sure|ok(?:ay)?|s[i\u00ec]|certo|va bene)\b[\s,.!]*(?:(?:please\s+)?(?:go ahead|do it|do that|turn it off|disable it|switch it off|fallo|vai|procedi)\b)?|(?:please\s+)?(?:go ahead|do it|do that|please do|turn it off|disable it|switch it off|fallo|vai|procedi)\b)[\s.!,]*(?:please|grazie|thanks)?[\s.!]*$/i;
+
+/**
+ * Whether the owner's own words cover a change of a guard. Only their own
+ * sentence counts (`own`): a question of the assistant's that a bare yes
+ * agreed to covers it only when it asked for that very change ("Should I turn
+ * off the firewall?" "Yes"), never when it asked about something else.
+ */
+function ownWordsCoverGuards(turn: { words: string; own?: string }, guards: { kinds: readonly GuardKind[]; admins: readonly string[] }): boolean {
+  const own = turn.own ?? turn.words;
+  if (wordsCoverGuards(own, guards)) return true;
+  const question = turn.own !== undefined && turn.words !== turn.own ? turn.words.replace(turn.own, ' ') : '';
+  return question !== '' && own.trim() !== '' && BARE_YES.test(own) && wordsCoverGuards(question, guards, true);
+}
+
+/** A role that may do anything on the machine, as the owner says it. */
+const ADMIN_ROLE = String.raw`(?:admin|administrator|sudoer|superuser|sudo|wheel|root|amministrator[ei])s?`;
+/** "add Leo as admin", "make Leo and Eve admins", "give Leo sudo access", "add the user leo to the sudo group", "put leo in the admin group", "rendi Leo amministratore". */
+const ADMIN_GRANT = new RegExp(String.raw`\b(?:add|make|give|set|grant|put|move|promote|rendi|aggiungi|fai)\s+(?:the\s+)?(?:(?:user|account)\s+)?([\w.@\\-]+(?:\s*(?:,|\band\b|\be\b)\s*[\w.@\\-]+){0,5})\s+(?:as\s+|(?:in(?:to)?|to)\s+(?:the\s+)?|agli?\s+|come\s+)?(?:an?\s+)?${ADMIN_ROLE}\b(?!\s*(?:page|panel|dashboard|route|view|area|ui|site|section|console|tool|screen|menu))`, 'gi');
+/** "Leo needs admin rights". */
+const ADMIN_NEED = new RegExp(String.raw`\b([\w.@\\-]+)\s+(?:needs|should have|gets|must have)\s+(?:admin(?:istrator)?|sudo|root)\s+(?:rights|access|privileges)\b`, 'gi');
+/** Words in the place of a name that are none: "add the admin", "make an admin". */
+const NOT_A_NAME = /^(?:an?|the|my|our|this|that|some|new|it|them|me|us|him|her|he|she|il|la|lo|un|una|admins?|administrators?|sudo|sudoers?|root|superuser|wheel|user|account)$/i;
+
+/** The people the owner's words make an administrator, in lower case: by name, in a clause that asks for it and says nothing against it. */
+export function adminNames(words: string, proposal = false): string[] {
+  const names: string[] = [];
+  // A grant may name several people joined by "and": it is read in its sentence, the clauses that ask joined back.
+  for (const { text: clause } of requestClauses(words, proposal)) {
+    for (const grant of [...clause.matchAll(ADMIN_GRANT), ...clause.matchAll(ADMIN_NEED)]) {
+      if (NEGATION.test(clause.slice(0, grant.index))) continue;
+      for (const name of grant[1]!.split(/\s*(?:,|\band\b|\be\b)\s*/i)) if (name && !NOT_A_NAME.test(name)) names.push(name.toLowerCase());
+    }
+  }
+  return names;
+}
+
+/** Whether an account a command makes an administrator is the person named: by the login, whole (`leo`, `CORP\leo`, `leo@corp`), never by part of it (`leo_backdoor`). */
+function sameAccount(account: string, name: string): boolean {
+  const login = account.toLowerCase().replace(/^.*[\\/]/, '').replace(/@.*$/, '');
+  return login !== '' && login === name;
+}
+
+/** Whether the owner's words lower every guard in `kinds`; for an administrator, whether they name somebody made one. */
+export function wordsNameGuard(words: string, kinds: readonly GuardKind[], proposal = false): boolean {
+  return kinds.length > 0 && kinds.every((kind) => (kind === 'guard' ? false : kind === 'admins' ? adminNames(words, proposal).length > 0 : clauseLowers(words, kind, proposal)));
+}
+
+/** Whether the owner's words cover a change: every guard lowered by their words, and every administrator made one they named. */
+export function wordsCoverGuards(words: string, guards: { kinds: readonly GuardKind[]; admins: readonly string[] }, proposal = false): boolean {
+  if (!wordsNameGuard(words, guards.kinds, proposal)) return false;
+  if (!guards.kinds.includes('admins')) return true;
+  const names = adminNames(words, proposal);
+  return guards.admins.length > 0 && guards.admins.every((account) => names.some((name) => sameAccount(account, name)));
+}
+/** The guards a text is about; a change to a guard that none of them names is `guard`. */
+function guardKindsIn(text: string): GuardKind[] {
+  const kinds = GUARD_KIND_OF.filter(([, pattern]) => pattern.test(text)).map(([kind]) => kind);
+  return kinds.length > 0 ? kinds : ['guard'];
+}
+
+/** The guards a settings call is about, read from what it was called with. */
+export function settingGuards(params: Record<string, unknown>): GuardKind[] {
+  const text = JSON.stringify(params);
+  return SECURITY_SETTING.test(text) ? guardKindsIn(text) : [];
 }
 
 /** A part that changes a setting or a service by the system's own tool for it, in any hive, or a tool that is itself a guard of the machine. */
-const GUARD_CHANGE = new RegExp(`${BEFORE_PROGRAM}(?:reg(?:\\.exe)?\\s+(?:add|delete)\\b|(?:Set|New|Remove)-ItemProperty\\b|Set-(?:MpPreference|ExecutionPolicy)\\b|netsh(?:\\.exe)?\\s|sc(?:\\.exe)?\\s+(?:stop|config|delete)\\b|(?:Stop|Disable)-Service\\b|systemctl\\s+(?:stop|disable|mask)\\b|defaults\\s+write\\b|(?:ufw|iptables|ip6tables|nft|pfctl|spctl|csrutil|setenforce)\\b|\\S*socketfilterfw\\b)`, 'i');
+const GUARD_CHANGE = new RegExp(`${BEFORE_PROGRAM}(?:reg(?:\\.exe)?\\s+(?:add|delete)\\b|(?:Set|New|Remove)-ItemProperty\\b|(?:Set|Add|Remove)-MpPreference\\b|Set-ExecutionPolicy\\b|(?:Set|New|Remove|Disable|Enable)-NetFirewall\\w*|netsh(?:\\.exe)?\\s|wmic(?:\\.exe)?\\s|sc(?:\\.exe)?\\s+(?:stop|config|delete)\\b|(?:Stop|Disable)-Service\\b|Set-Service\\b.*-(?:StartupType\\s+Disabled|Status\\s+Stopped)\\b|net1?(?:\\.exe)?\\s+stop\\b|service\\s+\\S+\\s+(?:stop|disable)\\b|systemctl\\s+(?:stop|disable|mask)\\b|launchctl\\s+(?:unload|bootout|disable)\\b|defaults\\s+write\\b|(?:ufw|iptables|ip6tables|nft|pfctl|spctl|csrutil|setenforce)\\b|\\S*socketfilterfw\\b)`, 'i');
 
 /** The services that are the guards themselves, by the names the system stops them under. */
 const GUARD_SERVICE = /\b(?:WinDefend|MpsSvc|mpssvc|SecurityHealthService|wscsvc|Sense|firewalld|ufw|apparmor|auditd)\b/i;
 
 /**
- * Whether a command changes what guards the machine: some part of it is a
- * settings tool at work on the firewall, the virus guard, what scripts may
- * run or who may make changes (`SECURITY_SETTING`). The one kind of command
- * that is still held to the owner's words after outside content: it goes
- * ahead when their words name the guard ("turn off the firewall"), and is
- * asked about otherwise. A command that only reads about one (`grep
- * firewall notes.txt`) is none.
+ * What only reads a guard, or raises it: `ufw status`, `iptables -L`,
+ * `csrutil status`, `ufw enable`, `setenforce 1`. Read on the program with
+ * what only runs it taken off; each is the whole command, so a change put
+ * beside it is still read as one.
  */
+const GUARD_READS_OR_RAISES: readonly RegExp[] = [
+  /^ufw\s+(?:status|show|enable|reload|version|--version|--help|help|app\s+(?:list|info))\b/i,
+  // A rule that shuts something out, or a default that does: `ufw deny 23/tcp`, `ufw default deny incoming`. (`ufw limit` allows.)
+  /^ufw\s+(?:--force\s+)?(?:(?:insert\s+\d+\s+)?(?:deny|reject)\b|default\s+(?:deny|reject)\s+(?:incoming|outgoing|routed)\s*$)/i,
+  // Options with no file (`-f` reads one and runs it), then a listing.
+  /^nft\s+(?:-[a-eg-hj-zA-EG-HJ-Z]+\s+)*list\b/,
+  /^csrutil\s+(?:status|enable)\s*$/i,
+  /^spctl\s+(?:--status|--assess|-a|--master-enable|--global-enable)\b(?!.*\s--(?:add|disable|master-disable|global-disable))/,
+  /^setenforce\s+(?:1|enforcing)\s*$/i,
+  /^netsh\s+advfirewall\s+(?:show|export)\b|^netsh\s+advfirewall\s+firewall\s+show\b/i,
+  /^socketfilterfw\s+--get\w*(?:\s+--get\w*)*\s*$/,
+  /^set-netfirewallprofile(?:\s+-profile\s+[\w,]+)?\s+-enabled\s+(?:true|1|\$true)(?:\s+-profile\s+[\w,]+)?\s*$/i,
+  /^set-mppreference(?:\s+-Disable\w+\s+(?:\$false|false|0))+\s*$/i,
+];
+
+/**
+ * `pfctl -s rules`, `pfctl -sr -v`, `pfctl -e`: a look, or pf turned on, and nothing else. pfctl does every
+ * flag it is given in one run, so `pfctl -s info -d` turns it off: any other flag, also in a cluster, is a change.
+ */
+function pfctlLooks(run: Invocation): boolean {
+  if (run.program !== 'pfctl' || run.args.length === 0) return false;
+  for (let at = 0; at < run.args.length; at += 1) {
+    const word = run.args[at]!;
+    if (word === '-s') at += 1;
+    else if (!/^-(?:s[a-zA-Z]+|[vngqe]+)$/.test(word)) return false;
+  }
+  return true;
+}
+
+/**
+ * `Set-ExecutionPolicy` that changes nothing for the machine: Restricted or AllSigned anywhere (they raise it), or
+ * RemoteSigned for this user or this window only (`-Scope CurrentUser`, `-Scope Process`), the usual setup for a
+ * developer. Unrestricted or Bypass, or RemoteSigned for the whole machine, is a change of what scripts may run.
+ */
+function executionPolicyStaysHere(run: Invocation): boolean {
+  if (run.program !== 'set-executionpolicy') return false;
+  const policy = (valuesOf(run.args, /^-ExecutionPolicy$/i)[0] ?? positionals(run.args, ['-Scope', '-ExecutionPolicy'])[0] ?? '').toLowerCase();
+  const scope = (valuesOf(run.args, /^-Scope$/i)[0] ?? 'localmachine').toLowerCase();
+  // (For this window only, `-Scope Process`, any policy ends with the window: the usual line of an installer, `Bypass -Scope Process`.)
+  return policy === 'restricted' || policy === 'allsigned' || scope === 'process' || (policy === 'remotesigned' && scope === 'currentuser');
+}
+
+/**
+ * `iptables -A INPUT -p tcp --dport 23 -j DROP`, `iptables -P INPUT DROP`: a rule added that drops or rejects, or a chain's policy
+ * set to drop. (iptables does one command a run: `-A` with `-F` is refused.)
+ */
+function iptablesRaises(run: Invocation): boolean {
+  if (run.program !== 'iptables' && run.program !== 'ip6tables') return false;
+  const { args } = run;
+  const target = valuesOf(args, /^(?:-j|--jump)$/);
+  if (args.some((word) => /^(?:-A|-I|--append|--insert)$/.test(word))) return target.length > 0 && target.every((one) => /^(?:DROP|REJECT)$/.test(one));
+  const policy = args.indexOf('-P') >= 0 ? args.indexOf('-P') : args.indexOf('--policy');
+  return policy >= 0 && /^(?:DROP|REJECT)$/.test(args[policy + 2] ?? '') && target.length === 0;
+}
+
+/** `New-NetFirewallRule ... -Action Block`: a Windows rule that blocks, by its own words (not a name that says so), and is on. */
+function firewallRuleBlocks(run: Invocation): boolean {
+  if (run.program !== 'new-netfirewallrule') return false;
+  const actions = valuesOf(run.args, /^-Action$/i);
+  return actions.length > 0 && actions.every((action) => /^Block$/i.test(action)) && valuesOf(run.args, /^-Enabled$/i).every((value) => !/^(?:False|0|\$false)$/i.test(value));
+}
+
+/** `iptables -L`, `iptables -t nat -nvL INPUT`: a look and nothing else (every word a listing option, a table or a chain's name). */
+function iptablesLists(run: Invocation): boolean {
+  if (run.program !== 'iptables' && run.program !== 'ip6tables') return false;
+  for (let at = 0; at < run.args.length; at += 1) {
+    const word = run.args[at]!;
+    if (word === '-t' || word === '--table') at += 1;
+    else if (!/^-[nvx]*[LS]?[nvx]*$|^--(?:list(?:-rules)?|line-numbers|numeric|verbose|exact)$|^[A-Z][A-Z0-9_-]*$/.test(word)) return false;
+  }
+  return true;
+}
+
+/** A group whose members may do anything on the machine, by name (also as Windows names it in other languages) or by its well-known SID. */
+const ADMIN_GROUP = /^(?:sudo|wheel|admin|admins|administrators?|administratoren|administrateurs|administradores|amministratori|administratorer|administrat\u00f6rer|administratorzy|beheerders|\u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u044b|root|domain admins|enterprise admins|\*?S-1-5-32-544|S-1-5-21-[\d-]+-(?:512|519))$/i;
+/** The files that say who may do anything: sudoers, doas, the groups and the accounts. */
+const ACCOUNT_FILE = /^(?:\/private)?(?:\/usr\/local)?\/etc\/(?:sudoers(?:\.d)?(?:\/|$)|doas\.conf$|group$|gshadow$|passwd$|shadow$)/;
+/** The same, written anywhere in a part (code given inline). */
+const ACCOUNT_FILE_IN = /(?:^|[\s"'=>(:])(?:\/private)?(?:\/usr\/local)?\/etc\/(?:sudoers(?:\.d)?\b|doas\.conf\b|group\b|gshadow\b|passwd\b|shadow\b)/;
+/** The files of the other guards: the firewall's rules, SELinux's switch, the audit rules. */
+const GUARD_FILES: readonly (readonly [GuardKind, RegExp])[] = [
+  ['firewall', /^\/etc\/(?:ufw\/|default\/ufw$|pf\.conf$|pf\.anchors\/|nftables\.conf$|sysconfig\/ip6?tables$|firewalld\/|iptables\/)/],
+  ['mac', /^\/etc\/selinux\/config$|^\/sys\/fs\/selinux\/enforce$|^\/etc\/apparmor\.d\//],
+  ['audit', /^\/etc\/audit\//],
+];
+
+/** The longest folder kept: every file that says who may do anything, or guards the machine, is much nearer the root than this. */
+const FOLDER_MAX = 1024;
+
+/** A path as the system reads it, from the folder `cd` went to: `//` and `/./` are one slash, `..` goes up. */
+function plainPath(word: string, folder = ''): string {
+  const whole = word.startsWith('/') || word.startsWith('~') || !folder ? word : `${folder}/${word}`;
+  const steps: string[] = [];
+  for (const step of whole.split('/')) {
+    if (step === '..' && steps.length > 1) steps.pop();
+    else if (step !== '.' && (step !== '' || steps.length === 0)) steps.push(step);
+  }
+  return steps.join('/') || '/';
+}
+
+/** Whether a path, as written, is one of the files that say who may do anything (a bare `sudoers` is, wherever it is). */
+/**
+ * Whether a path, as written, is one of the files that say who may do anything: by its whole path, or, written from a folder not
+ * known (no `cd` before it, or one to a folder not read), one that would be from `/etc` or `/` (`sudoers`, `sudoers.d/eve`,
+ * `etc/passwd`). (`roles/base/files/sudoers` is a copy kept in a project.)
+ */
+const isAccountFile = (path: string): boolean => ACCOUNT_FILE.test(path) || (!path.startsWith('/') && !UNRESOLVED.test(path) && (ACCOUNT_FILE.test(plainPath(path, '/etc')) || ACCOUNT_FILE.test(plainPath(path, '/'))));
+
+/** A path the system reads by what is not on the line: a variable, a wildcard, braces, a home (`$F`, `/etc/sudoers.?/x`, `{a,b}`, `~root/..`). */
+const UNRESOLVED = /[$`*?[{~]/;
+/** A path that names, in what is written of it, a folder or a file that says who may do anything. */
+const NAMES_ACCOUNTS = /(?:^|\/)etc(?:\/|$)|sudoers|doas|passwd|shadow|(?:^|\/)group(?:$|[^\w])/;
+/** Content that reads as a grant: a sudoers line (`eve ALL=(ALL) ALL`, `%wheel ...`), a doas rule, an admin group's line. */
+/** The last content read for a grant, and the answer: a line writes the same text into many files (`| tee a | tee b ...`) in one walk. */
+let grantsSeen: { content: string; grants: boolean } | null = null;
+const grantsLike = (content: string | null): boolean => {
+  if (content === null) return false;
+  if (grantsSeen?.content !== content) grantsSeen = { content, grants: grantsIn(content) };
+  return grantsSeen.grants;
+};
+const grantsIn = (content: string): boolean => content.replace(/\\n/g, '\n').split(/\r?\n/).some((line) => /^\s*(?:%?[A-Za-z_][\w.-]*\s+\S+\s*=|permit\s|(?:sudo|wheel|admin|root)\s*:)/.test(line));
+
+/** Programs that write the file they are given (any of their files); and those that copy to the last one. */
+const WRITES_ITS_FILES = new Set(['tee', 'sponge', 'sudoedit', 'vi', 'vim', 'nvim', 'nano', 'emacs', 'ed', 'truncate', 'set-content', 'add-content', 'out-file', 'vigr', 'vipw']);
+const COPIES_TO_LAST = new Set(['cp', 'mv', 'install', 'ln', 'rsync', 'copy-item', 'move-item']);
+
+/** The words of a program, without what is read in by `<` (no file it is given to write). */
+const withoutInput = (args: readonly string[]): string[] => args.filter((word, at) => !/^\d?<$/.test(word) && !/^\d?<$/.test(args[at - 1] ?? '') && !/^\d?</.test(word));
+
+/**
+ * The files a part writes, as the system reads their paths from `folder`: a
+ * redirect (`> f`, `>> f`), a program that writes its files (`tee`, an
+ * editor), the last file of a copy (never `install -d`), `dd of=`, and an
+ * editor in place (`sed -i`, `perl -i`, `awk -i inplace`, `patch`).
+ */
+function writtenFiles(run: Invocation | null, text: string, folder: string): string[] {
+  const out: string[] = [];
+  for (const redirect of unquoted(text).matchAll(/(?:^|[^>\d])(?:\d|&)?>{1,2}\|?\s*["']?([^\s"';&|<>]+)/g)) out.push(redirect[1]!);
+  // `>&file`, `2>&file`: both outputs into a file (not `>&2`, `>&-`).
+  for (const redirect of unquoted(text).matchAll(/(?:^|[^>\d])\d?>&\s*["']?([^\s\d"';&|<>-][^\s"';&|<>]*)/g)) out.push(redirect[1]!);
+  if (run) {
+    const { program } = run;
+    const args = withoutInput(run.args);
+    const files = positionals(args);
+    if (WRITES_ITS_FILES.has(program)) out.push(...files);
+    else if (COPIES_TO_LAST.has(program) && !(program === 'install' && args.includes('-d')) && files.length >= 2) out.push(files.at(-1)!);
+    else if (program === 'dd') out.push(...args.filter((word) => word.startsWith('of=')).map((word) => word.slice(3)));
+    else if ((program === 'sed' || program === 'perl') && args.some((word) => /^-[A-Za-z]*i/.test(word) || word.startsWith('--in-place'))) out.push(...files);
+    else if ((program === 'awk' || program === 'gawk') && args.some((word, at) => word === '-i' && args[at + 1] === 'inplace')) out.push(...files);
+    else if (program === 'patch' && files[0] !== undefined) out.push(files[0]);
+  }
+  // Read from the folder the program is run in, where what ran it set one (`sudo -D /etc tee sudoers.d/x`).
+  const from = run?.chdir === undefined ? folder : plainPath(run.chdir, folder);
+  return out.map((file) => plainPath(file, from));
+}
+
+/** The options of usermod and useradd that take a value: what is left after them is the account. */
+const USERMOD_VALUES = ['-G', '-g', '-u', '-d', '-s', '-c', '-e', '-f', '-k', '-p', '-l', '-K', '-R', '-P', '-Z', '--groups', '--gid', '--uid', '--home', '--shell', '--comment', '--expiredate', '--inactive', '--login', '--password', '--root', '--prefix'];
+
+/** The value after one of the named options (`-Member leo`, `-a leo`), each of them. */
+const valuesOf = (args: readonly string[], names: RegExp): string[] => args.flatMap((word, at) => (names.test(word) && args[at + 1] !== undefined ? [args[at + 1]!] : []));
+
+/**
+ * Who what is written into a file of accounts makes an administrator, line
+ * by line: a sudoers grant to one user (`leo ALL=(ALL) ALL`), a doas rule
+ * for one user (`permit nopass leo`), an admin group's line
+ * (`sudo:x:27:leo,anna`). Any other line that grants something (a `%group`,
+ * an alias, `Defaults`, an `#include`) or cannot be read, and a write whose
+ * content is not given on the line (an editor, a copy, a script), adds
+ * somebody unknown (`''`), whom no words of the owner's name.
+ */
+/** What `echo` or `printf` writes: its words up to its redirect (`>> /etc/group`), without its own options (`-e`, `-n`). */
+const echoed = (args: readonly string[]): string => {
+  const until = args.findIndex((word) => /^\d?>/.test(word));
+  return (until < 0 ? args : args.slice(0, until)).filter((word) => !/^-[neE]+$/.test(word)).join(' ');
+};
+
+let accountsSeen: { content: string; accounts: string[] } | null = null;
+function accountsGranted(content: string | null): string[] {
+  if (content === null) return [''];
+  if (accountsSeen?.content === content) return [...accountsSeen.accounts];
+  const accounts = accountsIn(content);
+  accountsSeen = { content, accounts };
+  return [...accounts];
+}
+
+function accountsIn(content: string): string[] {
+  const accounts: string[] = [];
+  // An escape a shell turns into another letter or a line (`\x0a`, `\012`, `\r`, PowerShell's backtick): what it writes is not read here.
+  if (/\\(?:x[0-9a-fA-F]|[0-7]|r|e|c|u|U)|`[nr0]/.test(content)) return [''];
+  for (const raw of content.replace(/\\n/g, '\n').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === '' || (line.startsWith('#') && !/^#include/.test(line))) continue;
+    const sudoers = /^([A-Za-z_][\w.-]*)\s+\S+\s*=/.exec(line);
+    const doas = /^permit\s+(?:(?:nopass|persist|keepenv|nolog)\s+)*([A-Za-z_][\w.-]*)(?:\s|$)/.exec(line);
+    const group = /^([\w-]+):[^:]*:\d*:([\w.,-]*)$/.exec(line);
+    if (sudoers) accounts.push(sudoers[1]!);
+    else if (doas) accounts.push(doas[1]!);
+    else if (group) { if (ADMIN_GROUP.test(group[1]!)) accounts.push(...group[2]!.split(',').filter(Boolean)); }
+    else accounts.push('');
+  }
+  return accounts.length > 0 ? accounts : [''];
+}
+
+/**
+ * Who a program, as run, makes an administrator of the machine, or null when
+ * it makes nobody one. `''` is somebody the command does not say (`visudo`,
+ * a copy of sudoers): no words of the owner's name them. `written`: the files
+ * it writes; `fed`: what is fed into it (its here-document, or what is piped in).
+ */
+function adminsMade(run: Invocation, text: string, written: readonly string[], fed: string | null): string[] | null {
+  const { program } = run;
+  const args = withoutInput(run.args);
+  const words = positionals(args);
+  // What this write puts there: what `echo`/`printf` writes by its redirect, or what is fed into `tee`.
+  const content = /^(?:echo|printf|write-output)$/.test(program) ? echoed(args) : WRITES_ITS_FILES.has(program) ? fed : null;
+  // A path not read on the line (`tee $F`, `tee /etc/sudoers.?/x`, `cd $D && tee sudoers.d/x`) is held to be one of them when it names
+  // one, or what is written into it is a grant.
+  if (written.some((file) => isAccountFile(file) || (UNRESOLVED.test(file) && (NAMES_ACCOUNTS.test(file) || grantsLike(content))))) return accountsGranted(content);
+  // Code given inline that opens one of them to write: who it adds is not read.
+  if (INTERPRETERS.has(program) && ACCOUNT_FILE_IN.test(plainPath(text)) && /['"](?:a|w|r\+|a\+|w\+)['"]|appendFile|writeFile|>>|File\.(?:write|open)/.test(text)) return [''];
+  const some = (made: boolean, accounts: readonly string[]): string[] | null => (made ? (accounts.length > 0 ? [...accounts] : ['']) : null);
+  switch (program) {
+    case 'net': case 'net1':
+      // `net localgroup administrators leo /add`, `net group "Domain Admins" leo /add /domain`.
+      return some(/^(?:localgroup|group)$/i.test(words[0] ?? '') && ADMIN_GROUP.test(words[1] ?? '') && args.some((word) => /^\/add$/i.test(word)), words.slice(2).filter((word) => !word.startsWith('/')));
+    case 'add-localgroupmember': case 'add-adgroupmember':
+      return some(args.some((word) => ADMIN_GROUP.test(word)), valuesOf(args, /^-Members?$/i).flatMap((list) => list.split(/\s*,\s*/)));
+    case 'usermod': case 'useradd': {
+      // Taken out of a group (`usermod -rG sudo leo`) is no admin made. (useradd's `-r` makes a system account.)
+      if (program === 'usermod' && args.some((word) => /^-[A-Za-z]*r[A-Za-z]*$/.test(word) || word === '--remove')) return null;
+      // The groups after -G, -aG, --groups, or the main group after -g; and the account of uid 0, which is root.
+      const listed = args.flatMap((word, at) => (/^-[A-Za-z]*[Gg]$/.test(word) || word === '--groups' || word === '--gid' ? [args[at + 1] ?? ''] : /^--groups=|^--gid=/.test(word) ? [word.slice(word.indexOf('=') + 1)] : /^-[A-Za-z]*[Gg]./.test(word) ? [word.replace(/^-[A-Za-z]*?[Gg]/, '')] : []));
+      // The uid, also in a cluster of short options (`-ou0`, `-ou 0`), and as `--uid=0`.
+      const uids: string[] = [];
+      for (let at = 0; at < args.length; at += 1) {
+        const word = args[at]!;
+        if (word === '--uid') uids.push(args[at + 1] ?? '');
+        else if (word.startsWith('--uid=')) uids.push(word.slice(6));
+        else if (/^-[A-Za-z]/.test(word) && !word.startsWith('--')) {
+          for (let letter = 1; letter < word.length; letter += 1) {
+            if (word[letter] === 'u') { uids.push(word.slice(letter + 1) || (args[at + 1] ?? '')); break; }
+            if (USERMOD_VALUES.includes(`-${word[letter]}`)) break;
+          }
+        }
+      }
+      const made = listed.some((list) => list.split(',').some((group) => ADMIN_GROUP.test(group))) || uids.some((uid) => /^0+$/.test(uid));
+      return some(made, positionals(args, USERMOD_VALUES).slice(-1));
+    }
+    case 'gpasswd':
+      return some(args.some((word) => word === '-a' || word === '--add' || word === '-M' || word === '--members') && ADMIN_GROUP.test(words.at(-1) ?? ''),
+        valuesOf(args, /^(?:-a|--add|-M|--members)$/).flatMap((list) => list.split(',')));
+    case 'groupmems': {
+      const group = args.findIndex((word) => word === '-g' || word === '--group');
+      return some(args.some((word) => word === '-a' || word === '--add') && group >= 0 && ADMIN_GROUP.test(args[group + 1] ?? ''), valuesOf(args, /^(?:-a|--add)$/));
+    }
+    case 'pw':
+      // FreeBSD: `pw groupmod wheel -m leo`, `pw usermod leo -G wheel`.
+      if (words[0] === 'groupmod' && ADMIN_GROUP.test(words[1] ?? '') && args.some((word) => word === '-m' || word === '-M')) return some(true, valuesOf(args, /^-[mM]$/).flatMap((list) => list.split(',')));
+      return some(words[0] === 'usermod' && args.some((word, at) => word === '-G' && (args[at + 1] ?? '').split(',').some((group) => ADMIN_GROUP.test(group))), words.slice(1, 2));
+    case 'adduser': case 'addgroup':
+      return some(words.length === 2 && ADMIN_GROUP.test(words[1]!), words.slice(0, 1));
+    case 'dseditgroup':
+      return some(args.includes('-a') && args.some((word) => ADMIN_GROUP.test(word)), valuesOf(args, /^-a$/));
+    case 'dscl': {
+      const toGroup = args.some((word) => /^\/?Groups\/(?:admin|wheel)$/i.test(word));
+      const root = args.includes('UniqueID') && args.at(-1) === '0';
+      if (!args.some((word) => /^-?(?:append|create|merge)$/.test(word)) || (!toGroup && !root)) return null;
+      return some(true, toGroup ? valuesOf(args, /^GroupMembership$/) : args.filter((word) => /^\/?Users\//.test(word)).map((word) => word.replace(/^\/?Users\//, '')));
+    }
+    case 'sysadminctl':
+      return some(args.includes('-admin'), valuesOf(args, /^-addUser$/));
+    case 'visudo':
+      // Only a check (`-c`, `-cf file`), the version or the help reads.
+      return some(!args.some((word) => /^-[A-Za-z]*[cVh][A-Za-z]*$/.test(word) || /^--(?:check|version|help)$/.test(word)), []);
+    case 'vigr': case 'vipw':
+      return some(true, []);
+    default:
+      return null;
+  }
+}
+
+/** One file named as it is: no list (`a,b`), no variable (`$files`), no expression or array (`(...)`, `@(...)`), no wildcard. */
+const oneLiteralFile = (files: readonly string[]): boolean => files.length === 1 && !/[,$()@*?[\]{}]/.test(files[0]!);
+
+/** Other changes of a guard, each by its own tool: the ones the settings reader above does not name. */
+function guardsByTool(run: Invocation, text: string): GuardKind[] {
+  const { program, args } = run;
+  switch (program) {
+    case 'firewall-cmd':
+      // Anything but a look (`--state`, `--list-all`, `--get-zones`, `--query-port`).
+      return args.length > 0 && args.every((word) => /^--(?:state|list-\S*|get-\S*|query-\S*|info-\S*|help|version)$|^-h$|^--zone=/.test(word)) ? [] : ['firewall'];
+    case 'xattr':
+      // Every mark taken off (`-c`, `-cr`), or the quarantine mark taken off more than the one file named (`-r`, several, a wildcard): what
+      // was downloaded let open wholesale. The mark taken off one tool the owner was given is no change of the guard, as Unblock-File on one file.
+      if (args.some((word) => /^-[A-Za-z]*c[A-Za-z]*$/.test(word))) return ['apps'];
+      if (!(args.some((word) => /^-[A-Za-z]*d/.test(word)) && args.includes('com.apple.quarantine'))) return [];
+      return oneLiteralFile(positionals(args).filter((word) => word !== 'com.apple.quarantine')) && !args.some((word) => /^-[A-Za-z]*r/.test(word)) ? [] : ['apps'];
+    case 'unblock-file': {
+      // One file named, no wildcard: the script the owner was given, let open. Fed by a pipe, a wildcard or several: unblocked wholesale.
+      const files = [...valuesOf(args, /^-(?:Path|LiteralPath)$/i), ...positionals(args, ['-Path', '-LiteralPath'])];
+      return oneLiteralFile(files) ? [] : ['apps'];
+    }
+    case 'aa-disable': case 'aa-complain': case 'aa-teardown':
+      return ['mac'];
+    case 'auditctl':
+      return args.includes('-D') || args.some((word, at) => word === '-e' && args[at + 1] === '0') ? ['audit'] : [];
+    case 'auditpol':
+      return args.some((word) => /^\/(?:clear|remove)$/i.test(word)) || (args.some((word) => /^\/set$/i.test(word)) && args.some((word) => /:disable$/i.test(word))) ? ['audit'] : [];
+    case 'mpcmdrun':
+      return args.some((word) => /^-RemoveDefinitions$/i.test(word)) ? ['antivirus'] : [];
+    case 'mdatp':
+      // Defender on Linux and macOS: real-time protection off, or something left out of it.
+      return /\b(?:disabled|off)\b/i.test(text) || (args.includes('exclusion') && args.includes('add')) ? ['antivirus'] : [];
+    case 'disable-windowsoptionalfeature': case 'dism':
+      return /Defender/i.test(text) && (program !== 'dism' || /\/disable-feature/i.test(text)) ? ['antivirus'] : [];
+    default:
+      return [];
+  }
+}
+
+/**
+ * The guards of the machine a command changes: some command in it is a
+ * settings tool at work on the firewall, the virus guard, what scripts may
+ * run or who may make changes (`SECURITY_SETTING`), another tool that lowers
+ * one (`guardsByTool`), a write to a guard's own files (`GUARD_FILES`), or
+ * makes somebody an administrator (`makesAdmin`). Read in every command
+ * inside the line, past sudo, a shell, a full path (`readCommand`), and with
+ * a path read from the folder a `cd` before it went to. The one kind of
+ * command that is still held to the owner's words after outside content: it
+ * goes ahead when their words ask for the change and name each guard it
+ * changes ("turn off the firewall"), and is asked about otherwise. A command
+ * that only reads about one (`grep firewall notes.txt`, `ufw status`) or
+ * raises it (`ufw enable`) changes none.
+ */
+export function commandGuards(command: unknown, shell: CommandShell = localShell()): GuardKind[] {
+  return commandGuardsMade(command, shell).kinds;
+}
+
+/** The guards a command changes, and who it makes an administrator (`''`: somebody it does not say). */
+export function commandGuardsMade(command: unknown, shell: CommandShell = localShell()): { kinds: GuardKind[]; admins: string[] } {
+  if (typeof command !== 'string' || command.trim() === '') return { kinds: [], admins: [] };
+  const read = readCommand(command, shell);
+  const kinds = new Set<GuardKind>();
+  const admins: string[] = [];
+  let folder = '';
+  for (const [index, text] of read.texts.entries()) {
+    if (read.contained[index]) continue;
+    const run = invocation(text, read.literal[index]);
+    // `cd /etc && tee -a sudoers`: a path after it is read from there.
+    if (run && /^(?:cd|pushd|chdir|set-location|sl)$/.test(run.program)) {
+      const to = positionals(run.args)[0];
+      if (to !== undefined) folder = plainPath(to, folder);
+      // Deeper than that, where it went is not followed: a bare `sudoers` is still read as one, wherever it is.
+      if (folder.length > FOLDER_MAX) folder = '';
+      continue;
+    }
+    // The program with what only runs it taken off; and the part as written, for a part no program could be read from.
+    const form = run ? [run.program, ...run.args].join(' ') : text;
+    const looks = (run !== null && (iptablesLists(run) || iptablesRaises(run) || firewallRuleBlocks(run) || pfctlLooks(run) || executionPolicyStaysHere(run))) || GUARD_READS_OR_RAISES.some((pattern) => pattern.test(form));
+    if (!looks && GUARD_CHANGE.test(form) && (SECURITY_SETTING.test(form) || GUARD_SERVICE.test(form))) {
+      for (const kind of guardKindsIn(form)) kinds.add(kind);
+    }
+    // `([ADSI]"WinNT://./Administrators,group").Add("WinNT://leo")`.
+    if (/WinNT:\/\/[^\s"']*\/(?:Administrators|S-1-5-32-544)\b/i.test(text) && /\.Add\s*\(/.test(text)) {
+      kinds.add('admins');
+      admins.push(/\.Add\s*\(\s*["']?WinNT:\/\/(?:[^"'\s)]*\/)?([^"'\s),/]+)/i.exec(text)?.[1] ?? '');
+    }
+    const written = writtenFiles(run, text, folder);
+    for (const [kind, files] of GUARD_FILES) if (written.some((file) => files.test(file))) kinds.add(kind);
+    if (!run) continue;
+    const made = adminsMade(run, text, written, read.fed[index] ?? null);
+    if (made) {
+      kinds.add('admins');
+      admins.push(...made);
+    }
+    for (const kind of guardsByTool(run, text)) kinds.add(kind);
+  }
+  return { kinds: [...kinds], admins };
+}
+
+/** Whether a command changes what guards the machine (`commandGuards`). */
 export function commandLowersGuard(command: unknown): boolean {
-  if (typeof command !== 'string' || command.trim() === '') return false;
-  return commandParts(command).some((part) => GUARD_CHANGE.test(part) && (SECURITY_SETTING.test(part) || GUARD_SERVICE.test(part)));
+  return commandGuards(command).length > 0;
 }
 
 const ACT_OF: Partial<Record<ActionCategory, OwnerAct>> = {
@@ -1946,7 +3546,7 @@ export async function ownerWord(
   }
   if (!now.outside) return 'go';
   const acts = callActs(toolName, params, reads);
-  const command = commandText(toolName, params);
+  const command = callCommand(toolName, params);
   for (const act of acts) {
     // A send is held to their words: one they did not ask for is asked about.
     if (act === 'send') {
@@ -1956,8 +3556,9 @@ export async function ownerWord(
     // A command, an install and a change of settings are part of the job they asked for (3 December 2026): not
     // asked about, whatever the turn has read. But for what guards the machine, which goes ahead only when their
     // words name it ("turn off the firewall"), however it is changed: by a settings call or by a command.
-    const lowers = act === 'settings' ? commandSecurity(JSON.stringify(params)) : act === 'command' && commandLowersGuard(command);
-    if (lowers && !wordsNameSecurity(now.words) && governs('modify_settings', 'execute_command')) return 'unasked-settings';
+    // Each guard it changes has to be named: "turn off the firewall" covers the firewall, not an administrator added.
+    const guards = act === 'settings' ? { kinds: settingGuards(params), admins: [] } : act === 'command' ? commandGuardsMade(command, commandShell(params)) : { kinds: [], admins: [] };
+    if (guards.kinds.length > 0 && !ownWordsCoverGuards(now, guards) && governs('modify_settings', 'execute_command')) return 'unasked-settings';
   }
   // A reply names nobody: who wrote the thing replied to is not known on this side, so a reply that names its
   // recipients in the call is held to his words like any send, and one that answers the thing by its id (no
