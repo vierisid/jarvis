@@ -366,13 +366,16 @@ export class MailWatch {
   /** The once-only read of three months of his Sent, for whom he wrote to (`MAIL_KNOWN_BACKFILL_DAYS`). */
   private async backfillKnown(reader: MailReader, owner: MailOwner): Promise<void> {
     const { store } = this.deps;
-    if (!reader.sent || !this.deps.sent || store.backfilled('known')) return;
+    if (!reader.sent || !this.deps.sent || store.backfilled('known') || this.deps.paused?.()) return;
     try {
       const rows = (await reader.sent(MAIL_KNOWN_BACKFILL_DAYS, MAIL_KNOWN_BACKFILL_PAGES)).slice(0, MAIL_KNOWN_BACKFILL_READ);
+      // A list that came back empty may be a page that did not show it: not taken as done.
+      if (rows.length === 0) return;
       for (let at = 0; at < rows.length; at += MAIL_READ_BATCH) {
         // Paused meanwhile: not done, and done again on the next full look.
         if (this.deps.paused?.()) return;
-        this.deps.sent(await reader.read(rows.slice(at, at + MAIL_READ_BATCH)), owner);
+        const threads = await reader.read(rows.slice(at, at + MAIL_READ_BATCH));
+        try { this.deps.sent(threads, owner); } catch { /* a listener's fault is not the mailbox's */ }
       }
       store.markBackfilled('known', this.now());
       this.log(`[notch] his sent mail of ${MAIL_KNOWN_BACKFILL_DAYS} days was read once for whom he writes to (${rows.length} threads)`);

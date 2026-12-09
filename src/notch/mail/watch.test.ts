@@ -666,6 +666,24 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     expect(Math.max(...w.reads)).toBeLessThanOrEqual(6);
   });
 
+  // The review of 9 December 2026: paused, it does not even list his Sent; an empty list is not taken as done.
+  test('paused before it begins, his Sent is not even listed; a list that comes back empty is not taken as done', async () => {
+    let stopped = false;
+    const w = sentWorld(30, () => stopped);
+    const watch = w.make();
+    await watch.look('recent');
+    stopped = true;
+    const asked = w.asked.length;
+    await (watch as unknown as { backfillKnown(reader: MailReader, owner: ReadonlySet<string>): Promise<void> }).backfillKnown(
+      (await (watch as unknown as { deps: { reader(): Promise<{ reader: MailReader }> } }).deps.reader()).reader, owner);
+    expect(w.asked.length).toBe(asked);
+    expect(w.store.backfilled('known')).toBe(false);
+    const empty = sentWorld(0);
+    await empty.make().look('sweep');
+    expect(empty.asked.some((one) => one.days === MAIL_KNOWN_BACKFILL_DAYS)).toBe(true);
+    expect(empty.store.backfilled('known')).toBe(false);
+  });
+
   test('cut short by a pause, it is not done, and the next full look does it', async () => {
     let resumed = false;
     let told = 0;
