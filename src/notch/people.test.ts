@@ -4912,12 +4912,18 @@ describe('a word or a question for several people', () => {
     await sam.done();
     expect(leo.said()).toBe('Sam: I am late');
     expect(anna.said()).toBe('Sam: I am late');
-    // Somebody who is added by a word is one of them.
-    for (const said of ['let Leo know I am late, Anna too', 'could you let Leo know I am late, and also Anna', 'Leo should hear that I am late, Anna as well.']) {
-      expect([said, await sam.hear(said)]).toEqual([said, 'read']);
+    // Somebody who is added by a word where it says whom it is for is one of them.
+    for (const said of ['I need Leo, Anna too, to know I am late', 'could you tell Leo and also Anna that I am late', 'Leo as well as Anna should hear that I am late.']) {
+      expect([said, await sam.hear(said)]).toEqual([said, sam.people.route(said) ? 'fixed' : 'read']);
       expect([said, sam.said()]).toEqual([said, 'Telling Leo and Anna: I am late…']);
       await sam.answer('undo');
       await sam.done();
+    }
+    // Added after the words began, she is in the words (the review of 9 December 2026, C11: only the place that
+    // says whom it is for adds anybody). Until then these three went to both, by the rule of 3 December.
+    for (const said of ['let Leo know I am late, Anna too', 'could you let Leo know I am late, and also Anna', 'Leo should hear that I am late, Anna as well.']) {
+      expect([said, await sam.hear(said)]).toEqual([said, 'nothing']);
+      expect([said, sam.line()]).toEqual([said, null]);
     }
     // A question for both.
     sam.readState.says = '{"kind":"ask","to":[1,2],"words":"Does Thursday work?"}';
@@ -4965,9 +4971,21 @@ describe('a word or a question for several people', () => {
     expect(leo.engine.inbox.length + anna.engine.inbox.length).toBe(0);
     // Said in the fixed words, it is a word to Leo alone, with her name in it.
     expect(sam.people.route('tell Leo I had lunch with Anna too')?.did).toBe('Tell Leo: I had lunch with Anna too');
-    // Added apart from the words, she is one of them.
+    // A list in the words, with "too" (the review of 9 December 2026): neither of them is somebody it is for.
+    for (const [said, says] of [
+      ['let Leo know I met Anna and Dana too', '{"kind":"tell","to":[1,2,3],"words":"I met Anna and Dana too."}'],
+      ['let Leo know Anna, Dana too, were late', '{"kind":"tell","to":[1,2,3],"words":"Anna and Dana were late."}'],
+      ['let Leo know I met Anna and Dana too', '{"kind":"tell","to":[1,3],"words":"I met Anna and Dana too."}'],
+      ['let Leo know I am late, Anna too', '{"kind":"tell","to":[1,2],"words":"I am late"}'],
+    ] as const) {
+      sam.readState.says = says;
+      expect([said, says, await sam.hear(said)]).toEqual([said, says, 'nothing']);
+      expect([said, sam.line()]).toEqual([said, null]);
+    }
+    expect(sam.engine.sent).toEqual([]);
+    // Added where it says whom it is for, she is one of them.
     sam.readState.says = '{"kind":"tell","to":[1,2],"words":"I am late"}';
-    for (const said of ['let Leo know I am late, and Anna too', 'I need Leo as well as Anna to know I am late', 'let Leo know I am late and also Anna']) {
+    for (const said of ['I need Leo as well as Anna to know I am late', 'I need Leo and also Anna to know I am late', 'can you let Leo, Anna too, know that I am late']) {
       expect([said, await sam.hear(said)]).toEqual([said, sam.people.route(said) ? 'fixed' : 'read']);
       expect([said, sam.said()]).toEqual([said, 'Telling Leo and Anna: I am late…']);
       await sam.answer('undo');

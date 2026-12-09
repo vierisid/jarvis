@@ -1918,17 +1918,35 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     new RegExp(`\\b(?:the|my|our|your|that|this|his|her|their|(?:today|tonight|tomorrow|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day|week|month)['’]s)\\s+(?:[\\p{L}\\p{N}:.-]+\\s+){0,2}?(?:meeting|call|catch[- ]?up|sync|chat|appointment|1:1|one[- ]on[- ]one)\\s+with\\s+${them}`, 'iu').test(said));
 
   /**
-   * "..., Anna too", "... and Anna as well", "..., and also Anna", "Leo as well as Anna": somebody who is added to
-   * the ones a word is for. Only where the addition stands apart from the words, after a comma or an "and", or
-   * right beside another of them: in "let Leo know I saw Anna too" Anna is in what Leo is told, and is not told
-   * herself (the owner's review, 9 December 2026, C11).
+   * The part of a sentence that says whom it is for, before what they are told begins: after "tell", "ask",
+   * "message", "ping", "remind" the names and what joins them ("tell Leo as well as Anna ..."); otherwise up to
+   * "know", "hear", "that", "if", "whether" or a colon ("I need Leo and also Anna to know ...").
+   */
+  const addresseeSlot = (said: string): string => {
+    const all = others();
+    const names = all.flatMap((one) => calledAs(one, all));
+    const lead = new RegExp(`^${LEAD}(?:tell|ask|message|ping|remind|chase)\\s+`, 'iu').exec(said);
+    if (lead) {
+      const join = '(?:\\s*,|\\s*&|\\s+(?:and|or|plus|also|too|both|as well as|as well|along with|together with)(?![\\p{L}]))*\\s*';
+      const run = new RegExp(`^(?:both\\s+)?(?:(?:${names.join('|') || '(?!)'})${join})+`, 'iu').exec(said.slice(lead[0].length));
+      return said.slice(0, lead[0].length + (run ? run[0].length : 0));
+    }
+    const content = /\b(?:know|hear|that|if|whether)\b|:/iu.exec(said);
+    return content ? said.slice(0, content.index) : said;
+  };
+  /**
+   * "Leo and also Anna", "Leo as well as Anna", "Leo, Anna too": somebody who is added to the ones a word is for.
+   * Only in the place that says whom it is for (`addresseeSlot`): a name in what they are told is not somebody it
+   * is for, whatever stands beside it. "Let Leo know I met Anna and Dana too" is for Leo (the owner's review, 9
+   * December 2026, C11).
    */
   const addedIn = (said: string, one: PeerPerson): boolean => {
     const all = others();
+    const slot = addresseeSlot(said);
     const rest = all.filter((other) => other.id !== one.id).flatMap((other) => calledAs(other, all));
     return calledAs(one, all).some((them) =>
-      new RegExp(`(?:,|\\band)\\s+(?:also\\s+)?${them}\\s*,?\\s+(?:too|as well|also)\\s*(?:[,.!?;:]|$)|(?:,\\s*|\\band\\s+)(?:and\\s+)?also\\s+(?:(?:to|for)\\s+)?${them}`, 'iu').test(said)
-      || (rest.length > 0 && new RegExp(`(?:${rest.join('|')})\\s*,?\\s+(?:as well as|along with|together with|plus|and also)\\s+(?:(?:to|for)\\s+)?${them}`, 'iu').test(said)));
+      new RegExp(`${them}\\s*,?\\s+(?:too|as well|also)(?![\\p{L}])|\\b(?:and\\s+)?also\\s+(?:(?:to|for)\\s+)?${them}`, 'iu').test(slot)
+      || (rest.length > 0 && new RegExp(`(?:${rest.join('|')})\\s*,?\\s+(?:as well as|along with|together with|plus|and also)\\s+(?:(?:to|for)\\s+)?${them}`, 'iu').test(slot)));
   };
   /**
    * Whether a word that was read as for several is for each of them: they
