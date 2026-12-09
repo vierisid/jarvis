@@ -782,9 +782,13 @@ describe('"Remember that"', () => {
       ['remember that this laptop is the work one', 'this laptop is the work one'], ['remember that one of my clients is Acme', 'one of my clients is Acme'],
       ['remember that that restaurant is closed on Sundays', 'that restaurant is closed on Sundays'], ['remember that it is cold in the office so bring a sweater', 'it is cold in the office so bring a sweater'],
       ['remember that Leo likes tea please', 'Leo likes tea'], ['remember that Leo likes tea, thanks', 'Leo likes tea'], ['remember that Anna calls for me', 'Anna calls for me'],
+      ['remember that Leo likes tea. Thanks', 'Leo likes tea'], ['remember that my favourite word is thanks', 'my favourite word is thanks'], ['remember that I say thank you', 'I say thank you'],
     ] as const) expect([said, rememberSentence(said)]).toEqual([said, fact]);
     // The polite tail is no part of the fact, and what points back is none (review of phase 2).
-    for (const said of ['remember Leo please', 'remember Leo, thanks', 'note that down please', 'remember that, thanks', 'remember that for later', 'remember that one for me', 'note that down: Leo likes tea', 'remember that guy you met yesterday']) {
+    for (const said of ['remember this one', 'remember this one please', 'remember that this one, please', 'remember that one too', 'remember that it too', 'remember that it as well',
+      'remember that this one here', 'remember that this one for me', 'remember this one for me please', 'remember that this one for later', 'remember that him for later', 'remember that for me',
+      'remember that, for me', 'remember that, please, Leo likes tea', 'remember that, for later, Leo likes tea',
+      'remember Leo please', 'remember Leo, thanks', 'note that down please', 'remember that, thanks', 'remember that for later', 'remember that one for me', 'note that down: Leo likes tea', 'remember that guy you met yesterday']) {
       expect([said, rememberSentence(said)]).toEqual([said, null]);
     }
   });

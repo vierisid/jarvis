@@ -482,8 +482,12 @@ export function rememberSentence(text: string): string | null {
   // The polite words after it are no part of it, and are not kept ("Leo likes tea please"); a word that points
   // back is no fact when it is all there is ("note that down", "remember that one for me", "for later"). One that
   // begins a fact is kept: "that restaurant is closed on Sundays", "one of my clients is Acme".
-  const bare = what.replace(/(?:[,\s]+(?:please|thanks|thank you|grazie|per favore))+$/i, '');
-  if (bare.split(/\s+/).length < 2 || /^down\b/i.test(bare) || /^(?:(?:that|this|it|one)(?: for (?:me|later|now))?|for (?:later|now))$/i.test(bare)) return null;
+  // A tail of thanks after a comma or a full stop, or a last "please"; not a word that is part of the fact ("my
+  // favourite word is thanks").
+  const bare = what.replace(/(?:[,.]\s*(?:please|thanks|thank you|grazie|per favore))+$|\s+please$/i, '').replace(/[.!,\s]+$/, '');
+  // Nothing but words that point back, with filler: "this one", "that one too", "it as well", "him for later".
+  const pointing = /^(?:(?:this|that|it|one|these|those|him|her|them|here|there|too|also|as well|for me|for later|for now|later|now|please)(?:[,\s]+|$))+$/i;
+  if (bare.split(/\s+/).length < 2 || /^down\b/i.test(bare) || /^(?:that|this|it)\s*,/i.test(bare) || pointing.test(bare)) return null;
   // A thing, and who did something with it once: "file I sent you", "place we went", "guy you met". Not a habit
   // or a rule said of the owner ("sometimes I work from home", "clients you onboard need a contract").
   if (/^[a-z]+ (?:i|you|we|he|she|they) (?:\w+ed|sent|went|met|told|gave|made|saw|said|wrote|did|had|got|bought|took|left|found|brought|shown|showed|read|forwarded)(?: (?:me|you|him|her|us|them|it|yesterday|today|earlier|before|last \w+))*$/i.test(bare)) return null;
