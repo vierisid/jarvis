@@ -228,7 +228,11 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   const found = weeksIn(named);
   // Whether the sentence says a schedule of its own besides the weeks, read from it as said (nothing hidden).
   // Read on the sentence with its names hidden: "the daily report" is no second schedule (review of the fifth round).
-  const elsewhere = !!found && /\b(?:every|each)\s+(?!other\b|second\b|2nd\b)\w+|\bdaily\b|^\s*weekly\b/i.test(`${named.slice(0, found.at)} ${named.slice(found.end)}`);
+  // An opening "daily" or "weekly" counts, hidden or not: "daily nudge my bi-weekly report" is every day.
+  const elsewhere = !!found && /\b(?:every|each)\s+(?!other\b|second\b|2nd\b)\w+|\bdaily\b|^\s*(?:weekly|daily|fortnightly|bi-?weekly)/i.test(`${named.slice(0, found.at)} ${named.slice(found.end)}`);
+  // Weeks that open the sentence beside another schedule are two cadences, which is none: "every other Monday
+  // send Sam the numbers every Monday", "fortnightly send Sam the numbers every 3 weeks" (review of the sixth round).
+  if (found && found.at === 0 && elsewhere) return null;
   let every: typeof found = null;
   let schedule: ReturnType<typeof scheduleIn> = null;
   if (found) {
@@ -249,7 +253,7 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   // Weeks turned down for no name they stand in, left in a job read by the week ("weekly send Sam the numbers every
   // other Monday"): two cadences, which is none. Kept, it was every week, and the same sentence read back from
   // the line was every 2 weeks (review of the fifth round). On every day they stay the job's, as said.
-  if (fallback && found && schedule && !/^day\b/.test(schedule.when) && !(WEEKS_INSIDE.test(whenWords(named.slice(0, found.at)).at(-1) ?? '') && elsewhere) && weeksIn(schedule.rest)) return null;
+  if (fallback && found && schedule && !/^day\b/.test(schedule.when) && !(insideName(named, found.at) && elsewhere) && weeksIn(schedule.rest)) return null;
   if (schedule) schedule = { ...schedule, rest: schedule.rest.split(NAMED).join('') };
   if (schedule) {
     const job = told ? plainVerb(schedule.rest) : schedule.rest;
@@ -394,12 +398,13 @@ function weeksInSchedule(text: string, found: { at: number; end: number }, job: 
   // Inside what the job names only when the sentence has a schedule of its own besides: "every day send me the
   // fortnightly report". With none, the weeks are its schedule, whatever stands before them ("texts her every
   // other Friday", "does that every 2 weeks"), as they always were (independent review of the branch).
-  if (WEEKS_INSIDE.test(before.at(-1) ?? '') && elsewhere) return false;
+  if (insideName(text, found.at) && elsewhere) return false;
   const said = words(job);
   // A job that still says a time of its own is two schedules, which is none: "every 2 weeks tell Sam every day
   // at 9 the numbers". "Weekly" and "daily" in a job are what a thing is called: "the weekly report".
   // Nor one that begins where a second schedule was cut out: "every 2 weeks and every Monday send me the numbers".
-  if (said.length === 0 || /^(?:and|or|but)$/.test(said[0]!) || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b`, 'i').test(job)) return false;
+  // Nor one that still says weeks of its own: "fortnightly send Sam the numbers every 3 weeks".
+  if (said.length === 0 || /^(?:and|or|but)$/.test(said[0]!) || weeksIn(job) !== null || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b`, 'i').test(job)) return false;
   // Both ways: every word of the job was said outside the weeks, and every word said outside the weeks and the
   // job is a word of a time. A job that lost a word, or kept a day ("Friday sends me the report"), is not this.
   // In the order they were said: "the weekly report" is not "the report weekly".
@@ -412,6 +417,12 @@ function weeksInSchedule(text: string, found: { at: number; end: number }, job: 
     from = at;
   }
   return left.every((word) => TIME_WORD.test(word));
+}
+
+/** Whether the words before the weeks make them part of what the job names: "the", "of", "is", or a possessive ("Sam's"). */
+function insideName(text: string, at: number): boolean {
+  const before = text.slice(0, at);
+  return WEEKS_INSIDE.test(whenWords(before).at(-1) ?? '') || /'s\s*$/i.test(before);
 }
 
 /** A word before the weeks that makes them part of what the job names, not when it is done. */

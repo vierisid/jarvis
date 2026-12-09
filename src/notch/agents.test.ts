@@ -481,6 +481,13 @@ describe('make an agent', () => {
     for (const said of ['make an agent that sends numbers weekly to Leo every 2 weeks', 'make an agent that sends the report weekly every other Monday at 9',
       'weekly send Sam the numbers every other Monday', 'make an agent that weekly sends Sam the numbers every other Monday', 'bi-weekly send me the report every day',
       'fortnightly send me my bi-weekly numbers every Monday']) expect([said, agentSentence(said)]).toEqual([said, null]);
+    // An opening "daily" or "weekly" is the sentence's own schedule, hidden as a name or not: a fortnight named after
+    // "my" or "the" is then the job's; a possessive names it too; and weeks that open the sentence or are said
+    // twice beside another schedule are no agent (review of the sixth round).
+    expect(agentSentence('daily nudge my bi-weekly report')).toEqual({ when: 'day at 9:00', job: 'nudge my bi-weekly report' });
+    expect(agentSentence('weekly prep the fortnightly numbers')).toEqual({ when: 'Monday at 9:00', job: 'prep the fortnightly numbers' });
+    expect(agentSentence("every Monday send Sam's bi-weekly pay")).toEqual({ when: 'Monday at 9:00', job: "send Sam's bi-weekly pay" });
+    for (const said of ['every other Monday send Sam the numbers every Monday', 'fortnightly send Sam the numbers every 3 weeks on Tuesday']) expect([said, agentSentence(said)]).toEqual([said, null]);
     // An opening "daily" before something to do is the schedule, and the weeks stay the job's, as for "every day".
     expect(agentSentence('daily send me the numbers every 3 weeks')).toEqual({ when: 'day at 9:00', job: 'send me the numbers every 3 weeks' });
     // A "daily" that names a thing is no second schedule beside the weeks (review of the fifth round).
