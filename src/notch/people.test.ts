@@ -483,6 +483,30 @@ describe('managed by hosting', () => {
     expect(sentTo(sam)).toEqual([LEO]);
   });
 
+  test('a two-word roster name that begins with such a word is taken only as it is written, capitals and all', async () => {
+    const ME_WHEN = 'Mew000000000000000000D';
+    const CLIENT = 'Cli000000000000000000E';
+    const NO_ONE = 'Noo000000000000000000F';
+    const sam = await managedWith([{ id: LEO, name: 'Leo Bianchi' }, { id: ME_WHEN, name: 'Me When' }, { id: CLIENT, name: 'The Client' }, { id: NO_ONE, name: 'No-One' }, { id: THEM, name: 'Them Rossi' }]);
+    const reserved = [ME_WHEN, CLIENT, NO_ONE, THEM];
+    for (const sentence of ['ping me when it is done', 'tell the client the invoice is ready', 'tell no-one about the launch', 'tell them rossi hi', 'ask them rossi if the deck is ready']) {
+      await sam.say(sentence);
+      expect(sam.said()).not.toContain('Which one?');
+      for (let i = 0; i < 3 && sam.kind(); i++) await sam.done();
+      expect(sentTo(sam).filter((to) => reserved.includes(to as string))).toEqual([]);
+    }
+    expect(await sam.say('tell The Client the invoice is ready')).toBe(true);
+    expect(sam.said()).toStartWith('Telling The Client: The invoice is ready');
+    await sam.done();
+    expect(sentTo(sam)).toEqual([CLIENT]);
+  });
+
+  test('a teammate called by a role word does not keep the owner from giving that role', async () => {
+    const sam = await managedWith(reservedTeam());
+    expect(await sam.say('Leo is support')).toBe(true);
+    expect(sam.store.meta(`role:${LEO}`)).toBe('support');
+  });
+
   test('such a teammate is reached by the whole name, or by the name with its mark, and the sheet says how', async () => {
     const sam = await managedWith(reservedTeam());
     expect(await sam.say('tell Them Rossi the deck is ready')).toBe(true);

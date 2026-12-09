@@ -87,7 +87,8 @@ const RESERVED_NAME_WORDS = new Set([
   'their', 'theirs', 'themselves', 'themself', 'this', 'that', 'these', 'those',
   // Several, anybody, nobody.
   'everyone', 'everybody', 'all', 'team', 'anyone', 'anybody', 'someone', 'somebody', 'nobody', 'noone', 'none',
-  'people', 'staff', 'group', 'others', 'other', 'both', 'each', 'every', 'the', 'a', 'an', 'some', 'any',
+  'people', 'staff', 'group', 'others', 'other', 'both', 'each', 'every', 'the', 'a', 'an', 'some', 'any', 'no', 'one',
+  'else', 'rest', 'guys', 'folks', 'crew', 'gang', 'yall', "y'all", 'ya', 'u', 'thee', 'whoever', 'whomever',
   // The product.
   'pillow', 'jarvis', 'notch', NOTCH_NAME.toLowerCase(),
 ]);
@@ -97,13 +98,15 @@ const RESERVED_ROLE = new RegExp(`^(?:(?:the|our|my|a|an)\\s+)?${NOTCH_ROLE_KNOW
  * Whether a name chosen by somebody else is also words the owner says: 'whole' when the whole name is (a word
  * of `RESERVED_NAME_WORDS` or a role, or only such words: "Me", "The Team", "Support"), 'first' when only its
  * first word is ("Them Rossi"). Such a word alone never names that person; 'first' is still named by the whole
- * name, 'whole' only by the name with its mark after it.
+ * name, but only as it is written, capitals and all ("tell the client" is not The Client), and 'whole' only by
+ * the name with its mark after it.
  */
 export function peopleNameReserved(name: string): 'whole' | 'first' | null {
-  const words = name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\s'-]/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  // A hyphen parts words here: "No-One" is "no one".
+  const words = name.normalize('NFKC').toLowerCase().replace(/[\u2019]/gu, "'").replace(/[^\p{L}\p{N}\s']/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
   if (words.length === 0) return null;
   const reserved = (word: string): boolean => RESERVED_NAME_WORDS.has(word) || RESERVED_ROLE.test(word);
-  if (RESERVED_ROLE.test(words.join(' ')) || words.every(reserved) || (words[0] === 'no' && words[1] === 'one' && words.length === 2)) return 'whole';
+  if (RESERVED_ROLE.test(words.join(' ')) || words.every(reserved)) return 'whole';
   return reserved(words[0]!) ? 'first' : null;
 }
 

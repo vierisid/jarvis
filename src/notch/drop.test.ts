@@ -576,6 +576,11 @@ describe('a dropped file that is for somebody else', () => {
     const them = { id: 'y', name: 'Them Rossi', reserved: 'first' as const };
     expect(dropSendTo('send it to them', [LEO, them])).toBeNull();
     expect(dropSendTo('send it to Them Rossi', [LEO, them])).toBe(them);
+    // And the whole name only as it is written: "the client" is the owner's words, not The Client.
+    const client = { id: 'z', name: 'The Client', reserved: 'first' as const };
+    expect(dropSendTo('send it to the client', [LEO, client])).toBeNull();
+    expect(dropSendTo('the client', [LEO, client], true)).toBeNull();
+    expect(dropSendTo('send it to The Client', [LEO, client])).toBe(client);
   });
 
   test('with people in the organisation the card offers them, and a click sends the file as it was dropped', async () => {
