@@ -295,6 +295,28 @@ describe('make an agent', () => {
     expect(bare.did).toEqual([]);
   });
 
+  // The review of 7 December 2026 (C13): "today at 9" typed at 10 was handed on as a job for a time already gone.
+  test('"today" at an hour that has passed is not taken: the time stays as it was, and the line says why', async () => {
+    const h = harness();
+    h.advance(new Date(2026, 11, 9, 10, 0).getTime() - h.now());
+    await h.speak('Every Monday at 9:00 send Leo the Stripe numbers');
+    await h.reply('word', { word: 'when', value: 'today at 9:00' });
+    expect(h.said()).toBe('Every Monday at 9:00, send Leo the Stripe numbers. Today at 9:00 has already passed.');
+    expect(h.line()).toMatchObject({ kind: 'offer', yes: 'make agent' });
+    // Given again as a time still ahead, the note goes and it is one moment.
+    await h.reply('word', { word: 'when', value: 'today at 17:00' });
+    expect(h.said()).toBe('Once, today at 17:00, send Leo the Stripe numbers.');
+    // Its hour comes while the line is up: the yes hands nothing on, and the line says so.
+    h.advance(new Date(2026, 11, 9, 17, 30).getTime() - h.now());
+    await h.reply('yes');
+    expect(h.once).toEqual([]);
+    expect(h.said()).toBe('Once, today at 17:00, send Leo the Stripe numbers. Today at 17:00 has already passed.');
+    // Tomorrow is always ahead.
+    await h.reply('word', { word: 'when', value: 'tomorrow at 9:00' });
+    await h.reply('yes');
+    expect(h.once).toEqual(['Tomorrow at 9:00, send Leo the Stripe numbers. Once, at that time: not every day.']);
+  });
+
   // The owner, 3 December 2026: "every 2 weeks send Leo the numbers" could not be read as a schedule, and went to
   // the assistant with nothing said. "Put it as something that needs to be added."
   test('a schedule on every so many weeks is read, however it is said, and kept as the week it is on and how many', () => {

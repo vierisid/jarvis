@@ -3,7 +3,7 @@ import { NOTCH_DAY_ONE_ORDER, attachNotchDayOne, type NotchDayOne, type NotchDay
 import { NotchSettings } from './settings.ts';
 import { Database } from 'bun:sqlite';
 import type { BriefChatEvent, BriefChatPayload, BriefTurnRef, BriefTurnState } from '../brief/contracts.ts';
-import { NOTCH_HEARD_MS, NOTCH_HOME_WAITING, NOTCH_NOT_CAUGHT, NotchFilesNotKept, answerShape, attachNotchAsks, ledgerDetail, ledgerWord, plainLines, rememberSentence } from './asks.ts';
+import { NOTCH_HEARD_MS, NOTCH_HOME_WAITING, NOTCH_LAST_ANSWER_MS, NOTCH_NOT_CAUGHT, NotchFilesNotKept, answerShape, attachNotchAsks, lastAnswerAgain, ledgerDetail, ledgerWord, plainLines, rememberSentence } from './asks.ts';
 import type { NotchAskFile, NotchAsksDeps, NotchRemembered, NotchTurnDoor } from './asks.ts';
 import { NOTCH_HOME_BUTTON, NotchInbox } from './inbox.ts';
 import type { NotchAsksFor } from './intents.ts';
@@ -2718,5 +2718,37 @@ describe('what the words cover, when the reading was shown the screen', () => {
     expect(await turnWith('summarise this page', { acts: ['send'], by: 'reading', screen: true })).toEqual([]);
     expect(await turnWith('summarise this page', { acts: ['send'], by: 'reading' })).toEqual(['send']);
     expect(await turnWith('email Anna a summary of this page', { acts: ['send'], by: 'reading', screen: true })).toEqual(['send']);
+  });
+});
+
+// The review of 7 December 2026 (C13): "repeat that" said again an answer of hours ago. It is the last answer of the
+// last ten minutes, the time the last answer is offered again at the top of Home, or none.
+describe('"repeat that" reads the last answer of the last ten minutes', () => {
+  test('one of up to ten minutes ago is said again, one older is not, and one not ended or with no answer is passed over', () => {
+    let now = 5_000_000;
+    const ledger = new NotchLedger(new Database(':memory:'), () => now);
+    const answered = (id: string, answer: string | null): void => {
+      ledger.open(id, 'typed', `ask ${id}`);
+      ledger.claim(id, 'turn');
+      ledger.finish(id, 'done', { answer });
+    };
+    expect(NOTCH_LAST_ANSWER_MS).toBe(10 * 60_000);
+    answered('a', 'Installs are up 12%.');
+    const ended = now;
+    expect(lastAnswerAgain(ledger.asked(12), now)).toMatchObject({ say: 'Installs are up 12%.', heading: 'I said' });
+    // A newer one still running, and one that ended with no answer, are not what "that" is.
+    now += 1000;
+    ledger.open('b', 'typed', 'ask b');
+    ledger.claim('b', 'turn');
+    answered('c', null);
+    expect(lastAnswerAgain(ledger.asked(12), now)?.say).toBe('Installs are up 12%.');
+    expect(lastAnswerAgain(ledger.asked(12), ended + NOTCH_LAST_ANSWER_MS - 1)?.say).toBe('Installs are up 12%.');
+    expect(lastAnswerAgain(ledger.asked(12), ended + NOTCH_LAST_ANSWER_MS)).toBeNull();
+    expect(lastAnswerAgain(ledger.asked(12), ended + 3 * 3_600_000)).toBeNull();
+    expect(lastAnswerAgain([], now)).toBeNull();
+    // A long answer comes back as its sheet.
+    now += 60_000;
+    answered('d', 'line one\nline two\nline three\nline four\nline five');
+    expect(lastAnswerAgain(ledger.asked(12), now)).toMatchObject({ say: null, heading: 'I said' });
   });
 });

@@ -569,6 +569,19 @@ export function ledgerWord(row: Pick<NotchAskRow, 'state' | 'kind'>): string {
 }
 
 /** One instruction, in full, as the blocks of a sheet. */
+/**
+ * "Repeat that" (./said.ts): the last answer the notch gave to an instruction, as a line when it was one line and
+ * as its sheet otherwise. Only one that ended within the time the last answer is offered again at the top of Home
+ * (`NOTCH_LAST_ANSWER_MS`, ten minutes): an answer of hours ago is not what "that" means (review of 7 December
+ * 2026, C13). `rows` are the newest first; one still running, or turned away, has no answer.
+ */
+export function lastAnswerAgain(rows: readonly NotchAskRow[], now: number): { say: string | null; heading: string; blocks: NotchBlock[] } | null {
+  const last = rows.find((row) => !!row.answer && row.endedAt !== null);
+  if (!last?.answer || last.endedAt === null || now - last.endedAt >= NOTCH_LAST_ANSWER_MS) return null;
+  const shape = answerShape(last.answer);
+  return { say: shape.kind === 'line' ? shape.text : null, heading: 'I said', blocks: ledgerDetail(last) };
+}
+
 export function ledgerDetail(row: NotchAskRow): NotchBlock[] {
   const blocks: NotchBlock[] = [];
   const said = row.heard || 'Nothing was caught.';

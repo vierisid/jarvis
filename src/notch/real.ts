@@ -14,7 +14,7 @@ import { notchWhereFeature, type NotchWhere, type NotchWherePort } from './where
 import { attachNotchActionsOrNone } from './actions.ts';
 import type { AuditTrail } from '../authority/audit.ts';
 import { NOTCH_APPROVAL_LOOK_MS, attachNotchApprovals } from './approvals.ts';
-import { answerShape, ledgerDetail, notchAsksFeature } from './asks.ts';
+import { lastAnswerAgain, notchAsksFeature } from './asks.ts';
 import type { NotchAskFile, NotchAskHow, NotchAsks, NotchAsksDeps } from './asks.ts';
 import { notchIntentTable, resolveIntent, type NotchIntent, type NotchIntentHit, type NotchIntentSource, type NotchRouted } from './intents.ts';
 import type { NotchOrder } from './feature.ts';
@@ -611,13 +611,8 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
   registry.must(notchSaidFeature({
     jobWords: (text) => teach?.begins(text) ?? false,
     ...(ledger ? {
-      lastAnswer: () => {
-        // The last instruction that has an answer: one still running, or one that was turned away, has none.
-        const last = ledger.asked(12).find((row) => !!row.answer && row.endedAt !== null);
-        if (!last?.answer) return null;
-        const shape = answerShape(last.answer);
-        return { say: shape.kind === 'line' ? shape.text : null, heading: 'I said', blocks: ledgerDetail(last) };
-      },
+      // The last instruction that has an answer, of the last ten minutes: one still running, or one that was turned away, has none.
+      lastAnswer: () => lastAnswerAgain(ledger.asked(12), Date.now()),
     } : {}),
   }));
   const prefs: NotchPrefs | null = registry.add(notchPrefsFeature({

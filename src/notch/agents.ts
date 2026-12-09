@@ -33,7 +33,7 @@ import type { NotchInbox } from './inbox.ts';
 import type { NotchBead, NotchBlock, NotchPart, NotchWord } from './protocol.ts';
 import type { NotchStage } from './stage.ts';
 import { readAs, routeByIntents, saidIn, type NotchIntent } from './intents.ts';
-import { nextWhen, readSchedule, readWhen, sayWhen, sayWhenPlain, whenWords } from './when.ts';
+import { nextWhen, readSchedule, readWhen, sayWhen, sayWhenPlain, whenMoment, whenWords, type NotchWhen } from './when.ts';
 
 const em = (text: string): NotchPart => ({ em: text });
 
@@ -612,7 +612,16 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
       ? [sentence.once ? 'Once, ' : (sentence.weeks ?? 1) > 1 ? `Every ${sentence.weeks} weeks on ` : 'Every ', word('when', sentence.when, [sentence.when, ...NOTCH_AGENT_SCHEDULES], { label: 'Schedule', read: 'sched' }), ', ', sentence.job, '.']
       : [agentFull(sentence)]);
     // A bare hour taken for the afternoon says so beside it, until the time is changed (B12).
-    const line = (): NotchPart[] => (sentence.when && sentence.guessed ? [...said(), ' ', agentGuessedHint(sentence.guessed, sentence.when)] : said());
+    const hinted = (): NotchPart[] => (sentence.when && sentence.guessed ? [...said(), ' ', agentGuessedHint(sentence.guessed, sentence.when)] : said());
+    /**
+     * A moment of today that has already gone ("today at 9" typed at 10): it is not taken, the time stays as it
+     * was, and the line says why until the time is given again. Nothing is handed on for a time that is past
+     * (review of 7 December 2026, C13), as a time to move a thing to that is not ahead is not taken (./day.ts).
+     */
+    let gone: string | null = null;
+    const line = (): NotchPart[] => (gone ? [...hinted(), ' ', `${cap(gone)} has already passed.`] : hinted());
+    /** Whether a moment of today, read from the words, is no longer ahead. */
+    const past = (when: NotchWhen | null): boolean => !!when && when.days.length === 0 && when.rel === 'today' && whenMoment(when, now()) === null;
     deps.inbox.add({
       id, subject: id, class: 'person', speaks: true, urgent: true, asked: true,
       title: said,
@@ -625,6 +634,12 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
             const value = (answer.value ?? '').trim();
             // A time as the notch writes one, read by the one reader (./when.ts). One that is none leaves the word as it was.
             const read = answer.word === 'when' ? readWhen(value, { exact: true }) : null;
+            gone = null;
+            if (past(read)) {
+              gone = sayWhen(read!);
+              stage.surface.update(lineId, { say: line() });
+              continue;
+            }
             const once = !!read && read.days.length === 0 && (read.rel === 'today' || read.rel === 'tomorrow');
             if (read && (once || read.days.length > 0) && once !== (sentence.once === true)) {
               // One moment where a schedule stood, or a schedule again: it is another thing that the yes does,
@@ -651,6 +666,14 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
             continue;
           }
           if (answer.act !== 'yes') return 'settled';
+          // Today's moment went by while the line was up: not handed on. The line is put anew, as the yes was
+          // taken by the one that stood, and says so.
+          if (sentence.once && sentence.when && past(readWhen(sentence.when, { exact: true }))) {
+            gone = sentence.when;
+            lineId = stage.id();
+            stage.put({ id: lineId, kind: 'offer', say: line(), yes: 'do it once', mood: 'look', fold: 0 });
+            continue;
+          }
           break;
         }
         // One moment, not a schedule: nothing that repeats is built. It goes to the assistant as the instruction

@@ -316,7 +316,7 @@ export function againWord(text: string): boolean {
 }
 
 /** What is said when there is nothing to say again. */
-export const NOTCH_AGAIN_NOTHING = 'I have not said anything yet that I could repeat.';
+export const NOTCH_AGAIN_NOTHING = 'I have not said anything in the last ten minutes that I could repeat.';
 
 /**
  * A bare "stop", said or typed, and nothing else in the sentence (owner decision B13, 1 December 2026): it stops

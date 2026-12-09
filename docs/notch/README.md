@@ -4103,7 +4103,12 @@ other.
     say", "repeat that please, I did not hear", "ripeti" and "cosa hai
     detto" bring back the last answer the notch gave to an instruction: a
     one-line answer as a line, a longer one on its sheet, and "I have not
-    said anything yet that I could repeat." when there is none. With how
+    said anything in the last ten minutes that I could repeat." when there
+    is none. Only an answer that ended in the last ten minutes, the time
+    the last answer is offered again at the top of Home
+    (`NOTCH_LAST_ANSWER_MS`): one of hours ago is not what "that" means
+    (review of 7 December 2026). "What was that" is among these words, as
+    built; the owner's answers of 3 December do not name it. With how
     much of a job it is still the job: "repeat it for the next five rows".
     It is not asked in a reply to the assistant's question, where the
     words are the answer (rule 257).
@@ -4126,7 +4131,12 @@ other.
     instruction for that one time ("Tomorrow at 9:00, send Leo the
     numbers. Once, at that time: not every day."), which keeps it as it
     keeps anything asked for a time. A day of the week given again makes
-    it a schedule again. Not proven with a real model: that the assistant
+    it a schedule again. "Today" at an hour that has gone ("today at 9"
+    typed at 10) is not taken: the time stays as it was and the line adds
+    "Today at 9:00 has already passed.", and a yes given after today's
+    hour went by hands nothing on and puts the line up again with that
+    note (review of 7 December 2026), as a time to move a thing to that
+    is not ahead is not taken (`notchMoveAt`). Not proven with a real model: that the assistant
     then sets the one time.
 275. **A role names its person, for a watch and a chase too** (3 December
     2026). The owner: "when I say, 'get the reply from support', then it
