@@ -576,7 +576,21 @@ export function wordsName(words: string, recipient: string, known?: readonly Own
     // it to Anna Bianchi" is not Anna Rossi. A surname is a capitalised word right after the name, as speech and
     // typing give it; every time the word is said, one that is not a word of their name follows it.
     // The words as written, with a hyphen or a dot kept in a word ("Rossi-X", "B."): ./surname.ts reads them.
-    const tokens = words.replace(ADDRESS_ANY, ' ').split(/[^\p{L}\p{N}'’.\-‐]+/u).map((token) => token.replace(/^[.\-‐]+/u, '')).filter(Boolean);
+    // With what stands between them: a colon, a dash, a quote, a semicolon or dots right after a word end a name
+    // there ("email Anna Bianchi: report attached"), as on the notch (./surname.ts, `cut`).
+    const text = words.replace(ADDRESS_ANY, ' ');
+    const tokens: string[] = [];
+    const cuts: boolean[] = [];
+    let last = -1;
+    for (const found of text.matchAll(/[\p{L}\p{N}'’.\-‐]+/gu)) {
+      const raw = found[0];
+      const token = raw.replace(/^[.\-‐]+/u, '').replace(/[\-‐]+$/u, '').replace(/[.]{2,}$/u, '');
+      if (tokens.length > 0) cuts[tokens.length - 1] = cuts[tokens.length - 1] || /[:;"“”\-–—…]/u.test(text.slice(last, found.index));
+      if (!token) { last = found.index + raw.length; if (tokens.length > 0 && /[\-‐]|\.{2,}/u.test(raw)) cuts[tokens.length - 1] = true; continue; }
+      tokens.push(token);
+      cuts.push(/[\-‐]$|\.{2,}$/u.test(raw));
+      last = found.index + raw.length;
+    }
     const bare = (token: string | undefined): string => (token ?? '').replace(/[.]+$/u, '');
     const otherSurname = (word: string, one: OwnerWordPerson): boolean => {
       const own = [...plain(one.name).split(/\s+/).filter(Boolean), ...partsOf(one)];
@@ -585,7 +599,7 @@ export function wordsName(words: string, recipient: string, known?: readonly Own
       // Said only inside a joined word ("Anna Rossi-X"): it names them only where that whole word is theirs.
       if (at.length === 0) return tokens.some((token) => /[-‐]/u.test(token) && plain(bare(token)).split(/[-‐]/u).includes(word) && !own.includes(plain(bare(token))));
       return at.every((i) => otherSurnameAfter({
-        next: tokens[i + 1], after: bare(tokens[i + 2]), first: bare(tokens[i]), lead: plain(bare(tokens[i - 1])), own, others, common: (low) => NO_NAME.has(low),
+        next: tokens[i + 1], after: bare(tokens[i + 2]), first: bare(tokens[i]), lead: plain(bare(tokens[i - 1])), own, others, common: (low) => NO_NAME.has(low), cut: cuts[i + 1] === true,
       }));
     };
     const them = byName.find((one) => addressOf(one) === address)!;

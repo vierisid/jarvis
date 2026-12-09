@@ -73,7 +73,9 @@ export function otherSurnameAfter(at: SurnameAfter): boolean {
   // Then it is read as any capitalised word.
   if (/[-‐]/u.test(next)) {
     const tail = low.split(/[-‐]/u).at(-1) ?? '';
-    if (own.includes(low) || !/^\p{Lu}[\p{L}'’]*[-‐]\p{L}/u.test(next) || JOINED_WORD.test(tail)) return false;
+    // A word part only in small letters: "Smith-Ray" is a surname, "X-ray" a word (the review of 9 December 2026).
+    const smallTail = /[-‐]\p{Ll}[^-‐]*$/u.test(next);
+    if (own.includes(low) || !/^\p{Lu}[\p{L}'’]*[-‐]\p{L}/u.test(next) || (smallTail && JOINED_WORD.test(tail))) return false;
   } else if (ownParts.has(low)) return false;
   const tells = TELLS.test(at.lead);
   if (/^\p{Lu}/u.test(next)) {

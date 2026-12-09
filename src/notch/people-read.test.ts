@@ -59,7 +59,8 @@ describe('a first name with another surname after it', () => {
       'tell Leo Rossi hey', 'send the deck to Leo Rossi asap', 'send the deck to leo rossi tonight', 'send the deck to Leo Rossi-verdi',
       // A number, a quote or a dash after the name (the review of 9 December 2026).
       'tell leo rossi 8pm works', 'tell leo rossi - call me', 'tell leo rossi "call me"', 'tell leo rossi 2 minutes late', 'tell Leo Rossi 8pm works', 'tell Leo Rossi: call me',
-      'tell Leo Rossi - call me', 'tell leo rossi:']) {
+      'tell Leo Rossi - call me', 'tell leo rossi:', 'tell Leo Smith-Ray hi', 'send the deck to Leo Smith-Ray', 'tell Leo Smith-Ray the deck is ready', 'tell Leo Rossi- call me',
+      'tell Leo Rossi... call me', 'tell Leo Rossi; call me', 'tell Leo Rossi \u2014 call me']) {
       expect([text, peopleOtherSurname(text, HERE)]).toEqual([text, true]);
     }
   });
