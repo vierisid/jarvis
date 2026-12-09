@@ -462,8 +462,9 @@ What holds for all of them:
     report to anna verdi asap"); all in small letters a word looks like a
     surname, and such a send ("send anna urgent notes") is asked about
     rather than going to the Anna he knows. An initial that is not hers
-    ("Anna B.") and a joined surname, a capital on each side, that is not
-    hers whole ("Anna Rossi-X") are somebody else (`src/authority/surname.ts`).
+    ("Anna B.") and a joined surname that is not hers whole ("Anna
+    Rossi-X", "Anna Rossi-verdi"; not "Follow-up", "Re-send", "X-ray")
+    are somebody else (`src/authority/surname.ts`).
     There is no store of saved
     contacts yet: `byName` is how one would be handed in.
     **What earlier turns read goes with the next ones (3 December 2026).**

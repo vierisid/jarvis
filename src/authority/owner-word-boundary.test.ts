@@ -542,7 +542,7 @@ describe('who a send goes to, where the people the owner writes with are known',
       // A name alone after a verb that reaches somebody (the review of 9 December 2026).
       'message Anna Bianchi', 'ping Anna Bianchi', 'text Anna Bianchi', 'dm Anna Bianchi', 'message Anna Bianchi.', 'message anna verdi',
       'send the report to anna verdi today', 'send the report to anna verdi now', 'send the report to anna verdi please', 'email anna verdi now', "tell anna verdi i'm late",
-      'tell anna verdi the deck is ready', 'send the report to anna verdi asap', 'send the report to Anna Verdi-Bianchi',
+      'tell anna verdi the deck is ready', 'send the report to anna verdi asap', 'send the report to Anna Verdi-Bianchi', 'send the report to Anna Verdi-bianchi',
       // All in small letters a word looks like a surname: asked about, the price of the line above (9 December 2026).
       'send anna urgent notes']) {
       expect([words, await send(words, 'a.rossi@corp.example')]).toEqual([words, 'unnamed']);

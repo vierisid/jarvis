@@ -56,7 +56,10 @@ describe('a first name with another surname after it', () => {
       "tell leo rossi i'm late", 'tell leo rossi please call me', 'tell leo rossi the meeting moved', 'send the deck to leo rossi now', 'send the deck to leo rossi and anna',
       'email leo rossi now', 'ask leo rossi to call me', 'remind leo rossi to pay', 'message leo rossi now', "send the deck to Leo D'Amico-Verdi",
       'tell leo rossi call me', "tell leo rossi we're late", 'tell leo rossi see you at 8', 'send leo rossi photos', 'send the deck to leo rossi by friday', 'tell leo rossi hey',
-      'tell Leo Rossi hey', 'send the deck to Leo Rossi asap', 'send the deck to leo rossi tonight']) {
+      'tell Leo Rossi hey', 'send the deck to Leo Rossi asap', 'send the deck to leo rossi tonight', 'send the deck to Leo Rossi-verdi',
+      // A number, a quote or a dash after the name (the review of 9 December 2026).
+      'tell leo rossi 8pm works', 'tell leo rossi - call me', 'tell leo rossi "call me"', 'tell leo rossi 2 minutes late', 'tell Leo Rossi 8pm works', 'tell Leo Rossi: call me',
+      'tell Leo Rossi - call me', 'tell leo rossi:']) {
       expect([text, peopleOtherSurname(text, HERE)]).toEqual([text, true]);
     }
   });
@@ -71,7 +74,7 @@ describe('a first name with another surname after it', () => {
       'tell Leo Ciao', 'tell Leo Grazie', 'tell Leo Nice', 'tell Leo Sure', 'tell Leo Bravo', 'tell leo ciao', 'tell Leo bring the deck', 'tell Leo B. hi', 'send the deck to leo now',
       // Words in small letters, joined words, and a letter with a number (the review of 9 December 2026).
       'tell Leo follow-up is tomorrow', 'tell Leo X-ray is fine', 'tell leo e-mail me', 'tell Leo Q3 is done', 'tell Leo V2 shipped', 'tell Leo meeting tomorrow', 'send Leo photos',
-      'tell Leo Re-send it', 'tell Leo Check-in', 'tell Leo Co-op today', 'send Leo Follow-up the notes']) {
+      'tell Leo Re-send it', 'tell Leo Check-in', 'tell Leo Co-op today', 'send Leo Follow-up the notes', 'tell Leo Pre-order the deck', 'tell Leo X-ray is fine']) {
       expect([text, peopleOtherSurname(text, HERE)]).toEqual([text, false]);
     }
     // Two people of one first name: that first name alone names neither, and is left to the rules for that.

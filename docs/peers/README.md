@@ -1073,7 +1073,9 @@ Anna hi", "I need Leo and Anna to know I am late", "I need Leo, Anna too, to kno
      else too, whatever follows ("tell leo rossi call me"); "tell Leo bring the deck" is not, nor
      is "tell leo ciao". All in small letters a word and a surname look alike, so "tell leo
      meeting tomorrow" is taken for a whole name nobody has and said not to be caught: that is
-     the price of "tell leo rossi call me" not going to the Leo there is.
+     the price of "tell leo rossi call me" not going to the Leo there is. A number, a quote, a
+     dash or a colon after the surname ends the name too ("tell Leo Rossi: call me", so "tell
+     Leo Ciao: see you" is declined as well).
      "message Leo Verdi" is somebody else; after "message", "ping" a name may be all there is.
      An initial that is not his ("Leo R.") is
      somebody else. Said in the fixed words, nothing goes and the line says "I did not catch
