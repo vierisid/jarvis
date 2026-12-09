@@ -10,7 +10,7 @@
  * what guards the machine that their words do not name. The rows below that
  * said `unasked-command` or `unasked-install` say `go` since that day.
  */
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { ActionCategory } from '../roles/authority.ts';
 import { resolveToolGate } from './tool-action-map.ts';
 import { inTurnOf } from './standing-fixture.ts';
