@@ -154,6 +154,23 @@ describe('a look that is refused until later', () => {
     expect(waiting()[0]!.check?.()).toBe(true);
   });
 
+  test('a rest line that went unsaid leaves the day free: the next rest that day is said', async () => {
+    let until = AT + 2 * HOUR;
+    const h = harness({ think: () => { throw new NotchResting(until); } });
+    let free: () => void = () => {};
+    h.inbox.add({ id: 'busy', subject: 'busy', class: 'person', speaks: true, asked: true, title: () => ['busy'], play: () => new Promise((resolve) => { free = () => resolve('settled'); }) });
+    expect(await h.rests()).toBe('looked');
+    // The rest ends while the notch is still held: the line goes unsaid.
+    h.state.now = AT + 2 * HOUR + 1000;
+    free();
+    await settle();
+    // Refused again the same day: it is said now.
+    until = AT + 6 * HOUR;
+    h.state.front = { name: 'Notion', site: '' };
+    expect(await h.rests()).toBe('looked');
+    expect(h.said()).toBe('I have stopped looking at your windows by myself until 16:00. The allowance for what I do unasked is used up. What you ask me still works.');
+  });
+
   test('before five in the morning, a rest until later that same morning is not "tomorrow"', async () => {
     const early = new Date(2026, 10, 18, 2, 0).getTime();
     const h = harness({ think: () => { throw new NotchResting(new Date(2026, 10, 18, 9, 0).getTime()); } });

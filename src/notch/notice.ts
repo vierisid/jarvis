@@ -420,14 +420,16 @@ export function attachNotchNotice(deps: NotchNoticeDeps): NotchNotice {
           // Said once a day: refused again after the first rest ended, the Settings row says it, and the notch
           // does not (review of 7 December 2026, C15).
           // A line that still waits says the rest as it is when it is shown; the day counts as said when it is.
-          if (restSaidDay === notchDayOf(now()) || deps.inbox.has(NOTICE_REST_ID)) return;
+          // One that waits is put again in its place, so it may speak up anew; not the one that is being said.
+          if (restSaidDay === notchDayOf(now()) || deps.inbox.showing() === NOTICE_REST_ID) return;
           deps.inbox.add({
             id: NOTICE_REST_ID, subject: 'notice:rest', class: 'rest', speaks: true, once: true,
             title: () => ['What I do by myself is resting until ', { em: restWords() }, '.'],
             check: () => now() < restUntil,
             play: async (stage) => {
-              restSaidDay = notchDayOf(now());
               await stage.say(['I have stopped looking at your windows by myself until ', { em: restWords() }, '. The allowance for what I do unasked is used up. What you ask me still works.'], 6000, { mood: 'sorry' });
+              // Said: the day counts as said. A line cut before it was said leaves it free.
+              restSaidDay = notchDayOf(now());
               return 'settled';
             },
           });
