@@ -340,6 +340,17 @@ describe('make an agent', () => {
     // Said at the end of the sentence, after the whole job, they are the schedule's.
     expect(agentSentence('can you make an agent that sends the report every 2 weeks on Monday')).toEqual({ when: 'Monday at 9:00', job: 'send the report', weeks: 2 });
     expect(agentSentence('make an agent that sends the report fortnightly')).toEqual({ when: 'Monday at 9:00', job: 'send the report', weeks: 2 });
+    // Said after the day or the hour, apart from the job, or around a comma: still the schedule's (the review of phase 1).
+    for (const [said, when, job] of [
+      ['every Monday at 9 send the report every other week', 'Monday at 9:00', 'send the report'],
+      ['every Monday send the report every 2 weeks', 'Monday at 9:00', 'send the report'],
+      ['make an agent that sends the report every Monday, fortnightly', 'Monday at 9:00', 'send the report'],
+      ['make an agent that sends me the report every Monday at 9 every 2 weeks', 'Monday at 9:00', 'send me the report'],
+      ['make an agent that sends the report at 9 every 2 weeks on Monday', 'Monday at 9:00', 'send the report'],
+      ['every Monday and Friday at 9 every 2 weeks send the report', 'Monday and Friday at 9:00', 'send the report'],
+      ['every Monday at 9, every other week, send the report', 'Monday at 9:00', 'send the report'],
+      ['make an agent that sends the report on every other Monday', 'Monday at 9:00', 'send the report'],
+    ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job, weeks: 2 }]);
     // Said first, but the job that is left is not the owner's own words: the hour was taken out of it. No agent.
     expect(agentSentence('every 2 weeks tell Sam every day at 9 the numbers')).toBeNull();
   });

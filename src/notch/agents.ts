@@ -200,10 +200,19 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   // On every so many weeks ("every 2 weeks on Monday at 9"): read as the week it is on, and kept as that many.
   // Only when the weeks are said in the schedule itself: "every day send me the fortnightly report" is every
   // day, and its job is the fortnightly report, word for word (review of 7 December 2026, C1).
+  // Read with the weeks said by the week ("every 2 weeks on Monday" as "every Monday"), and, when the day or the
+  // hour is said elsewhere ("every Monday at 9 send the report every other week"), with the weeks taken out.
   const found = weeksIn(rest);
-  const weekly = found ? scheduleIn(found.text, stored) : null;
-  const every = found && weekly && weeksInSchedule(rest, found, weekly.rest) ? found : null;
-  const schedule = every ? weekly : scheduleIn(rest, stored);
+  let every: typeof found = null;
+  let schedule: ReturnType<typeof scheduleIn> = null;
+  if (found) {
+    const without = `${rest.slice(0, found.at)} ${rest.slice(found.end)}`.replace(/\s+/g, ' ').replace(/(?:\s*,)+\s*,/g, ',').replace(/^[\s,]+|[\s,]+$/g, '');
+    for (const text of [found.text, without]) {
+      const read = scheduleIn(text, stored);
+      if (read && weeksInSchedule(rest, found, read.rest)) { every = found; schedule = read; break; }
+    }
+  }
+  if (!every) schedule = scheduleIn(rest, stored);
   if (schedule) {
     const job = told ? plainVerb(schedule.rest) : schedule.rest;
     // Said without the word agent, what follows the schedule has to be
@@ -294,7 +303,8 @@ function weeksIn(text: string): { text: string; weeks: number; at: number; end: 
     const day = new RegExp(`^(?:${WEEK_DAY})\\b`, 'i').test(after);
     return { weeks, at: some.index, end, text: `${text.slice(0, some.index)}${day ? 'every ' : 'weekly '}${after}`.replace(/\s+/g, ' ').trim() };
   }
-  const other = new RegExp(`\\b(every|each)\\s+(?:other|second|2nd)\\s+(?=${WEEK_DAY}\\b)`, 'i').exec(text);
+  // "on every other Monday": the "on" goes with it, and the day stays.
+  const other = new RegExp(`(?:\\bon\\s+)?\\b(?:every|each)\\s+(?:other|second|2nd)\\s+(?=${WEEK_DAY}\\b)`, 'i').exec(text);
   if (other) return { weeks: 2, at: other.index, end: other.index + other[0].length, text: `${text.slice(0, other.index)}every ${text.slice(other.index + other[0].length)}` };
   const word = /\b(?:fortnightly|bi-?weekly|every\s+fortnight)\b(?:\s+on\b)?\s*/i.exec(text);
   if (word) {
@@ -314,9 +324,14 @@ function weeksIn(text: string): { text: string; weeks: number; at: number; end: 
  */
 function weeksInSchedule(text: string, found: { at: number; end: number }, job: string): boolean {
   const trim = (said: string): string => said.replace(/^[\s,;:-]+|[\s,;:-]+$/g, '');
-  const before = trim(text.slice(0, found.at));
-  if (!before) return text.slice(found.end).includes(trim(job));
-  return trim(job) === before;
+  const what = trim(job);
+  if (!what) return false;
+  // The job is word for word as it was said, on one side of the weeks: the rest of the sentence went to the
+  // schedule. After them, they opened what was said or followed its day or hour.
+  if (text.slice(found.end).includes(what)) return true;
+  // Before them, the weeks close the sentence or follow its day or hour. Not when the job says something of its
+  // own that the weeks may be about: "remind me that payroll is every 2 weeks".
+  return text.slice(0, found.at).includes(what) && !/\b(?:that|which|who|whose|because|when|whenever|if|whether|is|are|was|were)\b/i.test(what);
 }
 
 export interface NotchAgent {
