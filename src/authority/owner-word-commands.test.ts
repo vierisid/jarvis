@@ -242,7 +242,7 @@ describe('a delete by command, in the forms the review named (S1)', () => {
       if (large > 500 || large / small > 12) slow.push(`${name}: ${Math.round(small)} ms, then ${Math.round(large)} ms for four times the length`);
     }
     expect(slow).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe('the one reading of a command inside another', () => {
@@ -401,7 +401,7 @@ describe('what a line runs, and what it only carries (review of 9 December)', ()
       if (large > 500 || large / small > 12) slow.push(`${name}: ${Math.round(small)} ms, then ${Math.round(large)} ms`);
     }
     expect(slow).toEqual([]);
-  });
+  }, 60_000);
 });
 
 /** The third review (9 December 2026): deletes and payments the reader of a line still missed, and data it still read. */

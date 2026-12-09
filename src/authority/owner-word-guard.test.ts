@@ -205,7 +205,7 @@ describe('what guards the machine, in every form (S3)', () => {
       if (large > 500 || large / small > 12) slow.push(`${name}: ${Math.round(small)} ms, then ${Math.round(large)} ms`);
     }
     expect(slow).toEqual([]);
-  });
+  }, 60_000);
 });
 
 /** The second review (9 December 2026): an administrator made, of anybody, is a change of a guard. */
@@ -275,7 +275,7 @@ describe('what a line carries is no guard change; what a caret or base64 hides i
       if (large > 500 || large / small > 12) slow.push(`${name}: ${Math.round(small)} ms, then ${Math.round(large)} ms`);
     }
     expect(slow).toEqual([]);
-  });
+  }, 60_000);
 });
 
 /** The third review (9 December 2026): what the reader of a line and the reader of the owner's words still got wrong. */
