@@ -149,6 +149,28 @@ async function toBrain() {
   expect(host!.textContent).toContain("Pick a brain for Pillow.");
 }
 
+describe("provider tiles", () => {
+  // The hosted brain was renamed "Pillow AI" and kept the badge "JA" of its old name.
+  test("each tile's badge is made of letters of its own name, in order", async () => {
+    await toBrain();
+    const tiles = Array.from(host!.querySelectorAll(".obw-prov")).map((tile) => ({
+      name: tile.querySelector(".pn")?.firstChild?.textContent ?? "",
+      badge: tile.querySelector(".pd")?.textContent ?? "",
+    }));
+    expect(tiles.map((t) => t.name)).toContain("Pillow AI");
+    const inOrder = (badge: string, name: string) => {
+      let at = 0;
+      for (const letter of badge.toLowerCase()) {
+        at = name.toLowerCase().indexOf(letter, at);
+        if (at < 0) return false;
+        at++;
+      }
+      return badge.length > 0;
+    };
+    expect(tiles.filter((t) => !inOrder(t.badge, t.name))).toEqual([]);
+  });
+});
+
 describe("#1066 provider switch never carries a typed key", () => {
   test('voice preview failure releases Preview and leaves setup navigable', async () => {
     await toBrain(); await pick('LiteLLM'); await type(urlInput(), 'http://localhost:4000/v1');
