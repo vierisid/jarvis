@@ -1109,7 +1109,9 @@ it is.
      "Leo handles invoices", "Leo is in charge of shipping" give a role when what follows is
      a role people have or the work of an office (`CHARGE_WORK`: invoices, refunds, payroll,
      hiring...). "Leo handles drinks", "Leo handles the meeting", "Leo is responsible for the
-     delay" give none; with the word "role" any word or two is one. "Is on" only with a team: "Leo is on payroll" is no role.
+     delay" give none; with the word "role" any word or two is one. "Leo is on support" (on call
+     for it) and "Leo is on call" are roles, "Leo is on payroll" is none. "Is in" only with a
+     department: "Leo is in sales" is a role, "Leo is in testing" none.
      A place is never a role, with "role" said or not: "Leo is in the office", "Anna is on
      reception", "Leo works in the warehouse", "Leo's role is front desk" or "at reception".
      Nor is what somebody does today ("Leo handles it today"); "weekend support" is a role. A role already given is replaced only

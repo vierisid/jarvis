@@ -164,6 +164,8 @@ Leo is the admin today => read+turn
 Leo handles invoices => people: Give Leo a role.
 Leo is our accountant => people: Give Leo a role.
 Leo's role is sales => people: Give Leo a role.
+Leo is on support => people: Give Leo a role.
+Leo is in testing => read+turn
 # questions
 how do I cook rice => read+turn
 how do I export this as PDF => point(how; list and picture of the window to the model)+turn

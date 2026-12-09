@@ -1726,6 +1726,8 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   const CHARGE_WORK = '(?:invoices|invoicing|refunds|returns|orders|payments|accounts|accounts payable|accounts receivable|contracts|hiring|onboarding|complaints|customer complaints|customers|clients|bookings|scheduling|purchasing|inventory|deliveries|suppliers|vendors|support tickets|tickets|expenses|taxes|bookkeeping)';
   /** Roles that are set by a plain "Leo is support": the ones people have. Any other word needs "role" said ("Leo's role is field tech"). */
   const ROLE_KNOWN = '(?:customer support|customer success|customer service|support|success|sales|design|designer|finance|accounting|accountant|bookkeeping|legal|lawyer|marketing|engineering|engineer|developer|development|dev|product|ops|operations|hr|recruiting|admin|assistant|ceo|cto|cfo|coo|founder|intern|manager|pm|qa|testing|billing|payroll|security|data|research|content|social|pr|press|partnerships|procurement|logistics|shipping)';
+  /** The roles that are also a department somebody is in: "Leo is in sales". */
+  const ROLE_DEPARTMENT = /^(?:sales|marketing|finance|hr|engineering|legal|operations|ops|product|design|support|accounting|research|procurement|logistics|recruiting|customer success|customer support|customer service|partnerships|content|billing|shipping|bookkeeping|payroll)$/i;
   const ROLE_TAIL = '(?:\\s+(?:team|people|person|guys?|folks|lead|contact|desk))?';
   /** A role as it is kept: lower case, one space between words, no article. Null when it is none. */
   const roleWord = (text: string): string | null => {
@@ -1761,9 +1763,15 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
         const named = new RegExp(`^(?:${them}(?:'s|’s) role is|the role of ${them} is|(?:set|make|change) ${them}(?:'s|’s) role (?:to|as)|give ${them} the role(?: of)?|${them} has the role(?: of)?)\\s+(.+)$`, 'iu').exec(said);
         if (named) { const role = roleWord(named[1]!); return role ? { person: one, role } : null; }
         const plain = new RegExp(`^(?:${them} (?:is|does|handles|runs|leads|covers|is in|is on|works in|works on|is in charge of|is responsible for)|make ${them}|set ${them} as)\\s+((?:(?:our|the|my)\\s+)?${ROLE_KNOWN}${ROLE_TAIL})$`, 'iu').exec(said);
+        // "Leo is on call": the on-call duty is his role.
+        if (new RegExp(`^${them} is on call$`, 'iu').test(said)) return { person: one, role: 'on call' };
         if (plain) {
-          // "Leo is on payroll" is somebody paid, "Leo is on the support team" a role: "is on" only with a team.
-          if (new RegExp(`^${them} is on `, 'iu').test(said) && !/\s(?:team|people|folks|guys?)$/i.test(plain[1]!)) return null;
+          // "Leo is on support" (on call for it) and "Leo is on the support team" are roles; "Leo is on payroll" is
+          // somebody paid (the reviews of 9 December 2026).
+          if (new RegExp(`^${them} is on `, 'iu').test(said) && /^(?:(?:our|the|my)\s+)?payroll$/i.test(plain[1]!)) return null;
+          // "Leo is in sales" is a department; "Leo is in testing" or "in security" may be where he is, or what is
+          // happening to him: "is in" only with a department (`ROLE_DEPARTMENT`).
+          if (new RegExp(`^${them} (?:is in|works in) `, 'iu').test(said) && !ROLE_DEPARTMENT.test(plain[1]!.replace(/^(?:our|the|my)\s+/i, '').replace(/\s+(?:team|people|folks|guys?)$/i, ''))) return null;
           const role = roleWord(plain[1]!.replace(/\s+(?:team|people|folks|desk|guys?)$/i, ''));
           return role ? { person: one, role } : null;
         }

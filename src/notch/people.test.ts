@@ -5176,7 +5176,8 @@ describe('a role for each person of the organisation', () => {
       'Leo is responsible for the delay', 'Leo is responsible for delays', 'Leo takes care of the kids', 'Leo looks after my cat', 'Leo handles the meeting', 'Leo handles it well',
       'Leo handles all invoices', 'Leo is in charge of lunch', "Leo's role is at reception", "Leo's role is in the office", "Leo's role is the meeting rooms", "Leo's role is the offices downstairs",
       'Leo is on payroll', 'Leo is on the payroll', 'Leo is in the office now',
-      'Leo handles drinks', 'Leo is in charge of music', 'Leo handles pressure', 'Leo is responsible for snacks', 'Leo handles groceries']) {
+      'Leo handles drinks', 'Leo is in charge of music', 'Leo handles pressure', 'Leo is responsible for snacks', 'Leo handles groceries',
+      'Leo is in testing', 'Leo is in security', 'Leo is in development', 'Leo is on the reception desk', 'Leo is on the front desk']) {
       expect([said, routes(sam, said)]).toEqual([said, null]);
     }
     expect(sam.store.meta(`role:${LEO}`)).toBeNull();
@@ -5187,7 +5188,9 @@ describe('a role for each person of the organisation', () => {
     const { sam } = await org();
     for (const [said, role] of [['Leo handles invoices', 'invoices'], ['Leo is our accountant', 'accountant'], ["Leo's role is sales", 'sales'], ['Leo is responsible for payroll', 'payroll'],
       ['Leo is in charge of shipping', 'shipping'], ['Leo is in sales', 'sales'], ["Leo's role is weekend support", 'weekend support'], ["Leo's role is morning shift", 'morning shift'],
-      ['Leo is support now', 'support'], ['Leo handles customer complaints', 'customer complaints'], ['Leo handles refunds', 'refunds'], ['Leo is responsible for marketing', 'marketing']] as const) {
+      ['Leo is support now', 'support'], ['Leo handles customer complaints', 'customer complaints'], ['Leo handles refunds', 'refunds'], ['Leo is responsible for marketing', 'marketing'],
+      // The review of 9 December 2026: on call for a role, and the on-call duty itself.
+      ['Leo is on support', 'support'], ['Leo is on sales', 'sales'], ['Leo is on call', 'on call'], ['Leo runs payroll', 'payroll'], ['Leo works in marketing', 'marketing']] as const) {
       expect([said, routes(sam, said)]).toEqual([said, 'Give Leo a role.']);
       sam.people.route(said)!.run();
       await settle();
