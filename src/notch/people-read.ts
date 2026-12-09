@@ -88,15 +88,17 @@ const RESERVED_NAME_WORDS = new Set([
   // Several, anybody, nobody.
   'everyone', 'everybody', 'all', 'team', 'anyone', 'anybody', 'someone', 'somebody', 'nobody', 'noone', 'none',
   'people', 'staff', 'group', 'others', 'other', 'both', 'each', 'every', 'the', 'a', 'an', 'some', 'any', 'no', 'one',
-  'else', 'rest', 'guys', 'folks', 'crew', 'gang', 'yall', "y'all", 'ya', 'u', 'thee', 'whoever', 'whomever',
+  'rest', 'guys', 'folks', 'crew', 'yall', "y'all", 'ya', 'u', 'thee', 'whoever', 'whomever',
   // The product.
   'pillow', 'jarvis', 'notch', NOTCH_NAME.toLowerCase(),
 ]);
+/** Words that join names into a list. */
+const JOINS = new Set(['and', 'or', 'plus', 'with', 'n', 'also', 'nor']);
 const RESERVED_ROLE = new RegExp(`^(?:(?:the|our|my|a|an)\\s+)?${NOTCH_ROLE_KNOWN}${NOTCH_ROLE_TAIL}$`, 'iu');
 
 /**
  * Whether a name chosen by somebody else is also words the owner says: 'whole' when the whole name is (a word
- * of `RESERVED_NAME_WORDS` or a role, or only such words: "Me", "The Team", "Support"), 'first' when only its
+ * of `RESERVED_NAME_WORDS` or a role, only such words, or a list: "Me", "The Team", "Support", "Leo and Anna"), 'first' when only its
  * first word is ("Them Rossi"). Either way the name is matched only with a mark after it (src/notch/people.ts):
  * a teammate called "me when" or "The Client" would otherwise catch "ping me when..." or "tell the client...".
  */
@@ -105,7 +107,8 @@ export function peopleNameReserved(name: string): 'whole' | 'first' | null {
   const words = name.normalize('NFKC').toLowerCase().replace(/[\u2019]/gu, "'").replace(/[^\p{L}\p{N}\s']/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
   if (words.length === 0) return null;
   const reserved = (word: string): boolean => RESERVED_NAME_WORDS.has(word) || RESERVED_ROLE.test(word);
-  if (RESERVED_ROLE.test(words.join(' ')) || words.every(reserved)) return 'whole';
+  // A name that reads as a list ("Leo and Anna") would take a word meant for two people here.
+  if (RESERVED_ROLE.test(words.join(' ')) || words.every(reserved) || (words.length > 1 && words.some((word) => JOINS.has(word)))) return 'whole';
   return reserved(words[0]!) ? 'first' : null;
 }
 
@@ -121,7 +124,7 @@ export function peopleNamed(text: string, people: readonly { name: string; reser
     const whole = person.name.replace(/\s+/g, ' ').trim();
     const first = whole.split(' ')[0] ?? '';
     if (!whole) return;
-    const alone = people.filter((other) => (other.name.trim().split(/\s+/)[0] ?? '').toLowerCase() === first.toLowerCase()).length === 1 && !person.reserved;
+    const alone = people.filter((other) => !other.reserved && (other.name.trim().split(/\s+/)[0] ?? '').toLowerCase() === first.toLowerCase()).length === 1 && !person.reserved;
     for (const name of alone && first !== whole ? [whole, first] : [whole]) {
       if (name.length < 2) continue;
       // A name that is also a word is a name only as it is written: with its capital.
@@ -188,7 +191,7 @@ export function peopleOtherSurname(text: string, people: readonly { name: string
     const whole = person.name.replace(/\s+/g, ' ').trim();
     const [first = '', ...rest] = whole.split(' ');
     if (rest.length === 0 || first.length < 2 || person.reserved) continue;
-    if (people.filter((other) => (other.name.trim().split(/\s+/)[0] ?? '').toLowerCase() === first.toLowerCase()).length !== 1) continue;
+    if (people.filter((other) => !other.reserved && (other.name.trim().split(/\s+/)[0] ?? '').toLowerCase() === first.toLowerCase()).length !== 1) continue;
     const theirs = rest.map((part) => part.toLowerCase());
     // A first name that is also a word ("will") is a name only with its capital, as `peopleNamed` reads it.
     const strict = WORD_NAMES.has(first.toLowerCase());

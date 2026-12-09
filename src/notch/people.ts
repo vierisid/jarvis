@@ -665,7 +665,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const people = others().slice().sort((a, b) => b.name.length - a.name.length);
     for (const one of people) {
       const first = one.name.split(' ')[0]!;
-      const alone = people.filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
+      const alone = people.filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
       for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) {
         const found = new RegExp(`^(?:(?:please|ok|okay|hey|jarvis|pillow|can you|could you|would you)[,\\s]+)*(tell|message|ping|ask)\\s+${escaped(name)}(?![\\p{L}\\p{N}'\u2019])([\\s,:]*)(.*)$`, 'iu').exec(said);
         if (!found) continue;
@@ -709,7 +709,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const ways: { name: string; person: PeerPerson }[] = [];
     for (const one of all) {
       const first = one.name.split(' ')[0]!;
-      const alone = all.filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
+      const alone = all.filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
       for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) ways.push({ name, person: one });
     }
     if (ways.length < 2) return null;
@@ -910,7 +910,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const ways: { name: string; person: PeerPerson }[] = [];
     for (const one of people) {
       const first = one.name.split(' ')[0]!;
-      const alone = people.filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
+      const alone = people.filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
       for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) ways.push({ name, person: one });
     }
     if (ways.length === 0) return null;
@@ -963,7 +963,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const said = text.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(new RegExp(`^${LEAD}`, 'iu'), '');
     for (const one of others().slice().sort((a, b) => b.name.length - a.name.length)) {
       const firstName = one.name.split(' ')[0]!;
-      const alone = others().filter((other) => other.name.split(' ')[0]!.toLowerCase() === firstName.toLowerCase()).length === 1 && !one.reserved;
+      const alone = others().filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === firstName.toLowerCase()).length === 1 && !one.reserved;
       for (const name of alone && firstName !== one.name ? [one.name, firstName] : [one.name]) {
         const them = `${escaped(name)}(?:(?:'s|’s|s|')?\\s+${MACHINE})?`;
         // Asking for it back.
@@ -1009,7 +1009,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const verb = '(?:send|share|give|forward|pass|hand)';
     for (const one of others().slice().sort((a, b) => b.name.length - a.name.length)) {
       const first = one.name.split(' ')[0]!;
-      const alone = others().filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
+      const alone = others().filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
       for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) {
         const them = `${escaped(name)}(?:(?:'s|’s|s|')?\\s+${MACHINE})?`;
         const found = new RegExp(`^${verb}\\s+${them}\\s+((?:my|the)\\s+agent\\s+)?(.+)$`, 'iu').exec(said) ?? new RegExp(`^${verb}\\s+((?:my|the)\\s+agent\\s+)?(.+?)\\s+(?:to|with)\\s+${them}$`, 'iu').exec(said);
@@ -1115,7 +1115,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const verb = '(?:send|show|share|forward|give|pass)';
     for (const one of others().slice().sort((a, b) => b.name.length - a.name.length)) {
       const first = one.name.split(' ')[0]!;
-      const alone = others().filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
+      const alone = others().filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
       for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) {
         const them = `${escaped(name)}(?:(?:'s|’s|s|')?\\s+${MACHINE})?`;
         if (new RegExp(`^${verb}\\s+${them}\\s+${it}$`, 'iu').test(said) || new RegExp(`^${verb}\\s+${it}\\s+(?:to|with)\\s+${them}$`, 'iu').test(said)) return one;
@@ -1222,7 +1222,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const said = text.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(new RegExp(`^${LEAD}`, 'iu'), '').replace(/,?\s+now$/i, '');
     for (const one of others().slice().sort((a, b) => b.name.length - a.name.length)) {
       const first = one.name.split(' ')[0]!;
-      const alone = others().filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
+      const alone = others().filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
       for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) {
         const them = escaped(name);
         if (new RegExp(`^(?:${them} has no role|(?:remove|clear|forget|delete) ${them}(?:'s|’s) role|${them}(?:'s|’s) role is (?:none|nothing))$`, 'iu').test(said)) return { person: one, role: '' };
@@ -1355,7 +1355,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const said = text.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(new RegExp(`^${LEAD}`, 'iu'), '');
     for (const one of others().slice().sort((a, b) => b.name.length - a.name.length)) {
       const first = one.name.split(' ')[0]!;
-      const alone = others().filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
+      const alone = others().filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
       for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) {
         const them = `${escaped(name)}(?:(?:'s|’s|s|')?\\s+${MACHINE})?`;
         const answers = [`(?:let|allow)\\s+${them}\\s+(?:have|get)\\s+answers\\s+without\\s+asking(?:\\s+me)?`, `answer\\s+${them}(?:(?:'s|’s)\\s+questions)?\\s+(?:yourself|by yourself|without\\s+asking(?:\\s+me)?)`,
@@ -1379,7 +1379,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   /** How one person is named in a sentence: by the whole name, and by the first when nobody else here has it. */
   const calledAs = (one: PeerPerson, people: readonly PeerPerson[]): string[] => {
     const first = one.name.split(' ')[0]!;
-    const alone = people.filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
+    const alone = people.filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
     return (alone && first !== one.name ? [one.name, first] : [one.name]).map((name) => `(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}'’])`);
   };
   /** Who is named together with somebody in a sentence: "Leo and Anna", "Anna, Leo and Sam", "Leo & Anna". */
@@ -1629,7 +1629,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const people = others().slice().sort((a, b) => b.name.length - a.name.length);
     for (const one of people) {
       const first = one.name.split(' ')[0]!;
-      const alone = people.filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
+      const alone = people.filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
       for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) {
         const theirs = `(?<![\\p{L}\\p{N}])${escaped(name)}(?:'s|’s|s|')?\\s+${MACHINE}(?![\\p{L}\\p{N}])`;
         const found = new RegExp(`^(.*?)(?:\\b(?:from|on|in|at|off|of|to|into|onto|inside|through|via|using|with)\\s+)?${theirs}(.*)$`, 'iu').exec(said);
@@ -1654,7 +1654,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const people = others().slice().sort((a, b) => b.name.length - a.name.length);
     for (const one of people) {
       const first = one.name.split(' ')[0]!;
-      const alone = people.filter((other) => other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
+      const alone = people.filter((other) => !other.reserved && other.name.split(' ')[0]!.toLowerCase() === first.toLowerCase()).length === 1 && !one.reserved;
       for (const name of alone && first !== one.name ? [one.name, first] : [one.name]) {
         const them = `(?<![\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}'’])`;
         const found = new RegExp(`^${LEAD}${BRING}(?:\\s+(?:me|us))?\\s+(.+?)\\s+from\\s+${them}$`, 'iu').exec(said)

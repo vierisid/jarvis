@@ -508,6 +508,18 @@ describe('managed by hosting', () => {
     expect(sentTo(sam)).toEqual([CLIENT]);
   });
 
+  test('a roster name that reads as a list of teammates does not take a word meant for them', async () => {
+    const LIST = 'Lis000000000000000000J';
+    const sam = await managedWith([{ id: LEO, name: 'Leo Bianchi' }, { id: ANNA, name: 'Anna Rossi' }, { id: LIST, name: 'Leo and Anna' }]);
+    expect(await sam.say('tell Leo and Anna the meeting moved')).toBe(true);
+    expect(sam.said()).toStartWith('Telling Leo Bianchi and Anna Rossi: The meeting moved');
+    await sam.done();
+    expect(sentTo(sam).sort()).toEqual([ANNA, LEO].sort());
+    await sam.done();
+    expect(await sam.say('tell Leo hi')).toBe(true);
+    expect(sam.said()).toStartWith('Telling Leo Bianchi: Hi');
+  });
+
   test('a teammate called by a role word does not keep the owner from giving that role', async () => {
     const sam = await managedWith(reservedTeam());
     expect(await sam.say('Leo is support')).toBe(true);

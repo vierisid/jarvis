@@ -176,9 +176,9 @@ describe('what the model answered', () => {
 describe('a name that is also words the owner says', () => {
   test('is reserved whole, by its first word, or not at all', () => {
     for (const name of ['Me', 'them', 'Everyone', 'The Team', 'Support', 'the sales team', 'Pillow', 'Jarvis', 'Notch', 'No One', 'Him']) expect(peopleNameReserved(name)).toBe('whole');
-    for (const name of ['Them Rossi', 'Me Too Lee', 'Dev Patel', 'Pillow Smith', 'The Client', 'Them-Rossi']) expect(peopleNameReserved(name)).toBe('first');
-    for (const name of ['No-One', 'No-One Else', 'The Guys', 'Everyone Else', 'The Rest', 'Y\'all']) expect(peopleNameReserved(name)).toBe('whole');
-    for (const name of ['Leo Bianchi', 'Ada', 'Hermione', 'Meg', 'Theo', 'Will Smith', 'Rossi Them']) expect(peopleNameReserved(name)).toBeNull();
+    for (const name of ['Them Rossi', 'Me Too Lee', 'Dev Patel', 'Pillow Smith', 'The Client', 'Them-Rossi', 'No-One Else', 'Everyone Else']) expect(peopleNameReserved(name)).toBe('first');
+    for (const name of ['No-One', 'Leo and Anna', 'Sam or Max', 'The Guys', 'The Rest', 'Y\'all']) expect(peopleNameReserved(name)).toBe('whole');
+    for (const name of ['Leo Bianchi', 'Ada', 'Hermione', 'Meg', 'Theo', 'Will Smith', 'Rossi Them', 'Gang Li', 'Else Muller', 'Andrea Orsini']) expect(peopleNameReserved(name)).toBeNull();
   });
 
   test('its first word alone names nobody, in a sentence and beside others', () => {
