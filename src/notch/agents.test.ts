@@ -497,6 +497,11 @@ describe('make an agent', () => {
       ['fortnightly send me my bi-weekly numbers', 'Monday at 9:00', 'send me my bi-weekly numbers'],
       ['every 2 weeks send Sam the summary of every other week', 'Monday at 9:00', 'send Sam the summary of every other week'],
     ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job, weeks: 2 }]);
+    // Weeks of a name with a day and an hour after them are a second cadence, and never lend their hour; weeks of a
+    // name with only their day are the job's (review of the eighth round).
+    for (const said of ['every 2 weeks send Sam the report for every other Friday at 4', 'every 2 weeks send Sam the summary of every other week every other Friday at 4',
+      'every 2 weeks send Sam the summary of every other week every other Friday']) expect([said, agentSentence(said)]).toEqual([said, null]);
+    expect(agentSentence('every 3 weeks remind me payroll is every other Friday')).toEqual({ when: 'Monday at 9:00', job: 'remind me payroll is every other Friday', weeks: 3 });
     // An opening "daily" before something to do is the schedule, and the weeks stay the job's, as for "every day".
     expect(agentSentence('daily send me the numbers every 3 weeks')).toEqual({ when: 'day at 9:00', job: 'send me the numbers every 3 weeks' });
     // A "daily" that names a thing is no second schedule beside the weeks (review of the fifth round).

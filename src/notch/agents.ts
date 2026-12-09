@@ -410,7 +410,7 @@ function weeksInSchedule(text: string, found: { at: number; end: number }, job: 
   // at 9 the numbers". "Weekly" and "daily" in a job are what a thing is called: "the weekly report".
   // Nor one that begins where a second schedule was cut out: "every 2 weeks and every Monday send me the numbers".
   // Nor one that still says weeks of its own: "fortnightly send Sam the numbers every 3 weeks".
-  if (said.length === 0 || /^(?:and|or|but)$/.test(said[0]!) || weeksOutsideNames(job) || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b`, 'i').test(job)) return false;
+  if (said.length === 0 || /^(?:and|or|but)$/.test(said[0]!) || weeksOutsideNames(job) || weeksOutsideNames(`${text.slice(0, found.at)} x ${text.slice(found.end)}`) || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b`, 'i').test(job)) return false;
   // Both ways: every word of the job was said outside the weeks, and every word said outside the weeks and the
   // job is a word of a time. A job that lost a word, or kept a day ("Friday sends me the report"), is not this.
   // In the order they were said: "the weekly report" is not "the report weekly".
@@ -434,8 +434,12 @@ function hideNamedWeeks(text: string): string {
 function weeksOutsideNames(job: string): boolean {
   let text = job;
   for (let hit = weeksIn(text); hit; hit = weeksIn(text)) {
-    if (!insideName(text, hit.at)) return true;
-    text = `${text.slice(0, hit.at)}${' '.repeat(hit.end - hit.at)}${text.slice(hit.end)}`;
+    // A name's weeks with a day or an hour after them are a cadence all the same: "the report for every other
+    // Friday at 4" (review of the eighth round).
+    const tail = text.slice(hit.end);
+    if (!insideName(text, hit.at) || new RegExp(`^\\s*(?:(?:on\\s+)?${WEEK_DAY}\\s+)?at\\b|^\\s*on\\s+${WEEK_DAY}\\b`, 'i').test(tail)) return true;
+    // Put by in a word that names nothing, so that a name word before it does not seem to stand before the next.
+    text = `${text.slice(0, hit.at)} x ${text.slice(hit.end)}`;
   }
   return false;
 }
