@@ -198,14 +198,19 @@ describe('what guards the machine, in every form (S3)', () => {
       ['a brace never closed', (n: number) => `{${','.repeat(n)}`],
       ['the same text written to many files not read', (n: number) => `printf "${'\\n'.repeat(n / 4)}"${' | tee $F'.repeat(n / 20)}`],
     ] as const) {
-      // The best of five runs: one run of a millisecond or two is mostly the machine's noise, and a loaded machine
-      // made 1 ms, then 15 ms of a line that reads in 1 ms, then 6 ms at best (measured 9 December 2026). The best
-      // of five keeps the meaning: four times the length must not cost much more than four times the time, and a
-      // read that grows with the square of the length (16 times) still fails.
-      const time = (text: string): number => Math.min(...[0, 1, 2, 3, 4].map(() => { const start = performance.now(); commandGuards(text); return performance.now() - start; }));
-      time(shape(1000));
-      const small = Math.max(time(shape(20_000)), 1);
-      const large = time(shape(80_000));
+      // The best of five runs of each length, the two lengths taken in turn after one run of each to warm up: one
+      // run of a millisecond or two is mostly the machine's noise (a loaded machine made 1 ms, then 15 ms of a line
+      // that reads in 1 ms, then 6 ms at best, 9 December 2026), and runs of one length all before the other would
+      // let the engine's later compiling favour the longer. It keeps the meaning: four times the length must not
+      // cost much more than four times the time, and a read that grows with the square of the length still fails.
+      const once = (text: string): number => { const start = performance.now(); commandGuards(text); return performance.now() - start; };
+      const [short, long] = [shape(20_000), shape(80_000)];
+      once(shape(1000)); once(short); once(long);
+      const shorts: number[] = [];
+      const longs: number[] = [];
+      for (let round = 0; round < 5; round++) { shorts.push(once(short)); longs.push(once(long)); }
+      const small = Math.max(Math.min(...shorts), 1);
+      const large = Math.min(...longs);
       if (large > 500 || large / small > 12) slow.push(`${name}: ${Math.round(small)} ms, then ${Math.round(large)} ms`);
     }
     expect(slow).toEqual([]);
