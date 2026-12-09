@@ -554,7 +554,7 @@ export class ManagedPeers {
     /** Hosting says the engine's device is gone for good: the engine must make a new one. */
     let gone = false;
     const text = await link.call('account', { action: 'login' }, {
-      // Hosting's server, and no other. The block in the system config was the yes, as making an organisation is for its host (rule 39).
+      // Hosting's server, and no other. The block in the system config was the yes, as making an organisation was for its host (retired rule 39).
       server: async (decision: PeerDecision) => {
         const live = this.options.config() ?? managed;
         const server = (() => { try { return new URL(live.serverUrl).host.toLowerCase(); } catch { return ''; } })();

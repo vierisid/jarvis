@@ -1149,8 +1149,8 @@ What happens:
 173. **Two dialogs are answered by the brain, and only these two** (rule 1 holds for every other).
      "Sign in at this server?" is answered yes only when the server is hosting's relays, and not
      sooner than a person could have read it (rule 7). The page is answered by handing it to
-     hosting. Like rule 39 for the host of an organisation: the block in the system config was
-     the yes. A question about another server, or a page that is not hosting's, is closed.
+     hosting. As retired rule 39 was for the host of an organisation: the block in the system
+     config was the yes. A question about another server, or a page that is not hosting's, is closed.
 174. **Only hosting's page goes to hosting, and nothing goes to a browser.** A page is hosting's
      when its origin and path are exactly those of `authorize_url`. Any other is sent nowhere.
      The page is never opened in a browser in managed mode (rule 9 has nothing to open).
@@ -1158,7 +1158,7 @@ What happens:
      one door, `redirect_uri` as plain http to 127.0.0.1 with a port and the path `/callback`, and
      exactly one `state`; a page that does not is not the engine's sign-in, and nothing of it is
      sent. The way back hosting answers must have that door's origin and path and that one state,
-     always. Anything else is not followed (rule 40, for the same reason). A second page that
+     always. Anything else is not followed (as retired rule 40 did, for the same reason). A second page that
      comes while one is being handed over is not sent, and after the brain stops nothing is
      knocked on. Hosting's answers are read under a cap in bytes.
 176. **What goes to hosting is signed.** The login and the roster are POSTs of
