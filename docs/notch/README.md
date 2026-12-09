@@ -425,6 +425,25 @@ What holds for all of them:
     in the call is never read: whoever wrote the call chose it. An address
     he wrote out himself names itself. Where nobody is known yet the old
     reading stands (`setOwnerWordPeople`, `wordsName`).
+    **Known by name: only whom he wrote to (9 December 2026).** The rule
+    above counted everybody on a thread read, by the name their own mail
+    chose: a mail from "Anna Rossi" <eve@evil.example> made "send Anna the
+    report" go to eve with nothing asked. His decision: known by name are
+    the people he has written to (To and Cc of his own mail, his Sent) and
+    his saved contacts; somebody who only wrote in is known by address
+    only (`notch_mail_known.wrote`, `OwnerWordPerson.byName`). Whom he
+    wrote to is read only from the threads his Sent lists: in a thread
+    that came in, a mail that says it is from him may be forged. (A forged
+    one that Gmail threads into one of his sent conversations still
+    counts: the page read shows no mark of what was really sent.) The name
+    of somebody he wrote to comes from his own mail, never from a header
+    of somebody else's; his own address is not kept at all. A name that
+    fits two people he knows by different addresses is asked about, as a
+    send to somebody his words do not name; the rest of the name decides
+    ("to Anna Rossi"). The question for an address of nobody he wrote to
+    says so: "an address I have not seen you write to". Addresses are
+    compared as written (accents count). There is no store of saved
+    contacts yet: `byName` is how one would be handed in.
     **What earlier turns read goes with the next ones (3 December 2026).**
     A new request started clean, though what a page or a file had said a
     moment ago was still in the conversation: text hidden there could act

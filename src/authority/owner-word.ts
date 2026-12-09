@@ -546,30 +546,41 @@ export function recipientSlot(words: string): string[] {
  * its own words.
  */
 export function wordsName(words: string, recipient: string, known?: readonly OwnerWordPerson[] | null): boolean {
-  const said = plain(words);
   const whole = plain(recipient).trim();
   if (!whole) return true;
-  const address = /[^\s<>"'(),;]+@[^\s<>"'(),;]+/.exec(whole)?.[0] ?? '';
-  if (address && said.includes(address)) return true;
+  // An address is compared as it is written, in lower case: stripping accents would make anna@muller.example the
+  // same as anna@müller.example, which is somebody else's domain. And as a whole: one he wrote out that only
+  // contains this one (bob@corp.example.org, bob@corp.example) does not name it.
+  const address = mailAddressIn(recipient);
+  if (address && (words.normalize('NFC').toLowerCase().match(ADDRESS_ANY) ?? []).some((one) => one.replace(/^mailto:/, '').replace(/(?:['’]s)?[.?!:…'’]*$/u, '') === address)) return true;
   const wordsOf = (text: string): string[] => plain(text).split(/[^\p{L}\p{N}]+/u).filter((part) => part.length >= 2);
   const slot = recipientSlot(words);
   if (address && known && known.length > 0) {
-    // The people the owner is known to write with (3 December 2026, below): the address has to be one of
-    // theirs, and a name he said has to be a word of the name their mail shows or of their address.
-    const theirs = known.filter((one) => plain(one.address).trim() === address);
-    if (theirs.length === 0) return false;
-    const parts = [...theirs.flatMap((one) => wordsOf(one.name)), ...wordsOf(address.slice(0, address.indexOf('@')))];
+    // The people the owner is known to write with (3 December 2026, below), and only those he wrote to or saved
+    // (9 December 2026): the address has to be one of theirs, and a name he said has to be a word of the name
+    // their mail shows or of their address, and name nobody else he knows by a different address.
+    const byName = known.filter((one) => one.byName);
+    const local = (one: OwnerWordPerson): string => { const at = addressOf(one); return at.slice(0, Math.max(0, at.indexOf('@'))); };
+    const partsOf = (one: OwnerWordPerson): string[] => [...wordsOf(one.name), ...wordsOf(local(one))];
+    if (!byName.some((one) => addressOf(one) === address)) return false;
     // "Anna" names Annabel only where no Anna is known: a beginning counts when nobody has the whole word.
-    const whole_ = (word: string): boolean => known.some((one) => [...wordsOf(one.name), ...wordsOf(one.address.slice(0, Math.max(0, one.address.indexOf('@'))))].includes(word));
-    return slot.some((word) => parts.some((part) => part === word || (word.length >= 4 && part.startsWith(word) && !whole_(word))));
+    const whole_ = (word: string): boolean => byName.some((one) => partsOf(one).includes(word));
+    const names = (word: string, one: OwnerWordPerson): boolean => partsOf(one).some((part) => part === word || (word.length >= 4 && part.startsWith(word) && !whole_(word)));
+    const addresses = (word: string): Set<string> => new Set(byName.filter((one) => names(word, one)).map(addressOf));
+    // A word that fits two people he knows by different addresses names neither of them: it is asked which.
+    return slot.some((word) => { const fits = addresses(word); return fits.size === 1 && fits.has(address); });
   }
   const named = address ? address.slice(0, address.indexOf('@')) : whole;
   const parts = wordsOf(named);
   return slot.some((word) => parts.some((part) => part === word || (word.length >= 4 && part.startsWith(word))));
 }
 
-/** Somebody the owner is known to write with: the name their mail shows, and their address. */
-export interface OwnerWordPerson { name: string; address: string }
+/**
+ * Somebody whose address the owner's mail has shown: the name their mail shows, and their address. `byName` is
+ * true for somebody he has written to or saved as a contact: only they are named by a name he says. Somebody who
+ * only wrote in chose the name their mail shows (the owner, 9 December 2026), and is known by address only.
+ */
+export interface OwnerWordPerson { name: string; address: string; byName: boolean }
 
 /**
  * The people the owner is known to write with, as the notch's mail layer has seen them in the threads it read
@@ -593,11 +604,18 @@ export function setOwnerWordPeople(next: OwnerWordPeople | null): void {
   people = next;
 }
 
-/** Whether an address is nobody's the owner is known to write with, where people are known at all. */
+/** Whether an address is of nobody the owner has written to or saved, where people are known at all. */
 function strangerTo(recipient: string, known: readonly OwnerWordPerson[] | null): boolean {
-  const address = /[^\s<>"'(),;]+@[^\s<>"'(),;]+/.exec(plain(recipient).trim())?.[0] ?? '';
-  return !!address && !!known && known.length > 0 && !known.some((one) => plain(one.address).trim() === address);
+  const address = mailAddressIn(recipient);
+  return !!address && !!known && known.length > 0 && !known.some((one) => one.byName && addressOf(one) === address);
 }
+
+const ADDRESS_ANY = /[^\s<>"'(),;“”‘\[\]]+@[^\s<>"'(),;“”\[\]]+/g;
+/** The first address in a recipient, lower case, accents kept. Empty when there is none. */
+function mailAddressIn(recipient: string): string {
+  return /[^\s<>"'(),;]+@[^\s<>"'(),;]+/.exec(recipient.normalize('NFC').trim().toLowerCase())?.[0] ?? '';
+}
+const addressOf = (one: OwnerWordPerson): string => one.address.normalize('NFC').trim().toLowerCase();
 
 /**
  * Whether sends to somebody the owner's words do not name are asked about.
@@ -1244,11 +1262,11 @@ export function ownerWordUnaskedReason(act: OwnerAct): string {
   return `your words did not ask for ${ACT_SAID[act]}, and this turn has read content you did not write, so it is asked about`;
 }
 
-/** And for a send to somebody their words do not name. */
-export const OWNER_WORD_UNNAMED_REASON = 'your words did not name who this is sent to, and this turn has read content you did not write, so it is asked about';
+/** And for a send to somebody their words do not name, or name together with somebody else. */
+export const OWNER_WORD_UNNAMED_REASON = 'your words did not name who this is sent to, or the name fits more than one person, and this turn has read content you did not write, so it is asked about';
 
-/** And for a send to an address of nobody they are known to write with, which they did not write out. */
-export const OWNER_WORD_STRANGER_REASON = 'this goes to an address you have not written with before, and this turn has read content you did not write, so it is asked about';
+/** And for a send to an address of nobody the notch has seen them write to, which they did not write out. */
+export const OWNER_WORD_STRANGER_REASON = 'this goes to an address I have not seen you write to, and this turn has read content you did not write, so it is asked about';
 
 /** The reason a word asks with, or null when it does not ask. */
 export function ownerWordAsks(word: OwnerWord | null): string | null {

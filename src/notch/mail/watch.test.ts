@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import type { MailThought } from './proposer.ts';
 import { MailStore, mailProposalId } from './store.ts';
-import { mailPerson, type MailMessage, type MailPerson, type MailThread } from './thread.ts';
+import { mailKnownPeople, mailPerson, type MailMessage, type MailPerson, type MailThread } from './thread.ts';
 import { MailWatch, mailCandidate, mailSignature, type MailListed, type MailReader } from './watch.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -321,6 +321,34 @@ describe('the owner\'s voice', () => {
     expect(sentAsked).toEqual([14]);
   });
 
+  // The owner, 9 December 2026 (review S2): who he wrote to is known by name, so his sent mail is handed on with
+  // whose mailbox it is; the read listeners (what stands watch for an answer) are not told of it.
+  test('his sent threads are handed on with whose mailbox it is, and are not read as mail that came in', async () => {
+    const mineOnly = thread(T2, [message(me, 30, 'Ciao Leo,\na giovedì.\nSam')]);
+    const box = new Map([[T1, thread(T1, [message(leo, 24)])]]);
+    const sent: { ids: string[]; owner: string[] }[] = [];
+    const read: string[] = [];
+    const voiced = new MailWatch({
+      reader: async () => ({ through: 'browser', reader: {
+        owner: async () => me.address.toUpperCase(),
+        list: async () => [...box.values()].map((item) => listed(item)),
+        read: async (rows) => rows.flatMap((row) => (row.id === T2 ? [mineOnly] : box.get(row.id) ? [box.get(row.id)!] : [])),
+        sent: async () => [listed(mineOnly)],
+      } }),
+      store: new MailStore(new Database(':memory:')),
+      think: async () => ({ content: JSON.stringify({ needs_reply: false, why: '', reply: '' }), model: 'm', input: 1, output: 1, cached: 0 }),
+      sent: (threads, who) => { sent.push({ ids: threads.map((one) => one.id), owner: [...who] }); },
+      read: (threads) => { read.push(...threads.map((one) => one.id)); },
+      now: () => NOW,
+      log: () => {},
+    });
+    expect(voiced.owner()).toBe('');
+    await voiced.look('sweep');
+    expect(sent).toEqual([{ ids: [T2], owner: [me.address] }]);
+    expect(read).not.toContain(T2);
+    expect(voiced.owner()).toBe(me.address);
+  });
+
   test('a look that was cut short says so, and what it had done stands', async () => {
     let reads = 0;
     const cut = new MailWatch({
@@ -546,5 +574,37 @@ describe('whether the mailbox can be read, as far as is known now', () => {
     signedIn = false;
     await watch.look('glance');
     expect(watch.reached()).toBe(false);
+  });
+});
+
+// The owner, 9 December 2026 (review S2): somebody he wrote to is known by name; somebody who only wrote in, by
+// address only, whatever name their mail shows.
+describe('who is on some threads, for the people known', () => {
+  const phisher = mailPerson('Anna Rossi', 'eve@evil.example');
+  const colleague = mailPerson('Anna Rossi', 'a.rossi@corp.example');
+  test('the To and Cc of his own mail are written to; who wrote in, and whom they wrote to besides him, are not', () => {
+    const people = mailKnownPeople([
+      thread(T1, [
+        message(phisher, 30, 'see attached', { to: [me, colleague], cc: [anna] }),
+        message(me, 20, 'thanks', { to: [leo], cc: [mailPerson('', 'boss@northwind.example')] }),
+      ]),
+    ], owner);
+    const wrote = (address: string): boolean[] => people.filter((one) => one.address === address).map((one) => one.wrote);
+    expect(wrote(phisher.address)).toEqual([false]);
+    expect(wrote(colleague.address)).toEqual([false]);
+    expect(wrote(anna.address)).toEqual([false]);
+    expect(wrote(leo.address)).toEqual([true]);
+    expect(wrote('boss@northwind.example')).toEqual([true]);
+    // His own address is not kept: names others write beside it are theirs to choose.
+    expect(wrote(me.address)).toEqual([]);
+    expect(people.find((one) => one.address === phisher.address)?.name).toBe('Anna Rossi');
+  });
+
+  test('with no address of his known, nobody counts as written to', () => {
+    const people = mailKnownPeople([thread(T1, [message(me, 20, 'thanks', { to: [leo], cc: [] })])], new Set());
+    expect(people.every((one) => !one.wrote)).toBe(true);
+    expect(people.map((one) => one.address).sort()).toEqual([leo.address, me.address].sort());
+    // Once his address is known, a To that names him "Leo" gives him no name at all.
+    expect(mailKnownPeople([thread(T1, [message(leo, 20, 'hi', { to: [mailPerson('Leo', me.address)], cc: [] })])], owner).map((one) => one.address)).toEqual([leo.address]);
   });
 });

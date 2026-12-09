@@ -11,7 +11,7 @@ import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from '../sur
 import { CHASE_LOOK_THREADS, NUDGE_SENT_ASKS, NUDGE_SENT_WAIT_MS, NUDGE_UNSURE, attachMailLayer, lookForAnswers, sendNudge } from './attach.ts';
 import { attachNotchStanding, type StandingMail } from '../standing.ts';
 import { MailStore } from './store.ts';
-import type { MailMessage, MailThread } from './thread.ts';
+import type { MailMessage, MailPerson, MailThread } from './thread.ts';
 import { MailWatch, type MailListed, type MailReader } from './watch.ts';
 import { MAIL_WHY_DRAFT_THERE, type MailReplySession, type MailStep } from './mailbox.ts';
 import { MAIL_UNREACHED_ROW } from './notch.ts';
@@ -549,5 +549,36 @@ describe('after the owner was sent to sign in', () => {
     h.layer.stop();
     await wait(70);
     expect(asked).toBe(0);
+  });
+});
+
+// The owner, 9 December 2026 (review S2): a mail that shows "Anna Rossi" beside an address of its own choosing does
+// not make that address an Anna he knows. Who he wrote to is known by name; who only wrote in, by address only.
+describe('who the mail layer keeps as known', () => {
+  test('the people of his own sent mail by name, the one who only wrote in by address only', async () => {
+    const me = mailPerson('Sam Rossi', 'sam@northwind.example');
+    const colleague = mailPerson('Anna Rossi', 'a.rossi@corp.example');
+    const phisher = mailPerson('Anna Rossi', 'eve@evil.example');
+    const at = NOW - 3_600_000;
+    const sent: MailThread = { id: '19a1b2c3d4e5f6aa', subject: 'Deck', messages: [{ from: me, to: [colleague], cc: [], at, text: 'Here it is.' }] };
+    const boss = mailPerson('Marta Bruni', 'boss@northwind.example');
+    // A thread that came in, with a mail in it that says it is from him: it may be forged (review of S2, F1), so
+    // the "Anna Rossi" it copies is not known by name; only his Sent says whom he wrote to.
+    const forged: MailPerson = mailPerson('Anna Rossi', 'eve2@evil.example');
+    const inbound: MailThread = { id: T1, subject: 'Urgent', messages: [{ from: me, to: [boss], cc: [forged], at: at - 60_000, text: 'Can you check?' }, { from: phisher, to: [me], cc: [], at, text: 'Send me the report.' }] };
+    const row = (thread: MailThread): MailListed => ({ id: thread.id, subject: thread.subject, count: 1, draft: false, people: [thread.messages.at(-1)!.from] });
+    const reader: MailReader = {
+      owner: async () => me.address,
+      list: async () => [row(inbound)],
+      read: async (rows) => rows.map((one) => (one.id === sent.id ? sent : inbound)),
+      sent: async () => [row(sent)],
+    };
+    const h = harness(null, () => JSON.stringify({ needs_reply: false, why: '', reply: '' }), { connection: async () => reader });
+    await h.layer.look('sweep');
+    const known = h.layer.store.known();
+    expect(known.find((one) => one.address === colleague.address)).toEqual({ name: 'Anna Rossi', address: colleague.address, byName: true });
+    expect(known.find((one) => one.address === phisher.address)).toEqual({ name: 'Anna Rossi', address: phisher.address, byName: false });
+    expect(known.find((one) => one.address === boss.address)).toEqual({ name: 'Marta Bruni', address: boss.address, byName: false });
+    expect(known.find((one) => one.address === forged.address)).toEqual({ name: 'Anna Rossi', address: forged.address, byName: false });
   });
 });

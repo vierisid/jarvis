@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { MailStore, mailProposalId, type MailProposalRow } from './store.ts';
+import { MAIL_KNOWN_MAX, MailStore, mailProposalId, type MailProposalRow } from './store.ts';
 import { mailPerson } from './thread.ts';
 
 const leo = mailPerson('Leo Bianchi', 'leo@lumen.example');
@@ -191,15 +191,56 @@ describe('who the owner writes with', () => {
     const db = new Database(':memory:');
     const store = new MailStore(db);
     expect(store.known()).toEqual([]);
-    store.know([{ name: 'Anna Conti', address: 'Anna@Lumen.example ' }, { name: '', address: 'leo@lumen.example' }, { name: 'Nobody', address: 'not an address' }, { name: 'X', address: '' }], 1000);
-    expect(store.known()).toEqual([{ name: 'Anna Conti', address: 'anna@lumen.example' }, { name: '', address: 'leo@lumen.example' }]);
-    // A later mail gives Leo his name; an empty name does not take Anna's away. The one seen last comes first.
-    store.know([{ name: 'Leo Bianchi', address: 'leo@lumen.example' }, { name: '', address: 'anna@lumen.example' }], 2000);
-    expect(store.known().sort((a, b) => a.address.localeCompare(b.address))).toEqual([{ name: 'Anna Conti', address: 'anna@lumen.example' }, { name: 'Leo Bianchi', address: 'leo@lumen.example' }]);
-    // It is kept across a restart, and only the two columns are there.
+    store.know([{ name: 'Anna Conti', address: 'Anna@Lumen.example ', wrote: true }, { name: '', address: 'leo@lumen.example' }, { name: 'Nobody', address: 'not an address' }, { name: 'X', address: '' }], 1000);
+    expect(store.known()).toEqual([{ name: 'Anna Conti', address: 'anna@lumen.example', byName: true }, { name: '', address: 'leo@lumen.example', byName: false }]);
+    // A later mail gives Leo his name; an empty name does not take Anna's away, and a mail she wrote does not take
+    // away that he wrote to her. The one seen last comes first.
+    store.know([{ name: 'Leo Bianchi', address: 'leo@lumen.example' }, { name: '', address: 'anna@lumen.example', wrote: false }], 2000);
+    expect(store.known().sort((a, b) => a.address.localeCompare(b.address))).toEqual([{ name: 'Anna Conti', address: 'anna@lumen.example', byName: true }, { name: 'Leo Bianchi', address: 'leo@lumen.example', byName: false }]);
+    // It is kept across a restart, and only these columns are there.
     expect(new MailStore(db).known()).toHaveLength(2);
-    expect((db.query('SELECT * FROM notch_mail_known LIMIT 1').get() as Record<string, unknown>)).toMatchObject({ name: expect.any(String), address: expect.any(String), at: expect.any(Number) });
-    expect(Object.keys(db.query('SELECT * FROM notch_mail_known LIMIT 1').get() as Record<string, unknown>).sort()).toEqual(['address', 'at', 'name']);
+    expect((db.query('SELECT * FROM notch_mail_known LIMIT 1').get() as Record<string, unknown>)).toMatchObject({ name: expect.any(String), address: expect.any(String), at: expect.any(Number), wrote: expect.any(Number) });
+    expect(Object.keys(db.query('SELECT * FROM notch_mail_known LIMIT 1').get() as Record<string, unknown>).sort()).toEqual(['address', 'at', 'name', 'wrote']);
+  });
+
+  // The owner, 9 December 2026 (review S2): somebody who only wrote in is known by address only.
+  test('a table of known people from before the owner\'s decision gains the column, and what it held is known by address only', () => {
+    const db = new Database(':memory:');
+    db.run(`CREATE TABLE notch_mail_known (address TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`);
+    db.run(`INSERT INTO notch_mail_known (address, name, at) VALUES ('eve@evil.example', 'Anna Rossi', 1)`);
+    const store = new MailStore(db);
+    expect(store.known()).toEqual([{ name: 'Anna Rossi', address: 'eve@evil.example', byName: false }]);
+    store.know([{ name: 'Anna Rossi', address: 'eve@evil.example', wrote: true }], 2);
+    expect(store.known()).toEqual([{ name: 'Anna Rossi', address: 'eve@evil.example', byName: true }]);
+  });
+
+  // Review of S2 (F2): the name of somebody he wrote to comes from his own mail alone.
+  test('a name shown in somebody else\'s mail does not rename somebody he wrote to, and his first mail to them gives their name', () => {
+    const store = new MailStore(new Database(':memory:'));
+    store.know([{ name: 'Bob Neri', address: 'bob@partner.example', wrote: true }], 1);
+    store.know([{ name: 'Anna Rossi', address: 'bob@partner.example', wrote: false }], 2);
+    expect(store.known()).toEqual([{ name: 'Bob Neri', address: 'bob@partner.example', byName: true }]);
+    // One who wrote in as "Anna Rossi" and was then written to: the name is his, even an empty one.
+    store.know([{ name: 'Anna Rossi', address: 'sales@vendor.example', wrote: false }], 3);
+    store.know([{ name: '', address: 'sales@vendor.example', wrote: true }], 4);
+    expect(store.known().find((one) => one.address === 'sales@vendor.example')).toEqual({ name: '', address: 'sales@vendor.example', byName: true });
+    store.know([{ name: 'Anna Rossi', address: 'sales@vendor.example', wrote: false }], 5);
+    expect(store.known().find((one) => one.address === 'sales@vendor.example')!.name).toBe('');
+    // Nor does the name of a mail that was waited on fill it in.
+    store.put(row({ id: 'z', thread: 'z', messageAt: T, who: mailPerson('Anna Rossi', 'sales@vendor.example') }));
+    expect(store.known().find((one) => one.address === 'sales@vendor.example')!.name).toBe('');
+    store.know([{ name: 'Sales Desk', address: 'sales@vendor.example', wrote: true }], 6);
+    expect(store.known().find((one) => one.address === 'sales@vendor.example')!.name).toBe('Sales Desk');
+  });
+
+  test('who wrote and was waited on is known by address only; somebody written to is kept before a flood of senders', () => {
+    const db = new Database(':memory:');
+    const store = new MailStore(db);
+    store.put(row({ id: 'a', thread: 'a', messageAt: T, who: mailPerson('Anna Rossi', 'eve@evil.example') }));
+    expect(store.known()).toEqual([{ name: 'Anna Rossi', address: 'eve@evil.example', byName: false }]);
+    store.know([{ name: 'Leo Bianchi', address: 'leo@lumen.example', wrote: true }], 1);
+    store.know(Array.from({ length: MAIL_KNOWN_MAX }, (_, i) => ({ name: 'Flood', address: `x${i}@spam.example` })), 2);
+    expect(store.known().find((one) => one.address === 'leo@lumen.example')).toEqual({ name: 'Leo Bianchi', address: 'leo@lumen.example', byName: true });
   });
 });
 

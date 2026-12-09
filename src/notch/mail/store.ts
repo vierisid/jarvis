@@ -190,12 +190,16 @@ export class MailStore {
       asked TEXT NOT NULL DEFAULT '',
       at INTEGER NOT NULL
     )`);
-    // Who the owner writes with: everybody on the threads that were read in full, by the name their mail shows.
+    // Who is on the threads that were read in full, by the name their mail shows. `wrote` is 1 for somebody the
+    // owner has written to himself: only they are known by that name (the owner, 9 December 2026).
     db.run(`CREATE TABLE IF NOT EXISTS notch_mail_known (
       address TEXT PRIMARY KEY,
       name TEXT NOT NULL DEFAULT '',
-      at INTEGER NOT NULL
+      at INTEGER NOT NULL,
+      wrote INTEGER NOT NULL DEFAULT 0
     )`);
+    const knownColumns = (db.query('PRAGMA table_info(notch_mail_known)').all() as { name: string }[]).map((column) => column.name);
+    if (!knownColumns.includes('wrote')) db.run('ALTER TABLE notch_mail_known ADD COLUMN wrote INTEGER NOT NULL DEFAULT 0');
     db.run('CREATE INDEX IF NOT EXISTS notch_mail_proposals_thread ON notch_mail_proposals (thread_id)');
     db.run('CREATE INDEX IF NOT EXISTS notch_mail_proposals_state ON notch_mail_proposals (state)');
   }
@@ -293,28 +297,46 @@ export class MailStore {
 
   /**
    * Keeps who was on a thread that was read: the address, and the name their mail shows (the newest that is
-   * not empty). For telling whether an address is somebody the owner writes with (authority/owner-word.ts,
-   * the owner's decision of 3 December 2026). Nothing of what was written is kept. The oldest go past
-   * `MAIL_KNOWN_MAX`.
+   * not empty), and whether the owner wrote to them (`wrote`, once true always true). For telling whether an
+   * address is somebody the owner writes with (authority/owner-word.ts). The owner, 9 December 2026: somebody
+   * he has written to is known by name; somebody who only wrote in is known by address only, never by the name
+   * they chose to show. So the name of somebody he wrote to comes only from his own mail: from the first mail
+   * of his that reaches them on, a name shown in anybody else's mail ("Anna Rossi" <bob@...> in a Cc somebody
+   * else wrote) does not replace it. Nothing of what was written is kept. The oldest go past `MAIL_KNOWN_MAX`.
    */
-  know(people: readonly { name: string; address: string }[], at: number): void {
-    const put = this.db.query(`INSERT INTO notch_mail_known (address, name, at) VALUES (?, ?, ?)
-      ON CONFLICT(address) DO UPDATE SET name = CASE WHEN excluded.name != '' THEN excluded.name ELSE notch_mail_known.name END, at = MAX(notch_mail_known.at, excluded.at)`);
+  know(people: readonly { name: string; address: string; wrote?: boolean }[], at: number): void {
+    const put = this.db.query(`INSERT INTO notch_mail_known (address, name, at, wrote) VALUES (?, ?, ?, ?)
+      ON CONFLICT(address) DO UPDATE SET name = CASE
+          WHEN excluded.wrote = 1 AND notch_mail_known.wrote = 0 THEN excluded.name
+          WHEN excluded.name != '' AND (excluded.wrote = 1 OR notch_mail_known.wrote = 0) THEN excluded.name
+          ELSE notch_mail_known.name END,
+        at = MAX(notch_mail_known.at, excluded.at), wrote = MAX(notch_mail_known.wrote, excluded.wrote)`);
     let any = false;
     for (const one of people) {
       const address = one.address.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 254) continue;
-      put.run(address, one.name.trim().slice(0, 120), at);
+      put.run(address, one.name.trim().slice(0, 120), at, one.wrote === true ? 1 : 0);
       any = true;
     }
-    if (any) this.db.run(`DELETE FROM notch_mail_known WHERE address NOT IN (SELECT address FROM notch_mail_known ORDER BY at DESC LIMIT ${MAIL_KNOWN_MAX})`);
+    if (any) this.db.run(`DELETE FROM notch_mail_known WHERE address NOT IN (SELECT address FROM notch_mail_known ORDER BY wrote DESC, at DESC LIMIT ${MAIL_KNOWN_MAX})`);
   }
 
-  /** Everybody the owner is known to write with: who was on a thread that was read, and who wrote and was waited on. */
-  known(): { name: string; address: string }[] {
-    const seen = new Map<string, { name: string; address: string }>();
-    for (const one of this.db.query('SELECT name, address FROM notch_mail_known ORDER BY at DESC').all() as { name: string; address: string }[]) seen.set(one.address, one);
-    for (const one of this.people(MAIL_KNOWN_MAX)) { const address = one.address.toLowerCase(); if (!seen.has(address) || !seen.get(address)!.name) seen.set(address, { name: one.name, address }); }
+  /**
+   * Everybody on a thread that was read, and who wrote and was waited on. `byName` is true only for somebody the
+   * owner has written to: the name of anybody else is one they chose, and names nobody (authority/owner-word.ts).
+   */
+  known(): { name: string; address: string; byName: boolean }[] {
+    const seen = new Map<string, { name: string; address: string; byName: boolean }>();
+    for (const one of this.db.query('SELECT name, address, wrote FROM notch_mail_known ORDER BY at DESC').all() as { name: string; address: string; wrote: number }[]) {
+      seen.set(one.address, { name: one.name, address: one.address, byName: one.wrote === 1 });
+    }
+    for (const one of this.people(MAIL_KNOWN_MAX)) {
+      const address = one.address.toLowerCase();
+      const had = seen.get(address);
+      if (!had) seen.set(address, { name: one.name, address, byName: false });
+      // The name a sender gave is not given to somebody known by name: theirs comes from his own mail alone.
+      else if (!had.name && !had.byName) seen.set(address, { ...had, name: one.name });
+    }
     return [...seen.values()];
   }
 

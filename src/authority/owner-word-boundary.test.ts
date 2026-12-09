@@ -399,10 +399,11 @@ describe('who a send goes to', () => {
 // her address a.rossi@... was asked about: it should know her by name. And "send it to Anna" covered anna@ at any
 // domain, and annabel@ too: only an Anna I know.
 describe('who a send goes to, where the people the owner writes with are known', () => {
+  // All people he has written to (the owner, 9 December 2026: only they, and his contacts, are known by name).
   const KNOWN = [
     { name: 'Anna Rossi', address: 'a.rossi@corp.example' }, { name: 'Leo Bianchi', address: 'leo@corp.example' }, { name: 'Annabel Lee', address: 'annabel@partner.example' },
     { name: '', address: 'billing@acme.example' }, { name: 'Dr. Marco De Luca', address: 'mdl@studio.example' },
-  ];
+  ].map((one) => ({ ...one, byName: true }));
   const send = (words: string, to: unknown) => ownerWord('send_mail', { to, body: 'attached' }, gate('send_email'), turn(words));
 
   test('a name he says is matched against the name the mail of that address shows: "send Anna the file" goes to a.rossi@', async () => {
@@ -426,7 +427,9 @@ describe('who a send goes to, where the people the owner writes with are known',
       expect([to, await send('send Anna the file', to)]).toEqual([to, 'stranger']);
     }
     expect(ownerWordAsks('stranger')).toBe(OWNER_WORD_STRANGER_REASON);
-    expect(OWNER_WORD_STRANGER_REASON).toContain('an address you have not written with before');
+    // What is true of every address it asks about: the notch has not seen him write to it. (It has no list of
+    // saved contacts, and reads only his recent Sent, so "never written to" would not always be true.)
+    expect(OWNER_WORD_STRANGER_REASON).toContain('an address I have not seen you write to');
     // An Anna is known, so "Anna" is not Annabel. With no Anna known, the beginning of a name still names her.
     expect(await send('send Anna the file', 'annabel@partner.example')).toBe('unnamed');
     setOwnerWordPeople(() => KNOWN.filter((one) => one.name !== 'Anna Rossi'));
@@ -439,6 +442,74 @@ describe('who a send goes to, where the people the owner writes with are known',
     expect(await send('send Anna the file', 'Anna Rossi <eve@evil.example>')).toBe('stranger');
     expect(await send('send Anna the file', { name: 'Anna Rossi', email: 'eve@evil.example' })).toBe('stranger');
     expect(await send('send Anna the file', 'Eve <a.rossi@corp.example>')).toBe('go');
+  });
+
+  // The owner, 9 December 2026 (review S2): who only wrote in is known by address only, never by the name their
+  // mail chose to show; a name that fits two addresses is asked about.
+  test('somebody who only wrote in is not named by the name their mail shows: a phishing "Anna Rossi" is asked about', async () => {
+    const phisher = { name: 'Anna Rossi', address: 'eve@evil.example', byName: false };
+    const lookalike = { name: 'Anna Rossi', address: 'anna.rossi@evil.example', byName: false };
+    // Nobody named Anna has been written to: the mail that showed "Anna Rossi" does not make her Anna.
+    const onlyIn = [phisher, lookalike, { name: 'Leo Bianchi', address: 'leo@corp.example', byName: true }];
+    setOwnerWordPeople(() => onlyIn);
+    for (const to of ['eve@evil.example', 'anna.rossi@evil.example', 'Anna Rossi <eve@evil.example>']) {
+      expect([to, wordsName('send Anna the report', to, onlyIn)]).toEqual([to, false]);
+      expect([to, await send('send Anna the report', to)]).toEqual([to, 'stranger']);
+      expect([to, await send('send Anna Rossi the report', to)]).toEqual([to, 'stranger']);
+    }
+    // His address he wrote out still names him, and somebody he wrote to still goes by name.
+    expect(await send('send the report to eve@evil.example', 'eve@evil.example')).toBe('go');
+    expect(await send('send Leo the report', 'leo@corp.example')).toBe('go');
+    // With the real colleague written to as well, the report goes to her and not to the one who wrote in.
+    setOwnerWordPeople(() => [...KNOWN, phisher, lookalike]);
+    expect(await send('send Anna the report', 'a.rossi@corp.example')).toBe('go');
+    expect(await send('send Anna the report', 'eve@evil.example')).toBe('stranger');
+    expect(await send('send Anna Rossi the report', 'anna.rossi@evil.example')).toBe('stranger');
+  });
+
+  test('one name that fits two people he knows by different addresses is asked about; the rest of the name decides', async () => {
+    const two = [...KNOWN, { name: 'Anna Verdi', address: 'anna.v@shop.example', byName: true }];
+    setOwnerWordPeople(() => two);
+    expect(await send('send Anna the report', 'a.rossi@corp.example')).toBe('unnamed');
+    expect(await send('send Anna the report', 'anna.v@shop.example')).toBe('unnamed');
+    expect(ownerWordAsks('unnamed')).toBe(OWNER_WORD_UNNAMED_REASON);
+    expect(OWNER_WORD_UNNAMED_REASON).toContain('the name fits more than one person');
+    // Only the word after a verb of sending is read there, so the whole name is said after "to".
+    expect(await send('send Anna Rossi the report', 'a.rossi@corp.example')).toBe('unnamed');
+    expect(await send('send the report to Anna Rossi', 'a.rossi@corp.example')).toBe('go');
+    expect(await send('send the report to Anna Verdi', 'anna.v@shop.example')).toBe('go');
+    // A surname alone names whoever alone has it.
+    expect(await send('send the report to Bianchi', 'leo@corp.example')).toBe('go');
+    expect(await send('send the report to Anna Rossi', 'anna.v@shop.example')).toBe('unnamed');
+    // Two rows of one address are one person: no question.
+    setOwnerWordPeople(() => [...KNOWN, { name: 'Anna R.', address: 'A.Rossi@corp.example', byName: true }]);
+    expect(await send('send Anna the report', 'a.rossi@corp.example')).toBe('go');
+  });
+
+  // There is no store of saved contacts yet: this is the flag one would hand in, and nothing more.
+  test('a person handed in as known by name (as a saved contact would be) is named by it; the same name at another address is not', async () => {
+    const saved = [{ name: 'Giulia Neri', address: 'g.neri@studio.example', byName: true }, { name: 'Giulia Neri', address: 'giulia@other.example', byName: false }];
+    setOwnerWordPeople(() => saved);
+    expect(await send('send Giulia the invoice', 'g.neri@studio.example')).toBe('go');
+    expect(await send('send Giulia the invoice', 'giulia@other.example')).toBe('stranger');
+  });
+
+  // Review of S2 (F4): an address is compared as written. Taking the accents off made another domain the same.
+  test('an address differs by its accents, and one he wrote out names only itself, not one it contains', async () => {
+    const accented = [{ name: 'Anna Muller', address: 'anna@müller-gmbh.example', byName: true }];
+    setOwnerWordPeople(() => accented);
+    expect(wordsName('send Anna the file', 'anna@müller-gmbh.example', accented)).toBe(true);
+    expect(wordsName('send Anna the file', 'anna@muller-gmbh.example', accented)).toBe(false);
+    expect(await send('send Anna the file', 'anna@muller-gmbh.example')).toBe('stranger');
+    expect(await send('send the file to anna@müller-gmbh.example', 'anna@muller-gmbh.example')).toBe('stranger');
+    expect(await send('send the file to anna@müller-gmbh.example', 'ANNA@Müller-GmbH.example')).toBe('go');
+    expect(await send('send the file to bob@corp.example.org', 'bob@corp.example')).toBe('stranger');
+    expect(await send('send the file to xbob@corp.example', 'bob@corp.example')).toBe('stranger');
+    expect(await send('can you send the file to bob@corp.example?', 'bob@corp.example')).toBe('go');
+    for (const typed of ['send it to “bob@corp.example”', 'send it to mailto:bob@corp.example', "send bob@corp.example's copy", 'send it to [bob@corp.example]', 'send it to bob@corp.example…']) {
+      expect([typed, await send(typed, 'bob@corp.example')]).toEqual([typed, 'go']);
+    }
+    expect(await send('send it to bob@corp.example.evil.example', 'bob@corp.example')).toBe('stranger');
   });
 
   test('an address he wrote out names itself, known or not; a chat or a channel is matched on its own words, as before', async () => {

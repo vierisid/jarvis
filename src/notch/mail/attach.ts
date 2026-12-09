@@ -32,7 +32,7 @@ import type { MailCalendarEvent, MailThink } from './proposer.ts';
 import { sendMail } from './send.ts';
 import { MailStore, type MailProposalRow } from './store.ts';
 import { MailTabTurn } from './tab.ts';
-import { mailFirstName, type MailPerson, type MailThread } from './thread.ts';
+import { mailFirstName, mailKnownPeople, type MailOwner, type MailPerson, type MailThread } from './thread.ts';
 import { MAIL_RECENT_DAYS, MailWatch, type MailLook, type MailLookKind, type MailReader } from './watch.ts';
 import type { NotchPart } from '../protocol.ts';
 
@@ -255,12 +255,15 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     );
   };
   const readListeners: ((threads: MailThread[]) => void)[] = [];
-  // Who is on a thread that was read is somebody the owner writes with (store.ts, `know`): names and addresses only.
-  readListeners.push((threads) => {
-    try {
-      store.know(threads.flatMap((thread) => thread.messages.flatMap((message) => [message.from, ...message.to, ...message.cc])), now());
-    } catch (error) { log(`[notch] who is on the threads that were read could not be kept: ${error instanceof Error ? error.name : 'error'}`); }
-  });
+  // Who is on a thread that was read (store.ts, `know`): names and addresses only. Somebody the owner wrote to is
+  // known by name; somebody who only wrote in, by address only (the owner, 9 December 2026: a mail that shows
+  // "Anna Rossi" beside an address of its own choosing must not make "send Anna the report" go there). Who he
+  // wrote to is taken from his Sent alone (`sent`): in a thread that came in, a mail that says it is from him
+  // may be forged, so there nobody counts as written to.
+  const knowFrom = (threads: readonly MailThread[], owner: MailOwner): void => {
+    try { store.know(mailKnownPeople(threads, owner), now()); } catch (error) { log(`[notch] who is on the threads that were read could not be kept: ${error instanceof Error ? error.name : 'error'}`); }
+  };
+  readListeners.push((threads) => { knowFrom(threads, new Set()); });
   const watch = new MailWatch({
     store,
     think: deps.think,
@@ -276,6 +279,7 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
     files: async (words) => { const tab = page(); return tab ? turn.take(() => browserDriveSearch(tab, words, { most: 4 })) : null; },
     changed: () => { mail?.sync(); if (inGmail) speak(); else if (sweptOnce) mail?.speak(); },
     read: (threads) => { for (const listener of readListeners) listener(threads); },
+    sent: knowFrom,
     paused: deps.paused,
     modelReady: deps.modelReady,
     now,

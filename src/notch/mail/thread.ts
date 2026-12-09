@@ -42,6 +42,25 @@ export function mailPerson(name: string, address: string): MailPerson {
 
 export const isOwner = (person: MailPerson, owner: MailOwner): boolean => owner.has(person.address);
 
+/**
+ * Who is on some threads, for the mail store's list of people (./store.ts, `know`): everybody, with `wrote` true
+ * for those the owner wrote to himself, in To or Cc of a message from one of his addresses. The owner, 9 December
+ * 2026: somebody who only wrote in is known by address only, never by the name they chose to show. His own
+ * addresses are left out: whatever name others write beside his address would otherwise be a name he is known
+ * by, and fit somebody else too. With no address of his known, nobody counts as written to.
+ */
+export function mailKnownPeople(threads: readonly MailThread[], owner: MailOwner): { name: string; address: string; wrote: boolean }[] {
+  const out: { name: string; address: string; wrote: boolean }[] = [];
+  for (const thread of threads) {
+    for (const message of thread.messages) {
+      const his = isOwner(message.from, owner);
+      if (!his) out.push({ name: message.from.name, address: message.from.address, wrote: false });
+      for (const person of [...message.to, ...message.cc]) if (!isOwner(person, owner)) out.push({ name: person.name, address: person.address, wrote: his });
+    }
+  }
+  return out;
+}
+
 /** The thread as it stood at a moment: what had arrived by then, and nothing after. */
 export function threadAsOf(thread: MailThread, at: number): MailThread {
   const messages = thread.messages.filter((message) => message.at <= at);

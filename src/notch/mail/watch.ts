@@ -77,6 +77,11 @@ export interface MailWatchDeps {
    * of the mailbox is needed.
    */
   read?(threads: MailThread[]): void;
+  /**
+   * Told of the owner's own sent threads as they are read for his voice, with whose mailbox it is: who he wrote
+   * to is somebody he knows by name (./attach.ts, `store.know`).
+   */
+  sent?(threads: MailThread[], owner: MailOwner): void;
   /** Everything is stopped (the product's pause): nothing is looked at. */
   paused?(): boolean;
   /** Whether a model is set up. Without one no reply can be prepared, so nothing is looked at. */
@@ -198,6 +203,11 @@ export class MailWatch {
     return this.looking !== null;
   }
 
+  /** The address the mailbox belongs to, lower case. Empty until a look has reached it. */
+  owner(): string {
+    return this.ownerAddress;
+  }
+
   /** What the owner is called, as their own mail signs them. Empty until a mail of theirs has been read. */
   name(): string {
     return this.ownerName;
@@ -240,7 +250,11 @@ export class MailWatch {
     if ((kind === 'sweep' || !this.voiceRead) && reader.sent) {
       try {
         const own = (await reader.sent(MAIL_VOICE_DAYS)).slice(0, MAIL_VOICE_READ);
-        for (let at = 0; at < own.length; at += MAIL_READ_BATCH) this.learnVoice(await reader.read(own.slice(at, at + MAIL_READ_BATCH)), owner);
+        for (let at = 0; at < own.length; at += MAIL_READ_BATCH) {
+          const threads = await reader.read(own.slice(at, at + MAIL_READ_BATCH));
+          this.learnVoice(threads, owner);
+          try { this.deps.sent?.(threads, owner); } catch { /* a listener's fault is not the mailbox's */ }
+        }
         this.voiceRead = true;
       } catch (error) {
         // Without it replies are plainer, not wrong: the look goes on.
