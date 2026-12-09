@@ -13,10 +13,10 @@
  *     sentence that tells somebody something it is the message ("tell Leo Ciao"), unless it is the surname of
  *     somebody else known.
  *   - In small letters: the name of somebody else known ("send it to anna bianchi" with a Bianchi known), or,
- *     where the first name was typed in small letters too, a word that ends the place of who it is for ("send
- *     the report to anna verdi"), or is followed by the start of a word to them ("tell leo rossi hi") or by the
- *     thing handed over ("send leo rossi the deck"). A word typed small after a name typed with its capital is a
- *     word ("tell Leo bring the deck"), and so are "tell leo meeting tomorrow" and "send leo photos".
+ *     where the first name was typed in small letters too, a word followed by what follows a whole name ("tell
+ *     leo rossi hi", "send the report to anna verdi today"). A word typed small after a name typed with its capital
+ *     is a word ("tell Leo bring the deck"). All in small letters a word and a surname look alike: "tell leo
+ *     meeting tomorrow" is taken for a whole name, and asked about or said not to be caught.
  */
 
 const plain = (text: string): string => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -33,17 +33,6 @@ const NOT_A_SURNAME_SMALL = /^(?:too|also|again|asap|first|later|soon|right|back
  * December 2026).
  */
 const TELLS = /^(?:tell|scrivi|di|dillo)$/;
-/** Verbs that hand something over: after the name, what is sent ("send leo rossi the deck"). */
-const HANDS = /^(?:send|email|e-mail|mail|forward|give|show|invia|manda|inoltra)$/;
-/** Verbs whose sentence may be a name alone ("message anna verdi"). */
-const REACH = /^(?:message|ping|text|dm)$/;
-/** The words before who something goes to ("to anna verdi"). */
-const TO = /^(?:to|cc|bcc|a|ad|per)$/;
-/** What may follow a whole name typed in small letters: the start of a word to them, and nothing more common. */
-const FOLLOWS_SMALL = /^(?:hi|hello|hey|thanks|know|that|if|whether|about)$/;
-/** And after a verb that hands something over: the thing ("send leo rossi the deck"). */
-const FOLLOWS_HANDED = /^(?:the|a|an|my|our|this|that|these|those|his|her|their|its|some|all)$/;
-
 export interface SurnameAfter {
   /** The word right after the first name, as written. Absent at the end. */
   next: string | undefined;
@@ -73,21 +62,25 @@ export function otherSurnameAfter(at: SurnameAfter): boolean {
   // "Anna B.": an initial that is not one of theirs.
   if (/^\p{Lu}$/u.test(next) && low !== 'i' && low !== 'a') return !own.some((word) => word.startsWith(low));
   if (low.length < 3 || NOT_A_SURNAME.test(low) || at.common?.(low)) return false;
-  // "Anna Rossi-X": only their whole surname is theirs. A joined surname has its capitals ("Rossi-Verdi"); "follow-up"
-  // and "X-ray" are words.
-  if (/[-‐]/u.test(next)) return /^\p{Lu}\p{Ll}*[-‐]\p{Lu}/u.test(next) && !own.includes(low);
-  if (ownParts.has(low)) return false;
+  // "Anna Rossi-X": only their whole surname is theirs. A joined surname begins with a capital and a word of two
+  // letters or more ("Rossi-Verdi", "D'Amico-Verdi", "Rossi-verdi"); "follow-up" and "X-ray" are words. Then it is
+  // read as any capitalised word.
+  if (/[-‐]/u.test(next)) {
+    if (own.includes(low) || !/^\p{Lu}[\p{L}'’]+[-‐]\p{L}/u.test(next)) return false;
+  } else if (ownParts.has(low)) return false;
   const tells = TELLS.test(at.lead);
   if (/^\p{Lu}/u.test(next)) {
     if (possessive) return true;
-    if (!after) return tells ? at.others.has(low) : true;
+    // A joined surname is no one-word message: "tell Leo Bianchi-Rossi".
+    if (!after) return tells ? at.others.has(low) || /[-‐]/u.test(next) : true;
     return FOLLOWS.test(after);
   }
   if (at.others.has(low)) return true;
-  // In small letters only where the first name was written small too, and only where what follows says a name
-  // ended there: the end of the place after "to", the start of a word to them, or the thing handed over. "tell leo
-  // meeting tomorrow" and "send leo photos" are words.
+  // In small letters only where the first name was written small too, and where what follows is what follows a
+  // whole name. A word and a surname look the same there: "tell leo meeting tomorrow" is taken for a whole name
+  // nobody has, and is said not to have been caught, rather than "tell leo rossi tomorrow" going to the Leo there
+  // is (the reviews of 9 December 2026: who it goes to comes first; a question or a "not caught" is the price).
   if (/^\p{Lu}/u.test(at.first) || NOT_A_SURNAME_SMALL.test(low)) return false;
-  if (!after) return TO.test(at.lead) || REACH.test(at.lead);
-  return FOLLOWS_SMALL.test(after) || (HANDS.test(at.lead) && FOLLOWS_HANDED.test(after));
+  if (!after) return !tells;
+  return FOLLOWS.test(after);
 }

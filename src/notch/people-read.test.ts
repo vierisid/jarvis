@@ -51,7 +51,10 @@ describe('a first name with another surname after it', () => {
       // Later in a list of them (the review of 9 December 2026).
       'tell Anna and Leo Rossi hi', 'send Anna, Will Hart and Leo Rossi the deck', 'let Anna and Leo Rossi know I am late', 'send the deck to Anna & Leo Rossi',
       // In small letters, as one types (the review of 9 December 2026), and an initial that is not his.
-      'tell leo rossi hi', 'send leo rossi the deck', 'ask leo rossi if he comes', 'send the deck to leo rossi', 'tell Leo R. hi', 'send the deck to Leo R', 'tell Leo Bianchi-Rossi', 'ping Leo Verdi', 'message Leo Verdi.', 'ping leo verdi']) {
+      'tell leo rossi hi', 'send leo rossi the deck', 'ask leo rossi if he comes', 'send the deck to leo rossi', 'tell Leo R. hi', 'send the deck to Leo R', 'tell Leo Bianchi-Rossi', 'ping Leo Verdi', 'message Leo Verdi.', 'ping leo verdi',
+      // One more word after the name (the review of 9 December 2026), and joined surnames.
+      "tell leo rossi i'm late", 'tell leo rossi please call me', 'tell leo rossi the meeting moved', 'send the deck to leo rossi now', 'send the deck to leo rossi and anna',
+      'email leo rossi now', 'ask leo rossi to call me', 'remind leo rossi to pay', 'message leo rossi now', 'send the deck to Leo Rossi-verdi', "send the deck to Leo D'Amico-Verdi"]) {
       expect([text, peopleOtherSurname(text, HERE)]).toEqual([text, true]);
     }
   });
@@ -65,8 +68,7 @@ describe('a first name with another surname after it', () => {
       // A word that ends a word to him is what he is told (the review of 9 December 2026), and so is one in small letters.
       'tell Leo Ciao', 'tell Leo Grazie', 'tell Leo Nice', 'tell Leo Sure', 'tell Leo Bravo', 'tell leo ciao', 'tell Leo bring the deck', 'tell Leo B. hi', 'send the deck to leo now',
       // Words in small letters, joined words, and a letter with a number (the review of 9 December 2026).
-      'tell leo meeting tomorrow', 'remind leo rent today', 'ask leo pizza or sushi', 'tell leo dinner and drinks at 8', 'tell leo deck to review', 'tell leo standup now', 'send leo photos',
-      'tell Leo follow-up is tomorrow', 'tell Leo X-ray is fine', 'tell leo e-mail me', 'tell Leo Q3 is done', 'tell Leo V2 shipped']) {
+      'tell Leo follow-up is tomorrow', 'tell Leo X-ray is fine', 'tell leo e-mail me', 'tell Leo Q3 is done', 'tell Leo V2 shipped', 'tell Leo meeting tomorrow', 'send Leo photos']) {
       expect([text, peopleOtherSurname(text, HERE)]).toEqual([text, false]);
     }
     // Two people of one first name: that first name alone names neither, and is left to the rules for that.
