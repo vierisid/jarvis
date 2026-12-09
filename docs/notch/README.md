@@ -2954,7 +2954,8 @@ as an instruction, like one typed in Home.
     rest of the day, with nothing on the notch. A refusal for a moment
     (the owner is being answered) says nothing. It is said once a day:
     refused again after the first rest ended, only the Settings row says
-    it. The time is said by the calendar: before five in the morning a
+    it; a line that still waits in the count says the rest as it stands
+    when it is shown, and one that went unsaid leaves the day free. The time is said by the calendar: before five in the morning a
     rest until nine of that morning is "until 09:00", not "tomorrow"; one
     further off than tomorrow names its day (review of 7 December 2026).
 188. **What is on a screen is never an instruction.** The names a window

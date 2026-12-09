@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { NotchInbox } from './inbox.ts';
+import { NotchInbox, type NotchItem } from './inbox.ts';
 import {
   NOTCH_NOTICE_DAY_MOST, NOTCH_NOTICE_EVERY_MS, NOTCH_NOTICE_FRESH_MS, NOTCH_NOTICE_MARK_MAX_H, NOTCH_NOTICE_MARK_MS, NOTCH_NOTICE_NOES, NOTCH_NOTICE_NOT_AGAIN_MS, NOTCH_NOTICE_SAME_MS, NOTCH_NOTICE_SETTLE_MS,
   attachNotchNotice, noticeCloseMessages, noticeFound, noticeInstruction, noticeLine, noticeMessages, type NotchNoticeRect,
@@ -134,6 +134,24 @@ describe('a look that is refused until later', () => {
     expect(h.line()).toBeNull();
     expect(h.inbox.waiting().filter((item) => item.subject === 'notice:rest')).toEqual([]);
     expect(h.notice.settingsRow()).toMatchObject({ small: 'Resting until 16:00: the allowance for what I do unasked is used up.' });
+  });
+
+  // The review of phase 3: a rest line still waiting in the count kept the time of the first refusal.
+  test('a rest line that still waits says the rest as it stands when it is shown', async () => {
+    let until = AT + 2 * HOUR;
+    const h = harness({ think: () => { throw new NotchResting(until); } });
+    // Something the person asked for holds the notch the whole time.
+    h.inbox.add({ id: 'busy', subject: 'busy', class: 'person', speaks: true, asked: true, title: () => ['busy'], play: () => new Promise(() => {}) });
+    expect(await h.rests()).toBe('looked');
+    const waiting = (): NotchItem[] => h.inbox.waiting().filter((item) => item.subject === 'notice:rest');
+    const words = (item: NotchItem): string => item.title().map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('');
+    expect(waiting().map(words)).toEqual(['What I do by myself is resting until 12:00.']);
+    h.state.now = AT + 2 * HOUR + 1000;
+    until = AT + 6 * HOUR;
+    h.state.front = { name: 'Notion', site: '' };
+    expect(await h.rests()).toBe('looked');
+    expect(waiting().map(words)).toEqual(['What I do by myself is resting until 16:00.']);
+    expect(waiting()[0]!.check?.()).toBe(true);
   });
 
   test('before five in the morning, a rest until later that same morning is not "tomorrow"', async () => {

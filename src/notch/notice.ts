@@ -296,6 +296,8 @@ export function attachNotchNotice(deps: NotchNoticeDeps): NotchNotice {
   };
   /** The notch's day it was last said that it rests: it is said once a day, however often it is refused anew. */
   let restSaidDay = '';
+  /** The one line that says it rests: one waits at a time. */
+  const NOTICE_REST_ID = 'notice-rest';
   /** Offers turned down in a row, by app. */
   const noes = new Map<string, number>();
   let n = 0;
@@ -417,15 +419,17 @@ export function attachNotchNotice(deps: NotchNoticeDeps): NotchNotice {
           log('[notch] noticing: the look was refused until later, so nothing is looked at until then');
           // Said once a day: refused again after the first rest ended, the Settings row says it, and the notch
           // does not (review of 7 December 2026, C15).
-          if (restSaidDay === notchDayOf(now())) return;
-          restSaidDay = notchDayOf(now());
-          const until = restWords();
-          const id = `notice-rest-${++n}`;
+          // A line that still waits says the rest as it is when it is shown; the day counts as said when it is.
+          if (restSaidDay === notchDayOf(now()) || deps.inbox.has(NOTICE_REST_ID)) return;
           deps.inbox.add({
-            id, subject: 'notice:rest', class: 'rest', speaks: true, once: true,
-            title: () => ['What I do by myself is resting until ', { em: until }, '.'],
+            id: NOTICE_REST_ID, subject: 'notice:rest', class: 'rest', speaks: true, once: true,
+            title: () => ['What I do by myself is resting until ', { em: restWords() }, '.'],
             check: () => now() < restUntil,
-            play: async (stage) => { await stage.say(['I have stopped looking at your windows by myself until ', { em: until }, '. The allowance for what I do unasked is used up. What you ask me still works.'], 6000, { mood: 'sorry' }); return 'settled'; },
+            play: async (stage) => {
+              restSaidDay = notchDayOf(now());
+              await stage.say(['I have stopped looking at your windows by myself until ', { em: restWords() }, '. The allowance for what I do unasked is used up. What you ask me still works.'], 6000, { mood: 'sorry' });
+              return 'settled';
+            },
           });
           return;
         }
