@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { SUMMARY_MAX_CHARS, humanizePieceName, summarizeWorkflow } from "./workflow-summary";
 import type { FlowStepNode, PieceCatalogEntry } from "./useWorkflowEditor";
 
@@ -8,7 +10,8 @@ const piece = (name: string, displayName: string, actions: Array<[string, string
   triggers: triggers.map(([n, d]) => ({ name: n, displayName: d, description: "", inputSchema: null })),
 });
 const catalog = [
-  piece("@jarvispieces/piece-jarvis-notify", "Pillow Notify", [["notify", "Send a Pillow notification"]]),
+  // The names the piece really has (src/workflows/activepieces/packages/pieces/jarvis/notify); pinned below.
+  piece("@jarvispieces/piece-jarvis-notify", "Jarvis: Notify", [["notify", "Send a Jarvis notification"]]),
   piece("@jarvispieces/piece-text", "Text", [["slugify", "Slugify a note"]]),
   piece("@activepieces/piece-gmail", "Gmail", [["send_email", "Send Email"]], [["new_email", "New Email"]]),
 ];
@@ -110,4 +113,12 @@ describe("length", () => {
   test("piece names lose their scope and Piece prefix", () => {
     expect(humanizePieceName("@jarvispieces/piece-jarvis-notify")).toBe("jarvis notify");
   });
+});
+
+test("the notify fixture carries the names the real piece has", () => {
+  const dir = join(import.meta.dir, "../../../../../src/workflows/activepieces/packages/pieces/jarvis/notify/src");
+  const real = (file: string) => /displayName: "([^"]+)"/.exec(readFileSync(join(dir, file), "utf8"))?.[1];
+  const notify = catalog[0]!;
+  expect(notify.displayName).toBe(real("index.ts")!);
+  expect(notify.actions[0]!.displayName).toBe(real("lib/actions/notify.ts")!);
 });

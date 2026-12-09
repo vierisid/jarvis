@@ -100,8 +100,9 @@ test('a day-name expression the scheduler refuses opens as Custom, not as a sche
 });
 
 const catalog = [{
-  name: '@jarvispieces/piece-jarvis-notify', displayName: 'Pillow Notify', description: '', triggers: [],
-  actions: [{ name: 'notify', displayName: 'Send a Pillow notification', description: '', inputSchema: { fields: [
+  // The names the piece really has (src/workflows/activepieces/packages/pieces/jarvis/notify).
+  name: '@jarvispieces/piece-jarvis-notify', displayName: 'Jarvis: Notify', description: '', triggers: [],
+  actions: [{ name: 'notify', displayName: 'Send a Jarvis notification', description: '', inputSchema: { fields: [
     { name: 'meetingGuard', label: 'Meeting freshness guard', type: 'json', required: false },
     { name: 'idempotencyKey', label: 'Notification identity', type: 'string', required: false },
     { name: 'message', label: 'Message', type: 'long_text', required: true },
