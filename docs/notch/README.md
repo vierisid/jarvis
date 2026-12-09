@@ -4143,7 +4143,13 @@ other.
     round after it was made. Only what the notch switched off is switched
     on again: one the owner paused stays paused, and one he resumed in a
     week between runs that week. In the list such a week reads "Rests
-    this week", not "Paused". Where it stops: the brain has to be running
+    this week", not "Paused". The owner's pause wins (review of 7 December
+    2026): the card of one that rests has Pause, which keeps it off past
+    its own week, and Resume, which runs it this week; Undo in the list of
+    what was done is offered while it rests and keeps it off; and one he
+    switched on in a week between is his from then on, so a pause of his
+    afterwards, from the notch or from anywhere else, is not undone when its
+    week comes. Where it stops: the brain has to be running
     for the switch (it is made at the first tick after a start, so only a
     start in the half minute before the time can miss it); a month ("every
     month on the 1st") is still not read here and goes to the assistant;

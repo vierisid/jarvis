@@ -852,6 +852,9 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
       let runs: NotchBead[] = [];
       try { runs = deps.workflows.runs(flowId, NOTCH_AGENT_BEADS).map((run): NotchBead => (run.end === 'ok' ? 'ok' : run.end === 'bad' ? 'bad' : 'ask')).reverse(); } catch { runs = []; }
       const when = agentRuns(agent.sentence);
+      // Off for a week between by the notch's hand, not the owner's: Pause keeps it off past its own week, and
+      // Resume runs it this week (review of 7 December 2026, C2: such a card had only Resume).
+      const resting = !agent.enabled && store.every(agent.flowId)?.rests === true;
       // Names that are free, for a click: its own first, then the ones no other agent has.
       const taken = new Set(store.list().map((one) => one.name.toLowerCase()));
       const names = [agent.name, ...NOTCH_AGENT_NAMES.filter((name) => !taken.has(name.toLowerCase()))].slice(0, 5);
@@ -861,8 +864,8 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
         runs.length > 0 ? { kind: 'row', say: ['Last runs'], beads: runs } : { kind: 'row', say: ['No runs yet'] },
         agent.enabled
           ? { kind: 'row', say: ['Next run'], small: when ?? 'When it happens' }
-          : store.every(agent.flowId)?.rests ? { kind: 'row', say: ['Rests this week'], small: `it is on every ${store.every(agent.flowId)!.weeks} weeks` } : { kind: 'row', say: ['Paused'], small: 'until you resume' },
-        { kind: 'buttons', buttons: [{ id: 'pause', label: agent.enabled ? 'Pause' : 'Resume' }, { id: 'go', label: 'Let go', quiet: true }] },
+          : resting ? { kind: 'row', say: ['Rests this week'], small: `it is on every ${store.every(agent.flowId)!.weeks} weeks` } : { kind: 'row', say: ['Paused'], small: 'until you resume' },
+        { kind: 'buttons', buttons: [...(resting ? [{ id: 'pause', label: 'Pause' }, { id: 'resume', label: 'Resume' }] : [{ id: 'pause', label: agent.enabled ? 'Pause' : 'Resume' }]), { id: 'go', label: 'Let go', quiet: true }] },
       ];
       const id = stage.id();
       stage.put({ id, kind: 'sheet', say: [word('name', agent.name, names, { label: 'Name', free: true })], blocks, yes: 'run now', no: 'back', stay: true });
@@ -889,9 +892,15 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
         await stage.say(ran.ok ? [em(agent.name), ' is running.'] : [em(agent.name), ' could not start: ', ran.why.replace(/[.\s]+$/, ''), '.'], ran.ok ? 2400 : 5000, ran.ok ? { mood: 'look' } : { mood: 'sorry', mark: 'fail' });
         return 'left';
       }
-      if (answer.button === 'pause') {
-        const did = deps.workflows.pause(flowId, agent.enabled);
-        noted('agent_paused', agent.name, `${agent.enabled ? 'Paused' : 'Resumed'} ${agent.name}`, { seen: 'sheet', how: notchAskedHow(stage, 'pick') }, did ? 'done' : 'not_done');
+      if (answer.button === 'pause' || (answer.button === 'resume' && resting)) {
+        const how: NotchActionAsked = { seen: 'sheet', how: notchAskedHow(stage, 'pick') };
+        // Paused while it rests: it is off already, and the owner's own pause from now on. The notch lets it be.
+        if (resting && answer.button === 'pause') { store.setRests(flowId, false); noted('agent_paused', agent.name, `Paused ${agent.name}`, how); continue; }
+        const pausing = agent.enabled;
+        const did = deps.workflows.pause(flowId, pausing);
+        // Paused by the owner: never the notch's to switch on again.
+        if (did && pausing) store.setRests(flowId, false);
+        noted('agent_paused', agent.name, `${pausing ? 'Paused' : 'Resumed'} ${agent.name}`, how, did ? 'done' : 'not_done');
         continue;
       }
       if (answer.button === 'go') {
@@ -961,6 +970,11 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
     const on = next <= every.firstAt || Math.floor((next - every.firstAt + WEEK_MS / 14) / WEEK_MS) % every.weeks === 0;
     if (!on && agent.enabled && !every.rests) {
       if (deps.workflows.pause(agent.flowId, true)) { store.setRests(agent.flowId, true); log('[notch] an agent on every so many weeks rests this week'); }
+    } else if (!on && agent.enabled && every.rests) {
+      // Switched on again by the owner in a week between: from now on it is his. A pause of his after this, from
+      // here or from anywhere else, is not switched off by the notch's rest (review of 7 December 2026, C2).
+      store.setRests(agent.flowId, false);
+      log('[notch] an agent the notch rested was switched on by the owner');
     } else if (on && every.rests) {
       // Switched on again only when it is still off: resumed by hand meanwhile, it is on already.
       if (agent.enabled || deps.workflows.pause(agent.flowId, false)) { store.setRests(agent.flowId, false); log('[notch] an agent on every so many weeks is on again for its week'); }
@@ -1070,10 +1084,12 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
         // One whose workflow is gone was deleted: it is not something that was done and stands.
         if (!seen) return [];
         const sentence = [...agent.sentence];
+        // Off for a week between, it is still on: its Undo is the owner's pause (review of 7 December 2026, C2).
+        const rests = !seen.enabled && store.every(agent.flowId)?.rests === true;
         return [{
           id: `agent:${agent.flowId}`, at: agent.madeAt,
           text: `Made ${agent.name}: ${sentence.length <= 120 ? agent.sentence : `${sentence.slice(0, 119).join('').trimEnd()}…`}`,
-          small: seen.enabled ? 'on' : 'switched off', undo: seen.enabled,
+          small: seen.enabled ? 'on' : rests ? 'rests this week' : 'switched off', undo: seen.enabled || rests,
         }];
       });
     },
@@ -1081,8 +1097,12 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
       if (!id.startsWith('agent:')) return null;
       const agent = store.get(id.slice('agent:'.length));
       const seen = agent ? deps.workflows.look(agent.flowId) : null;
-      if (!agent || !seen?.enabled) return null;
-      if (!deps.workflows.pause(agent.flowId, true)) return [em(agent.name), ' could not be switched off. It is still on.'];
+      if (!agent || !seen) return null;
+      const rests = !seen.enabled && store.every(agent.flowId)?.rests === true;
+      if (!seen.enabled && !rests) return null;
+      if (seen.enabled && !deps.workflows.pause(agent.flowId, true)) return [em(agent.name), ' could not be switched off. It is still on.'];
+      // The owner's pause: the notch does not switch it on again for its weeks.
+      store.setRests(agent.flowId, false);
       // Taken back from the list of what was done: the entry of its making says so. No second one.
       deps.actions?.undone(`agent:${agent.flowId}`);
       log('[notch] an agent was switched off from the list of what was done');

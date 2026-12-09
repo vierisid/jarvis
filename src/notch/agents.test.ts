@@ -411,6 +411,96 @@ describe('make an agent', () => {
     expect(h.flows.get('flow-1')!.enabled).toBe(true);
   });
 
+  // Review of 7 December 2026, C2: in a week between, a pause or an undo of the owner's was undone by the notch
+  // when its own week came, and the card of a resting agent had no Pause, only Resume.
+  describe('the owner pauses one that rests: his pause wins', () => {
+    const WEEK = 7 * 86_400_000;
+    /** Made on every other Monday, and rested for its first week between. */
+    const resting = async () => {
+      const h = harness();
+      const start = h.now();
+      await h.speak('Every other Monday at 9 send Leo the numbers');
+      await h.reply('yes');
+      await h.pass(9000);
+      const first = h.agents.store.every('flow-1')!.firstAt;
+      const at = (ms: number): void => { h.advance(ms - h.now()); h.agents.tick(); };
+      at(first + 60_000);
+      expect(h.agents.store.every('flow-1')!.rests).toBe(true);
+      expect(h.flows.get('flow-1')!.enabled).toBe(false);
+      const switches = (): string[] => h.did.filter((one) => /^(?:pause|resume) flow-1$/.test(one));
+      return { h, start, first, at, switches };
+    };
+    const card = (h: ReturnType<typeof harness>) => {
+      const blocks = (h.line() as Extract<NotchLine, { kind: 'sheet' }>).blocks;
+      return {
+        rows: blocks.flatMap((block) => (block.kind === 'row' ? [`${text(block.say)}${block.small ? `: ${block.small}` : ''}`] : [])),
+        buttons: blocks.flatMap((block) => (block.kind === 'buttons' ? block.buttons : [])),
+      };
+    };
+
+    test('a resting card offers Pause and Resume; Pause keeps it off past its own week', async () => {
+      const { h, first, at, switches } = await resting();
+      await h.speak('my agents');
+      await h.reply('button', { row: 'flow-1', button: 'open' });
+      expect(card(h).rows).toContain('Rests this week: it is on every 2 weeks');
+      expect(card(h).buttons).toEqual([{ id: 'pause', label: 'Pause' }, { id: 'resume', label: 'Resume' }, { id: 'go', label: 'Let go', quiet: true }]);
+      await h.reply('button', { button: 'pause' });
+      expect(card(h).rows).toContain('Paused: until you resume');
+      expect(card(h).buttons[0]).toEqual({ id: 'pause', label: 'Resume' });
+      expect(h.actions.since(0).at(0)).toMatchObject({ kind: 'agent_paused', what: 'Paused Tony', outcome: 'done' });
+      at(first + WEEK + 60_000);
+      at(first + 2 * WEEK + 60_000);
+      expect(h.flows.get('flow-1')!.enabled).toBe(false);
+      expect(switches()).toEqual(['pause flow-1']);
+    });
+
+    test('Resume on a resting card runs it this week, and a Pause after it is not undone by its own week', async () => {
+      const { h, first, at, switches } = await resting();
+      await h.speak('my agents');
+      await h.reply('button', { row: 'flow-1', button: 'open' });
+      await h.reply('button', { button: 'resume' });
+      expect(h.flows.get('flow-1')!.enabled).toBe(true);
+      expect(card(h).buttons[0]).toEqual({ id: 'pause', label: 'Pause' });
+      await h.reply('button', { button: 'pause' });
+      expect(h.flows.get('flow-1')!.enabled).toBe(false);
+      at(first + WEEK + 60_000);
+      expect(h.flows.get('flow-1')!.enabled).toBe(false);
+      expect(switches()).toEqual(['pause flow-1', 'resume flow-1', 'pause flow-1']);
+    });
+
+    test('resumed and paused again outside the notch in a week between, it stays paused', async () => {
+      const { h, first, at, switches } = await resting();
+      h.flows.get('flow-1')!.enabled = true;
+      at(first + 2 * 86_400_000);
+      h.flows.get('flow-1')!.enabled = false;
+      at(first + WEEK + 60_000);
+      at(first + 3 * WEEK + 60_000);
+      expect(h.flows.get('flow-1')!.enabled).toBe(false);
+      expect(switches()).toEqual(['pause flow-1']);
+    });
+
+    test('Undo in the list of what was done is offered while it rests, and keeps it off', async () => {
+      const { h, start, first, at, switches } = await resting();
+      const [row] = h.agents.done(start);
+      expect(row).toMatchObject({ small: 'rests this week', undo: true });
+      expect(text(h.agents.undo(row!.id) ?? [])).toBe('Tony is switched off. It is still in Agents.');
+      expect(h.agents.done(start)).toMatchObject([{ small: 'switched off', undo: false }]);
+      at(first + WEEK + 60_000);
+      expect(h.flows.get('flow-1')!.enabled).toBe(false);
+      expect(switches()).toEqual(['pause flow-1']);
+      // Undone in a week of its own, the same.
+      const other = await resting();
+      other.at(other.first + WEEK + 60_000);
+      expect(other.h.flows.get('flow-1')!.enabled).toBe(true);
+      const [mine] = other.h.agents.done(other.start);
+      other.h.agents.undo(mine!.id);
+      other.at(other.first + 2 * WEEK + 60_000);
+      other.at(other.first + 3 * WEEK + 60_000);
+      expect(other.h.flows.get('flow-1')!.enabled).toBe(false);
+      expect(other.switches()).toEqual(['pause flow-1', 'resume flow-1', 'pause flow-1']);
+    });
+  });
+
   test('an agent on every week is never rested, and "tomorrow" typed into one on every two weeks makes it once', async () => {
     const h = harness();
     await h.speak('Every Monday at 9 send Leo the numbers');
