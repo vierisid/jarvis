@@ -10,7 +10,7 @@ import type { WatchWin } from './rounds.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface } from './surface.ts';
 import type { NotchSurfacePort } from './surface.ts';
 import {
-  NOTCH_PLACED_TEXT_MAX, NOTCH_SCHEDULE_LATE_MS, NOTCH_TEACH_FRESH_MS, advanceRounds, attachNotchTeach, keysSaid, nextScheduled, parseSchedule, runItRequest, teachDoneWord, teachPlaced,
+  NOTCH_PLACED_TEXT_MAX, NOTCH_SCHEDULE_LATE_MS, NOTCH_TEACH_DAYS_ONLY, NOTCH_TEACH_FRESH_MS, advanceRounds, attachNotchTeach, keysSaid, nextScheduled, parseSchedule, runItRequest, teachDoneWord, teachPlaced,
   teachShapes, teachStepSaid, undoRequest, watchMeRequest, type NotchSaved, type NotchSkillEffect,
 } from './teach.ts';
 import { findRounds } from './rounds.ts';
@@ -385,6 +385,12 @@ describe('a job to do again at a time of the week', () => {
     // A value that is not a time of the week changes nothing.
     await h.reply('word', { word: 'when', value: 'whenever' });
     expect(h.said()).toContain('every Friday at 16:00?');
+    // One moment is not taken either, and the line says why (independent review of the branch: it said nothing).
+    await h.reply('word', { word: 'when', value: 'tomorrow at 9:00' });
+    expect(h.said()).toBe(`Learned it in 2 steps: renames the file and saves it. Do it every Friday at 16:00? ${NOTCH_TEACH_DAYS_ONLY}`);
+    // Given a day of the week again, the note goes.
+    await h.reply('word', { word: 'when', value: 'Friday at 16:00' });
+    expect(h.said()).toBe('Learned it in 2 steps: renames the file and saves it. Do it every Friday at 16:00?');
     await h.reply('yes');
     // It asks first: a job that drives the screen does not start while nobody is looking.
     expect(h.said()).toBe('Every Friday at 16:00, I will ask you here and do it on your yes.');

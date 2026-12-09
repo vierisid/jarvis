@@ -37,6 +37,9 @@ import { NotchStageEnded, type NotchStage } from './stage.ts';
 import { notchPlainCommand, readAs, routeByIntents, type NotchIntent } from './intents.ts';
 import { nextWhen, readWhen, sayWhen, type NotchWhen } from './when.ts';
 
+/** Said beside a taught job's time when one moment was given for it: it is done by the week. */
+export const NOTCH_TEACH_DAYS_ONLY = 'A job you showed me keeps days of the week only: say "Monday at 9" for that.';
+
 /** How long a teaching may last. The desktop app takes its hooks out at the same time by itself. */
 export const NOTCH_TEACH_MAX_MS = 10 * 60_000;
 /** How long after its time a job is still offered. Later than that, the time was missed and it waits for the next. */
@@ -733,8 +736,11 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
         // Kept as the notch says it: "weekday at 9:00" stands on the line as "Monday to Friday at 9:00".
         const read = answer.word === 'when' ? parseSchedule(answer.value ?? '') : null;
         if (read) when = sayWhen(read);
-        // Said again as it stands: a value that is not a time of the week does not stay on the line.
-        stage.surface.update(id, { say: say() });
+        // Said again as it stands: a value that is not a time of the week does not stay on the line. One moment
+        // ("tomorrow at 9", typed or said) is not taken, and the line says why (independent review of the branch:
+        // it changed nothing and said nothing).
+        const once = !read && answer.word === 'when' && /^(?:today|tomorrow)\b/i.test((answer.value ?? '').trim());
+        stage.surface.update(id, { say: once ? [...say(), ' ', NOTCH_TEACH_DAYS_ONLY] : say() });
         continue;
       }
       if (answer.act !== 'yes') {

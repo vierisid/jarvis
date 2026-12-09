@@ -4135,7 +4135,9 @@ other.
     time beside a day typed into a word that holds a day is dropped, and
     "noon", "evening" and "every morning at 6" are refused, as they were.
     "Today" and "tomorrow" in a schedule are refused (the page made them
-    every day). A value a page sends as stepped that is none of the word's
+    every day); over a taught job's time, typed or said, the line then
+    adds 'A job you showed me keeps days of the week only: say "Monday at
+    9" for that.' (it changed nothing and said nothing). A value a page sends as stepped that is none of the word's
     options is read as if it were typed. What it read is drawn again on
     every desktop that shows the line, the one it was typed on too, and
     whoever waits on the line hears the value as it was read. What it
