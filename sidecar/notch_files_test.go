@@ -393,3 +393,27 @@ func TestNotchFilePrivateReadsANameAsAPersonDoes(t *testing.T) {
 		}
 	}
 }
+
+// Missed by the first Italian list (the review of 7 December 2026): a tax id
+// written as one word, a credit card, the health card, the residence permit,
+// and an identity card written out with "di".
+func TestNotchFilePrivateTaxIDCardsAndPermits(t *testing.T) {
+	private := []string{
+		"taxid.pdf", "TaxID.pdf", "taxid_2026.pdf", "tax-id.pdf", "my taxid.png",
+		"carta di credito.jpg", "carta_di_credito_fronte.png", "carte di credito.pdf", "CartaDiCredito.pdf", "credit card.jpg", "creditcard.png",
+		"tessera sanitaria.jpg", "tessera_sanitaria_retro.png", "TesseraSanitaria.pdf",
+		"permesso di soggiorno.pdf", "permesso_di_soggiorno_2026.jpg", "permesso soggiorno.pdf", "PermessoDiSoggiorno.pdf",
+		"carta di identita.pdf", "carta di identità.jpg", "carta d'identita.pdf", "carta identita.pdf", "codice fiscale.jpg", "passaporto.pdf",
+	}
+	for _, name := range private {
+		if !notchFilePrivate(name) {
+			t.Errorf("%q is not held private", name)
+		}
+	}
+	open := []string{"taxidermy.pdf", "taxi receipts.pdf", "taxis.pdf", "carta da lettere.docx", "tessera palestra.pdf", "permesso ferie.docx", "credito formativo.pdf", "soggiorno Roma.pdf"}
+	for _, name := range open {
+		if notchFilePrivate(name) {
+			t.Errorf("%q is held private, and need not be", name)
+		}
+	}
+}
