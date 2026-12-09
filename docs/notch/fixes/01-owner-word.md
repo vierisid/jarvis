@@ -217,7 +217,8 @@ command key with backspace in a text field on the desktop.
     the mail layer keeps who is on the threads it reads (name and address
     only, `notch_mail_known`), and `wordsName` reads a name against the
     name their mail shows; an address of nobody known is `stranger`; "Anna"
-    is Annabel only where no Anna is known. Nobody known yet: as before.
+    is Annabel only where no Anna is known. Nobody known yet: as before
+    (until 9 December 2026: now nobody known by name means nobody is).
     Narrowed 9 December 2026 (review S2): known by name are only the
     people he wrote to and his contacts; who only wrote in, by address
     only; a name that fits two addresses is asked about.

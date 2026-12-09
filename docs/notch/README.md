@@ -437,7 +437,12 @@ What holds for all of them:
     one that Gmail threads into one of his sent conversations still
     counts: the page read shows no mark of what was really sent.) The name
     of somebody he wrote to comes from his own mail, never from a header
-    of somebody else's; his own address is not kept at all. A name that
+    of somebody else's; his own address is not kept at all. Nobody known
+    by name means nobody is: with no mail read (or no mail layer) a send to
+    an address he did not write out is asked about too, as one his words
+    did not name. Before, nothing read let "send Anna the report" go to
+    anna.rossi@evil.example, while one mail read made everything asked.
+    A name that
     fits two people he knows by different addresses is asked about, as a
     send to somebody his words do not name; the rest of the name decides
     ("to Anna Rossi"). The question for an address of nobody he wrote to

@@ -235,7 +235,8 @@ export function startNotch(late: NotchLate): void {
     // before the click (authority/owner-word.ts).
     wireOwnerWord();
     // Who the owner is known to write with, for who a send may go to (authority/owner-word.ts, 3 December 2026):
-    // the people on the threads the notch's mail layer has read. Nobody known: the old reading stands.
+    // the people on the threads the notch's mail layer has read. Nobody known by name: nobody is, and a send to an
+    // address he did not write out is asked about (the owner, 9 December 2026).
     setOwnerWordPeople(() => { const known = notchReal?.mail?.store.known() ?? null; return known && known.length > 0 ? known : null; });
     // A question on the notch is told which app is in front (notchFrontNote).
     setNotchFrontSource(() => notchReal?.where?.front() ?? null);

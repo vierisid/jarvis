@@ -555,6 +555,10 @@ export function wordsName(words: string, recipient: string, known?: readonly Own
   if (address && (words.normalize('NFC').toLowerCase().match(ADDRESS_ANY) ?? []).some((one) => one.replace(/^mailto:/, '').replace(/(?:['’]s)?[.?!:…'’]*$/u, '') === address)) return true;
   const wordsOf = (text: string): string[] => plain(text).split(/[^\p{L}\p{N}]+/u).filter((part) => part.length >= 2);
   const slot = recipientSlot(words);
+  // An address, and nobody known by name: nobody is (the owner, 9 December 2026). Only an address he wrote out
+  // names one; the part before the @ is a name its owner chose. Until 9 December 2026 "send Anna the report"
+  // named anna.rossi@evil.example wherever no mail had been read, while one mail read made everything asked.
+  if (address && !(known ?? []).some((one) => one.byName)) return false;
   if (address && known && known.length > 0) {
     // The people the owner is known to write with (3 December 2026, below), and only those he wrote to or saved
     // (9 December 2026): the address has to be one of theirs, and a name he said has to be a word of the name
@@ -621,7 +625,8 @@ export interface OwnerWordPerson { name: string; address: string; byName: boolea
  *     an Anna I know. So where people are known, an address that is none of theirs is not named by any name
  *     (`stranger`), and "Anna" is Annabel only where no Anna is known.
  *
- * An address he wrote out himself names itself, as before. Where nobody is known the old reading stands.
+ * An address he wrote out himself names itself, as before. Where nobody is known by name, nobody is (the owner, 9
+ * December 2026): a send to an address he did not write out is asked about.
  */
 export type OwnerWordPeople = () => readonly OwnerWordPerson[] | null;
 let people: OwnerWordPeople | null = null;
@@ -629,7 +634,10 @@ export function setOwnerWordPeople(next: OwnerWordPeople | null): void {
   people = next;
 }
 
-/** Whether an address is of nobody the owner has written to or saved, where people are known at all. */
+/**
+ * Whether an address is of nobody the owner has written to or saved, where people are known at all. With nobody
+ * known, a send to an address he did not write out is asked about all the same, as one his words did not name.
+ */
 function strangerTo(recipient: string, known: readonly OwnerWordPerson[] | null): boolean {
   const address = mailAddressIn(recipient);
   return !!address && !!known && known.length > 0 && !known.some((one) => one.byName && addressOf(one) === address);

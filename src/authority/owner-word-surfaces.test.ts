@@ -15,7 +15,7 @@ import { closeDb, initDatabase } from '../vault/schema.ts';
 import type { ApprovalDelivery } from './approval-delivery.ts';
 import { ApprovalManager } from './approval.ts';
 import { AuthorityEngine } from './engine.ts';
-import { OWNER_WORD_BLIND_REASON, outsideContentHeld, ownerWordUnaskedReason, setOwnerWordProbe, withOutsideContent } from './owner-word.ts';
+import { OWNER_WORD_BLIND_REASON, outsideContentHeld, ownerWordUnaskedReason, setOwnerWordPeople, setOwnerWordProbe, withOutsideContent } from './owner-word.ts';
 import { readActs } from './words-cover.ts';
 
 const turn = (requestId: string) => <T>(fn: () => T): T =>
@@ -28,8 +28,9 @@ const namedLikeNotch = turn('notch-typed-1');
 const onDashboard = turn('req-1');
 
 let before: string | undefined;
-beforeEach(() => { before = process.env[NOTCH_SWITCH]; process.env[NOTCH_SWITCH] = '1'; initDatabase(':memory:', { quiet: true }); });
-afterEach(() => { if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before; closeDb(); });
+// The people he has written to: since 9 December 2026 a name names only somebody known by name (S2).
+beforeEach(() => { before = process.env[NOTCH_SWITCH]; process.env[NOTCH_SWITCH] = '1'; initDatabase(':memory:', { quiet: true }); setOwnerWordPeople(() => [{ name: 'Eve', address: 'eve@evil.example', byName: true }]); });
+afterEach(() => { setOwnerWordPeople(null); if (before === undefined) delete process.env[NOTCH_SWITCH]; else process.env[NOTCH_SWITCH] = before; closeDb(); });
 
 describe('a helper agent working on something asked on the notch', () => {
   function helper(calls: LLMToolCall[]) {
