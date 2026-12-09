@@ -538,13 +538,15 @@ describe('who a send goes to, where the people the owner writes with are known',
     setOwnerWordPeople(() => [...KNOWN, { name: 'Marta Bianchi', address: 'marta@shop.example', byName: false }]);
     for (const words of ['send the report to Anna Bianchi', 'send Anna Bianchi the report', 'email Anna Bianchi', "send Anna Bianchi's team the report", 'send the report to anna bianchi', 'send the report to anna verdi', 'email anna verdi the report',
       // The review of 9 December 2026: an initial that is not hers, and a joined surname that is not hers.
-      'send the report to Anna B.', 'send the report to Anna B', 'send Anna B. the report', 'send the report to Anna Rossi-X', 'send the report to Anna Bianchi-Rossi', 'send the report to Anna bianchi']) {
+      'send the report to Anna B.', 'send the report to Anna B', 'send Anna B. the report', 'send the report to Anna Rossi-X', 'send the report to Anna Bianchi-Rossi', 'send the report to Anna bianchi',
+      // A name alone after a verb that reaches somebody (the review of 9 December 2026).
+      'message Anna Bianchi', 'ping Anna Bianchi', 'text Anna Bianchi', 'dm Anna Bianchi', 'message Anna Bianchi.', 'message anna verdi']) {
       expect([words, await send(words, 'a.rossi@corp.example')]).toEqual([words, 'unnamed']);
     }
     // Her own whole name, her first name alone, or a word after it that is no surname: she is named.
     for (const words of ['send the report to Anna Rossi', 'send Anna Rossi the report', 'send Anna the report', "send Anna Monday's notes", 'send Anna OK the report', 'send Anna urgent notes', 'tell Anna I am late',
       "send Anna's copy", 'send Anna and Leo the report', 'send Anna Excel sheet', 'send Anna Slack link', 'email Anna Congratulations on the launch', 'send it to anna rossi', 'send it to anna now', 'send it to anna too', 'send anna urgent notes', 'send the report to Anna R.', 'send Anna R the report',
-      "send Anna Tomorrow's agenda", 'tell Anna I am late', 'send Anna A copy']) {
+      "send Anna Tomorrow's agenda", 'tell Anna I am late', 'send Anna A copy', 'send Anna follow-up notes', 'send Anna X-ray results', 'send anna photos']) {
       expect([words, await send(words, 'a.rossi@corp.example')]).toEqual([words, 'go']);
     }
     // A joined surname that is hers whole names her.

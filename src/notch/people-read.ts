@@ -150,7 +150,7 @@ export function peopleOtherSurname(text: string, people: readonly { name: string
     const theirs = rest.map((part) => part.toLowerCase());
     // A first name that is also a word ("will") is a name only with its capital, as `peopleNamed` reads it.
     const strict = WORD_NAMES.has(first.toLowerCase());
-    for (const hit of said.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escaped(first)} (\\p{L}[\\p{L}'’-]*)(?:[\\s,.!?;:]+([\\p{L}'’]+))?`, strict ? 'gu' : 'giu'))) {
+    for (const hit of said.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escaped(first)} (\\p{L}[\\p{L}'’-]*)(?![\\p{N}])(?:[\\s,.!?;:]+([\\p{L}'’]+))?`, strict ? 'gu' : 'giu'))) {
       // Only where the name says who it is for, and not inside the words of a sentence that tells somebody. A
       // name later in a list of them is in that place too: "tell Anna and Leo Rossi hi" (the review of 9 December).
       let before = said.slice(0, hit.index);
