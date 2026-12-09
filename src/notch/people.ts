@@ -655,7 +655,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
         // sent to the first of them with the others' names in it. When every one of them is somebody here it
         // was already taken as a word for all of them (`addressedAll`); here somebody in the list is not.
         if (/^(?:and|or|&|\+)(?:\s|$)/i.test(words)) return null;
-        if (found[2]!.includes(',') && /^\p{Lu}[\p{L}'\u2019-]*\s*(?:,|(?:and|or)\b|&)/u.test(words)) return null;
+        if (found[2]!.includes(',') && /^\p{Lu}[\p{L}'\u2019-]*(?:\s*,|\s+(?:and|or)\b|\s*&)/u.test(words)) return null;
         if (OTHER_WAY.test(words)) return null;
         return { person: one, verb: found[1]!.toLowerCase(), words };
       }
@@ -708,7 +708,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     const words = found[4]!.replace(/^that\s+/i, '').trim();
     // The list goes on with somebody who is nobody here ("tell Leo and Anna and Bob hi"): it goes to nobody.
     if (/^(?:and|or|&|\+)(?:\s|$)/i.test(words)) return null;
-    if (found[3]!.includes(',') && /^\p{Lu}[\p{L}'\u2019-]*\s*(?:,|(?:and|or)\b|&)/u.test(words)) return null;
+    if (found[3]!.includes(',') && /^\p{Lu}[\p{L}'\u2019-]*(?:\s*,|\s+(?:and|or)\b|\s*&)/u.test(words)) return null;
     if (OTHER_WAY.test(words)) return null;
     return people.length > 0 ? { people, verb: found[1]!.toLowerCase(), words } : null;
   }
@@ -1862,7 +1862,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       // "Tell Ada, Leo and Bob ...", "tell Ada, Leo Bianchi and Ada Byron ...": a list after a comma, read as
       // `addressed` reads it or by the whole name of somebody here, is no word for one of them.
       const team = others();
-      const listed = new RegExp(`^(?:\\p{L}[\\p{L}'\u2019-]*|${team.flatMap((one) => calledAs(one, team)).join('|') || '(?!)'})\\s*(?:,|(?:and|or)\\b|&)`, 'iu');
+      const listed = new RegExp(`^(?:\\p{L}[\\p{L}'\u2019-]*|${team.flatMap((one) => calledAs(one, team)).join('|') || '(?!)'})(?:\\s*,|\\s+(?:and|or)\\b|\\s*&)`, 'iu');
       if (found.sep.includes(',') && /^\p{Lu}/u.test(found.words) && listed.test(found.words)) return null;
       const firstOf = (one: PeerPerson): string => (one.called ?? one.name).split(' ')[0]!.toLowerCase();
       const people = found.people.filter((one) => !peopleOtherSurname(adds ? text.slice(0, adds.at) : text, [{ name: one.called ?? one.name }, ...team.filter((other) => firstOf(other) !== firstOf(one)).map((other) => ({ name: other.called ?? other.name }))]));

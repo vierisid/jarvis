@@ -436,6 +436,24 @@ describe('managed by hosting', () => {
     }
   });
 
+  test('a word that only ends in and or or after the name and a comma is the words, not a list', async () => {
+    const sam = await managedWith([{ id: LEO, name: 'Leo Bianchi' }, { id: ANNA, name: 'Ada Lovelace' }, { id: BIANCHI, name: 'Ada Byron' }]);
+    expect(await sam.say('tell Leo, Major outage in prod')).toBe(true);
+    expect(sam.said()).toStartWith('Telling Leo Bianchi: Major outage in prod');
+    await sam.done();
+    await sam.done();
+    expect(await sam.say('tell Leo and Ada Byron, Brand review moved')).toBe(true);
+    expect(sam.said()).toStartWith('Telling Leo Bianchi and Ada Byron: Brand review moved');
+    await sam.done();
+    await sam.done();
+    expect(await sam.say('tell Ada, Major outage in prod')).toBe(true);
+    expect(sam.said()).toBe('More than one person here can be called Ada. Which one?');
+    await sam.pick(sam.options()!.indexOf('Ada Byron'));
+    expect(sam.said()).toStartWith('Telling Ada Byron: Major outage in prod');
+    await sam.done();
+    expect(sentTo(sam)).toEqual([LEO, LEO, BIANCHI, BIANCHI]);
+  });
+
   test('a request from a teammate is still asked of the person, never answered by the brain', async () => {
     const { sam, leo } = await managedPair();
     expect(await sam.say("ask Leo's Pillow what changed in the last deck")).toBe(true);
