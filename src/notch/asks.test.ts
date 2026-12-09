@@ -787,6 +787,9 @@ describe('"Remember that"', () => {
       ['remember that down the street there is a pharmacy', 'down the street there is a pharmacy'], ['remember that my favourite word is thanks', 'my favourite word is thanks'], ['remember that I say thank you', 'I say thank you'],
     ] as const) expect([said, rememberSentence(said)]).toEqual([said, fact]);
     // The polite tail is no part of the fact, and what points back is none (review of phase 2).
+    // "Down" with filler after it is still the particle (review of the independent review's fixes).
+    for (const said of ['note that down for later', 'note that down for me', 'note that down too', 'note that down as well', 'note that down now', 'note that down quickly',
+      'note that down somewhere', 'note that down in my notes', 'remember that down for later', 'note that down - the code is 4411']) expect([said, rememberSentence(said)]).toEqual([said, null]);
     for (const said of ['remember this one', 'remember this one please', 'remember that this one, please', 'remember that one too', 'remember that it too', 'remember that it as well',
       'remember that this one here', 'remember that this one for me', 'remember this one for me please', 'remember that this one for later', 'remember that him for later', 'remember that for me',
       'remember that, for me', 'remember that, please, Leo likes tea', 'remember that, for later, Leo likes tea',
