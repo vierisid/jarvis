@@ -53,11 +53,15 @@ describe('the word a terminal shows', () => {
   // Under the PILLOW banner the installer still said "Downloading J.A.R.V.I.S..." and
   // "J.A.R.V.I.S. installed successfully!". Paths, the repository and the `jarvis`
   // command keep their names: only what is said to the person changes.
+  // The same words are said by the package's own install step (scripts/ensure-bun.cjs, run on
+  // `bun install -g @usejarvis/brain`).
   test('what the installer says calls the product Pillow', () => {
-    const said = read('install.sh').split('\n')
-      .filter((line) => /^\s*(#|(echo|info|ok|warn|err)\b)/.test(line))
-      .map((line) => line.replace(/https?:\/\/\S+|\$HOME\/\.jarvis\S*|`jarvis[^`]*`|'jarvis[^']*'|\bjarvis (start|enroll|update|uninstall)\b[^"]*|jarvis command|\bjarvis\.ts\b|\/jarvis\b|\.jarvis\b/g, ''));
-    expect(said.filter((line) => /j\.?a\.?r\.?v\.?i\.?s/i.test(line))).toEqual([]);
+    const said = (file: string) => read(file).split('\n')
+      .filter((line) => /^\s*(#|\/\/|(echo|info|ok|warn|err|printf)\b|console\.(error|warn|log)\()/.test(line))
+      .map((line) => line.replace(/https?:\/\/\S+|\$HOME\/\.jarvis\S*|`jarvis[^`]*`|'jarvis[^']*'|\bjarvis (start|enroll|update|uninstall|doctor)\b|jarvis command|\bjarvis\.ts\b|\/jarvis\b|\.jarvis\b|@usejarvis\/\S+/g, ''));
+    for (const file of ['install.sh', 'scripts/ensure-bun.cjs']) {
+      expect([file, said(file).filter((line) => /j\.?a\.?r\.?v\.?i\.?s/i.test(line))]).toEqual([file, []]);
+    }
   });
 
   test('nothing draws the old word or its line under it', () => {

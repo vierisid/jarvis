@@ -5,8 +5,8 @@ const { join, resolve, sep } = require('path');
 const os = require('os');
 
 if (process.platform === 'win32') {
-  console.error('Native Windows installs are not supported for the JARVIS daemon.');
-  console.error('Use WSL2 for the Bun install, or run JARVIS with Docker on Windows.');
+  console.error('Native Windows installs are not supported for the Pillow daemon.');
+  console.error('Use WSL2 for the Bun install, or run Pillow with Docker on Windows.');
   console.error('The Windows sidecar is still supported separately.');
   process.exit(1);
 }
@@ -35,7 +35,7 @@ try {
 // Warn rather than fail: an install that is already running on an older Bun
 // should still finish, and `jarvis doctor` reports the same thing as a failure.
 if (bunVersion && !versionAtLeast(bunVersion, MIN_BUN)) {
-  console.warn(`Warning: Bun ${bunVersion} is older than ${MIN_BUN}, which Jarvis needs.`);
+  console.warn(`Warning: Bun ${bunVersion} is older than ${MIN_BUN}, which Pillow needs.`);
   console.warn('HTTPS from workflow HTTP steps and connection refresh cannot verify certificates on it.');
   console.warn('Run: bun upgrade');
 }
