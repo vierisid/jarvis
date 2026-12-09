@@ -401,30 +401,20 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
 
   /**
    * The people here as the notch reads them. A name that is also words the owner says ("Me", "Them Rossi", "The
-   * Team", "Support", "Pillow"), chosen by a teammate, is never matched by those words alone: a first word like
-   * that is not their first name, and a whole name like that gets a mark after it and is matched only with it.
+   * Client", "Support", "Pillow"), chosen by a teammate, is never matched by those words: it gets a mark after it,
+   * and only the name with its mark names them. Not their first word alone, and not the name as it stands either,
+   * whatever its capitals: "ping me when it is done" is the owner's words, not a teammate called "me when".
    */
   const guarded = (one: PeerPerson): PeerPerson => {
     // The owner's own machines are named by him.
     if (one.own) return one;
     const reserved = peopleNameReserved(one.called ?? one.name);
     if (!reserved) return one;
-    if (reserved === 'first') return { ...one, reserved };
     const { called, ...rest } = one;
     return { ...rest, name: called ? one.name : `${one.name} (#${deviceTag(one.id)})`, reserved };
   };
   const person = (id: string): PeerPerson | null => { const found = link.people().find((one) => one.id === id); return found ? guarded(found) : null; };
-  /**
-   * The sentence being read, while it is: somebody whose name begins with such words ("Them Rossi", "The Client")
-   * is among the people a sentence can name only when it writes that name as it is, capitals and all. "tell the
-   * client the invoice is ready" and "ping me when it is done" are the owner's words, not The Client or Me When.
-   */
-  let sentence: string | null = null;
-  const writtenAsIs = (text: string, one: PeerPerson): boolean =>
-    new RegExp(`(?<![\\p{L}\\p{N}])${escaped(one.called ?? one.name)}(?![\\p{L}\\p{N}])`, 'u').test(text);
-  const others = (text: string | null = sentence): PeerPerson[] =>
-    link.people().map(guarded).filter((one) => one.reserved !== 'first' || text === null || writtenAsIs(text, one));
-  const whileReading = <T>(text: string, read: () => T): T => { const was = sentence; sentence = text; try { return read(); } finally { sentence = was; } };
+  const others = (): PeerPerson[] => link.people().map(guarded);
 
   /**
    * Something that is on its way to the engine and usually takes no time.
@@ -646,7 +636,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
           ...(people.some((one) => !one.own && !roleOf(one)) ? [{ kind: 'note' as const, say: ['Give somebody a role by saying it: ', em(`${((one: PeerPerson) => (one.reserved ? one.name : one.name.split(' ')[0]))(people.find((one) => !one.own && !roleOf(one) && !one.reserved) ?? people.find((one) => !one.own && !roleOf(one))!)} is support`), '. After that, "tell support" goes to them.'] }] : []),
           // A name that is also words he says is not taken by those words alone: how they are reached.
           ...people.filter((one) => one.reserved).map((one): NotchBlock => ({ kind: 'note', say: one.reserved === 'first'
-            ? ['"', one.name.split(' ')[0]!, '" alone is a word you say, not ', em(one.name), '. Say the whole name: ', em(one.name), '.']
+            ? ['"', one.name.split(' ')[0]!, '" is a word you say, so "', one.name.replace(/ \([^)]*\)$/, ''), '" never stands for them by itself. Type ', em(one.name), ' to reach them.']
             : ['"', one.name.replace(/ \([^)]*\)$/, ''), '" is a word you say, so it never stands for them alone. Type ', em(one.name), ' to reach them.'] })),
           ...(signedIn ? [] : [{ kind: 'note' as const, say: ['Signing in to your team. Nothing goes out and nothing comes in until then.'] }]),
           { kind: 'note', say: [people.length ? 'Who is in your team is set in your dashboard, under Teams.' : 'Nobody else is here yet. Your team is set up in your dashboard, under Teams.'] },
@@ -1211,7 +1201,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     if (role.length < 2 || role.length > NOTCH_PEOPLE_ROLE_MAX || !/^[\p{L}\p{N}][\p{L}\p{N} &/-]*$/u.test(role) || NOT_A_ROLE.has(role)) return null;
     if (ROLE_PLACE.test(role) || ROLE_TIME.test(role) || NOT_A_ROLE.has(role.split(' ')[0]!)) return null;
     // A role that is somebody's name here would make the name mean two people.
-    if (others(null).some((one) => !one.reserved && (one.name.toLowerCase() === role || one.name.split(' ')[0]!.toLowerCase() === role))) return null;
+    if (others().some((one) => !one.reserved && (one.name.toLowerCase() === role || one.name.split(' ')[0]!.toLowerCase() === role))) return null;
     return role;
   };
   /**
@@ -1812,9 +1802,8 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   const byRoles: NotchIntent[] = intents.map((intent) => (AS_SAID.has(intent.id) ? intent : {
     ...intent,
     match: (text, how) => {
-      const roled = withRoles(text);
-      const hit = whileReading(roled, () => intent.match(roled, how));
-      return hit && whileReading(text, () => peopleOtherSurname(text, others())) ? notCaught : hit;
+      const hit = intent.match(withRoles(text), how);
+      return hit && peopleOtherSurname(text, others()) ? notCaught : hit;
     },
   }));
   const route = (text: string): Hit | null => routeByIntents(byRoles, text);
@@ -1962,9 +1951,9 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    */
   async function reading(text: string, must: readonly PeerPerson[] = []): Promise<{ read: PeopleReading; list: PeerPerson[] } | null> {
     const think = deps.think;
-    const all = others(text);
+    const all = others();
     const named = peopleNamed(text, all);
-    const list = [...all.filter((one, at) => named.includes(at) || must.some((each) => each.id === one.id)), ...must.filter((each) => !all.some((one) => one.id === each.id))];
+    const list = all.filter((one, at) => named.includes(at) || must.some((each) => each.id === one.id));
     if (!think || list.length === 0) return null;
     // "Send Leo and Bob the deck", and Bob is nobody here: it goes to all who were named or to nobody.
     if (peopleStranger(text, all) || peopleOtherSurname(text, all)) { log('[notch] a sentence about somebody names somebody else as well, who is not here: not read'); return null; }
@@ -2079,7 +2068,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     // A role where a name would stand is that person's name, for the reading too.
     const text = withRoles(said);
     if (calendarEntry(text)) return null;
-    const all = others(text);
+    const all = others();
     const named = peopleNamed(text, all);
     if (all.length === 0 || named.length === 0) return null;
     // "Send Leo and Bob the deck", and Bob is nobody here: it goes to all who were named or to nobody.
@@ -2112,7 +2101,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     // An entry for the owner's own calendar is not a time to find with somebody: the model is not asked what
     // it makes of it, because one of its answers is a comparing of calendars.
     if (calendarEntry(text)) return null;
-    const all = others(text);
+    const all = others();
     if (all.length === 0 || peopleNamed(text, all).length === 0) return null;
     return reading(text).then((got) => (got ? act(got, text) : null));
   }

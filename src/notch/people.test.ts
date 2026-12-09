@@ -483,20 +483,27 @@ describe('managed by hosting', () => {
     expect(sentTo(sam)).toEqual([LEO]);
   });
 
-  test('a two-word roster name that begins with such a word is taken only as it is written, capitals and all', async () => {
+  test('a roster name that begins with such a word is not taken as it stands either, whatever its capitals, nor through a role', async () => {
     const ME_WHEN = 'Mew000000000000000000D';
     const CLIENT = 'Cli000000000000000000E';
     const NO_ONE = 'Noo000000000000000000F';
-    const sam = await managedWith([{ id: LEO, name: 'Leo Bianchi' }, { id: ME_WHEN, name: 'Me When' }, { id: CLIENT, name: 'The Client' }, { id: NO_ONE, name: 'No-One' }, { id: THEM, name: 'Them Rossi' }]);
-    const reserved = [ME_WHEN, CLIENT, NO_ONE, THEM];
-    for (const sentence of ['ping me when it is done', 'tell the client the invoice is ready', 'tell no-one about the launch', 'tell them rossi hi', 'ask them rossi if the deck is ready']) {
+    const WIFE = 'Wif000000000000000000G';
+    const LOWER = 'Low000000000000000000H';
+    const sam = await managedWith([{ id: LEO, name: 'Leo Bianchi' }, { id: ME_WHEN, name: 'Me When' }, { id: CLIENT, name: 'The Client' }, { id: NO_ONE, name: 'No-One' },
+      { id: THEM, name: 'Them Rossi' }, { id: WIFE, name: 'My Wife' }, { id: LOWER, name: 'the boss' }]);
+    const reserved = [ME_WHEN, CLIENT, NO_ONE, THEM, WIFE, LOWER];
+    for (const sentence of ['ping me when it is done', 'tell the client the invoice is ready', 'tell The Client the invoice is ready', 'tell the client The Client portal is live',
+      'tell no-one about the launch', 'tell them rossi hi', 'tell Them Rossi hi', 'ask them rossi if the deck is ready', 'tell the boss I am late', 'tell my wife I will be late',
+      'my wife is in sales', 'tell sales the numbers are in', 'the client is support', 'tell support the server is down']) {
       await sam.say(sentence);
       expect(sam.said()).not.toContain('Which one?');
       for (let i = 0; i < 3 && sam.kind(); i++) await sam.done();
       expect(sentTo(sam).filter((to) => reserved.includes(to as string))).toEqual([]);
     }
-    expect(await sam.say('tell The Client the invoice is ready')).toBe(true);
-    expect(sam.said()).toStartWith('Telling The Client: The invoice is ready');
+    for (const id of reserved) expect(sam.store.meta(`role:${id}`)).toBeNull();
+    // The name with its mark reaches them.
+    expect(await sam.say(`tell The Client (#${deviceTag(CLIENT)}) the invoice is ready`)).toBe(true);
+    expect(sam.said()).toStartWith(`Telling The Client (#${deviceTag(CLIENT)}): The invoice is ready`);
     await sam.done();
     expect(sentTo(sam)).toEqual([CLIENT]);
   });
@@ -507,10 +514,10 @@ describe('managed by hosting', () => {
     expect(sam.store.meta(`role:${LEO}`)).toBe('support');
   });
 
-  test('such a teammate is reached by the whole name, or by the name with its mark, and the sheet says how', async () => {
+  test('such a teammate is reached by the name with its mark, and the sheet says how', async () => {
     const sam = await managedWith(reservedTeam());
-    expect(await sam.say('tell Them Rossi the deck is ready')).toBe(true);
-    expect(sam.said()).toStartWith('Telling Them Rossi: The deck is ready');
+    expect(await sam.say(`tell Them Rossi (#${deviceTag(THEM)}) the deck is ready`)).toBe(true);
+    expect(sam.said()).toStartWith(`Telling Them Rossi (#${deviceTag(THEM)}): The deck is ready`);
     await sam.done();
     expect(sentTo(sam)).toEqual([THEM]);
     await sam.done();
@@ -523,7 +530,8 @@ describe('managed by hosting', () => {
     const blocks = sam.blocks();
     expect(blocks).toContain(`Me (#${deviceTag(ME)})`);
     expect(blocks).toContain('is a word you say, so it never stands for them alone');
-    expect(blocks).toContain('alone is a word you say, not ');
+    expect(blocks).toContain('never stands for them by itself. Type ');
+    expect(blocks).toContain(`Them Rossi (#${deviceTag(THEM)})`);
     // The role note suggests an ordinary name, never one of these.
     expect(blocks).toContain('Leo is support');
   });

@@ -97,9 +97,8 @@ const RESERVED_ROLE = new RegExp(`^(?:(?:the|our|my|a|an)\\s+)?${NOTCH_ROLE_KNOW
 /**
  * Whether a name chosen by somebody else is also words the owner says: 'whole' when the whole name is (a word
  * of `RESERVED_NAME_WORDS` or a role, or only such words: "Me", "The Team", "Support"), 'first' when only its
- * first word is ("Them Rossi"). Such a word alone never names that person; 'first' is still named by the whole
- * name, but only as it is written, capitals and all ("tell the client" is not The Client), and 'whole' only by
- * the name with its mark after it.
+ * first word is ("Them Rossi"). Either way the name is matched only with a mark after it (src/notch/people.ts):
+ * a teammate called "me when" or "The Client" would otherwise catch "ping me when..." or "tell the client...".
  */
 export function peopleNameReserved(name: string): 'whole' | 'first' | null {
   // A hyphen parts words here: "No-One" is "no one".

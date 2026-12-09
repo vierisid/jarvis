@@ -194,8 +194,8 @@ export interface PeerPerson {
   called?: string;
   /**
    * Set on the notch (src/notch/people.ts), never by the link: the name is also words the owner says
-   * (`peopleNameReserved`). 'first': its first word alone names nobody, the whole name still does. 'whole': only
-   * the name with a mark after it does.
+   * (`peopleNameReserved`): 'whole' when all of it is, 'first' when its first word is. Either way `name` then has
+   * a mark after it, and only the name with the mark names them.
    */
   reserved?: 'whole' | 'first';
 }

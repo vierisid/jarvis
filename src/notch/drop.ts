@@ -162,7 +162,7 @@ export interface DropHeld {
 export interface DropPerson {
   id: string;
   name: string;
-  /** The name is also words he says (src/notch/people.ts): its first word alone is not them. */
+  /** The name is also words he says (src/notch/people.ts): it carries a mark, and its first word alone is not them. */
   reserved?: 'whole' | 'first';
 }
 
@@ -174,11 +174,9 @@ export interface DropPerson {
 export function dropSendTo(text: string, people: readonly DropPerson[], bare = false): DropPerson | null {
   const said = text.trim().replace(/\s+/g, ' ').replace(/[.!]+$/, '');
   const found = /^(?:please\s+)?(?:(?:send|give|share|pass)\s+(?:(?:it|this|that|them|these|those|the\s+files?)\s+)?(?:on\s+)?(?:to|with)|for)\s+(.+)$/i.exec(said);
-  const written = found ? found[1]! : bare ? said : '';
-  const name = written.toLowerCase();
+  const name = (found ? found[1]! : bare ? said : '').toLowerCase();
   if (!name) return null;
-  // A name that begins with words he says counts only as it is written, capitals and all ("the client" is his words).
-  const matches = people.filter((one) => (one.reserved === 'first' ? one.name === written : one.name.toLowerCase() === name) || (!one.reserved && one.name.split(' ')[0]!.toLowerCase() === name));
+  const matches = people.filter((one) => one.name.toLowerCase() === name || (!one.reserved && one.name.split(' ')[0]!.toLowerCase() === name));
   return matches.length === 1 ? matches[0]! : null;
 }
 
