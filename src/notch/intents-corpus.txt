@@ -95,7 +95,8 @@ stop that => said: Nothing was on the notch to stop.
 Stop. => said: Nothing was on the notch to stop.
 ok, stop => said: Nothing was on the notch to stop.
 fermati => said: Nothing was on the notch to stop.
-# More than the word: an instruction, as before. "Stop everything" keeps its meaning too (owner to confirm).
+# More than the word: an instruction, as before. "Stop everything" is the pause, since the owner said so on
+# 3 December 2026 (README 260).
 stop sending me those emails => read+turn
 stop the music => read+turn
 stop everything => pause: Stopped everything.
@@ -238,7 +239,8 @@ what did Sam say about the contract => read+turn
 who is keeping an eye on Sam => read+turn
 tell me when Eve replies to Sam => read+turn
 ogni due settimane manda i numeri a Sam => read+turn
-# The control word is its fixed words and nothing else: no reading stops everything.
+# The control word is its fixed words and nothing else: "ferma tutto" is one of them since 3 December 2026, with
+# "adesso" let in after it, and no reading by the model stops everything.
 ferma tutto adesso => pause: Stopped everything.
 what is the capital of France => read+turn
 # A question can still be a time with a colleague or a file of theirs, as it was read before the one reading.

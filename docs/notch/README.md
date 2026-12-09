@@ -4116,6 +4116,81 @@ other.
     door (`src/daemon/notch-asks.ts`) and stops there: the check of what the
     owner's words cover (docs/notch/fixes/01-owner-word.md) takes it from
     that place.
+269. **A value typed into a lit word is read by the brain** (27 November
+    2026, `src/notch/words.ts`). The page sends what was typed as it was
+    typed: trimmed, and no longer than the field takes (28 characters, 200
+    for a word that takes a sentence). It used to read it itself, in
+    English, with readers of its own: "month" became Monday, "sunset"
+    Sunday, "money at 9" Monday at nine, and `Tell R&D "x < 5"` was sent as
+    `Tell RD x 5`. Now the brain reads it with the word's options, their
+    other ways of saying them, and for a day or a time the typed-word mode
+    of the one reader of a time (`whenTyped` in rule 262's
+    `src/notch/when.ts`). It keeps the page's old meanings with two changes:
+    a day is a whole word ("month", "sunset", "saturn" are refused), and
+    "weekday" in a schedule is "Monday to Friday at 9:00". A bare hour from
+    one to seven is still the afternoon ("7" is 19:00), an hour with its
+    minutes is as written ("6:30" is 6:30), "next friday" is Friday, the
+    time beside a day typed into a word that holds a day is dropped, and
+    "noon", "evening" and "every morning at 6" are refused, as they were.
+    "Today" and "tomorrow" in a schedule are refused (the page made them
+    every day). A value a page sends as stepped that is none of the word's
+    options is read as if it were typed. What it read is drawn again on
+    every desktop that shows the line, the one it was typed on too, and
+    whoever waits on the line hears the value as it was read. What it
+    cannot read changes nothing and is heard of by nobody: the `ack` says
+    `unread`, the field empties and says "I did not get that", and stays for
+    another try. One that came after its line had gone says "That did not
+    go in". Until the brain has said, the strip stays up and a yes is taken
+    by the field and answers nothing, so a line is never answered with the
+    word as it stood. A sentence typed into a word that takes one is kept
+    as it was typed.
+270. **A bare "stop" stops only what is on the notch** (owner decision
+    B13, 1 December 2026; `said.stop` in `src/notch/said.ts`, and
+    `mail.stop` for a mail draft). "Stop", "stop it", "stop that", "stop
+    this" (with "ok", "hey", "no", "please", "now" or the notch's name
+    around it; Italian "fermati", "basta"), said or typed and nothing else
+    in the sentence. It does to the line that was on the notch when the
+    talk keys went down what one Esc does to it, and nothing else: what
+    runs elsewhere keeps running. It stands with "pause", before a draft
+    and before what day one waits to hear.
+    - A fuse that burns keeps the notch (nothing takes it from a fuse), so
+      "stop" over one is done the moment the words are in, not after the
+      fuse: the brain gives the fuse the Esc itself and it is taken back
+      before it runs out. A fuse that ran out while the words were said is
+      not claimed: "Too late: the fuse on ... had already ended."
+    - Work (a job in view, an instruction's walk), an offer, a line of
+      choices and a sheet left the notch for the listening; the thing is
+      brought back and its first line has the Esc: stopped, turned down,
+      closed with its no. An approval is a no, as Esc is.
+    - A reply's lines (its draft, the line that offers it, its line of
+      free times), when the talk keys that took them off are the ones it
+      was said with (keys pressed after an approval had taken the notch
+      are about the approval): Esc there is a no, so the reply is turned down and
+      nothing is sent; on a draft opened from the list, or any line of a
+      reply whose pick was taken back, Esc closes it and the reply is kept.
+      Said in one line either way.
+    - What it did is written down only once the line took it, whenever
+      its script asks for the Esc, within a minute. When it did
+      not, one line says why, and nothing claims a stop: the thing had
+      ended or moved on; its line went, or its script ended, without
+      asking for the Esc, or a minute passed ("did not take the stop");
+      something else took the notch first ("was interrupted"); Esc there
+      only takes
+      the line away and the thing
+      goes on (a file being sent, an answer waited for); or it was shown
+      without being an item and left the notch when the keys went down
+      (it goes on out of sight). "Pause" stops everything.
+    - A line whose own choice or key is the same words ("Stop it" on the
+      server's line) gets that choice.
+    - With nothing on the notch (keys pressed at rest, over a result that
+      only says something, or typed into Home) one line says "Nothing on
+      the notch to stop. "Pause" stops everything." and nothing is
+      stopped. In a reply to the assistant's question "stop" is the
+      answer, and goes to it. While an instruction of the assistant runs
+      the talk keys are refused at the first key as before, so it is
+      stopped with Esc, not by voice. "Stop the music" and "stop sending
+      me those emails" are instructions. "Stop everything" was one until 3
+      December 2026, and is the pause since (rule 260).
 272. **"Repeat that" says the last answer again** (3 December 2026,
     `said.again` in `src/notch/said.ts`). It used to ask "Do the job
     again?" when a job had been shown, and whether it should mean the
@@ -4222,81 +4297,6 @@ other.
     month on the 1st") is still not read here and goes to the assistant;
     and a value typed into the lit time is still a day and an hour, not a
     number of weeks.
-269. **A value typed into a lit word is read by the brain** (27 November
-    2026, `src/notch/words.ts`). The page sends what was typed as it was
-    typed: trimmed, and no longer than the field takes (28 characters, 200
-    for a word that takes a sentence). It used to read it itself, in
-    English, with readers of its own: "month" became Monday, "sunset"
-    Sunday, "money at 9" Monday at nine, and `Tell R&D "x < 5"` was sent as
-    `Tell RD x 5`. Now the brain reads it with the word's options, their
-    other ways of saying them, and for a day or a time the typed-word mode
-    of the one reader of a time (`whenTyped` in rule 262's
-    `src/notch/when.ts`). It keeps the page's old meanings with two changes:
-    a day is a whole word ("month", "sunset", "saturn" are refused), and
-    "weekday" in a schedule is "Monday to Friday at 9:00". A bare hour from
-    one to seven is still the afternoon ("7" is 19:00), an hour with its
-    minutes is as written ("6:30" is 6:30), "next friday" is Friday, the
-    time beside a day typed into a word that holds a day is dropped, and
-    "noon", "evening" and "every morning at 6" are refused, as they were.
-    "Today" and "tomorrow" in a schedule are refused (the page made them
-    every day). A value a page sends as stepped that is none of the word's
-    options is read as if it were typed. What it read is drawn again on
-    every desktop that shows the line, the one it was typed on too, and
-    whoever waits on the line hears the value as it was read. What it
-    cannot read changes nothing and is heard of by nobody: the `ack` says
-    `unread`, the field empties and says "I did not get that", and stays for
-    another try. One that came after its line had gone says "That did not
-    go in". Until the brain has said, the strip stays up and a yes is taken
-    by the field and answers nothing, so a line is never answered with the
-    word as it stood. A sentence typed into a word that takes one is kept
-    as it was typed.
-270. **A bare "stop" stops only what is on the notch** (owner decision
-    B13, 1 December 2026; `said.stop` in `src/notch/said.ts`, and
-    `mail.stop` for a mail draft). "Stop", "stop it", "stop that", "stop
-    this" (with "ok", "hey", "no", "please", "now" or the notch's name
-    around it; Italian "fermati", "basta"), said or typed and nothing else
-    in the sentence. It does to the line that was on the notch when the
-    talk keys went down what one Esc does to it, and nothing else: what
-    runs elsewhere keeps running. It stands with "pause", before a draft
-    and before what day one waits to hear.
-    - A fuse that burns keeps the notch (nothing takes it from a fuse), so
-      "stop" over one is done the moment the words are in, not after the
-      fuse: the brain gives the fuse the Esc itself and it is taken back
-      before it runs out. A fuse that ran out while the words were said is
-      not claimed: "Too late: the fuse on ... had already ended."
-    - Work (a job in view, an instruction's walk), an offer, a line of
-      choices and a sheet left the notch for the listening; the thing is
-      brought back and its first line has the Esc: stopped, turned down,
-      closed with its no. An approval is a no, as Esc is.
-    - A reply's lines (its draft, the line that offers it, its line of
-      free times), when the talk keys that took them off are the ones it
-      was said with (keys pressed after an approval had taken the notch
-      are about the approval): Esc there is a no, so the reply is turned down and
-      nothing is sent; on a draft opened from the list, or any line of a
-      reply whose pick was taken back, Esc closes it and the reply is kept.
-      Said in one line either way.
-    - What it did is written down only once the line took it, whenever
-      its script asks for the Esc, within a minute. When it did
-      not, one line says why, and nothing claims a stop: the thing had
-      ended or moved on; its line went, or its script ended, without
-      asking for the Esc, or a minute passed ("did not take the stop");
-      something else took the notch first ("was interrupted"); Esc there
-      only takes
-      the line away and the thing
-      goes on (a file being sent, an answer waited for); or it was shown
-      without being an item and left the notch when the keys went down
-      (it goes on out of sight). "Pause" stops everything.
-    - A line whose own choice or key is the same words ("Stop it" on the
-      server's line) gets that choice.
-    - With nothing on the notch (keys pressed at rest, over a result that
-      only says something, or typed into Home) one line says "Nothing on
-      the notch to stop. "Pause" stops everything." and nothing is
-      stopped. In a reply to the assistant's question "stop" is the
-      answer, and goes to it. While an instruction of the assistant runs
-      the talk keys are refused at the first key as before, so it is
-      stopped with Esc, not by voice. "Stop the music" and "stop sending
-      me those emails" are instructions. "Stop everything" was one until 3
-      December 2026, and is the pause since (rule 260).
 
 What is not done, or not proven:
 
