@@ -250,7 +250,18 @@ export const agentWeekly = (sentence: AgentSentence): string => agentFull({ ...s
 
 /** The most weeks apart an agent can be: two months. */
 export const NOTCH_AGENT_WEEKS_MAX = 8;
-const WEEK_MS = 7 * 86_400_000;
+
+/**
+ * The week of the calendar a moment falls in on this machine's clock, counted from Monday 5 January 1970: weeks
+ * begin on Monday, as "next week" does (./when.ts). Read from the day of the calendar, never from a count of
+ * milliseconds, so the hour the clock goes forward or back changes nothing.
+ */
+export function calendarWeek(at: number): number {
+  const date = new Date(at);
+  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+  // 1 January 1970 was a Thursday: day 4 is the first Monday.
+  return Math.floor((day - 4) / 7);
+}
 const WEEKS_SAID: Record<string, number> = { other: 2, second: 2, '2nd': 2, two: 2, three: 3, third: 3, '3rd': 3, four: 4, fourth: 4, '4th': 4, five: 5, six: 6, seven: 7, eight: 8 };
 const WEEK_DAY = '(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?s?';
 
@@ -966,8 +977,11 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
     const by = when ? readWhen(when, { exact: true }) : null;
     if (!by || by.days.length === 0) return;
     const next = nextWhen(by, now());
-    // Which of its weeks the next time falls in, counted from its first (half a day of slack for a clock that changes).
-    const on = next <= every.firstAt || Math.floor((next - every.firstAt + WEEK_MS / 14) / WEEK_MS) % every.weeks === 0;
+    // Which of its weeks the next time falls in: weeks of the calendar, from Monday, the week of its first time
+    // being its week 0. Counted in days of the calendar, so a change of the clock does not move them (review of
+    // 7 December 2026, C3: they were counted in sevens of days from its first time, so "every 2 weeks on Monday
+    // and Friday" made on a Wednesday ran on the Friday and the Monday after it).
+    const on = next <= every.firstAt || (calendarWeek(next) - calendarWeek(every.firstAt)) % every.weeks === 0;
     if (!on && agent.enabled && !every.rests) {
       if (deps.workflows.pause(agent.flowId, true)) { store.setRests(agent.flowId, true); log('[notch] an agent on every so many weeks rests this week'); }
     } else if (!on && agent.enabled && every.rests) {

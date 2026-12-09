@@ -4140,7 +4140,11 @@ other.
     agents' clock, every 30 seconds): before each time it would come
     round it is switched off when that week is not one of its own, and on
     again for one that is. Its first time is the first time its day comes
-    round after it was made. Only what the notch switched off is switched
+    round after it was made. Its weeks are weeks of the calendar, from
+    Monday, and the week of its first time is its week 0: "every 2 weeks
+    on Monday and Friday" made on a Wednesday runs that Friday, rests the
+    next week, and runs on both days of the week after. They are counted in
+    days of the calendar, so a change of the clock does not move them. Only what the notch switched off is switched
     on again: one the owner paused stays paused, and one he resumed in a
     week between runs that week. In the list such a week reads "Rests
     this week", not "Paused". The owner's pause wins (review of 7 December

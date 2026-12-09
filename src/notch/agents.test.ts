@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import {
-  NOTCH_AGENT_GOOD_RUNS, NotchAgentStore, agentFull, agentKey, agentSentence, agentWeekly, agentWeeks, agentsListRequest, attachNotchAgents, type NotchAgentWorkflows,
+  NOTCH_AGENT_GOOD_RUNS, NotchAgentStore, agentFull, calendarWeek, agentKey, agentSentence, agentWeekly, agentWeeks, agentsListRequest, attachNotchAgents, type NotchAgentWorkflows,
 } from './agents.ts';
 import { nextWhen } from './when.ts';
 import { attachNotchActions } from './actions.ts';
@@ -409,6 +409,68 @@ describe('make an agent', () => {
     at(first + 3 * WEEK + 60_000);
     expect(h.agents.store.every('flow-1')!.rests).toBe(false);
     expect(h.flows.get('flow-1')!.enabled).toBe(true);
+  });
+
+  // Review of 7 December 2026, C3: on several days of every so many weeks, the weeks were counted in sevens of days
+  // from the first time, not by the week of the calendar, so its days were rested in the wrong weeks. The week of
+  // the first time is its week 0, a week begins on Monday, and a change of the clock in between changes nothing.
+  describe('on several days every so many weeks, its weeks are weeks of the calendar, across a change of the clock', () => {
+    const rome = <T,>(run: () => Promise<T>): Promise<T> => {
+      const was = process.env.TZ;
+      process.env.TZ = 'Europe/Rome';
+      return run().finally(() => { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; });
+    };
+    /** Made at `made`, then looked at a minute before each of `times`: whether it was on for each. */
+    const onFor = async (made: Date, times: Date[]): Promise<boolean[]> => {
+      const h = harness();
+      h.advance(made.getTime() - h.now());
+      expect(await h.speak('Every 2 weeks on Monday and Friday at 9 send Leo the numbers')).toBe('Make an agent from a sentence.');
+      await h.reply('yes');
+      expect(h.agents.store.every('flow-1')!.firstAt).toBe(times[0]!.getTime());
+      return times.map((time) => {
+        h.advance(time.getTime() - 60_000 - h.now());
+        h.agents.tick();
+        return h.flows.get('flow-1')!.enabled;
+      });
+    };
+
+    test('made on a Wednesday before the clock goes forward (Rome, 29 March 2026)', () => rome(async () => {
+      const day = (month: number, date: number): Date => new Date(2026, month, date, 9, 0);
+      // Week 0 is that of Monday 16 March, its first time Friday 20 March; the clock goes forward on Sunday 29 March.
+      expect(await onFor(new Date(2026, 2, 18, 12, 0), [
+        day(2, 20), day(2, 23), day(2, 27), day(2, 30), day(3, 3), day(3, 6), day(3, 10), day(3, 13), day(3, 17),
+      ])).toEqual([true, false, false, true, true, false, false, true, true]);
+    }));
+
+    test('made on a Wednesday before the clock goes back (Rome, 25 October 2026)', () => rome(async () => {
+      const day = (month: number, date: number): Date => new Date(2026, month, date, 9, 0);
+      // Week 0 is that of Monday 12 October, its first time Friday 16 October; the clock goes back on Sunday 25 October.
+      expect(await onFor(new Date(2026, 9, 14, 12, 0), [
+        day(9, 16), day(9, 19), day(9, 23), day(9, 26), day(9, 30), day(10, 2), day(10, 6), day(10, 9),
+      ])).toEqual([true, false, false, true, true, false, false, true]);
+    }));
+
+    test('a week begins on Monday and ends on Sunday, at any hour, either side of a change of the clock', () => rome(async () => {
+      for (const [from, to] of [[16, 22], [23, 29], [30, 31]] as const) {
+        expect(calendarWeek(new Date(2026, 2, from, 0, 0).getTime())).toBe(calendarWeek(new Date(2026, 2, to, 23, 59).getTime()));
+      }
+      expect(calendarWeek(new Date(2026, 2, 29, 23, 59).getTime()) + 1).toBe(calendarWeek(new Date(2026, 2, 30, 0, 0).getTime()));
+      expect(calendarWeek(new Date(2026, 9, 25, 23, 59).getTime()) + 1).toBe(calendarWeek(new Date(2026, 9, 26, 0, 0).getTime()));
+      expect(calendarWeek(new Date(2026, 2, 16, 9, 0).getTime()) + 2).toBe(calendarWeek(new Date(2026, 2, 30, 9, 0).getTime()));
+    }));
+
+    test('on one day, the clock changing between its weeks does not move them', () => rome(async () => {
+      const h = harness();
+      h.advance(new Date(2026, 2, 18, 12, 0).getTime() - h.now());
+      await h.speak('Every 2 weeks on Monday at 9 send Leo the numbers');
+      await h.reply('yes');
+      const on = [23, 30].map((date) => new Date(2026, 2, date, 9, 0)).concat([6, 13, 20].map((date) => new Date(2026, 3, date, 9, 0))).map((time) => {
+        h.advance(time.getTime() - 60_000 - h.now());
+        h.agents.tick();
+        return h.flows.get('flow-1')!.enabled;
+      });
+      expect(on).toEqual([true, false, true, false, true]);
+    }));
   });
 
   // Review of 7 December 2026, C2: in a week between, a pause or an undo of the owner's was undone by the notch
