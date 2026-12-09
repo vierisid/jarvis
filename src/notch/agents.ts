@@ -198,8 +198,12 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   // day" is something a person says about themselves.
   if (!made && !/^(?:every|each|daily|weekly|fortnightly|bi-?weekly)\b/i.test(rest)) return null;
   // On every so many weeks ("every 2 weeks on Monday at 9"): read as the week it is on, and kept as that many.
-  const every = agentWeeks(rest);
-  const schedule = scheduleIn(every ? every.text : rest, stored);
+  // Only when the weeks are said in the schedule itself: "every day send me the fortnightly report" is every
+  // day, and its job is the fortnightly report, word for word (review of 7 December 2026, C1).
+  const found = weeksIn(rest);
+  const weekly = found ? scheduleIn(found.text, stored) : null;
+  const every = found && weekly && weeksInSchedule(rest, found, weekly.rest) ? found : null;
+  const schedule = every ? weekly : scheduleIn(rest, stored);
   if (schedule) {
     const job = told ? plainVerb(schedule.rest) : schedule.rest;
     // Said without the word agent, what follows the schedule has to be
@@ -262,25 +266,46 @@ const WEEK_DAY = '(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?
  * no such schedule, or one further apart than `NOTCH_AGENT_WEEKS_MAX`.
  */
 export function agentWeeks(text: string): { text: string; weeks: number } | null {
+  const found = weeksIn(text);
+  return found ? { text: found.text, weeks: found.weeks } : null;
+}
+
+/** `agentWeeks`, with where the words that say the weeks stand in `text`: from `at` to `end`. */
+function weeksIn(text: string): { text: string; weeks: number; at: number; end: number } | null {
   const count = (said: string): number => WEEKS_SAID[said.toLowerCase()] ?? Number(said);
   const some = /\b(?:every|each)\s+(other|second|2nd|two|three|third|3rd|four|fourth|4th|five|six|seven|eight|\d{1,2})\s+weeks?\b(?:\s+on\b)?\s*/i.exec(text);
   if (some) {
     const weeks = count(some[1]!);
     if (!Number.isInteger(weeks) || weeks < 2 || weeks > NOTCH_AGENT_WEEKS_MAX) return null;
-    const after = text.slice(some.index + some[0].length);
+    const end = some.index + some[0].length;
+    const after = text.slice(end);
     // With its day ("... on Monday at 9") it is that day every week; with none it is by the week.
     const day = new RegExp(`^(?:${WEEK_DAY})\\b`, 'i').test(after);
-    return { weeks, text: `${text.slice(0, some.index)}${day ? 'every ' : 'weekly '}${after}`.replace(/\s+/g, ' ').trim() };
+    return { weeks, at: some.index, end, text: `${text.slice(0, some.index)}${day ? 'every ' : 'weekly '}${after}`.replace(/\s+/g, ' ').trim() };
   }
   const other = new RegExp(`\\b(every|each)\\s+(?:other|second|2nd)\\s+(?=${WEEK_DAY}\\b)`, 'i').exec(text);
-  if (other) return { weeks: 2, text: `${text.slice(0, other.index)}every ${text.slice(other.index + other[0].length)}` };
+  if (other) return { weeks: 2, at: other.index, end: other.index + other[0].length, text: `${text.slice(0, other.index)}every ${text.slice(other.index + other[0].length)}` };
   const word = /\b(?:fortnightly|bi-?weekly|every\s+fortnight)\b(?:\s+on\b)?\s*/i.exec(text);
   if (word) {
-    const after = text.slice(word.index + word[0].length);
+    const end = word.index + word[0].length;
+    const after = text.slice(end);
     const day = new RegExp(`^(?:${WEEK_DAY})\\b`, 'i').test(after);
-    return { weeks: 2, text: `${text.slice(0, word.index)}${day ? 'every ' : 'weekly '}${after}`.replace(/\s+/g, ' ').trim() };
+    return { weeks: 2, at: word.index, end, text: `${text.slice(0, word.index)}${day ? 'every ' : 'weekly '}${after}`.replace(/\s+/g, ' ').trim() };
   }
   return null;
+}
+
+/**
+ * Whether the words that say the weeks are the schedule's own, read from the job the schedule left (`job`):
+ * they open the sentence and the job is said after them, as it was ("every 2 weeks on Monday send Leo the
+ * numbers"), or they close it and the job is all that stood before them ("sends the report every 2 weeks on
+ * Monday"). Anywhere else they are part of the job: "every day send me the fortnightly report".
+ */
+function weeksInSchedule(text: string, found: { at: number; end: number }, job: string): boolean {
+  const trim = (said: string): string => said.replace(/^[\s,;:-]+|[\s,;:-]+$/g, '');
+  const before = trim(text.slice(0, found.at));
+  if (!before) return text.slice(found.end).includes(trim(job));
+  return trim(job) === before;
 }
 
 export interface NotchAgent {

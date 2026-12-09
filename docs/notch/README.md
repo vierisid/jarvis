@@ -4129,7 +4129,10 @@ other.
     that needs to be added." So "every 2 weeks on Monday at 9", "every
     other Friday at 4", "every three weeks", "fortnightly" and "biweekly"
     (taken as every two weeks) are read (`agentWeeks` in
-    `src/notch/agents.ts`), from two weeks to eight. The line says "Every
+    `src/notch/agents.ts`), from two weeks to eight. They are read from
+    the schedule only, said before the job or after all of it: "every day
+    send me the fortnightly report" is every day, and its job is the
+    fortnightly report word for word (review of 7 December 2026). The line says "Every
     2 weeks on Monday at 9:00, send Leo the numbers.", and its lit time is
     the day and the hour, changed as for any agent. What the product's
     workflows can keep is a week, so what is built is the same job by the

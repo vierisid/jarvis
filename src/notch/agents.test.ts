@@ -327,6 +327,23 @@ describe('make an agent', () => {
     expect(agentSentence('I go to the dentist every 2 weeks on Monday')).toBeNull();
   });
 
+  // Review of 7 December 2026, C1: the weeks were read out of the whole sentence, so a job that only names
+  // something fortnightly made an agent on every two weeks, and its job was rewritten to "weekly".
+  test('the weeks are read from the schedule only, and the job is kept word for word', () => {
+    for (const [said, when, job] of [
+      ['every day send me the fortnightly report', 'day at 9:00', 'send me the fortnightly report'],
+      ['every Monday send Sam the biweekly numbers', 'Monday at 9:00', 'send Sam the biweekly numbers'],
+      ['every day remind me that payroll is every 2 weeks', 'day at 9:00', 'remind me that payroll is every 2 weeks'],
+      ['every Monday at 9 send the report about every other friday', 'Monday at 9:00', 'send the report about every other friday'],
+      ['every day at 9 tell me who is off every other monday', 'day at 9:00', 'tell me who is off every other monday'],
+    ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job }]);
+    // Said at the end of the sentence, after the whole job, they are the schedule's.
+    expect(agentSentence('can you make an agent that sends the report every 2 weeks on Monday')).toEqual({ when: 'Monday at 9:00', job: 'send the report', weeks: 2 });
+    expect(agentSentence('make an agent that sends the report fortnightly')).toEqual({ when: 'Monday at 9:00', job: 'send the report', weeks: 2 });
+    // Said first, but the job that is left is not the owner's own words: the hour was taken out of it. No agent.
+    expect(agentSentence('every 2 weeks tell Sam every day at 9 the numbers')).toBeNull();
+  });
+
   test('"every 2 weeks on Monday at 9": the line says so, the same job is built by the week, and the notch rests it in the weeks between', async () => {
     const h = harness();
     expect(await h.speak('Every 2 weeks on Monday at 9 send Leo the numbers')).toBe('Make an agent from a sentence.');

@@ -605,6 +605,13 @@ every evening at 7 send me a summary => day at 19:00 | send me a summary
 every day at 6 in the morning send me the weather => day at 6:00 | send me the weather
 every morning at 6pm send me the weather => no agent
 every other monday at 9 send the report => every 2 weeks, Monday at 9:00 | send the report
+# The weeks are taken from the schedule only, never from the job, and the job is kept word for word (review of
+# 7 December 2026, C1: these were every 2 weeks, with the job rewritten to "weekly").
+every day send me the fortnightly report => day at 9:00 | send me the fortnightly report
+every Monday send Sam the biweekly numbers => Monday at 9:00 | send Sam the biweekly numbers
+every day remind me that payroll is every 2 weeks => day at 9:00 | remind me that payroll is every 2 weeks
+every Monday at 9 send the report about every other friday => Monday at 9:00 | send the report about every other friday
+can you make an agent that sends the report every 2 weeks on Monday => every 2 weeks, Monday at 9:00 | send the report
 every monday at 9, friday at 4pm send the report => no agent
 every day send me the news at 5.10 => day at 17:10 (read as the afternoon) | send me the news
 ogni lunedì manda i numeri a Sam => no agent
