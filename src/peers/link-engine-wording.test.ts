@@ -4,6 +4,9 @@
  * from hand-written strings, so a change of the engine's wording fails here instead of leaving every dialog
  * with no device. Every field the other side or the agent controls (title, instructions, result, the name
  * the device gave itself, even the local name) carries lines shaped like the engine's.
+ *
+ * Not the held message (DEVICE_HELD, "Device: X"): connector-core builds that dialog inside its inbox tool
+ * (dist/mcp/tools/messages.js) and exports no builder for it, so link.test.ts keeps a hand-written copy.
  */
 import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
