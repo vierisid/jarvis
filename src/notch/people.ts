@@ -1934,11 +1934,14 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   const addresseeSlot = (said: string): string => {
     const all = others();
     const names = all.flatMap((one) => calledAs(one, all));
-    const lead = new RegExp(`^${LEAD}(?:tell|ask|message|ping|remind|chase)\\s+`, 'iu').exec(said);
-    if (lead) {
-      const join = '(?:\\s*,|\\s*&|\\s+(?:and|or|plus|also|too|both|as well as|as well|along with|together with)(?![\\p{L}]))*\\s*';
-      const run = new RegExp(`^(?:both\\s+)?(?:(?:${names.join('|') || '(?!)'})${join})+`, 'iu').exec(said.slice(lead[0].length));
-      return said.slice(0, lead[0].length + (run ? run[0].length : 0));
+    // The first verb that goes to a person with a name right after it, wherever the sentence begins ("ok so tell
+    // Leo ...", "email Leo ...").
+    const join = '(?:\\s*,|\\s*&|\\s+(?:and|or|plus|also|too|both|as well as|as well|along with|together with)(?![\\p{L}]))*\\s*';
+    const run = new RegExp(`^(?:both\\s+)?(?:(?:${names.join('|') || '(?!)'})${join})+`, 'iu');
+    for (const lead of said.matchAll(/(?<![\p{L}\p{N}])(?:tell|ask|message|ping|remind|chase|send|email|e-mail|mail|forward|give|show|text|dm|write|say)\s+/giu)) {
+      const end = lead.index + lead[0].length;
+      const names_ = run.exec(said.slice(end));
+      if (names_) return said.slice(0, end + names_[0].length);
     }
     const content = /\b(?:know|hear|that|if|whether)\b|:/iu.exec(said);
     return content ? said.slice(0, content.index) : said;

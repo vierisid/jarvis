@@ -1019,7 +1019,7 @@ nobody: the fixed words refused it (31), and so did the reading (143). A file co
 to several (130 to 133), and a word for several follows it.
 
 "Tell Leo and Anna I'm late", "ask Leo, Anna and Dana if Thursday works", "message both Leo and
-Anna hi", "I need Leo and Anna to know I am late", "let Leo know I am late, Anna too".
+Anna hi", "I need Leo and Anna to know I am late", "I need Leo, Anna too, to know I am late".
 
 154. **One line names all of them, with one moment to take it back.** "Telling Leo and Anna:
      I'm late…" burns its three seconds like a word to one person. Taking it back takes it back

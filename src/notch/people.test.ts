@@ -4977,6 +4977,10 @@ describe('a word or a question for several people', () => {
       ['let Leo know Anna, Dana too, were late', '{"kind":"tell","to":[1,2,3],"words":"Anna and Dana were late."}'],
       ['let Leo know I met Anna and Dana too', '{"kind":"tell","to":[1,3],"words":"I met Anna and Dana too."}'],
       ['let Leo know I am late, Anna too', '{"kind":"tell","to":[1,2],"words":"I am late"}'],
+      // Whatever verb or filler begins it (the review of 9 December 2026).
+      ['email Leo I met Anna too', '{"kind":"tell","to":[1,2],"words":"I met Anna too."}'],
+      ['text Leo I saw Anna too', '{"kind":"tell","to":[1,2],"words":"I saw Anna too."}'],
+      ['ok so tell Leo I met Anna too', '{"kind":"tell","to":[1,2],"words":"I met Anna too."}'],
     ] as const) {
       sam.readState.says = says;
       expect([said, says, await sam.hear(said)]).toEqual([said, says, 'nothing']);
