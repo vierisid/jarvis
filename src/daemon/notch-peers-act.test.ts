@@ -236,6 +236,15 @@ describe('a step, as it is put to the owner', () => {
       expect(peerStep({ ...plain, action_category: category }, 1)).toMatchObject({ way: 'never', why });
     }
     expect(peerStep(plain, PEER_STEPS_MAX).way).not.toBe('never');
+    // A shell's own settings in a colleague's startup files, and a look at the firewall, are as they were before the readers: not refused.
+    for (const command of [
+      'echo \'export PATH="$HOME/.cargo/bin:$PATH"\' >> ~/.bashrc', 'echo "export PATH=$HOME/.local/bin:$PATH" >> ~/.zshrc', 'echo \'export GOPATH=$HOME/go\' >> ~/.profile',
+      'echo \'export GOPATH=$HOME/go\' >> $HOME/.profile', 'echo \'alias ll="ls -la"\' >> ~/.zshrc', 'printf "export GOPATH=%s\\n" "$HOME/go" >> ~/.zshrc',
+      'echo \'export PATH="$HOME/bin:$PATH"\' | tee -a ~/.bashrc', 'echo "export X=1" >> "$BASH_ENV"', 'echo "export A=1" > ~/project/.env.sh',
+      'Get-NetFirewallProfile', 'Get-NetFirewallRule -DisplayName x',
+    ]) expect([command, peerCommandNever(command)]).toEqual([command, null]);
+    // A change of the firewall beside the look still is.
+    expect(peerCommandNever('Get-NetFirewallProfile; Set-NetFirewallProfile -Enabled False')).toBe('settings');
     expect(peerStep(plain, PEER_STEPS_MAX + 1)).toMatchObject({ way: 'never', why: 'too_many' });
   });
 });

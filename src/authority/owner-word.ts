@@ -2085,7 +2085,8 @@ const SECURITY_SETTING = /\b(?:firewall|advfirewall|NetFirewall\w*|MpPreference|
 
 /** Whether a command changes a setting that guards the machine. */
 export function commandSecurity(command: unknown): boolean {
-  return typeof command === 'string' && SECURITY_SETTING.test(command);
+  // (A look at the firewall or the virus guard, `Get-NetFirewallProfile`, `Get-MpPreference`, changes none: its name is taken out first.)
+  return typeof command === 'string' && SECURITY_SETTING.test(command.replace(/\bGet-(?:NetFirewall\w*|MpPreference|MpComputerStatus|MpThreat\w*)\b/gi, ''));
 }
 
 /** The guards of the machine, each one said by name in the question a change of it brings. */
@@ -2221,7 +2222,11 @@ function plainPath(word: string, folder = ''): string {
   const whole = word.startsWith('/') || word.startsWith('~') || !folder ? word : `${folder}/${word}`;
   const steps: string[] = [];
   for (const step of whole.split('/')) {
-    if (step === '..' && steps.length > 1) steps.pop();
+    const last = steps.at(-1);
+    // `..` takes off a folder named before it; at `/` it stays at `/`; past where a relative path or a home starts (`../..`,
+    // `~/../..`) it is kept, since where that leads is not known here.
+    if (step === '..' && last !== undefined && last !== '..' && !(steps.length === 1 && (last === '' || last.startsWith('~')))) steps.pop();
+    else if (step === '..' && steps.length === 1 && last === '') continue;
     else if (step !== '.' && (step !== '' || steps.length === 0)) steps.push(step);
   }
   return steps.join('/') || '/';
@@ -2237,6 +2242,18 @@ const isAccountFile = (path: string): boolean => ACCOUNT_FILE.test(path) || (!pa
 
 /** A path the system reads by what is not on the line: a variable, a wildcard, braces, a home (`$F`, `/etc/sudoers.?/x`, `{a,b}`, `~root/..`). */
 const UNRESOLVED = /[$`*?[{~]/;
+/**
+ * A path not read on the line that may be one of the files that say who may do anything: it names one (`/etc/sudoers.?/x`), or what is
+ * written into it is a grant (`tee $F` with `eve ALL=(ALL) ALL`). The owner's own home (`~/`, `$HOME/`, `${HOME}/`; not `~root`)
+ * holds none of them: a path in it counts only when the rest names one, or leaves it (`..`) or is itself not read.
+ */
+function mayBeAccountFile(file: string, content: string | null): boolean {
+  const home = /^(?:~|\$HOME|\$\{HOME\})\//.exec(file);
+  const rest = home ? file.slice(home[0].length) : file;
+  if (home && !UNRESOLVED.test(rest) && !/(?:^|\/)\.\.(?:\/|$)/.test(rest)) return NAMES_ACCOUNTS.test(rest);
+  return UNRESOLVED.test(file) && (NAMES_ACCOUNTS.test(file) || grantsLike(content));
+}
+
 /** A path that names, in what is written of it, a folder or a file that says who may do anything. */
 const NAMES_ACCOUNTS = /(?:^|\/)etc(?:\/|$)|sudoers|doas|passwd|shadow|(?:^|\/)group(?:$|[^\w])/;
 /** Content that reads as a grant: a sudoers line (`eve ALL=(ALL) ALL`, `%wheel ...`), a doas rule, an admin group's line. */
@@ -2247,7 +2264,13 @@ const grantsLike = (content: string | null): boolean => {
   if (grantsSeen?.content !== content) grantsSeen = { content, grants: grantsIn(content) };
   return grantsSeen.grants;
 };
-const grantsIn = (content: string): boolean => content.replace(/\\n/g, '\n').split(/\r?\n/).some((line) => /^\s*(?:%?[A-Za-z_][\w.-]*\s+\S+\s*=|permit\s|(?:sudo|wheel|admin|root)\s*:)/.test(line));
+const grantsIn = (content: string): boolean => content.replace(/\\n/g, '\n').split(/\r?\n/).some((line) => !SHELL_SETTING.test(line) && GRANT_LINE.test(line));
+/**
+ * A grant as sudoers, doas or the group file write it: `eve ALL=(ALL) NOPASSWD: ALL`, `%wheel ALL=(ALL) ALL`, `eve host1,host2 = /bin/x`,
+ * `permit nopass eve`, `sudo:x:27:eve`. (`export PATH=...`, `alias ll=...` are a shell's own settings: `SHELL_SETTING`.)
+ */
+const GRANT_LINE = /^\s*(?:%?[A-Za-z_][\w.-]*\s+[\w.,!*%+-]+\s*=\s*(?:\([^)]*\)|[A-Z_]+:|ALL\b|\/|!)|permit\s|(?:sudo|wheel|admin|root)\s*:[^:]*:\d*:)/;
+const SHELL_SETTING = /^\s*(?:export|alias|set|setenv|declare|typeset|local|readonly|unset|source|\.)\s/;
 
 /** Programs that write the file they are given (any of their files); and those that copy to the last one. */
 const WRITES_ITS_FILES = new Set(['tee', 'sponge', 'sudoedit', 'vi', 'vim', 'nvim', 'nano', 'emacs', 'ed', 'truncate', 'set-content', 'add-content', 'out-file', 'vigr', 'vipw']);
@@ -2345,7 +2368,7 @@ function adminsMade(run: Invocation, text: string, written: readonly string[], f
   const content = /^(?:echo|printf|write-output)$/.test(program) ? echoed(args) : WRITES_ITS_FILES.has(program) ? fed : null;
   // A path not read on the line (`tee $F`, `tee /etc/sudoers.?/x`, `cd $D && tee sudoers.d/x`) is held to be one of them when it names
   // one, or what is written into it is a grant.
-  if (written.some((file) => isAccountFile(file) || (UNRESOLVED.test(file) && (NAMES_ACCOUNTS.test(file) || grantsLike(content))))) return accountsGranted(content);
+  if (written.some((file) => isAccountFile(file) || mayBeAccountFile(file, content))) return accountsGranted(content);
   // Code given inline that opens one of them to write: who it adds is not read.
   if (INTERPRETERS.has(program) && ACCOUNT_FILE_IN.test(plainPath(text)) && /['"](?:a|w|r\+|a\+|w\+)['"]|appendFile|writeFile|>>|File\.(?:write|open)/.test(text)) return [''];
   const some = (made: boolean, accounts: readonly string[]): string[] | null => (made ? (accounts.length > 0 ? [...accounts] : ['']) : null);
