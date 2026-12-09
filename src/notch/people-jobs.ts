@@ -90,9 +90,27 @@ interface Given { peer: string; chase: string; what: string; state: 'offered' | 
  * the yes could not be told when it was taken (no line at that moment), and
  * is told again until it goes. `replyTo`: the offer it answers.
  */
-interface Taken { peer: string; chase: string; what: string; untold?: boolean; replyTo?: string }
+interface Taken extends Retold { peer: string; chase: string; what: string; untold?: boolean; replyTo?: string; unheard?: boolean }
 /** A job that was handed back and could not be told so: told again until it goes. */
-interface Returned { peer: string; what: string; steps: { at: number; text: string }[]; replyTo?: string }
+interface Returned extends Retold { peer: string; what: string; steps: { at: number; text: string }[]; replyTo?: string }
+/**
+ * How often something that could not be told was refused on the way (`tries`), and when it is told again (`next`).
+ * Only a refusal counts: with no line ("down", "signed out", "offline") nothing went out, and it is simply tried
+ * at the next look.
+ */
+interface Retold { tries?: number; next?: number }
+
+/**
+ * Told again after a refusal: first at the next look of the people's clock (`NOTCH_PEOPLE_TICK_MS` in
+ * ./people.ts, 30 seconds), then twice as long each time, at most an hour apart; given up after
+ * `NOTCH_JOB_TELL_TRIES` refusals by the clock, 5 hours 3.5 minutes after its first (the waits are 30 s doubled to
+ * 32 minutes, then four of an hour: 18,210 s, as the test measures). It was told every 30 seconds for ever, and nothing on the notch said so: the review of 7 December 2026
+ * (C9), for a colleague who has left, whose Pillow refuses it every time. A colleague who is only away is not this:
+ * his messages wait for him, and the tell goes.
+ */
+export const NOTCH_JOB_TELL_FIRST_MS = 30_000;
+export const NOTCH_JOB_TELL_MAX_MS = 3_600_000;
+export const NOTCH_JOB_TELL_TRIES = 12;
 
 /** The words of a yes to a job, for a contact who is not on a Pillow. */
 const JOB_YES = 'Yes, I took it.';
@@ -319,14 +337,50 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
     heard(got, from);
   }
 
-  async function tick(): Promise<void> {
-    // A job that was handed back and could not be told so: told again until it goes.
+  /** Whether it is time to tell it again. */
+  const due = (one: Retold): boolean => (one.next ?? 0) <= now();
+  /**
+   * A tell that did not go: the same with its next time, or null when it is given up. With no line of our own
+   * it is tried at the next look, and not counted.
+   */
+  const refused = <T extends Retold>(one: T, why: string): T | null => {
+    if (why === 'down' || why === 'signed_out' || why === 'offline') return one;
+    const tries = (one.tries ?? 0) + 1;
+    if (tries >= NOTCH_JOB_TELL_TRIES) return null;
+    return { ...one, tries, next: now() + Math.min(NOTCH_JOB_TELL_FIRST_MS * 2 ** (tries - 1), NOTCH_JOB_TELL_MAX_MS) };
+  };
+  /** Given up: one line in the log, and the owner is told once, as news, what the other side never heard. */
+  const gaveUp = (key: string, peer: string, parts: (name: string) => NotchPart[]): void => {
+    log(`[notch] a job could not be told to whoever gave it, refused ${NOTCH_JOB_TELL_TRIES} times: no longer tried`);
+    const name = deps.person(peer)?.name ?? 'the person who gave it';
+    const said = parts(name);
+    const id = `people-job-untold:${key}`;
+    inbox.add({
+      id, subject: id, class: 'rest', speaks: true, once: true,
+      title: () => said,
+      play: async (stage) => { await stage.say(said, 5200, { mood: 'sorry' }); return 'settled'; },
+    });
+  };
+
+  /** The clock's look, one at a time: a tell can wait a minute for its answer, and the clock comes every 30 seconds. */
+  let ticking: Promise<void> | null = null;
+  function tick(): Promise<void> {
+    ticking ??= look().finally(() => { ticking = null; });
+    return ticking;
+  }
+
+  async function look(): Promise<void> {
+    // A job that was handed back and could not be told so: told again until it goes, or given up.
     for (const key of names()) {
       if (!key.startsWith('job-ret:')) continue;
       const back = read<Returned>(key);
       if (!back) { keep(key, null); continue; }
+      if (!due(back)) continue;
       const told = await link.tell(back.peer, peerNoteText(`Handed back: ${back.what}.`, { kind: 'job-return', of: key.slice('job-ret:'.length), steps: back.steps }), back.replyTo ? { replyTo: back.replyTo } : {});
-      if (told.ok) { keep(key, null); log('[notch] a job that was handed back was told to whoever gave it, later'); }
+      if (told.ok) { keep(key, null); log('[notch] a job that was handed back was told to whoever gave it, later'); continue; }
+      const again = refused(back, told.why);
+      keep(key, again);
+      if (!again) gaveUp(key, back.peer, (name) => ['I could not tell ', em(name), ' that you handed back ', back.what, '. I stopped trying: it is with nobody now.']);
     }
     // A job that was taken here and has ended: whoever gave it hears it, once.
     for (const key of names()) {
@@ -334,10 +388,21 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
       let mine = read<Taken>(key);
       const chase = mine ? chases.chase(mine.chase) : null;
       if (!mine) { keep(key, null); continue; }
+      // Given up on telling the giver anything: the job stays his here, nothing more is told, and once it has
+      // ended it is off the list.
+      if (mine.unheard) { if (!chase || chase.state === 'done' || chase.state === 'dropped') keep(key, null); continue; }
+      if (!due(mine)) continue;
       // The yes that could not be told when it was taken: first, and before anything else about it.
       if (mine.untold) {
         const said = await link.tell(mine.peer, peerNoteText(JOB_YES, { kind: 'job-yes', of: key.slice('job-in:'.length) }), mine.replyTo ? { replyTo: mine.replyTo } : {});
-        if (!said.ok) continue;
+        if (!said.ok) {
+          const again = refused(mine, said.why);
+          if (again) { keep(key, again); continue; }
+          const what = mine.what;
+          keep(key, { peer: mine.peer, chase: mine.chase, what, unheard: true });
+          gaveUp(key, mine.peer, (name) => ['I could not tell ', em(name), ' that you took ', what, '. I stopped trying.']);
+          continue;
+        }
         mine = { peer: mine.peer, chase: mine.chase, what: mine.what };
         keep(key, mine);
         log('[notch] a job that was taken was told to whoever gave it, later');
@@ -345,7 +410,11 @@ export function attachNotchPeopleJobs(deps: NotchPeopleJobsDeps): NotchPeopleJob
       const how = !chase ? 'dropped' : chase.state === 'done' ? 'done' : chase.state === 'dropped' ? 'dropped' : null;
       if (!how) continue;
       const told = await link.tell(mine.peer, peerNoteText(how === 'done' ? `Done: ${mine.what}.` : `I let ${mine.what} go.`, { kind: 'job-done', of: key.slice('job-in:'.length), how }));
-      if (told.ok) keep(key, null);
+      if (told.ok) { keep(key, null); continue; }
+      const again = refused(mine, told.why);
+      keep(key, again);
+      const what = mine.what;
+      if (!again) gaveUp(key, mine.peer, (name) => ['I could not tell ', em(name), how === 'done' ? ' that ' : ' that you let ', what, how === 'done' ? ' is done. I stopped trying.' : ' go. I stopped trying.']);
     }
   }
 

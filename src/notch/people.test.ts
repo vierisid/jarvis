@@ -1,3 +1,4 @@
+import { NOTCH_JOB_TELL_MAX_MS, NOTCH_JOB_TELL_TRIES } from './people-jobs.ts';
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { mkdtempSync, readdirSync } from 'node:fs';
@@ -3871,6 +3872,114 @@ describe('a job that changes hands', () => {
       return state;
     };
     const sent = (leo: Awaited<ReturnType<typeof handedOver>>['leo'], kind: string): number => leo.engine.sent.filter((one) => one.text.includes(`"kind":"${kind}"`)).length;
+
+    // The review of 7 December 2026 (C9): to a colleague whose Pillow refuses it (he has left), it was told every
+    // 30 seconds for ever, with nothing said, and two looks of the clock could tell it at once.
+    test('refused, it is told again later and later, and given up after a limit, said once to the owner', async () => {
+      const { sam, leo, server } = await handedOver();
+      await sam.done();
+      await sam.done();
+      let tries = 0;
+      const tell = leo.link.tell.bind(leo.link);
+      leo.link.tell = async (to, words, more) => {
+        if (!words.includes('"kind":"job-yes"')) return tell(to, words, more);
+        tries++;
+        return { ok: false, why: 'refused' };
+      };
+      await leo.yes();
+      await leo.done();
+      expect(tries).toBe(1);
+      // The next look of the clock tells it again, as ever; the looks after it, before it is due, tell nothing.
+      await leo.people.tick();
+      expect(tries).toBe(2);
+      await leo.people.tick();
+      await leo.people.tick();
+      expect(tries).toBe(2);
+      const waits: number[] = [];
+      for (let at = 1; at < NOTCH_JOB_TELL_TRIES; at++) {
+        const before = tries;
+        let waited = 0;
+        while (tries === before) {
+          server.clock += 30_000;
+          waited += 30_000;
+          await leo.people.tick();
+          if (waited > 2 * NOTCH_JOB_TELL_MAX_MS) throw new Error('never told again');
+        }
+        waits.push(waited);
+      }
+      // Twice as long each time, at most an hour apart.
+      expect(waits).toEqual([30_000, 60_000, 120_000, 240_000, 480_000, 960_000, 1_920_000, 3_600_000, 3_600_000, 3_600_000, 3_600_000].slice(0, NOTCH_JOB_TELL_TRIES - 1));
+      // The one when it was taken, and the clock's.
+      expect(tries).toBe(1 + NOTCH_JOB_TELL_TRIES);
+      // Given up: one line in the log, and the owner is told once what Sam never heard.
+      expect(leo.logs.filter((line) => line.includes('could not be told to whoever gave it'))).toHaveLength(1);
+      await settle();
+      const note = leo.inbox.waiting().find((item) => item.id.startsWith('people-job-untold:'));
+      const said = leo.said() || (note ? note.title().map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('') : '');
+      expect(said).toMatch(/^I could not tell Sam that you took .+\. I stopped trying\.$/);
+      // And nothing more is tried, however long.
+      for (let at = 0; at < 10; at++) { server.clock += NOTCH_JOB_TELL_MAX_MS; await leo.people.tick(); }
+      expect(tries).toBe(1 + NOTCH_JOB_TELL_TRIES);
+      // The job stays Leo's; once it ends there, nothing is told of it to Sam, and it is off the list.
+      expect(leo.people.rows().length).toBeGreaterThan(0);
+      leo.chaseState.list[0]!.state = 'done';
+      await leo.people.tick();
+      await settle();
+      expect(sent(leo, 'job-done')).toBe(0);
+      expect(JSON.parse(leo.store.meta('jobs') ?? '[]')).toEqual([]);
+    });
+
+    test('a hand-back refused every time is given up the same way, and said once', async () => {
+      const { sam, leo, server } = await taken();
+      await sam.say("ask Leo for Dana's answer back");
+      await sam.done();
+      await sam.done();
+      let tries = 0;
+      const tell = leo.link.tell.bind(leo.link);
+      leo.link.tell = async (to, words, more) => {
+        if (!words.includes('"kind":"job-return"')) return tell(to, words, more);
+        tries++;
+        return { ok: false, why: 'refused' };
+      };
+      await leo.pick(0);
+      await leo.done();
+      for (let at = 0; at < 200 && tries < 1 + NOTCH_JOB_TELL_TRIES; at++) { server.clock += 300_000; await leo.people.tick(); }
+      expect(tries).toBe(1 + NOTCH_JOB_TELL_TRIES);
+      for (let at = 0; at < 10; at++) { server.clock += NOTCH_JOB_TELL_MAX_MS; await leo.people.tick(); }
+      expect(tries).toBe(1 + NOTCH_JOB_TELL_TRIES);
+      expect(JSON.parse(leo.store.meta('jobs') ?? '[]')).toEqual([]);
+      await settle();
+      const note = leo.inbox.waiting().find((item) => item.id.startsWith('people-job-untold:'));
+      const said = leo.said() || (note ? note.title().map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('') : '');
+      expect(said).toMatch(/^I could not tell Sam that you handed back .+\. I stopped trying: it is with nobody now\.$/);
+    });
+
+    test('a look of the clock that comes while one is still telling waits for it, and tells nothing twice', async () => {
+      const { sam, leo } = await handedOver();
+      await sam.done();
+      await sam.done();
+      const line = breaks(leo, 'job-yes');
+      await leo.yes();
+      await leo.done();
+      line.broken = false;
+      const tell = leo.link.tell.bind(leo.link);
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      let calls = 0;
+      leo.link.tell = async (to, words, more) => {
+        if (words.includes('"kind":"job-yes"')) { calls++; await held; }
+        return tell(to, words, more);
+      };
+      const one = leo.people.tick();
+      await settle();
+      const two = leo.people.tick();
+      await settle();
+      release();
+      await Promise.all([one, two]);
+      await settle();
+      expect(calls).toBe(1);
+      expect(sent(leo, 'job-yes')).toBe(1);
+    });
 
     test('the yes is told again by the clock until it goes: then the giver\'s own chase stops, and "done" is heard', async () => {
       const { sam, leo } = await handedOver();

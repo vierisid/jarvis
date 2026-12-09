@@ -753,7 +753,11 @@ answer back".
     and went on writing to the same person. And "done" or "handed back" for a job that still
     reads "offered" on the giver's side is taken as "taken, then that"; it was dropped, and the
     sheet said "Offered" for ever. Until the yes goes there are two owners: for as long as the
-    line is down.
+    line is down. Refused by the other side (a colleague who has left), it is told again later
+    and later (30 seconds doubled, at most an hour apart) and given up after 12 refusals, about
+    five hours: one line in the log, and the owner is told once what the other never heard
+    ("I could not tell Sam that you took ... I stopped trying."). With no line of our own it is
+    not counted. One look of the clock at a time (review of 7 December 2026).
 111. **Nobody's mail is written in a name unseen.** What the taker's chase sends is on the sheet
     the taker says yes to, to whom, and the follow-up in full with when it goes, as for a chase
     they start. Since 26 November 2026 the taker's yes burns the chase's fuse of five seconds
