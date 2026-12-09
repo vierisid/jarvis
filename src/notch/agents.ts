@@ -208,9 +208,10 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   // Only where weeks are said: with none, the sentence is read as it always was.
   // Any "weekly" or "daily" with a word after it that is no part of a time ("these weekly numbers", "Sam's daily
   // report"); and weeks said between two commas lose them, as one aside ("sends me, every other week, a report").
-  // Not the one that opens the sentence, which is its schedule ("daily send me ..."), nor the end of "bi-weekly".
+  // Not the end of "bi-weekly". One that opens the sentence is a name too when the weeks are the schedule's
+  // ("weekly report to Sam every other Monday"); when they are turned down, it is read again as the schedule
+  // ("daily send me the fortnightly report", below).
   const nameOf = (kind: string, at: number): string => {
-    if (at === 0) return kind;
     const before = rest.slice(0, at);
     const after = rest.slice(at + kind.length);
     const owned = /(?:\b(?:the|a|an|my|your|our|their|his|her|its|this|that|these|those)|'s)\s+$/i.test(before);
@@ -223,6 +224,8 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
     named = `${named.slice(0, aside.at).replace(/,\s*$/, ' ')}${named.slice(aside.at, aside.end)}${named.slice(aside.end).replace(/^\s*,/, ' ')}`.replace(/\s+/g, ' ');
   }
   const found = weeksIn(named);
+  // Whether the sentence says a schedule of its own besides the weeks, read from it as said (nothing hidden).
+  const elsewhere = !!found && /\b(?:every|each)\s+(?!other\b|second\b|2nd\b)\w+|\bdaily\b|^\s*weekly\b/i.test(rest.replace(named.slice(found.at, found.end), ' '));
   let every: typeof found = null;
   let schedule: ReturnType<typeof scheduleIn> = null;
   if (found) {
@@ -230,10 +233,12 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
     for (const text of [found.text, without]) {
       const read = scheduleIn(text, stored);
       // Every day is no day of a week: "every day ... every 2 weeks" keeps its weeks in the job, as said.
-      if (read && !/^day\b/.test(read.when) && weeksInSchedule(named, found, read.rest)) { every = found; schedule = read; break; }
+      if (read && !/^day\b/.test(read.when) && weeksInSchedule(named, found, read.rest, elsewhere)) { every = found; schedule = read; break; }
     }
   }
-  if (!every) schedule = scheduleIn(named, stored);
+  // The weeks turned down: an opening "daily" or "weekly" is the schedule again, and the "weekly" of a
+  // "bi-weekly" that names a thing is still no schedule (review of the fourth round).
+  if (!every) schedule = scheduleIn(found ? named.replace(new RegExp(`^(weekly|daily)${NAMED}`, 'i'), '$1').replace(/\bbi-(weekly)\b/gi, `bi-$1${NAMED}`) : named, stored);
   if (schedule) schedule = { ...schedule, rest: schedule.rest.split(NAMED).join('') };
   if (schedule) {
     const job = told ? plainVerb(schedule.rest) : schedule.rest;
@@ -364,15 +369,14 @@ function weeksIn(text: string): { text: string; weeks: number; at: number; end: 
  * are taken even after such a word, as they always were: "tells me payroll is every 2 weeks" is every 2 weeks,
  * to "tell me payroll is", and the line shows it so.
  */
-function weeksInSchedule(text: string, found: { at: number; end: number }, job: string): boolean {
+function weeksInSchedule(text: string, found: { at: number; end: number }, job: string, elsewhere: boolean): boolean {
   // Read as the reader of a time reads them: "p.m." is "pm", "nine" is "9", "9h30" is "9:30".
   const words = (said: string): string[] => whenWords(said);
   const before = words(text.slice(0, found.at));
-  const outside = `${text.slice(0, found.at)} ${text.slice(found.end)}`;
   // Inside what the job names only when the sentence has a schedule of its own besides: "every day send me the
   // fortnightly report". With none, the weeks are its schedule, whatever stands before them ("texts her every
   // other Friday", "does that every 2 weeks"), as they always were (independent review of the branch).
-  if (WEEKS_INSIDE.test(before.at(-1) ?? '') && /\b(?:every|each)\s+(?!other\b|second\b|2nd\b)\w+|\bdaily\b/i.test(outside)) return false;
+  if (WEEKS_INSIDE.test(before.at(-1) ?? '') && elsewhere) return false;
   const said = words(job);
   // A job that still says a time of its own is two schedules, which is none: "every 2 weeks tell Sam every day
   // at 9 the numbers". "Weekly" and "daily" in a job are what a thing is called: "the weekly report".

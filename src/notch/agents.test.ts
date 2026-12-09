@@ -460,6 +460,10 @@ describe('make an agent', () => {
       ['make an agent that sends the weekly for the team every other Friday', 'Friday at 9:00', 'send the weekly for the team'],
       ['bi-weekly send me the report', 'Monday at 9:00', 'send me the report'],
       ['make an agent that sends me bi-weekly reports', 'Monday at 9:00', 'send me reports'],
+      // An opening "weekly" or "daily" that names a thing, beside weeks that are the schedule (review of the fourth
+      // round: it made the agent every week, or every day).
+      ['weekly report to Sam every other Monday', 'Monday at 9:00', 'weekly report to Sam'],
+      ['daily digest to the team every 2 weeks on Friday', 'Friday at 9:00', 'daily digest to the team'],
     ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job, weeks: 2 }]);
     // A job that ends in a word wanting the weeks after it keeps them, word for word, and is by the week; so does
     // one on every day, which is no day of a week (review of phase 2).
@@ -480,6 +484,9 @@ describe('make an agent', () => {
     expect(agentSentence('daily send me the fortnightly report')).toEqual({ when: 'day at 9:00', job: 'send me the fortnightly report' });
     expect(agentSentence('make an agent that daily sends me the fortnightly report')).toEqual({ when: 'day at 9:00', job: 'send me the fortnightly report' });
     expect(agentSentence('weekly send Sam the biweekly numbers')).toEqual({ when: 'Monday at 9:00', job: 'send Sam the biweekly numbers' });
+    // "Bi-weekly" that names a thing beside another schedule is no schedule of its own (review of the fourth round).
+    expect(agentSentence('make an agent that sends the bi-weekly report every Monday')).toEqual({ when: 'Monday at 9:00', job: 'send the bi-weekly report' });
+    expect(agentSentence('make an agent that sends me the bi-weekly report daily')).toEqual({ when: 'day at 9:00', job: 'send me the bi-weekly report' });
     // Two schedules said one after the other: none (as before), never a job that begins "and".
     expect(agentSentence('every 2 weeks and every Monday send me the numbers')).toBeNull();
     // With no weeks said, "the daily digest" is read as it always was.
