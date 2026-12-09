@@ -4273,7 +4273,12 @@ other.
     fortnightly report", "every Monday send the summary of every other
     week"), nor on every day, nor with a second time in the job. With
     weeks said, "the weekly report" and "my daily summary" are what a
-    thing is called, never the schedule. Where it stops:
+    thing is called, never the schedule; an opening "daily" or "weekly"
+    is a name before a thing ("weekly report to Sam every other Monday")
+    and the schedule before something to do ("daily send me the numbers
+    every 3 weeks" is every day, the weeks the job's). Two cadences said
+    together ("weekly send Sam the numbers every other Monday", "every 2
+    weeks and every Monday ...") are no agent. Where it stops:
     with words after them ("... every 2 weeks to Leo", "... please") they
     stay in the job, word for word, and what is made is by the week; the
     line shows it. The line says "Every

@@ -216,6 +216,8 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
     const after = rest.slice(at + kind.length);
     const owned = /(?:\b(?:the|a|an|my|your|our|their|his|her|its|this|that|these|those)|'s)\s+$/i.test(before);
     const thing = /^\s+(?!(?:on|at|from|every|each|in|by|before|after|to|for)\b)\p{L}/iu.test(after);
+    // Opening the sentence and followed by something to do, it is the schedule: "daily send me the numbers".
+    if (at === 0 && OPENER_DOES.test(after)) return kind;
     return owned || thing ? `${kind}${NAMED}` : kind;
   };
   let named = !weeksIn(rest) ? rest : rest.replace(/(?<![\p{L}-])(weekly|daily)\b/giu, (kind: string, _: string, at: number) => nameOf(kind, at));
@@ -225,7 +227,8 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   }
   const found = weeksIn(named);
   // Whether the sentence says a schedule of its own besides the weeks, read from it as said (nothing hidden).
-  const elsewhere = !!found && /\b(?:every|each)\s+(?!other\b|second\b|2nd\b)\w+|\bdaily\b|^\s*weekly\b/i.test(rest.replace(named.slice(found.at, found.end), ' '));
+  // Read on the sentence with its names hidden: "the daily report" is no second schedule (review of the fifth round).
+  const elsewhere = !!found && /\b(?:every|each)\s+(?!other\b|second\b|2nd\b)\w+|\bdaily\b|^\s*weekly\b/i.test(`${named.slice(0, found.at)} ${named.slice(found.end)}`);
   let every: typeof found = null;
   let schedule: ReturnType<typeof scheduleIn> = null;
   if (found) {
@@ -238,7 +241,15 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   }
   // The weeks turned down: an opening "daily" or "weekly" is the schedule again, and the "weekly" of a
   // "bi-weekly" that names a thing is still no schedule (review of the fourth round).
+  // Weeks that open the sentence and are turned down are a second cadence beside another: none, as "every 2 weeks
+  // and every Monday" is (review of the fifth round).
+  if (!every && found && found.at === 0) return null;
+  const fallback = !every;
   if (!every) schedule = scheduleIn(found ? named.replace(new RegExp(`^(weekly|daily)${NAMED}`, 'i'), '$1').replace(/\bbi-(weekly)\b/gi, `bi-$1${NAMED}`) : named, stored);
+  // Weeks turned down for no name they stand in, left in a job read by the week ("weekly send Sam the numbers every
+  // other Monday"): two cadences, which is none. Kept, it was every week, and the same sentence read back from
+  // the line was every 2 weeks (review of the fifth round). On every day they stay the job's, as said.
+  if (fallback && found && schedule && !/^day\b/.test(schedule.when) && !(WEEKS_INSIDE.test(whenWords(named.slice(0, found.at)).at(-1) ?? '') && elsewhere) && weeksIn(schedule.rest)) return null;
   if (schedule) schedule = { ...schedule, rest: schedule.rest.split(NAMED).join('') };
   if (schedule) {
     const job = told ? plainVerb(schedule.rest) : schedule.rest;
@@ -296,6 +307,13 @@ export function agentOnce(job: string, at: number): string {
   const day = `${WHEN_DAY_NAMES[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
   return `On ${day} at ${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}, ${job}. Once, at that time: not every day.`;
 }
+
+/**
+ * After an opening "daily" or "weekly", a word that begins something to do: then the opener is the schedule
+ * ("daily send me the numbers"), where before a thing it is a name ("weekly report to Sam"). A list, and so not
+ * every verb: one it does not have is taken for a thing, and the line shows the job as read.
+ */
+const OPENER_DOES = /^\s+(?:send|tell|remind|check|e-?mail|mail|post|review|update|back|clean|tidy|file|pay|chase|ask|notify|ping|message|text|call|summari[sz]e|write|draft|archive|export|share|forward|look|go|run|make|give|list|collect|gather|book|order|water|sync|save|delete|reply|answer|show|fetch|pull|push|compile|prepare|create|build|scan|monitor|track|count|log|let|copy|move|print|read|open|close|sort|clear|refresh|renew|backup|bring|get|find|put|add|remove|change|set|turn|start|stop)(?:s|es|ies)?\b/i;
 
 /** Marks "weekly" and "daily" that name a thing while a sentence is read: letters, so that they stay one word. */
 const NAMED = 'qxnamedqx';
