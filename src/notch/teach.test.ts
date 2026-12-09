@@ -388,6 +388,10 @@ describe('a job to do again at a time of the week', () => {
     // One moment is not taken either, and the line says why (independent review of the branch: it said nothing).
     await h.reply('word', { word: 'when', value: 'tomorrow at 9:00' });
     expect(h.said()).toBe(`Learned it in 2 steps: renames the file and saves it. Do it every Friday at 16:00? ${NOTCH_TEACH_DAYS_ONLY}`);
+    // Typed in another order, it is read as the same moment, and said the same way.
+    await h.reply('word', { word: 'when', value: 'Friday at 16:00' });
+    await h.reply('word', { word: 'when', text: 'at 9 tomorrow' });
+    expect(h.said()).toBe(`Learned it in 2 steps: renames the file and saves it. Do it every Friday at 16:00? ${NOTCH_TEACH_DAYS_ONLY}`);
     // Given a day of the week again, the note goes.
     await h.reply('word', { word: 'when', value: 'Friday at 16:00' });
     expect(h.said()).toBe('Learned it in 2 steps: renames the file and saves it. Do it every Friday at 16:00?');
