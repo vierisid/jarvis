@@ -117,6 +117,43 @@ describe('a look that is refused until later', () => {
     expect(h.notice.settingsRow()).toMatchObject({ small: 'I look at it when your hands rest. Never where I look away.' });
   });
 
+  // The review of 7 December 2026 (C15): refused again the same day it was said again, and before five in the
+  // morning a rest until nine of the same morning was said as "tomorrow at 09:00".
+  test('refused again the same day, it is not said again; the Settings row still says it', async () => {
+    let until = AT + 2 * HOUR;
+    const h = harness({ think: () => { throw new NotchResting(until); } });
+    expect(await h.rests()).toBe('looked');
+    expect(h.said()).toContain('I have stopped looking at your windows by myself until 12:00.');
+    await h.answer('done');
+    // That rest is over, and the next look is refused again, until later the same day.
+    h.state.now = AT + 2 * HOUR + 1000;
+    until = AT + 6 * HOUR;
+    h.state.front = { name: 'Notion', site: '' };
+    expect(await h.rests()).toBe('looked');
+    expect(h.state.looks).toBe(2);
+    expect(h.line()).toBeNull();
+    expect(h.inbox.waiting().filter((item) => item.subject === 'notice:rest')).toEqual([]);
+    expect(h.notice.settingsRow()).toMatchObject({ small: 'Resting until 16:00: the allowance for what I do unasked is used up.' });
+  });
+
+  test('before five in the morning, a rest until later that same morning is not "tomorrow"', async () => {
+    const early = new Date(2026, 10, 18, 2, 0).getTime();
+    const h = harness({ think: () => { throw new NotchResting(new Date(2026, 10, 18, 9, 0).getTime()); } });
+    h.state.now = early;
+    expect(await h.rests()).toBe('looked');
+    expect(h.said()).toBe('I have stopped looking at your windows by myself until 09:00. The allowance for what I do unasked is used up. What you ask me still works.');
+    // And one until the next day is.
+    const late = harness({ think: () => { throw new NotchResting(new Date(2026, 10, 19, 9, 0).getTime()); } });
+    late.state.now = new Date(2026, 10, 18, 23, 0).getTime();
+    expect(await late.rests()).toBe('looked');
+    expect(late.said()).toContain('until tomorrow at 09:00.');
+    // Further off, by the day of the week.
+    const far = harness({ think: () => { throw new NotchResting(new Date(2026, 10, 20, 9, 0).getTime()); } });
+    far.state.now = new Date(2026, 10, 18, 23, 0).getTime();
+    expect(await far.rests()).toBe('looked');
+    expect(far.said()).toContain('until Friday at 09:00.');
+  });
+
   test('refused for a moment (the owner is being answered just now): nothing is said, and the next look is simply made', async () => {
     for (const until of [null, AT + 60_000]) {
       let first = true;

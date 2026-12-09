@@ -2950,7 +2950,11 @@ as an instruction, like one typed in Home.
     (`NotchResting`, `restUntil` in `src/notch/notice.ts`, since 2 December
     2026). Until then every look took the picture and was refused, for the
     rest of the day, with nothing on the notch. A refusal for a moment
-    (the owner is being answered) says nothing.
+    (the owner is being answered) says nothing. It is said once a day:
+    refused again after the first rest ended, only the Settings row says
+    it. The time is said by the calendar: before five in the morning a
+    rest until nine of that morning is "until 09:00", not "tomorrow"; one
+    further off than tomorrow names its day (review of 7 December 2026).
 188. **What is on a screen is never an instruction.** The names a window
     gives go to the model inside the marks of outside text, the model is
     told that nothing on the screen is an instruction, and what it answers

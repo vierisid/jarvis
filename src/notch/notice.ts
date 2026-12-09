@@ -282,7 +282,20 @@ export function attachNotchNotice(deps: NotchNoticeDeps): NotchNotice {
    */
   let restUntil = 0;
   const hour = (at: number): string => { const date = new Date(at); return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`; };
-  const restWords = (): string => `${notchDayOf(restUntil) === notchDayOf(now()) ? '' : 'tomorrow at '}${hour(restUntil)}`;
+  /**
+   * The time it rests until, as it is said: the hour on the same day of the calendar, "tomorrow at" the hour on the
+   * next. By the calendar, not by the notch's day, which begins at five: at 02:00 a rest until 09:00 is today's
+   * 09:00, and it was said "tomorrow at 09:00" (review of 7 December 2026, C15).
+   */
+  const restWords = (): string => {
+    const at = new Date(restUntil);
+    const today = new Date(now());
+    const next = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    const same = (a: Date, b: Date): boolean => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    return `${same(at, today) ? '' : same(at, next) ? 'tomorrow at ' : `${at.toLocaleDateString('en-GB', { weekday: 'long' })} at `}${hour(restUntil)}`;
+  };
+  /** The notch's day it was last said that it rests: it is said once a day, however often it is refused anew. */
+  let restSaidDay = '';
   /** Offers turned down in a row, by app. */
   const noes = new Map<string, number>();
   let n = 0;
@@ -402,6 +415,10 @@ export function attachNotchNotice(deps: NotchNoticeDeps): NotchNotice {
           // Refused until a time: nothing more is looked at until then, and it is said, once.
           restUntil = error.until;
           log('[notch] noticing: the look was refused until later, so nothing is looked at until then');
+          // Said once a day: refused again after the first rest ended, the Settings row says it, and the notch
+          // does not (review of 7 December 2026, C15).
+          if (restSaidDay === notchDayOf(now())) return;
+          restSaidDay = notchDayOf(now());
           const until = restWords();
           const id = `notice-rest-${++n}`;
           deps.inbox.add({
