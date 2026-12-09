@@ -778,6 +778,10 @@ describe('"Remember that"', () => {
       // A habit or a rule of the owner's is a fact, though a word for a thing and a pronoun begin it (review of phase 2).
       ['remember that sometimes I work from home', 'sometimes I work from home'], ['remember that usually we meet on Mondays', 'usually we meet on Mondays'],
       ['remember that here we use British spelling', 'here we use British spelling'], ['remember that clients you onboard need a contract', 'clients you onboard need a contract'],
+      // A word that points back begins a fact here, and the polite tail is not kept (review of phase 3).
+      ['remember that this laptop is the work one', 'this laptop is the work one'], ['remember that one of my clients is Acme', 'one of my clients is Acme'],
+      ['remember that that restaurant is closed on Sundays', 'that restaurant is closed on Sundays'], ['remember that it is cold in the office so bring a sweater', 'it is cold in the office so bring a sweater'],
+      ['remember that Leo likes tea please', 'Leo likes tea'], ['remember that Leo likes tea, thanks', 'Leo likes tea'], ['remember that Anna calls for me', 'Anna calls for me'],
     ] as const) expect([said, rememberSentence(said)]).toEqual([said, fact]);
     // The polite tail is no part of the fact, and what points back is none (review of phase 2).
     for (const said of ['remember Leo please', 'remember Leo, thanks', 'note that down please', 'remember that, thanks', 'remember that for later', 'remember that one for me', 'note that down: Leo likes tea', 'remember that guy you met yesterday']) {

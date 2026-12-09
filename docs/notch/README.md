@@ -3968,8 +3968,9 @@ other.
     else: "can you pause the music", "undo my changes to the report" and
     "can you remember where I put the keys" are instructions. Since the
     review of 7 December 2026 a fact is more than one word ("note that
-    down" kept the fact "down"; the polite words after it are not
-    counted), "remember that file I sent you" points at a thing and is no
+    down" kept the fact "down"; the polite words after it are neither
+    counted nor kept, and a word that points back is no fact only when it
+    is all there is), "remember that file I sent you" points at a thing and is no
     fact (a thing and who did something with it once; "sometimes I work
     from home" is a fact), "remember that email from Sam" still reads as
     one and is shown before it is kept, "dont forget that" is read without its

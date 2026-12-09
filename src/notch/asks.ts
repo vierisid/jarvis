@@ -479,18 +479,19 @@ export function rememberSentence(text: string): string | null {
   // (review of 7 December 2026, C7). And "remember that file I sent you" points at a thing, the "that" of "that
   // file": a word for a thing and then who did something with it ("file I sent you", "place we went"). It tells
   // nothing to keep, and goes to the assistant, which knows what was sent.
-  // The polite words after it are no part of it ("note that down please"); a word that points back is no fact
-  // ("down", "that", "for later").
-  const bare = what.replace(/(?:[,\s]+(?:please|thanks|thank you|for me|for later|for now|grazie|per favore))+$/i, '');
-  if (bare.split(/\s+/).length < 2 || /^(?:down|that|this|it|one|for later)\b/i.test(bare)) return null;
+  // The polite words after it are no part of it, and are not kept ("Leo likes tea please"); a word that points
+  // back is no fact when it is all there is ("note that down", "remember that one for me", "for later"). One that
+  // begins a fact is kept: "that restaurant is closed on Sundays", "one of my clients is Acme".
+  const bare = what.replace(/(?:[,\s]+(?:please|thanks|thank you|grazie|per favore))+$/i, '');
+  if (bare.split(/\s+/).length < 2 || /^down\b/i.test(bare) || /^(?:(?:that|this|it|one)(?: for (?:me|later|now))?|for (?:later|now))$/i.test(bare)) return null;
   // A thing, and who did something with it once: "file I sent you", "place we went", "guy you met". Not a habit
   // or a rule said of the owner ("sometimes I work from home", "clients you onboard need a contract").
   if (/^[a-z]+ (?:i|you|we|he|she|they) (?:\w+ed|sent|went|met|told|gave|made|saw|said|wrote|did|had|got|bought|took|left|found|brought|shown|showed|read|forwarded)(?: (?:me|you|him|her|us|them|it|yesterday|today|earlier|before|last \w+))*$/i.test(bare)) return null;
   // Something tied to a time ("I have a meeting tomorrow at 3") is not a
   // fact to keep for good: saved as one it would be believed next month, and
   // nothing would remind anybody. It goes to the agent like any other ask.
-  if (REMEMBER_TIMED.test(what)) return null;
-  return [...what].length < 3 ? null : what;
+  if (REMEMBER_TIMED.test(bare)) return null;
+  return [...bare].length < 3 ? null : bare;
 }
 
 const REMEMBER_TIMED = new RegExp([
