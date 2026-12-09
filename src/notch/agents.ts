@@ -349,9 +349,11 @@ function weeksIn(text: string): { text: string; weeks: number; at: number; end: 
  * Whether the words that say the weeks are the schedule's own, and the job the schedule left (`job`) is the rest
  * of the sentence as it was said. They are the schedule's wherever they stand, at its start, after the job, or
  * beside the day or the hour said elsewhere ("sends Leo every other Monday at 9 the numbers", "tells me who is
- * behind every other Monday"), unless they are inside what the job names: after a word that makes them part of
- * a thing ("the fortnightly report", "the summary of every other week", "payroll is every 2 weeks"). The job is
- * then never rewritten: each of its words was said, outside the weeks (review of 7 December 2026, C1).
+ * behind every other Monday"), unless the sentence has a schedule of its own besides and a word before them makes
+ * them part of what the job names ("every day send me the fortnightly report"). The job is then the sentence's
+ * own words, in their order, without the weeks (review of 7 December 2026, C1). With no other schedule the weeks
+ * are taken even after such a word, as they always were: "tells me payroll is every 2 weeks" is every 2 weeks,
+ * to "tell me payroll is", and the line shows it so.
  */
 function weeksInSchedule(text: string, found: { at: number; end: number }, job: string): boolean {
   // Read as the reader of a time reads them: "p.m." is "pm", "nine" is "9", "9h30" is "9:30".
