@@ -1796,7 +1796,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    * either by itself: the owner is asked which one (`said`). Also for a first
    * name that two people share, which the fixed words never resolve.
    */
-  function ambiguous(text: string): { called: string; people: PeerPerson[]; verb: string; words: string } | null {
+  function ambiguous(text: string): { called: string; people: PeerPerson[]; verb: string; words: string; sep: string } | null {
     const said = text.trim().replace(/\s+/g, ' ');
     const people = others();
     const ways = new Map<string, PeerPerson[]>();
@@ -1819,12 +1819,12 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     }
     const unclear = [...ways.entries()].filter(([, list]) => list.length > 1 || list.some((one) => one.called)).sort((a, b) => b[0].length - a[0].length);
     for (const [way, list] of unclear) {
-      const found = new RegExp(`^(?:(?:please|ok|okay|hey|jarvis|pillow|can you|could you|would you)[,\\s]+)*(tell|message|ping|ask)\\s+${escaped(way)}(?![\\p{L}\\p{N}'\u2019(])[\\s,:]*(.*)$`, 'iu').exec(said);
+      const found = new RegExp(`^(?:(?:please|ok|okay|hey|jarvis|pillow|can you|could you|would you)[,\\s]+)*(tell|message|ping|ask)\\s+${escaped(way)}(?![\\p{L}\\p{N}'\u2019(])([\\s,:]*)(.*)$`, 'iu').exec(said);
       if (!found) continue;
-      const words = found[2]!.replace(/^that\s+/i, '').trim();
+      const words = found[3]!.replace(/^that\s+/i, '').trim();
       if (/^(?:and|or|&|\+)(?:\s|$)/i.test(words)) return null;
       const shown = list[0]!.called ?? list[0]!.name;
-      return { called: shown.toLowerCase() === way ? shown : cap(way), people: list, verb: found[1]!.toLowerCase(), words };
+      return { called: shown.toLowerCase() === way ? shown : cap(way), people: list, verb: found[1]!.toLowerCase(), words, sep: found[2]! };
     }
     return null;
   }
@@ -1859,12 +1859,14 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       // not the words.
       const found = ambiguous(adds ? text.slice(0, adds.at) : text);
       if (!found) return null;
-      const all = others();
+      // "Tell Ada, Leo and Bob ...", "tell Ada, Leo Bianchi and Ada Byron ...": a list after a comma, read as
+      // `addressed` reads it or by the whole name of somebody here, is no word for one of them.
+      const team = others();
+      const listed = new RegExp(`^(?:\\p{L}[\\p{L}'\u2019-]*|${team.flatMap((one) => calledAs(one, team)).join('|') || '(?!)'})\\s*(?:,|(?:and|or)\\b|&)`, 'iu');
+      if (found.sep.includes(',') && /^\p{Lu}/u.test(found.words) && listed.test(found.words)) return null;
       const firstOf = (one: PeerPerson): string => (one.called ?? one.name).split(' ')[0]!.toLowerCase();
-      const people = found.people.filter((one) => !peopleOtherSurname(adds ? text.slice(0, adds.at) : text, [{ name: one.called ?? one.name }, ...all.filter((other) => firstOf(other) !== firstOf(one)).map((other) => ({ name: other.called ?? other.name }))]));
+      const people = found.people.filter((one) => !peopleOtherSurname(adds ? text.slice(0, adds.at) : text, [{ name: one.called ?? one.name }, ...team.filter((other) => firstOf(other) !== firstOf(one)).map((other) => ({ name: other.called ?? other.name }))]));
       if (people.length === 0) return notCaught;
-      const callings = all.flatMap((one) => calledAs(one, all));
-      if (new RegExp(`^(?:${callings.join('|') || '(?!)'})\\s*(?:,|&|\\+|(?:and|or)(?:\\s|$))`, 'iu').test(found.words)) return notCaught;
       const which = { ...found, people };
       const more = adds ? adds.people : [];
       return {

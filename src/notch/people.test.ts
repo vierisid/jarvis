@@ -418,12 +418,22 @@ describe('managed by hosting', () => {
     expect(sentTo(sam).sort()).toEqual([ANNA, BIANCHI].sort());
     expect(sam.said()).toStartWith('Sent to Ada Byron and Leo Bianchi.');
     await sam.done();
-    // A list of them after the name is not the words: not taken, nothing goes.
+    // A list after the name and a comma is not the words, as with a single Ada: not taken here, nothing goes.
     const before = sentTo(sam).length;
-    expect(await sam.say('tell Ada, Leo and Anna hi')).toBe(true);
-    expect(sam.said()).toStartWith(NOTCH_NOT_CAUGHT);
-    await sam.done();
-    expect(sentTo(sam)).toHaveLength(before);
+    for (const list of ['tell Ada, Leo and Bob hi', 'tell Ada, Leo Bianchi and Ada Byron hi']) {
+      await sam.say(list);
+      expect(sam.said()).not.toContain('Which one?');
+      expect(sentTo(sam)).toHaveLength(before);
+    }
+    // Names in the words are words, as with a single Ada: "Leo and I are late" is asked which Ada, then said.
+    for (const words of ['tell Ada that Leo and I are late', 'tell Ada: Leo, Sam and I will be late']) {
+      expect(await sam.say(words)).toBe(true);
+      expect(sam.said()).toBe('More than one person here can be called Ada. Which one?');
+      await sam.pick(sam.options()!.indexOf('Ada Lovelace'));
+      expect(sam.said()).toStartWith('Telling Ada Lovelace: Leo');
+      await sam.done();
+      await sam.done();
+    }
   });
 
   test('a request from a teammate is still asked of the person, never answered by the brain', async () => {
