@@ -152,6 +152,8 @@ ask anna what time it is in Rome => people: Ask Anna: What time it is in Rome
 can you tell Leo I love him => people: Tell Leo: I love him
 tell me about Leo => read+turn
 my organisation => people: Open the organisation.
+pillow, my organisation => people: Open the organisation.
+hey pillow, what can you do => canDo: Show what the notch can do.
 # questions
 how do I cook rice => read+turn
 how do I export this as PDF => point(how; list and picture of the window to the model)+turn

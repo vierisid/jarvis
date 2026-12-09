@@ -102,7 +102,7 @@ export function canDoBlocks(): NotchBlock[] {
 /** "What can you do", "help", "what do you do". */
 export function canDoRequest(text: string): boolean {
   const said = text.trim().toLowerCase().replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
-  return /^(?:so |and |ok |okay |hey |jarvis,? )*(?:what (?:can|do) you do|what are you (?:able to do|for)|what can i (?:do|ask|say)(?: here| to you)?|help|show me what you can do|how do you work|how does this work)$/.test(said);
+  return /^(?:so |and |ok |okay |hey |jarvis,? |pillow,? )*(?:what (?:can|do) you do|what are you (?:able to do|for)|what can i (?:do|ask|say)(?: here| to you)?|help|show me what you can do|how do you work|how does this work)$/.test(said);
 }
 
 export interface NotchCanDo {

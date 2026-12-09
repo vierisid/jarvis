@@ -67,6 +67,7 @@ describe('what I can do', () => {
     expect(canDoRequest('What can you do?')).toBe(true);
     expect(canDoRequest('help')).toBe(true);
     expect(canDoRequest('hey jarvis, what can I ask')).toBe(true);
+    expect(canDoRequest('hey pillow, what can I ask')).toBe(true);
     expect(canDoRequest('what can you do about the invoice from Northwind')).toBe(false);
     expect(canDoRequest('help me write a reply to Sam')).toBe(false);
   });

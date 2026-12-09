@@ -318,6 +318,7 @@ describe('window management', () => {
     expect(planWindowAction('expand it', open)).toMatchObject({ kind: 'window', action: 'maximized', target: { key: 'settings' } });
     expect(planWindowAction('maximize', open)).toMatchObject({ kind: 'window', action: 'maximized' });
     expect(planWindowAction('Jarvis, go full screen please.', open)).toMatchObject({ kind: 'window', action: 'maximized' });
+    expect(planWindowAction('Pillow, maximize', open)).toMatchObject({ kind: 'window', action: 'maximized' });
     expect(planWindowAction('put it away', open)).toMatchObject({ kind: 'window', action: 'minimized' });
     expect(planWindowAction('where did it go?', open)).toMatchObject({ kind: 'window', action: 'focus' });
     expect(planWindowAction('make it smaller', open)).toMatchObject({ kind: 'window', action: 'normal' });

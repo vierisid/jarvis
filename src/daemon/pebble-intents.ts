@@ -324,7 +324,7 @@ export type WindowAction = 'maximized' | 'minimized' | 'normal' | 'close' | 'foc
  * Narrower than LEAD_IN: "can you expand" asks to elaborate as often as to
  * maximize.
  */
-const WINDOW_LEAD_IN = '^(?:(?:hey|ok(?:ay)?|jarvis|please|now)[,.!]?\\s+)*';
+const WINDOW_LEAD_IN = '^(?:(?:hey|ok(?:ay)?|jarvis|pillow|please|now)[,.!]?\\s+)*';
 /** What may close an utterance after the command itself. */
 const TAIL = '[\\s,]*(?:please)?[\\s.!?]*$';
 const PRONOUN = '(?:it|that|this|(?:the|this|that) (?:window|panel))';
