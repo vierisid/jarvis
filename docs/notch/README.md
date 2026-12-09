@@ -1153,6 +1153,8 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     is connected. I can read your mail now." And the Connections sheet
     looks for up to six seconds when it is opened while the mail is not
     known to be read, saying "Looking at what is connected…" meanwhile.
+    Home's row with the way to sign in goes as soon as a look under way
+    has got through, not when that look ends (review of 7 December 2026).
     The first looks of a brain say
     nothing: they come seconds apart, often before the desktop app with
     the tab has connected.

@@ -548,6 +548,34 @@ describe('after the owner was sent to sign in', () => {
     h.layer.stop();
   });
 
+  // The review of 7 December 2026 (C16): Home's row with the way to sign in stayed while a long look that had got
+  // through was still reading, minutes for the month.
+  test('Home\'s row with the way to sign in goes as soon as a look under way gets through', async () => {
+    let way: MailReader | null = null;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const slow: MailReader = { owner: async () => { await held; return 'sam@lumen.example'; }, list: async () => [], read: async () => [] };
+    const h = harness(null, () => '{}', { signIn: async () => {}, connection: async () => way });
+    await h.layer.look('recent');
+    h.clock.now += 60_000;
+    await h.layer.look('glance');
+    h.clock.now += 60_000;
+    await h.layer.look('glance');
+    await settle();
+    expect(h.layer.mail.homeRow()).toEqual({ kind: 'row', id: 'mail', lead: 'Mail', go: true, say: MAIL_UNREACHED_ROW });
+    // Signed in: the next look gets through and goes on reading.
+    way = slow;
+    const going = h.layer.look('sweep');
+    await settle();
+    expect(h.layer.watch.reached()).toBe(true);
+    expect(h.layer.mail.homeRow()).toBeNull();
+    release();
+    await going;
+    await settle();
+    expect(h.layer.mail.homeRow()).toBeNull();
+    h.layer.stop();
+  });
+
   test('never signed in: it looks at each of its moments and no more, and says nothing', async () => {
     let asked = 0;
     const h = harness(null, () => '{}', { signIn: async () => {}, connection: async () => { asked++; return null; }, signedInChecksMs: [10, 20, 30] });

@@ -209,7 +209,7 @@ export function mailToneFacts(tones: readonly MailTone[], about?: string): { id:
 
 export interface NotchMailDeps {
   store: MailStore;
-  watch: Pick<MailWatch, 'hold' | 'release' | 'redraft' | 'stillWaits' | 'look' | 'lastLook' | 'busy'>;
+  watch: Pick<MailWatch, 'hold' | 'release' | 'redraft' | 'stillWaits' | 'look' | 'lastLook' | 'busy'> & Partial<Pick<MailWatch, 'reached'>>;
   /** The mailbox to write through, or null when no desktop app with the notch's tab is there. */
   mailbox(): Mailbox | null;
   /** Whether Gmail is the site in front. When it is not, a line that speaks up names its source. Taken as yes when not given. */
@@ -929,7 +929,9 @@ export function attachNotchMail(inbox: NotchInbox, deps: NotchMailDeps): NotchMa
   let noWaySince = 0;
   let noted = false;
   let saidNoWayAt = -Infinity;
-  const unreached = (): boolean => noWay >= MAIL_UNREACHED_LOOKS && now() - noWaySince >= MAIL_UNREACHED_MS;
+  // Not while a look under way has got through: the owner signed in, and Home's row with the way to sign in went
+  // only when that look ended, minutes later for the month (review of 7 December 2026, C16).
+  const unreached = (): boolean => noWay >= MAIL_UNREACHED_LOOKS && now() - noWaySince >= MAIL_UNREACHED_MS && watch.reached?.() !== true;
   function reached(yes: boolean): void {
     if (yes) {
       if (noted) { log('[notch] mail can be read again'); inbox.remove('mail-unreached'); }
