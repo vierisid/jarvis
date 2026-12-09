@@ -442,3 +442,24 @@ func TestNotchFilePrivateTheSameDocumentsByOtherNames(t *testing.T) {
 		}
 	}
 }
+
+// The third look (review of 9 December 2026): English names of the same papers,
+// an apostrophe or a space after it, and words parted by more than one mark.
+// And ordinary names that only hold such a word inside another are opened.
+func TestNotchFilePrivateApostrophesAndRunsOfMarks(t *testing.T) {
+	private := []string{
+		"identity document.pdf", "national id.pdf", "birth cert.pdf", "carta d' identit\u00e0.pdf", "Carta - di - credito.pdf",
+		"driver's license.pdf", "Driver\u2019s License.jpg", "drivers license.png", "permesso__di__soggiorno.jpg",
+	}
+	for _, name := range private {
+		if !notchFilePrivate(name) {
+			t.Errorf("%q is not held private", name)
+		}
+	}
+	open := []string{"syntax-ids.md", "Syntax ID.pdf", "network-permits.yaml", "framework permits.md", "homework permit.docx", "evergreen cards.pdf", "report.v2.final.docx"}
+	for _, name := range open {
+		if notchFilePrivate(name) {
+			t.Errorf("%q is held private, and need not be", name)
+		}
+	}
+}
