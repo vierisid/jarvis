@@ -56,12 +56,20 @@ describe('the word a terminal shows', () => {
   // The same words are said by the package's own install step (scripts/ensure-bun.cjs, run on
   // `bun install -g @usejarvis/brain`).
   test('what the installer says calls the product Pillow', () => {
-    const said = (file: string) => read(file).split('\n')
-      .filter((line) => /^\s*(#|\/\/|(echo|info|ok|warn|err|printf)\b|console\.(error|warn|log)\()/.test(line))
-      .map((line) => line.replace(/https?:\/\/\S+|\$HOME\/\.jarvis\S*|`jarvis[^`]*`|'jarvis[^']*'|\bjarvis (start|enroll|update|uninstall|doctor)\b|jarvis command|\bjarvis\.ts\b|\/jarvis\b|\.jarvis\b|@usejarvis\/\S+/g, ''));
-    for (const file of ['install.sh', 'scripts/ensure-bun.cjs']) {
-      expect([file, said(file).filter((line) => /j\.?a\.?r\.?v\.?i\.?s/i.test(line))]).toEqual([file, []]);
-    }
+    const OLD = /j\.?a\.?r\.?v\.?i\.?s/i;
+    // What may keep the name: addresses, paths, the package, and the `jarvis` command.
+    const kept = (text: string) => text.replace(/https?:\/\/\S+|\$HOME\/\.jarvis\S*|`jarvis[^`]*`|\bjarvis (start|enroll|update|uninstall|doctor)\b|jarvis command|\bjarvis\.ts\b|\/jarvis\b|\.jarvis\b|@usejarvis\/\S+/g, '');
+    // The shell script: every line that prints or explains, and a 'jarvis ...' in shell quotes is a command.
+    const shell = read('install.sh').split('\n')
+      .filter((line) => /^\s*(#|(echo|info|ok|warn|err|printf)\b)/.test(line))
+      .map((line) => kept(line).replace(/'jarvis[^']*'/g, ''));
+    expect(shell.length).toBeGreaterThan(20);
+    expect(shell.filter((line) => OLD.test(line))).toEqual([]);
+    // The node script: every string it holds, wherever it stands and however it is wrapped, and its comments.
+    const node = read('scripts/ensure-bun.cjs');
+    const strings = [...node.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1|\/\/[^\n]*/g)].map((m) => kept(m[0]));
+    expect(strings.length).toBeGreaterThan(10);
+    expect(strings.filter((text) => OLD.test(text))).toEqual([]);
   });
 
   test('nothing draws the old word or its line under it', () => {
