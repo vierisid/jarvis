@@ -95,15 +95,16 @@ const UNGUARDED: ReadonlySet<PeerDecisionKind> = new Set(['page', 'code_shown', 
  * Where the engine names a device in full, on a line it writes itself. Never the first "device X" of the
  * whole message: the requester's title stands on the second line of a request (cut to 40 characters, which
  * holds "device " and an id) before the engine's own line, so a title could name somebody else's device.
- *   - A request: `From: "Sam" (device X)`, or `From: device X (no local name)`.
- *   - What is about to leave: `To: ...` the same way.
+ *   - A request: `From: "Sam" (device X)`, or `From: device X (no local name)`; or the notice above it,
+ *     `Task from "Sam" (device X). The instructions have ...`, which an engine without the From line has.
+ *   - What is about to leave: `To: ...` the same way, or a result's `Send this task result to "Sam" (device X)?`.
  *   - A connect or an own device: the first line, `collab: connect with device X (...)?`.
  *   - A held message: `Device: X`, after a line that begins the message itself.
  * A line of the other side's words cannot begin so: the lines before these have their line breaks made
  * spaces by the engine, and those after are in its untrusted block, each line of it begun with "| ".
  */
-const DEVICE_FROM = /^From: (?:"(?:[^"\\\n]|\\.)*" \(device |device )([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/m;
-const DEVICE_TO = /^To: (?:"(?:[^"\\\n]|\\.)*" \(device |device )([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/m;
+const DEVICE_FROM = /^(?:From: |Task from )(?:"(?:[^"\\\n]|\\.)*" \(device |device )([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/m;
+const DEVICE_TO = /^(?:To: |Send this task result to )(?:"(?:[^"\\\n]|\\.)*" \(device |device )([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/m;
 const DEVICE_HELD = /^Device: ([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/m;
 const DEVICE_FIRST = /^collab: (?:connect with|the AGENT supplied this code\. Connect with|is) device ([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/;
 const CODE = /^\s*([^\s#]{1,64}#\d{2}-\d{4})\s*$/m;

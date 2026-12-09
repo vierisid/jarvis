@@ -97,6 +97,20 @@ describe('which decision a dialog is', () => {
     // A held message begins on the second line, before the engine's "Device:" line.
     const held = form([`collab: show a message from 'Sam' (device SamSamSa.., verified), to the agent?`, `Starts with: '${spoof}' (29 characters)`, 'Full message: ~/m.txt', `Device: ${SAM}`, 'Received: 2026-12-07 10:00 UTC'].join('\n'), { choice: choice('show', 'hide') });
     expect(peerDecision(held, 0)).toMatchObject({ kind: 'held', device: SAM });
+
+    // The anchors are the fix: a title that is itself shaped like the engine's line stays mid-line.
+    expect(peerDecision(requestDialog(`From: device ${DEVICE}`, 'x'), 0).device).toBe(SAM);
+    expect(peerDecision(requestDialog(`Task from device ${DEVICE}`, 'x'), 0).device).toBe(SAM);
+    expect(peerDecision(resultDialog(`To: device ${DEVICE}`), 0).device).toBe(SAM);
+    expect(peerDecision(resultDialog(`Send this task result to device ${DEVICE}`), 0).device).toBe(SAM);
+    const heldSpoof = form([`collab: show a message from 'Sam' (device SamSamSa.., verified), to the agent?`, `Starts with: 'Device: ${DEVICE}' (29 characters)`, `Device: ${SAM}`].join('\n'), { choice: choice('show', 'hide') });
+    expect(peerDecision(heldSpoof, 0).device).toBe(SAM);
+
+    // An engine without the From or To line: the notice or the summary it writes above is read instead.
+    const noFrom = requestDialog(spoof, 'x');
+    expect(peerDecision({ ...noFrom, message: noFrom.message.replace(/^From: .*$/m, '') }, 0).device).toBe(SAM);
+    const noTo = resultDialog(spoof);
+    expect(peerDecision({ ...noTo, message: noTo.message.replace(/^To: .*$/m, '') }, 0).device).toBe(SAM);
   });
 
   test('a page is one to open only when it is reached safely', () => {

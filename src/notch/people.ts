@@ -2463,6 +2463,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    * leaves what it was about waiting. One that names no device is taken as before.
    */
   const aboutSomebodyElse = (decision: PeerDecision | undefined, from: PeerPerson): boolean => {
+    if (decision && !decision.device) log('[notch] a question of the engine named no device in a line of its own: taken as before');
     if (!decision?.device || decision.device === from.id) return false;
     log('[notch] a question of the engine was about somebody else than the line that would answer it: closed unanswered');
     return true;
