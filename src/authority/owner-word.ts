@@ -578,13 +578,15 @@ export function wordsName(words: string, recipient: string, known?: readonly Own
     // The words as written, with a hyphen or a dot kept in a word ("Rossi-X", "B."): ./surname.ts reads them.
     // With what stands between them: a colon, a dash, a quote, a semicolon or dots right after a word end a name
     // there ("email Anna Bianchi: report attached"), as on the notch (./surname.ts, `cut`).
-    const text = words.replace(ADDRESS_ANY, ' ');
+    const text = words.replace(ADDRESS_ANY, ' ').replace(/\.{2,}/gu, ' … ');
     const tokens: string[] = [];
     const cuts: boolean[] = [];
     let last = -1;
     for (const found of text.matchAll(/[\p{L}\p{N}'’.\-‐]+/gu)) {
       const raw = found[0];
       const token = raw.replace(/^[.\-‐]+/u, '').replace(/[\-‐]+$/u, '').replace(/[.]{2,}$/u, '');
+      // A dot or a dash that begins the next word ends the one before it: "Anna Bianchi -report attached".
+      if (tokens.length > 0 && /^[.\-‐]/u.test(raw)) cuts[tokens.length - 1] = true;
       if (tokens.length > 0) cuts[tokens.length - 1] = cuts[tokens.length - 1] || /[:;"“”\-–—…]/u.test(text.slice(last, found.index));
       if (!token) { last = found.index + raw.length; if (tokens.length > 0 && /[\-‐]|\.{2,}/u.test(raw)) cuts[tokens.length - 1] = true; continue; }
       tokens.push(token);

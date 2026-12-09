@@ -546,6 +546,7 @@ describe('who a send goes to, where the people the owner writes with are known',
       // A capitalised joined surname, and a colon, a dash or dots after the name (the review of 9 December 2026).
       'send the report to Anna Smith-Ray', 'send Anna Smith-Ray the report', 'email Anna Bianchi: report attached', 'send the report to Anna Bianchi \u2014 urgent',
       'send the report to Anna Bianchi - urgent', 'email Anna Bianchi; see attached', 'email Anna Bianchi... report attached', 'email Anna Bianchi- report attached',
+      'email Anna Bianchi...report attached', 'email Anna Bianchi-... report attached', 'email Anna Bianchi ...report attached', 'email Anna Bianchi -report attached',
       // All in small letters a word looks like a surname: asked about, the price of the line above (9 December 2026).
       'send anna urgent notes']) {
       expect([words, await send(words, 'a.rossi@corp.example')]).toEqual([words, 'unnamed']);
