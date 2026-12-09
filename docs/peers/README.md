@@ -1108,7 +1108,16 @@ it is.
 167. **Only where somebody is addressed.** After a verb that goes to a person, when what follows
      can follow a name ("the", "if", "hi", the end), and after "to", "from" or "with" at the
      end of what is said. "Send support tickets to Leo", "ask Leo for support" and "I want to
-     support the team" are left as they were said.
+     support the team" are left as they were said. Narrowed 9 December 2026 (review C5):
+     after "send", "give", "forward", "show" only when the thing comes next ("send support
+     the deck"; in "send data to Anna" the role word is the thing); after "to", "from",
+     "with" only where the clause it is in opens with a verb that hands something over or
+     asks for something, or wants a time for "with". The clause begins after a comma, "and",
+     "then" or "tell Leo to": "tell Leo to move the reports to data", "moving the reports
+     to data today", "write a note about switching to data" and "send a note saying we are
+     moving to data" are left alone, "send the meeting notes to data" and "send the pricing to data" are not; "tell Anna to
+     send the deck to data" is to Leo. A name with a "$" in it goes
+     in as it is.
 168. **Two people with one role are both meant.** "Tell support the server is down" shows
      "Telling Leo and Anna: ..." (154). Where only one person can be meant (a watch on mail,
      a chase) it says who has the role and asks for the name: "2 people are support: Sam and

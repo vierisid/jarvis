@@ -1817,21 +1817,61 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   /**
    * A sentence with a role where a name would stand, with the names put there: "tell support the server is
    * down" is "tell Leo the server is down", and with two people of that role "tell Leo and Anna ...". Only
-   * where somebody is addressed: after a verb that goes to a person, when what follows can follow a name ("the",
-   * "if", "hi", the end), and after "to", "from" or "with" at the end of what is said. So "send design files to
-   * Leo", "I want to support the team" and "ask Leo for support" are left as they are.
+   * where the role is who something goes to or comes from (the owner's review, 9 December 2026: "send data to
+   * Anna" went to whoever is data):
+   *
+   *   - right after a verb that speaks to a person ("tell", "ask", "remind"), when what follows can follow a name;
+   *   - right after a verb that hands something over ("send", "give", "forward", "show") only when the thing
+   *     comes next ("send support the deck"): in "send data to Anna" the role word is the thing;
+   *   - after "to", "from" or "with" at the end of what is said, only where the sentence before it hands
+   *     something over ("send it to sales"), asks for something ("get the reply from support") or wants a time
+   *     ("find a time with support"). "Moving the reports to data today" is left as it was.
+   *
+   * So "send design files to Leo", "I want to support the team" and "ask Leo for support" are left as they are.
+   * The names go in as they are: a "$" in a name is not read as a pattern.
    */
   function withRoles(text: string): string {
     const roles = [...new Set(others().map((one) => roleOf(one).toLowerCase()).filter(Boolean))].sort((a, b) => b.length - a.length);
     if (roles.length === 0) return text;
     const after = "(?=\\s*(?:$|[,.:;!?]|\\s(?:the|a|an|my|our|this|that|these|those|his|her|their|its|i|i'm|i’m|we|he|she|they|it|if|whether|to|about|for|when|what|how|why|where|who|hi|hello|thanks|yes|no|please|and|is|are|was|know|see|have|\\d+)\\b))";
+    const thingNext = "(?=\\s+(?:the|a|an|my|our|this|that|these|those|his|her|their|its|some|all|both|hi|hello|thanks|\\d+)\\b)";
     const ends = '(?=\\s*(?:$|[,.;:!?]|\\s(?:and|then|please|now|today|tomorrow|tonight|by|on|before|at|this|next)\\b))';
+    /** What has to come before "to", "from" and "with" in the same sentence for the role after it to be a person. */
+    // What has to open the clause the preposition is in, for the role after it to be a person: a verb that hands
+    // something over ("send it to sales"), one that asks for something ("get the reply from support"); for "with",
+    // a time wanted anywhere in it ("find a time with support"). The clause begins after the last comma, "and",
+    // "then", or "tell Leo to": in "tell Leo to move the reports to data" it is "move the reports", which hands
+    // nothing over (the review of 9 December 2026).
+    const opens: Record<string, RegExp> = {
+      to: /^(?:send|forward|give|show|pass|hand|share|mail|email|e-mail|write|reply|introduce|message|text|ping)\b/iu,
+      from: /^(?:get|fetch|grab|bring|pull|request|chase|hear|wait)\b/iu,
+    };
+    const timeWith = /\b(?:time|times|slot|slots|meeting|call|sync|chat|catch[- ]?up|minutes?|mins?|hour|meet|talk|speak|share|check|book|schedule|arrange)\b/iu;
+    const clauseOf = (before: string): string => {
+      const cut = before.split(/[.;!?,]|\b(?:and|then|but|so)\b|\b(?:tell|ask|remind|let|get|want|need|like)\s+(?:\S+\s+)?to\b/iu).pop() ?? '';
+      return cut.trim().replace(new RegExp(`^${LEAD}`, 'iu'), '').replace(/^(?:just|also|now|then)\s+/iu, '');
+    };
+    const licensed = (how: string, clause: string): boolean => {
+      if (how === 'with') return timeWith.test(clause);
+      // Spoken of rather than sent: "write a note about switching to data", "get away from research". A verb in
+      // -ing right before the word ("we are moving to"), not a thing that ends so ("the meeting notes to",
+      // "the pricing to", "send pricing to").
+      const last = clause.split(/\s+/).at(-1) ?? '';
+      if (/\b(?:about|away)\b/iu.test(clause.split(/\s+/).slice(1).join(' '))) return false;
+      const words = clause.split(/\s+/);
+      if (/\p{L}{3,}ing$/iu.test(last) && !/thing$/iu.test(last) && words.length > 2
+        && !/^(?:the|a|an|my|our|your|this|that|these|those|his|her|their|its|some|all|every|each|new|latest|last)$/iu.test(words.at(-2) ?? '')) return false;
+      return opens[how]!.test(clause);
+    };
     let said = text;
     for (const role of roles) {
       const them = namesOf(withRole(role));
       const word = `(?:(?:the|our|my)\\s+)?${escaped(role)}${ROLE_TAIL}(?![\\p{L}\\p{N}'’-])`;
-      said = said.replace(new RegExp(`(\\b(?:tell|ask|message|ping|send|give|forward|show|remind|let|chase)\\s+)${word}${after}`, 'giu'), `$1${them}`);
-      said = said.replace(new RegExp(`(\\b(?:to|from|with)\\s+)${word}${ends}`, 'giu'), `$1${them}`);
+      said = said.replace(new RegExp(`(\\b(?:tell|ask|message|ping|remind|let|chase)\\s+)${word}${after}`, 'giu'), (_all, verb: string) => `${verb}${them}`);
+      said = said.replace(new RegExp(`(\\b(?:send|give|forward|show)\\s+)${word}${thingNext}`, 'giu'), (_all, verb: string) => `${verb}${them}`);
+      said = said.replace(new RegExp(`(\\b(to|from|with)\\s+)${word}${ends}`, 'giu'), (all: string, lead: string, how: string, at: number, whole: string) => {
+        return licensed(how.toLowerCase(), clauseOf(whole.slice(0, at))) ? `${lead}${them}` : all;
+      });
     }
     return said;
   }

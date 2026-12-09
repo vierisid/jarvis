@@ -5163,6 +5163,41 @@ describe('a role for each person of the organisation', () => {
     expect(sam.said()).toBe('Leo is design now. Nothing changed.');
   });
 
+  // The owner's review, 9 December 2026 (C5): a role stands for its person only where the sentence sends to it.
+  test('a role word used as a thing is left alone: "send data to Anna" is a file for Anna, not a word to whoever is data', async () => {
+    const { sam } = await org({ reads: true });
+    const sentences = ['send data to Anna', 'forward data to Anna', 'give data to Anna', 'send data', 'we are moving the old reports to data today', 'I came from research today',
+      'I am done with data today', 'send research to Anna please', 'I sent the file. Now we are moving the old reports to data today',
+      // The review of 9 December 2026: a verb that hands something over, earlier in the sentence, is not this clause's.
+      'tell Leo to move the reports to data', 'tell Anna to add the numbers to data', 'write a note about switching to data', 'I need a break from research', 'I want to get away from research', 'move the file we send to data', 'send a note saying we are moving to data'];
+    const before = sentences.map((said) => routes(sam, said));
+    const heardBefore: string[] = [];
+    for (const said of sentences) heardBefore.push(await sam.hear(said));
+    await sam.say('Leo is data');
+    await sam.done();
+    await sam.say('Anna is research');
+    await sam.done();
+    expect(sentences.map((said): [string, string | null] => [said, routes(sam, said)])).toEqual(sentences.map((said, at): [string, string | null] => [said, before[at] ?? null]));
+    for (const [at, said] of sentences.entries()) expect([said, await sam.hear(said)]).toEqual([said, heardBefore[at]!]);
+    // Where it is who something goes to, it is the person.
+    for (const [said, did] of [['send it to data', routes(sam, 'send it to Leo')], ['tell data hi', 'Tell Leo: Hi'], ['send data the deck', 'Send Leo a file of mine: the deck'],
+      ['get the deck from data', routes(sam, 'get the deck from Leo')], ['find a time with data', 'Find a time with Leo: 30 minutes'],
+      ['please send the deck to data', routes(sam, 'please send the deck to Leo')], ['can you get me the logo from data', routes(sam, 'can you get me the logo from Leo')], ['I want to send the deck to data', routes(sam, 'I want to send the deck to Leo')], ['tell Anna to send the deck to data', 'Tell Anna: To send the deck to Leo'], ['send the meeting notes to data', routes(sam, 'send the meeting notes to Leo')], ['send everything to data', routes(sam, 'send everything to Leo')], ['forward the pricing sheet to data', routes(sam, 'forward the pricing sheet to Leo')], ['send the pricing to data', routes(sam, 'send the pricing to Leo')], ['send pricing to data', routes(sam, 'send pricing to Leo')], ['forward the recording to data', routes(sam, 'forward the recording to Leo')]] as const) {
+      expect([said, routes(sam, said)]).toEqual([said, did]);
+    }
+  });
+
+  test('a name with a dollar sign in it is put in as it is', async () => {
+    const { sam } = await org();
+    sam.engine.contacts.set(ANNA, { deviceId: ANNA, localName: 'Jo$1 $&', ownDevice: null, serverDisplayName: 'anna-laptop', createdAt: 1 });
+    await sam.refresh();
+    await sam.say('Jo$1 $& is support');
+    await sam.done();
+    expect(sam.store.meta(`role:${ANNA}`)).toBe('support');
+    expect(routes(sam, 'tell support hi')).toBe('Tell Jo$1 $&: Hi');
+    expect(routes(sam, 'send the deck to support')).toBe('Send Jo$1 $& a file of mine: the deck');
+  });
+
   test('two people with one role are both meant: one line names both', async () => {
     const { sam, leo, anna } = await org();
     await sam.say('Leo is support');
