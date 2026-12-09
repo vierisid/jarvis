@@ -91,7 +91,21 @@ export const PEER_ASK_AGAIN = 3;
 /** The decisions a person only opens or types into: nothing is approved by them, and they may be answered at once. */
 const UNGUARDED: ReadonlySet<PeerDecisionKind> = new Set(['page', 'code_shown', 'code_wanted']);
 
-const DEVICE = /\bdevice ([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/;
+/**
+ * Where the engine names a device in full, on a line it writes itself. Never the first "device X" of the
+ * whole message: the requester's title stands on the second line of a request (cut to 40 characters, which
+ * holds "device " and an id) before the engine's own line, so a title could name somebody else's device.
+ *   - A request: `From: "Sam" (device X)`, or `From: device X (no local name)`.
+ *   - What is about to leave: `To: ...` the same way.
+ *   - A connect or an own device: the first line, `collab: connect with device X (...)?`.
+ *   - A held message: `Device: X`, after a line that begins the message itself.
+ * A line of the other side's words cannot begin so: the lines before these have their line breaks made
+ * spaces by the engine, and those after are in its untrusted block, each line of it begun with "| ".
+ */
+const DEVICE_FROM = /^From: (?:"(?:[^"\\\n]|\\.)*" \(device |device )([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/m;
+const DEVICE_TO = /^To: (?:"(?:[^"\\\n]|\\.)*" \(device |device )([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/m;
+const DEVICE_HELD = /^Device: ([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/m;
+const DEVICE_FIRST = /^collab: (?:connect with|the AGENT supplied this code\. Connect with|is) device ([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/;
 const CODE = /^\s*([^\s#]{1,64}#\d{2}-\d{4})\s*$/m;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
@@ -106,8 +120,10 @@ function choices(dialog: EngineDialog): string {
 export function peerDecision(dialog: EngineDialog, at: number): PeerDecision {
   const first = dialog.message.split('\n', 1)[0] ?? '';
   const base = { message: dialog.message, fields: dialog.fields, at };
-  const device = DEVICE.exec(dialog.message)?.[1];
-  const named = device ? { device } : {};
+  const device = (pattern: RegExp): { device?: string } => {
+    const found = pattern.exec(dialog.message)?.[1];
+    return found ? { device: found } : {};
+  };
   if (dialog.mode === 'url') {
     let host: string | undefined;
     try { host = dialog.url ? new URL(dialog.url).host : undefined; } catch { host = undefined; }
@@ -123,14 +139,14 @@ export function peerDecision(dialog: EngineDialog, at: number): PeerDecision {
     const code = CODE.exec(dialog.message)?.[1];
     return code ? { kind: 'code_shown', ...base, code } : { kind: 'other', ...base };
   }
-  if (set === 'accept,reject') return { kind: 'connect', ...base, ...named };
-  if (set === 'not_own_device,own_device') return { kind: 'own_device', ...base, ...named };
-  if (set === 'allow_once,always_allow,decline') return { kind: 'request', ...base, ...named };
+  if (set === 'accept,reject') return { kind: 'connect', ...base, ...device(DEVICE_FIRST) };
+  if (set === 'not_own_device,own_device') return { kind: 'own_device', ...base, ...device(DEVICE_FIRST) };
+  if (set === 'allow_once,always_allow,decline') return { kind: 'request', ...base, ...device(DEVICE_FROM) };
   if (set === 'cancel,send') {
     const kind: PeerDecisionKind = /^collab: send a task result\b/.test(first) ? 'result' : /^collab: send a question\b/.test(first) ? 'question' : 'content';
-    return { kind, ...base, ...named };
+    return { kind, ...base, ...device(DEVICE_TO) };
   }
-  if (set === 'hide,show') return { kind: 'held', ...base, ...named };
+  if (set === 'hide,show') return { kind: 'held', ...base, ...device(DEVICE_HELD) };
   if (set === 'confirm,reject') return { kind: 'rule', ...base };
   if (set === 'no,yes') {
     const host = /^collab: sign in at (\S+?)\?$/.exec(first)?.[1];

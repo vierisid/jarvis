@@ -210,6 +210,10 @@ Each has a test that fails without it.
     that asked about Anna's, and the yes to Anna's words began Sam's with no question; "Send it"
     for Anna's answer sent Sam's, unseen. Such a question is closed unanswered, and what it was
     about waits to be asked. Two requests of the same person are still told apart by nothing.
+    The device is read from the line the engine writes itself (`From:` for a request, `To:` for what
+    is about to leave, `Device:` for a held message, the first line for a connect), never from the
+    first "device X" of the whole question: the requester's title stands before that line, and a
+    title of "device <Anna's id>" made Sam's question read as Anna's (since 9 December 2026).
 26. **A code window does not outlive its script.** When something takes the notch while a code is
     open, the window is closed and the notch says so when it is free again.
 27. **What cannot be seen is not there.** Every format character (the marks that hide, join or

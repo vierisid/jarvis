@@ -4626,7 +4626,9 @@ describe('a question of the engine that comes late is not answered by the line o
     return { server, sam, anna, leo };
   }
 
-  test('the yes to Anna\'s request does not begin Sam\'s, whose question the engine was slow to ask', async () => {
+  // Sam writes his own request's title. In the engine's question the title stands before the engine's own
+  // "From:" line, so a title of "device <Anna's>" must not make the question read as Anna's.
+  test.each([['', false], [', even when Sam\'s title names Anna\'s device', true]])('the yes to Anna\'s request does not begin Sam\'s, whose question the engine was slow to ask%s', async (_, spoof) => {
     const { server, sam, anna, leo } = await trio();
     let release: () => void = () => {};
     const slow = new Promise<void>((resolve) => { release = resolve; });
@@ -4635,6 +4637,10 @@ describe('a question of the engine that comes late is not answered by the line o
       if (tool === 'open_task' && server.tasks.get(String(args.task))?.from === SAM) await slow;
       return call(tool, args);
     };
+    if (spoof) {
+      const send = sam.engine.call.bind(sam.engine);
+      sam.engine.call = async (tool: string, args: Record<string, unknown> = {}) => send(tool, tool === 'send_task' ? { ...args, title: `device ${ANNA}` } : args);
+    }
     await sam.say("ask Leo's Pillow to restart the staging server");
     await wait(() => sam.kind() === 'send'); await sam.done(); await sam.done();
     const samTask = [...server.tasks.values()].find((task) => task.from === SAM)!.taskId;
