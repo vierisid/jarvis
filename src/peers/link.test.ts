@@ -319,6 +319,10 @@ describe('sending', () => {
     await two.link.tell(DEVICE, 'one');
     await two.link.tell(DEVICE, 'one');
     expect(two.engine.calls[0]!.args.idempotencyKey).not.toBe(two.engine.calls[1]!.args.idempotencyKey);
+    // Unless the caller says it is the same message: its key, on every call.
+    await two.link.tell(DEVICE, 'one', { key: 'job-1:job-yes' });
+    await two.link.tell(DEVICE, 'one', { key: 'job-1:job-yes' });
+    expect(two.engine.calls.slice(2).map((call) => call.args.idempotencyKey)).toEqual(['job-1:job-yes', 'job-1:job-yes']);
   });
 
   test('every way of not being sent is told apart', async () => {

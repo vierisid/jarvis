@@ -451,10 +451,11 @@ export class PeerLink {
   }
 
   /** Sends a message to a person. `replyTo` makes it an answer to something that arrived. */
-  async tell(to: string, words: string, more: { replyTo?: string; decide?: PeerDecide } = {}): Promise<PeerSent> {
+  async tell(to: string, words: string, more: { replyTo?: string; decide?: PeerDecide; key?: string } = {}): Promise<PeerSent> {
     if (!this.engine || this.engine.state() !== 'up') return { ok: false, why: 'down' };
     // The same key on both tries: the engine then sends the same message once, however often it is asked.
-    const args = { to, text: words, ...(more.replyTo ? { replyTo: more.replyTo } : {}), idempotencyKey: crypto.randomUUID() };
+    // `key`: the caller's own, for a message it may send again later (a job's yes told again by the clock).
+    const args = { to, text: words, ...(more.replyTo ? { replyTo: more.replyTo } : {}), idempotencyKey: more.key ?? crypto.randomUUID() };
     let result: EngineToolResult;
     let code: string | null = null;
     for (let tries = 0; ; tries++) {

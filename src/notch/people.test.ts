@@ -3931,31 +3931,39 @@ describe('a job that changes hands', () => {
 
     // The review of phase 3: a tell that may have gone ("unknown") is no refusal, and a record taken away while a
     // tell was out is not written back when it comes back refused.
-    test('a tell that may have gone is not counted toward giving up', async () => {
+    // Independent review of the branch: a tell that may have gone ("unknown") was told again hourly for ever, and
+    // each try carried a new key, so each could be one more copy at the other end. Now every try of the one tell
+    // carries the same key, and it is given up after as many tries as a refusal.
+    test('a tell that may have gone is told again with the same key, later and later, and given up after as many', async () => {
       const { sam, leo, server } = await handedOver();
       await sam.done();
       await sam.done();
-      let tries = 0;
+      const keys: (string | undefined)[] = [];
       const tell = leo.link.tell.bind(leo.link);
       leo.link.tell = async (to, words, more) => {
         if (!words.includes('"kind":"job-yes"')) return tell(to, words, more);
-        tries++;
+        keys.push(more?.key);
         return { ok: false, why: 'unknown' };
       };
       await leo.yes();
       await leo.done();
-      // Told again later and later, as for a refusal, since each try may be one more copy at the other end; never
-      // given up for it (review of the last follow-ups).
       const waits: number[] = [];
       for (let at = 0; at < 3 * NOTCH_JOB_TELL_TRIES; at++) {
-        const before = tries;
+        const before = keys.length;
         let waited = 0;
-        while (tries === before) { server.clock += 30_000; waited += 30_000; await leo.people.tick(); }
+        while (keys.length === before && waited <= 2 * NOTCH_JOB_TELL_MAX_MS) { server.clock += 30_000; waited += 30_000; await leo.people.tick(); }
+        if (keys.length === before) break;
         waits.push(waited);
       }
-      expect(waits.slice(0, 9)).toEqual([30_000, 30_000, 60_000, 120_000, 240_000, 480_000, 960_000, 1_920_000, 3_600_000]);
-      expect(waits.at(-1)).toBe(3_600_000);
-      expect(leo.logs.filter((line) => line.includes('could not be told to whoever gave it'))).toEqual([]);
+      expect(waits).toEqual([30_000, 30_000, 60_000, 120_000, 240_000, 480_000, 960_000, 1_920_000, 3_600_000, 3_600_000, 3_600_000, 3_600_000]);
+      expect(keys).toHaveLength(1 + NOTCH_JOB_TELL_TRIES);
+      expect(keys[0]).toMatch(/:job-yes$/);
+      expect(new Set(keys).size).toBe(1);
+      expect(leo.logs.filter((line) => line.includes('could not be told to whoever gave it'))).toHaveLength(1);
+      await settle();
+      const note = leo.inbox.waiting().find((item) => item.id.startsWith('people-job-untold:'));
+      const said = leo.said() || (note ? note.title().map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('') : '');
+      expect(said).toMatch(/^I could not tell Sam that you took .+\. I stopped trying\.$/);
     });
 
     test('a job record taken away while its tell was out stays away when the tell comes back refused', async () => {
@@ -3986,6 +3994,7 @@ describe('a job that changes hands', () => {
     });
 
     test('the same for a "done" whose tell was out when the record was taken away', async () => {
+      const doneKeys: (string | undefined)[] = [];
       const { sam, leo } = await handedOver();
       await sam.done();
       await sam.done();
@@ -3998,6 +4007,7 @@ describe('a job that changes hands', () => {
       const held = new Promise<void>((resolve) => { release = resolve; });
       leo.link.tell = async (to, words, more) => {
         if (!words.includes('"kind":"job-done"')) return tell(to, words, more);
+        doneKeys.push(more?.key);
         await held;
         return { ok: false, why: 'refused' };
       };
@@ -4008,9 +4018,13 @@ describe('a job that changes hands', () => {
       release();
       await going;
       expect(leo.store.meta(key)).toBeNull();
+      // Told with the job's own key, so that a "done" told again is the same message.
+      expect(doneKeys).toHaveLength(1);
+      expect(doneKeys[0]).toMatch(/^[0-9a-f-]{36}:job-done$/);
     });
 
     test('a hand-back refused every time is given up the same way, and said once', async () => {
+      const returnKeys: (string | undefined)[] = [];
       const { sam, leo, server } = await taken();
       await sam.say("ask Leo for Dana's answer back");
       await sam.done();
@@ -4020,6 +4034,7 @@ describe('a job that changes hands', () => {
       leo.link.tell = async (to, words, more) => {
         if (!words.includes('"kind":"job-return"')) return tell(to, words, more);
         tries++;
+        returnKeys.push(more?.key);
         return { ok: false, why: 'refused' };
       };
       await leo.pick(0);
@@ -4029,6 +4044,9 @@ describe('a job that changes hands', () => {
       for (let at = 0; at < 10; at++) { server.clock += NOTCH_JOB_TELL_MAX_MS; await leo.people.tick(); }
       expect(tries).toBe(1 + NOTCH_JOB_TELL_TRIES);
       expect(JSON.parse(leo.store.meta('jobs') ?? '[]')).toEqual([]);
+      // The hand-back told when it was made and every time after carry one key.
+      expect(returnKeys[0]).toMatch(/:job-return$/);
+      expect(new Set(returnKeys).size).toBe(1);
       await settle();
       const note = leo.inbox.waiting().find((item) => item.id.startsWith('people-job-untold:'));
       const said = leo.said() || (note ? note.title().map((part) => (typeof part === 'string' ? part : 'em' in part ? part.em : '')).join('') : '');
