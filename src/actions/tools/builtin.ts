@@ -1294,7 +1294,7 @@ function browserReviewSubject(tool: 'browser_navigate' | 'browser_click' | 'brow
  * would read a live sidecar inventory minutes or hours later, and through an
  * `AsyncLocalStorage` machine scope that is absent on the deferred executor's
  * context, so the two answers could differ with nothing having changed. (The
- * same reasoning `pebble-narration.ts` (removed with the pebble, 8 December 2026) gives for not calling the router off the
+ * same reasoning `pebble-narration.ts` (since removed) gives for not calling the router off the
  * tool path.) A router that throws degrades to the unbound guard rather than to
  * a dead approval: `execute` will refuse the call itself, with a reason.
  *

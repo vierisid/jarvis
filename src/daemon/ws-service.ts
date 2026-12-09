@@ -16,7 +16,7 @@ import type { CommitmentExecutor } from './commitment-executor.ts';
 import type { BroadcastDelivery, ChannelService } from './channel-service.ts';
 import type { Commitment } from '../vault/commitments.ts';
 import type { ContentItem } from '../vault/content-pipeline.ts';
-import { splitIntoSentences, type STTProvider, type TTSProvider } from '../comms/voice.ts';
+import { splitIntoSentences, type STTProvider } from '../comms/voice.ts';
 import { PROJECT_SITE_CHAT_SCOPE } from '../actions/tools/tool-scope.ts';
 import { approvalNeedsClick, type ApprovalRequest, type ApprovalManager } from '../authority/approval.ts';
 import { isAgentStopCard, type DeferredExecutor } from '../authority/deferred-executor.ts';
@@ -84,18 +84,11 @@ const ROOM_ACTION_ID_MAX = 64;
 /** How long a realtime nav tool waits for the room to answer: inside TOOL_RESULT_GRACE_MS. */
 const REALTIME_ROOM_ACTION_WAIT_MS = Math.min(ROOM_ACTION_QUEUE_TTL_MS, TOOL_RESULT_GRACE_MS - 500);
 
-/**
- * One foreground chat turn on a dashboard socket. `ttsStreaming` is true from
- * the turn's tts_start to its tts_end; `replied` once its reply is written,
- * after which only its audio may still be playing (#1156). `settled` wakes
- * whoever waits for it to let go of the socket (releaseActiveChat).
- */
+/** One foreground chat turn on a dashboard socket. `replied` once its reply is written. */
 type ActiveChat = {
   requestId: string;
   controller: AbortController;
-  ttsStreaming?: boolean;
   replied?: boolean;
-  settled?: Array<() => void>;
 };
 
 type VoiceSession = {
@@ -485,12 +478,7 @@ export class WebSocketService implements Service {
   private channelService: ChannelService | null = null;
   private sttProvider: STTProvider | null = null;
   private voiceSessions = new Map<ServerWebSocket<unknown>, VoiceSession>();
-  /**
-   * One foreground chat turn per dashboard socket. A new turn supersedes it.
-   * `ttsStreaming` is true from the turn's tts_start to its tts_end, so a
-   * spoken voice answer can tell a turn that is talking from one that is only
-   * open, e.g. blocked on an inline approval (#889).
-   */
+  /** One foreground chat turn per dashboard socket. A new turn supersedes it. */
   private activeChats = new Map<ServerWebSocket<unknown>, ActiveChat>();
   private pendingVoiceConfirmations = new Map<string, PendingVoiceConfirmation>();
   /**
@@ -1205,7 +1193,6 @@ export class WebSocketService implements Service {
     const active = this.activeChats.get(ws);
     if (!active) return false;
     if (expectedRequestId && active.requestId !== expectedRequestId) return false;
-    // Aborted first, so whoever wakes on the release sees a cancelled turn.
     active.controller.abort(reason);
     this.releaseActiveChat(ws, active);
     if (notify) {
@@ -1216,16 +1203,6 @@ export class WebSocketService implements Service {
       this.broadcastLegacyChat({
         type: 'status',
         payload: { status: 'cancelled', requestId: active.requestId, reason },
-        id: active.requestId,
-        timestamp: Date.now(),
-      });
-      // Flush the browser audio queue and its speaking state now; the provider
-      // stream may need another network chunk before its iterator observes the
-      // AbortSignal. TTS audio is per-socket (sendBinary), so this one stays
-      // addressed to the owning client.
-      this.wsServer.sendToClient(ws, {
-        type: 'tts_end',
-        payload: { requestId: active.requestId, cancelled: true },
         id: active.requestId,
         timestamp: Date.now(),
       });
@@ -1627,7 +1604,6 @@ CRITICAL — when in genuine doubt between "make in a new project" vs "add to th
       ? { requestId, controller: new AbortController() }
       : null;
     if (ws && activeChat) this.activeChats.set(ws, activeChat);
-    let retainActiveForTTS = false;
 
     // Persist user message
     try {
@@ -1814,22 +1790,13 @@ CRITICAL — when in genuine doubt between "make in a new project" vs "add to th
         timestamp: Date.now(),
       };
     } finally {
-      if (ws && activeChat && !retainActiveForTTS) this.releaseActiveChat(ws, activeChat);
+      if (ws && activeChat) this.releaseActiveChat(ws, activeChat);
     }
   }
 
-  /** End `chat`'s hold on `ws` if it still has it, and wake whoever waits on it. */
+  /** End `chat`'s hold on `ws` if it still has it. */
   private releaseActiveChat(ws: ServerWebSocket<unknown>, chat: ActiveChat): void {
     if (this.activeChats.get(ws) === chat) this.activeChats.delete(ws);
-    const waiters = chat.settled ?? [];
-    chat.settled = [];
-    for (const wake of waiters) wake();
-  }
-
-  /** Resolves once `chat` no longer holds its socket (finished, cancelled or superseded). */
-  private chatSettled(ws: ServerWebSocket<unknown>, chat: ActiveChat): Promise<void> {
-    if (this.activeChats.get(ws) !== chat) return Promise.resolve();
-    return new Promise((resolve) => { (chat.settled ??= []).push(resolve); });
   }
 
   /**
@@ -3552,7 +3519,7 @@ CRITICAL — when in genuine doubt between "make in a new project" vs "add to th
    * and is only playing its audio is not open in that sense (#1156).
    *
    * `decided` is true when the answer approved or cancelled something; false
-   * when it was refused or gated and decided nothing (see speakVoiceAnswer).
+   * when it was refused or gated and decided nothing.
    */
   private answerVoiceDecision(
     text: string,

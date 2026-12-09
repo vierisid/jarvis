@@ -6,8 +6,8 @@
  * be tried on: an approval, a promise, a question, a failure (what each one
  * is and does: src/notch/fixtures.ts).
  *
- * Both talk to endpoints that exist only when the brain was started with
- * JARVIS_NOTCH=1 and a JARVIS_NOTCH_DEMO secret, and want that same secret
+ * Both talk to endpoints that answer only when the brain was started with a
+ * JARVIS_NOTCH_DEMO secret, and want that same secret
  * back (src/notch/demo-gate.ts). This command reads it from its own
  * environment. They are tools for trying the notch by hand, not features.
  */

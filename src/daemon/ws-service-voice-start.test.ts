@@ -73,6 +73,31 @@ describe('voice_start under a plan-excluded hosted realtime config', () => {
     expect(fetches).toBe(0); // wav never consults the realtime gate
   });
 
+  // Realtime is off for good, so an older dashboard's raw-PCM start is refused
+  // as unavailable, and its headerless frames never reach STT as WAV.
+  test('a PCM start is refused as unavailable and opens NO standard session', async () => {
+    const { ws, sent, internals } = makeService();
+    await internals.routeMessage(voiceStart('pcm'), ws);
+    expect(internals.voiceSessions.has(ws)).toBe(false);
+    expect(internals.realtimeSessions.has(ws)).toBe(false);
+    expect(internals.pendingVoiceFrames.has(ws)).toBe(false);
+    const status = sent.find((m) => m.type === 'realtime_status');
+    expect((status?.payload as { state?: string; reason?: string })?.state).toBe('closed');
+    expect((status?.payload as { state?: string; reason?: string })?.reason).toBe('unavailable');
+    await internals.handleVoiceAudio(Buffer.from([1, 2, 3, 4]), ws);
+    expect(internals.voiceSessions.has(ws)).toBe(false);
+  });
+
+  test('a WAV utterance after a PCM refusal still reaches the accumulator', async () => {
+    const { ws, internals } = makeService();
+    await internals.routeMessage(voiceStart('pcm'), ws);
+    await internals.routeMessage(voiceStart('wav'), ws);
+    expect(internals.voiceSessions.has(ws)).toBe(true);
+    const wav = Buffer.from('RIFFxxxxWAVE');
+    await internals.handleVoiceAudio(wav, ws);
+    expect(internals.voiceSessions.get(ws)!.chunks).toEqual([wav]);
+  });
+
   test('a mode-less (older client) voice_start fails OPEN to the standard pipeline', async () => {
     refusingCatalog();
     const { ws, internals } = makeService();

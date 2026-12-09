@@ -5074,7 +5074,7 @@ scripts/notch/demo.sh stop
 
 It is `jarvis notch demo` pointed at the test brain. `try.sh` makes the secret
 the first time and keeps it in the test data folder. Against any other brain:
-start it with `JARVIS_NOTCH=1` and `JARVIS_NOTCH_DEMO=<16 or more characters>`,
+start it with `JARVIS_NOTCH_DEMO=<16 or more characters>`,
 and run `jarvis notch demo <moment>` with the same `JARVIS_NOTCH_DEMO` set.
 
 ### Making real things to try it on

@@ -139,10 +139,9 @@ since the dashboard ends its side on it. A dropped socket ends both sides with
 no message: the daemon closes the session with the socket and the dashboard
 clears its session state in `onclose`.
 
-Proactive voice (`broadcastProactiveVoice`) leaves out a socket that is mid-turn
-in its realtime session (a response in flight, or mic audio in the last 2s): the
-clip would talk over the model and the open mic would feed it back in. Only the
-audio is skipped.
+Proactive voice no longer exists: nothing is spoken unasked since 8 December 2026
+(the notch replaced the voice), so there is no clip to keep out of a realtime
+session.
 
 ### Phase 3 - auto-approve tool bridge
 

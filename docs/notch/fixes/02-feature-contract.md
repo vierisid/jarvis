@@ -11,7 +11,7 @@ inside the one `try` of the brain's start, whose `catch` exits.
 
 What a person could see of that:
 
-1. With the notch on (then `JARVIS_NOTCH=1`), any throw while the notch was made (a notch table that
+1. With the notch on, any throw while the notch was made (a notch table that
    cannot be created or altered, the peer store) printed "Fatal error during
    startup" and the brain exited 1. Under a supervisor it looped. The whole
    assistant was lost to an optional surface.

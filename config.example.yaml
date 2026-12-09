@@ -162,48 +162,6 @@ authority:
 #   evening: "0 20 * * *"  # 8pm local
 #   hourly:  "37 * * * *"  # every hour at :37
 
-# Pebble overlay global hotkeys (#563). Registered by the sidecar, on the
-# machine with the keyboard. The defaults below are the shipped ones and are
-# the same on macOS, Windows and Linux; uncomment to change them.
-#
-# Set either to "", "none" or "off" to register no global hotkey at all. A
-# BARE key (`summon_hotkey:`) is YAML null, which means "use the default" --
-# not "off".
-#
-# Both defaults are free in all three platforms' own SYSTEM shortcuts, which is
-# why they were chosen. They are not free of APPLICATION bindings, and the cost
-# of that lands on Windows and Linux rather than on macOS:
-#
-#   On Windows and Linux a hotkey is grabbed EXCLUSIVELY, so while Jarvis runs
-#   the focused app never sees it. Ctrl+Shift+K stops opening Firefox's Web
-#   Console and stops deleting a line in VS Code; Ctrl+Shift+Space stops showing
-#   VS Code's parameter hints and stops inserting a non-breaking space in Word.
-#   If you use any of those, change the binding here.
-#
-#   On macOS those same apps use Cmd (Firefox's console is Cmd+Opt+K, VS Code's
-#   delete-line is Cmd+Shift+K, Word's non-breaking space is Option+Space), so
-#   nothing is taken. Note though that the macOS monitor is a passive observer
-#   and CANNOT swallow a keystroke, so if YOU pick a combination that is already
-#   taken there, both actions fire and nothing reports it.
-#
-# NOTE on Windows: disabling palette_hotkey ("" , "none" or "off") also turns
-# off the Ctrl+middle-click palette gesture, which is gated on the same value.
-#
-# Each needs at least one modifier unless the key is an F-key (a bare "a" would
-# summon the pebble, and open the mic, every time you typed it), the two may not
-# be the same key, and the value is capped at 128 bytes. On macOS only F13 and
-# above are genuinely unbound -- bare F1-F12 drive brightness and Mission
-# Control there.
-#
-# One section applies to EVERY connected sidecar; there are no per-machine
-# bindings yet. Changing this needs a daemon restart (`jarvis restart`), which
-# also blinks the pebble once as it re-registers.
-#
-# Grammar and the full key list: docs/PEBBLE_HOTKEYS.md
-# pebble:
-#   summon_hotkey: "ctrl+shift+space"   # show the pebble / start listening
-#   palette_hotkey: "ctrl+shift+k"      # open the room picker at the cursor
-
 # Channel conversation retention: how many days to keep the stored messages of
 # Telegram and Discord conversations (one thread per sender, including any turns
 # posted into them from the dashboard) and Pebble's voice exchanges. Off by

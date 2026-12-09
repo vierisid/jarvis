@@ -1287,7 +1287,7 @@ team as managed mode does, and `src/peers/setup.ts` only holds the engine. A Jar
   20 November 2026, and in a rehearsal of two notches on one machine.
 - Who is in the team is decided in the hosting dashboard only. The notch shows it and keeps each
   person's rule; it cannot add or remove anybody.
-- Signing in is done by the brain with hosting (rules 156 to 158). There is no sign-in in a
+- Signing in is done by the brain with hosting (rules 173 to 175). There is no sign-in in a
   browser.
 - A request's answer is text. "Get the deck from Leo's laptop" gives what Leo's Jarvis can say
   about it, not the file. A file crosses only when its owner drops it on the notch for somebody

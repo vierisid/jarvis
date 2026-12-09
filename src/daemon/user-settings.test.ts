@@ -442,5 +442,15 @@ describe('persistPlainUserPatch', () => {
   });
 });
 
-describe('#1070: the pebble long-press records an Awareness choice', () => {
+describe('#1070: the notch\'s "May I watch?" records an Awareness choice', () => {
+  // The notch's answer is the one live writer of awareness.enabled. If it went
+  // back to an unmarked write, setup could never keep an explicit "on".
+  test('the notch writer persists through persistAwarenessChoice', async () => {
+    const src = await Bun.file(join(import.meta.dir, 'index.ts')).text();
+    const from = src.indexOf('setNotchSetWatching(async (nextEnabled: boolean)');
+    expect(from).toBeGreaterThan(-1);
+    const writer = src.slice(from, src.indexOf('awarenessService.toggle(', from));
+    expect(writer).toMatch(/persistAwarenessChoice\(\s*nextEnabled\s*\)/);
+    expect(writer).not.toMatch(/persistPlainUserPatch\(\s*['"]awareness['"]/);
+  });
 });

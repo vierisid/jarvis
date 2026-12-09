@@ -161,8 +161,7 @@ export class BriefChatTransport implements BriefProvider {
               (data.speak !== undefined && typeof data.speak !== 'boolean')) throw new ConversationRequestError('Invalid chat text or speech setting');
           const input: BriefSendTurn = { ...identity, text: data.text, speak: Boolean(data.speak), attachmentIds: ids };
           this.checkSubscription(client, input.conversationId);
-          const accepted = this.repository.accept(input, () => {
-          });
+          const accepted = this.repository.accept(input);
           this.subscribe(client, input.conversationId);
           this.send(client, 'brief_chat_ack', { ...identity, state: accepted.turn.state, sequence: this.repository.sequence(input.conversationId), duplicate: !accepted.created }, input.requestId);
           for (const event of accepted.events) this.emit(event);

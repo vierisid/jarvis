@@ -921,7 +921,6 @@ export type JarvisConfig = {
   voice?: VoiceConfig;
   desktop?: DesktopConfig;
   awareness?: AwarenessConfig;
-  /** Pebble overlay hotkeys. SYSTEM-owned; absent means the shipped defaults. */
   /** Stored-conversation housekeeping. SYSTEM-owned; absent keeps everything. */
   conversations?: ConversationsConfig;
   llm: LLMConfig;

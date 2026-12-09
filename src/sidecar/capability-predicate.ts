@@ -1,18 +1,17 @@
 /**
  * "Can this sidecar serve that capability right now?", in one place (#611).
  *
- * THIS MODULE IMPORTS NOTHING, and that is a requirement rather than an
- * accident. Its first caller is `src/daemon/pebble-narration.ts` (removed with the pebble, 8 December 2026), which
- * imported nothing at all before this file existed. That purity is what keeps
- * a security-relevant routing decision assertable by reading one file, and it
- * is why #590's fail-closed branch could be tested at all.
+ * Its first two callers, the Pebble's action narration and the remote browser
+ * pointer, were removed with the Pebble on 8 December 2026; the caller today
+ * is `src/daemon/notch-mail-browser.ts`.
  *
- * Note precisely what the property is and is not. It is about THIS module's
- * import graph, not about what a test costs to stand up: `pebble-narration.test.ts`
- * already imports `remote-element-point.ts` (removed with the pebble, 8 December 2026), `sidecar-route.ts`, `rpc.ts` and
- * `types.ts`. `capability-predicate.test.ts` pins the graph, because #611's
- * whole premise is that a comment asking people to remember something does not
- * hold.
+ * THIS MODULE IMPORTS NOTHING, and that is a requirement rather than an
+ * accident. That purity is what keeps a security-relevant routing decision
+ * assertable by reading one file, and it is why #590's fail-closed branch
+ * could be tested at all. The property is about THIS module's import graph,
+ * not about what a test costs to stand up. `capability-predicate.test.ts`
+ * pins the graph, because #611's whole premise is that a comment asking
+ * people to remember something does not hold.
  *
  * It lives under `src/sidecar/` because the field it reads is declared here
  * (`types.ts` `UnavailableCapability`) and both callers already import from
@@ -23,9 +22,8 @@
  *
  * What it is NOT is `src/daemon/`. The single runtime-import direction in this
  * tree is daemon -> actions (the only `actions -> daemon` edge is an `import
- * type`), so a predicate in `src/daemon/` imported by
- * `src/actions/browser/remote-element-point.ts` (removed with the pebble, 8 December 2026) would be the first inversion of
- * it. `src/util/` was the other candidate and is where this repo has
+ * type`), so a predicate in `src/daemon/` imported from `src/actions/` would be
+ * the first inversion of it. `src/util/` was the other candidate and is where this repo has
  * consolidated duplicates before (`util/redact.ts`, `util/subprocess-env.ts`,
  * both zero-import and both carrying a note about copies that drifted); it was
  * passed over only because the field belongs to the sidecar protocol.
@@ -37,15 +35,15 @@
  * WHY IT IS SHARED. #611 counted three copies and asked for one. The count was
  * low. There are SIX:
  *
- *   1. `servesBrowser`              src/daemon/pebble-narration.ts (removed with the pebble, 8 December 2026)
- *   2. `remoteBrowserPebbleTarget`  src/actions/browser/remote-element-point.ts (removed with the pebble, 8 December 2026)
+ *   1. `servesBrowser`              (gone with the Pebble's narration)
+ *   2. `remoteBrowserPebbleTarget`  (gone with the remote browser pointer)
  *   3. `autoTargetForCapability`    src/actions/tools/sidecar-route.ts
  *   4. `resolveTarget`              src/workflows/runtime/machine-binding.ts
  *   5. `assertDispatch`             src/workflows/runtime/machine-binding.ts (negated)
  *   6. the dispatch gate            src/actions/tools/sidecar-route.ts (connected /
  *                                   unavailable / capabilities, as three returns)
  *
- * 1 and 2 are on this helper. 3, 4, 5 and 6 are not, for a mechanical reason:
+ * 1 and 2 were on this helper until they were removed. 3, 4, 5 and 6 are not, for a mechanical reason:
  * both of those files were being edited by other in-flight changes when this
  * landed. This comment is the one place that records them, replacing the
  * separate notes that each asked the reader to remember the others -- which is
@@ -81,25 +79,17 @@
  * absent `capabilities` array, copy 1 says "does not serve" while copy 6 would
  * dispatch to it happily.
  *
- * WHY THAT IS INERT ANYWAY, and the reason is reachability, not strictness:
- * copy 6 lives in `dispatchToSidecar`, which receives an ALREADY-RESOLVED
- * target. It therefore only ever sees a sidecar that copy 3 already selected
- * (fail-closed, so never the absent-array one) or a sidecar the caller named
- * outright -- and both narration predicates refuse outright when the tool call
- * carries an explicit `target`, and again when a machine scope is in force. So
- * the one input on which copies 1 and 6 disagree cannot reach a narration.
- * That is a fact about routing, and it would stop being true if narration ever
- * honoured a named target.
+ * WHY THAT WAS INERT, and the reason is reachability, not strictness: copy 6
+ * lives in `dispatchToSidecar`, which receives an
+ * ALREADY-RESOLVED target, and the narration predicates it could disagree
+ * with are gone, so no input on which copies 1 and 6 disagreed can reach it.
  *
  * WEAKER SIBLINGS, recorded because this comment claims to be the complete
- * record and a near-miss is how a seventh copy gets written. `src/daemon/index.ts`
- * has several `connected && capabilities.includes(X)` tests with NO
- * unavailability term -- `subPebbleCapableSidecars` is the clearest. They are
- * inert rather than correct: `sidecar/preflight.go` never reports `pebble` or
- * `windows` unavailable, and `sub_pebble` is not in that switch at all, so the
- * missing term can never fire for those capabilities. Any of them extended to
- * a capability preflight CAN mark unavailable needs the third term and should
- * come here.
+ * record and a near-miss is how a seventh copy gets written: any
+ * `connected && capabilities.includes(X)` test with no unavailability term is
+ * inert only while `sidecar/preflight.go` never reports X unavailable. One
+ * extended to a capability preflight CAN mark unavailable needs the third
+ * term and should come here.
  *
  * NOT A COPY: the `unavailable_capabilities?.find(...)` next to copy 6 that
  * reads the entry's `.reason` for an operator-facing error. That asks which
@@ -113,21 +103,17 @@
  * The narrowest shape the predicate needs, structural so every caller's own
  * sidecar type satisfies it with no conversion and no cast.
  *
- * `SidecarInfo` satisfies this, and so do the local literals
- * `pebble-narration.ts` (removed with the pebble, 8 December 2026) and `remote-element-point.ts` (removed with the pebble, 8 December 2026) already declare. Declared
+ * `SidecarInfo` satisfies this, as does any caller's local literal. Declared
  * here rather than imported because importing it would cost this module its
  * zero-import property for a type that is erased at runtime anyway.
  *
  * No `name` and no `id`, on purpose: a predicate that could see a name invites
- * a future caller to resolve BY name, which is the one thing
- * `remoteBrowserPebbleTarget` refuses to do.
+ * a future caller to resolve BY name.
  *
- * ALL THREE FIELDS OPTIONAL, which costs a compile-time warning that the
- * neighbouring file went out of its way to buy. `pebble-narration.ts` (removed with the pebble, 8 December 2026) declares
- * `unavailable_capabilities` on its own routing type precisely so that a caller
- * assembling a narrower literal cannot silently disable the unavailability
- * term ("type-invisible soundness is one unrelated edit away from being
- * unsound"). Here the field CANNOT be required -- `SidecarInfo` declares it
+ * ALL THREE FIELDS OPTIONAL. A caller's own routing type should declare
+ * `unavailable_capabilities` so that a narrower literal cannot silently
+ * disable the unavailability term ("type-invisible soundness is one unrelated
+ * edit away from being unsound"). Here the field CANNOT be required -- `SidecarInfo` declares it
  * optional, so requiring it would reject the real inventory type -- so the
  * protection is the fail-closed answers below plus that declaration upstream,
  * not this shape. A caller passing a literal with no `unavailable_capabilities`

@@ -65,16 +65,14 @@ const makeLLM = (done = false) => ({
 describe('written interview transport', () => {
   beforeEach(() => initDatabase(':memory:'));
 
-  test('opening and replying never synthesize audio, even for legacy speakReply requests', async () => {
+  test('opening and replying send no audio, even for legacy speakReply requests', async () => {
     const { svc, internals, makeClient } = makeService(makeLLM());
-    let synthesisCalls = 0;
     const { ws, sent, binary } = makeClient();
 
     await send(internals, ws, 'interview_start', { speakReply: true });
     await send(internals, ws, 'interview_user_message', { text: 'I am building a studio.', speakReply: true });
 
     expect(internals.interviewSessions.has(ws)).toBe(true);
-    expect(synthesisCalls).toBe(0);
     expect(binary).toEqual([]);
     const replies = sent.filter(m => m.type === 'interview_assistant');
     expect(replies).toHaveLength(2);

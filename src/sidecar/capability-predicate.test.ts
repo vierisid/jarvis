@@ -12,7 +12,7 @@
  *
  * The STRUCTURAL ones pin the import graph. #611's whole premise is that a
  * comment asking people to remember something does not hold, so the constraint
- * it names -- `pebble-narration.ts` (removed with the pebble, 8 December 2026) must stay testable with no daemon, no
+ * it names -- `pebble-narration.ts` must stay testable with no daemon, no
  * sidecar and no browser -- is checked rather than requested. Note what that
  * property is and is not: it is about the SHIPPED modules' imports, not about
  * what a test costs to stand up. `pebble-narration.test.ts` imports plenty.
@@ -129,7 +129,7 @@ describe('#611 the leaf stays a leaf, and its caller stays assertable alone', ()
 
   test('capability-predicate.ts imports nothing at all', () => {
     // If this file ever grows a dependency, it stops being usable from
-    // pebble-narration.ts (removed with the pebble, 8 December 2026) and the sharing in #611 has to be undone.
+    // pebble-narration.ts and the sharing in #611 has to be undone.
     expect(specifiers(read('./capability-predicate.ts'))).toEqual([]);
   });
 
@@ -205,9 +205,6 @@ describe('#611 no seventh copy appears elsewhere in the tree', () => {
     // The shared predicate and its own test.
     'src/sidecar/capability-predicate.ts',
     'src/sidecar/capability-predicate.test.ts',
-    // Declares the field on its routing type on purpose; no longer tests it.
-    'src/daemon/pebble-narration.ts (removed with the pebble, 8 December 2026)',
-    'src/actions/browser/remote-element-point.ts (removed with the pebble, 8 December 2026)',
   ]);
 
   test('every file touching unavailable_capabilities is one we know about', () => {

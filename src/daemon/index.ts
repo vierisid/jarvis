@@ -100,9 +100,8 @@ import { endRecordingForDesktopOff, onRecordingStopped } from "../actions/tools/
 import { createObservation } from "../vault/observations.ts";
 import { ObserverService, mapEventType } from "./observer-service.ts";
 import { WebSocketService } from "./ws-service.ts";
-import { warmRealtimeGateFor } from './realtime-gate.ts';
 import { resolveRealtimeVoice } from "../config/realtime.ts";
-import { isHostedInstall, realtimeEnablement } from "./usejarvis-ai.ts";
+import { isHostedInstall } from "./usejarvis-ai.ts";
 import { configureHostedDashboard, hostedDashboardDefault } from './hosted-dashboard';
 import { EventReactor } from "./event-reactor.ts";
 import { EventCoalescer } from "./event-coalescer.ts";
@@ -1206,20 +1205,19 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         rec.push(interaction);
       });
 
-      // The room panels the palette pick opens (/api/palette/pick), tracked
-      // per machine so each room's window bounds are remembered.
+      // The room panels a palette pick opens (/api/palette/pick), tracked per
+      // machine so each room's window bounds are remembered. Nothing spawns
+      // the native palette panel any more (its hotkey went with the Pebble);
+      // a pick comes from a dashboard page that posts it.
       const dashboardURL = (key: string): string => {
-        // _panel_<key> renders ONLY the RoomBody inside the spawned native
-        // window (no AppShell, no voice handlers) so the pebble's sidecar-
-        // side voice loop is the single voice surface — no double voice.
-        // Use _room_<key> in the dashboard SPA when the user wants the full
-        // takeover with thread + rail context.
+        // _panel_<key> renders only the RoomBody inside the native window (no
+        // AppShell). The dashboard SPA uses _room_<key> for the full room.
         return `${pebblePanelOrigin}/#/_panel_${key}`;
       };
 
-      // W3-T3 — restore last-known bounds for a room (voice / palette
-      // open). Saved values come from `~/.jarvis/window-state.json`,
-      // populated by the panel.bounds_changed handler above. Fallback
+      // W3-T3 - restore last-known bounds for a room (palette open).
+      // Saved values come from `~/.jarvis/window-state.json`,
+      // populated by the panel.bounds_changed handler below. Fallback
       // is the room's catalog default with a sentinel x/y of -1 so the
       // sidecar picks a position near the cursor (the existing behaviour
       // for first-ever opens). Saved positions are NOT clamped here —
@@ -1298,8 +1296,10 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
           boundsForRoom,
           trackPanel,
           pickSidecar: () => sidecarManager.listSidecars().find((s) => s.connected)?.id ?? null,
+          // There is no native palette panel to close.
           closePalette: async () => {},
         }),
+        // Nothing to close: no native palette panel is ever opened now.
         async close() {},
       });
     }
@@ -2089,24 +2089,6 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
       void usageAlerts?.check().catch(() => {});
     });
 
-    // Prime the realtime plan verdict before anyone speaks. Realtime is now on
-    // by default for hosted tenants, so the gate decides for every hosted
-    // install — and with a cold cache GET /api/config/voice reports
-    // "available", which puts the browser into raw-PCM capture. On a plan
-    // WITHOUT realtime that first utterance is refused and its frames dropped,
-    // so the user speaks and nothing happens. One catalog request at boot
-    // removes it, and it is issued here — well before registry.startAll()
-    // binds any listener — so the dashboard's first poll already has a verdict.
-    const warmRealtime = () => warmRealtimeGateFor(() => {
-      const rtCfg = agentService.getConfig();
-      return resolveRealtimeVoice(rtCfg, realtimeEnablement(rtCfg));
-    });
-    warmRealtime();
-    // And again after every SIGHUP reload, which clears the verdict cache. A
-    // reload arriving BEFORE this line is registered simply has no warm; the
-    // miss-triggered fetch in cachedRealtimeVerdict covers that gap, which is
-    // why that fetch exists rather than warming being the only defence.
-    settingsReload.setWarmRealtime(warmRealtime);
 
     // The composer's planning policy: JARVIS_PLANNING_POLICY, else the
     // workflows.planningPolicy setting, read at each composition so a settings
