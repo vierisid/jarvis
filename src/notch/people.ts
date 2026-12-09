@@ -1968,9 +1968,75 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    * is for, whatever stands beside it. "Let Leo know I met Anna and Dana too" is for Leo (the owner's review, 9
    * December 2026, C11).
    */
-  const addedIn = (said: string, one: PeerPerson): boolean => {
+  /**
+   * Somebody added at the very end, after a comma, once the words are said: "let Leo know I am late, Anna too",
+   * "..., and also Anna", "..., Anna as well." (the owner, 9 December 2026: his examples of 3 December stand). Only
+   * at the end and after a comma: "let Leo know I met Anna and Dana too" and "let Leo know Anna, Dana too, were
+   * late" are words about them. `at`: where the addition begins, so that it is not sent as part of the words.
+   */
+  const trailingAddition = (said: string): { person: PeerPerson; at: number } | null => {
     const all = others();
-    const slot = addresseeSlot(said);
+    for (const one of all) {
+      for (const them of calledAs(one, all)) {
+        const found = new RegExp(`\\s*,\\s*(?:and\\s+)?(?:(?:also\\s+)(?:to\\s+)?${them}|${them}\\s*,?\\s+(?:too|as well|also))\\s*[.!?]*\\s*$`, 'iu').exec(said);
+        if (found) return { person: one, at: found.index };
+      }
+    }
+    return null;
+  };
+  /**
+   * Everybody added at the end, one after the other ("..., Anna too, Dana too"), and where the additions begin.
+   * Null when nobody is.
+   */
+  const additionsAtEnd = (said: string): { people: PeerPerson[]; at: number } | null => {
+    const people: PeerPerson[] = [];
+    let rest = said;
+    for (let found = trailingAddition(rest); found; found = trailingAddition(rest)) {
+      if (!people.some((one) => one.id === found!.person.id)) people.unshift(found.person);
+      rest = rest.slice(0, found.at);
+    }
+    return people.length > 0 ? { people, at: rest.length } : null;
+  };
+  /**
+   * Somebody added at the end by a first name of somebody here, and not as anybody here: a whole name nobody here
+   * has ("..., Anna Bianchi too" when the Anna here is Anna Rossi), 'other'; or a first name two people here have,
+   * 'unclear'. Null otherwise: a word that is nobody's name ("..., London too", "..., Bob too") stays in the
+   * words, as before (the reviews of 9 December 2026).
+   */
+  const unknownAddition = (said: string): 'other' | 'unclear' | null => {
+    const rest = beforeAdditions(said);
+    const name = "\\p{Lu}[\\p{L}'’-]*(?:\\s+\\p{Lu}[\\p{L}'’-]*)?";
+    const found = new RegExp(`,\\s*(?:and\\s+)?(?:also\\s+(?:to\\s+)?(${name})|(${name})\\s*,?\\s+(?:too|as well|also))\\s*[.!?]*\\s*$`, 'u').exec(rest);
+    const who = (found?.[1] ?? found?.[2] ?? '').trim();
+    if (!who) return null;
+    const first = who.split(/\s+/)[0]!.toLowerCase();
+    const sharing = others().filter((one) => one.name.split(' ')[0]!.toLowerCase() === first);
+    if (sharing.length > 1) return 'unclear';
+    return sharing.length === 1 && who.includes(' ') ? 'other' : null;
+  };
+  /** The sentence before what was added at its end: what names are read in, and what the words come from. */
+  const beforeAdditions = (said: string): string => { const added = additionsAtEnd(said); return added ? said.slice(0, added.at) : said; };
+  /** The words without the additions at their end that are for these people: "I am late, Anna too" is "I am late". */
+  const withoutAddition = (words: string, added: readonly PeerPerson[]): string => {
+    // However the model wrote it: after a comma, a full stop, a semicolon, a dash or in brackets ("I am late. Anna
+    // too.", "I am late (Anna too)").
+    const all = others();
+    const names = added.flatMap((one) => calledAs(one, all));
+    if (names.length === 0) return words.trim();
+    const them = `(?:${names.join('|')})`;
+    // A dash only with a space before it ("Jo-Anna" is a name), a run of marks taken whole ("I am late -- Anna too"),
+    // and one class at the end: no backtracking through long runs of spaces (the review of 9 December 2026).
+    const tail = new RegExp(`(?:^|(?:\\s*[,.;(]|\\s+[\\-–—])[\\s,.;(\\-–—]*(?:and\\s+)?|\\s+and\\s+(?=also\\s))(?:(?:also\\s+)(?:to\\s+)?${them}|${them}\\s*,?\\s+(?:too|as well|also))[\\s).!?]*$`, 'iu');
+    // A separator is needed: "I miss Anna too" is words. Words that are only the addition are none.
+    // No more than is ever taken in: the search stays short whatever the model wrote.
+    let rest = words.slice(0, NOTCH_PEOPLE_TEXT_MAX).trimEnd();
+    for (let cut = tail.exec(rest); cut && rest; cut = tail.exec(rest)) rest = rest.slice(0, cut.index).trimEnd();
+    return rest.trim();
+  };
+  const addedIn = (said: string, one: PeerPerson): boolean => {
+    if (additionsAtEnd(said)?.people.some((each) => each.id === one.id)) return true;
+    const all = others();
+    const slot = addresseeSlot(beforeAdditions(said));
     const rest = all.filter((other) => other.id !== one.id).flatMap((other) => calledAs(other, all));
     return calledAs(one, all).some((them) =>
       new RegExp(`${them}\\s*,?\\s+(?:too|as well|also)(?![\\p{L}])|\\b(?:and\\s+)?also\\s+(?:(?:to|for)\\s+)?${them}`, 'iu').test(slot)
@@ -1987,7 +2053,9 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   const forEachOf = (said: string, people: readonly PeerPerson[]): boolean => {
     const top = new Map<string, string>(people.map((one) => [one.id, one.id]));
     const of = (id: string): string => { let at = id; while (top.get(at) !== at) at = top.get(at)!; return at; };
-    for (const one of people) for (const other of namedWith(said, one)) if (top.has(other.id)) top.set(of(other.id), of(one.id));
+    // Lists are read before what was added at the end: "I met Dana, Anna too" does not put Dana beside Anna.
+    const head = beforeAdditions(said);
+    for (const one of people) for (const other of namedWith(head, one)) if (top.has(other.id)) top.set(of(other.id), of(one.id));
     const lists = new Set(people.map((one) => of(one.id)));
     let plain = 0;
     for (const list of lists) if (!people.some((one) => of(one.id) === list && addedIn(said, one))) plain += 1;
@@ -2271,6 +2339,21 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
 
   /** A word to somebody, or a question for them: "tell Anna I'm late", "ask Leo if he is coming". */
   function said(text: string): Hit | null {
+    // "Tell Leo I am late, Anna too": who is added at the end is one of them, and not in the words. The names and
+    // the words are read in what comes before it.
+    const unknown = unknownAddition(text);
+    if (unknown === 'unclear') { log('[notch] a sentence adds at its end a first name that several people here have: not taken'); return null; }
+    if (unknown === 'other' && (addressedAll(beforeAdditions(text)) ?? addressed(beforeAdditions(text)))) return notCaught;
+    const adds = additionsAtEnd(text);
+    if (adds) {
+      const base = text.slice(0, adds.at);
+      const head = addressedAll(base);
+      const to = head ?? (() => { const one = addressed(base); return one ? { people: [one.person], verb: one.verb, words: one.words } : null; })();
+      if (to) {
+        const people = [...to.people, ...adds.people.filter((one) => !to.people.some((each) => each.id === one.id))];
+        if (people.length > 1) return saidAll(text, { people, verb: to.verb, words: to.words });
+      }
+    }
     const all = addressedAll(text);
     // "Ask Leo and Anna for the deck": a file of theirs, asked of several. That is not a word to them, and asking
     // several for a file is not built: it is for nobody here, and runs as an instruction like any other.
@@ -2361,20 +2444,32 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     if (people.length === 0 || people.length !== read.to.length) return null;
     // "Tell Leo and Anna I'm late", and a model that answers for Leo: a reading for fewer people than were named
     // together goes to nobody. It went to Leo alone, and nothing said that Anna was told nothing.
-    if (text !== undefined && people.some((each) => namedWith(text, each).some((other) => !people.some((got) => got.id === other.id)))) {
+    // Somebody added at the end is one of those it is for: a reading without them goes to nobody either.
+    const added = text === undefined ? null : additionsAtEnd(text);
+    // Somebody added at the end, and also the one it was said to: a reading without either goes to nobody.
+    if (added && (added.people.some((each) => !people.some((got) => got.id === each.id)) || people.every((got) => added.people.some((each) => each.id === got.id)))) {
+      log('[notch] a sentence about several people was read by the model as for fewer of them: not taken');
+      return null;
+    }
+    if (text !== undefined && unknownAddition(text)) {
+      log('[notch] a sentence adds at its end somebody who is nobody here by that name: not taken');
+      return null;
+    }
+    const head = text === undefined ? undefined : beforeAdditions(text);
+    if (head !== undefined && people.some((each) => namedWith(head, each).some((other) => !people.some((got) => got.id === other.id)))) {
       log('[notch] a sentence about several people was read by the model as for fewer of them: not taken');
       return null;
     }
     // "Tell Leo and Anna hi", and two people here are called Anna: which of them is not known, and it does
     // not go to Leo alone either.
-    if (text !== undefined && people.some((each) => besideUnclear(text, each))) {
+    if (head !== undefined && people.some((each) => besideUnclear(head, each))) {
       log('[notch] a sentence names somebody beside a first name that several people here have: not taken');
       return null;
     }
     const one = people[0]!;
     const theirs = `${one.name}'s ${NOTCH_NAME}`;
     if (read.kind === 'tell' || read.kind === 'ask') {
-      const words = cap(peerPlain(read.words, NOTCH_PEOPLE_SAY_MAX));
+      const words = cap(peerPlain(withoutAddition(read.words, added?.people ?? []), NOTCH_PEOPLE_SAY_MAX));
       if (!words) return null;
       if (people.length > 1) {
         // The model may add somebody the words are only about ("let Leo know that Anna lost her keys", read as
@@ -2493,7 +2588,10 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       const kinds = tos.length === 1 ? ['tell', 'ask', 'file-from'] : ['tell', 'ask'];
       const fits = got && got.read.kind !== 'none' && kinds.includes(got.read.kind) && got.read.to.length === tos.length && got.read.to.every((at) => tos.some((each) => each.id === got.list[at]?.id));
       // Named in the order the owner said them, whatever order the model gave them back in.
-      const meant = fits && got.read.kind !== 'none' ? act({ read: { ...got.read, to: tos.map((each) => got.list.findIndex((one) => one.id === each.id)) }, list: got.list }) : null;
+      // What was added at the end is not in the words, turned or not (the review of 9 December 2026).
+      const tail = additionsAtEnd(text)?.people ?? [];
+      const read = fits && got.read.kind !== 'none' && (got.read.kind === 'tell' || got.read.kind === 'ask') ? { ...got.read, words: withoutAddition(got.read.words, tail) } : got?.read;
+      const meant = fits && read && read.kind !== 'none' ? act({ read: { ...read, to: tos.map((each) => got.list.findIndex((one) => one.id === each.id)) }, list: got.list }) : null;
       inbox.after(() => { inbox.own(() => { (meant ?? literal).run(); }); });
     });
   }

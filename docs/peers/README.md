@@ -1064,8 +1064,21 @@ Anna hi", "I need Leo and Anna to know I am late", "I need Leo, Anna too, to kno
      is for, before the words begin: "tell Leo and also Anna that ...", "I need Leo, Anna too,
      to know ...". A name in the words is not somebody it is for, whatever stands beside it:
      "let Leo know I met Anna and Dana too" is for Leo, and read as for all three it goes to
-     nobody. This also undid the 3 December examples "let Leo know I am late, Anna too" and
-     "..., and also Anna": the words had begun, so Anna is in them.
+     nobody. One more place adds somebody: the very end of the sentence, after a comma (the
+     owner, 9 December 2026, keeping his examples of 3 December): "let Leo know I am late, Anna
+     too", "..., and also Anna", "Leo should hear that I am late, Anna as well." go to Leo and
+     Anna, and the words are "I am late" (`trailingAddition`). Said in the fixed words too:
+     "tell Leo I am late, Anna too", and with several ("tell Leo and Dana I am late, Anna too",
+     "..., Anna too, Dana too"). Not in the middle ("let Leo know Anna, Dana too, were late")
+     and not without the comma ("let Leo know I met Anna and Dana too"): Leo alone. Lists are
+     read before the addition, so "I met Dana, Anna too" does not make Dana one of them, and a
+     reading by the model without the one added, or with only the one added, goes to nobody,
+     as one for fewer (143). A whole name nobody here has, by the first name of somebody here
+     ("..., Anna Bianchi too" with Anna Rossi here), is "I did not catch that."; a first name two
+     people here have ("..., Anna too" with two Annas) goes to nobody, as in 162. A word that
+     is nobody's name ("..., London too", "..., Bob too") stays in the words, to Leo alone.
+     What is added is not in the words however the model writes it ("I am late. Anna too.",
+     "I am late (Anna too)"), nor in words turned to the readers.
      "Let Leo know that Anna lost her keys", read as for both, goes to nobody (`forEachOf`). So
      does a reading for fewer than were named together (143).
 161. **Words about the readers are turned to them, for all of them or not at all.** "Tell Leo

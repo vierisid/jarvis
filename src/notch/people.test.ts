@@ -5226,11 +5226,61 @@ describe('a word or a question for several people', () => {
       await sam.answer('undo');
       await sam.done();
     }
-    // Added after the words began, she is in the words (the review of 9 December 2026, C11: only the place that
-    // says whom it is for adds anybody). Until then these three went to both, by the rule of 3 December.
-    for (const said of ['let Leo know I am late, Anna too', 'could you let Leo know I am late, and also Anna', 'Leo should hear that I am late, Anna as well.']) {
-      expect([said, await sam.hear(said)]).toEqual([said, 'nothing']);
-      expect([said, sam.line()]).toEqual([said, null]);
+    // Added at the very end, after a comma: she is one of them, and the addition is not in the words (the owner, 9
+    // December 2026: his examples of 3 December stand). The model's words may carry it or not.
+    for (const [said, words] of [['let Leo know I am late, Anna too', 'I am late'], ['could you let Leo know I am late, and also Anna', 'I am late, and also Anna'],
+      ['let Leo know I am late, Anna too', 'I am late. Anna too.'], ['let Leo know I am late, Anna too', 'I am late (Anna too)'],
+      ['let Leo know I am late, Anna too', 'I am late and also Anna'],
+      ['let Leo know I am late, Anna too', 'I am late -- Anna too'], ['let Leo know I am late, Anna too', 'I am late, (Anna too)'],
+      ['Leo should hear that I am late, Anna as well.', 'I am late, Anna as well.'], ['let Leo know I am late, Anna also', 'I am late, Anna also']] as const) {
+      sam.readState.says = JSON.stringify({ kind: 'tell', to: [1, 2], words });
+      expect([said, await sam.hear(said)]).toEqual([said, 'read']);
+      expect([said, sam.said()]).toEqual([said, 'Telling Leo and Anna: I am late…']);
+      await sam.answer('undo');
+      await sam.done();
+    }
+    // Said in the fixed words too.
+    expect(sam.people.route('tell Leo I am late, Anna too')?.did).toBe('Tell Leo and Anna: I am late');
+    expect(sam.people.route('tell Leo I am late, and also Anna')?.did).toBe('Tell Leo and Anna: I am late');
+    // The review of 9 December 2026: several addressed, several added, and nothing between the name and the addition.
+    expect(sam.people.route('tell Leo and Dana I am late, Anna too')?.did).toBe('Tell Leo, Dana and Anna: I am late');
+    expect(sam.people.route('tell Leo I am late, Anna too, Dana too')?.did).toBe('Tell Leo, Anna and Dana: I am late');
+    expect(sam.people.route('tell Leo, Anna too')?.did).toBe('Tell Leo and Anna something.');
+    expect(sam.people.route('tell Leo I met Dana, Anna too')?.did).toBe('Tell Leo and Anna: I met Dana');
+    // Somebody added who is nobody here by that name: nothing goes, and it is said not to be caught.
+    // A whole name nobody here has, by a first name somebody here has: nothing goes, and it is said not to be caught.
+    expect(sam.people.route('tell Leo I am late, Anna Bianchi too')?.did).toBe('Say that it was not caught.');
+    // A word that is nobody's name stays in the words, to Leo alone (the review of 9 December 2026).
+    for (const said of ['tell Leo I am late, Monday too', 'tell Leo I am late, Bob too', 'tell Leo I am going to Paris, London too', 'tell Leo the build fails on Linux, Windows too',
+      'tell Leo hi, Thanks too', 'tell Leo I am late, Pillow too', "tell Leo I liked his talk, Anna's too"]) {
+      expect([said, sam.people.route(said)?.did]).toEqual([said, `Tell Leo: ${said.slice('tell Leo '.length).replace(/^./, (c) => c.toUpperCase())}`]);
+    }
+    // Read by the model: Dana, said beside Anna in the words, is not one of them; a reading without Anna is nobody's.
+    for (const [said, says, came] of [
+      ['let Leo know I met Dana, Anna too', '{"kind":"tell","to":[1,2,3],"words":"I met Dana"}', 'nothing'],
+      ['let Leo know I met Dana, Anna too', '{"kind":"tell","to":[1,3],"words":"I met Dana"}', 'nothing'],
+      ['let Leo know I met Dana, Anna too', '{"kind":"tell","to":[1,2],"words":"I met Dana"}', 'read'],
+      ['let Leo know I am late, Anna too', '{"kind":"tell","to":[1],"words":"I am late, Anna too"}', 'nothing'],
+      // A reading for the one added alone, without the one it was said to.
+      ['let Leo know I am late, Anna too', '{"kind":"tell","to":[2],"words":"I am late"}', 'nothing'],
+      ['let Leo know I am late, Anna too', '{"kind":"ask","to":[2],"words":"Are you late?"}', 'nothing'],
+      // A word that is nobody's name at the end: a word to Leo, as read.
+      ['let Leo know I am going to Paris, London too', '{"kind":"tell","to":[1],"words":"I am going to Paris, London too"}', 'read'],
+      ['let Leo know I am late, Anna Bianchi too', '{"kind":"tell","to":[1],"words":"I am late, Anna Bianchi too"}', 'nothing'],
+      // The words keep a name of theirs with no separator before it; words that are only the addition are none.
+      ['let Leo know I miss Anna too, Anna too', '{"kind":"tell","to":[1,2],"words":"I miss Anna too"}', 'read'],
+      ['let Leo know I met Jo-Anna too, Anna too', '{"kind":"tell","to":[1,2],"words":"I met Jo-Anna too"}', 'read'],
+      ['let Leo know I am late, Anna too', '{"kind":"tell","to":[1,2],"words":"Anna too"}', 'nothing'],
+    ] as const) {
+      sam.readState.says = says;
+      expect([said, says, await sam.hear(said)]).toEqual([said, says, came]);
+      if (came === 'read') {
+        if (said.includes('I miss Anna too')) expect(sam.said()).toBe('Telling Leo and Anna: I miss Anna too…');
+        else if (said.includes('Jo-Anna')) expect(sam.said()).toBe('Telling Leo and Anna: I met Jo-Anna too…');
+        else expect(sam.said()).toMatch(/^Telling Leo(?: and Anna)?: /);
+        await sam.answer('undo'); await sam.done();
+      }
+      else expect(sam.line()).toBeNull();
     }
     // A question for both.
     sam.readState.says = '{"kind":"ask","to":[1,2],"words":"Does Thursday work?"}';
@@ -5278,12 +5328,16 @@ describe('a word or a question for several people', () => {
     expect(leo.engine.inbox.length + anna.engine.inbox.length).toBe(0);
     // Said in the fixed words, it is a word to Leo alone, with her name in it.
     expect(sam.people.route('tell Leo I had lunch with Anna too')?.did).toBe('Tell Leo: I had lunch with Anna too');
+    expect(sam.people.route('tell Leo I met Anna and Dana too')?.did).toBe('Tell Leo: I met Anna and Dana too');
     // A list in the words, with "too" (the review of 9 December 2026): neither of them is somebody it is for.
     for (const [said, says] of [
       ['let Leo know I met Anna and Dana too', '{"kind":"tell","to":[1,2,3],"words":"I met Anna and Dana too."}'],
       ['let Leo know Anna, Dana too, were late', '{"kind":"tell","to":[1,2,3],"words":"Anna and Dana were late."}'],
       ['let Leo know I met Anna and Dana too', '{"kind":"tell","to":[1,3],"words":"I met Anna and Dana too."}'],
-      ['let Leo know I am late, Anna too', '{"kind":"tell","to":[1,2],"words":"I am late"}'],
+      // Not at the end, or with no comma before it: words about them.
+      ['let Leo know I met Anna, Dana too, at lunch', '{"kind":"tell","to":[1,2,3],"words":"I met Anna and Dana at lunch."}'],
+      ['let Leo know I am late, Anna too, and Dana', '{"kind":"tell","to":[1,2],"words":"I am late"}'],
+      ['let Leo know I am late Anna too', '{"kind":"tell","to":[1,2],"words":"I am late"}'],
       // Whatever verb or filler begins it (the review of 9 December 2026).
       ['email Leo I met Anna too', '{"kind":"tell","to":[1,2],"words":"I met Anna too."}'],
       ['text Leo I saw Anna too', '{"kind":"tell","to":[1,2],"words":"I saw Anna too."}'],
@@ -5343,6 +5397,25 @@ describe('a word or a question for several people', () => {
       ['tell Leo B. hi', 'Tell Leo Bianchi: B. hi']] as const) {
       expect([said, sam.people.route(said)?.did ?? null]).toEqual([said, did]);
     }
+  });
+
+  // The review of 9 December 2026: what is added at the end is not in words turned to the readers, and a first
+  // name two people here have, added at the end, is for nobody.
+  test('an addition at the end stays out of turned words, and a first name two people have goes to nobody', async () => {
+    const { sam, leo, anna } = await org({ reads: true });
+    sam.readState.says = '{"kind":"tell","to":[1,2],"words":"I miss you, Anna too"}';
+    expect(await sam.say('tell Leo I miss him, Anna too')).toBe(true);
+    await until(() => sam.said().startsWith('Telling'));
+    expect(sam.said()).toBe('Telling Leo and Anna: I miss you…');
+    await sam.done();
+    await sam.done();
+    expect(leo.said()).toBe('Sam: I miss you');
+    expect(anna.said()).toBe('Sam: I miss you');
+    const two = await org({ reads: true, anna: 'Anna Rossi', also: ['Anna Bianchi'] });
+    expect(two.sam.people.route('tell Leo I am late, Anna too')?.did ?? null).toBeNull();
+    two.sam.readState.says = '{"kind":"tell","to":[1],"words":"I am late, Anna too"}';
+    expect(await two.sam.hear('let Leo know I am late, Anna too')).toBe('nothing');
+    expect(two.sam.engine.sent).toEqual([]);
   });
 
   test('with two people of one first name, "Leo and Anna" goes to neither, and not to Leo alone; the whole name does', async () => {
