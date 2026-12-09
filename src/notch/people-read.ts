@@ -93,7 +93,7 @@ const RESERVED_NAME_WORDS = new Set([
   'pillow', 'jarvis', 'notch', NOTCH_NAME.toLowerCase(),
 ]);
 /** Words that join names into a list. */
-const JOINS = new Set(['and', 'or', 'plus', 'with', 'n', 'also', 'nor']);
+const JOINS = new Set(['and', 'or', 'plus', 'with', 'also', 'nor']);
 const RESERVED_ROLE = new RegExp(`^(?:(?:the|our|my|a|an)\\s+)?${NOTCH_ROLE_KNOWN}${NOTCH_ROLE_TAIL}$`, 'iu');
 
 /**
@@ -107,8 +107,9 @@ export function peopleNameReserved(name: string): 'whole' | 'first' | null {
   const words = name.normalize('NFKC').toLowerCase().replace(/[\u2019]/gu, "'").replace(/[^\p{L}\p{N}\s']/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
   if (words.length === 0) return null;
   const reserved = (word: string): boolean => RESERVED_NAME_WORDS.has(word) || RESERVED_ROLE.test(word);
-  // A name that reads as a list ("Leo and Anna") would take a word meant for two people here.
-  if (RESERVED_ROLE.test(words.join(' ')) || words.every(reserved) || (words.length > 1 && words.some((word) => JOINS.has(word)))) return 'whole';
+  // A name that reads as a list ("Leo and Anna") would take a word meant for two people here. Only a word between
+  // two others joins them: "Or Cohen" is a name.
+  if (RESERVED_ROLE.test(words.join(' ')) || words.every(reserved) || words.slice(1, -1).some((word) => JOINS.has(word))) return 'whole';
   return reserved(words[0]!) ? 'first' : null;
 }
 
