@@ -1938,12 +1938,15 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     // Leo ...", "email Leo ...").
     const join = '(?:\\s*,|\\s*&|\\s+(?:and|or|plus|also|too|both|as well as|as well|along with|together with)(?![\\p{L}]))*\\s*';
     const run = new RegExp(`^(?:both\\s+)?(?:(?:${names.join('|') || '(?!)'})${join})+`, 'iu');
-    for (const lead of said.matchAll(/(?<![\p{L}\p{N}])(?:tell|ask|message|ping|remind|chase|send|email|e-mail|mail|forward|give|show|text|dm|write|say)\s+/giu)) {
+    // Not a verb inside the words: "let Leo know I will email Anna too" (the review of 9 December 2026). Only one
+    // before where the words begin ("know", "hear", "that", "if", "whether", a colon).
+    const content = /\b(?:know|hear|that|if|whether)\b|:/iu.exec(said);
+    for (const lead of said.matchAll(/(?<![\p{L}\p{N}])(?:tell|ask|message|ping|remind|chase|let|send|email|e-mail|mail|forward|give|show|text|dm|write|say)\s+/giu)) {
+      if (content && lead.index >= content.index) break;
       const end = lead.index + lead[0].length;
       const names_ = run.exec(said.slice(end));
       if (names_) return said.slice(0, end + names_[0].length);
     }
-    const content = /\b(?:know|hear|that|if|whether)\b|:/iu.exec(said);
     return content ? said.slice(0, content.index) : said;
   };
   /**
