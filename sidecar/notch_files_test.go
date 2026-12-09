@@ -417,3 +417,28 @@ func TestNotchFilePrivateTaxIDCardsAndPermits(t *testing.T) {
 		}
 	}
 }
+
+// Found by the review of the list above: the same documents by their other
+// everyday names, the English counterparts of the Italian ones, a tax id with
+// a word in front, and names that part their words with dots.
+func TestNotchFilePrivateTheSameDocumentsByOtherNames(t *testing.T) {
+	private := []string{
+		"documento identita.pdf", "documento d'identit\u00e0.jpg", "documento_identita_fronte.jpg", "CIE fronte.jpg",
+		"bancomat.jpg", "carta bancomat.png", "carta prepagata.pdf", "postepay.jpg", "carta di soggiorno.pdf",
+		"tesserino sanitario.jpg", "certificato di nascita.pdf", "atto di nascita.pdf",
+		"residence permit.pdf", "work permit.pdf", "green card.pdf", "health card.jpg", "health insurance card.jpg", "insurance card.png", "debit card.jpg",
+		"mytaxid.pdf",
+		"Carta.di.credito.pdf", "permesso.di.soggiorno.pdf", "tessera.sanitaria.jpg", "credit.card.jpg", "busta.paga.pdf",
+	}
+	for _, name := range private {
+		if !notchFilePrivate(name) {
+			t.Errorf("%q is not held private", name)
+		}
+	}
+	open := []string{"credit cardinal.pdf", "Accredit Cards.pptx", "taxidermy.pdf", "science fair.pdf", "report.v2.final.docx", "green cardigan.jpg", "permit parking map.pdf"}
+	for _, name := range open {
+		if notchFilePrivate(name) {
+			t.Errorf("%q is held private, and need not be", name)
+		}
+	}
+}

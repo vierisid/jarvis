@@ -83,9 +83,9 @@ type notchFileSeen struct {
 // residence permit ("permesso di soggiorno") and "carta di identita".
 var notchFilePrivateNames = []*regexp.Regexp{
 	// English.
-	regexp.MustCompile(`(?i)(pass(word|wd|phrase|code)?s?\b|\bpwd\b|secret|credential|\btokens?\b|private[ _-]?key|\bkeys?\b|recovery|seed[ _-]?phrase|\bwallet|\b2fa\b|\bpin\b|\bpuk\b|backup[ _-]?codes?|\blogins?\b|\bbank|\biban\b|statement|pay[ _-]?(slip|stub|roll|check|cheque)|salary|\bstipend|\bwages?\b|\btax([^i]|$)|taxes\b|\btax[ _-]?ids?\b|credit[ _-]?cards?|passport|\bid[ _-]?card|identity[ _-]?card|driv\w*[ _-]?licen[cs]e|birth[ _-]?certificate|social[ _-]?security|\bssn\b|medical|diagnos|prescription|blood[ _-]?test)`),
+	regexp.MustCompile(`(?i)(pass(word|wd|phrase|code)?s?\b|\bpwd\b|secret|credential|\btokens?\b|private[ _-]?key|\bkeys?\b|recovery|seed[ _-]?phrase|\bwallet|\b2fa\b|\bpin\b|\bpuk\b|backup[ _-]?codes?|\blogins?\b|\bbank|\biban\b|statement|pay[ _-]?(slip|stub|roll|check|cheque)|salary|\bstipend|\bwages?\b|\btax([^i]|$)|taxes\b|tax[ _-]?ids?\b|\b(credit|debit)[ _-]?cards?\b|(residence|work)[ _-]?permits?\b|green[ _-]?cards?\b|\b(health|insurance)[ _-]?(insurance[ _-]?)?cards?\b|passport|\bid[ _-]?card|identity[ _-]?card|driv\w*[ _-]?licen[cs]e|birth[ _-]?certificate|social[ _-]?security|\bssn\b|medical|diagnos|prescription|blood[ _-]?test)`),
 	// Italian.
-	regexp.MustCompile(`(?i)(busta[ _-]?paga|cedolin[oi]|stipend[io]|estratt[oi][ _-]?conto|conto[ _-]?corrente|bonific[oi]|\bbanc[ah]|bancari[oa]|passaport[oi]|carta[ _-]?(d['’ ]?|di[ _-]?)?identit|codice[ _-]?fiscale|cart[ae][ _-]?(di[ _-]?)?credito|tessera[ _-]?sanitaria|permess[oi][ _-]?(di[ _-]?)?soggiorno|\bpatente\b|\bredditi\b|\b730\b|\bcud\b|\bisee\b|\bf[ _-]?24\b|modello[ _-]?unico|\btasse\b|\bmutuo\b|referto|referti|cartella[ _-]?clinica|ricetta[ _-]?medica|\bmedic(o|a|i|he)\b|analisi[ _-]?(del[ _-]?)?sangue|chiav[ei]|segret[oi]|credenzial[ei]|parola[ _-]?d['’ ]?ordine|portafogli)`),
+	regexp.MustCompile(`(?i)(busta[ _-]?paga|cedolin[oi]|stipend[io]|estratt[oi][ _-]?conto|conto[ _-]?corrente|bonific[oi]|\bbanc[ah]|bancari[oa]|passaport[oi]|(carta|document[oi]|doc)[ _-]?(d['’ ]?|di[ _-]?)?identit|\bcie\b|bancomat|carta[ _-]?prepagata|postepay|carta[ _-]?(di[ _-]?)?soggiorno|tesserin[oi][ _-]?sanitari|(certificato|atto)[ _-]?(di[ _-]?)?nascita|codice[ _-]?fiscale|cart[ae][ _-]?(di[ _-]?)?credito|tessera[ _-]?sanitaria|permess[oi][ _-]?(di[ _-]?)?soggiorno|\bpatente\b|\bredditi\b|\b730\b|\bcud\b|\bisee\b|\bf[ _-]?24\b|modello[ _-]?unico|\btasse\b|\bmutuo\b|referto|referti|cartella[ _-]?clinica|ricetta[ _-]?medica|\bmedic(o|a|i|he)\b|analisi[ _-]?(del[ _-]?)?sangue|chiav[ei]|segret[oi]|credenzial[ei]|parola[ _-]?d['’ ]?ordine|portafogli)`),
 }
 
 var notchFilePrivateEnding = map[string]bool{
@@ -104,7 +104,8 @@ func notchFileNameWords(name string) string {
 	var before rune
 	for _, r := range name {
 		switch {
-		case r == '_':
+		case r == '_', r == '.':
+			// "Carta.di.credito.pdf" parts its words with dots.
 			out.WriteRune(' ')
 		case unicode.IsDigit(r) && unicode.IsLetter(before), unicode.IsUpper(r) && unicode.IsLower(before):
 			out.WriteRune(' ')

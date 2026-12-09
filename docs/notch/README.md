@@ -2437,7 +2437,9 @@ of people will have, and so it couldn't perform anything."
     `sidecar/notch_files.go`), and "tax" begins a word instead of being
     one ("taxreturn.pdf", "mytaxes.pdf"; not "taxi"). Since 9 December
     2026 also "taxid.pdf", "credit card", "carta di credito", "tessera
-    sanitaria", "permesso di soggiorno" and "carta di identita". A file named in
+    sanitaria", "permesso di soggiorno", "carta di identita", "documento
+    d'identita", "bancomat", "certificato di nascita", "residence permit",
+    "health card" and names parted by dots. A file named in
     another language is not held by its name. It hands
     over only a plain file at the top of the desktop, the documents or the
     downloads, asked for by place and name: a name with a path in it, a
