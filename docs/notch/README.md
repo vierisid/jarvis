@@ -451,8 +451,11 @@ What holds for all of them:
     does not name them by its first word (review C18): "send it to Anna
     Bianchi" is asked about when the Anna he knows is Anna Rossi. A surname
     is told by its capital and what follows it ("send Anna Excel sheet" is
-    Anna), or in small letters by being the name of somebody else known or
-    by ending the place after "to" ("send the report to anna verdi").
+    Anna), or in small letters by being the name of somebody else known or,
+    with the first name typed small too, by ending the place of who it is
+    for ("send the report to anna verdi"). An initial that is not hers
+    ("Anna B.") and a joined surname that is not hers whole ("Anna
+    Rossi-X") are somebody else (`src/authority/surname.ts`).
     There is no store of saved
     contacts yet: `byName` is how one would be handed in.
     **What earlier turns read goes with the next ones (3 December 2026).**

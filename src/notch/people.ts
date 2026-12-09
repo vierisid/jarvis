@@ -82,6 +82,7 @@ import type { PeerNote } from '../peers/notes.ts';
 import type { PeerSetupLike, SetupHosted, SetupJoined, SetupStep } from '../peers/setup.ts';
 import type { PeerRequestRow, PeerStore, PeerSentRow } from '../peers/store.ts';
 import { readAs, routeByIntents, type NotchIntent } from './intents.ts';
+import { NOTCH_NOT_CAUGHT } from './asks.ts';
 
 const em = (text: string): NotchPart => ({ em: text });
 const cap = (text: string): string => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);
@@ -2225,10 +2226,21 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    * Not the two that are about the organisation itself, which read the sentence as it was said.
    */
   const AS_SAID = new Set(['people.org', 'people.role']);
-  const byRoles: NotchIntent[] = intents.map((intent) => (AS_SAID.has(intent.id) ? intent : { ...intent, match: (text, how) => intent.match(withRoles(text), how) }));
   // "Tell Leo Rossi hi", and the only Leo here is Leo Bianchi: a whole name that is nobody here is not taken for
-  // Leo by his first name (the owner's review, 9 December 2026, C18). It is for nobody here.
-  const route = (text: string): Hit | null => (peopleOtherSurname(text, others()) ? null : routeByIntents(byRoles, text));
+  // Leo by his first name (the owner's review, 9 December 2026, C18). Nothing goes, and what was said is said
+  // not to have been caught, so that the owner knows (the review of 9 December 2026: it went to nothing, unsaid).
+  const notCaught: Hit = {
+    did: 'Say that it was not caught.',
+    run: () => { inbox.present('people-unclear', (stage) => stage.say([NOTCH_NOT_CAUGHT, ' That name is nobody in your organisation.'], 3600, { mood: 'confused' })); },
+  };
+  const byRoles: NotchIntent[] = intents.map((intent) => (AS_SAID.has(intent.id) ? intent : {
+    ...intent,
+    match: (text, how) => {
+      const hit = intent.match(withRoles(text), how);
+      return hit && peopleOtherSurname(text, others()) ? notCaught : hit;
+    },
+  }));
+  const route = (text: string): Hit | null => routeByIntents(byRoles, text);
 
   /** A word to somebody, or a question for them: "tell Anna I'm late", "ask Leo if he is coming". */
   function said(text: string): Hit | null {

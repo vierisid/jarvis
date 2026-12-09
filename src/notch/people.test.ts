@@ -4999,15 +4999,26 @@ describe('a word or a question for several people', () => {
     sam.engine.contacts.set(LEO, { deviceId: LEO, localName: 'Leo Bianchi', ownDevice: null, serverDisplayName: 'leo-laptop', createdAt: 1 });
     await sam.refresh();
     sam.readState.says = '{"kind":"tell","to":[1],"words":"Hi"}';
-    for (const said of ['tell Leo Rossi hi', 'send the deck to Leo Rossi', 'let Leo Rossi know I am late']) {
+    // Said in the fixed words: nothing goes, and the owner is told it was not caught (the review of 9 December 2026:
+    // it went to nothing, with nothing said). In small letters too.
+    for (const said of ['tell Leo Rossi hi', 'send Leo Rossi the deck', 'tell leo rossi hi', 'send leo rossi the deck', 'ask leo rossi if he comes', 'tell Leo R. hi']) {
+      expect([said, sam.people.route(said)?.did ?? null]).toEqual([said, 'Say that it was not caught.']);
+      expect([said, await sam.hear(said)]).toEqual([said, 'fixed']);
+      expect([said, sam.said()]).toEqual([said, 'I did not catch that. That name is nobody in your organisation.']);
+      await sam.done();
+    }
+    // Where no fixed words fit, the reading is not asked: it is for nobody here.
+    for (const said of ['send the deck to Leo Rossi', 'let Leo Rossi know I am late']) {
       expect([said, sam.people.route(said)?.did ?? null]).toEqual([said, null]);
       expect([said, await sam.hear(said)]).toEqual([said, 'nothing']);
       expect([said, sam.line()]).toEqual([said, null]);
     }
     expect(sam.engine.sent).toEqual([]);
     expect(leo.engine.inbox.length).toBe(0);
-    // His whole name, his first name alone, or a word a message opens with: it is him.
-    for (const [said, did] of [['tell Leo Bianchi hi', 'Tell Leo Bianchi: Hi'], ['tell Leo hi', 'Tell Leo Bianchi: Hi'], ['tell Leo Thanks for the deck', 'Tell Leo Bianchi: Thanks for the deck']] as const) {
+    // His whole name, his first name alone, a word a message opens with, or one word that is the message: it is him.
+    for (const [said, did] of [['tell Leo Bianchi hi', 'Tell Leo Bianchi: Hi'], ['tell Leo hi', 'Tell Leo Bianchi: Hi'], ['tell Leo Thanks for the deck', 'Tell Leo Bianchi: Thanks for the deck'],
+      ['tell Leo Ciao', 'Tell Leo Bianchi: Ciao'], ['tell Leo Grazie', 'Tell Leo Bianchi: Grazie'], ['tell Leo Sure', 'Tell Leo Bianchi: Sure'], ['tell leo bravo', 'Tell Leo Bianchi: Bravo'],
+      ['tell Leo B. hi', 'Tell Leo Bianchi: B. hi']] as const) {
       expect([said, sam.people.route(said)?.did ?? null]).toEqual([said, did]);
     }
   });

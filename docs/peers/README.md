@@ -1068,7 +1068,12 @@ Anna hi", "I need Leo and Anna to know I am late", "let Leo know I am late, Anna
      where the name says who it is for (after "tell", "send", "to"..., or later in a list of
      them: "tell Anna and Leo Rossi hi"), never in the words of a
      word to somebody else ("tell Anna I met Leo Rossi"). A surname is told by its capital and
-     by what follows it: "tell Leo Happy birthday" is Leo. In small letters it is not told apart.
+     by what follows it: "tell Leo Happy birthday" is Leo, and so is "tell Leo Ciao", a word
+     that ends a word to him. In small letters, as one types, "tell leo rossi hi" is somebody
+     else too; "tell Leo bring the deck" is not. An initial that is not his ("Leo R.") is
+     somebody else. Said in the fixed words, nothing goes and the line says "I did not catch
+     that. That name is nobody in your organisation." One rule for this and for who a send goes
+     to after outside content (`src/authority/surname.ts`).
 163. **At most 6 people, and names of 100 letters together.** The line has to name every one
      of them before it goes, and it holds three rows. With many names the words on it begin
      shorter, never shorter than 40 letters; all of the words still go. More people than that:

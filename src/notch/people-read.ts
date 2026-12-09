@@ -30,6 +30,7 @@
  */
 import { NOTCH_NAME } from './name.ts';
 import { PEER_FILE_WHAT_MAX, peerPlain } from '../peers/notes.ts';
+import { otherSurnameAfter } from '../authority/surname.ts';
 
 /** How long the model has to read one sentence. After it the sentence goes the way it went before there was a reading. */
 export const NOTCH_PEOPLE_READ_MS = 8000;
@@ -121,11 +122,6 @@ export function peopleStranger(text: string, people: readonly { name: string }[]
   return new RegExp(`(?<=\\S\\s)${name}\\s*,\\s*${also}${mark}(?:\\s*,|\\s(?:and|or|&)\\s)`, 'u').test(said);
 }
 
-/** Capitalised words that may follow a first name and are no surname: what a message opens with, days, months. */
-const NOT_A_SURNAME = /^(?:i|i'm|i’m|i'll|i’ll|i'd|i’d|hi|hello|hey|thanks|thank|please|sorry|good|great|yes|no|ok|okay|the|this|that|these|those|we|you|it|its|my|our|your|let|can|could|will|would|do|did|is|are|was|were|what|when|where|why|how|who|if|and|but|so|on|in|at|for|to|about|congrats|congratulations|stop|done|wait|call|welcome|happy|remember|today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)$/i;
-
-/** What may follow a whole name where it is who something is for: nothing, or the start of the words. */
-const SURNAME_FOLLOWS = /^(?:|the|a|an|my|our|this|that|these|those|his|her|their|its|it|some|all|hi|hello|thanks|please|now|today|tomorrow|and|or|to|if|whether|about|know|i|i'm|i’m)$/i;
 /** Verbs after which the next words are who something is for, and the words before the place a name is that. */
 const FOR_WHOM = /^(?:(?:please|ok|okay|hey|jarvis|pillow|can you|could you|would you|will you)[,\s]+)*(?:tell|ask|message|ping|remind|chase|let|send|email|forward|give|show)\s+(?:both\s+)?$|(?:^|\s)(?:to|from|with)\s+$/i;
 /** A sentence that opens by telling somebody: what comes after is the words, and names in them are no one it is for. */
@@ -151,7 +147,7 @@ export function peopleOtherSurname(text: string, people: readonly { name: string
     const [first = '', ...rest] = whole.split(' ');
     if (rest.length === 0 || first.length < 2) continue;
     if (people.filter((other) => (other.name.trim().split(/\s+/)[0] ?? '').toLowerCase() === first.toLowerCase()).length !== 1) continue;
-    const theirs = new Set(rest.map((part) => part.toLowerCase()));
+    const theirs = rest.map((part) => part.toLowerCase());
     // A first name that is also a word ("will") is a name only with its capital, as `peopleNamed` reads it.
     const strict = WORD_NAMES.has(first.toLowerCase());
     for (const hit of said.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escaped(first)} (\\p{L}[\\p{L}'’-]*)(?:[\\s,.!?;:]+([\\p{L}'’]+))?`, strict ? 'gu' : 'giu'))) {
@@ -162,12 +158,11 @@ export function peopleOtherSurname(text: string, people: readonly { name: string
       const tells = TELLS.exec(said);
       if (!FOR_WHOM.test(before) || (tells && before.length !== tells[0].length)) continue;
       const raw = hit[1]!;
-      const next = raw.replace(/['’]s$/u, '');
-      if (!/^\p{Lu}/u.test(next) || theirs.has(next.toLowerCase()) || NOT_A_SURNAME.test(next)) continue;
       // The whole name of somebody here is nobody else.
-      if (wholes.includes(`${first} ${next}`.toLowerCase())) continue;
-      if (next === raw && !SURNAME_FOLLOWS.test(hit[2] ?? '')) continue;
-      return true;
+      if (wholes.includes(`${first} ${raw.replace(/['’]s$/u, '')}`.toLowerCase())) continue;
+      const lead = (/([\p{L}]+)\s+(?:both\s+)?$/u.exec(before)?.[1] ?? '').toLowerCase();
+      const others = new Set(people.filter((other) => other !== person).flatMap((other) => other.name.toLowerCase().split(/\s+/)));
+      if (otherSurnameAfter({ next: raw, after: hit[2] ?? '', first: said.slice(hit.index, hit.index + first.length), lead, own: theirs, others })) return true;
     }
   }
   return false;
