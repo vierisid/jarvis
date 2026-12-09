@@ -33,7 +33,7 @@ import type { NotchInbox } from './inbox.ts';
 import type { NotchBead, NotchBlock, NotchPart, NotchWord } from './protocol.ts';
 import type { NotchStage } from './stage.ts';
 import { readAs, routeByIntents, saidIn, type NotchIntent } from './intents.ts';
-import { nextWhen, readSchedule, readWhen, sayWhen, sayWhenPlain, whenMoment, whenWords, type NotchWhen } from './when.ts';
+import { WHEN_DAY_NAMES, nextWhen, readSchedule, readWhen, sayWhen, sayWhenPlain, whenMoment, whenWords, type NotchWhen } from './when.ts';
 
 const em = (text: string): NotchPart => ({ em: text });
 
@@ -257,6 +257,19 @@ export const agentFull = (sentence: AgentSentence): string =>
  * workflows can keep is a week (a cron line); the weeks between are rested by the notch (`rest`, below).
  */
 export const agentWeekly = (sentence: AgentSentence): string => agentFull({ ...sentence, weeks: undefined });
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const;
+
+/**
+ * A job for one moment as it is handed on, with the moment by its date on this machine's clock: "On Thursday 10
+ * December 2026 at 9:00, send Leo the numbers. Once, at that time: not every day." Never "tomorrow", which is
+ * read again by whoever keeps it, at another time.
+ */
+export function agentOnce(job: string, at: number): string {
+  const date = new Date(at);
+  const day = `${WHEN_DAY_NAMES[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+  return `On ${day} at ${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}, ${job}. Once, at that time: not every day.`;
+}
 
 /** The most weeks apart an agent can be: two months. */
 export const NOTCH_AGENT_WEEKS_MAX = 8;
@@ -699,7 +712,9 @@ export function attachNotchAgents(deps: NotchAgentsDeps): NotchAgents {
         if (sentence.once) {
           if (!deps.once) { await stage.say(['I can only keep that as something that repeats. Say it to me whole, with the day, and I do it once.'], 5200, { mood: 'confused' }); return 'settled'; }
           log('[notch] a job for one moment was handed on as an instruction: no agent was built');
-          deps.once(agentFull(sentence));
+          // The moment as it was fixed when given, by its date: "tomorrow" read again after midnight was a day
+          // late (independent review of the branch).
+          deps.once(onceAt !== null ? agentOnce(sentence.job, onceAt) : agentFull(sentence));
           return 'settled';
         }
         // The yes to the sentence as it was read back. One that was agreed to on another line was said yes to there.

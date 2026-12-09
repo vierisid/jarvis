@@ -4228,8 +4228,10 @@ other.
     line becomes "Once, tomorrow at 9:00, send Leo the numbers." with the
     key "do it once", at the hour typed or the hour the word had. On the
     yes no agent is built: the sentence goes to the assistant as an
-    instruction for that one time ("Tomorrow at 9:00, send Leo the
-    numbers. Once, at that time: not every day."), which keeps it as it
+    instruction for that one time, by its date, as fixed when the time
+    was given ("On Thursday 10 December 2026 at 9:00, send Leo the
+    numbers. Once, at that time: not every day."; it said "Tomorrow at
+    9:00", read again a day late after midnight), which keeps it as it
     keeps anything asked for a time. A day of the week given again makes
     it a schedule again. "Today" at an hour that has gone ("today at 9"
     typed at 10) is not taken: the time stays as it was and the line adds

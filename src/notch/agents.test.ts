@@ -251,6 +251,8 @@ describe('make an agent', () => {
   // day). Asked what it should be: once, tomorrow at that hour.
   test('"tomorrow" typed or said into the schedule makes it a job for one moment: the line says "Once", and the yes builds no agent', async () => {
     const h = harness();
+    // On Wednesday 9 December 2026: tomorrow is Thursday 10 December.
+    h.advance(new Date(2026, 11, 9, 10, 0).getTime() - h.now());
     expect(await h.speak('Every Monday at 9:00 send Leo the Stripe numbers')).toBe('Make an agent from a sentence.');
     expect(h.said()).toBe('Every Monday at 9:00, send Leo the Stripe numbers.');
     expect(h.line()).toMatchObject({ kind: 'offer', yes: 'make agent' });
@@ -266,7 +268,8 @@ describe('make an agent', () => {
     expect(h.line()).toMatchObject({ yes: 'do it once' });
     await h.reply('yes');
     // Nothing that repeats was built: the sentence went on as an instruction for that one time.
-    expect(h.once).toEqual(['Tomorrow at 14:30, send Leo the Stripe numbers. Once, at that time: not every day.']);
+    // Handed on by its date, never as "tomorrow" (independent review of the branch).
+    expect(h.once).toEqual(['On Thursday 10 December 2026 at 14:30, send Leo the Stripe numbers. Once, at that time: not every day.']);
     expect(h.did).toEqual([]);
     expect(h.agents.store.list()).toEqual([]);
     expect(h.actions.since(0)).toEqual([]);
@@ -314,7 +317,19 @@ describe('make an agent', () => {
     // Tomorrow is always ahead.
     await h.reply('word', { word: 'when', value: 'tomorrow at 9:00' });
     await h.reply('yes');
-    expect(h.once).toEqual(['Tomorrow at 9:00, send Leo the Stripe numbers. Once, at that time: not every day.']);
+    expect(h.once).toEqual(['On Thursday 10 December 2026 at 9:00, send Leo the Stripe numbers. Once, at that time: not every day.']);
+  });
+
+  // Independent review of the branch: "tomorrow at 9" given at 23:50 and said yes to at 00:10 was handed on as
+  // "Tomorrow at 9:00", read again a day late. The moment fixed when it was given is handed on, by its date.
+  test('"tomorrow at 9" given before midnight and said yes to after it is the morning it meant', async () => {
+    const h = harness();
+    h.advance(new Date(2026, 11, 9, 23, 50).getTime() - h.now());
+    await h.speak('Every Monday at 9:00 send Leo the Stripe numbers');
+    await h.reply('word', { word: 'when', value: 'tomorrow at 9:00' });
+    h.advance(new Date(2026, 11, 10, 0, 10).getTime() - h.now());
+    await h.reply('yes');
+    expect(h.once).toEqual(['On Thursday 10 December 2026 at 9:00, send Leo the Stripe numbers. Once, at that time: not every day.']);
   });
 
   // The review of phase 2: the moment is the one meant when it was given, not "today" read again after midnight.
@@ -706,11 +721,12 @@ describe('make an agent', () => {
     h.agents.tick();
     expect(h.did.filter((one) => /^(?:pause|resume)/.test(one))).toEqual([]);
     const two = harness();
+    two.advance(new Date(2026, 11, 9, 10, 0).getTime() - two.now());
     await two.speak('Every 2 weeks on Monday at 9 send Leo the numbers');
     await two.reply('word', { word: 'when', value: 'tomorrow at 9:00' });
     expect(two.said()).toBe('Once, tomorrow at 9:00, send Leo the numbers.');
     await two.reply('yes');
-    expect(two.once).toEqual(['Tomorrow at 9:00, send Leo the numbers. Once, at that time: not every day.']);
+    expect(two.once).toEqual(['On Thursday 10 December 2026 at 9:00, send Leo the numbers. Once, at that time: not every day.']);
   });
 
   // Owner decision B12, 30 November 2026: a bare hour is the afternoon, and the line says so beside the lit time.
