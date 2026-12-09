@@ -4267,9 +4267,13 @@ other.
     the schedule's wherever they stand ("every Monday at 9 send the report
     every other week", "sends Leo every other Monday at 9 the numbers",
     "tells me who is behind every other Monday"), and the job is the rest
-    of the sentence as said; not when a word before them makes them part
-    of what the job names ("the summary of every other week", "payroll is
-    every 2 weeks"), nor on every day, nor with a second time in the job. Where it stops:
+    of the sentence as said, word for word and in its order; not when the
+    sentence has a schedule of its own besides and a word before them
+    makes them part of what the job names ("every day send me the
+    fortnightly report", "every Monday send the summary of every other
+    week"), nor on every day, nor with a second time in the job. With
+    weeks said, "the weekly report" and "my daily summary" are what a
+    thing is called, never the schedule. Where it stops:
     with words after them ("... every 2 weeks to Leo", "... please") they
     stay in the job, word for word, and what is made is by the week; the
     line shows it. The line says "Every

@@ -644,6 +644,9 @@ make an agent that sends the report on every other Monday => every 2 weeks, Mond
 make an agent that sends Leo every other Monday at 9 the numbers => every 2 weeks, Monday at 9:00 | send Leo the numbers
 make an agent that tells me who is behind every other Monday => every 2 weeks, Monday at 9:00 | tell me who is behind
 make an agent that checks what was paid every 2 weeks => every 2 weeks, Monday at 9:00 | check what was paid
+every other Friday send me the weekly report => every 2 weeks, Friday at 9:00 | send me the weekly report
+make an agent that texts her every other Friday => every 2 weeks, Friday at 9:00 | text her
+make an agent that sends the weekly report every 2 weeks => every 2 weeks, Monday at 9:00 | send the weekly report
 # Not when the job ends in a word that wants them after it, nor on every day (review of phase 2): weekly, word for word.
 every Monday send Sam the summary of every other week => Monday at 9:00 | send Sam the summary of every other week
 every day send me the report every 2 weeks => day at 9:00 | send me the report every 2 weeks

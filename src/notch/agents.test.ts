@@ -425,6 +425,21 @@ describe('make an agent', () => {
       ['make an agent that tells me if anything is late every other Friday', 'Friday at 9:00', 'tell me if anything is late'],
       ['make an agent that tells me who is behind every other Monday', 'Monday at 9:00', 'tell me who is behind'],
       ['make an agent that checks in every other Monday', 'Monday at 9:00', 'check in'],
+      // "Weekly" and "daily" in the job are what a thing is called, and the day stays the schedule's.
+      ['make an agent that every other Friday sends me the weekly report', 'Friday at 9:00', 'send me the weekly report'],
+      ['make an agent that every 2 weeks on Monday sends the weekly numbers to Leo', 'Monday at 9:00', 'send the weekly numbers to Leo'],
+      ['make an agent that every other Friday sends me the daily digest', 'Friday at 9:00', 'send me the daily digest'],
+      ['make an agent that every 2 weeks on Monday at 9 sends me my daily summary', 'Monday at 9:00', 'send me my daily summary'],
+      // With no other schedule, what stands before the weeks does not make them the job's.
+      ['make an agent that texts her every other Friday', 'Friday at 9:00', 'text her'],
+      ['make an agent that calls her every 2 weeks on Sunday', 'Sunday at 9:00', 'call her'],
+      ['make an agent that reminds me to do this every other Monday', 'Monday at 9:00', 'remind me to do this'],
+      ['make an agent that does that every 2 weeks', 'Monday at 9:00', 'do that'],
+      ['make an agent that tells me where we are every other Monday', 'Monday at 9:00', 'tell me where we are'],
+      ['make an agent that sends me the fortnightly report', 'Monday at 9:00', 'send me the report'],
+      // "The weekly report" where the weeks are said is what a thing is called, not every week.
+      ['make an agent that sends the weekly report every 2 weeks', 'Monday at 9:00', 'send the weekly report'],
+      ['make an agent that sends my weekly numbers every other Monday', 'Monday at 9:00', 'send my weekly numbers'],
     ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job, weeks: 2 }]);
     // A job that ends in a word wanting the weeks after it keeps them, word for word, and is by the week; so does
     // one on every day, which is no day of a week (review of phase 2).
@@ -435,6 +450,13 @@ describe('make an agent', () => {
       ['every Monday email Anna about every other week', 'Monday at 9:00', 'email Anna about every other week'],
       ['every day send me the report every 2 weeks', 'day at 9:00', 'send me the report every 2 weeks'],
     ] as const) expect([said, agentSentence(said)]).toEqual([said, { when, job }]);
+    // "Weekly" said as a schedule besides the weeks is two schedules: the weeks are not taken, they stay in the job
+    // where the line shows them, and the job is never put together out of order ("send the report weekly",
+    // "send the report Monday").
+    expect(agentSentence('make an agent that sends numbers weekly to Leo every 2 weeks')).toEqual({ when: 'Monday at 9:00', job: 'send numbers to Leo every 2 weeks' });
+    expect(agentSentence('make an agent that sends the report weekly every other Monday at 9')).toEqual({ when: 'Monday at 9:00', job: 'send the report every other Monday' });
+    // With no weeks said, "the daily digest" is read as it always was.
+    expect(agentSentence('make an agent that sends me the daily digest')).toEqual({ when: 'day at 9:00', job: 'send me the digest' });
     // Said first, but the job that is left is not the owner's own words: the hour was taken out of it. No agent.
     expect(agentSentence('every 2 weeks tell Sam every day at 9 the numbers')).toBeNull();
   });

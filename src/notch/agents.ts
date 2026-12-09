@@ -202,18 +202,24 @@ export function agentSentence(text: string, stored = false): AgentSentence | nul
   // day, and its job is the fortnightly report, word for word (review of 7 December 2026, C1).
   // Read with the weeks said by the week ("every 2 weeks on Monday" as "every Monday"), and, when the day or the
   // hour is said elsewhere ("every Monday at 9 send the report every other week"), with the weeks taken out.
-  const found = weeksIn(rest);
+  // "The weekly report", "my daily summary": what a thing is called, never the schedule, where the weeks are said.
+  // Hidden from the reader of a time, and given back in the job (independent review of the branch: "sends the
+  // weekly report every 2 weeks" was made every week).
+  // Only where weeks are said: with none, the sentence is read as it always was.
+  const named = !weeksIn(rest) ? rest : rest.replace(/\b(the|a|an|my|your|our|their|his|her|its|this|that)\s+(weekly|daily)\b/gi, (_, by: string, kind: string) => `${by} ${kind}${NAMED}`);
+  const found = weeksIn(named);
   let every: typeof found = null;
   let schedule: ReturnType<typeof scheduleIn> = null;
   if (found) {
-    const without = `${rest.slice(0, found.at)} ${rest.slice(found.end)}`.replace(/\s+/g, ' ').replace(/(?:\s*,)+\s*,/g, ',').replace(/^[\s,]+|[\s,]+$/g, '');
+    const without = `${named.slice(0, found.at)} ${named.slice(found.end)}`.replace(/\s+/g, ' ').replace(/(?:\s*,)+\s*,/g, ',').replace(/^[\s,]+|[\s,]+$/g, '');
     for (const text of [found.text, without]) {
       const read = scheduleIn(text, stored);
       // Every day is no day of a week: "every day ... every 2 weeks" keeps its weeks in the job, as said.
-      if (read && !/^day\b/.test(read.when) && weeksInSchedule(rest, found, read.rest)) { every = found; schedule = read; break; }
+      if (read && !/^day\b/.test(read.when) && weeksInSchedule(named, found, read.rest)) { every = found; schedule = read; break; }
     }
   }
-  if (!every) schedule = scheduleIn(rest, stored);
+  if (!every) schedule = scheduleIn(named, stored);
+  if (schedule) schedule = { ...schedule, rest: schedule.rest.split(NAMED).join('') };
   if (schedule) {
     const job = told ? plainVerb(schedule.rest) : schedule.rest;
     // Said without the word agent, what follows the schedule has to be
@@ -270,6 +276,9 @@ export function agentOnce(job: string, at: number): string {
   const day = `${WHEN_DAY_NAMES[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
   return `On ${day} at ${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}, ${job}. Once, at that time: not every day.`;
 }
+
+/** Marks "weekly" and "daily" that name a thing while a sentence is read: letters, so that they stay one word. */
+const NAMED = 'qxnamedqx';
 
 /** The most weeks apart an agent can be: two months. */
 export const NOTCH_AGENT_WEEKS_MAX = 8;
@@ -341,22 +350,33 @@ function weeksIn(text: string): { text: string; weeks: number; at: number; end: 
 function weeksInSchedule(text: string, found: { at: number; end: number }, job: string): boolean {
   const words = (said: string): string[] => said.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean);
   const before = words(text.slice(0, found.at));
-  if (WEEKS_INSIDE.test(before.at(-1) ?? '')) return false;
-  const left = [...before, ...words(text.slice(found.end))];
+  const outside = `${text.slice(0, found.at)} ${text.slice(found.end)}`;
+  // Inside what the job names only when the sentence has a schedule of its own besides: "every day send me the
+  // fortnightly report". With none, the weeks are its schedule, whatever stands before them ("texts her every
+  // other Friday", "does that every 2 weeks"), as they always were (independent review of the branch).
+  if (WEEKS_INSIDE.test(before.at(-1) ?? '') && /\b(?:every|each)\s+(?!other\b|second\b|2nd\b)\w+|\bdaily\b/i.test(outside)) return false;
   const said = words(job);
   // A job that still says a time of its own is two schedules, which is none: "every 2 weeks tell Sam every day
-  // at 9 the numbers".
-  if (said.length === 0 || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b|\\b(?:daily|weekly)\\b`, 'i').test(job)) return false;
+  // at 9 the numbers". "Weekly" and "daily" in a job are what a thing is called: "the weekly report".
+  if (said.length === 0 || new RegExp(`\\b(?:every|each)\\s+(?:day|morning|evening|night|weekday|week|${WEEK_DAY})\\b`, 'i').test(job)) return false;
+  // Both ways: every word of the job was said outside the weeks, and every word said outside the weeks and the
+  // job is a word of a time. A job that lost a word, or kept a day ("Friday sends me the report"), is not this.
+  // In the order they were said: "the weekly report" is not "the report weekly".
+  const left = [...before, ...words(text.slice(found.end))];
+  let from = 0;
   for (const word of said) {
-    const at = left.indexOf(word);
+    const at = left.indexOf(word, from);
     if (at < 0) return false;
     left.splice(at, 1);
+    from = at;
   }
-  return true;
+  return left.every((word) => TIME_WORD.test(word));
 }
 
 /** A word before the weeks that makes them part of what the job names, not when it is done. */
 const WEEKS_INSIDE = /^(?:the|a|an|my|your|our|their|his|her|its|this|that|these|those|of|about|for|from|during|covering|over|per|is|are|was|were|be|been)$/;
+/** A word that can be part of a schedule: a day, an hour, a part of the day, and the small words between. */
+const TIME_WORD = new RegExp(`^(?:${WEEK_DAY}|weekdays?|days?|at|on|in|the|and|every|each|morning|afternoon|evening|night|noon|midnight|am|pm|a\\.?m|p\\.?m|o'clock|\\d{1,2}|\\d{1,2}[:.]\\d{2}|\\d{1,2}(?:am|pm))$`, 'i');
 
 export interface NotchAgent {
   flowId: string;
