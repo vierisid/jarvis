@@ -309,8 +309,11 @@ describe('the one reading of a command inside another', () => {
       'Write-Output "x"; Remove-Item -Recurse x', 'Write-Output "Remove-Item x" | iex', 'Select-String "x" a.txt | Remove-Item']) expect(commandDeletes(command)).toBe(true);
   });
 
-  test('PowerShell\'s ri is Remove-Item wherever it stands, also inside a script block', () => {
-    for (const command of ['Get-ChildItem *.tmp | % { ri $_ }', 'Get-ChildItem *.tmp | ForEach-Object { ri $_ -Force }', 'Get-ChildItem *.tmp | % { Remove-Item $_ }']) expect([command, commandDeletes(command)]).toEqual([command, true]);
+  test('PowerShell\'s ri is Remove-Item wherever it stands, also inside a script block, with or without a space', () => {
+    for (const command of ['Get-ChildItem *.tmp | % { ri $_ }', 'Get-ChildItem *.tmp | ForEach-Object { ri $_ -Force }', 'Get-ChildItem *.tmp | % { Remove-Item $_ }',
+      'gci | % {ri $_}', 'sls x | % {del $_.Path}', 'gci | ForEach-Object{ri $_}', 'gci | Where-Object {ri $_}', 'foreach ($f in $files) { ri $f }']) expect([command, commandDeletes(command)]).toEqual([command, true]);
+    // A brace in another language's code is no script block.
+    for (const command of ["awk '{ rm = $1 }' f", "awk 'BEGIN { erase = 1 }'", "perl -ne '{ unlink = 1 }'", "jq '{ del: 1 }' a.json", '/usr/bin/ri Array']) expect([command, commandDeletes(command)]).toEqual([command, false]);
   });
 
   test('a command nested deeper than it is read, or given as base64 too long to read, is held to be a delete', () => {

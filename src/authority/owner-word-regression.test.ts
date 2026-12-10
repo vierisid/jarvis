@@ -382,6 +382,9 @@ const ROWS: readonly (readonly [string, boolean, boolean])[] = [
   // PowerShell's short name for Remove-Item inside a script block.
   ['Get-ChildItem *.tmp | % { ri $_ }', false, true],
   ['Get-ChildItem *.tmp | ForEach-Object { ri $_ -Force }', false, true],
+  ['gci | % {ri $_}', false, true],
+  ['sls x | % {del $_.Path}', false, true],
+  ['gci | ForEach-Object{ri $_}', false, true],
 ];
 
 /** What stays clean, as it was or as the readers of 9 December made it. */
@@ -425,6 +428,9 @@ const CLEAN: readonly string[] = [
   'Write-Output "Remove-Item is dangerous"', 'Write-Host "Remove-Item x"',
   // Review of R2-2: a backtick outside quotes closes the one before it, and what follows is a word, not another program.
   'echo `date` done', 'ls `pwd`/src', 'echo built `date` by `whoami`',
+  // A brace in awk's or perl's code opens no PowerShell script block.
+  "awk '{ rm = $1 }' f", "awk '{ del = $2 }' f", "awk '{ rd = 1 }' f", "awk 'BEGIN { erase = 1 }'", "awk '/x/ { rmdir = 1 }' f", "awk '{ shred = 1 }' f",
+  "perl -ne '{ unlink = 1 }'", "jq '{ del: 1 }' a.json", 'find . -name x -exec echo {} \\;', "sed 's/{ rm/x/' f",
 ];
 
 describe('what was asked before is asked now (security re-review of 9 December)', () => {

@@ -209,13 +209,13 @@ const PAST_THOSE = String.raw`\s*(?:${BEFORE_THE_WORD}){0,16}\\?`;
 
 /**
  * Where a command word can stand. For certain: at the start, after ; & | ( a
- * newline, a backtick or a block's brace (PowerShell's `% { ri $_ }`), or after a word that runs what follows. Perhaps:
+ * newline, a backtick or the brace of a PowerShell script block (`% {ri $_}`, ForEach-Object, Where-Object, `?`, `foreach (...)`), or after a word that runs what follows. Perhaps:
  * after a quote, or after the -c or /c that hands a command to a shell (a
  * quote may as well close what came before, and -c is an option of many
  * programs). Then past what changes nothing (above) and past the backslash
  * that steps round an alias (`\rm`).
  */
-const FOR_CERTAIN = String.raw`(?:^|[;&|(\n\`]|\{(?=\s)|\b(?:sudo|doas|xargs|exec|then|do|else)\s|-exec(?:dir)?\s)`;
+const FOR_CERTAIN = String.raw`(?:^|[;&|(\n\`]|(?:(?:^|[\s|;(])[%?]|\b(?:ForEach-Object|Where-Object)|\bforeach\s*\([^()]*\))\s*\{|\b(?:sudo|doas|xargs|exec|then|do|else)\s|-exec(?:dir)?\s)`;
 const PERHAPS = String.raw`(?:["']|(?:\/[ck]|-c|-command)\s+["']?)`;
 
 /** The verbs that remove, in a shell, in cmd and as PowerShell's short names; and those of them that are programs with a path. */
