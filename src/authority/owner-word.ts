@@ -3598,6 +3598,24 @@ export function ownerWordGuardReason(kinds: readonly GuardKind[]): string {
   return `this lowers ${list}, and this turn has read content you did not write, so it is always asked about`;
 }
 
+/**
+ * Whether an approval's reason is one the owner's word asks with after outside content (a send not asked for or to
+ * somebody not named, a click nothing can look at, a guard lowered), as the gate wrote it (`<tool>: <reason>`). Its
+ * question is then asked in fixed words, not a model's paraphrase of arguments that outside content may have written
+ * (owner, 10 Dec 2026; notch/approvals.ts, `notchApprovalHeadline`).
+ */
+export function ownerWordAskedAfterOutside(reason: string): boolean {
+  const said = reason.replace(/^[\w.-]+: /, '');
+  const fixed = [OWNER_WORD_BLIND_REASON, OWNER_WORD_UNNAMED_REASON, OWNER_WORD_STRANGER_REASON, ...(Object.keys(ACT_SAID) as OwnerAct[]).map(ownerWordUnaskedReason)];
+  return fixed.includes(said) || ownerWordGuardsLowered(reason) !== null;
+}
+
+/** The protections an approval's reason says a change lowers, as `ownerWordGuardReason` named them; null when it says none. */
+export function ownerWordGuardsLowered(reason: string): string | null {
+  const said = /^this lowers (.+), and this turn has read content you did not write, so it is always asked about$/.exec(reason.replace(/^[\w.-]+: /, ''));
+  return said ? said[1]! : null;
+}
+
 /** The guards a call changes, for the question it brings: a settings call's, or a command's. */
 function callGuards(toolName: string, params: Record<string, unknown>): GuardKind[] {
   const command = callCommand(toolName, params);

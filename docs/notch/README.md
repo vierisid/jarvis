@@ -218,7 +218,13 @@ What holds for all of them:
     that steered the agent cannot also word the question. When it has no
     answer in four seconds the question is the kind of thing it is ("Run a
     command on this computer?"). On such a sheet yes approves, Esc is a no,
-    and a click somewhere else is neither.
+    and a click somewhere else is neither. A question asked because the
+    turn read outside content (a send not asked for or to somebody not
+    named, a click nothing can look at, a guard lowered) is asked in fixed
+    words, never the model's: the kind of thing it is, and the protection
+    it lowers ("Run a command on this computer? It lowers the firewall.")
+    (owner, 10 Dec 2026: the arguments the model words are what that
+    content may have written; `notchApprovalHeadline`).
 39. **The notch may approve what has to be reviewed on screen.** The product
     lets only the dashboard approve a browser or desktop action, because a
     chat reply or a toast cannot show what it would do. The notch is on the
@@ -4553,8 +4559,9 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   payment (44). What that gives up is written there. In every other kind of
   turn, after an app was opened or a window, a page or a file was read,
   every command that follows is still asked about.
-- The plain words of an approval are a model's. They can be wrong. The exact
-  action under them is what is approved.
+- The plain words of an approval are a model's (but fixed words for one asked
+  after outside content). They can be wrong. The exact action under them is
+  what is approved.
 - A second instruction while one is running is not queued: it is not
   started, and the notch says what is still running.
 - "What was understood" in the ledger is a second, small model's one

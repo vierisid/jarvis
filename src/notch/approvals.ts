@@ -48,6 +48,7 @@ import { approvalIntentParts, boundedApprovalLabel, toastColumns, toastLookAlike
 import { approvalDashboardOnly, approvalIntentFromContext, approvalNeedsClick, executionState } from '../authority/approval.ts';
 import type { ApprovalRequest } from '../authority/approval.ts';
 import { approvalIsWatched } from '../authority/approval-provenance.ts';
+import { ownerWordAskedAfterOutside, ownerWordGuardsLowered } from '../authority/owner-word.ts';
 import type { ApprovalDecisionOutcome } from '../daemon/approval-decision.ts';
 import { impactFromCategory } from '../roles/authority.ts';
 import { notchAskedHow, type NotchActions } from './actions.ts';
@@ -117,6 +118,18 @@ export function notchApprovalPlace(place: string | null | undefined): string | n
 }
 
 /** What is asked when nobody could say it in plain words: by what kind of thing it is. */
+/**
+ * The question of a request the owner's word asked about after outside content (a send not asked for, a click nothing
+ * can look at, a guard lowered): fixed words, the kind of thing it is and the protection it lowers, never a model's
+ * paraphrase of arguments that the outside content may have written (owner, 10 Dec 2026, R2-6). Null for any other.
+ */
+export function notchApprovalHeadline(request: Pick<ApprovalRequest, 'action_category' | 'reason'>): string | null {
+  if (!ownerWordAskedAfterOutside(request.reason)) return null;
+  const kind = notchApprovalFallback(request);
+  const guards = ownerWordGuardsLowered(request.reason);
+  return guards ? `${kind} It lowers ${guards}.` : kind;
+}
+
 export function notchApprovalFallback(request: Pick<ApprovalRequest, 'action_category'>): string {
   switch (request.action_category) {
     case 'execute_command': return 'Run a command on this computer?';
@@ -326,8 +339,12 @@ export function attachNotchApprovals(inbox: NotchInbox, deps: NotchApprovalDeps)
 
   /** Has the plain words fetched for a request that will be shown with them. Never waits longer than `wordsMs`. */
   function prepare(request: ApprovalRequest): Promise<void> {
+    if (words.has(request.id) || notchApprovalWay(request) !== 'sheet') return Promise.resolve();
+    // Asked after outside content: its fixed words, and no paraphrase is asked for.
+    const fixed = notchApprovalHeadline(request);
+    if (fixed !== null) { words.set(request.id, fixed); return Promise.resolve(); }
     const describe = deps.describe;
-    if (!describe || words.has(request.id) || notchApprovalWay(request) !== 'sheet') return Promise.resolve();
+    if (!describe) return Promise.resolve();
     const running = preparing.get(request.id);
     if (running) return running;
     const made = new Promise<void>((resolve) => {
@@ -402,7 +419,7 @@ export function attachNotchApprovals(inbox: NotchInbox, deps: NotchApprovalDeps)
   };
 
   /** The question a request is asked with: its plain words, or what kind of thing it is. */
-  const question = (request: ApprovalRequest): string => words.get(request.id) ?? notchApprovalFallback(request);
+  const question = (request: ApprovalRequest): string => words.get(request.id) ?? notchApprovalHeadline(request) ?? notchApprovalFallback(request);
 
   const pendingRequest = (requestId: string): ApprovalRequest | null => {
     const request = deps.approvalManager.getRequest(requestId);
