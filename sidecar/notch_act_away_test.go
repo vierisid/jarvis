@@ -116,6 +116,31 @@ func TestActingIsAwayWhilePaused(t *testing.T) {
 	}
 }
 
+// A step's find that would bring its window forward does not, while paused
+// or where the person never watches (S8): the focus stays where it is.
+func TestAWindowIsNotBroughtForwardWhileNothingMayBeDone(t *testing.T) {
+	act := notchAct{Do: "find", Win: actIn(0x11, 100, 640, 480), App: "excel.exe", Front: true}
+	for _, p := range []func(w *actWorld) actPlatform{
+		func(w *actWorld) actPlatform { return actWinFake{w} },
+		func(w *actWorld) actPlatform { return actMacFake{w} },
+	} {
+		w := actDesk()
+		paused := func(app, title string) string { return "paused" }
+		result, _, _ := notchActor{p: p(w), hands: w.lookHands(), away: actAway, acts: paused, sleep: w.sleep}.run(act)
+		if got := result.Result.(map[string]any); got["done"] != false || got["why"] != "paused" || len(w.did) != 0 || w.fg != 0x10 {
+			t.Errorf("find while paused: %v, did %q, front 0x%x", got, w.did, w.fg)
+		}
+		// Without front it only finds the window, and that is no act.
+		w = actDesk()
+		find := act
+		find.Front = false
+		result, _, _ = notchActor{p: p(w), hands: w.lookHands(), away: actAway, acts: paused, sleep: w.sleep}.run(find)
+		if got := result.Result.(map[string]any); got["done"] != true {
+			t.Errorf("a find that brings nothing forward: %v", got)
+		}
+	}
+}
+
 // A Store app on Windows lives in a frame of ApplicationFrameHost. The list
 // holds the program inside, as the where-observer names it, and a step in
 // that window is judged by that name too (S1).

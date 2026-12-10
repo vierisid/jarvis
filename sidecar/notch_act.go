@@ -258,6 +258,10 @@ func (a notchActor) find(act notchAct) (*RPCResult, error) {
 	// may refuse, and then the step that needs it says so.
 	found := func(win actWin) (*RPCResult, error) {
 		if act.Front {
+			// Bringing a window forward is acting on it (S8).
+			if refusal := a.actsInWin(win); refusal != nil {
+				return actRefuse(act, refusal)
+			}
 			if asked, front := a.p.BringForward(win); asked {
 				log.Printf("[notch] act: the window of a job was brought forward: %v", front)
 			}
