@@ -89,6 +89,8 @@ const RESERVED_NAME_WORDS = new Set([
   'everyone', 'everybody', 'all', 'team', 'anyone', 'anybody', 'someone', 'somebody', 'nobody', 'noone', 'none',
   'people', 'staff', 'group', 'others', 'other', 'both', 'each', 'every', 'the', 'a', 'an', 'some', 'any', 'no', 'one',
   'rest', 'guys', 'folks', 'crew', 'yall', "y'all", 'ya', 'u', 'thee', 'whoever', 'whomever',
+  // Family and work: "tell mom ...", "tell the client ..." (the owner, 10 December 2026).
+  'mom', 'mum', 'dad', 'wife', 'husband', 'honey', 'boss', 'client', 'clients', 'customer', 'customers',
   // The product.
   'pillow', 'jarvis', 'notch', NOTCH_NAME.toLowerCase(),
 ]);
