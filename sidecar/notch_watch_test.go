@@ -810,7 +810,7 @@ func TestEachFormAPasteCanTake(t *testing.T) {
 	}
 	// A list: one line a row.
 	plain, html, _ = pasteFlavours(with("list"))
-	if plain != "- Acme · 1,200.00 · paid\r\n- Lumen <Studio> · 430.33 · late & chased" {
+	if plain != "* Acme · 1,200.00 · paid\r\n* Lumen <Studio> · 430.33 · late & chased" {
 		t.Fatalf("as a list, plain: %q", plain)
 	}
 	if html != "<ul><li>Acme · 1,200.00 · paid</li><li>Lumen &lt;Studio&gt; · 430.33 · late &amp; chased</li></ul>" {

@@ -1179,11 +1179,13 @@ func pasteAligned(rows [][]string) string {
 	return strings.Join(lines, "\r\n")
 }
 
-// pasteBullets is rows as a list in plain words: one line a row.
+// pasteBullets is rows as a list in plain words: one line a row. The bullet
+// is "* ", not "- ": a sheet takes each line as a cell, and works out one
+// that begins with "-" ("- WEBSERVICE(...)" is a formula).
 func pasteBullets(rows [][]string) string {
 	lines := make([]string, len(rows))
 	for i, row := range rows {
-		lines[i] = "- " + strings.Join(row, " · ")
+		lines[i] = "* " + strings.Join(row, " · ")
 	}
 	return strings.Join(lines, "\r\n")
 }
