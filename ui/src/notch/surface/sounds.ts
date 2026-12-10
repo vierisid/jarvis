@@ -13,6 +13,9 @@ export interface Sounds {
 
 type AudioCtor = new () => AudioContext;
 
+/** What the person does on the page that lets a webview's sound begin. */
+const WAKERS = ['pointerdown', 'keydown'] as const;
+
 export function createSounds(): Sounds {
   let ac: AudioContext | null = null, on = false;
   const tone = (ctx: AudioContext, t: number, f: number, d: number, at = 0, type: OscillatorType = 'sine', g = .05) => {
@@ -20,6 +23,13 @@ export function createSounds(): Sounds {
     o.type = type; o.frequency.value = f;
     v.gain.setValueAtTime(0.0001, t + at); v.gain.linearRampToValueAtTime(g, t + at + .008); v.gain.exponentialRampToValueAtTime(.0001, t + at + d);
     o.connect(v).connect(ctx.destination); o.start(t + at); o.stop(t + at + d + .03);
+  };
+  /** A context that is suspended is asked to go on. */
+  const wake = (): void => {
+    if (ac && ac.state === 'suspended') void ac.resume().catch(() => {});
+  };
+  const unwake = (): void => {
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') for (const event of WAKERS) window.removeEventListener(event, wake, true);
   };
   return {
     sfx(kind) {
@@ -30,7 +40,11 @@ export function createSounds(): Sounds {
           const Ctor = w.AudioContext ?? w.webkitAudioContext;
           if (!Ctor) return;
           ac = new Ctor();
+          // The notch's window is seldom the one in front, and a webview may start a context suspended until the
+          // person does something on the page: it is woken then too (the review of 10 December 2026).
+          if (typeof window.addEventListener === 'function') for (const event of WAKERS) window.addEventListener(event, wake, true);
         }
+        wake();
         const ctx = ac, t = ctx.currentTime;
         if (kind === 'yes') tone(ctx, t, 520, .09);
         else if (kind === 'done') { tone(ctx, t, 660, .12); tone(ctx, t, 880, .18, .09); }
@@ -41,6 +55,6 @@ export function createSounds(): Sounds {
       } catch { /* no audio here; stay silent */ }
     },
     set(next) { on = next; },
-    stop() { on = false; if (ac) { void ac.close().catch(() => {}); ac = null; } },
+    stop() { on = false; unwake(); if (ac) { void ac.close().catch(() => {}); ac = null; } },
   };
 }
