@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import type { MailThought } from './proposer.ts';
 import { MailStore, mailProposalId } from './store.ts';
+import { MailSignedOut } from './tab.ts';
 import { mailKnownPeople, mailPerson, type MailMessage, type MailPerson, type MailThread } from './thread.ts';
 import { MAIL_KNOWN_BACKFILL_DAYS, MAIL_KNOWN_BACKFILL_PAGES, MAIL_KNOWN_BACKFILL_READ, MailWatch, mailCandidate, mailSignature, type MailListed, type MailReader } from './watch.ts';
 
@@ -613,7 +614,7 @@ describe('who is on some threads, for the people known', () => {
 // The owner, 9 December 2026: after the people known by name came to be those he wrote to, rows kept from before are
 // known by address only, and every send by name to them was asked about. So, once, three months of his Sent are read.
 describe('the once-only read of his Sent for whom he writes to', () => {
-  function sentWorld(count: number, paused?: () => boolean) {
+  function sentWorld(count: number, paused?: () => boolean, reading?: (rows: MailListed[], call: number, patient: boolean) => MailThread[] | null) {
     const store = new MailStore(new Database(':memory:'));
     const own = Array.from({ length: count }, (_one, at) => thread(`19a1b2c3d4e6${String(at).padStart(4, '0')}`, [message(me, 30 + at, 'Ciao.', { to: [mailPerson(`Person ${at}`, `p${at}@corp.example`)], cc: [] })]));
     const asked: { days: number; pages: number | undefined }[] = [];
@@ -623,7 +624,11 @@ describe('the once-only read of his Sent for whom he writes to', () => {
       reader: async () => ({ through: 'browser', reader: {
         owner: async () => me.address,
         list: async () => [],
-        read: async (rows) => { reads.push(rows.length); return rows.map((row) => own.find((one) => one.id === row.id)!).filter(Boolean); },
+        read: async (rows, options) => {
+          reads.push(rows.length);
+          const all = rows.map((row) => own.find((one) => one.id === row.id)!).filter(Boolean);
+          return reading?.(rows, reads.length, options?.patient === true) ?? all;
+        },
         sent: async (days, pages) => { asked.push({ days, pages }); return own.map((one) => listed(one)); },
       } }),
       store,
@@ -700,6 +705,42 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     expect(w.store.backfilled('known')).toBe(false);
     resumed = true;
     await watch.look('sweep');
+    expect(w.store.backfilled('known')).toBe(true);
+  });
+
+  // The review of 10 December 2026 (R6-1): a reading that gave nothing, or little, is not done, and is done again.
+  test('a reading that gives nothing back is not done, and stops at the first empty batch', async () => {
+    let failing = true;
+    // The voice read (24 threads in 4 batches) is left alone; every batch of the three months gives nothing.
+    const w = sentWorld(40, undefined, (_rows, call) => (failing && call > 4 ? [] : null));
+    const watch = w.make();
+    await watch.look('sweep');
+    expect(w.store.backfilled('known')).toBe(false);
+    expect(w.reads.length).toBe(5);
+    failing = false;
+    await watch.look('sweep');
+    expect(w.store.backfilled('known')).toBe(true);
+  });
+
+  test('a reading of which only part came back is not done', async () => {
+    // Every batch of the three months gives half of what it was asked for.
+    const w = sentWorld(40, undefined, (rows, call) => (call > 4 ? rows.slice(0, Math.ceil(rows.length / 2)).map((row) => thread(row.id, [message(me, 30, 'Ciao.', { to: [leo], cc: [] })])) : null));
+    await w.make().look('sweep');
+    expect(w.store.backfilled('known')).toBe(false);
+  });
+
+  test('a mailbox signed out in the middle of it leaves it not done', async () => {
+    const w = sentWorld(40, undefined, (_rows, call) => { if (call > 6) throw new MailSignedOut(); return null; });
+    await w.make().look('sweep');
+    expect(w.store.backfilled('known')).toBe(false);
+  });
+
+  test('it asks the reader to be patient, and the voice read does not', async () => {
+    const patience: boolean[] = [];
+    const w = sentWorld(40, undefined, (_rows, _call, patient) => { patience.push(patient); return null; });
+    await w.make().look('sweep');
+    expect(patience.slice(0, 4)).toEqual([false, false, false, false]);
+    expect(patience.slice(4).every(Boolean)).toBe(true);
     expect(w.store.backfilled('known')).toBe(true);
   });
 });
