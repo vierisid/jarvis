@@ -292,7 +292,8 @@ export function startNotch(late: NotchLate): void {
     // on the machine the answer came from. A desktop app that cannot do it opens nothing.
     const notchOpenUrl = async (sidecarId: string | null, url: string): Promise<boolean> => {
       if (!/^https:\/\//i.test(url)) return false;
-      const target = sidecarId ?? sidecarManager.getConnectedSidecars()[0]?.id ?? null;
+      // For no machine in particular: the first that is not Linux, whose switch is kept off (owner, 10 Dec 2026).
+      const target = sidecarId ?? sidecarManager.getConnectedSidecars().filter(notchMachine)[0]?.id ?? null;
       if (!target) return false;
       try {
         await sidecarManager.dispatchRPC(target, 'notch.open_url', { url });

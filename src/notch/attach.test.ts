@@ -276,5 +276,9 @@ describe('machines that can have the notch', () => {
     const card = src.slice(src.indexOf('card: {'), src.indexOf('hide:', src.indexOf('card: {')));
     expect(card).toContain('getConnectedSidecars().filter(notchMachine)');
     expect(card).toContain("'panel.spawn'");
+    // The sign-in page in the person's browser, for no machine in particular: not a Linux one, which refuses it.
+    const openUrl = src.slice(src.indexOf('const notchOpenUrl'), src.indexOf("'notch.open_url'", src.indexOf('const notchOpenUrl')));
+    expect(openUrl).toContain('getConnectedSidecars().filter(notchMachine)[0]');
+    expect(openUrl).not.toContain('getConnectedSidecars()[0]');
   });
 });
