@@ -62,8 +62,8 @@ import { attachNotchPrefs } from './prefs.ts';
 import type { NotchLine, NotchWord } from './protocol.ts';
 import { attachNotchPut } from './put.ts';
 import { NOTCH_INTENT_ACTS_GUARDED, NOTCH_INTENT_BANDS, matchingIntents, notchOwnFirst, type NotchIntent } from './intents.ts';
-import { notchIntents, notchRead, notchSide, type NotchSideRouters } from './real.ts';
-import { createNotchIntentReader, intentReadSystem } from './intent-read.ts';
+import { notchIntents, notchRead, notchScreenThings, notchSide, type NotchSideRouters } from './real.ts';
+import { createNotchIntentReader, intentReadMessages, intentReadScreen, intentReadSystem } from './intent-read.ts';
 import { attachNotchSaid, saidWhen, saidWords } from './said.ts';
 import { NotchSettings } from './settings.ts';
 import { attachNotchStanding } from './standing.ts';
@@ -400,7 +400,9 @@ async function world(contexts: ReadonlySet<Context>) {
     paused: () => emergency.state !== 'normal',
     side,
     read: (text, how) => {
-      const reading = notchRead({ teach, people, reader, routers, app: () => front.app }, text, how);
+      // As ./real.ts puts it, with the window's title and the names of what can be clicked in it (owner decision B15).
+      const screen = () => Promise.resolve({ title: front.window_title, things: notchScreenThings(front) });
+      const reading = notchRead({ teach, people, reader, routers, app: () => front.app, screen }, text, how);
       if (!reading) return null;
       return reading.then((got) => {
         if (!got) return null;
@@ -694,6 +696,8 @@ const matchedRows: { n: number; sentence: string; ids: string[] }[] = [];
 const sentRows: { n: number; sentence: string; app: string; rules: string[]; messages: { role: string; content: string }[] }[] = [];
 /** Every intent of the table as it was handed over, by its id: kept from the worlds the rows were decided in. */
 const tableSeen = new Map<string, NotchIntent>();
+/** The order of the table in each world a row was decided in, by id. */
+const tableOrders: string[][] = [];
 const printed = new Map<number, string>();
 const show = (row: Row, now: string): void => { printed.set(row.n, `${row.sentence} => ${now}${row.wrong === null ? '' : `  ## wrong: ${row.wrong}`}`); };
 
@@ -713,7 +717,10 @@ describe('what a sentence means today', () => {
         try {
           now = await made.decide(row.sentence);
           for (const one of made.table()) tableSeen.set(one.id, one);
-          for (const messages of made.seen.sent) sentRows.push({ n: row.n, sentence: row.sentence, app: made.front.app, rules: [intentReadSystem(made.table(), false), intentReadSystem(made.table(), true)], messages });
+          tableOrders.push(made.table().map((one) => one.id));
+          // The rules: with no colleague, with colleagues, and with the screen beside the sentence (B15).
+          const screenRules = intentReadMessages({ text: '', table: made.table(), app: null, screen: { title: 'a window' } })[0]!.content;
+          for (const messages of made.seen.sent) sentRows.push({ n: row.n, sentence: row.sentence, app: made.front.app, rules: [intentReadSystem(made.table(), false), intentReadSystem(made.table(), true), screenRules], messages });
           const matched = made.seen.matched.filter((one) => one.text === row.sentence).at(-1);
           if (matched) matchedRows.push({ n: row.n, sentence: row.sentence, ids: matched.ids });
         } finally { made.stop(); }
@@ -883,13 +890,17 @@ describe('the table of intents, as the parts hand it over', () => {
     // And nothing is declared that no row shows: an overlap that is claimed has a sentence in the file.
     const declared = [...tableSeen.values()].flatMap((one) => (Array.isArray(one.over) ? one.over.map((other: string) => `${one.id} over ${other}`) : []));
     expect(declared.filter((pair) => !witnessed.has(pair))).toEqual([]);
-    // An intent that is named in `over` is one there is, and stands further down.
-    const order = [...tableSeen.keys()];
+    // An intent that is named in `over` is one there is, and stands further down, in every table that has them both.
     for (const one of tableSeen.values()) {
       if (!Array.isArray(one.over)) continue;
-      for (const other of one.over) expect([one.id, other, tableSeen.has(other)]).toEqual([one.id, other, true]);
+      for (const other of one.over) {
+        expect([one.id, other, tableSeen.has(other)]).toEqual([one.id, other, true]);
+        const both = tableOrders.filter((order) => order.includes(one.id) && order.includes(other));
+        expect([one.id, other, both.length > 0]).toEqual([one.id, other, true]);
+        for (const order of both) expect([one.id, other, order.indexOf(other) > order.indexOf(one.id)]).toEqual([one.id, other, true]);
+      }
     }
-    expect(order.length).toBeGreaterThan(20);
+    expect(tableSeen.size).toBeGreaterThan(20);
   });
 
   test('the bands are asked in their order, and a reply to a question is asked of the control band only', async () => {
@@ -991,28 +1002,41 @@ describe('the reading of a sentence the fixed words missed', () => {
     } finally { made.stop(); }
   });
 
-  test('all that was ever sent to the model, over every row: the rules, the app\'s name, the names the sentence has, the sentence', () => {
+  test('all that was ever sent to the model, over every row: the rules, the app\'s name, the screen as outside content, the names the sentence has, the sentence', () => {
     expect(sentRows.length).toBeGreaterThan(100);
-    const window = ['Payouts', 'Save as', 'Inbox - Mail', 'Browser', 'MenuItem', 'DataItem', 'control_type', 'rect', 'Vera', 'Tony', 'northwind', 'lumen', 'Deck for Thursday'];
+    // What is of the window in front: only inside the one block of outside content, and never beside colleagues.
+    const window = ['Payouts', 'Save as', 'Inbox - Mail', 'Browser'];
+    // What is never sent at all: how the window is described, the organisation's owner, the agents, the mail that is open.
+    const never = ['MenuItem', 'DataItem', 'control_type', 'rect', 'A1', 'Vera', 'Tony', 'northwind', 'lumen', 'Deck for Thursday'];
+    const screenOf = { excel: intentReadScreen({ title: 'Payouts - Excel', things: ['File', 'Close', 'Save as'] }), chrome: intentReadScreen({ title: 'Inbox - Mail - Browser', things: [] }) };
+    let shown = 0;
     for (const sent of sentRows) {
       expect([sent.n, sent.messages.length, sent.messages[0]!.role, sent.messages[1]!.role]).toEqual([sent.n, 2, 'system', 'user']);
-      // The rules are the table's own, and say nothing of this sentence or this window.
-      expect([sent.n, sent.rules.includes(sent.messages[0]!.content)]).toEqual([sent.n, true]);
-      const asked = /^App in front: (excel|chrome)\n\n(?:Colleagues the sentence names:\n((?:\d\. (?:Leo|Anna|Sam)\n?)+)\n\n)?The owner's sentence:\n<<<\n([^\n]*)\n>>>$/.exec(sent.messages[1]!.content);
+      const asked = /^App in front: (excel|chrome)\n\n(?:(\[Content from the screen in front of the owner\.[^\n]*\]\n<<<UNTRUSTED_CONTENT (\S+) source="the screen in front of the owner"\n([\s\S]*?)\n\3 UNTRUSTED_CONTENT>>>)\n\n)?(?:Colleagues the sentence names:\n((?:\d\. (?:Leo|Anna|Sam)\n?)+)\n\n)?The owner's sentence:\n<<<\n([^\n]*)\n>>>$/.exec(sent.messages[1]!.content);
       expect([sent.n, asked !== null]).toEqual([sent.n, true]);
-      expect([sent.n, asked![1]]).toEqual([sent.n, sent.app]);
+      const [, app, block, , screen, names, sentence] = asked!;
+      expect([sent.n, app]).toEqual([sent.n, sent.app]);
+      // The rules are the table's own, and say nothing of this sentence or this window: with the screen's rule when it is shown.
+      expect([sent.n, sent.messages[0]!.content]).toEqual([sent.n, sent.rules[block ? 2 : names ? 1 : 0]!]);
+      // The screen is shown exactly when no colleague is named, and it is the window in front, as ./real.ts reads it.
+      expect([sent.n, block !== undefined]).toEqual([sent.n, names === undefined]);
+      if (block) { shown++; expect([sent.n, screen]).toEqual([sent.n, screenOf[app as 'excel' | 'chrome']]); }
       // The sentence is the row's own, or the one that sets a reply's scene.
-      expect([sent.n, [sent.sentence, 'Draft a mail to Sam about the offsite'].includes(asked![3]!)]).toEqual([sent.n, true]);
+      expect([sent.n, [sent.sentence, 'Draft a mail to Sam about the offsite'].includes(sentence!)]).toEqual([sent.n, true]);
       // A colleague is named to the model only when the sentence names them.
-      for (const name of (asked![2] ?? '').split('\n').filter(Boolean).map((line) => line.replace(/^\d\. /, ''))) expect([sent.n, name, asked![3]!.includes(name)]).toEqual([sent.n, name, true]);
-      // Nothing of the window in front, of the organisation's owner, of the agents or of the mail that is open.
-      for (const word of window) expect([sent.n, word, sent.messages[1]!.content.includes(word)]).toEqual([sent.n, word, false]);
+      for (const name of (names ?? '').split('\n').filter(Boolean).map((line) => line.replace(/^\d\. /, ''))) expect([sent.n, name, sentence!.includes(name)]).toEqual([sent.n, name, true]);
+      const outside = sent.messages[1]!.content.replace(block ?? '', '');
+      for (const word of window) expect([sent.n, word, outside.includes(word)]).toEqual([sent.n, word, false]);
+      for (const word of never) expect([sent.n, word, sent.messages[1]!.content.includes(word)]).toEqual([sent.n, word, false]);
     }
+    expect(shown).toBeGreaterThan(50);
     // The part of the rules about colleagues is there exactly when the sentence names one.
     for (const sent of sentRows) expect([sent.n, sent.messages[0]!.content.includes('colleagues')]).toEqual([sent.n, sent.messages[1]!.content.includes('Colleagues the sentence names')]);
   });
 
-  test('a question that is not about the screen: nothing of the window is read, and nothing of it is sent', async () => {
+  // The reading itself is told the window's title and the names of what can be clicked (B15, checked above): what is
+  // not done is pointing, which reads the window's whole list and a picture of it.
+  test('a question that is not about the screen: the window is not pointed at, and no list or picture of it is read or sent', async () => {
     for (const state of [[], ['browser']] as Context[][]) {
       for (const sentence of ['how do I cook rice', 'where is my phone', 'come si dice ciao in giapponese']) {
         const made = await world(new Set(state));
