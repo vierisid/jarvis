@@ -35,7 +35,7 @@ const text = (parts: NotchPart[] | undefined): string => (parts ?? []).map((part
 
 function harness(options: {
   /** What the desktop app answers when asked to listen. */
-  listen?: (ask: { on: boolean; id: string; far: boolean }) => { listening?: boolean; far?: boolean; why?: string } | null;
+  listen?: (ask: { on: boolean; id: string; far: boolean }) => { listening?: boolean; far?: boolean; why?: string } | null | Promise<{ listening?: boolean; far?: boolean; why?: string } | null>;
   heard?: string[];
   think?: (messages: { role: string; content: string }[]) => string | Promise<string>;
   stt?: false;
@@ -586,6 +586,62 @@ describe('stopping everything stops the listening', () => {
     void h.calls.ended();
     await settle();
     expect(h.calls.store.recent()[0]).toMatchObject({ missedMs: 12 * 60_000 });
+  });
+
+  // Review of 10 December 2026, R3-3: the microphone answers slowly (its first permission prompt) and meanwhile
+  // the call ends, everything is stopped, or the notch stops. What was opened is closed again.
+  describe('while the microphone is being opened', () => {
+    const slow = () => {
+      let open: (() => void) | null = null;
+      let paused = false;
+      const h = harness({ paused: () => paused, listen: () => new Promise((resolve) => { open = () => resolve({ listening: true, far: false, why: '' }); }) });
+      return { h, open: async () => { open!(); await settle(); }, pause: (on: boolean) => { paused = on; h.pause(on); } };
+    };
+    const legs = (h: ReturnType<typeof harness>) => h.state.asked.map((ask) => `${ask.on ? 'on' : 'off'} ${ask.id}`);
+
+    test('the call ends: the leg is closed, nothing is listened to, and it never says it listens', async () => {
+      const { h, open } = slow();
+      await h.begins();
+      await h.answer('yes');
+      void h.calls.ended();
+      await settle();
+      await open();
+      const leg = h.state.asked[0]!.id;
+      expect(legs(h)).toEqual([`on ${leg}`, `off ${leg}`]);
+      expect(h.calls.listening()).toBe(false);
+      expect(h.state.eye).toBe(false);
+      expect(h.said()).not.toContain('Listening');
+    });
+
+    test('everything is stopped: the leg is closed, and waking opens a new one', async () => {
+      const { h, open, pause } = slow();
+      await h.begins();
+      await h.answer('yes');
+      pause(true);
+      await settle();
+      await open();
+      const first = h.state.asked[0]!.id;
+      expect(legs(h)).toEqual([`on ${first}`, `off ${first}`]);
+      expect(h.calls.listening()).toBe(false);
+      expect(h.state.eye).toBe(false);
+      pause(false);
+      await settle();
+      await open();
+      expect(h.state.asked.at(-1)).toMatchObject({ on: true });
+      expect(h.state.asked.at(-1)!.id).not.toBe(first);
+      expect(h.calls.listening()).toBe(true);
+    });
+
+    test('the notch stops: the leg is closed', async () => {
+      const { h, open } = slow();
+      await h.begins();
+      await h.answer('yes');
+      h.calls.stop();
+      await open();
+      const leg = h.state.asked[0]!.id;
+      expect(legs(h)).toEqual([`on ${leg}`, `off ${leg}`]);
+      expect(h.calls.listening()).toBe(false);
+    });
   });
 
   test('a piece that arrives while everything is stopped is not made into words', async () => {

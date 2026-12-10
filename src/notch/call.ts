@@ -463,9 +463,17 @@ export function attachNotchCalls(port: NotchCallPort, deps: NotchCallDeps): Notc
   /** Asks the desktop app to listen. Comes back with what is open, or why not. */
   async function begin(call: Live): Promise<{ ok: true; far: boolean } | { ok: false; why: string }> {
     call.leg++;
+    const leg = legId(call);
     let got: Awaited<ReturnType<NotchCallDeps['listen']>> = null;
-    try { got = await deps.listen(call.sidecarId, { on: true, id: legId(call), far: call.farAsked }); } catch { got = null; }
+    try { got = await deps.listen(call.sidecarId, { on: true, id: leg, far: call.farAsked }); } catch { got = null; }
     if (!got || got.listening !== true) return { ok: false, why: typeof got?.why === 'string' && got.why ? got.why : 'error' };
+    // The call ended, everything was stopped or the notch stopped while the microphone was being opened: what
+    // was opened is closed again at once, and nothing is listened to (end() saw nothing open to close).
+    if (stopped || live !== call || deps.paused?.()) {
+      void Promise.resolve().then(() => deps.listen(call.sidecarId, { on: false, id: leg, far: false })).catch(() => {});
+      if (live === call && call.deafSince === null) call.deafSince = now();
+      return { ok: false, why: 'ended' };
+    }
     call.open = true;
     call.far = got.far === true;
     if (call.deafSince !== null) { call.missedMs += Math.max(0, now() - call.deafSince); call.deafSince = null; }
@@ -851,6 +859,9 @@ export function attachNotchCalls(port: NotchCallPort, deps: NotchCallDeps): Notc
     live = call;
     store.open(call.id, now(), false);
     const got = await begin(call);
+    // Ended or stopped while it was being opened: nothing is said. The call's end writes it down, and a wake
+    // opens it again.
+    if (!got.ok && got.why === 'ended') { log('[notch] a call ended or everything was stopped while the microphone was being opened'); return true; }
     if (!got.ok) {
       live = null;
       store.forget(call.id);
