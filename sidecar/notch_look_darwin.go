@@ -352,30 +352,34 @@ static CALayer *jarvis_look_plate(NSString *text, CGRect about) {
 }
 
 static void jarvis_look_tag(const char *utf8, double x, double y, double w, double h) {
-	NSString *text = utf8 != NULL ? [NSString stringWithUTF8String:utf8] : nil;
-	jarvis_look_on_main(^{
-		jarvis_look_drop(gLookTag);
-		gLookTag = nil;
-		if (gLookWin == nil || gLookRoot == nil || text == nil || text.length == 0) return;
-		gLookTag = jarvis_look_plate(text, CGRectMake(x, y, w, h));
-		[gLookRoot addSublayer:gLookTag];
-	});
+	@autoreleasepool {
+		NSString *text = utf8 != NULL ? [NSString stringWithUTF8String:utf8] : nil;
+		jarvis_look_on_main(^{
+			jarvis_look_drop(gLookTag);
+			gLookTag = nil;
+			if (gLookWin == nil || gLookRoot == nil || text == nil || text.length == 0) return;
+			gLookTag = jarvis_look_plate(text, CGRectMake(x, y, w, h));
+			[gLookRoot addSublayer:gLookTag];
+		});
+	}
 }
 
 // The words beside the person's own pointer: what would be put here. No words takes them away.
 static void jarvis_look_hover(const char *utf8, double x, double y, double sx, double sy, double sw, double sh) {
-	NSString *text = utf8 != NULL ? [NSString stringWithUTF8String:utf8] : nil;
-	jarvis_look_on_main(^{
-		jarvis_look_drop(gLookHover);
-		gLookHover = nil;
-		if (text == nil || text.length == 0) {
-			jarvis_look_rest();
-			return;
-		}
-		jarvis_look_ensure(CGRectMake(sx, sy, sw, sh));
-		gLookHover = jarvis_look_plate(text, CGRectMake(x - 10, y - 10, 20, 20));
-		[gLookRoot addSublayer:gLookHover];
-	});
+	@autoreleasepool {
+		NSString *text = utf8 != NULL ? [NSString stringWithUTF8String:utf8] : nil;
+		jarvis_look_on_main(^{
+			jarvis_look_drop(gLookHover);
+			gLookHover = nil;
+			if (text == nil || text.length == 0) {
+				jarvis_look_rest();
+				return;
+			}
+			jarvis_look_ensure(CGRectMake(sx, sy, sw, sh));
+			gLookHover = jarvis_look_plate(text, CGRectMake(x - 10, y - 10, 20, 20));
+			[gLookRoot addSublayer:gLookHover];
+		});
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -478,33 +482,35 @@ static void jarvis_look_hand_fly(int n, double fx, double fy, double tx, double 
 // the pointer has landed, and a few words are put beside it when it is closed.
 static void jarvis_look_ring(double x, double y, double w, double h, double afterSeconds, const char *utf8,
 	double sx, double sy, double sw, double sh) {
-	NSString *text = utf8 != NULL ? [NSString stringWithUTF8String:utf8] : nil;
-	jarvis_look_on_main(^{
-		jarvis_look_ink_clear_impl();
-		jarvis_look_ring_clear_impl();
-		jarvis_look_ensure(CGRectMake(sx, sy, sw, sh));
-		int gen = gLookRingGen;
-		CGRect about = CGRectInset(jarvis_look_local_rect(x, y, w, h), -6, -6);
-		CGPathRef path = CGPathCreateWithRoundedRect(about, MIN(10, about.size.width / 2), MIN(10, about.size.height / 2), NULL);
-		CAShapeLayer *ring = jarvis_look_stroke(jarvis_look_citron(0.62), 9.6);
-		ring.path = path;
-		CGPathRelease(path);
-		CABasicAnimation *draw = jarvis_look_move(@"strokeEnd", @(0.0), @(1.0), 0.28, 0.2, 0.0, 0.2, 1.0);
-		draw.beginTime = CACurrentMediaTime() + afterSeconds;
-		// Until the pointer lands there is no ring to see.
-		draw.fillMode = kCAFillModeBackwards;
-		[ring addAnimation:draw forKey:@"draw"];
-		[gLookRoot addSublayer:ring];
-		gLookRing = ring;
-		if (text != nil && text.length > 0) {
-			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((afterSeconds + 0.28) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-				if (gLookRingGen != gen || gLookRing != ring) return;
-				jarvis_look_drop(gLookTag);
-				gLookTag = jarvis_look_plate(text, CGRectMake(x, y, w, h));
-				[gLookRoot addSublayer:gLookTag];
-			});
-		}
-	});
+	@autoreleasepool {
+		NSString *text = utf8 != NULL ? [NSString stringWithUTF8String:utf8] : nil;
+		jarvis_look_on_main(^{
+			jarvis_look_ink_clear_impl();
+			jarvis_look_ring_clear_impl();
+			jarvis_look_ensure(CGRectMake(sx, sy, sw, sh));
+			int gen = gLookRingGen;
+			CGRect about = CGRectInset(jarvis_look_local_rect(x, y, w, h), -6, -6);
+			CGPathRef path = CGPathCreateWithRoundedRect(about, MIN(10, about.size.width / 2), MIN(10, about.size.height / 2), NULL);
+			CAShapeLayer *ring = jarvis_look_stroke(jarvis_look_citron(0.62), 9.6);
+			ring.path = path;
+			CGPathRelease(path);
+			CABasicAnimation *draw = jarvis_look_move(@"strokeEnd", @(0.0), @(1.0), 0.28, 0.2, 0.0, 0.2, 1.0);
+			draw.beginTime = CACurrentMediaTime() + afterSeconds;
+			// Until the pointer lands there is no ring to see.
+			draw.fillMode = kCAFillModeBackwards;
+			[ring addAnimation:draw forKey:@"draw"];
+			[gLookRoot addSublayer:ring];
+			gLookRing = ring;
+			if (text != nil && text.length > 0) {
+				dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((afterSeconds + 0.28) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+					if (gLookRingGen != gen || gLookRing != ring) return;
+					jarvis_look_drop(gLookTag);
+					gLookTag = jarvis_look_plate(text, CGRectMake(x, y, w, h));
+					[gLookRoot addSublayer:gLookTag];
+				});
+			}
+		});
+	}
 }
 
 static void jarvis_look_ring_clear(void) {

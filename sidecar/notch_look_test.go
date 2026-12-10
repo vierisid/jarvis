@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/png"
 	"math"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -723,6 +724,42 @@ func TestNotchWindowReadSaysWhereTheWindowAndItsDisplayAreOnBothPlatforms(t *tes
 		read := goFunc(t, file, "platformNotchWindowRead")
 		if !strings.Contains(read, `result["window"] = map[string]any{"x": `) || !strings.Contains(read, `result["screen"] = map[string]any{"x": `) {
 			t.Errorf("%s: the window read does not say where the window and its display are", file)
+		}
+	}
+}
+
+// Review R9-10: Objective-C called from a Go thread has no pool that is ever
+// emptied (a Go thread does not end), so what it leaves to be let go later
+// (the words of a title, the PNG of a picture) would pile up for the life of
+// the program. Each such entry point empties a pool of its own. Held in their
+// text: the Mac code is compiled only on the macOS runner.
+func TestNotchMacObjectiveCCalledFromGoEmptiesItsOwnPool(t *testing.T) {
+	for file, names := range map[string][]string{
+		"notch_mac_darwin.go": {"jarvis_mac_win_at", "jarvis_mac_win_by_id", "jarvis_mac_win_find", "jarvis_mac_win_front",
+			"jarvis_mac_ax_read", "jarvis_mac_ax_at", "jarvis_mac_ax_parent", "jarvis_mac_ax_describe", "jarvis_mac_ax_value",
+			"jarvis_mac_png", "jarvis_mac_clip_set", "jarvis_mac_type"},
+		"notch_where_darwin.go": {"jarvis_where_title"},
+		"notch_look_darwin.go":  {"jarvis_look_tag", "jarvis_look_hover", "jarvis_look_ring"},
+	} {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := string(raw)
+		for _, name := range names {
+			at := strings.Index(src, " "+name+"(")
+			if star := strings.Index(src, "*"+name+"("); at < 0 || (star >= 0 && star < at) {
+				at = star
+			}
+			if at < 0 {
+				t.Errorf("%s has no %s", file, name)
+				continue
+			}
+			body := src[at:]
+			body = body[strings.Index(body, "{\n")+2:]
+			if !strings.HasPrefix(strings.TrimSpace(body), "@autoreleasepool {") {
+				t.Errorf("%s: %s does not empty a pool of its own", file, name)
+			}
 		}
 	}
 }

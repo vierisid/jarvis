@@ -79,99 +79,107 @@ static void jarvis_mac_win_free(JarvisMacWin *w) {
 // This program's own windows are passed over: its overlays lie on top of
 // everything and are nothing a person is "in".
 static int jarvis_mac_win_at(double x, double y, JarvisMacWin *out) {
-	memset(out, 0, sizeof(*out));
-	CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
-	if (list == NULL) return 0;
-	int mine = (int)getpid();
-	int found = 0;
-	for (NSDictionary *info in (__bridge NSArray *)list) {
-		if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] == mine) continue;
-		NSNumber *alpha = info[(__bridge NSString *)kCGWindowAlpha];
-		if (alpha != nil && alpha.doubleValue <= 0.01) continue;
-		CGRect r = CGRectZero;
-		NSDictionary *bounds = info[(__bridge NSString *)kCGWindowBounds];
-		if (bounds == nil || !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)bounds, &r)) continue;
-		if (!CGRectContainsPoint(r, CGPointMake(x, y))) continue;
-		jarvis_mac_win_fill(info, out);
-		found = 1;
-		break;
+	@autoreleasepool {
+		memset(out, 0, sizeof(*out));
+		CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+		if (list == NULL) return 0;
+		int mine = (int)getpid();
+		int found = 0;
+		for (NSDictionary *info in (__bridge NSArray *)list) {
+			if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] == mine) continue;
+			NSNumber *alpha = info[(__bridge NSString *)kCGWindowAlpha];
+			if (alpha != nil && alpha.doubleValue <= 0.01) continue;
+			CGRect r = CGRectZero;
+			NSDictionary *bounds = info[(__bridge NSString *)kCGWindowBounds];
+			if (bounds == nil || !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)bounds, &r)) continue;
+			if (!CGRectContainsPoint(r, CGPointMake(x, y))) continue;
+			jarvis_mac_win_fill(info, out);
+			found = 1;
+			break;
+		}
+		CFRelease(list);
+		return found;
 	}
-	CFRelease(list);
-	return found;
 }
 
 // A window by its number, as it is now. 1 when it is still on the screen.
 static int jarvis_mac_win_by_id(unsigned int wid, JarvisMacWin *out) {
-	memset(out, 0, sizeof(*out));
-	CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
-	if (list == NULL) return 0;
-	int found = 0;
-	for (NSDictionary *info in (__bridge NSArray *)list) {
-		if ([info[(__bridge NSString *)kCGWindowNumber] unsignedIntValue] != wid) continue;
-		jarvis_mac_win_fill(info, out);
-		found = 1;
-		break;
+	@autoreleasepool {
+		memset(out, 0, sizeof(*out));
+		CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+		if (list == NULL) return 0;
+		int found = 0;
+		for (NSDictionary *info in (__bridge NSArray *)list) {
+			if ([info[(__bridge NSString *)kCGWindowNumber] unsignedIntValue] != wid) continue;
+			jarvis_mac_win_fill(info, out);
+			found = 1;
+			break;
+		}
+		CFRelease(list);
+		return found;
 	}
-	CFRelease(list);
-	return found;
 }
 
 // The topmost ordinary window of a program, by the program's name, of a
 // size. 1 when there is one. A window's number changes whenever its program
 // is started, so a job shown yesterday finds its window again this way.
 static int jarvis_mac_win_find(const char *app, int w, int h, JarvisMacWin *out) {
-	memset(out, 0, sizeof(*out));
-	NSString *want = app != NULL ? [NSString stringWithUTF8String:app] : nil;
-	if (want == nil || want.length == 0) return 0;
-	CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
-	if (list == NULL) return 0;
-	int found = 0;
-	for (NSDictionary *info in (__bridge NSArray *)list) {
-		if ([info[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
-		NSString *owner = info[(__bridge NSString *)kCGWindowOwnerName];
-		if (owner == nil || [owner caseInsensitiveCompare:want] != NSOrderedSame) continue;
-		CGRect r = CGRectZero;
-		NSDictionary *bounds = info[(__bridge NSString *)kCGWindowBounds];
-		if (bounds == nil || !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)bounds, &r)) continue;
-		if (abs((int)r.size.width - w) > 2 || abs((int)r.size.height - h) > 2) continue;
-		jarvis_mac_win_fill(info, out);
-		found = 1;
-		break;
+	@autoreleasepool {
+		memset(out, 0, sizeof(*out));
+		NSString *want = app != NULL ? [NSString stringWithUTF8String:app] : nil;
+		if (want == nil || want.length == 0) return 0;
+		CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+		if (list == NULL) return 0;
+		int found = 0;
+		for (NSDictionary *info in (__bridge NSArray *)list) {
+			if ([info[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
+			NSString *owner = info[(__bridge NSString *)kCGWindowOwnerName];
+			if (owner == nil || [owner caseInsensitiveCompare:want] != NSOrderedSame) continue;
+			CGRect r = CGRectZero;
+			NSDictionary *bounds = info[(__bridge NSString *)kCGWindowBounds];
+			if (bounds == nil || !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)bounds, &r)) continue;
+			if (abs((int)r.size.width - w) > 2 || abs((int)r.size.height - h) > 2) continue;
+			jarvis_mac_win_fill(info, out);
+			found = 1;
+			break;
+		}
+		CFRelease(list);
+		return found;
 	}
-	CFRelease(list);
-	return found;
 }
 
 // The window the person is in: the topmost ordinary window of the app in
 // front, or, when the app in front is this program (the notch has the
 // keyboard while something is typed into it), of the first other program.
 static int jarvis_mac_win_front(JarvisMacWin *out) {
-	memset(out, 0, sizeof(*out));
-	int mine = (int)getpid();
-	__block int front = 0;
-	void (^ask)(void) = ^{
-		NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
-		if (app != nil) front = (int)app.processIdentifier;
-	};
-	if ([NSThread isMainThread]) ask(); else dispatch_sync(dispatch_get_main_queue(), ask);
-	CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
-	if (list == NULL) return 0;
-	int found = 0;
-	for (int pass = 0; pass < 2 && !found; pass++) {
-		for (NSDictionary *info in (__bridge NSArray *)list) {
-			int pid = [info[(__bridge NSString *)kCGWindowOwnerPID] intValue];
-			if (pid == mine) continue;
-			if ([info[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
-			// First the app in front; failing that, whichever ordinary window is on top.
-			if (pass == 0 && (front == mine || pid != front)) continue;
-			jarvis_mac_win_fill(info, out);
-			if (out->w <= 0 || out->h <= 0) { jarvis_mac_win_free(out); continue; }
-			found = 1;
-			break;
+	@autoreleasepool {
+		memset(out, 0, sizeof(*out));
+		int mine = (int)getpid();
+		__block int front = 0;
+		void (^ask)(void) = ^{
+			NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+			if (app != nil) front = (int)app.processIdentifier;
+		};
+		if ([NSThread isMainThread]) ask(); else dispatch_sync(dispatch_get_main_queue(), ask);
+		CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+		if (list == NULL) return 0;
+		int found = 0;
+		for (int pass = 0; pass < 2 && !found; pass++) {
+			for (NSDictionary *info in (__bridge NSArray *)list) {
+				int pid = [info[(__bridge NSString *)kCGWindowOwnerPID] intValue];
+				if (pid == mine) continue;
+				if ([info[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
+				// First the app in front; failing that, whichever ordinary window is on top.
+				if (pass == 0 && (front == mine || pid != front)) continue;
+				jarvis_mac_win_fill(info, out);
+				if (out->w <= 0 || out->h <= 0) { jarvis_mac_win_free(out); continue; }
+				found = 1;
+				break;
+			}
 		}
+		CFRelease(list);
+		return found;
 	}
-	CFRelease(list);
-	return found;
 }
 
 // 1 when this program is the one in front, so what is typed goes to one of
@@ -302,50 +310,52 @@ static NSString *jarvis_mac_ax_text(AXUIElementRef e, CFStringRef attr, NSUInteg
 // is. light: only what a tag needs. What is typed into a password field is
 // never read, here or anywhere.
 static void jarvis_mac_ax_read(AXUIElementRef e, int light, JarvisMacAX *out) {
-	NSString *role = jarvis_mac_ax_text(e, kAXRoleAttribute, 60);
-	NSString *subrole = jarvis_mac_ax_text(e, kAXSubroleAttribute, 60);
-	out->role = jarvis_mac_dup(role);
-	out->subrole = jarvis_mac_dup(subrole);
-	int secure = [role isEqualToString:@"AXSecureTextField"] || [subrole isEqualToString:@"AXSecureTextField"];
-	out->secure = secure;
-	NSString *name = jarvis_mac_ax_text(e, kAXTitleAttribute, 400);
-	if (name.length == 0) name = jarvis_mac_ax_text(e, kAXDescriptionAttribute, 400);
-	// What a line of words says is what it is called.
-	BOOL words = [role isEqualToString:@"AXStaticText"] || [role isEqualToString:@"AXHeading"] || [role isEqualToString:@"AXLink"];
-	NSString *value = nil;
-	if (!secure && (!light || (words && name.length == 0))) value = jarvis_mac_ax_text(e, kAXValueAttribute, 400);
-	if (words && name.length == 0 && value.length > 0) {
-		name = value;
-		value = nil;
-	}
-	if (name.length == 0 && !light) {
-		// A field is often named by the words standing beside it.
-		CFTypeRef label = NULL;
-		if (AXUIElementCopyAttributeValue(e, kAXTitleUIElementAttribute, &label) == kAXErrorSuccess && label != NULL) {
-			if (CFGetTypeID(label) == AXUIElementGetTypeID()) {
-				name = jarvis_mac_ax_text((AXUIElementRef)label, kAXValueAttribute, 400);
-				if (name.length == 0) name = jarvis_mac_ax_text((AXUIElementRef)label, kAXTitleAttribute, 400);
-			}
-			CFRelease(label);
+	@autoreleasepool {
+		NSString *role = jarvis_mac_ax_text(e, kAXRoleAttribute, 60);
+		NSString *subrole = jarvis_mac_ax_text(e, kAXSubroleAttribute, 60);
+		out->role = jarvis_mac_dup(role);
+		out->subrole = jarvis_mac_dup(subrole);
+		int secure = [role isEqualToString:@"AXSecureTextField"] || [subrole isEqualToString:@"AXSecureTextField"];
+		out->secure = secure;
+		NSString *name = jarvis_mac_ax_text(e, kAXTitleAttribute, 400);
+		if (name.length == 0) name = jarvis_mac_ax_text(e, kAXDescriptionAttribute, 400);
+		// What a line of words says is what it is called.
+		BOOL words = [role isEqualToString:@"AXStaticText"] || [role isEqualToString:@"AXHeading"] || [role isEqualToString:@"AXLink"];
+		NSString *value = nil;
+		if (!secure && (!light || (words && name.length == 0))) value = jarvis_mac_ax_text(e, kAXValueAttribute, 400);
+		if (words && name.length == 0 && value.length > 0) {
+			name = value;
+			value = nil;
 		}
+		if (name.length == 0 && !light) {
+			// A field is often named by the words standing beside it.
+			CFTypeRef label = NULL;
+			if (AXUIElementCopyAttributeValue(e, kAXTitleUIElementAttribute, &label) == kAXErrorSuccess && label != NULL) {
+				if (CFGetTypeID(label) == AXUIElementGetTypeID()) {
+					name = jarvis_mac_ax_text((AXUIElementRef)label, kAXValueAttribute, 400);
+					if (name.length == 0) name = jarvis_mac_ax_text((AXUIElementRef)label, kAXTitleAttribute, 400);
+				}
+				CFRelease(label);
+			}
+		}
+		out->name = jarvis_mac_dup(name);
+		out->value = jarvis_mac_dup(value);
+		CGPoint p = CGPointZero;
+		CGSize s = CGSizeZero;
+		CFTypeRef pv = NULL, sv = NULL;
+		if (AXUIElementCopyAttributeValue(e, kAXPositionAttribute, &pv) == kAXErrorSuccess && pv != NULL) {
+			if (CFGetTypeID(pv) == AXValueGetTypeID()) AXValueGetValue((AXValueRef)pv, kAXValueTypeCGPoint, &p);
+			CFRelease(pv);
+		}
+		if (AXUIElementCopyAttributeValue(e, kAXSizeAttribute, &sv) == kAXErrorSuccess && sv != NULL) {
+			if (CFGetTypeID(sv) == AXValueGetTypeID()) AXValueGetValue((AXValueRef)sv, kAXValueTypeCGSize, &s);
+			CFRelease(sv);
+		}
+		out->x = (int)p.x;
+		out->y = (int)p.y;
+		out->w = (int)s.width;
+		out->h = (int)s.height;
 	}
-	out->name = jarvis_mac_dup(name);
-	out->value = jarvis_mac_dup(value);
-	CGPoint p = CGPointZero;
-	CGSize s = CGSizeZero;
-	CFTypeRef pv = NULL, sv = NULL;
-	if (AXUIElementCopyAttributeValue(e, kAXPositionAttribute, &pv) == kAXErrorSuccess && pv != NULL) {
-		if (CFGetTypeID(pv) == AXValueGetTypeID()) AXValueGetValue((AXValueRef)pv, kAXValueTypeCGPoint, &p);
-		CFRelease(pv);
-	}
-	if (AXUIElementCopyAttributeValue(e, kAXSizeAttribute, &sv) == kAXErrorSuccess && sv != NULL) {
-		if (CFGetTypeID(sv) == AXValueGetTypeID()) AXValueGetValue((AXValueRef)sv, kAXValueTypeCGSize, &s);
-		CFRelease(sv);
-	}
-	out->x = (int)p.x;
-	out->y = (int)p.y;
-	out->w = (int)s.width;
-	out->h = (int)s.height;
 }
 
 static void jarvis_mac_ax_free(JarvisMacAX *t) {
@@ -360,7 +370,9 @@ static void jarvis_mac_ax_free(JarvisMacAX *t) {
 // more than it will take, so that it can tell a cut one from a whole one.
 // NULL when it holds nothing that is words. The caller frees it.
 static char *jarvis_mac_ax_value(AXUIElementRef e, int most) {
-	return jarvis_mac_dup(jarvis_mac_ax_text(e, kAXValueAttribute, (NSUInteger)most));
+	@autoreleasepool {
+		return jarvis_mac_dup(jarvis_mac_ax_text(e, kAXValueAttribute, (NSUInteger)most));
+	}
 }
 
 static void jarvis_mac_ax_release(AXUIElementRef e) {
@@ -395,30 +407,34 @@ static AXUIElementRef jarvis_mac_ax_app(int pid) {
 
 // What a program has at a place. 1 when it has something; out->ref is then the caller's to release.
 static int jarvis_mac_ax_at(double x, double y, int pid, int light, JarvisMacAX *out) {
-	memset(out, 0, sizeof(*out));
-	AXUIElementRef app = jarvis_mac_ax_app(pid);
-	if (app == NULL) return 0;
-	AXUIElementRef e = NULL;
-	AXError err = AXUIElementCopyElementAtPosition(app, (float)x, (float)y, &e);
-	CFRelease(app);
-	if (err != kAXErrorSuccess || e == NULL) return 0;
-	out->ref = e;
-	jarvis_mac_ax_read(e, light, out);
-	return 1;
+	@autoreleasepool {
+		memset(out, 0, sizeof(*out));
+		AXUIElementRef app = jarvis_mac_ax_app(pid);
+		if (app == NULL) return 0;
+		AXUIElementRef e = NULL;
+		AXError err = AXUIElementCopyElementAtPosition(app, (float)x, (float)y, &e);
+		CFRelease(app);
+		if (err != kAXErrorSuccess || e == NULL) return 0;
+		out->ref = e;
+		jarvis_mac_ax_read(e, light, out);
+		return 1;
+	}
 }
 
 // What a thing stands in. 1 when it stands in something; out->ref is then the caller's to release.
 static int jarvis_mac_ax_parent(AXUIElementRef e, int light, JarvisMacAX *out) {
-	memset(out, 0, sizeof(*out));
-	CFTypeRef v = NULL;
-	if (AXUIElementCopyAttributeValue(e, kAXParentAttribute, &v) != kAXErrorSuccess || v == NULL) return 0;
-	if (CFGetTypeID(v) != AXUIElementGetTypeID()) {
-		CFRelease(v);
-		return 0;
+	@autoreleasepool {
+		memset(out, 0, sizeof(*out));
+		CFTypeRef v = NULL;
+		if (AXUIElementCopyAttributeValue(e, kAXParentAttribute, &v) != kAXErrorSuccess || v == NULL) return 0;
+		if (CFGetTypeID(v) != AXUIElementGetTypeID()) {
+			CFRelease(v);
+			return 0;
+		}
+		out->ref = (AXUIElementRef)v;
+		jarvis_mac_ax_read(out->ref, light, out);
+		return 1;
 	}
-	out->ref = (AXUIElementRef)v;
-	jarvis_mac_ax_read(out->ref, light, out);
-	return 1;
 }
 
 // The things inside a thing, at most `most` of them. Each is the caller's to release.
@@ -442,9 +458,11 @@ static int jarvis_mac_ax_children(AXUIElementRef e, AXUIElementRef *refs, int mo
 
 // Reads a thing the caller already holds.
 static void jarvis_mac_ax_describe(AXUIElementRef e, int light, JarvisMacAX *out) {
-	memset(out, 0, sizeof(*out));
-	out->ref = e;
-	jarvis_mac_ax_read(e, light, out);
+	@autoreleasepool {
+		memset(out, 0, sizeof(*out));
+		out->ref = e;
+		jarvis_mac_ax_read(e, light, out);
+	}
 }
 
 // One thing a program names by an attribute of itself: its focused window,
@@ -531,40 +549,42 @@ static int jarvis_mac_image_height(CGImageRef image) { return image != NULL ? (i
 // A part of an image as a PNG, in the image's own pixels. With most above 0
 // it is made smaller when its longest side is longer than that. The caller frees it.
 static unsigned char *jarvis_mac_png(CGImageRef image, int x, int y, int w, int h, int most, int *outLen) {
-	*outLen = 0;
-	if (image == NULL || w <= 0 || h <= 0) return NULL;
-	CGImageRef part = CGImageCreateWithImageInRect(image, CGRectMake(x, y, w, h));
-	if (part == NULL) return NULL;
-	size_t pw = CGImageGetWidth(part), ph = CGImageGetHeight(part);
-	size_t longest = pw > ph ? pw : ph;
-	if (most > 0 && longest > (size_t)most) {
-		double f = (double)most / (double)longest;
-		size_t nw = (size_t)(pw * f), nh = (size_t)(ph * f);
-		if (nw < 1) nw = 1;
-		if (nh < 1) nh = 1;
-		CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-		CGContextRef ctx = CGBitmapContextCreate(NULL, nw, nh, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-		CGColorSpaceRelease(space);
-		if (ctx != NULL) {
-			CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
-			CGContextDrawImage(ctx, CGRectMake(0, 0, nw, nh), part);
-			CGImageRef small = CGBitmapContextCreateImage(ctx);
-			CGContextRelease(ctx);
-			if (small != NULL) {
-				CGImageRelease(part);
-				part = small;
+	@autoreleasepool {
+		*outLen = 0;
+		if (image == NULL || w <= 0 || h <= 0) return NULL;
+		CGImageRef part = CGImageCreateWithImageInRect(image, CGRectMake(x, y, w, h));
+		if (part == NULL) return NULL;
+		size_t pw = CGImageGetWidth(part), ph = CGImageGetHeight(part);
+		size_t longest = pw > ph ? pw : ph;
+		if (most > 0 && longest > (size_t)most) {
+			double f = (double)most / (double)longest;
+			size_t nw = (size_t)(pw * f), nh = (size_t)(ph * f);
+			if (nw < 1) nw = 1;
+			if (nh < 1) nh = 1;
+			CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+			CGContextRef ctx = CGBitmapContextCreate(NULL, nw, nh, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+			CGColorSpaceRelease(space);
+			if (ctx != NULL) {
+				CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
+				CGContextDrawImage(ctx, CGRectMake(0, 0, nw, nh), part);
+				CGImageRef small = CGBitmapContextCreateImage(ctx);
+				CGContextRelease(ctx);
+				if (small != NULL) {
+					CGImageRelease(part);
+					part = small;
+				}
 			}
 		}
+		NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:part];
+		CGImageRelease(part);
+		NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+		if (png == nil || png.length == 0) return NULL;
+		unsigned char *out = (unsigned char *)malloc(png.length);
+		if (out == NULL) return NULL;
+		memcpy(out, png.bytes, png.length);
+		*outLen = (int)png.length;
+		return out;
 	}
-	NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:part];
-	CGImageRelease(part);
-	NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-	if (png == nil || png.length == 0) return NULL;
-	unsigned char *out = (unsigned char *)malloc(png.length);
-	if (out == NULL) return NULL;
-	memcpy(out, png.bytes, png.length);
-	*outLen = (int)png.length;
-	return out;
 }
 
 // An image as pixels, each 0x00RRGGBB, row after row. The caller frees them.
@@ -607,18 +627,20 @@ static uint32_t *jarvis_mac_pixels(CGImageRef image, int *outW, int *outH) {
 // What is put on it: plain words, and beside them the same thing as a table
 // or a list when there is one, the way a spreadsheet does. NULL words empties it.
 static int jarvis_mac_clip_set(const char *plain, const char *html) {
-	NSString *words = plain != NULL ? [NSString stringWithUTF8String:plain] : nil;
-	NSString *rich = (html != NULL && html[0] != 0) ? [NSString stringWithUTF8String:html] : nil;
-	__block int ok = 0;
-	void (^work)(void) = ^{
-		NSPasteboard *board = [NSPasteboard generalPasteboard];
-		[board clearContents];
-		ok = 1;
-		if (words != nil) ok = [board setString:words forType:NSPasteboardTypeString] ? 1 : 0;
-		if (ok && rich != nil) [board setString:rich forType:NSPasteboardTypeHTML];
-	};
-	if ([NSThread isMainThread]) work(); else dispatch_sync(dispatch_get_main_queue(), work);
-	return ok;
+	@autoreleasepool {
+		NSString *words = plain != NULL ? [NSString stringWithUTF8String:plain] : nil;
+		NSString *rich = (html != NULL && html[0] != 0) ? [NSString stringWithUTF8String:html] : nil;
+		__block int ok = 0;
+		void (^work)(void) = ^{
+			NSPasteboard *board = [NSPasteboard generalPasteboard];
+			[board clearContents];
+			ok = 1;
+			if (words != nil) ok = [board setString:words forType:NSPasteboardTypeString] ? 1 : 0;
+			if (ok && rich != nil) [board setString:rich forType:NSPasteboardTypeHTML];
+		};
+		if ([NSThread isMainThread]) work(); else dispatch_sync(dispatch_get_main_queue(), work);
+		return ok;
+	}
 }
 
 // A number that changes every time anything is put on the clipboard.
@@ -694,32 +716,34 @@ static void jarvis_mac_press(int code, int ctrl, int alt, int cmd, int shift) {
 
 // Types words where the keyboard is, as the signs they are, whatever keyboard is in use.
 static void jarvis_mac_type(const char *utf8) {
-	NSString *text = utf8 != NULL ? [NSString stringWithUTF8String:utf8] : nil;
-	if (text == nil) return;
-	CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
-	NSUInteger length = text.length;
-	for (NSUInteger at = 0; at < length;) {
-		NSRange piece = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(at, MIN((NSUInteger)16, length - at))];
-		UniChar chars[40];
-		NSUInteger n = MIN(piece.length, (NSUInteger)40);
-		[text getCharacters:chars range:NSMakeRange(piece.location, n)];
-		CGEventRef down = CGEventCreateKeyboardEvent(source, 0, true);
-		CGEventRef up = CGEventCreateKeyboardEvent(source, 0, false);
-		if (down != NULL && up != NULL) {
-			CGEventSetFlags(down, 0);
-			CGEventSetFlags(up, 0);
-			CGEventKeyboardSetUnicodeString(down, n, chars);
-			CGEventKeyboardSetUnicodeString(up, n, chars);
-			CGEventPost(kCGHIDEventTap, down);
-			usleep(4000);
-			CGEventPost(kCGHIDEventTap, up);
-			usleep(4000);
+	@autoreleasepool {
+		NSString *text = utf8 != NULL ? [NSString stringWithUTF8String:utf8] : nil;
+		if (text == nil) return;
+		CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+		NSUInteger length = text.length;
+		for (NSUInteger at = 0; at < length;) {
+			NSRange piece = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(at, MIN((NSUInteger)16, length - at))];
+			UniChar chars[40];
+			NSUInteger n = MIN(piece.length, (NSUInteger)40);
+			[text getCharacters:chars range:NSMakeRange(piece.location, n)];
+			CGEventRef down = CGEventCreateKeyboardEvent(source, 0, true);
+			CGEventRef up = CGEventCreateKeyboardEvent(source, 0, false);
+			if (down != NULL && up != NULL) {
+				CGEventSetFlags(down, 0);
+				CGEventSetFlags(up, 0);
+				CGEventKeyboardSetUnicodeString(down, n, chars);
+				CGEventKeyboardSetUnicodeString(up, n, chars);
+				CGEventPost(kCGHIDEventTap, down);
+				usleep(4000);
+				CGEventPost(kCGHIDEventTap, up);
+				usleep(4000);
+			}
+			if (down != NULL) CFRelease(down);
+			if (up != NULL) CFRelease(up);
+			at = piece.location + piece.length;
 		}
-		if (down != NULL) CFRelease(down);
-		if (up != NULL) CFRelease(up);
-		at = piece.location + piece.length;
+		if (source != NULL) CFRelease(source);
 	}
-	if (source != NULL) CFRelease(source);
 }
 
 // Presses the mouse at a place, once or twice, with keys held, and puts the

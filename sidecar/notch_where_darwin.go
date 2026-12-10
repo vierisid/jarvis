@@ -92,18 +92,20 @@ static double jarvis_where_idle_seconds(void) {
 // The title of the front window of a process, for the caller to free, or
 // NULL when the system will not say (no screen recording permission).
 static char *jarvis_where_title(int pid) {
-	CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
-	if (list == NULL) return NULL;
-	char *out = NULL;
-	for (NSDictionary *info in (__bridge NSArray *)list) {
-		if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] != pid) continue;
-		if ([info[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
-		NSString *name = info[(__bridge NSString *)kCGWindowName];
-		if (name != nil && name.length > 0) out = strdup(name.UTF8String);
-		break;
+	@autoreleasepool {
+		CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+		if (list == NULL) return NULL;
+		char *out = NULL;
+		for (NSDictionary *info in (__bridge NSArray *)list) {
+			if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] != pid) continue;
+			if ([info[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
+			NSString *name = info[(__bridge NSString *)kCGWindowName];
+			if (name != nil && name.length > 0) out = strdup(name.UTF8String);
+			break;
+		}
+		CFRelease(list);
+		return out;
 	}
-	CFRelease(list);
-	return out;
 }
 */
 import "C"
