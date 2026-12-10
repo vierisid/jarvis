@@ -840,6 +840,8 @@ describe('make an agent', () => {
       ['Every day at 6 send me the weather', 'Every day at 18:00, send me the weather.', '6 read as the afternoon: say "6am" for 6:00.', 'Every day at 6:00, send me the weather.'],
       ['Every monday at 6 send me the report', 'Every Monday at 18:00, send me the report.', '6 read as the afternoon: say "Monday at 6am" for 6:00.', 'Every Monday at 6:00, send me the report.'],
       ['Every weekday at 4.30 send me the news', 'Every Monday to Friday at 16:30, send me the news.', '4:30 read as the afternoon: say "weekday at 4:30am" for 4:30.', 'Every Monday to Friday at 4:30, send me the news.'],
+      // R1-2: the guess is made on the hour named, so "quarter to 1" is 12:45, and its morning is 0:45.
+      ['Every day at quarter to 1 send me the news', 'Every day at 12:45, send me the news.', '12:45 read as the afternoon: say "12:45am" for 0:45.', 'Every day at 0:45, send me the news.'],
     ];
     for (const [sentence, line, hint, morning] of cases) {
       const said = /say "([^"]+)"/.exec(hint)![1]!;

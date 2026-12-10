@@ -605,6 +605,10 @@ every night at 11 back up my notes => day at 23:00 | back up my notes
 every day at 6 send me the weather => day at 18:00 (read as the afternoon) | send me the weather
 every day at 7 send me the weather => day at 7:00 | send me the weather
 every day at 06:00 send me the weather => day at 6:00 | send me the weather
+# The guess is made on the hour that was named, before "to" takes one off: "quarter to 1" is the afternoon as "at 1"
+# is, "quarter to 7" is the morning as "at 7" is (review of 10 December 2026, R1-2: these were 0:45 and 18:45).
+every day at quarter to 1 send me the news => day at 12:45 (read as the afternoon) | send me the news
+every day at quarter to 7 send me the news => day at 6:45 | send me the news
 # "no agent": no schedule the notch can say, so nothing is read out of the sentence and nothing is made of it.
 every 2 weeks on tuesday at 14:30 send the invoice => every 2 weeks, Tuesday at 14:30 | send the invoice
 every monday at 9am and friday at 4pm send the report => no agent
@@ -719,6 +723,9 @@ night at 11 => - 23:00 -
 every 2 weeks at 9 => - - -
 morning at 6pm => - - -
 at 7 => - 19:00 -
+# The hour that was named decides it (R1-2): these were 0:45 and 19:45.
+quarter to 1 => - 12:45 -
+quarter to 8 => - 7:45 -
 
 # What the brain makes of a value typed into a lit word (src/notch/words.ts). The page sends it as it was typed; it
 # used to read it itself. The word that is changed says "Monday at 9:00" (sched), "Thursday at 10:00" (daytime),

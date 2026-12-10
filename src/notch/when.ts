@@ -151,7 +151,7 @@ function unitAt(words: readonly string[], at: number): { days: number[]; part: W
   return UNSAID.test(word) ? 'unsaid' : null;
 }
 
-interface TimeSaid { hour: number; minute: number; half: 'am' | 'pm' | null; /** Written as a clock writes it ("06:00", "14:30"): nothing to guess. */ written: boolean; len: number }
+interface TimeSaid { hour: number; minute: number; half: 'am' | 'pm' | null; /** Written as a clock writes it ("06:00", "14:30"): nothing to guess. */ written: boolean; len: number; /** The hour that was named, when it is not `hour`: 1 in "quarter to 1". */ said?: number }
 const isHalf = (word: string | undefined): word is 'am' | 'pm' => word === 'am' || word === 'pm';
 
 /**
@@ -172,7 +172,7 @@ function timeAt(words: readonly string[], at: number): TimeSaid | 'bad' | null {
     if (next === 'to') { hour -= 1; minute = 60 - minute; }
     const half = isHalf(words[at + 3]) ? words[at + 3] as 'am' | 'pm' : null;
     if (hour < 0 || hour > 23 || (half && (hour < 1 || hour > 12))) return 'bad';
-    return { hour, minute, half, written: false, len: half ? 4 : 3 };
+    return { hour, minute, half, written: false, len: half ? 4 : 3, said: Number(after) };
   }
   const whole = /^(\d{1,2})(?::(\d{2}))?(am|pm)?$/.exec(word);
   if (!whole) return null;
@@ -201,7 +201,8 @@ function hourOf(time: TimeSaid, part: WhenPart | null, options: WhenOptions): { 
     if (part === 'morning') { if (hour === 12) return null; }
     else if (part === 'night') { if (hour === 12) hour = 0; else if (hour >= 6) hour += 12; }
     else if (hour < 12) hour += 12;
-  } else if (!time.half && !time.written && !part && !options.exact && hour >= 1 && hour <= (options.guessTo ?? 6)) {
+  } else if (!time.half && !time.written && !part && !options.exact && (time.said ?? hour) >= 1 && (time.said ?? hour) <= (options.guessTo ?? 6)) {
+    // The guess is made on the hour that was named: "quarter to 1" is 12:45 as "at 1" is 13:00, "quarter to 7" stays 6:45.
     return { hour: hour + 12, guessed: true };
   }
   if (part === 'morning' && hour >= 12) return null;

@@ -144,8 +144,11 @@ function meaning(label: string): string[] {
   return kept.length > 0 ? kept : all;
 }
 
-/** Two words are the same word: equal, or one begins the other from four letters on ("firm", "firmly"; "short", "shorter"). */
-const same = (a: string, b: string): boolean => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
+/**
+ * Two words are the same word: equal, or one begins the other from four letters on ("firm", "firmly"; "short", "shorter").
+ * A time with its half of the day is not the time without it: "12:45am" is not "12:45".
+ */
+const same = (a: string, b: string): boolean => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)) && !/^\d{1,2}:\d{2}(?:am|pm)$/.test(a.length > b.length ? a : b));
 
 const WHEN = /^(monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow) at (\d{1,2}):(\d{2})$/i;
 const ORDINAL: Record<string, number> = { first: 0, second: 1, third: 2, fourth: 3, fifth: 4 };

@@ -110,7 +110,7 @@ export function agentGuessedHint(said: string, when: string): string {
   const [hour = said, minute = '00'] = said.split(':');
   const days = when.split(' at ')[0] ?? 'day';
   const on = days === 'day' ? '' : days === 'Monday to Friday' ? 'weekday at ' : `${days} at `;
-  return `${said} read as the afternoon: say "${on}${said}am" for ${hour}:${minute}.`;
+  return `${said} read as the afternoon: say "${on}${said}am" for ${hour === '12' ? '0' : hour}:${minute}.`;
 }
 
 /** Words that say which half of the day an hour is in: with any of them, nothing was guessed. */
@@ -152,7 +152,7 @@ function scheduleIn(text: string, stored = false): { when: string; rest: string;
   if (!read || read === 'unsaid') return null;
   const { when } = read;
   // The hour as it was said: the afternoon's hour less twelve, with its minutes when it had any.
-  const said = when.guessed ? `${when.hour - 12}${when.minute ? `:${String(when.minute).padStart(2, '0')}` : ''}` : null;
+  const said = when.guessed ? `${when.hour - 12 || 12}${when.minute ? `:${String(when.minute).padStart(2, '0')}` : ''}` : null;
   return { when: sayWhen(when), rest: read.rest, ...(said ? { guessed: said } : {}) };
 }
 
