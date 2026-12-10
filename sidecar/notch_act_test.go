@@ -306,6 +306,12 @@ func (w *actWorld) macFront() (actMacWin, bool) {
 	return actMacWin{}, false
 }
 
+// macOwnFront is whether Jarvis is the program in front (macOwnFront).
+func (w *actWorld) macOwnFront() bool {
+	f := w.win(w.fg)
+	return f != nil && f.own
+}
+
 func (w *actWorld) macFind(app string, width, height int) (actMacWin, bool) {
 	for _, f := range w.wins {
 		if app != "" && !f.gone && !f.own && !f.small && strings.EqualFold(f.app, app) && absInt(f.rect.W-width) <= 2 && absInt(f.rect.H-height) <= 2 {
@@ -1190,7 +1196,7 @@ func (p actMacFake) Find(app string, width, height int) (actWin, bool) {
 }
 
 func (p actMacFake) BringForward(win actWin) (bool, bool) {
-	if front, ok := p.w.macFront(); ok && front.ID == uint32(win.ref) {
+	if front, ok := p.w.macFront(); ok && front.ID == uint32(win.ref) && !p.w.macOwnFront() {
 		return false, false
 	}
 	p.w.macActivate(int(win.Pid))
@@ -1206,7 +1212,12 @@ func (p actMacFake) PitchUnit() string { return "points" }
 func (p actMacFake) WaitFront(win actWin) bool {
 	return p.w.macThenFront(uint32(win.ref))
 }
-func (p actMacFake) Reach(win actWin) *notchActError { return nil }
+func (p actMacFake) Reach(win actWin) *notchActError {
+	if p.w.macOwnFront() {
+		return &notchActError{"own", "one of Jarvis's own windows is in front"}
+	}
+	return nil
+}
 func (p actMacFake) Press(act notchAct, at lookPoint, win actWin) *notchActError {
 	return p.w.press(act, at, uint32(win.ref))
 }
@@ -1325,6 +1336,8 @@ type actRow struct {
 	// Windows once the verbs are shared, where that is not Windows today:
 	// each one a change, said in the handback.
 	winNow *actWant
+	// The same for the Mac.
+	macNow *actWant
 }
 
 func actCheck(t *testing.T, rows []actRow) {
@@ -1337,6 +1350,9 @@ func actCheck(t *testing.T, rows []actRow) {
 			}
 			if !r.mac && r.now && row.winNow != nil {
 				want = *row.winNow
+			}
+			if r.mac && r.now && row.macNow != nil {
+				want = *row.macNow
 			}
 			got := actRun(t, r, row.world(), row.act)
 			if !reflect.DeepEqual(got.result, want.result) || !reflect.DeepEqual(got.did, want.did) || !reflect.DeepEqual(got.logs, want.logs) {
@@ -1597,6 +1613,7 @@ func TestNotchActKeysTypeTable(t *testing.T) {
 	admin := func() *actWorld { w := actDesk(); w.wins[0].elevated = true; return w }
 	adminBehind := func() *actWorld { w := actDesk(); w.wins[1].elevated = true; return w }
 	failing := func() *actWorld { w := actDesk(); w.keysFail = true; w.typeFail = true; return w }
+	ownFront := func() *actWorld { w := actDesk(); w.fg = 0x20; return w }
 	actCheck(t, []actRow{
 		{name: "keys in the window in front", world: actDesk, act: notchAct{Do: "keys", Win: in, Keys: "ctrl,s"},
 			win: actOK().doing("keys ctrl,s")},
@@ -1623,6 +1640,15 @@ func TestNotchActKeysTypeTable(t *testing.T) {
 			mac: ptrActWant(actOK().doing("type hello"))},
 		{name: "words for a window that is gone", world: actDesk, act: notchAct{Do: "type", Win: actIn(0x99, 100, 800, 600), Text: "hello"},
 			win: actRefused("type", "gone")},
+		// The Mac passes over Jarvis's own window to find the one in front,
+		// but keys and words go to Jarvis's window while it is: refused, as
+		// on Windows (R9-1).
+		{name: "keys while Jarvis's own window is in front", world: ownFront, act: notchAct{Do: "keys", Win: in, Keys: "enter"},
+			win: actRefused("keys", "front"),
+			mac: ptrActWant(actOK().doing("keys enter")), macNow: ptrActWant(actRefused("keys", "own"))},
+		{name: "words while Jarvis's own window is in front", world: ownFront, act: notchAct{Do: "type", Win: in, Text: "hello"},
+			win: actRefused("type", "front"),
+			mac: ptrActWant(actOK().doing("type hello")), macNow: ptrActWant(actRefused("type", "own"))},
 	})
 }
 

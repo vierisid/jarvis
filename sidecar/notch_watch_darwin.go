@@ -772,8 +772,10 @@ func (macActPlatform) Find(app string, w, h int) (actWin, bool) {
 }
 
 // BringForward: its program is made the active one, and the window is waited for.
+// macWinFront passes over Jarvis's own windows, so while Jarvis is the one in
+// front the window is brought forward all the same.
 func (macActPlatform) BringForward(w actWin) (bool, bool) {
-	if front, ok := macWinFront(); ok && front.ID == uint32(w.ref) {
+	if front, ok := macWinFront(); ok && front.ID == uint32(w.ref) && !macOwnFront() {
 		return false, false
 	}
 	macActivate(int(w.Pid))
@@ -801,8 +803,15 @@ func (macActPlatform) PitchUnit() string { return "points" }
 
 func (macActPlatform) WaitFront(w actWin) bool { return macActFront(uint32(w.ref)) }
 
-// Reach: nothing on the Mac keeps keys from a window in front.
-func (macActPlatform) Reach(w actWin) *notchActError { return nil }
+// Reach: keys pressed while Jarvis is the program in front go to Jarvis's own
+// window. macWinFront (and so WaitFront) passes over it and cannot say that,
+// so the system is asked, as the paste in front asks it.
+func (macActPlatform) Reach(w actWin) *notchActError {
+	if macOwnFront() {
+		return &notchActError{"own", "one of Jarvis's own windows is in front"}
+	}
+	return nil
+}
 
 func (macActPlatform) Press(act notchAct, at lookPoint, w actWin) *notchActError {
 	return macActPress(act, at, uint32(w.ref))

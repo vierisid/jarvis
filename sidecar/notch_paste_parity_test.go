@@ -46,6 +46,16 @@ func TestNotchPasteRefusesOwnWindowAndAMovedPlaceOnBothPlatforms(t *testing.T) {
 			t.Errorf("%s: notch.act does not go through the shared verbs", p.file)
 		}
 	}
+	// Keys, words and a copy go to whichever program is in front. On the Mac
+	// WaitFront passes over Jarvis's windows, so Reach asks the system, and a
+	// window found in front past Jarvis's own is still brought forward.
+	reach := goFunc(t, "notch_watch_darwin.go", "(macActPlatform) Reach")
+	if !strings.Contains(reach, "if macOwnFront() {") || !strings.Contains(reach, `notchActError{"own", "one of Jarvis's own windows is in front"}`) {
+		t.Error("notch_watch_darwin.go: keys, words and a copy do not refuse Jarvis's own window in front")
+	}
+	if bring := goFunc(t, "notch_watch_darwin.go", "(macActPlatform) BringForward"); !strings.Contains(bring, "!macOwnFront()") {
+		t.Error("notch_watch_darwin.go: a window behind Jarvis's own is taken as in front and not brought forward")
+	}
 	// The Mac asks the system which program is in front, and compares it
 	// with itself: macWinFront passes over Jarvis's windows and cannot say.
 	own := goFunc(t, "notch_mac_darwin.go", "macOwnFront")
