@@ -131,6 +131,20 @@ export function gmailPeople(line: string): MailPerson[] {
   return people;
 }
 
+/**
+ * Who a message is from, out of the From line of the print view: the address in the angle brackets that end it,
+ * which is the real one. A name shown before it is the sender's to choose, and may itself hold "<someone@x>": the
+ * first address in the line would be that one (the review of 10 December 2026). A line that does not end in an
+ * address, and holds more than one, gives nobody.
+ */
+export function gmailSender(line: string): MailPerson | undefined {
+  const text = line.trim();
+  const end = /<([^<>\s]+@[^<>\s]+)>$/.exec(text);
+  if (end) return mailPerson(text.slice(0, end.index).replace(/<[^<>]*>/g, ' ').replace(/\\(.)/g, '$1').replace(/\s+/g, ' '), end[1]!);
+  const people = gmailPeople(text);
+  return people.length === 1 ? people[0] : undefined;
+}
+
 /** Where the quoted history under a reply begins, in the ways mail programs write it. */
 const QUOTED = [
   /^[ \t]*On .{6,200}wrote:[ \t]*$/m,
@@ -207,7 +221,7 @@ export function gmailThread(raw: GmailRawThread, row?: Pick<GmailRow, 'draft' | 
   if (!Array.isArray(raw.messages) || raw.messages.length === 0) return { failed: 'no messages' };
   const messages: MailMessage[] = [];
   for (const message of raw.messages) {
-    const from = gmailPeople(String(message.from ?? ''))[0];
+    const from = gmailSender(String(message.from ?? ''));
     if (!from) return { failed: 'a message with no sender' };
     if (typeof message.at !== 'number' || !Number.isFinite(message.at) || message.at < Date.UTC(2004, 3, 1)) return { failed: 'a message with no date' };
     messages.push({

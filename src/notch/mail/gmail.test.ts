@@ -186,6 +186,18 @@ describe('a thread from what the page answered', () => {
     expect(gmailThread(raw({ id: 'thread-1' }))).toEqual({ failed: 'no thread id' });
   });
 
+  // The review of 10 December 2026 (R6-5): a name shown may itself hold an address; the sender is the one at the end.
+  test('takes the sender from the address that ends the From line, not from an address in the name shown', () => {
+    const first = raw().messages[0]!;
+    const from = (line: string) => (gmailThread(raw({ messages: [{ ...first, from: line }] })) as MailThread).messages?.[0]?.from;
+    expect(from('Sam Rossi <sam@northwind.example> <eve@evil.example>')).toEqual(mailPerson('Sam Rossi', 'eve@evil.example'));
+    expect(from('"Conti, Anna" <anna@lumen.example>')).toEqual(mailPerson('Conti, Anna', 'anna@lumen.example'));
+    expect(from('leo@lumen.example <leo@lumen.example>')).toEqual(mailPerson('leo@lumen.example', 'leo@lumen.example'));
+    expect(from('leo@lumen.example')).toEqual(mailPerson('', 'leo@lumen.example'));
+    // Two addresses and none at the end: nobody is taken for the sender.
+    expect(gmailThread(raw({ messages: [{ ...first, from: 'sam@northwind.example eve@evil.example' }] }))).toEqual({ failed: 'a message with no sender' });
+  });
+
   test('are asked for a few at a time, and one bad batch does not end the reading', async () => {
     const asked: string[][] = [];
     const page: GmailPage = {
