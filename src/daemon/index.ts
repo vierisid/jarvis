@@ -941,18 +941,21 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
 
     // 2d. Cron timezone: hosted brains run on UTC VPSs, so every cron in the
     // process evaluates in the user's IANA timezone from the system config.
+    // And the process zone, before the notch is made: its clocks read local
+    // time, so they keep the schedules' zone (owner, 10 Dec 2026). The name
+    // is made canonical, and the cron zone follows only a zone the process
+    // took, so the two never split (./process-timezone.ts).
     if (jarvisConfig.timezone) {
-      try {
-        const { setCronTimezone } = await import('../lib/cron-scheduler.ts');
-        setCronTimezone(jarvisConfig.timezone);
-        logWithTimestamp(`Cron timezone: ${jarvisConfig.timezone}`);
-      } catch {
-        console.warn(`[Daemon] Invalid timezone "${jarvisConfig.timezone}" in config - using machine local time`);
-      }
-      // And the process zone, before the notch is made: its clocks read
-      // local time, so they keep the schedules' zone (owner, 10 Dec 2026).
       const { applyProcessTimezone } = await import('./process-timezone.ts');
-      if (applyProcessTimezone(jarvisConfig.timezone)) logWithTimestamp(`Process timezone: ${jarvisConfig.timezone}`);
+      const zone = applyProcessTimezone(jarvisConfig.timezone);
+      if (zone) {
+        const { setCronTimezone } = await import('../lib/cron-scheduler.ts');
+        setCronTimezone(zone);
+        jarvisConfig.timezone = zone;
+        logWithTimestamp(`Cron and process timezone: ${zone}`);
+      } else {
+        console.warn(`[Daemon] Timezone "${jarvisConfig.timezone}" in config not used - using machine local time`);
+      }
     }
 
     // 3. Create service registry
