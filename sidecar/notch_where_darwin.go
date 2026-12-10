@@ -177,8 +177,20 @@ func darwinWhereSite(w *NotchWhere, app string) {
 	if !notchIsBrowser(app) || notchNeverHasApp(w.Never(), app) || !darwinSiteAsking.CompareAndSwap(false, true) {
 		return
 	}
+	// The title the site is read for: an answer read while the page changed
+	// is not kept for the newer page, and a retitle that came while this
+	// question was out (and so asked nothing) is asked for again here.
+	darwinWhereMu.Lock()
+	asked := darwinWhereFront.Title
+	darwinWhereMu.Unlock()
 	go func() {
-		defer darwinSiteAsking.Store(false)
+		again := false
+		defer func() {
+			darwinSiteAsking.Store(false)
+			if again {
+				darwinWhereSite(w, app)
+			}
+		}()
 		site := darwinBrowserSite(app)
 		darwinSiteIconsOnce.Do(func() {
 			darwinSiteIcons = newNotchSiteIcons(filepath.Join(homeDir(), ".jarvis", "site-icons"))
@@ -188,8 +200,13 @@ func darwinWhereSite(w *NotchWhere, app string) {
 			darwinWhereMu.Unlock()
 			return // another app came to the front meanwhile
 		}
+		if darwinWhereFront.Title != asked {
+			darwinWhereMu.Unlock()
+			again = true
+			return // the page changed meanwhile: its site is asked for again
+		}
 		front, icon := darwinWhereFront, darwinWhereIcon
-		front.Site = site
+		front.Site, front.SiteOld = site, false
 		darwinWhereFront = front
 		darwinWhereMu.Unlock()
 		if site != "" && notchLookFor(front, w.Never()) == notchLooking {
@@ -255,6 +272,9 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 				}
 				if title != front.Title {
 					front.Title = title
+					// The site was read for the page before: until it is read
+					// for this one, the title is judged as well.
+					front.SiteOld = front.Site != ""
 					changed = true
 					retitled = true
 				}

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -51,6 +52,13 @@ func TestNotchLookFor(t *testing.T) {
 		{notchFront{App: "steam", Title: "PayPal", Password: true}, notchLookNever, "all three"},
 		{notchFront{App: "chrome", Title: "PayPal: Log in", Password: true}, notchLookPassword, "a password at a bank"},
 		{notchFront{}, notchLooking, "nothing in front"},
+		// A site read for this page decides; one read for the page before
+		// (the title changed since) still counts, and the title counts too
+		// until the site is read again (R9-3).
+		{notchFront{App: "chrome", Title: "UniCredit | Banca via Internet", Site: "github.com"}, notchLooking, "a page about a bank, on a site read for it"},
+		{notchFront{App: "chrome", Title: "UniCredit | Banca via Internet", Site: "github.com", SiteOld: true}, notchLookBank, "a bank's title, the site read for the page before"},
+		{notchFront{App: "chrome", Title: "Pull requests", Site: "github.com", SiteOld: true}, notchLooking, "another page, the site read for the page before"},
+		{notchFront{App: "chrome", Title: "Recipes", Site: "unicredit.it", SiteOld: true}, notchLookBank, "a bank's site read for the page before"},
 	} {
 		if got := notchLookFor(c.front, never); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
@@ -247,5 +255,44 @@ func TestAnotherWindowOfTheBrowserIsNotJudgedByTheSiteOfTheOneInFront(t *testing
 	w.SetFront(notchFront{App: "chrome", Name: "Google Chrome", Title: "PayPal: Summary - Google Chrome", Site: "paypal.com"}, nil)
 	if !w.Refuses("chrome", "Recipes for bread - Google Chrome") {
 		t.Fatal("with the bank in front, nothing of that browser is looked at")
+	}
+}
+
+// Review R9-3: the browser in front went from GitHub to the bank and its
+// title changed before its site could be read again. The site read for
+// GitHub does not clear the bank's title: neither the look nor an observer
+// looks at it, and its title is not told.
+func TestARetitledBrowserIsNotClearedByTheSiteOfThePageBefore(t *testing.T) {
+	w := &NotchWhere{icons: map[string][]byte{}}
+	var told []map[string]any
+	w.Use(func(p map[string]any, _ []byte) { told = append(told, p) })
+	w.SetFront(notchFront{App: "chrome", Name: "Google Chrome", Title: "UniCredit | Banca via Internet - Google Chrome", Site: "github.com", SiteOld: true}, nil)
+	if w.Look() != notchLookBank {
+		t.Fatalf("the bank's page is looked at by the site of the page before: %q", w.Look())
+	}
+	if !w.Refuses("chrome", "UniCredit | Banca via Internet - Google Chrome") {
+		t.Fatal("an observer looks at the bank's page by the site of the page before")
+	}
+	if len(told) == 0 || told[len(told)-1]["title"] != "" {
+		t.Fatalf("the bank's title is told: %v", told)
+	}
+	// Its site read for this page: a page about a bank on GitHub is looked at.
+	w.SetFront(notchFront{App: "chrome", Name: "Google Chrome", Title: "UniCredit | Banca via Internet - Google Chrome", Site: "github.com"}, nil)
+	if w.Look() != notchLooking {
+		t.Fatalf("the site read for this page does not decide: %q", w.Look())
+	}
+	// What each platform does, held in its text (each is compiled only on
+	// its own runner): a retitle marks the site old, an answer read for an
+	// earlier title is not kept for the newer one, and a late answer is.
+	mac := goFunc(t, "notch_where_darwin.go", "platformNotchWhereStart")
+	before(t, "the Mac's poll", mac, "retitled = true", `front.SiteOld = front.Site != ""`)
+	site := goFunc(t, "notch_where_darwin.go", "darwinWhereSite")
+	before(t, "the Mac's site", site, "front.Site, front.SiteOld = site, false", "if darwinWhereFront.Title != asked {", "again = true")
+	if !strings.Contains(site, "darwinWhereSite(w, app)") {
+		t.Error("the Mac's site: a page that changed while its site was asked is not asked again")
+	}
+	win := goFunc(t, "notch_where_windows.go", "(s *whereSites) siteOf")
+	if !strings.Contains(win, "s.keep(hwnd, title, <-answer)") || !strings.Contains(win, `return last, last != ""`) {
+		t.Error("Windows: a late answer is dropped, or a site read for an earlier title is not said to be old")
 	}
 }

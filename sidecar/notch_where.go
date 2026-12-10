@@ -59,6 +59,10 @@ type notchFront struct {
 	// The site, when the app is a browser and its address bar could be read:
 	// "github.com". Only the site, never the rest of the address (notch_site.go).
 	Site string
+	// SiteOld: Site was read for an earlier title of the window and has not
+	// been read again since. The page may be another site now, so until it
+	// is read the title is judged as well (notchLookFor).
+	SiteOld bool
 }
 
 // notchAppKey is a program's name as the list holds it.
@@ -110,11 +114,15 @@ func notchLookFor(front notchFront, never []string) notchLook {
 	// address, and a page about river banks is not one. Without it (another
 	// kind of program, or a bar that could not be read) the title is all
 	// there is.
+	// A site read for an earlier title still counts, but no longer clears
+	// the page: the title is judged too, until the site is read again.
 	if front.Site != "" {
 		if notchBankSite(front.Site) {
 			return notchLookBank
 		}
-		return notchLooking
+		if !front.SiteOld {
+			return notchLooking
+		}
 	}
 	if notchBankTitle(front.Title) {
 		return notchLookBank
@@ -359,7 +367,7 @@ func (w *NotchWhere) Refuses(app, title string) bool {
 	// The observer does not know the site. If it is looking at the browser
 	// this file last heard of, the site is the one heard then.
 	if seen.App == w.front.App {
-		seen.Site = w.front.Site
+		seen.Site, seen.SiteOld = w.front.Site, w.front.SiteOld
 	}
 	if notchLookFor(seen, w.never) != notchLooking {
 		return true

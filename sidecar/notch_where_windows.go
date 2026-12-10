@@ -281,7 +281,7 @@ func notchWhereRead(w *NotchWhere, apps map[string]whereApp, sites *whereSites, 
 	// And nothing is read of a browser the person said never to watch: not its
 	// address bar either.
 	if notchIsBrowser(app.key) && !notchNeverHasApp(w.Never(), app.key) {
-		where.Site = sites.siteOf(front, title)
+		where.Site, where.SiteOld = sites.siteOf(front, title)
 		if where.Site != "" && notchLookFor(where, w.Never()) == notchLooking {
 			if siteIcon := sites.icons.Have(where.Site); siteIcon != nil {
 				icon = siteIcon
@@ -753,7 +753,9 @@ type whereSites struct {
 	// Called when something asked for has arrived: the worker looks again.
 	again func()
 	// The site last read for a window, and the title it had then. A window
-	// whose title has not changed is on the page it was on.
+	// whose title has not changed is on the page it was on. Guarded by mu: a
+	// reading that answers late is kept from its own goroutine.
+	mu    sync.Mutex
 	known map[uintptr]whereSiteSeen
 	// One reading at a time (see notchPasswordFocused).
 	asking atomic.Bool
@@ -772,14 +774,18 @@ func newWhereSites(again func()) *whereSites {
 // siteOf is the site a browser window is on, or "" when its address bar could
 // not be read or names no site. The bar is asked through UI Automation, which
 // can be slow in a browser that is busy: it is given 600 ms, and if it has
-// not answered, what was known stands and its answer makes the worker look again.
-func (s *whereSites) siteOf(hwnd uintptr, title string) string {
-	if seen, ok := s.known[hwnd]; ok && seen.title == title {
-		return seen.site
+// not answered, what was known stands, as old (the page may be another site
+// now), and its answer is kept for that title and makes the worker look again.
+func (s *whereSites) siteOf(hwnd uintptr, title string) (site string, old bool) {
+	s.mu.Lock()
+	seen, ok := s.known[hwnd]
+	s.mu.Unlock()
+	if ok && seen.title == title {
+		return seen.site, false
 	}
-	last := s.known[hwnd].site
+	last := seen.site
 	if !s.asking.CompareAndSwap(false, true) {
-		return last
+		return last, last != ""
 	}
 	answer := make(chan string, 1)
 	go func() {
@@ -795,18 +801,25 @@ func (s *whereSites) siteOf(hwnd uintptr, title string) string {
 	}()
 	select {
 	case site := <-answer:
-		if len(s.known) > 64 {
-			s.known = map[uintptr]whereSiteSeen{}
-		}
-		s.known[hwnd] = whereSiteSeen{title: title, site: site}
-		return site
+		s.keep(hwnd, title, site)
+		return site, false
 	case <-time.After(600 * time.Millisecond):
 		go func() {
-			<-answer
+			s.keep(hwnd, title, <-answer)
 			s.again()
 		}()
-		return last
+		return last, last != ""
 	}
+}
+
+// keep remembers the site read for a window with the title it had then.
+func (s *whereSites) keep(hwnd uintptr, title, site string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.known) > 64 {
+		s.known = map[uintptr]whereSiteSeen{}
+	}
+	s.known[hwnd] = whereSiteSeen{title: title, site: site}
 }
 
 const (
