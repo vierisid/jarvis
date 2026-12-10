@@ -697,6 +697,72 @@ describe('telling somebody', () => {
     expect(leo.logs.some((line) => line.includes('no person here') && line.includes('marked seen'))).toBe(true);
   });
 
+  // Review of 10 December 2026 (P1): only a read of the people that got through counts, and in managed mode only
+  // with a roster from hosting that came after the item was found.
+  test('a read of the people that fails is no refresh: the message stays unread', async () => {
+    const { server, leo } = await joined();
+    const anna = new FakeEngine(server, ANNA, 'anna');
+    anna.signedIn = true;
+    anna.contacts.set(LEO, { deviceId: LEO, localName: 'Leo', ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
+    await anna.call('send_message', { to: LEO, text: 'Hello from somebody' });
+    await settle();
+    const read = leo.engine.read.bind(leo.engine);
+    leo.engine.read = (async (name, flags) => { if (name === 'contacts') throw new Error('the engine did not answer'); return read(name, flags); }) as typeof leo.engine.read;
+    for (let n = 0; n < 3; n++) { server.clock += NOTCH_PEOPLE_TICK_MS + 1; await leo.people.tick(); await settle(); }
+    expect(leo.engine.inbox.filter((one) => !one.read)).toHaveLength(1);
+  });
+
+  async function hosted(roster: { id: string; name: string }[] | null) {
+    const server = new FakeServer();
+    const sam = side(server, SAM, 'sam', {});
+    sam.engine.signedIn = true;
+    sam.engine.contacts.set(LEO, { deviceId: LEO, localName: null, ownDevice: null, serverDisplayName: 'x', createdAt: 1, trust: 'vouched' });
+    sam.engine.contacts.set(ANNA, { deviceId: ANNA, localName: null, ownDevice: null, serverDisplayName: 'y', createdAt: 1, trust: 'vouched' });
+    sam.link.manage();
+    const use = (names: { id: string; name: string }[]): void => sam.link.useRoster({ deviceId: SAM, orgs: [{ id: 'org_a', name: 'Acme' }], people: names.map((one) => ({ deviceId: one.id, name: one.name, orgs: ['org_a'] })) });
+    if (roster) use(roster);
+    await sam.refresh();
+    const from = (id: string, handle: string): FakeEngine => { const one = new FakeEngine(server, id, handle); one.signedIn = true; one.contacts.set(SAM, { deviceId: SAM, localName: 'Sam', ownDevice: null, serverDisplayName: 'z', createdAt: 1 }); return one; };
+    const ticks = async (n: number): Promise<void> => { for (let at = 0; at < n; at++) { server.clock += NOTCH_PEOPLE_TICK_MS + 1; await sam.people.tick(); await settle(); } };
+    const unread = (): number => sam.engine.inbox.filter((one) => !one.read).length;
+    return { server, sam, use, from, ticks, unread };
+  }
+
+  test('managed, the roster read at start failed: a teammate\'s message waits for the roster, and is then shown', async () => {
+    const { sam, use, from, ticks, unread } = await hosted(null);
+    await from(LEO, 'leo').call('send_message', { to: SAM, text: 'The contract is signed, please send the invoice today' });
+    await settle();
+    await ticks(3);
+    expect(unread()).toBe(1);
+    expect(sam.logs.some((line) => line.includes('marked seen'))).toBe(false);
+    use([{ id: LEO, name: 'Leo Rossi' }]);
+    await ticks(1);
+    expect(sam.count() + (sam.line() ? 1 : 0)).toBe(1);
+    expect(sam.everShown()).toContain('The contract is signed');
+  });
+
+  test('managed, a new teammate writes before the next roster: the message waits for it, and is then shown', async () => {
+    const { sam, use, from, ticks, unread } = await hosted([{ id: LEO, name: 'Leo Rossi' }]);
+    await from(ANNA, 'anna').call('send_message', { to: SAM, text: 'Hi, I just joined the team' });
+    await settle();
+    await ticks(3);
+    expect(unread()).toBe(1);
+    use([{ id: LEO, name: 'Leo Rossi' }, { id: ANNA, name: 'Anna Berg' }]);
+    await ticks(1);
+    expect(sam.everShown()).toContain('I just joined the team');
+  });
+
+  test('managed, still nobody after a roster that came after it: marked seen', async () => {
+    const { use, from, ticks, unread, sam } = await hosted([{ id: LEO, name: 'Leo Rossi' }]);
+    await from(ANNA, 'anna').call('send_message', { to: SAM, text: 'Hello from a removed teammate' });
+    await settle();
+    await ticks(1);
+    use([{ id: LEO, name: 'Leo Rossi' }]);
+    await ticks(1);
+    expect(unread()).toBe(0);
+    expect(sam.everShown()).not.toContain('removed teammate');
+  });
+
   test('a message from a device that has a name by the next refresh is shown, not marked seen', async () => {
     const { server, leo } = await joined();
     const anna = new FakeEngine(server, ANNA, 'anna');
@@ -709,7 +775,8 @@ describe('telling somebody', () => {
     server.clock += NOTCH_PEOPLE_TICK_MS + 1;
     await leo.people.tick();
     await settle();
-    expect(leo.count() + (leo.line() ? 1 : 0)).toBeGreaterThan(0);
+    expect(leo.everShown()).toContain('Hello, it is Anna');
+    expect(leo.engine.inbox.filter((one) => !one.read)).toHaveLength(1);
   });
 });
 

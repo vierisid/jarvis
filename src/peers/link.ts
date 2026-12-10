@@ -426,6 +426,9 @@ export class PeerLink {
   private managed = false;
   private roster: ManagedRoster | null = null;
   private contacts: Record<string, unknown> = {};
+  /** How many reads of the contacts got through, and how many rosters came: a read that failed counts for nothing. */
+  private peopleReads = 0;
+  private rosterReads = 0;
   private arrivalListeners: (() => void)[] = [];
   private changeListeners: (() => void)[] = [];
   private readonly now: () => number;
@@ -489,8 +492,17 @@ export class PeerLink {
   /** Managed mode: the roster as hosting last answered it. The people are named from it at once. */
   useRoster(roster: ManagedRoster): void {
     this.roster = roster;
+    this.rosterReads++;
     this.known = this.read(this.contacts);
     this.changed();
+  }
+
+  /**
+   * How many times the people were read and got through: the engine's contacts, and in managed mode hosting's
+   * roster too (null until one came). Whoever is nobody after both moved on is nobody known here.
+   */
+  reads(): { people: number; roster: number | null } {
+    return { people: this.peopleReads, roster: this.managed ? (this.roster ? this.rosterReads : null) : 0 };
   }
 
   private read(contacts: Record<string, unknown>): PeerPerson[] {
@@ -520,6 +532,7 @@ export class PeerLink {
       this.server = host;
       this.contacts = await this.engine.read('contacts');
       this.known = this.read(this.contacts);
+      this.peopleReads++;
     } catch {
       this.options.log?.('[peers] the people could not be read');
     }
