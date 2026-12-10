@@ -373,6 +373,25 @@ func notchSaveName(raw string) string {
 	return clean
 }
 
+// notchZoneIdentifier is what Windows reads from a file's Zone.Identifier
+// stream: it came from the internet (zone 3). SmartScreen and Office's
+// Protected View then treat it as not made on this machine.
+const notchZoneIdentifier = "[ZoneTransfer]\r\nZoneId=3\r\n"
+
+// notchQuarantineAttr is the attribute macOS reads to know a file came from
+// elsewhere: Gatekeeper then checks it before it is opened.
+const notchQuarantineAttr = "com.apple.quarantine"
+
+// notchQuarantineValue is the quarantine value: the flags a downloading app
+// sets, the time in seconds as hex, the app's name.
+func notchQuarantineValue(now time.Time) string {
+	return fmt.Sprintf("0081;%x;Pillow;", now.Unix())
+}
+
+// notchMarkSaved marks a file that arrived as from elsewhere
+// (notchMarkFromElsewhere, per system). A variable, so a test sees it done.
+var notchMarkSaved = notchMarkFromElsewhere
+
 // notchSaveInto puts what is in `temp` into `dir` under `name`, or under the
 // next name that is free. Nothing is ever written over.
 func notchSaveInto(dir, name, temp string) (string, error) {
@@ -405,6 +424,11 @@ func notchSaveInto(dir, name, temp string) (string, error) {
 		if copyErr != nil || closeErr != nil {
 			_ = os.Remove(filepath.Join(dir, one))
 			return "", fmt.Errorf("it could not be written there")
+		}
+		// It came from somebody else: marked so, as a browser marks a download. A file that cannot be
+		// marked is still saved, and it is said.
+		if err := notchMarkSaved(filepath.Join(dir, one)); err != nil {
+			log.Printf("[notch] a file that arrived could not be marked as from elsewhere")
 		}
 		return one, nil
 	}

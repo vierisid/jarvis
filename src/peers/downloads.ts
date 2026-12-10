@@ -9,6 +9,7 @@
  * A brain that runs under WSL saves into the Windows Downloads, when that
  * can be found: it is the one the person looks in.
  */
+import { dlopen, FFIType } from 'bun:ffi';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
@@ -22,8 +23,52 @@ export const DOWNLOAD_NAMES = 200;
 /** Names a Windows folder keeps for itself, whatever comes after the dot. */
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
 
+/** What Windows reads from a file's Zone.Identifier stream: it came from the internet (zone 3). */
+export const ZONE_IDENTIFIER = '[ZoneTransfer]\r\nZoneId=3\r\n';
+/** The attribute macOS reads to know a file came from elsewhere. */
+export const QUARANTINE_ATTR = 'com.apple.quarantine';
+
+/** The quarantine value: the flags a downloading app sets, the time in seconds as hex, the app's name. */
+export function quarantineValue(nowMs: number): string {
+  return `0081;${Math.floor(nowMs / 1000).toString(16)};Pillow;`;
+}
+
+/** macOS's setxattr(2), opened on first use. Null when it cannot be had. */
+let setxattr: ((path: Uint8Array, name: Uint8Array, value: Uint8Array, size: number, position: number, options: number) => number) | null | undefined;
+
+/** Sets an extended attribute on macOS. False when it could not be set. */
+function darwinSetAttr(path: string, name: string, value: string): boolean {
+  if (setxattr === undefined) {
+    try {
+      const lib = dlopen('/usr/lib/libSystem.B.dylib', { setxattr: { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.u64, FFIType.u32, FFIType.i32], returns: FFIType.i32 } });
+      setxattr = lib.symbols.setxattr as unknown as typeof setxattr;
+    } catch {
+      setxattr = null;
+    }
+  }
+  if (!setxattr) return false;
+  const text = (one: string): Uint8Array => new TextEncoder().encode(`${one}\0`);
+  const data = new TextEncoder().encode(value);
+  try { return setxattr(text(path), text(name), data, data.length, 0, 0) === 0; } catch { return false; }
+}
+
+/**
+ * Marks a file that arrived from somebody else as from elsewhere, as a
+ * browser marks a download: a Zone.Identifier stream on Windows, the
+ * quarantine attribute on macOS. SmartScreen, Gatekeeper and Office's
+ * Protected View then treat it as not made on this machine. Elsewhere there
+ * is nothing to mark. False when it could not be marked.
+ */
+export function markFromElsewhere(path: string, platform: NodeJS.Platform = process.platform, setAttr: (path: string, name: string, value: string) => boolean = darwinSetAttr): boolean {
+  if (platform === 'win32') {
+    try { writeFileSync(`${path}:Zone.Identifier`, ZONE_IDENTIFIER); return true; } catch { return false; }
+  }
+  if (platform === 'darwin') return setAttr(path, QUARANTINE_ATTR, quarantineValue(Date.now()));
+  return true;
+}
+
 /** Saves under `name`, or under the next name that is free. Null when it could not be saved. */
-export function saveDownload(dir: string, name: string, bytes: Uint8Array): { name: string } | null {
+export function saveDownload(dir: string, name: string, bytes: Uint8Array, mark: (path: string) => boolean = markFromElsewhere): { name: string } | null {
   const safe = peerFileName(name);
   const ext = extname(safe);
   let base = ext ? safe.slice(0, -ext.length) : safe;
@@ -34,6 +79,8 @@ export function saveDownload(dir: string, name: string, bytes: Uint8Array): { na
     try {
       // Fails when the name is taken, by a file or by anything else: nothing is ever written over.
       writeFileSync(join(dir, one), bytes, { flag: 'wx' });
+      // It came from somebody else: marked so. A file that cannot be marked is still saved, and it is said.
+      if (!mark(join(dir, one))) console.log('[peers] a file that arrived could not be marked as from elsewhere');
       return { name: one };
     } catch (error) {
       if ((error as { code?: string }).code !== 'EEXIST') return null;

@@ -200,6 +200,40 @@ func TestNotchSaveArrivesInPartsAndIsNeverWrittenOver(t *testing.T) {
 	}
 }
 
+func TestNotchSaveMarksWhatArrivedAsFromElsewhere(t *testing.T) {
+	dir := t.TempDir()
+	var marked []string
+	was := notchMarkSaved
+	notchMarkSaved = func(path string) error { marked = append(marked, path); return nil }
+	defer func() { notchMarkSaved = was }()
+	saves := newNotchSaves()
+	data := []byte("MZ")
+	id, err := saves.begin("invoice.exe", int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saves.part(id, data); err != nil {
+		t.Fatal(err)
+	}
+	name, _, err := saves.end(id, peersSum(data), dir)
+	if err != nil || len(marked) != 1 || marked[0] != filepath.Join(dir, name) {
+		t.Fatalf("marked %v for %q (%v)", marked, name, err)
+	}
+	// One that cannot be marked is saved all the same.
+	notchMarkSaved = func(string) error { return os.ErrPermission }
+	id, _ = saves.begin("report.docm", int64(len(data)))
+	_ = saves.part(id, data)
+	if name, _, err := saves.end(id, peersSum(data), dir); err != nil || name != "report.docm" {
+		t.Errorf("not saved when it could not be marked: %q %v", name, err)
+	}
+	if got := notchQuarantineValue(time.Unix(0x65000000, 0)); got != "0081;65000000;Pillow;" {
+		t.Errorf("quarantine value %q", got)
+	}
+	if notchZoneIdentifier != "[ZoneTransfer]\r\nZoneId=3\r\n" {
+		t.Errorf("zone identifier %q", notchZoneIdentifier)
+	}
+}
+
 func TestNotchSaveTakesOnlyWhatWasPromised(t *testing.T) {
 	dir := t.TempDir()
 	saves := newNotchSaves()

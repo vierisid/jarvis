@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { APP_SAVE_PART, appFound, saveDownload, saveThroughApp } from './downloads.ts';
+import { APP_SAVE_PART, QUARANTINE_ATTR, ZONE_IDENTIFIER, appFound, markFromElsewhere, quarantineValue, saveDownload, saveThroughApp } from './downloads.ts';
 import type { AppRpc } from './downloads.ts';
 
 const dir = (): string => mkdtempSync(join(tmpdir(), 'peers-downloads-'));
@@ -43,6 +43,35 @@ describe('a file that arrived is saved', () => {
     expect(saveDownload(root, 'CON.txt', bytes('x'))).toEqual({ name: 'file CON.txt' });
     expect(saveDownload(root, 'nul', bytes('x'))).toEqual({ name: 'file nul' });
     expect(saveDownload(root, 'console.txt', bytes('x'))).toEqual({ name: 'console.txt' });
+  });
+
+  test('marked as from elsewhere once it is there, and saved all the same when it cannot be marked', () => {
+    const root = dir();
+    const marked: string[] = [];
+    expect(saveDownload(root, 'invoice.exe', bytes('x'), (path) => { marked.push(path); return true; })).toEqual({ name: 'invoice.exe' });
+    expect(marked).toEqual([join(root, 'invoice.exe')]);
+    expect(saveDownload(root, 'report.docm', bytes('y'), () => false)).toEqual({ name: 'report.docm' });
+    expect(readFileSync(join(root, 'report.docm'), 'utf8')).toBe('y');
+  });
+
+  test('the mark is a Zone.Identifier stream on Windows and the quarantine attribute on macOS', () => {
+    const root = dir();
+    const file = join(root, 'run.command');
+    writeFileSync(file, 'x');
+    // Here the stream is a file of that name: what Windows would write to the file's stream.
+    expect(markFromElsewhere(file, 'win32')).toBe(true);
+    expect(readFileSync(`${file}:Zone.Identifier`, 'utf8')).toBe('[ZoneTransfer]\r\nZoneId=3\r\n');
+    expect(ZONE_IDENTIFIER).toContain('ZoneId=3');
+    const set: string[][] = [];
+    expect(markFromElsewhere(file, 'darwin', (path, name, value) => { set.push([path, name, value]); return true; })).toBe(true);
+    expect(set).toHaveLength(1);
+    expect(set[0]![0]).toBe(file);
+    expect(set[0]![1]).toBe(QUARANTINE_ATTR);
+    expect(set[0]![2]).toMatch(/^0081;[0-9a-f]+;Pillow;$/);
+    expect(quarantineValue(0x65000000 * 1000)).toBe('0081;65000000;Pillow;');
+    expect(markFromElsewhere(file, 'darwin', () => false)).toBe(false);
+    // Elsewhere there is nothing to mark.
+    expect(markFromElsewhere(file, 'linux', () => { throw new Error('not asked'); })).toBe(true);
   });
 
   test('says so when it cannot be', () => {
