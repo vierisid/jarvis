@@ -66,9 +66,19 @@ async function settle() {
   }
   throw Error("Settings did not settle");
 }
-async function render(options: Partial<BriefShellPort> = {}, bind = binding()) {
+async function render(
+  options: Partial<BriefShellPort> = {},
+  bind = binding(),
+  showSpokenVoice = true,
+) {
   await React.act(async () =>
-    root.render(<Workspace shell={shell(options)} binding={bind} />),
+    root.render(
+      <Workspace
+        shell={shell(options)}
+        binding={bind}
+        showSpokenVoice={showSpokenVoice}
+      />,
+    ),
   );
   await React.act(settle);
 }
@@ -109,6 +119,21 @@ test("approved groups expose only canonical voice choices and no controls that c
   );
   expect(host.textContent).not.toContain("Marin");
   expect(f.writes).toHaveLength(0);
+});
+// R10-4 (owner, 10 Dec 2026): nothing speaks since the notch, so the realtime
+// voice row and the spoken voice choice are not shown by default.
+test("the realtime voice row and the spoken voice choice are hidden by default", async () => {
+  await React.act(async () =>
+    root.render(<Workspace shell={shell()} binding={binding()} />),
+  );
+  await React.act(settle);
+  expect(host.textContent).toContain("Conversation");
+  expect(host.textContent).not.toContain("Natural realtime voice");
+  expect(host.textContent).not.toContain("Open voice settings");
+  expect(host.textContent).not.toContain("Voice for spoken responses");
+  expect(host.querySelector("select")).toBeNull();
+  expect(host.querySelector(".brief-settings-voice")).toBeNull();
+  expect(button("Refresh settings").disabled).toBe(false);
 });
 test("check-in and active-hours controls are not rendered while no provider supports them", async () => {
   await render();

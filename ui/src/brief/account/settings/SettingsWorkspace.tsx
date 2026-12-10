@@ -45,9 +45,16 @@ export function settingsAvailable(
 export function SettingsWorkspace({
   shell,
   binding,
+  showSpokenVoice = false,
 }: {
   shell: BriefShellPort;
   binding?: SettingsBinding;
+  /**
+   * The realtime voice row and the spoken voice choice. Hidden since the
+   * notch replaced the spoken voice: nothing speaks, so choosing a voice did
+   * nothing (owner, 10 Dec 2026). The code behind them stays.
+   */
+  showSpokenVoice?: boolean;
 }) {
   const allowed = settingsAvailable(shell, binding),
     previous = useRef<SettingsController | undefined>(undefined);
@@ -68,6 +75,7 @@ export function SettingsWorkspace({
     <SettingsBody
       key={`${binding.source}:${binding.scopeId}`}
       controller={binding.controller}
+      showSpokenVoice={showSpokenVoice}
     />
   );
 }
@@ -103,7 +111,13 @@ function aiRow(ai: SettingsState["ai"], hosted: boolean) {
     action: "Change AI provider",
   };
 }
-function SettingsBody({ controller }: { controller: SettingsController }) {
+function SettingsBody({
+  controller,
+  showSpokenVoice,
+}: {
+  controller: SettingsController;
+  showSpokenVoice: boolean;
+}) {
   const state = useSyncExternalStore(
       controller.subscribe,
       controller.snapshot,
@@ -200,6 +214,7 @@ function SettingsBody({ controller }: { controller: SettingsController }) {
       </section>
       <section aria-labelledby={`${id}-conversation`}>
         <h2 id={`${id}-conversation`}>Conversation</h2>
+        {showSpokenVoice && (
         <div className="brief-settings-row">
           <div>
             <h3>Natural realtime voice</h3>
@@ -213,6 +228,8 @@ function SettingsBody({ controller }: { controller: SettingsController }) {
             Open voice settings
           </BriefButton>
         </div>
+        )}
+        {showSpokenVoice && (
         <div className="brief-settings-row brief-settings-voice">
           <div>
             <h3>Voice</h3>
@@ -249,6 +266,7 @@ function SettingsBody({ controller }: { controller: SettingsController }) {
             ))}
           </BriefSelect>
         </div>
+        )}
         <div className="brief-settings-feedback">
           <p id={`${id}-voice-status`} role="status" aria-live="polite">
             {state.availability === "loading"

@@ -803,7 +803,9 @@ one paragraph, opens as a sheet that stays until it is closed.
     pebble's voice, its live realtime session and the dashboard reply's
     speech were removed on 8 December 2026), live voice is off whatever the
     settings say, and the desktop app refuses to play speech.
-    The settings page's voice preview (`/api/tts/preview`) still plays.
+    The settings page no longer shows the realtime voice row or the spoken
+    voice choice (owner, 10 Dec 2026; the code behind them stays). The
+    voice preview (`/api/tts/preview`, in the v2 onboarding) still plays.
 35. **It does not listen for its name.** The brain says so when a desktop
     app connects, and that desktop app never opens the microphone for the
     wake word. The brain no longer handles the wake word at all: what a
