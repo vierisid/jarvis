@@ -2804,7 +2804,10 @@ it says otherwise.
     or words that a sheet would work out (they begin with `=`, `+`, `-` or
     `@`, also behind a blank) are given the apostrophe that makes them
     words (`sidecar/notch_paste_safe.go`). One value pointed into a cell
-    goes as a cell.
+    goes as a cell. Words alone are guarded at every line and tab, where a
+    sheet would start a cell; a list's "- " or "+ " line past the first
+    that calls nothing is left as it is (`pasteSafeText`). A list in plain
+    words starts its lines with "* ".
 163. **A look asks about every window its line crosses.** Not only the one
     under the press. The picture is left out where its room would reach
     into a window that is looked away from. A second window of a browser

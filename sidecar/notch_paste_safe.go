@@ -52,6 +52,55 @@ func firstRune(text string) (rune, bool) {
 	return 0, false
 }
 
+// pasteLineBreak is where a sheet starts a new row of words pasted as text.
+var pasteLineBreak = regexp.MustCompile(`\r\n|\n|\r`)
+
+// pasteListLine is a line of a list in a document: "- milk", "+ eggs". It
+// calls nothing (no "(" and no "|"), so a sheet makes at most an error of
+// it, never a request; past the first line it is left as it is.
+func pasteListLine(line string) bool {
+	seen := strings.TrimLeftFunc(line, pasteBlank)
+	first, ok := firstRune(seen)
+	if !ok || (first != '-' && first != '+') || !strings.HasPrefix(seen[len(string(first)):], " ") {
+		return false
+	}
+	return !strings.ContainsAny(line, "(|")
+}
+
+// pasteSafeText is words alone as they go anywhere. A sheet makes a row of
+// each line and a cell of each part between tabs, so each is guarded as a
+// cell; a list's lines past the first are left as they are (pasteListLine).
+// Words of one line are one cell.
+func pasteSafeText(text string) string {
+	if !strings.ContainsAny(text, "\t\r\n") {
+		return pasteSafeCell(text)
+	}
+	var out strings.Builder
+	line := 0
+	guard := func(part string) {
+		fields := strings.Split(part, "\t")
+		for j, field := range fields {
+			if j > 0 {
+				out.WriteByte('\t')
+			}
+			if line > 0 && j == 0 && pasteListLine(field) {
+				out.WriteString(field)
+			} else {
+				out.WriteString(pasteSafeCell(field))
+			}
+		}
+		line++
+	}
+	from := 0
+	for _, at := range pasteLineBreak.FindAllStringIndex(text, -1) {
+		guard(text[from:at[0]])
+		out.WriteString(text[at[0]:at[1]])
+		from = at[1]
+	}
+	guard(text[from:])
+	return out.String()
+}
+
 func pasteSafeRows(rows [][]string) [][]string {
 	out := make([][]string, len(rows))
 	for i, row := range rows {

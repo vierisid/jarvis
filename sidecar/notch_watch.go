@@ -1236,7 +1236,7 @@ func pasteHTML(rows [][]string, as string) string {
 // stays that of what was given.
 func pasteFlavours(act notchAct) (plain, html, shape string) {
 	if len(act.Rows) == 0 {
-		return pasteSafeCell(act.Text), "", act.Text
+		return pasteSafeText(act.Text), "", act.Text
 	}
 	tsv := pasteTSV(act.Rows)
 	safe := pasteSafeRows(act.Rows)
