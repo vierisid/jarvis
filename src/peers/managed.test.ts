@@ -410,7 +410,7 @@ async function until(done: () => boolean, ms = 5000): Promise<void> {
 }
 
 /** A managed brain's link and engine, with hosting in front of them. */
-function brain(more: { refuse?: number; config?: () => ManagedCollab; ringGapMs?: number; loginHardMaxMs?: number; newDevice?: () => Promise<boolean> } = {}) {
+function brain(more: { refuse?: number; config?: () => ManagedCollab; ringGapMs?: number; loginHardMaxMs?: number; login404SoftMs?: number; newDevice?: () => Promise<boolean> } = {}) {
   const server = new FakeServer();
   server.authorizeUrl = BLOCK.authorize_url;
   const engine = new FakeEngine(server, ME, 'me');
@@ -426,7 +426,7 @@ function brain(more: { refuse?: number; config?: () => ManagedCollab; ringGapMs?
   const peers = new ManagedPeers({
     link, config: more.config ?? (() => MANAGED), fetch: host.get, log: (line) => lines.push(line), loginFirstMs: 20, loginMaxMs: 80, noClock: true,
     ringGapMs: more.ringGapMs ?? 0, loginHardMaxMs: more.loginHardMaxMs ?? 200, random: () => 0.5,
-    ...(more.newDevice ? { newDevice: more.newDevice } : {}),
+    ...(more.newDevice ? { newDevice: more.newDevice } : {}), ...(more.login404SoftMs !== undefined ? { login404SoftMs: more.login404SoftMs } : {}),
   });
   return { server, engine, host, link, peers, lines };
 }
@@ -531,6 +531,26 @@ describe('a managed brain', () => {
     await until(() => soft.link.account().registered, 8000);
     expect(soft.lines.some((line) => line.includes('WARNING'))).toBe(false);
     soft.peers.stop();
+  });
+
+  // Review of 10 December 2026 (R5-2; owner, 10 Dec 2026): hosting answers 404 "no active instance" while the
+  // instance it started is not yet active. For the first half hour that is waited out at the normal pace.
+  test('a 404 in the first half hour is tried again at the normal pace, and after it as a refusal waiting will not mend', async () => {
+    const early = brain();
+    for (let n = 0; n < 3; n++) early.host.state.login.push({ status: 404, body: { error: 'no active instance' } });
+    early.peers.start();
+    early.link.engineState('up');
+    await until(() => early.link.account().signedIn && early.link.account().registered, 8000);
+    expect(early.lines.filter((line) => line.includes('did not finish'))).toHaveLength(3);
+    expect(early.lines.some((line) => line.includes('WARNING'))).toBe(false);
+    early.peers.stop();
+    const late = brain({ login404SoftMs: 0 });
+    for (let n = 0; n < 6; n++) late.host.state.login.push({ status: 404, body: { error: 'no active instance' } });
+    late.peers.start();
+    late.link.engineState('up');
+    await until(() => late.lines.some((line) => line.includes('WARNING')), 8000);
+    expect(late.lines.find((line) => line.includes('WARNING'))).toContain('refused 404: no active instance');
+    late.peers.stop();
   });
 
   test('a device hosting no longer takes is set aside once, and the new one signs in', async () => {

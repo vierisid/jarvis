@@ -64,11 +64,18 @@ export const MANAGED_ROSTER_EVERY_MS = 10 * 60_000;
 export const MANAGED_LOGIN_FIRST_MS = 5_000;
 export const MANAGED_LOGIN_MAX_MS = 5 * 60_000;
 /**
- * The longest wait after a refusal that waiting will not mend (401, 403, 404,
- * a server that is not hosting's): something is wrong with the instance's
+ * The longest wait after a refusal that waiting will not mend (401, 403, 404
+ * after the first half hour, a server that is not hosting's): something is wrong with the instance's
  * setup, and it is said once in the log.
  */
 export const MANAGED_LOGIN_HARD_MAX_MS = 60 * 60_000;
+/**
+ * How long after the start a 404 is tried again at the normal pace: hosting
+ * starts the brain before it marks the instance active, and answers 404 "no
+ * active instance" meanwhile (owner, 10 Dec 2026). After it, a 404 is a
+ * refusal that waiting will not mend.
+ */
+export const MANAGED_LOGIN_404_SOFT_MS = 30 * 60_000;
 /** How much each wait is moved, either way, so that a fleet does not ask at the same moment. */
 export const MANAGED_JITTER = 0.25;
 /**
@@ -402,6 +409,8 @@ export interface ManagedPeersOptions {
   loginFirstMs?: number;
   loginMaxMs?: number;
   loginHardMaxMs?: number;
+  /** For tests; MANAGED_LOGIN_404_SOFT_MS otherwise. */
+  login404SoftMs?: number;
   /**
    * Gives the engine a new device: stops it, sets its folder aside and starts
    * it again (./setup.ts). Called only on hosting's MANAGED_DEVICE_GONE, at
@@ -443,6 +452,8 @@ export class ManagedPeers {
   private readonly ringHook = (): void => { void this.ring(); };
   /** When the engine was last given a new device. */
   private lastReset = Number.NEGATIVE_INFINITY;
+  /** When it was started: a 404 in the first half hour is waited out at the normal pace. */
+  private startedAt = 0;
   private readonly log: (line: string) => void;
   private readonly random: () => number;
 
@@ -456,6 +467,7 @@ export class ManagedPeers {
   start(): void {
     if (this.started) return;
     this.started = true;
+    this.startedAt = (this.options.now ?? Date.now)();
     const { link } = this.options;
     link.manage();
     link.onChange(() => this.check());
@@ -579,7 +591,9 @@ export class ManagedPeers {
           if (done.ok && !this.stopped) return {};
           if (!done.ok) {
             why = `${done.why}${done.status ? ` ${done.status}` : ''}${done.error ? `: ${done.error}` : ''}`;
-            hard = done.why === 'not_ours' || (done.why === 'refused' && done.status !== undefined && done.status !== 409 && done.status !== 429 && done.status < 500);
+            // A 404 soon after the start is hosting not having marked this instance active yet (owner, 10 Dec 2026).
+            const early = (this.options.now ?? Date.now)() - this.startedAt < (this.options.login404SoftMs ?? MANAGED_LOGIN_404_SOFT_MS);
+            hard = done.why === 'not_ours' || (done.why === 'refused' && done.status !== undefined && done.status !== 409 && done.status !== 429 && done.status < 500 && !(done.status === 404 && early));
             gone = done.why === 'refused' && done.status === 409 && done.error === MANAGED_DEVICE_GONE;
           }
           return null;
