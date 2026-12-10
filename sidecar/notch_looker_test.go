@@ -220,6 +220,54 @@ func TestLookALineRoundThreeRowsIsToldWithWhatItHeldAndAPicture(t *testing.T) {
 	}
 }
 
+// Review R9-4: the picture of the whole window round a look is cut from the
+// same copy of the display. Where it would take in a window this program
+// looks away from (a password manager over the corner of the spreadsheet), it
+// is left out; the close picture, clear of it, is still made.
+func TestLookTheWindowPictureIsLeftOutWhereItTakesInAWindowLookedAwayFrom(t *testing.T) {
+	hands := &fakeHands{}
+	hands.front = func(at lookPoint) (string, string) {
+		if at.X >= 1400 && at.Y >= 800 {
+			return "1password", "1Password"
+		}
+		return "excel", "Payouts  -  Excel"
+	}
+	away := func(app, title string) string {
+		if app == "1password" {
+			return "never"
+		}
+		return ""
+	}
+	taken := make(chan []byte, 8)
+	look := newNotchLook()
+	look.Use(hands, away, func(payload map[string]any, body []byte) {
+		if payload["phase"] == "taken" {
+			taken <- body
+		}
+	})
+	t.Cleanup(look.Forget)
+	hands.things = []lookThing{{Kind: "row", Name: "Acme", Parts: []string{"Acme", "120"}, Rect: lookRect{100, 200, 900, 24}}}
+	look.Keys(true)
+	look.Down(120, 205)
+	for _, p := range lookRing(250, 236, 150, 44, 30) {
+		look.Move(p.X, p.Y)
+	}
+	look.Up(121, 206)
+	var body []byte
+	select {
+	case body = <-taken:
+	case <-time.After(3 * time.Second):
+		t.Fatalf("no look was told: %v", hands.log())
+	}
+	_, picture, window := lookWords(t, body)
+	if len(picture) < 8 || string(picture[1:4]) != "PNG" {
+		t.Fatal("the close picture, clear of the window looked away from, was left out")
+	}
+	if len(window) != 0 {
+		t.Fatalf("the picture of the whole window takes in a window looked away from: %d bytes", len(window))
+	}
+}
+
 func TestLookAClickIsTheOneThingUnderThePointer(t *testing.T) {
 	look, hands, wait, _ := lookWorld(t, "")
 	hands.at = lookThing{Kind: "button", Role: "Button", Name: "Close", Rect: lookRect{1880, 4, 32, 24}}

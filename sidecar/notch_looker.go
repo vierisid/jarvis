@@ -802,8 +802,13 @@ func (l *NotchLook) tell(job lookTaken) {
 			part = lookRect{}
 		}
 		// And the whole window round it, smaller: what a thing means is told
-		// by what stands round it, and a close picture leaves that out.
-		if whole := lookWithin(hands.WindowRect(middle), line.screen); lookWindowWorthIt(whole, part) {
+		// by what stands round it, and a close picture leaves that out. It is
+		// cut from the same copy of the display, so it too is left out where
+		// it would take in a window this program looks away from.
+		l.mu.Lock()
+		away := l.away
+		l.mu.Unlock()
+		if whole := lookWithin(hands.WindowRect(middle), line.screen); lookWindowWorthIt(whole, part) && !lookCornersAway(hands, away, whole) {
 			window = line.snapshot.CutSmall(whole, notchLookWindowSide)
 		}
 		// The copy of the whole display is let go as soon as the pictures are cut.
