@@ -85,6 +85,12 @@ describe('reading the mailbox through the tab', () => {
     const threads = await reader.read([row(T1), row(T2), row(T3)], { skipped: (count) => told.push(count) });
     expect(threads.map((thread) => thread.id)).toEqual([T1]);
     expect(told).toEqual([1]);
+    // A print page sent elsewhere (the session ran out) or refused is the mailbox's: not told as unreadable.
+    const gone = tab({ up: true, threads: (ids) => ids.map((id, at) => ({ id, failed: at % 2 ? 'status 403' : 'sent elsewhere', subject: '', messages: [] })) });
+    const goneReader = (await browserMailbox(gone.page, new MailTabTurn()).reader())!;
+    const goneTold: number[] = [];
+    expect(await goneReader.read([row(T1), row(T2)], { skipped: (count) => goneTold.push(count) })).toEqual([]);
+    expect(goneTold).toEqual([]);
   });
 });
 

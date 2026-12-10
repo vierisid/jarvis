@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { MailThread } from './thread.ts';
-import { gmailOwnText, gmailPassing, gmailPeople, gmailSearch, gmailSearchPlace, gmailThread, gmailThreads, type GmailListed, type GmailPage, type GmailRawThread, type GmailRow, GMAIL_LINK_MAX, gmailLinks } from './gmail.ts';
+import { gmailOwnText, gmailPeople, gmailSearch, gmailSearchPlace, gmailThread, gmailThreads, gmailUnreadable, type GmailListed, type GmailPage, type GmailRawThread, type GmailRow, GMAIL_LINK_MAX, gmailLinks } from './gmail.ts';
 import { mailPerson } from './thread.ts';
 
 const id = (n: number) => n.toString(16).padStart(16, '0');
@@ -259,8 +259,8 @@ describe('a thread from what the page answered', () => {
     expect(asked).toEqual([5, 6]);
     expect(slept).toEqual([5]);
     expect(read.failed).toEqual({ 'no messages in the print page': 2 });
-    expect(gmailPassing('no messages in the print page')).toBe(true);
-    expect(gmailPassing('status 503')).toBe(true);
-    expect(gmailPassing('a message with no sender')).toBe(false);
+    // Only a page that came and has a fault of the thread's own is unreadable; a session gone is not.
+    for (const why of ['a message with no sender', 'a message with no date', 'no messages', 'no thread id', 'messages out of order']) expect(gmailUnreadable(why)).toBe(true);
+    for (const why of ['sent elsewhere', 'status 401', 'status 403', 'status 404', 'status 503', 'no messages in the print page', 'not in the answer', 'not a page', 'could not be fetched']) expect(gmailUnreadable(why)).toBe(false);
   });
 });

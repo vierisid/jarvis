@@ -10,7 +10,7 @@
  * written, the owner's window to take it back burns down, and it is sent or
  * discarded, all in the thread that was opened for it.
  */
-import { gmailPassing, gmailSearch, gmailThreads, type GmailRow } from './gmail.ts';
+import { gmailSearch, gmailUnreadable, gmailThreads, type GmailRow } from './gmail.ts';
 import type { GooglePage } from './page.ts';
 import { MailSignedOut, type MailTabTurn } from './tab.ts';
 import type { MailThread } from './thread.ts';
@@ -234,7 +234,7 @@ export function browserMailbox(page: Required<GooglePage>, turn: MailTabTurn, op
     // while `go` lets it. What failed for a reason of the thread's own is told as `skipped`.
     read: async (rows, options) => {
       const got = await gmailThreads(readingPage, rows, { batch: 4, ...(options?.patient ? {} : { pauses: [] }), ...(options?.go ? { go: options.go } : {}) });
-      const never = Object.entries(got.failed).reduce((sum, [why, count]) => sum + (gmailPassing(why) ? 0 : count), 0);
+      const never = Object.entries(got.failed).reduce((sum, [why, count]) => sum + (gmailUnreadable(why) ? count : 0), 0);
       if (never > 0) options?.skipped?.(never);
       return got.threads;
     },

@@ -249,8 +249,14 @@ export function gmailThread(raw: GmailRawThread, row?: Pick<GmailRow, 'draft' | 
  */
 const PASSING = /^(?:no messages in the print page|could not be fetched|the page did not answer|not in the answer|not a page|status (?:429|5\d\d))$/;
 
-/** Whether a thread failed for a reason that passes (Gmail asked too much, or not answering), not for one of the thread's own. */
-export const gmailPassing = (why: string): boolean => PASSING.test(why);
+/**
+ * Whether a thread failed for a reason of its own, in a print page that was really received: no sender, no date,
+ * no messages, no thread id, out of order. Asked again it fails again. Anything else (a page that did not come, a
+ * page sent elsewhere because the session ran out, any status but 200) says something of the mailbox, not of the
+ * thread (the review of 10 December 2026).
+ */
+const UNREADABLE = /^(?:a message with no sender|a message with no date|no messages|no thread id|messages out of order)$/;
+export const gmailUnreadable = (why: string): boolean => UNREADABLE.test(why);
 
 /** How long to leave Gmail alone before asking again for what it did not give, round by round. */
 export const GMAIL_RETRY_PAUSES_MS = [20_000, 60_000, 120_000];

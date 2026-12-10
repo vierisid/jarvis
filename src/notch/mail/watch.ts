@@ -386,7 +386,7 @@ export class MailWatch {
     if (store.backfilled('known')) store.renameBackfilled('known', done);
     if (!reader.sent || !this.deps.sent || store.backfilled(done) || this.deps.paused?.()) return;
     const until = this.now() + MAIL_KNOWN_BACKFILL_BUDGET_MS;
-    /** A run that could not finish: not done, unless it was the last of its tries. Paused is no such run. */
+    /** A run that ran out of its time, or reached the end with too little looked at: not done, unless it was the last of its tries. Paused, or the mailbox gone for now, is no such run. */
     const short = (why: string): void => {
       if (this.deps.paused?.()) return;
       const tries = store.triedOnce(done);
@@ -412,8 +412,13 @@ export class MailWatch {
         const threads = await reader.read(batch, { patient: true, go, skipped: (count) => { never += count; } });
         try { this.deps.sent(threads, owner); } catch { /* a listener's fault is not the mailbox's */ }
         never = Math.min(never, batch.length - threads.length);
-        // A batch of which nothing could be read for now: the mailbox went away or stopped giving.
-        if (threads.length === 0 && never < batch.length) { short(`${read + skipped} of ${rows.length} threads`); return; }
+        // A batch of which nothing could be read for now: the mailbox went away or stopped giving. And a batch all
+        // of whose threads are said to be unreadable, before any thread was read at all, is taken the same way: it
+        // is likelier the mailbox than every thread. Not done, and no try counted: an outage is no run that ran.
+        if (threads.length === 0 && (never < batch.length || read === 0)) {
+          this.log(`[notch] his sent mail could not be read for whom he writes to for now (${read + skipped} of ${rows.length} threads); tried again on the next full look`);
+          return;
+        }
         read += threads.length;
         skipped += never;
       }

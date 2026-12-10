@@ -797,18 +797,36 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     });
     await w.make().look('sweep');
     expect(w.store.backfilled(DONE)).toBe(true);
-    // A batch all of whose threads can never be read is no mailbox gone away: it goes on.
+    // A batch all of whose threads can never be read, once some were read, is no mailbox gone away: it goes on.
     const all = sentWorld(60, undefined, (rows, call, _patient, options) => {
       if (call <= 4) return null;
-      if (call === 5) { options.skipped?.(rows.length); return []; }
+      if (call === 6) { options.skipped?.(rows.length); return []; }
       return null;
     });
     await all.make().look('sweep');
     expect(all.store.backfilled(DONE)).toBe(true);
   });
 
-  test('after three runs that could not finish, it is taken as done', async () => {
-    const w = sentWorld(40, undefined, (_rows, call) => (call > 4 ? [] : null));
+  // The re-review of 10 December 2026: a session that ran out made every thread look unreadable, and it was done.
+  test('nothing read and every thread said to be unreadable: not done, and no try counted', async () => {
+    const w = sentWorld(60, undefined, (rows, _call, patient, options) => {
+      if (!patient) return null;
+      options.skipped?.(rows.length);
+      return [];
+    });
+    for (let run = 0; run < 4; run++) await w.make().look('sweep');
+    expect(w.store.backfilled(DONE)).toBe(false);
+  });
+
+  test('a mailbox gone for now is no try, however often', async () => {
+    const w = sentWorld(40, undefined, (_rows, _call, patient) => (patient ? [] : null));
+    for (let run = 0; run < 4; run++) await w.make().look('sweep');
+    expect(w.store.backfilled(DONE)).toBe(false);
+  });
+
+  test('after three runs that reached the end with too little read, it is taken as done', async () => {
+    // Half of every batch of the three months comes, for now.
+    const w = sentWorld(40, undefined, (rows, _call, patient) => (patient ? rows.slice(0, 3).map((row) => thread(row.id, [message(me, 30, 'Ciao.', { to: [leo], cc: [] })])) : null));
     let looks = 0;
     const watch = () => { looks++; return w.make(); };
     for (let run = 0; run < 2; run++) await watch().look('sweep');
