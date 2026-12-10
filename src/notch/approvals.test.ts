@@ -16,7 +16,7 @@ import { NOTCH_DECIDER, applyApprovalDecision, type ApprovalDecisionDeps } from 
 import { closeDb, getDb, initDatabase } from '../vault/schema.ts';
 import { gateVoiceApprovalResolution } from '../roles/authority.ts';
 import { NOTCH_PLAIN_LINE_COLUMNS, attachNotchApprovals, notchApprovalHeadline, notchApprovalWay, type NotchApprovalWhere } from './approvals.ts';
-import { OWNER_WORD_ASKS_REASON, ownerWordGuardReason, ownerWordUnaskedReason } from '../authority/owner-word.ts';
+import { OWNER_WORD_ASKS_REASON, OWNER_WORD_BLIND_REASON, OWNER_WORD_STRANGER_REASON, OWNER_WORD_UNNAMED_REASON, ownerWordGuardReason, ownerWordUnaskedReason } from '../authority/owner-word.ts';
 import { attachNotchActions } from './actions.ts';
 import { NotchInbox } from './inbox.ts';
 import type { NotchAnswerAct, NotchLine, NotchToPage } from './protocol.ts';
@@ -612,6 +612,11 @@ describe('an approval asked in plain words', () => {
       expect(h.approvals.getRequest(req.id)?.status).toBe('denied');
     }
     expect(asked).toBe(0);
+    // A send made with a key or a click is said as a send, whatever the tool's category (review A6).
+    expect(notchApprovalHeadline({ action_category: 'control_app', reason: `desktop_press_keys: ${ownerWordUnaskedReason('send')}` })).toBe('Send something from an app on your screen?');
+    expect(notchApprovalHeadline({ action_category: 'access_browser', reason: `browser_click: ${OWNER_WORD_UNNAMED_REASON}` })).toBe('Send something from the browser?');
+    expect(notchApprovalHeadline({ action_category: 'send_message', reason: `send_message: ${OWNER_WORD_STRANGER_REASON}` })).toBe('Send a message?');
+    expect(notchApprovalHeadline({ action_category: 'control_app', reason: `desktop_click: ${OWNER_WORD_BLIND_REASON}` })).toBe('Do this in an app on your screen?');
     // A delete or a payment asked always, and any other reason: worded as before.
     expect(notchApprovalHeadline({ action_category: 'delete_data', reason: `delete_file: ${OWNER_WORD_ASKS_REASON}` })).toBeNull();
     expect(notchApprovalHeadline({ action_category: 'write_data', reason: 'Write the note' })).toBeNull();

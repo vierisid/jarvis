@@ -3663,6 +3663,12 @@ export function ownerWordAskedAfterOutside(reason: string): boolean {
   return fixed.includes(said) || ownerWordGuardsLowered(reason) !== null;
 }
 
+/** Whether an approval's reason is one about a send after outside content: not asked for, to somebody not named, or to a stranger. */
+export function ownerWordAskedAboutSend(reason: string): boolean {
+  const said = reason.replace(/^[\w.-]+: /, '');
+  return said === ownerWordUnaskedReason('send') || said === OWNER_WORD_UNNAMED_REASON || said === OWNER_WORD_STRANGER_REASON;
+}
+
 /** The protections an approval's reason says a change lowers, as `ownerWordGuardReason` named them; null when it says none. */
 export function ownerWordGuardsLowered(reason: string): string | null {
   const said = /^this lowers (.+), and this turn has read content you did not write, so it is always asked about$/.exec(reason.replace(/^[\w.-]+: /, ''));

@@ -48,7 +48,7 @@ import { approvalIntentParts, boundedApprovalLabel, toastColumns, toastLookAlike
 import { approvalDashboardOnly, approvalIntentFromContext, approvalNeedsClick, executionState } from '../authority/approval.ts';
 import type { ApprovalRequest } from '../authority/approval.ts';
 import { approvalIsWatched } from '../authority/approval-provenance.ts';
-import { ownerWordAskedAfterOutside, ownerWordGuardsLowered } from '../authority/owner-word.ts';
+import { ownerWordAskedAboutSend, ownerWordAskedAfterOutside, ownerWordGuardsLowered } from '../authority/owner-word.ts';
 import type { ApprovalDecisionOutcome } from '../daemon/approval-decision.ts';
 import { impactFromCategory } from '../roles/authority.ts';
 import { notchAskedHow, type NotchActions } from './actions.ts';
@@ -123,8 +123,22 @@ export function notchApprovalPlace(place: string | null | undefined): string | n
  * can look at, a guard lowered): fixed words, the kind of thing it is and the protection it lowers, never a model's
  * paraphrase of arguments that the outside content may have written (owner, 10 Dec 2026, R2-6). Null for any other.
  */
+/** A send asked about after outside content, said as a send by the way it is made. */
+function sendSaid(request: Pick<ApprovalRequest, 'action_category'>): string {
+  switch (request.action_category) {
+    case 'send_email': return 'Send an email?';
+    case 'send_message': return 'Send a message?';
+    case 'control_app': return 'Send something from an app on your screen?';
+    case 'access_browser': return 'Send something from the browser?';
+    case 'execute_command': return 'Send something by running a command on this computer?';
+    default: return 'Send something?';
+  }
+}
+
 export function notchApprovalHeadline(request: Pick<ApprovalRequest, 'action_category' | 'reason'>): string | null {
   if (!ownerWordAskedAfterOutside(request.reason)) return null;
+  // A send is said as one, whatever tool makes it: Enter in a chat is a control_app call (review A6).
+  if (ownerWordAskedAboutSend(request.reason)) return sendSaid(request);
   const kind = notchApprovalFallback(request);
   const guards = ownerWordGuardsLowered(request.reason);
   return guards ? `${kind} It lowers ${guards}.` : kind;

@@ -222,7 +222,9 @@ What holds for all of them:
     turn read outside content (a send not asked for or to somebody not
     named, a click nothing can look at, a guard lowered) is asked in fixed
     words, never the model's: the kind of thing it is, and the protection
-    it lowers ("Run a command on this computer? It lowers the firewall.")
+    it lowers ("Run a command on this computer? It lowers the firewall."),
+    and a send is said as one whatever tool makes it ("Send something
+    from an app on your screen?")
     (owner, 10 Dec 2026: the arguments the model words are what that
     content may have written; `notchApprovalHeadline`).
 39. **The notch may approve what has to be reviewed on screen.** The product
