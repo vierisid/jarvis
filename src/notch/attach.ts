@@ -202,6 +202,15 @@ export function attachNotch(port: NotchSidecarPort, options: AttachNotchOptions)
       log(`[notch] "${sidecar.name}" cannot host the notch: its desktop app is older than the notch`);
       return;
     }
+    // No notch on Linux (owner, 10 Dec 2026), so its switch stays off there:
+    // with no notch on screen there is no way to see or pause what the
+    // switch lets the brain do (read files, take a picture, act). Said
+    // outright, so an app of any age is left off.
+    if (!notchMachine(sidecar)) {
+      log(`[notch] "${sidecar.name}" runs on Linux, where there is no notch`);
+      port.dispatchRPC(sidecar.id, 'notch.configure', { enabled: false }).catch(() => { /* an app that went away meanwhile */ });
+      return;
+    }
     port.dispatchRPC(sidecar.id, 'notch.configure', { enabled: true }).then(
       (result) => {
         const answer = (result ?? {}) as NotchConfigureResult;
@@ -214,12 +223,6 @@ export function attachNotch(port: NotchSidecarPort, options: AttachNotchOptions)
         }
         // Only a desktop app that says it has a window is asked to open one.
         if (surface !== 'window' || !options.pageUrl) return;
-        // No notch on Linux (owner, 10 Dec 2026): its window cannot be shaped
-        // or clicked through there. An older Linux app still says "window".
-        if (!notchMachine(sidecar)) {
-          log(`[notch] "${sidecar.name}" runs on Linux, where there is no notch`);
-          return;
-        }
         return show(sidecar, turn);
       },
       (error: unknown) => {

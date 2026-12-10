@@ -52,7 +52,8 @@ describe('attachNotch', () => {
     attachNotch(fake.port, { pageUrl: 'http://localhost:3143/notch.html', log: (line) => lines.push(line) });
     fake.connect({ ...capable, os: 'linux' });
     await settle();
-    expect(fake.calls).toEqual([{ sidecarId: 's1', method: 'notch.configure', params: { enabled: true } }]);
+    // Review 3 H5: its switch is turned off, not on, so nothing the notch lets the brain do is answered there.
+    expect(fake.calls).toEqual([{ sidecarId: 's1', method: 'notch.configure', params: { enabled: false } }]);
     expect(lines.at(-1)).toBe('[notch] "desk" runs on Linux, where there is no notch');
     fake.connect({ ...capable, id: 's3', os: 'windows' });
     await settle();

@@ -4645,7 +4645,10 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   shaped or clicked through there, so a Linux desktop app answers
   `surface: "none"` and offers no window handlers, and the brain never asks a
   desktop app that registered as `linux` for the window, even an older one
-  that still says `"window"`.
+  that still says `"window"`. It sends such an app `notch.configure
+  {enabled: false}`, so what the switch gates (files, pictures, acting,
+  pointing, listening, opening a sign-in page) is refused there: with no
+  notch on screen nothing would show it or pause it.
 - There is no per-machine opt-out: every desktop app that advertises the
   capability, on Windows or macOS, is told to host it.
 
