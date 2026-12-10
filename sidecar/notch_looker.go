@@ -102,6 +102,15 @@ type lookSnapshot interface {
 	CutSmall(part lookRect, most int) []byte
 }
 
+// lookLetGo lets a copy of the display go as soon as it is done with. The
+// Mac's holds a picture of the whole display (tens of megabytes on a large
+// one) that the Go collector does not see and has no reason to free soon.
+func lookLetGo(s lookSnapshot) {
+	if c, ok := s.(interface{ close() }); ok {
+		c.close()
+	}
+}
+
 const (
 	// How long the ink stays after the line is finished, and after it is
 	// thrown away.
@@ -347,6 +356,7 @@ func (l *NotchLook) Esc() bool {
 		return v.Dropped
 	}
 	line.gone = true
+	lookLetGo(line.snapshot)
 	line.snapshot = nil
 	l.escHeld = true
 	if hands != nil {
@@ -477,6 +487,7 @@ func (l *NotchLook) Down(x, y int) bool {
 		l.mu.Lock()
 		if line.gone {
 			l.mu.Unlock()
+			lookLetGo(snapshot)
 			return
 		}
 		line.screen, line.refused, line.snapshot = screen, refused, snapshot
@@ -757,6 +768,7 @@ func (l *NotchLook) tell(job lookTaken) {
 	}
 	if refused != "" {
 		l.mu.Lock()
+		lookLetGo(line.snapshot)
 		line.snapshot = nil
 		l.mu.Unlock()
 		ink("", notchLookInkDropped)
@@ -792,6 +804,7 @@ func (l *NotchLook) tell(job lookTaken) {
 		away := l.away
 		l.mu.Unlock()
 		if lookCornersAway(hands, away, part) {
+			lookLetGo(line.snapshot)
 			line.snapshot = nil
 			part = lookRect{}
 		}
@@ -812,6 +825,7 @@ func (l *NotchLook) tell(job lookTaken) {
 			window = line.snapshot.CutSmall(whole, notchLookWindowSide)
 		}
 		// The copy of the whole display is let go as soon as the pictures are cut.
+		lookLetGo(line.snapshot)
 		line.snapshot = nil
 	}
 	body, err := notchLookBody(notchLookTold{App: app, Title: lookClean(title), Around: around, Things: things}, picture, window)

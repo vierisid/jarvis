@@ -268,6 +268,67 @@ func TestLookTheWindowPictureIsLeftOutWhereItTakesInAWindowLookedAwayFrom(t *tes
 	}
 }
 
+// closingHands is fakeHands whose copies of the display hold memory the Go
+// collector does not see, as the Mac's do (a CGImage of the whole display).
+type closingHands struct {
+	*fakeHands
+	closed chan struct{}
+}
+
+type closingShot struct {
+	*lookShot
+	closed chan struct{}
+}
+
+func (s *closingShot) close() { s.closed <- struct{}{} }
+
+func (h *closingHands) Snapshot(screen lookRect) lookSnapshot {
+	return &closingShot{lookShot: h.fakeHands.Snapshot(screen).(*lookShot), closed: h.closed}
+}
+
+// Review R9-11: the copy of the whole display a look takes is let go as soon
+// as it is done with, told or thrown away with Esc, not when the Go collector
+// gets round to it.
+func TestLookLetsTheCopyOfTheDisplayGoWhenDone(t *testing.T) {
+	for _, esc := range []bool{false, true} {
+		hands := &closingHands{fakeHands: &fakeHands{}, closed: make(chan struct{}, 4)}
+		phases := make(chan string, 8)
+		look := newNotchLook()
+		look.Use(hands, func(app, title string) string { return "" }, func(payload map[string]any, body []byte) {
+			phases <- payload["phase"].(string)
+		})
+		hands.things = []lookThing{{Kind: "row", Name: "Acme", Rect: lookRect{100, 200, 900, 24}}}
+		look.Keys(true)
+		look.Down(120, 205)
+		for _, p := range lookRing(250, 236, 150, 44, 30) {
+			look.Move(p.X, p.Y)
+		}
+		if esc {
+			// The press has finished finding out where it is before Esc.
+			for deadline := time.Now().Add(3 * time.Second); !hands.has("snapshot") && time.Now().Before(deadline); {
+				time.Sleep(5 * time.Millisecond)
+			}
+			look.Esc()
+			look.EscUp()
+		}
+		look.Up(121, 206)
+		want := map[bool]string{false: "taken", true: "dropped"}[esc]
+		for got := ""; got != want; {
+			select {
+			case got = <-phases:
+			case <-time.After(3 * time.Second):
+				t.Fatalf("esc %v: no %q was told", esc, want)
+			}
+		}
+		select {
+		case <-hands.closed:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("esc %v: the copy of the display was not let go", esc)
+		}
+		look.Forget()
+	}
+}
+
 func TestLookAClickIsTheOneThingUnderThePointer(t *testing.T) {
 	look, hands, wait, _ := lookWorld(t, "")
 	hands.at = lookThing{Kind: "button", Role: "Button", Name: "Close", Rect: lookRect{1880, 4, 32, 24}}
