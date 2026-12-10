@@ -26,7 +26,7 @@ import type { NotchInbox, NotchItem, NotchItemEnd } from './inbox.ts';
 import type { NotchFeatureDef } from './feature.ts';
 import { NOTCH_MAIL_ITEM } from './mail/notch.ts';
 import { NOTCH_LOST_ITEM } from './lost.ts';
-import { notchDayOf } from './presence.ts';
+import { NOTCH_DAY_STARTS_HOUR, notchDayOf } from './presence.ts';
 import type { NotchBlock, NotchPart } from './protocol.ts';
 import type { NotchSettings } from './settings.ts';
 import { notchCalendarChanges, type NotchMeeting } from './soon.ts';
@@ -156,6 +156,17 @@ export function notchMoveAt(value: string, now: number): number | null {
   if (/^\s*(?:every|each)\b/i.test(value)) return null;
   const read = readWhen(value, { exact: true });
   return read ? whenMoment(read, now) : null;
+}
+
+/**
+ * The moment the evening's word is, when the evening's line is answered at `now`: after midnight, until the
+ * notch's day ends at five, the words are still the evening's, so "tomorrow" is the day after the evening's own
+ * and "today" is the evening's day. Null when it is no such time, or not ahead of `now`.
+ */
+export function notchEveningMoveAt(value: string, now: number): number | null {
+  const ref = new Date(now).getHours() < NOTCH_DAY_STARTS_HOUR ? now - NOTCH_DAY_STARTS_HOUR * 60 * 60 * 1000 : now;
+  const to = notchMoveAt(value, ref);
+  return to !== null && to > now ? to : null;
 }
 
 /** The line about what slipped: one thing by its words, several by their number, and where to as a word that can be changed. */
@@ -317,12 +328,12 @@ export function attachNotchDay(inbox: NotchInbox, deps: NotchDayDeps): NotchDay 
           if (answer.act === 'word') {
             // A time that is one, and ahead: any other leaves the word as it was.
             const typed = (answer.value ?? '').trim();
-            if (answer.word === 'when' && notchMoveAt(typed, now()) !== null) when = typed;
+            if (answer.word === 'when' && notchEveningMoveAt(typed, now()) !== null) when = typed;
             stage.surface.update(id, { say: notchSlippedLine(still(), when, options) });
             continue;
           }
           if (answer.act !== 'yes') return;
-          const to = notchMoveAt(when, now());
+          const to = notchEveningMoveAt(when, now());
           const things = still();
           let moved = 0;
           try { moved = to === null ? 0 : slipped.move(things.map((one) => one.id), to); } catch { moved = 0; }

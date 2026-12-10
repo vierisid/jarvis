@@ -432,6 +432,24 @@ describe('what slipped today', () => {
     expect(h.said()).toBe('Moved to Thursday at 15:00.');
   });
 
+  // Review of 10 December 2026, R3-2: the evening's line may be answered until five, and its words are the evening's.
+  test('answered after midnight, tomorrow is the day after the evening, and today is the evening that has gone', async () => {
+    const h = harness({ slipped: [{ id: 'p1', what: 'One' }] });
+    h.state.now = EVENING;
+    h.day.tick();
+    await settle();
+    // Monday's evening line, answered at half past midnight on Tuesday.
+    h.state.now = at(17, 0, 30);
+    await h.answer('word', { word: 'when', value: 'today at 20:00' });
+    expect(word(h).value).toBe('tomorrow at 9:00');
+    await h.answer('word', { word: 'when', value: 'Tuesday at 15:00' });
+    expect(word(h).value).toBe('Tuesday at 15:00');
+    await h.answer('word', { word: 'when', value: 'tomorrow at 9:00' });
+    await h.answer('yes');
+    expect(h.state.moved).toEqual([{ ids: ['p1'], at: at(17, 9) }]);
+    expect(h.said()).toBe('Moved to tomorrow at 9:00.');
+  });
+
   test('on a Thursday the second choice is Monday: tomorrow is Friday already', async () => {
     const h = harness({ slipped: [{ id: 'p1', what: 'One' }] });
     h.state.now = at(19, 18, 30);
