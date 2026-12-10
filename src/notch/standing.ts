@@ -219,8 +219,8 @@ export interface StandingMail {
   owner(): string;
 }
 
-/** Whose mail is looked for before a step, and since when. */
-export interface StandingLookFrom { address: string; since: number }
+/** Whose mail is looked for before a step, and since when. `thread`: the chase's own thread, where an answer most likely is. */
+export interface StandingLookFrom { address: string; since: number; thread?: string | null }
 /** A look that got through, but not to all of the mail of these addresses (lower case). */
 export interface StandingLookUnseen { unseen: string[] }
 
@@ -1166,7 +1166,7 @@ export function attachNotchStanding(deps: NotchStandingDeps): NotchStanding {
       // The outcome is checked before every step: nothing is sent to someone who has answered. All they wrote
       // since their chase began is looked for, and a look that did not get through is no look: the step waits.
       let looked: boolean | void | StandingLookUnseen = false;
-      try { looked = await deps.mail.look(due.map((chase) => ({ address: chase.address, since: chase.createdAt - NOTCH_STANDING_SLACK_MS }))); } catch { /* as a look that did not get through */ }
+      try { looked = await deps.mail.look(due.map((chase) => ({ address: chase.address, since: chase.createdAt - NOTCH_STANDING_SLACK_MS, thread: chase.thread }))); } catch { /* as a look that did not get through */ }
       if (looked === false) { notSeen(due); return; }
       // Somebody's mail could not all be read: only their steps wait, and everybody else's go (review of 9 December 2026).
       const unseen = new Set(typeof looked === 'object' && looked !== null ? looked.unseen.map((one) => one.trim().toLowerCase()) : []);

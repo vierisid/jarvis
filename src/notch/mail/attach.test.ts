@@ -347,7 +347,7 @@ describe('the look before a chase writes again', () => {
       search: async (query: string) => { searched.push(query); if (more.search === 'throws') throw new Error('the page did not answer'); return more.found ?? []; },
     };
   }
-  const look = async (b: ReturnType<typeof box> | null, from = [{ address: sam.address, since: NOW - 4 * DAY }]) => {
+  const look = async (b: ReturnType<typeof box> | null, from: { address: string; since: number; thread?: string | null }[] = [{ address: sam.address, since: NOW - 4 * DAY }]) => {
     const told: MailThread[] = [];
     const logs: string[] = [];
     const through = await lookForAnswers(b, from, () => NOW, (threads) => { told.push(...threads); }, (line) => { logs.push(line); });
@@ -372,6 +372,21 @@ describe('the look before a chase writes again', () => {
     const b = box({ found: Array.from({ length: CHASE_LOOK_THREADS + 3 }, (_one, at) => row(`t${at}`)) });
     expect((await look(b)).told.length).toBe(CHASE_LOOK_THREADS);
     expect(await look(null, [])).toEqual({ through: true, told: [], logs: [] });
+  });
+
+  // Review of 10 December 2026 (R6-3): she answered in the chase's thread, then wrote more threads than are read.
+  test('with more of their mail than is read, the chase\'s own thread is read as well', async () => {
+    const own = 'c0ffee0000000001';
+    const many = Array.from({ length: CHASE_LOOK_THREADS + 3 }, (_one, at) => row(`t${at}`));
+    const b = box({ found: many });
+    const got = await look(b, [{ address: sam.address, since: NOW - 4 * DAY, thread: own }]);
+    expect(got.told).toContain(own);
+    expect(got.told.length).toBe(CHASE_LOOK_THREADS + 1);
+    // Among the newest already: it is not read twice. Few enough: only what was found is read.
+    const among = box({ found: [row(own), ...many] });
+    expect((await look(among, [{ address: sam.address, since: NOW - 4 * DAY, thread: own }])).told.filter((id) => id === own)).toHaveLength(1);
+    const few = box({ found: [row('a1')] });
+    expect((await look(few, [{ address: sam.address, since: NOW - 4 * DAY, thread: own }])).told).toEqual(['a1']);
   });
 
   // Review of 9 December 2026 (C10): a search or a thread that fails is that person's, and comes back as theirs

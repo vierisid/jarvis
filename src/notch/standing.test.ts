@@ -88,7 +88,7 @@ function harness(options: {
   let read: (threads: MailThread[]) => void = () => {};
   let looks = 0;
   /** Whose mail each look before a step was told to look for, and since when. */
-  const lookedFor: { address: string; since: number }[][] = [];
+  const lookedFor: { address: string; since: number; thread?: string | null }[][] = [];
   /** A mail that arrives while the mailbox is being looked at. */
   let arriving: MailThread[] = [];
   const mail: StandingMail = {
@@ -785,7 +785,7 @@ describe('until it is done', () => {
     h.arriving(thread(SAM.address, h.now() - 3 * 24 * HOUR + 60_000));
     await h.standing.tick();
     await settle();
-    expect(h.lookedFor).toEqual([[{ address: SAM.address, since: h.standing.chase(began.id)!.createdAt - NOTCH_STANDING_SLACK_MS }]]);
+    expect(h.lookedFor).toEqual([[{ address: SAM.address, since: h.standing.chase(began.id)!.createdAt - NOTCH_STANDING_SLACK_MS, thread: h.standing.chase(began.id)!.thread }]]);
     expect(h.sent.length).toBe(1);
     expect(h.standing.chase(began.id)).toMatchObject({ state: 'done', nudges: 1 });
   });

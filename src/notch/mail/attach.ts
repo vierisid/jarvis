@@ -183,7 +183,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Before a chase writes again: everything each person wrote since their
- * chase began is searched for and read in full, and told as any reading is,
+ * chase began is searched for and its newest threads, and the chase's own
+ * thread when there was more, are read in full, and told as any reading is,
  * so that an answer ends the chase. A glance lists the top of the last two
  * days: an answer older than that (the lid was closed over a weekend) was
  * not in it, and the follow-up went to someone who had answered three days
@@ -212,8 +213,14 @@ export async function lookForAnswers(box: Pick<Mailbox, 'reader' | 'search'> | n
     if (!/^[^\s@(){}"]+@[^\s@(){}"]+$/.test(address)) { unseen.push(address); continue; }
     try {
       const days = Math.max(1, Math.ceil((now() - one.since) / DAY_MS) + 1);
-      const rows = (await box.search(`from:${address} newer_than:${days}d`, 1)).slice(0, CHASE_LOOK_THREADS);
+      const found = await box.search(`from:${address} newer_than:${days}d`, 1);
+      const rows = found.slice(0, CHASE_LOOK_THREADS);
       if (rows.length === 0) continue;
+      // More of their mail than is read: an answer in the chase's own thread may be older than the newest few
+      // (the review of 10 December 2026). That thread is read as well.
+      if (found.length > rows.length && one.thread && !rows.some((row) => row.id === one.thread)) {
+        rows.push({ id: one.thread, people: [], count: 0, draft: false, subject: '' });
+      }
       const threads = await reader.read(rows);
       read(threads);
       // One of their threads could not be read: whether they answered in it is not known.
