@@ -1,11 +1,11 @@
-import { test, expect } from 'bun:test';
+import { afterAll, beforeAll, describe, test, expect } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { DevServerManager } from '../sites/dev-server-manager.ts';
 import { SiteProxy } from '../sites/proxy.ts';
-import { WebSocketServer } from './websocket.ts';
-import { withSecurityHeaders } from './security-headers.ts';
+import { NOTCH_PAGE_CSP, WebSocketServer, injectTokenStrip } from './websocket.ts';
+import { cspScriptHash, notchPageCsp, withSecurityHeaders } from './security-headers.ts';
 
 function expectBaseline(res: Response) {
   expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
@@ -141,4 +141,95 @@ test('a proxied site preview is framable by the dashboard only, and keeps its ow
     srv.stop();
     upstream.stop(true);
   }
+});
+
+// R8-2 (owner, 10 Dec 2026): the notch's page carries a policy of its own,
+// and the built page asks for nothing that policy refuses.
+describe('the notch page policy', () => {
+  const policyOf = (csp: string): Map<string, string[]> =>
+    new Map(csp.split(';').map((d) => d.trim().split(/\s+/)).map(([name, ...values]) => [name!, values]));
+  const allows = (sources: string[] | undefined, url: string): boolean => {
+    if (!sources) return false;
+    if (url.startsWith('data:')) return sources.includes('data:');
+    return !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(url) && sources.includes("'self'");
+  };
+  const buildDir = mkdtempSync(path.join(tmpdir(), 'jarvis-notch-csp-'));
+  const repo = path.join(import.meta.dir, '..', '..');
+  let html = '';
+  let emitted: string[] = [];
+
+  beforeAll(async () => {
+    const built = await Bun.build({ entrypoints: [path.join(repo, 'ui', 'notch.html')], outdir: buildDir });
+    expect(built.success).toBe(true);
+    emitted = built.outputs.map((o) => path.relative(buildDir, o.path));
+    html = await Bun.file(path.join(buildDir, 'notch.html')).text();
+    await Bun.write(path.join(buildDir, 'index.html'), '<!doctype html><title>Jarvis</title>');
+  });
+  afterAll(() => rmSync(buildDir, { recursive: true, force: true }));
+
+  test('the built notch.html is served with it, and loads every file it names through it', async () => {
+    const srv = new WebSocketServer(3215);
+    srv.setInsecureOpenAccess(true);
+    srv.setStaticDir(buildDir);
+    try {
+      srv.start();
+      const res = await fetch('http://localhost:3215/notch.html');
+      expect(res.status).toBe(200);
+      const csp = res.headers.get('content-security-policy')!;
+      expect(csp).toBe(NOTCH_PAGE_CSP);
+      const policy = policyOf(csp);
+      expect(policy.get('default-src')).toEqual(["'none'"]);
+      expect(policy.get('frame-ancestors')).toEqual(["'self'"]);
+      expect(res.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+
+      const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+      expect(scripts.length).toBeGreaterThan(0);
+      for (const [, attrs, body] of scripts) {
+        const src = /\bsrc="([^"]+)"/.exec(attrs!)?.[1];
+        if (src) expect(allows(policy.get('script-src'), src)).toBe(true);
+        else expect(policy.get('script-src')).toContain(cspScriptHash(body!));
+      }
+      const sheets = [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*>/g)].map((m) => /\bhref="([^"]+)"/.exec(m[0])![1]!);
+      expect(sheets.length).toBeGreaterThan(0);
+      expect(html).not.toMatch(/<style\b|\sstyle="|\son[a-z]+="/i);
+      for (const href of sheets) {
+        expect(allows(policy.get('style-src'), href)).toBe(true);
+        const css = await fetch(new URL(href, 'http://localhost:3215/notch.html'));
+        expect(css.status).toBe(200);
+        const text = await css.text();
+        expect(text).not.toContain('@import');
+        // Fonts are font-src; every other url() in the sheet is an image.
+        for (const block of text.matchAll(/@font-face\s*{[^}]*}/g)) {
+          for (const [, url] of block[0].matchAll(/url\("?([^")]+)"?\)/g)) expect(allows(policy.get('font-src'), url!)).toBe(true);
+        }
+        const rest = text.replace(/@font-face\s*{[^}]*}/g, '');
+        for (const [, url] of rest.matchAll(/url\("?([^")]+)"?\)/g)) {
+          if (url!.startsWith('%23') || url!.startsWith('#')) continue; // a reference inside an inline SVG
+          expect(allows(policy.get('img-src'), url!)).toBe(true);
+        }
+      }
+      for (const file of emitted) expect((await fetch(`http://localhost:3215/${file}`)).status).toBe(200);
+
+      // Nothing in the script asks for what default-src 'none' refuses.
+      const js = (await Promise.all(emitted.filter((f) => f.endsWith('.js')).map((f) => Bun.file(path.join(buildDir, f)).text()))).join('\n');
+      expect(js).not.toMatch(/new WebSocket|new EventSource|new (Shared)?Worker|importScripts|new Function\(|\beval\(|sendBeacon|setAttribute\(['"]style/);
+      expect([...js.matchAll(/https?:\/\/[^\s'"`)]+/g)].map((m) => m[0]).filter((u) => !u.startsWith('http://www.w3.org/'))).toEqual([]);
+      expect(policy.get('connect-src')).toEqual(["'self'"]);
+      expect(policy.get('img-src')).toEqual(["'self'", 'data:']);
+
+      // Other pages keep only the framing policy.
+      expect((await fetch('http://localhost:3215/')).headers.get('content-security-policy')).toBe("frame-ancestors 'self'");
+    } finally {
+      srv.stop();
+    }
+  });
+
+  test('the token strip the server puts into a signed-in page is allowed by its hash', () => {
+    const served = injectTokenStrip(html);
+    const policy = policyOf(NOTCH_PAGE_CSP);
+    const inline = [...served.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+    expect(inline).toHaveLength(1);
+    expect(policy.get('script-src')).toEqual(["'self'", cspScriptHash(inline[0]!)]);
+    expect(policyOf(notchPageCsp([])).get('script-src')).toEqual(["'self'"]);
+  });
 });
