@@ -309,6 +309,10 @@ describe('the one reading of a command inside another', () => {
       'Write-Output "x"; Remove-Item -Recurse x', 'Write-Output "Remove-Item x" | iex', 'Select-String "x" a.txt | Remove-Item']) expect(commandDeletes(command)).toBe(true);
   });
 
+  test('PowerShell\'s ri is Remove-Item wherever it stands, also inside a script block', () => {
+    for (const command of ['Get-ChildItem *.tmp | % { ri $_ }', 'Get-ChildItem *.tmp | ForEach-Object { ri $_ -Force }', 'Get-ChildItem *.tmp | % { Remove-Item $_ }']) expect([command, commandDeletes(command)]).toEqual([command, true]);
+  });
+
   test('a command nested deeper than it is read, or given as base64 too long to read, is held to be a delete', () => {
     // Five commands inside one another: `ls` at the bottom, which is no delete, but one past the depth that is read.
     expect(commandDeletes('sh -c "bash -c \'cmd /c powershell -Command cmd /c ls\'"')).toBe(true);

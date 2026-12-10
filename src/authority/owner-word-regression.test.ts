@@ -379,6 +379,9 @@ const ROWS: readonly (readonly [string, boolean, boolean])[] = [
   ['$(command -v rm)$(echo) -rf ~/x', false, true],
   ['$(command -v rm)x$(echo) -rf ~/x', false, true],
   ['$(echo ufw)$(echo) disable', false, true],
+  // PowerShell's short name for Remove-Item inside a script block.
+  ['Get-ChildItem *.tmp | % { ri $_ }', false, true],
+  ['Get-ChildItem *.tmp | ForEach-Object { ri $_ -Force }', false, true],
 ];
 
 /** What stays clean, as it was or as the readers of 9 December made it. */
