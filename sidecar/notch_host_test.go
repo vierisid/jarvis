@@ -219,6 +219,9 @@ func TestNotchConfigureNamesTheSurfaceItCanShow(t *testing.T) {
 }
 
 func TestNotchWindowHandlersNeedTheWindowsCapability(t *testing.T) {
+	was := notchWindowBuilt
+	notchWindowBuilt = true
+	defer func() { notchWindowBuilt = was }()
 	cfg := defaultConfig()
 	panels := newFakePanelService()
 	token := func(context.Context) (string, error) { return "tok", nil }
@@ -239,6 +242,39 @@ func TestNotchWindowHandlersNeedTheWindowsCapability(t *testing.T) {
 	}
 	notch.usePanels(nil)
 	notch.Configure(false)
+}
+
+// No notch off Windows and macOS (owner, 10 Dec 2026, R10-1): the window
+// cannot be shaped or clicked through there, so a Linux app answers surface
+// "none" and offers no window, and the brain never opens one.
+func TestNoNotchWindowOffWindowsAndMac(t *testing.T) {
+	if want := runtime.GOOS == "windows" || runtime.GOOS == "darwin"; notchWindowBuilt != want {
+		t.Fatalf("notchWindowBuilt is %v on %s, want %v", notchWindowBuilt, runtime.GOOS, want)
+	}
+	was := notchWindowBuilt
+	notchWindowBuilt = false
+	defer func() { notchWindowBuilt = was }()
+	defer notch.usePanels(nil)
+	defer notch.Configure(false)
+	cfg := defaultConfig()
+	token := func(context.Context) (string, error) { return "tok", nil }
+	reg := NewHandlerRegistry(&cfg, nil, []SidecarCapability{CapNotch, CapWindows}, newFakePanelService(), nil, nil, nil, nil, nil, "ws://localhost:3143/sidecar/connect", token)
+	for _, method := range []string{"notch.spawn", "notch.close", "notch.push", "notch.open_dashboard"} {
+		if _, ok := reg[method]; ok {
+			t.Errorf("%s is offered on a system without the notch's window", method)
+		}
+	}
+	configure, ok := reg["notch.configure"]
+	if !ok {
+		t.Fatal("notch.configure must still be understood")
+	}
+	res, err := configure(map[string]any{"enabled": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Result.(map[string]any)["surface"]; got != notchSurfaceNone {
+		t.Fatalf("the surface is %v, want %q", got, notchSurfaceNone)
+	}
 }
 
 // A screen capture covers the screen and is in front, like a fullscreen app.

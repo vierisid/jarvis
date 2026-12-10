@@ -20,6 +20,8 @@ export interface NotchSidecar {
   id: string;
   name: string;
   capabilities: readonly string[];
+  /** The desktop app's system as it registered ("windows", "darwin", "linux"). */
+  os?: string;
 }
 
 export interface AttachNotchOptions {
@@ -203,6 +205,12 @@ export function attachNotch(port: NotchSidecarPort, options: AttachNotchOptions)
         }
         // Only a desktop app that says it has a window is asked to open one.
         if (surface !== 'window' || !options.pageUrl) return;
+        // No notch on Linux (owner, 10 Dec 2026): its window cannot be shaped
+        // or clicked through there. An older Linux app still says "window".
+        if (sidecar.os === 'linux') {
+          log(`[notch] "${sidecar.name}" runs on Linux, where there is no notch`);
+          return;
+        }
         return show(sidecar, turn);
       },
       (error: unknown) => {

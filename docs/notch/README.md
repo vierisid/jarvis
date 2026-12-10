@@ -36,7 +36,8 @@ itself, and `sidecar.yaml` has no setting for it.
    are inert: the page draws nothing until a brain answers its hello.
 2. **Old desktop apps are left alone.** A desktop app that does not advertise
    `notch` is never sent `notch.*`. One that
-   advertises it but reports `surface: "none"` is never asked for a window.
+   advertises it but reports `surface: "none"`, or runs on Linux, is never
+   asked for a window.
 3. **The switch does not outlive its connection.** The desktop app keeps it in
    memory and turns it off on disconnect, which also closes the window, so
    nothing stale survives a brain restart.
@@ -4638,10 +4639,13 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   and the system gives no width, 14 % of the display's width is used, which
   is a little more than any MacBook's housing. The desktop app's log has one
   line of what the display reported.
-- On Linux the window opens as an ordinary always-on-top panel: no shape, no
-  focus rule, no fullscreen rule.
+- There is no notch on Linux (owner, 10 Dec 2026): the window cannot be
+  shaped or clicked through there, so a Linux desktop app answers
+  `surface: "none"` and offers no window handlers, and the brain never asks a
+  desktop app that registered as `linux` for the window, even an older one
+  that still says `"window"`.
 - There is no per-machine opt-out: every desktop app that advertises the
-  capability is told to host it.
+  capability, on Windows or macOS, is told to host it.
 
 ## Messages
 

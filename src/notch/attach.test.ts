@@ -43,6 +43,20 @@ describe('attachNotch', () => {
     expect(lines.at(-1)).toBe('[notch] "desk" is showing the notch');
   });
 
+  // R10-1 (owner, 10 Dec 2026): no notch on Linux, even from an older app that says it has a window.
+  test('a Linux desktop app is not asked to open the window', async () => {
+    const fake = fakePort(async () => ({ configured: true, enabled: true, surface: 'window' }));
+    const lines: string[] = [];
+    attachNotch(fake.port, { pageUrl: 'http://localhost:3143/notch.html', log: (line) => lines.push(line) });
+    fake.connect({ ...capable, os: 'linux' });
+    await settle();
+    expect(fake.calls).toEqual([{ sidecarId: 's1', method: 'notch.configure', params: { enabled: true } }]);
+    expect(lines.at(-1)).toBe('[notch] "desk" runs on Linux, where there is no notch');
+    fake.connect({ ...capable, id: 's3', os: 'windows' });
+    await settle();
+    expect(fake.calls.at(-1)).toEqual({ sidecarId: 's3', method: 'notch.spawn', params: { url: 'http://localhost:3143/notch.html' } });
+  });
+
   /** A desktop app whose window cannot be made the first `fails` times it is asked for. */
   function stubborn(fails: number) {
     const calls: string[] = [];

@@ -29,6 +29,12 @@ const (
 	notchSurfaceWindow = "window" // can host the notch's window (notch_host.go)
 )
 
+// notchWindowBuilt says whether this system has the notch's window: its
+// shape, click-through and keys are built for Windows and macOS only. Off
+// them there is no notch (owner, 10 Dec 2026): notch.configure answers
+// "none" and the window handlers are not offered. A var so tests can flip it.
+var notchWindowBuilt = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+
 // The same reply says whether this machine can watch the keyboard for the
 // notch's keys, so the brain knows a notch that only the mouse can answer.
 const (

@@ -128,8 +128,9 @@ func NewHandlerRegistry(cfg *SidecarConfig, cfgMu sync.Locker, availableCaps []S
 	if caps[CapNotch] {
 		// The window is a panel, so it needs the panel service. Without one
 		// (no windows capability) the switch is still understood and the
-		// reply says there is no surface.
-		if caps[CapWindows] && panels != nil {
+		// reply says there is no surface. Nor is there one off Windows and
+		// macOS, where the window cannot be shaped (owner, 10 Dec 2026).
+		if caps[CapWindows] && panels != nil && notchWindowBuilt {
 			notch.usePanels(panels)
 			registry["notch.spawn"] = makeNotchSpawnHandler(notch, panels, brainURL, panelToken)
 			registry["notch.close"] = makeNotchCloseHandler(notch)

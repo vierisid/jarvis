@@ -8,9 +8,9 @@ import (
 	"unsafe"
 )
 
-// The notch's window is built for Windows and macOS first. Elsewhere the panel
-// still opens, as an ordinary always-on-top panel at the top of the screen,
-// without the shape, the focus rules or the fullscreen rule.
+// The notch's window is built for Windows and macOS only. Elsewhere there is
+// no notch (owner, 10 Dec 2026): notchWindowBuilt is false, so notch.configure
+// answers "none" and these are never reached; they stay so the file builds.
 
 func platformNotchSetUp(handle unsafe.Pointer, done <-chan struct{}) {
 	if handle == nil {
