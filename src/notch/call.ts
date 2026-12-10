@@ -70,11 +70,13 @@ export const NOTCH_CALL_PIECE_MS = 60_000;
 /** How long after the call the last pieces are waited for. */
 export const NOTCH_CALL_TAIL_MS = 90_000;
 /**
- * The most pieces that wait to be made into words, the one being made among them. Past it a piece is counted
- * as not heard: a slow speech-to-text on a long call does not pile up sound (each piece is about 1 MB), and the
- * notes wait for at most this many pieces after the call.
+ * The most pieces that wait to be made into words, the one being made among them: about ten minutes of sound.
+ * Past it a piece is counted as not heard, so only a real backlog drops sound (a stall of a minute or two does
+ * not), and a slow speech-to-text on a long call does not pile up sound without end (each piece is up to 1 MB).
  */
-export const NOTCH_CALL_QUEUE_MOST = 4;
+export const NOTCH_CALL_QUEUE_MOST = 30;
+/** The longest the notes wait after the call for the pieces still waiting: what is left then is not heard. */
+export const NOTCH_CALL_TAIL_MOST_MS = 4 * 60_000;
 /** How long the model may take over the notes. */
 export const NOTCH_CALL_NOTES_MS = 90_000;
 /** Fewer words than this are not a call to write down. */
@@ -827,9 +829,10 @@ export function attachNotchCalls(port: NotchCallPort, deps: NotchCallDeps): Notc
     // Not being heard when it ended (stopped, and never woken): from then to its end was not heard.
     if (!call.open && call.deafSince !== null) { call.missedMs += Math.max(0, now() - call.deafSince); call.deafSince = null; }
     await end(call, NOTCH_CALL_TAIL_MS);
-    // The pieces that were still being made into words: as many as wait, each at its most (there are only so many).
+    // The pieces that were still being made into words: as many as wait, each at its most, but never longer than
+    // the notes may wait.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const tail = Math.max(NOTCH_CALL_TAIL_MS, call.queued * NOTCH_CALL_PIECE_MS);
+    const tail = Math.min(Math.max(NOTCH_CALL_TAIL_MS, call.queued * NOTCH_CALL_PIECE_MS), NOTCH_CALL_TAIL_MOST_MS);
     await Promise.race([call.making, new Promise<void>((resolve) => { timer = setTimeout(resolve, tail); timer.unref?.(); })]);
     if (timer) clearTimeout(timer);
     // From here its lines are read: a piece still waiting is not heard, and is never written in later.

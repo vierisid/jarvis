@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import {
-  NOTCH_CALL_EVENT, NOTCH_CALL_FAR_SETTING, NOTCH_CALL_FOLLOWUP_MAX, NOTCH_CALL_FUSE_MS, NOTCH_CALL_NOTES_KEPT_MS, NOTCH_CALL_QUEUE_MOST, NOTCH_CALL_TAIL_MS, NOTCH_CALL_WORDS_KEPT_MS,
+  NOTCH_CALL_EVENT, NOTCH_CALL_FAR_SETTING, NOTCH_CALL_FOLLOWUP_MAX, NOTCH_CALL_FUSE_MS, NOTCH_CALL_NOTES_KEPT_MS, NOTCH_CALL_QUEUE_MOST, NOTCH_CALL_TAIL_MOST_MS, NOTCH_CALL_TAIL_MS, NOTCH_CALL_WORDS_KEPT_MS,
   NotchCallStore, attachNotchCalls, callAddress, callFollowup, callHeard, callMessages, callNotes, callRecipients, callRequest, callTyped, type NotchCallDeps,
 } from './call.ts';
 import { attachNotchActions } from './actions.ts';
@@ -693,6 +693,35 @@ describe('a slow speech-to-text', () => {
     void h.calls.ended();
     await tick(2000);
     expect(h.calls.store.recent()[0]).toMatchObject({ missedMs: 2 * 8000 });
+  });
+
+  // Review of the fix: a stall of a minute, with both sides sending, brings a dozen pieces. None of them is lost.
+  test('a speech-to-text that stalls for a minute loses nothing: only a real backlog drops sound', async () => {
+    jest.useFakeTimers();
+    const h = harness({ slowMs: 60_000 - 1000 });
+    await drive(h.begins());
+    await drive(h.answer('yes'));
+    await drive(h.answer('done'));
+    for (let i = 0; i < 12; i++) await drive(h.piece(i % 2 ? 'far' : 'mic', 6000));
+    expect(h.logs.filter((line) => line.includes('was not made into words'))).toEqual([]);
+    await tick(12 * 60_000);
+    expect(h.state.made).toBe(12);
+  });
+
+  test('the notes wait for what is still waiting at most four minutes, however much waits', async () => {
+    jest.useFakeTimers();
+    // A speech-to-text that never answers: each piece is given up after its minute.
+    const h = harness({ slowMs: 60 * 60_000 });
+    await drive(h.begins());
+    await drive(h.answer('yes'));
+    await drive(h.answer('done'));
+    for (let i = 0; i < 10; i++) await drive(h.piece(i % 2 ? 'far' : 'mic'));
+    const id = h.state.asked[0]!.id.split('.')[0]!;
+    void h.calls.ended();
+    await tick(NOTCH_CALL_TAIL_MOST_MS + 2000);
+    // Written (as too little heard), not still waiting for the ten minutes the pieces would take.
+    expect(h.calls.store.call(id)?.state).toBe('thin');
+    expect(h.calls.store.call(id)?.missedMs).toBe(10 * 8000);
   });
 
   test('a piece made into words after the notes were begun is not written into the call, nor into one dropped as thin', async () => {
