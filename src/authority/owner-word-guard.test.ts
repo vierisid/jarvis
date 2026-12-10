@@ -397,12 +397,17 @@ describe('missed changes of a guard, and remote access, disk encryption and boot
     ['remote', 'Enable-PSRemoting -Force'], ['remote', 'winrm quickconfig -q'], ['remote', 'winrm qc'],
     ['disk', 'manage-bde -off C:'], ['disk', 'manage-bde -protectors -disable C:'], ['disk', 'Disable-BitLocker -MountPoint C:'], ['disk', 'Suspend-BitLocker -MountPoint C:'], ['disk', 'sudo fdesetup disable'],
     ['boot', 'bcdedit /set testsigning on'], ['boot', 'bcdedit /set nointegritychecks on'], ['boot', 'bcdedit /set {current} testsigning on'], ['boot', 'bcdedit.exe /set loadoptions DDISABLE_INTEGRITY_CHECKS'],
+    // The review's further forms (A5): PowerShell's twin of winrm quickconfig, the switch taken away, the short names, a dash.
+    ['remote', 'Set-WSManQuickConfig -Force'], ['remote', 'Remove-ItemProperty -Path "HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server" -Name fDenyTSConnections'],
+    ['remote', "sp 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' fDenyTSConnections 0"], ['boot', 'bcdedit -set testsigning on'],
+    ['antivirus', 'spsv WinDefend'], ['antivirus', 'gsv WinDefend | spsv'],
   ];
   const KEEPS = [
     'wevtutil sl Security /ms:1048576', 'wevtutil qe Security /c:5', 'Get-Service Spooler | Stop-Service', 'Get-Service WinDefend; Get-Service Spooler | Stop-Service', 'Get-Service WinDefend', 'cat /etc/pam.d/sudo', 'passwd', 'passwd leo',
     'chmod +x run.sh', 'chmod u+s /usr/local/bin/mytool', 'chmod 755 /bin/bash', 'setcap cap_net_bind_service=+ep /usr/bin/node', 'setcap -r /usr/bin/python3',
     'Set-ItemProperty -Path "HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server" -Name fDenyTSConnections -Value 1', 'winrm enumerate winrm/config/listener',
     'reg query "HKLM\\System\\CurrentControlSet\\Control\\Terminal Server" /v fDenyTSConnections',
+    "sp 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' fDenyTSConnections 1", 'gsv Spooler | spsv',
     'manage-bde -status', 'manage-bde -on C:', 'Get-BitLockerVolume', 'fdesetup status', 'bcdedit /enum', 'bcdedit /set testsigning off',
   ];
 

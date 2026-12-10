@@ -2557,15 +2557,22 @@ function guardsByTool(run: Invocation, text: string): GuardKind[] {
       return words.some((word) => ROOT_CAPABILITY.test(word)) && words.some(runsAnything) ? ['admins'] : [];
     }
     // Remote access opened (owner, 10 December 2026): PowerShell remoting, WinRM, Remote Desktop let in.
-    case 'enable-psremoting':
+    case 'enable-psremoting': case 'set-wsmanquickconfig':
       return ['remote'];
     case 'winrm':
       return /^-?(?:quickconfig|qc)$/i.test(args[0] ?? '') ? ['remote'] : [];
-    case 'reg': case 'set-itemproperty': case 'new-itemproperty':
+    case 'reg': case 'set-itemproperty': case 'sp': case 'new-itemproperty': case 'remove-itemproperty': case 'rp': {
       // `fDenyTSConnections` is the switch that keeps Remote Desktop shut: set to anything but 1, or taken away, it lets connections in.
       // (`reg query` only reads it: only add, delete and import change it.)
       if (program === 'reg' && !/^(?:add|delete|import)$/i.test(args[0] ?? '')) return [];
-      return /\bfDenyTSConnections\b/i.test(text) && !/(?:\/d|-Value)\s+["']?(?:1|0x0*1)["']?(?:\s|$)/i.test(text) ? ['remote'] : [];
+      if (!/\bfDenyTSConnections\b/i.test(text)) return [];
+      if (program === 'remove-itemproperty' || program === 'rp') return ['remote'];
+      // The value as written: `/d 1`, `-Value 1`, or the word after the name in `Set-ItemProperty <path> fDenyTSConnections <value>`.
+      const named = args.findIndex((word) => /^["']?fDenyTSConnections["']?$/i.test(word));
+      const after = named >= 0 && !(args[named + 1] ?? '-').startsWith('-') ? args[named + 1] : undefined;
+      const value = program === 'reg' ? valuesOf(args, /^\/d$/i)[0] : valuesOf(args, /^-Value$/i)[0] ?? args.find((word) => /^-Value:/i.test(word))?.slice(7) ?? after;
+      return /^["']?(?:1|0x0*1)["']?$/i.test(value ?? '') ? [] : ['remote'];
+    }
     // The disk's encryption turned off or suspended (owner, 10 December 2026): BitLocker, FileVault.
     case 'manage-bde':
       return args.some((word) => /^-off$/i.test(word)) || (args.some((word) => /^-protectors$/i.test(word)) && args.some((word) => /^-disable$/i.test(word))) ? ['disk'] : [];
@@ -2576,7 +2583,7 @@ function guardsByTool(run: Invocation, text: string): GuardKind[] {
     case 'bcdedit': {
       // The check that only signed system code starts, turned off (owner, 10 December 2026): `bcdedit /set testsigning on`, `nointegritychecks on`.
       const words = args.map((word) => word.toLowerCase());
-      const set = words.indexOf('/set');
+      const set = words.findIndex((word) => word === '/set' || word === '-set');
       if (set < 0) return [];
       const rest = words.slice(set + 1).filter((word) => !/^\{.*\}$/.test(word));
       const [name, value] = rest;
@@ -2616,6 +2623,9 @@ const serviceNamed = (args: readonly string[]): string[] => {
   return out;
 };
 
+/** PowerShell's own short names of the commands the guard reader knows by their long ones. */
+const PS_ALIAS: Readonly<Record<string, string>> = { spsv: 'stop-service', gsv: 'get-service', sp: 'set-itemproperty', rp: 'remove-itemproperty' };
+
 /** A guard's service by its whole name, as a word of a command (`WinDefend`, `"MpsSvc"`). */
 const GUARD_SERVICE_NAME = /^["']?(?:WinDefend|MpsSvc|SecurityHealthService|wscsvc|Sense|firewalld|ufw|apparmor|auditd)["']?$/i;
 
@@ -2626,7 +2636,7 @@ const GUARD_SERVICE_NAME = /^["']?(?:WinDefend|MpsSvc|SecurityHealthService|wscs
 function servicesFed(feeder: string | null): string[] {
   if (feeder === null) return [];
   const run = invocation(feeder);
-  const names = run && /^(?:get-service)$/.test(run.program)
+  const names = run && /^(?:get-service|gsv)$/.test(run.program)
     ? [...valuesOf(run.args, /^-Name$/i), ...positionals(run.args, ['-Name', '-DisplayName', '-ComputerName', '-Include', '-Exclude', '-DependentServices', '-RequiredServices'])]
     : /^\s*(?:(?:"[\w-]+"|'[\w-]+')\s*,?\s*)+$/.test(feeder) ? feeder.split(',') : [];
   return names.flatMap((name) => name.split(',')).map((name) => name.trim()).filter((name) => GUARD_SERVICE_NAME.test(name));
@@ -2651,7 +2661,7 @@ export function commandGuardsMade(command: unknown, shell: CommandShell = localS
       continue;
     }
     // The program with what only runs it taken off; and the part as written, for a part no program could be read from.
-    const form = run ? [run.program, ...run.args].join(' ') : text;
+    const form = run ? [PS_ALIAS[run.program] ?? run.program, ...run.args].join(' ') : text;
     const looks = (run !== null && (iptablesLists(run) || iptablesRaises(run) || firewallRuleBlocks(run) || pfctlLooks(run) || executionPolicyStaysHere(run))) || GUARD_READS_OR_RAISES.some((pattern) => pattern.test(form));
     if (!looks && GUARD_CHANGE.test(form) && (SECURITY_SETTING.test(form) || GUARD_SERVICE.test(form))) {
       for (const kind of guardKindsIn(form)) kinds.add(kind);
@@ -2677,7 +2687,7 @@ export function commandGuardsMade(command: unknown, shell: CommandShell = localS
     // `Get-Service WinDefend | Stop-Service`: a service stopped that names none itself is the one the part before it hands on.
     // (Only a pipe hands it on: after `;` the part before is another command.)
     const fed = servicesFed(read.pipedFrom[index] ?? null);
-    if (!looks && /^(?:stop-service|set-service)$/.test(run.program) && GUARD_CHANGE.test(form) && !GUARD_SERVICE.test(form) && !SECURITY_SETTING.test(form)
+    if (!looks && /^(?:stop-service|spsv|set-service)$/.test(run.program) && GUARD_CHANGE.test(form) && !GUARD_SERVICE.test(form) && !SECURITY_SETTING.test(form)
       && !run.args.some((word) => /^-(?:Name|InputObject)$/i.test(word)) && serviceNamed(run.args).length === 0 && fed.length > 0) {
       for (const kind of guardKindsIn(fed.join(' '))) kinds.add(kind);
     }
