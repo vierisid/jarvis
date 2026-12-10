@@ -36,8 +36,8 @@ describe('a helper agent working on something asked on the notch', () => {
     const registry = new ToolRegistry();
     /** What the code running each tool sees as read, tool by tool. */
     const seen: string[][] = [];
-    for (const name of ['write_file', 'run_command', 'desktop_click', 'browser_snapshot', 'send_mail', 'read_file']) {
-      registry.register({ name, category: name === 'run_command' ? 'terminal' : name === 'desktop_click' ? 'desktop' : name === 'browser_snapshot' ? 'browser' : name === 'send_mail' ? 'productivity' : 'file-ops',
+    for (const name of ['write_file', 'run_command', 'desktop_click', 'browser_snapshot', 'send_mail', 'read_file', 'desktop_launch_app', 'desktop_press_keys']) {
+      registry.register({ name, category: name === 'run_command' ? 'terminal' : name.startsWith('desktop_') ? 'desktop' : name === 'browser_snapshot' ? 'browser' : name === 'send_mail' ? 'productivity' : 'file-ops',
         description: 't', parameters: {}, ...(name === 'send_mail' ? { authorityGate: () => ({ actionCategory: 'send_email' as const, intent: 'Send a mail' }) } : {}),
         execute: async (params) => { runs.push(`${name} ${JSON.stringify(params)}`); seen.push([...(outsideContentHeld() ?? ['nobody said'])].sort()); return 'ok'; } });
     }
@@ -199,6 +199,15 @@ describe('a helper agent working on something asked on the notch', () => {
     } finally {
       setOwnerWordProbe(null);
     }
+  });
+
+  test('a helper that opened an app itself and presses Enter in it after outside content goes ahead, as the same steps in the turn do (R2-7)', async () => {
+    const launch: LLMToolCall = { id: 'c10', name: 'desktop_launch_app', arguments: { executable: 'notepad' } };
+    const enter: LLMToolCall = { id: 'c11', name: 'desktop_press_keys', arguments: { keys: 'enter' } };
+    const h = helper([page, launch, enter]);
+    const result = await typed('open Notepad and write a poem', () => h.run());
+    expect(said(result)).not.toContain(OWNER_WORD_BLIND_REASON);
+    expect(h.runs).toEqual(['browser_snapshot {}', 'desktop_launch_app {"executable":"notepad"}', 'desktop_press_keys {"keys":"enter"}']);
   });
 
   test('on the dashboard a helper is judged as before: no reason of the owner\'s word', async () => {
