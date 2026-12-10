@@ -176,9 +176,17 @@ describe('what the model answered', () => {
 describe('a name that is also words the owner says', () => {
   test('is reserved whole, by its first word, or not at all', () => {
     for (const name of ['Me', 'them', 'Everyone', 'The Team', 'Support', 'the sales team', 'Pillow', 'Jarvis', 'Notch', 'No One', 'Him']) expect(peopleNameReserved(name)).toBe('whole');
-    for (const name of ['Them Rossi', 'Me Too Lee', 'Dev Patel', 'Pillow Smith', 'Them-Rossi', 'No-One Else', 'Everyone Else']) expect(peopleNameReserved(name)).toBe('first');
+    for (const name of ['Them Rossi', 'Me Too Lee', 'Pillow Smith', 'Them-Rossi', 'No-One Else', 'Everyone Else']) expect(peopleNameReserved(name)).toBe('first');
     for (const name of ['No-One', 'Leo and Anna', 'Sam or Max', 'The Guys', 'The Rest', 'Y\'all']) expect(peopleNameReserved(name)).toBe('whole');
     for (const name of ['Leo Bianchi', 'Ada', 'Hermione', 'Meg', 'Theo', 'Will Smith', 'Rossi Them', 'Gang Li', 'Else Muller', 'Andrea Orsini', 'Or Cohen', 'John N. Smith', 'Nor Aziz']) expect(peopleNameReserved(name)).toBeNull();
+  });
+
+  // Review of 10 December 2026 (R4-5; owner, 10 Dec 2026): common given names that are also reserved words.
+  test('Dev, An, U and Ya are reserved as a whole name, not as the first word of one', () => {
+    for (const name of ['Dev Patel', 'An Nguyen', 'U Thant', 'Ya Li']) expect(peopleNameReserved(name)).toBeNull();
+    for (const name of ['Dev', 'Dev Team', 'the dev team', 'An', 'U', 'Ya', 'Ya U']) expect(peopleNameReserved(name)).toBe('whole');
+    // The rest stay as they were.
+    for (const name of ['Data Smith', 'Them Rossi', 'Sales Rossi']) expect(peopleNameReserved(name)).toBe('first');
   });
 
   test('family and work words are reserved too, and names that only contain them are not', () => {
