@@ -4637,11 +4637,17 @@ describe('a question of the engine that comes late is not answered by the line o
     for (let round = 0; round < 6 && !/Anna asks me/.test(leo.said()); round++) { if (leo.line()) await leo.no(); else await leo.tap(); await wait(() => false, 40); }
     expect(leo.said()).toContain('Anna asks me');
     await leo.pick(0);
-    await wait(() => /For Anna/.test(leo.said()));
-    expect(leo.said()).toBe('For Anna: Three slides changed. Send only that?');
+    // Answers are sent one at a time (peers/link.ts): Anna's is not put to the engine while Sam's is still
+    // being sent, so no line showing Anna's answer stands to take the engine's late question about Sam's.
+    await wait(() => /could not send it now/.test(leo.said()));
+    expect(leo.said()).toBe('I could not send it now. It waits for you.');
+    await leo.done();
+    // The engine's question about Sam's answer reaches Sam's own line, which was left: closed unanswered.
     release();
-    await wait(() => leo.logs.some((one) => one.includes('about somebody else')), 800);
-    expect(leo.logs).toContain('[notch] a question of the engine was about somebody else than the line that would answer it: closed unanswered');
+    await wait(() => false, 100);
+    for (let round = 0; round < 6 && !/For Anna/.test(leo.said()); round++) { if (leo.line()) await leo.no(); else await leo.tap(); await wait(() => /For Anna/.test(leo.said()), 200); }
+    expect(leo.said()).toBe('For Anna: Three slides changed. Send only that?');
+    expect(leo.logs).not.toContain('[notch] a question of the engine was about somebody else than the line that would answer it: closed unanswered');
     await leo.pick(0);
     await wait(() => anna.engine.inbox.some((item) => item.kind === 'task_result'), 800);
     // Anna has her answer. Nothing about the payroll reached Sam on a yes given to Anna's line.

@@ -628,17 +628,21 @@ export class PeerLink {
    * may be done: `decide.request` is that question, and only its answer lets
    * the request run.
    */
-  async open(id: string, decide: PeerDecide): Promise<PeerOpened> {
+  async open(id: string, decide: PeerDecide, live?: () => boolean): Promise<PeerOpened> {
     // One at a time. The engine's question about a request names no task, and goes to the newest call that
     // asks about requests: with two open at once, a late question about X would reach the line about Y, and
     // the yes to Y's words would begin X. In turn, the question always reaches the call that opened it.
-    const turn = this.opening.then(() => this.openNow(id, decide));
+    // `live`: whether whoever asked still waits for it. One that left while it waited its turn is not opened:
+    // the engine could start it with nobody to begin the work, and it is 'closed', to be opened again.
+    const turn = this.opening.then(() => (live && !live() ? 'closed' as const : this.openNow(id, decide)));
     this.opening = turn.then(() => {}, () => {});
     return turn;
   }
 
   /** The requests being opened, one after the other (open). */
   private opening: Promise<void> = Promise.resolve();
+  /** The answers being sent, one after the other (finish). */
+  private finishing: Promise<void> = Promise.resolve();
 
   private async openNow(id: string, decide: PeerDecide): Promise<PeerOpened> {
     if (!this.engine || this.engine.state() !== 'up') return 'failed';
@@ -660,7 +664,15 @@ export class PeerLink {
    * Gives a request its answer. The engine shows the person what is about
    * to leave: `decide.result` is that question, and only a yes sends it.
    */
-  async finish(id: string, answer: string, decide: PeerDecide): Promise<PeerFinished> {
+  async finish(id: string, answer: string, decide: PeerDecide, live?: () => boolean): Promise<PeerFinished> {
+    // One at a time, as open: the engine's question about a result names no task either, and a late one about
+    // X must not reach the line that shows Y's answer. One whose asker left while it waited is not sent.
+    const turn = this.finishing.then(() => (live && !live() ? 'closed' as const : this.finishNow(id, answer, decide)));
+    this.finishing = turn.then(() => {}, () => {});
+    return turn;
+  }
+
+  private async finishNow(id: string, answer: string, decide: PeerDecide): Promise<PeerFinished> {
     if (!this.engine || this.engine.state() !== 'up') return 'failed';
     let result: EngineToolResult;
     try { result = await this.call('task_update', { task: id, action: 'complete', text: answer }, decide); } catch { return 'failed'; }

@@ -210,6 +210,50 @@ describe('who answers a decision', () => {
     expect(engine.calls.map((call) => call.args.task)).toEqual(['X', 'Y']);
   });
 
+  test('answers are sent one at a time, so a late question about one result never reaches the line showing another', async () => {
+    let now = 1000;
+    const link = new PeerLink({ now: () => now });
+    let release: () => void = () => {};
+    const engine = fakeEngine({ task_update: { text: 'Task t1 completed: result sent.', failed: false } });
+    engine.wait = new Promise((resolve) => { release = resolve; });
+    link.attach(engine);
+    const asked: string[] = [];
+    const answer = (who: string) => async (): Promise<Record<string, unknown>> => { asked.push(who); now += PEER_READ_MS; return { choice: 'send' }; };
+    const x = link.finish('X', 'answer of X', { result: answer('x') });
+    const y = link.finish('Y', 'answer of Y', { result: answer('y') });
+    await Promise.resolve();
+    expect(engine.calls.map((call) => call.args.task)).toEqual(['X']);
+    expect(await link.dialog(form("collab: send a task result to 'sam'?", { choice: choice('send', 'cancel') }))).toMatchObject({ action: 'accept' });
+    expect(asked).toEqual(['x']);
+    release();
+    expect(await x).toBe('sent');
+    expect(await y).toBe('sent');
+    expect(engine.calls.map((call) => call.args.task)).toEqual(['X', 'Y']);
+  });
+
+  test('a request or an answer whose asker left while it waited its turn is not put to the engine', async () => {
+    const link = new PeerLink();
+    let release: () => void = () => {};
+    const engine = fakeEngine({
+      open_task: { text: 'Task t1 from "Sam" (verified) is running. Handle: t1.', failed: false },
+      task_update: { text: 'Task t1 completed: result sent.', failed: false },
+    });
+    engine.wait = new Promise((resolve) => { release = resolve; });
+    link.attach(engine);
+    let here = true;
+    const first = link.open('X', {});
+    const second = link.open('Y', {}, () => here);
+    const sent = link.finish('X', 'a', {});
+    const left = link.finish('Y', 'b', {}, () => here);
+    here = false;
+    release();
+    expect(await first).toBe('running');
+    expect(await second).toBe('closed');
+    expect(await sent).toBe('sent');
+    expect(await left).toBe('closed');
+    expect(engine.calls.map((call) => `${call.tool}:${String(call.args.task)}`)).toEqual(['open_task:X', 'task_update:X']);
+  });
+
   test('null from the handler is a closed dialog', async () => {
     const link = new PeerLink();
     const engine = fakeEngine();

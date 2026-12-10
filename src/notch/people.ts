@@ -2581,7 +2581,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
                 return 'settled';
               }
             }
-            const opened = await Promise.race([link.open(taskId, { request: approve(stage, from, row, waiting) }), waiting.gone]);
+            const opened = await Promise.race([link.open(taskId, { request: approve(stage, from, row, waiting) }, () => !waiting.over()), waiting.gone]);
             // Esc while it opens is not now. What the engine asks later is closed, and the request stays to be opened again.
             if (opened === 'closed' || opened === 'stop') return 'waits';
             if (opened === 'failed' || opened === 'late') { await stage.say(['I cannot take that up right now. It waits for you.'], 3000, { mood: 'sorry' }); return 'waits'; }
@@ -2670,7 +2670,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
               return 'settled';
             }
           }
-          const finished = await Promise.race([link.finish(taskId, row.answer, { result: sendOnly(stage, from, row.answer, sending, seen) }), sending.gone]);
+          const finished = await Promise.race([link.finish(taskId, row.answer, { result: sendOnly(stage, from, row.answer, sending, seen) }, () => !sending.over()), sending.gone]);
           /** What came of the answer, written down (./actions.ts). Never its words. */
           const noted = (outcome: 'done' | 'not_done'): void => {
             deps.actions?.record({ kind: 'people_request_answer', ref: `request:${taskId}`, what: `Answered a request from ${from.name}`, target: from.name, asked: shown, outcome });
