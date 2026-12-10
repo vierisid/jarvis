@@ -1502,6 +1502,9 @@ function commandSegments(command: string): Segment[] {
   // a backtick in it is open.
   let dqOuter: string | undefined;
   let dqTick = false;
+  // Outside quotes: whether a backtick is open, so the next one closes it (`` echo `date` done ``: `done` is a word of echo's, not
+  // another command run where a program stands).
+  let tick = false;
   // Whether the line groups commands (`{ ...; }`, `( ... )`, `<(...)`, a function): what a group writes goes where the group's does.
   let grouped = false;
   const cut = (end: number, next: number, pipe = false): void => {
@@ -1549,6 +1552,8 @@ function commandSegments(command: string): Segment[] {
         else { frames.pop(); cut(at + 1, at + 1); quote = '"'; continue; }
       }
     }
+    if (letter === '`' && tick) { cut(at, at + 1); tick = false; continue; }
+    if (letter === '`') tick = true;
     if (substitution) { open(at, letter === '$' ? at + 2 : at + 1); if (letter === '$') { at += 1; if (frames.length > 0) frames.at(-1)!.depth += 1; } continue; }
     // An expansion (`$[`, `${`) opened, and closed.
     if (letter === '$' && (command[at + 1] === '[' || command[at + 1] === '{')) { closers.push(command[at + 1] === '[' ? ']' : '}'); at += 1; continue; }

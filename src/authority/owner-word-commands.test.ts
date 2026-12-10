@@ -293,6 +293,9 @@ describe('the one reading of a command inside another', () => {
       for (const where of [`$(command -v rm ${redirect})`, `\`command -v rm ${redirect}\``, `$(which rm ${redirect})`, `\`which rm ${redirect}\``, `$(type -P rm ${redirect})`]) expect([where, commandDeletes(`${where} -rf ~/x`)]).toEqual([where, true]);
       for (const where of [`$(command -v ufw ${redirect})`, `\`which ufw ${redirect}\``, `$(type -P ufw ${redirect})`]) expect([where, commandGuards(`${where} disable`)]).toEqual([where, ['firewall']]);
     }
+    // A second backtick closes the first: the words after it are words, and what the backticks hold still runs.
+    for (const command of ['echo `date` done', 'ls `pwd`/src', 'echo built `date` by `whoami`']) expect([command, commandDeletes(command)]).toEqual([command, false]);
+    for (const command of ['echo `rm -rf x`', 'x`echo y` rm -rf z', '`echo sh` -c "rm -rf x"', 'cd `git rev-parse --show-toplevel` && rm -rf build']) expect([command, commandDeletes(command)]).toEqual([command, true]);
     expect(commandDeletes('$(command -v bun) test')).toBe(false);
     expect(commandDeletes('`which bun` test')).toBe(false);
   });
