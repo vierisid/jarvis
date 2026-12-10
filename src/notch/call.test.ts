@@ -3,10 +3,10 @@
  * stand-ins for what is outside: the desktop app that hears, the
  * speech-to-text, the model and the mailbox.
  */
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, jest, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import {
-  NOTCH_CALL_EVENT, NOTCH_CALL_FAR_SETTING, NOTCH_CALL_FOLLOWUP_MAX, NOTCH_CALL_FUSE_MS, NOTCH_CALL_NOTES_KEPT_MS, NOTCH_CALL_WORDS_KEPT_MS,
+  NOTCH_CALL_EVENT, NOTCH_CALL_FAR_SETTING, NOTCH_CALL_FOLLOWUP_MAX, NOTCH_CALL_FUSE_MS, NOTCH_CALL_NOTES_KEPT_MS, NOTCH_CALL_QUEUE_MOST, NOTCH_CALL_TAIL_MS, NOTCH_CALL_WORDS_KEPT_MS,
   NotchCallStore, attachNotchCalls, callAddress, callFollowup, callHeard, callMessages, callNotes, callRecipients, callRequest, callTyped, type NotchCallDeps,
 } from './call.ts';
 import { attachNotchActions } from './actions.ts';
@@ -39,6 +39,8 @@ function harness(options: {
   heard?: string[];
   think?: (messages: { role: string; content: string }[]) => string | Promise<string>;
   stt?: false;
+  /** How long each piece takes to be made into words, on the test's own timers. */
+  slowMs?: number;
   mail?: false | { find?: typeof SAM | null | ((who: string) => { name: string; address: string; thread: { id: string; subject: string } | null } | null); send?: { ok: true } | { ok: false; why: string; pressed?: boolean; since?: number }; sends?: ({ ok: true } | { ok: false; why: string; pressed?: boolean; since?: number } | Error)[]; went?: boolean | null };
   paused?: () => boolean;
 } = {}) {
@@ -81,7 +83,7 @@ function harness(options: {
       if (!ask.on) { emit({ id: ask.id, phase: 'end', reason: 'asked' }); return { listening: false }; }
       return options.listen ? options.listen(ask) : { listening: true, far: ask.far, why: '' };
     },
-    stt: () => (options.stt === false ? null : { transcribe: async () => { state.made++; return heard.shift() ?? ''; } }),
+    stt: () => (options.stt === false ? null : { transcribe: async () => { state.made++; if (options.slowMs) await new Promise((resolve) => setTimeout(resolve, options.slowMs)); return heard.shift() ?? ''; } }),
     think: async (messages) => { state.thought.push(messages); return options.think ? options.think(messages) : NOTES; },
     ...(options.mail === false ? {} : { mail: {
       find: async (who: string) => { state.found.push(who); const find = options.mail && 'find' in options.mail ? options.mail.find : SAM; return typeof find === 'function' ? find(who) : find ?? null; },
@@ -662,6 +664,62 @@ describe('stopping everything stops the listening', () => {
     h.disconnect();
     expect(h.calls.listening()).toBe(false);
     expect(h.state.eye).toBe(false);
+  });
+});
+
+// Review of 10 December 2026, R3-5: a slow speech-to-text on a long call. On the test's own timers: what the
+// harness waits for is driven a millisecond at a time, and the minutes go by in `tick`.
+describe('a slow speech-to-text', () => {
+  afterEach(() => { jest.useRealTimers(); });
+  const micro = async (): Promise<void> => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
+  const drive = async <T,>(promise: Promise<T>): Promise<T> => {
+    let done = false;
+    void promise.finally(() => { done = true; });
+    for (let i = 0; !done && i < 10_000; i++) { jest.advanceTimersByTime(1); await micro(); }
+    return promise;
+  };
+  const tick = async (ms: number): Promise<void> => { for (let at = 0; at < ms; at += 1000) { jest.advanceTimersByTime(1000); await micro(); } };
+
+  test('only so many pieces wait to be made into words: the rest are counted as not heard', async () => {
+    jest.useFakeTimers();
+    const h = harness({ slowMs: 10_000 });
+    await drive(h.begins());
+    await drive(h.answer('yes'));
+    await drive(h.answer('done'));
+    for (let i = 0; i < NOTCH_CALL_QUEUE_MOST + 2; i++) await drive(h.piece(i % 2 ? 'far' : 'mic'));
+    expect(h.logs.filter((line) => line.includes('was not made into words'))).toHaveLength(2);
+    await tick(NOTCH_CALL_QUEUE_MOST * 10_000);
+    expect(h.state.made).toBe(NOTCH_CALL_QUEUE_MOST);
+    void h.calls.ended();
+    await tick(2000);
+    expect(h.calls.store.recent()[0]).toMatchObject({ missedMs: 2 * 8000 });
+  });
+
+  test('a piece made into words after the notes were begun is not written into the call, nor into one dropped as thin', async () => {
+    jest.useFakeTimers();
+    const h = harness({ slowMs: 50_000 });
+    await drive(h.begins());
+    await drive(h.answer('yes'));
+    await drive(h.answer('done'));
+    await drive(h.piece('mic'));
+    const leg = h.state.asked[0]!.id;
+    const id = leg.split('.')[0]!;
+    const over = h.calls.ended()!;
+    await micro();
+    // The last pieces of the leg come in while the notes wait for them.
+    await drive(h.piece('far', 8000, leg));
+    await drive(h.piece('mic', 8000, leg));
+    await drive(h.piece('far', 8000, leg));
+    // One piece was made into words in time: too little to write down.
+    await tick(NOTCH_CALL_TAIL_MS + 1000);
+    expect(h.calls.store.call(id)?.state).toBe('thin');
+    // The three that were still waiting are counted as not heard.
+    expect(h.calls.store.call(id)?.missedMs).toBe(3 * 8000);
+    // The one being made then is finished later, and does not come back into it; those still waiting are not made at all.
+    await tick(4 * 50_000);
+    expect(h.state.made).toBe(2);
+    expect(h.calls.store.lines(id)).toEqual([]);
+    void over;
   });
 });
 

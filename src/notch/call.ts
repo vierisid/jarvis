@@ -69,6 +69,12 @@ export const NOTCH_CALL_OFFER_MS = 45_000;
 export const NOTCH_CALL_PIECE_MS = 60_000;
 /** How long after the call the last pieces are waited for. */
 export const NOTCH_CALL_TAIL_MS = 90_000;
+/**
+ * The most pieces that wait to be made into words, the one being made among them. Past it a piece is counted
+ * as not heard: a slow speech-to-text on a long call does not pile up sound (each piece is about 1 MB), and the
+ * notes wait for at most this many pieces after the call.
+ */
+export const NOTCH_CALL_QUEUE_MOST = 4;
 /** How long the model may take over the notes. */
 export const NOTCH_CALL_NOTES_MS = 90_000;
 /** Fewer words than this are not a call to write down. */
@@ -431,6 +437,11 @@ interface Live {
   missedMs: number;
   /** The pieces being made into words, one after another. */
   making: Promise<void>;
+  /** How many pieces wait in `making`, the one being made among them, and how long they are. */
+  queued: number;
+  queuedMs: number;
+  /** Its lines were read for the notes: a piece that is made into words later is not written into it. */
+  closed: boolean;
   /** The desktop app said this leg is over: nothing more comes. */
   legEnded: Map<string, () => void>;
 }
@@ -498,7 +509,19 @@ export function attachNotchCalls(port: NotchCallPort, deps: NotchCallDeps): Notc
 
   /** One piece of sound: made into words and written down, after the pieces before it. */
   function piece(call: Live, source: 'mic' | 'far', at: number, ms: number, voicedMs: number, pcm: Buffer, rate: number): void {
+    // Its notes are written: what still arrives is not a part of them.
+    if (call.closed) return;
+    // Too many wait already: this one is not heard, and no more sound is kept waiting.
+    if (call.queued >= NOTCH_CALL_QUEUE_MOST) {
+      call.missedMs += ms;
+      log(`[notch] a piece of a call was not made into words: ${call.queued} wait already (${Math.round(ms / 1000)} s)`);
+      return;
+    }
+    call.queued++;
+    call.queuedMs += ms;
     call.making = call.making.then(async () => {
+      // Closed while it waited: it was counted as not heard then.
+      if (call.closed) return;
       // Everything is stopped: what still arrives is not made into words.
       if (deps.paused?.()) { call.missedMs += ms; return; }
       const provider = deps.stt();
@@ -509,15 +532,16 @@ export function attachNotchCalls(port: NotchCallPort, deps: NotchCallDeps): Notc
           provider.transcribe(pcmToWav(pcm, rate)),
           new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('no answer')), NOTCH_CALL_PIECE_MS); timer.unref?.(); }),
         ])) ?? '').trim();
-        if (callHeard(said, voicedMs)) store.say(call.id, { source, at, text: said.slice(0, 4000) });
+        // Made into words after the notes were begun: not written into a call that is written down, or dropped as thin.
+        if (!call.closed && callHeard(said, voicedMs)) store.say(call.id, { source, at, text: said.slice(0, 4000) });
       } catch {
         // How long, never what: a piece that could not be made into words was not heard.
-        call.missedMs += ms;
+        if (!call.closed) call.missedMs += ms;
         log(`[notch] a piece of a call could not be made into words (${Math.round(ms / 1000)} s)`);
       } finally {
         if (timer) clearTimeout(timer);
       }
-    });
+    }).finally(() => { call.queued--; call.queuedMs -= ms; });
   }
 
   port.onEvent((sidecarId, event) => {
@@ -803,10 +827,14 @@ export function attachNotchCalls(port: NotchCallPort, deps: NotchCallDeps): Notc
     // Not being heard when it ended (stopped, and never woken): from then to its end was not heard.
     if (!call.open && call.deafSince !== null) { call.missedMs += Math.max(0, now() - call.deafSince); call.deafSince = null; }
     await end(call, NOTCH_CALL_TAIL_MS);
-    // The pieces that were still being made into words.
+    // The pieces that were still being made into words: as many as wait, each at its most (there are only so many).
     let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([call.making, new Promise<void>((resolve) => { timer = setTimeout(resolve, NOTCH_CALL_TAIL_MS); timer.unref?.(); })]);
+    const tail = Math.max(NOTCH_CALL_TAIL_MS, call.queued * NOTCH_CALL_PIECE_MS);
+    await Promise.race([call.making, new Promise<void>((resolve) => { timer = setTimeout(resolve, tail); timer.unref?.(); })]);
     if (timer) clearTimeout(timer);
+    // From here its lines are read: a piece still waiting is not heard, and is never written in later.
+    call.closed = true;
+    call.missedMs += call.queuedMs;
     // The quiet after the last leg is not a part of the call that was missed.
     const missedMs = call.missedMs;
     const lines = store.lines(call.id);
@@ -855,7 +883,7 @@ export function attachNotchCalls(port: NotchCallPort, deps: NotchCallDeps): Notc
    * said, whether or not a device could be opened.
    */
   async function listenTo(stage: NotchStage, sidecarId: string, far: boolean): Promise<boolean> {
-    const call: Live = { id: `call-${now().toString(36)}-${++n}`, sidecarId, farAsked: far, far: false, leg: 0, open: false, deafSince: null, missedMs: 0, making: Promise.resolve(), legEnded: new Map() };
+    const call: Live = { id: `call-${now().toString(36)}-${++n}`, sidecarId, farAsked: far, far: false, leg: 0, open: false, deafSince: null, missedMs: 0, making: Promise.resolve(), queued: 0, queuedMs: 0, closed: false, legEnded: new Map() };
     live = call;
     store.open(call.id, now(), false);
     const got = await begin(call);
