@@ -389,3 +389,33 @@ func TestCallTwoAsksAtOnceOpenTheMicrophoneOnce(t *testing.T) {
 		t.Fatalf("the microphone was opened %d times and closed %d times; want twice each (the call before, and this one)", opened, closed)
 	}
 }
+
+// The connection goes (Forget) while a call is being opened, after the call
+// before it was closed and before the devices are opened. The microphone is
+// never left open behind it: closed by Forget, or never opened.
+func TestCallTheConnectionGoingWhileACallOpensLeavesNoMicrophoneOpen(t *testing.T) {
+	for round := 0; round < 3000; round++ {
+		var mu sync.Mutex
+		opened, closed := 0, 0
+		ears := &notchCallEars{Mic: func(func([]byte)) (func(), error) {
+			mu.Lock()
+			opened++
+			mu.Unlock()
+			return func() { mu.Lock(); closed++; mu.Unlock() }, nil
+		}}
+		call := newNotchCall()
+		call.Use(ears, func(map[string]any, []byte) {})
+		call.Listen("before", false)
+		var done sync.WaitGroup
+		done.Add(2)
+		go func() { defer done.Done(); call.Listen("call", false) }()
+		go func() { defer done.Done(); call.Forget() }()
+		done.Wait()
+		mu.Lock()
+		o, c := opened, closed
+		mu.Unlock()
+		if o != c {
+			t.Fatalf("round %d: the microphone was opened %d times and closed %d times after the connection went", round, o, c)
+		}
+	}
+}

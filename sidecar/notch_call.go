@@ -234,7 +234,11 @@ var notchCalls = newNotchCall()
 
 // Use gives the listener its devices and where to send what it hears. A call
 // that was being listened to on an earlier connection is over.
+// It waits for a Listen under way, so that a call being opened is either
+// ended here or opened with the new devices, never opened after the end.
 func (c *NotchCall) Use(ears *notchCallEars, send func(payload map[string]any, pcm []byte)) {
+	c.listening.Lock()
+	defer c.listening.Unlock()
 	c.end("", false)
 	c.mu.Lock()
 	c.ears, c.send = ears, send
@@ -243,7 +247,10 @@ func (c *NotchCall) Use(ears *notchCallEars, send func(payload map[string]any, p
 
 // Forget is the connection going away: the devices are closed, and nothing
 // more is sent, because there is nobody to send it to.
+// It waits for a Listen under way, as Use does.
 func (c *NotchCall) Forget() {
+	c.listening.Lock()
+	defer c.listening.Unlock()
 	c.end("", false)
 	c.mu.Lock()
 	c.ears, c.send = nil, nil
