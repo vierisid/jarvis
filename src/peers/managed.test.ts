@@ -9,6 +9,10 @@ import {
 import { deviceTag } from './link.ts';
 import type { ManagedCollab, ManagedRoster } from './managed.ts';
 import { FakeEngine, FakeServer } from './testing/fake-engines.ts';
+import { notFoundFile } from './setup.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const SECRET = 'a1'.repeat(32);
 const DOORBELL = 'b2'.repeat(32);
@@ -410,7 +414,7 @@ async function until(done: () => boolean, ms = 5000): Promise<void> {
 }
 
 /** A managed brain's link and engine, with hosting in front of them. */
-function brain(more: { refuse?: number; config?: () => ManagedCollab; ringGapMs?: number; loginHardMaxMs?: number; login404SoftMs?: number; newDevice?: () => Promise<boolean> } = {}) {
+function brain(more: { refuse?: number; config?: () => ManagedCollab; ringGapMs?: number; loginHardMaxMs?: number; login404SoftMs?: number; notFound?: { get(): number | null; set(at: number | null): void }; newDevice?: () => Promise<boolean> } = {}) {
   const server = new FakeServer();
   server.authorizeUrl = BLOCK.authorize_url;
   const engine = new FakeEngine(server, ME, 'me');
@@ -426,7 +430,7 @@ function brain(more: { refuse?: number; config?: () => ManagedCollab; ringGapMs?
   const peers = new ManagedPeers({
     link, config: more.config ?? (() => MANAGED), fetch: host.get, log: (line) => lines.push(line), loginFirstMs: 20, loginMaxMs: 80, noClock: true,
     ringGapMs: more.ringGapMs ?? 0, loginHardMaxMs: more.loginHardMaxMs ?? 200, random: () => 0.5,
-    ...(more.newDevice ? { newDevice: more.newDevice } : {}), ...(more.login404SoftMs !== undefined ? { login404SoftMs: more.login404SoftMs } : {}),
+    ...(more.newDevice ? { newDevice: more.newDevice } : {}), ...(more.login404SoftMs !== undefined ? { login404SoftMs: more.login404SoftMs } : {}), ...(more.notFound ? { notFound: more.notFound } : {}),
   });
   return { server, engine, host, link, peers, lines };
 }
@@ -551,6 +555,67 @@ describe('a managed brain', () => {
     await until(() => late.lines.some((line) => line.includes('WARNING')), 8000);
     expect(late.lines.find((line) => line.includes('WARNING'))).toContain('refused 404: no active instance');
     late.peers.stop();
+  });
+
+  /** When each sign-in began and ended, as the engine was asked for it. */
+  const timed = (link: PeerLink): { began: number; ended: number }[] => {
+    const tries: { began: number; ended: number }[] = [];
+    const call = link.call.bind(link);
+    link.call = (async (...args: Parameters<PeerLink['call']>) => {
+      if (args[0] !== 'account') return call(...args);
+      const one = { began: Date.now(), ended: 0 };
+      tries.push(one);
+      try { return await call(...args); } finally { one.ended = Date.now(); }
+    }) as PeerLink['call'];
+    return tries;
+  };
+  const gaps = (tries: { began: number; ended: number }[]): number[] => tries.slice(1).map((one, at) => one.began - tries[at]!.ended);
+
+  // Review of 10 December 2026 (P6, P7): the half hour is counted from the first 404 since the last sign-in, kept
+  // across restarts, and the pace is the normal one inside it and the slow one after it.
+  test('the half hour of 404s is counted from the first one, across a restart; inside it the pace is the normal one, after it the slow one', async () => {
+    let kept: number | null = null;
+    const notFound = { get: () => kept, set: (at: number | null) => { kept = at; } };
+    // Inside: 20 ms, then 40, as any sign-in that did not finish, and the first 404 is kept.
+    const early = brain({ notFound });
+    const earlyTries = timed(early.link);
+    for (let n = 0; n < 2; n++) early.host.state.login.push({ status: 404, body: { error: 'no active instance' } });
+    early.peers.start();
+    early.link.engineState('up');
+    await until(() => earlyTries.length >= 3, 8000);
+    const inside = gaps(earlyTries);
+    expect(inside[0]!).toBeLessThan(60);
+    expect(inside[1]!).toBeLessThan(75);
+    await until(() => early.link.account().signedIn && early.link.account().registered, 8000);
+    // Signed in: forgotten.
+    expect(kept).toBeNull();
+    early.peers.stop();
+    // A brain started again, whose first 404 came 31 minutes ago in an earlier run: slow at once, and warned.
+    kept = Date.now() - 31 * 60_000;
+    const late = brain({ notFound });
+    const lateTries = timed(late.link);
+    for (let n = 0; n < 3; n++) late.host.state.login.push({ status: 404, body: { error: 'no active instance' } });
+    late.peers.start();
+    late.link.engineState('up');
+    await until(() => lateTries.length >= 2, 8000);
+    // The long wait: loginMaxMs (80 ms) at once.
+    expect(gaps(lateTries)[0]!).toBeGreaterThanOrEqual(75);
+    expect(late.lines.filter((line) => line.includes('WARNING'))).toHaveLength(1);
+    late.peers.stop();
+  });
+
+  test('the first 404 is kept in a file beside the engine\'s folder, and cleared', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'managed-404-'));
+    try {
+      const file = notFoundFile(dir);
+      expect(file.get()).toBeNull();
+      file.set(1_800_000_000_000);
+      expect(notFoundFile(dir).get()).toBe(1_800_000_000_000);
+      file.set(null);
+      expect(notFoundFile(dir).get()).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('a device hosting no longer takes is set aside once, and the new one signs in', async () => {

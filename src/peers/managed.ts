@@ -70,7 +70,8 @@ export const MANAGED_LOGIN_MAX_MS = 5 * 60_000;
  */
 export const MANAGED_LOGIN_HARD_MAX_MS = 60 * 60_000;
 /**
- * How long after the start a 404 is tried again at the normal pace: hosting
+ * How long after the first 404 since the last sign-in (kept across restarts)
+ * a 404 is tried again at the normal pace: hosting
  * starts the brain before it marks the instance active, and answers 404 "no
  * active instance" meanwhile (owner, 10 Dec 2026). After it, a 404 is a
  * refusal that waiting will not mend.
@@ -412,6 +413,11 @@ export interface ManagedPeersOptions {
   /** For tests; MANAGED_LOGIN_404_SOFT_MS otherwise. */
   login404SoftMs?: number;
   /**
+   * Where the time of the first 404 since the last sign-in is kept, so that it outlives a restart (./setup.ts: a
+   * file in the brain's folder). Null clears it. Without it, it is kept in memory only.
+   */
+  notFound?: { get(): number | null; set(at: number | null): void };
+  /**
    * Gives the engine a new device: stops it, sets its folder aside and starts
    * it again (./setup.ts). Called only on hosting's MANAGED_DEVICE_GONE, at
    * most once an hour. Without it, that answer is a refusal like any other.
@@ -452,8 +458,8 @@ export class ManagedPeers {
   private readonly ringHook = (): void => { void this.ring(); };
   /** When the engine was last given a new device. */
   private lastReset = Number.NEGATIVE_INFINITY;
-  /** When it was started: a 404 in the first half hour is waited out at the normal pace. */
-  private startedAt = 0;
+  /** When the first 404 since the last sign-in came, where nothing keeps it (tests, and a brain with no folder). */
+  private notFoundAt: number | null = null;
   private readonly log: (line: string) => void;
   private readonly random: () => number;
 
@@ -464,10 +470,19 @@ export class ManagedPeers {
     this.random = options.random ?? Math.random;
   }
 
+  private firstNotFound(): number | null {
+    if (!this.options.notFound) return this.notFoundAt;
+    try { return this.options.notFound.get() ?? this.notFoundAt; } catch { return this.notFoundAt; }
+  }
+
+  private keepNotFound(at: number | null): void {
+    this.notFoundAt = at;
+    try { this.options.notFound?.set(at); } catch { this.log('[peers] when hosting first answered 404 could not be kept'); }
+  }
+
   start(): void {
     if (this.started) return;
     this.started = true;
-    this.startedAt = (this.options.now ?? Date.now)();
     const { link } = this.options;
     link.manage();
     link.onChange(() => this.check());
@@ -591,8 +606,16 @@ export class ManagedPeers {
           if (done.ok && !this.stopped) return {};
           if (!done.ok) {
             why = `${done.why}${done.status ? ` ${done.status}` : ''}${done.error ? `: ${done.error}` : ''}`;
-            // A 404 soon after the start is hosting not having marked this instance active yet (owner, 10 Dec 2026).
-            const early = (this.options.now ?? Date.now)() - this.startedAt < (this.options.login404SoftMs ?? MANAGED_LOGIN_404_SOFT_MS);
+            // A 404 in the first half hour of 404s is hosting not having marked this instance active yet (owner, 10 Dec
+            // 2026). Counted from the first one since the last sign-in, kept across restarts, so that a brain that is
+            // started again and again still warns (the review of 10 December 2026, P6).
+            let early = false;
+            if (done.why === 'refused' && done.status === 404) {
+              const at = (this.options.now ?? Date.now)();
+              let first = this.firstNotFound();
+              if (first === null || first > at) { first = at; this.keepNotFound(at); }
+              early = at - first < (this.options.login404SoftMs ?? MANAGED_LOGIN_404_SOFT_MS);
+            }
             hard = done.why === 'not_ours' || (done.why === 'refused' && done.status !== undefined && done.status !== 409 && done.status !== 429 && done.status < 500 && !(done.status === 404 && early));
             gone = done.why === 'refused' && done.status === 409 && done.error === MANAGED_DEVICE_GONE;
           }
@@ -609,6 +632,7 @@ export class ManagedPeers {
       this.wait = this.options.loginFirstMs ?? MANAGED_LOGIN_FIRST_MS;
       this.ceiling = this.options.loginMaxMs ?? MANAGED_LOGIN_MAX_MS;
       this.warned = false;
+      this.keepNotFound(null);
       this.log('[peers] signed in to the team');
       if (await this.roster()) await link.refresh();
       return true;

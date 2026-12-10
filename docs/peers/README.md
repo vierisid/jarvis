@@ -1124,9 +1124,11 @@ What happens:
   moved by up to a quarter either way: hosting refuses a new device for a moment while it
   removes an old one. A refusal that waiting will not mend (401, 403, 404, a server or a page
   that is not hosting's) is said once in the log as a warning, and tried again at most once an
-  hour. A 404 in the first 30 minutes after the brain started is not such a refusal: hosting
-  starts the brain before it marks the instance active, and answers 404 "no active instance"
-  until then, so it is tried again at the normal pace (owner, 10 Dec 2026). The brain gives one sign-in six minutes, more than the engine's own five, so that a
+  hour. A 404 within 30 minutes of the first 404 since the last sign-in is not such a refusal:
+  hosting starts the brain before it marks the instance active, and answers 404 "no active
+  instance" until then, so it is tried again at the normal pace (owner, 10 Dec 2026). The time
+  of that first 404 is kept in `peers/sign-in-404-since` in the brain's folder, so a brain that
+  is restarted again and again still warns after the half hour; a sign-in clears it. The brain gives one sign-in six minutes, more than the engine's own five, so that a
   new try never starts while the engine still waits on the last.
 - **Who is in the team** is set in the hosting dashboard, under Teams. Hosting links the devices
   and vouches for their keys. The engine's contacts decide who can be reached. The roster

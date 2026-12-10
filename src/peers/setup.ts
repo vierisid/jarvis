@@ -11,7 +11,7 @@
  * the brain is up, and started anew with a new device when hosting says the
  * old one was revoked or replaced.
  */
-import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { PeerEngine } from './engine.ts';
 import type { EngineState } from './engine.ts';
@@ -44,6 +44,26 @@ export interface PeerSetupOptions {
   makeEngine?: (path: string, env: Record<string, string | undefined>, pinned?: Record<string, string>) => SetupEngine;
 }
 
+/**
+ * Where the time of hosting's first 404 to a sign-in is kept: beside the engine's folder, not in it, so that a new
+ * device does not take it away. It outlives a restart, and only a sign-in clears it (../managed.ts).
+ */
+export function notFoundFile(brainDataDir: string): { get(): number | null; set(at: number | null): void } {
+  const file = join(dirname(engineDataDir(brainDataDir)), 'sign-in-404-since');
+  return {
+    get: () => {
+      if (!existsSync(file)) return null;
+      const at = Number(readFileSync(file, 'utf8').trim());
+      return Number.isFinite(at) && at > 0 ? at : null;
+    },
+    set: (at) => {
+      if (at === null) { rmSync(file, { force: true }); return; }
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, String(Math.round(at)));
+    },
+  };
+}
+
 export class PeerSetup {
   private engine: SetupEngine | null = null;
   /** The brain ended: stop was called. */
@@ -55,7 +75,7 @@ export class PeerSetup {
   constructor(private readonly options: PeerSetupOptions) {
     this.log = options.log ?? (() => { /* quiet */ });
     const managed = options.managed;
-    this.managedPeers = new ManagedPeers({ link: options.link, config: managed.now, log: this.log, newDevice: () => this.newDevice(), ...(managed.more ?? {}) });
+    this.managedPeers = new ManagedPeers({ link: options.link, config: managed.now, log: this.log, newDevice: () => this.newDevice(), notFound: notFoundFile(options.brainDataDir), ...(managed.more ?? {}) });
     options.link.manage();
   }
 
