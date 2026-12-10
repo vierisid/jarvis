@@ -3346,6 +3346,34 @@ describe('an agent, sent to somebody', () => {
     expect(sam.said()).toBe('Leo passed on Tony for now.');
   });
 
+  test('that an agent was made is kept for the item the engine gave, not for the id the sender chose', async () => {
+    const { sam, leo } = await joined();
+    const id = crypto.randomUUID();
+    const offer = async (): Promise<void> => {
+      await sam.link.tell(LEO, peerNoteText('x', { kind: 'agent', id, name: 'Tony', sentence: 'Every Monday at 9:00, send Sam the numbers.' }));
+      await settle();
+      if (!leo.said()) await leo.tap();
+    };
+    await offer();
+    expect(leo.said()).toBe('Sam sends you Tony: Every Monday at 9:00, send Sam the numbers. Take Tony on?');
+    // Made, and the yes could not go: it waits, and is not made again when it is played again.
+    const tell = leo.link.tell.bind(leo.link);
+    leo.link.tell = async () => ({ ok: false, why: 'down' });
+    await leo.pick(0);
+    expect(leo.said()).toBe('I could not tell Sam now. It waits for you.');
+    expect(leo.agentState.taken).toHaveLength(1);
+    leo.link.tell = tell;
+    await leo.done();
+    // That item ends another way, and Sam sends another offer under the same id: it is a new item, made anew.
+    leo.store.done(leo.engine.inbox[0]!.itemId);
+    leo.inbox.remove(`people:agent:${id}`);
+    await offer();
+    expect(leo.said()).toBe('Sam sends you Tony: Every Monday at 9:00, send Sam the numbers. Take Tony on?');
+    await leo.pick(0);
+    expect(leo.said()).toBe('Told Sam. I build it here now. It asks you first, like every new agent.');
+    expect(leo.agentState.taken).toHaveLength(2);
+  });
+
   test('a sentence too long to be read whole is no offer, and an answer counts only from the one who was offered it', async () => {
     const { sam, leo } = await joined();
     const id = crypto.randomUUID();

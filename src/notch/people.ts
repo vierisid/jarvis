@@ -1066,10 +1066,18 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
     if (inbox.has(`people:agent:${note.id}`)) return;
     const sentence = /[.?!…]$/.test(note.sentence) ? note.sentence : `${note.sentence}.`;
     const says: NotchPart[] = [em(from.name), ' sends you ', em(note.name), ': ', sentence, ' Take ', note.name, ' on?'];
+    // That the agent was made here, kept so that a play again after a tell that did not go does not make it twice.
+    // By the item's id, which the engine gives: the note's id is the sender's to choose.
+    const madeKey = `agent-made:${item.id}`;
     inbox.add({
       id: `people:agent:${note.id}`, subject: `people:agent:${note.id}`, class: 'person', speaks: true,
       title: () => [em(from.name), ' sends you an agent: ', note.name],
-      check: () => store.got(item.id)?.done !== true,
+      check: () => {
+        const open = store.got(item.id)?.done !== true;
+        // Ended, however it ended: nothing of it is kept.
+        if (!open) store.setMeta(madeKey, null);
+        return open;
+      },
       play: async (stage) => {
         let yes: boolean;
         /** What the owner had before them when they said whether to take it on, and how they said it. */
@@ -1094,9 +1102,7 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
         // One that cannot be made here is not said yes to: the other side is told no.
         const can = yes && !!deps.agents;
         // Built here, anew, from the sentence that was just read: with its own name, and on the first rung. It is made
-        // before the yes goes, so a yes is only said for an agent that exists. Kept, so that a play again after a tell
-        // that did not go does not make it twice.
-        const madeKey = `agent-made:${note.id}`;
+        // before the yes goes, so a yes is only said for an agent that exists.
         let made = can && store.meta(madeKey) !== null;
         const notMade = can && !made && !(made = deps.agents!.take(note.sentence));
         if (made) store.setMeta(madeKey, '1');
