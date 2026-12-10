@@ -545,6 +545,10 @@ export function notchMessage(model: NotchPageModel, raw: unknown, still = false)
       if (!fresh && next.cur && next.line && (read.lineLost || message.line?.id === next.line.id)) {
         // The line this page already shows, told again (the page said hello again): it stays as it is. Drawn
         // again it forgot that it was answered. Only, if the brain holds it answered, it is answered here too.
+        // What the brain changed in it meanwhile, in a patch that was lost on the way, is changed here as a
+        // patch would have changed it, while it is not answered (the review of 10 December 2026).
+        const edit = message.line && next.line && !next.cur.done ? notchStateEdit(next.line, message.line) : null;
+        if (edit) out.push({ do: 'edit', edit });
         if (message.line?.held) out.push({ do: 'held', line: message.line });
       } else if (message.line) {
         out.push({ do: 'appear' }, { do: 'draw', line: message.line, restore: false, instant: true });
@@ -630,6 +634,47 @@ export function notchEdited(model: NotchPageModel, m: NotchEdit): NotchPageModel
   const l = model.line;
   if (!l || l.id !== m.id) return null;
   return { ...model, line: notchAmended(l, m) };
+}
+
+/** The lit words of a line, by name, with the value each has. */
+function notchWords(line: NotchLine): Map<string, string> {
+  const words = new Map<string, string>();
+  const parts = (list: readonly NotchPart[] | undefined): void => {
+    for (const part of list ?? []) if (typeof part === 'object' && 'word' in part) words.set(part.word.name, part.word.value);
+  };
+  parts(line.say);
+  if ('blocks' in line && Array.isArray(line.blocks)) {
+    for (const b of line.blocks as NotchBlock[]) {
+      if (b.kind === 'row' || b.kind === 'note') parts(b.say);
+      else if (b.kind === 'paper') { parts(b.to); for (const one of b.lines) parts(one); }
+    }
+  }
+  return words;
+}
+
+/**
+ * The change that makes the line this page shows (`shown`) the line the brain now holds of the same id
+ * (`told`), as an edit: null when they do not differ in anything an edit changes. The words the person
+ * set on this page keep their values.
+ */
+export function notchStateEdit(shown: NotchLine, told: NotchLine): NotchEdit | null {
+  if (shown.id !== told.id || shown.kind !== told.kind) return null;
+  let line = told;
+  for (const [name, value] of notchWords(shown)) line = notchWithWord(line, name, value);
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  const edit: NotchEdit = { id: told.id };
+  let any = false;
+  if (!same(shown.say, line.say)) { edit.say = line.say; any = true; }
+  if (line.kind === 'work' && shown.kind === 'work' && line.done !== shown.done) { edit.done = line.done; any = true; }
+  if (line.kind === 'listen' && shown.kind === 'listen') {
+    if (line.heard !== undefined && line.heard !== shown.heard) { edit.heard = line.heard; any = true; }
+    if (line.over && !shown.over) { edit.over = true; any = true; }
+  }
+  if ((line.kind === 'sheet' || line.kind === 'ask') && (shown.kind === 'sheet' || shown.kind === 'ask') && line.blocks && !same(shown.blocks, line.blocks)) {
+    edit.blocks = line.blocks; any = true;
+  }
+  if (line.away && line.away !== shown.away) { edit.away = line.away; any = true; }
+  return any ? edit : null;
 }
 
 /** A lit word set to `value` wherever it stands in the line, with the value among its options. */

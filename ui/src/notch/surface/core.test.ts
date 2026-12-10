@@ -81,6 +81,32 @@ describe('what the brain says', () => {
     expect(dos(held.out)).not.toContain('draw');
   });
 
+  // The review of 10 December 2026 (R8-1): a patch that changed the line was lost, and the state that mends it is the
+  // whole line again. What it changed is changed here, as an edit, and the line is not drawn again.
+  test('the line already up, told again with a new sentence or new blocks, is edited and not drawn again', () => {
+    const line: NotchLine = { id: 's', kind: 'sheet', say: ['Run a thing?'], blocks: [{ kind: 'note', say: ['Somewhere.'] }], yes: 'Run' } as NotchLine;
+    const model = upAt(line);
+    const told = notchMessage(model, state({ ...line, say: ['Run the backup now?'], blocks: [{ kind: 'note', say: ['In Documents.'] }] } as NotchLine, 3));
+    expect(dos(told.out)).not.toContain('draw');
+    expect(told.out).toContainEqual({ do: 'edit', edit: { id: 's', say: ['Run the backup now?'], blocks: [{ kind: 'note', say: ['In Documents.'] }] } });
+    // The same line again: nothing to change.
+    expect(dos(notchMessage(model, state(line, 3)).out)).not.toContain('edit');
+    // Answered here already: it stays as it is.
+    const answered = { ...model, cur: { ...model.cur!, done: true } };
+    expect(dos(notchMessage(answered, state({ ...line, say: ['Run the backup now?'] } as NotchLine, 3)).out)).not.toContain('edit');
+  });
+
+  test('a work line told again with more steps done is edited; a word the person set keeps its value', () => {
+    const work: NotchLine = { id: 'w', kind: 'work', say: ['Sorting the files.'], steps: 4, done: 1 } as NotchLine;
+    const told = notchMessage(upAt(work), state({ ...work, done: 3 } as NotchLine, 2));
+    expect(told.out).toContainEqual({ do: 'edit', edit: { id: 'w', done: 3 } });
+    const word = { word: { name: 'when', value: 'today', options: ['today', 'tomorrow'] } };
+    const offer: NotchLine = { id: 'o', kind: 'offer', say: ['Send it ', word, '?'], yes: 'show' } as NotchLine;
+    const up = upAt(offer);
+    const set = { ...up, line: notchWithWord(up.line!, 'when', 'tomorrow') };
+    expect(dos(notchMessage(set, state(offer, 2)).out)).not.toContain('edit');
+  });
+
   test('the line up and open, told in a patch that another desktop holds it, is held here and not drawn again (B5)', () => {
     const line: NotchLine = { id: 'o', kind: 'offer', say: ['Reply?'], yes: 'show' };
     const held = notchMessage(upAt(line), { type: 'patch', seq: 2, line: { ...notchRuled(line), held: true } });
