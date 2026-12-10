@@ -88,6 +88,11 @@ interface Seen {
   site: string;
   title: string;
   look: NotchLook;
+  /**
+   * The desktop app held the title and the site back: Jarvis is paused, or watching is off (owner, 10 Dec 2026).
+   * No title then is not a bare desktop, and no site is not a site left.
+   */
+  paused: boolean;
   still: boolean;
   never: string[];
   icon: string | null;
@@ -196,10 +201,11 @@ export function parseNotchWhere(payload: unknown): Omit<Seen, 'icon'> & { iconKe
     name: oneLine(raw.name, 60) || app,
     // The site is not ours to have while it looks away for a password or a
     // bank, whatever was sent. For a site on the list it is: the person named it.
-    site: look === 'password' || look === 'bank' ? '' : notchSite(raw.site),
+    site: look === 'password' || look === 'bank' || raw.paused === true ? '' : notchSite(raw.site),
     // While it looks away the title is not ours to have, whatever was sent.
-    title: look ? '' : oneLine(raw.title, 160),
+    title: look || raw.paused === true ? '' : oneLine(raw.title, 160),
     look,
+    paused: raw.paused === true,
     still: raw.still === true,
     never: Array.isArray(raw.never) ? [...new Set(raw.never.map(notchNeverEntry).filter(Boolean))].slice(0, 200) : [],
     iconKey: oneLine(raw.icon, 80),
@@ -209,6 +215,8 @@ export function parseNotchWhere(payload: unknown): Omit<Seen, 'icon'> & { iconKe
 export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' | 'setWhere'>, inbox: NotchInbox, port: NotchWherePort, deps: NotchWhereDeps): NotchWhere {
   const log = deps.log ?? ((line: string) => console.log(line));
   const seen = new Map<string, Seen>();
+  /** The site each machine last told while not paused: what `arrived` compares with. */
+  const sites = new Map<string, string>();
   /** Icons by the key the desktop app gave them, as data URLs. */
   const icons = new Map<string, string>();
   /** The machine that spoke last: the one the person is at. */
@@ -278,14 +286,18 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
       }
     }
     const before = seen.get(sidecarId)?.look ?? '';
-    const siteBefore = front === sidecarId ? seen.get(sidecarId)?.site ?? '' : '';
+    // A site held back while paused is not a site left: the one before the pause is what a site is compared with.
+    const siteBefore = front === sidecarId ? sites.get(sidecarId) ?? '' : '';
     const stillBefore = front === sidecarId ? seen.get(sidecarId)?.still : undefined;
     const { iconKey, ...rest } = told;
     seen.set(sidecarId, { ...rest, icon: iconKey ? icons.get(iconKey) ?? null : null });
     front = sidecarId;
     refresh();
-    if (told.site !== siteBefore && !deps.asleep()) {
-      try { deps.arrived?.(told.site); } catch (error) { log(`[notch] hearing of a site failed: ${error instanceof Error ? error.message : String(error)}`); }
+    if (!told.paused) {
+      sites.set(sidecarId, told.site);
+      if (told.site !== siteBefore && !deps.asleep()) {
+        try { deps.arrived?.(told.site); } catch (error) { log(`[notch] hearing of a site failed: ${error instanceof Error ? error.message : String(error)}`); }
+      }
     }
     if (told.still !== stillBefore) {
       try { deps.hands?.(told.still); } catch (error) { log(`[notch] hearing of still hands failed: ${error instanceof Error ? error.message : String(error)}`); }
@@ -301,6 +313,7 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
   port.onSidecarDisconnected?.((sidecarId) => {
     const wasFront = front === sidecarId;
     seen.delete(sidecarId);
+    sites.delete(sidecarId);
     if (front === sidecarId) front = seen.keys().next().value ?? null;
     refresh();
     // The machine the person was at is gone: nobody is at it.
@@ -436,7 +449,7 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
     },
     onDesktop() {
       const now = here();
-      return now?.app ? whereIsDesktop(now.app, now.title) : null;
+      return now?.app && !now.paused ? whereIsDesktop(now.app, now.title) : null;
     },
     stop() { stopped = true; },
   };

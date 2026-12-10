@@ -91,7 +91,7 @@ const notepad = { app: 'notepad', name: 'Notepad', title: 'Untitled - Notepad', 
 describe('what a desktop app says about where you are', () => {
   test('is read carefully: a name of one line, a list of plain names, and no title while it looks away', () => {
     expect(parseNotchWhere({ app: 'Notepad.exe', name: ' Note\npad ', title: 'a\tb', look: '', still: true, never: ['Steam.EXE', 'steam', 7, ''], icon: 'k' }))
-      .toEqual({ app: 'notepad', name: 'Note pad', site: '', title: 'a b', look: '', still: true, never: ['steam'], iconKey: 'k' });
+      .toEqual({ app: 'notepad', name: 'Note pad', site: '', title: 'a b', look: '', paused: false, still: true, never: ['steam'], iconKey: 'k' });
     // A site, and a list that holds sites: kept as sites, whatever their ending.
     expect(parseNotchWhere({ app: 'chrome', site: 'GitHub.com', never: ['site:Cash.App', 'site:not a site', 'Arc.app'] }))
       .toMatchObject({ site: 'github.com', never: ['site:cash.app', 'arc'] });
@@ -411,7 +411,7 @@ describe('hearing which site is in front', () => {
       { asleep: () => asleep, sleep: () => {}, arrived: (site) => { heard.push(site); }, log: () => {} });
     const chrome = (site: string, look = '') => whereEvent('pc', { event_type: NOTCH_WHERE_EVENT, payload: { app: 'chrome', name: 'Google Chrome', title: 'x', site, look, still: true, never: [] } });
     const notepad = () => whereEvent('pc', { event_type: NOTCH_WHERE_EVENT, payload: { app: 'notepad', name: 'Notepad', title: 'x', look: '', still: true, never: [] } });
-    return { heard, chrome, notepad };
+    return { heard, chrome, notepad, whereEvent: (id: string, event: { event_type: string; payload: unknown }) => whereEvent(id, event) };
   };
 
   test('told once when a site comes to the front, not while the person stays, and told when they leave it', () => {
@@ -436,6 +436,20 @@ describe('hearing which site is in front', () => {
     const { heard, chrome } = told(true);
     chrome('mail.google.com');
     expect(heard).toEqual([]);
+  });
+
+  // Owner, 10 December 2026: while paused the desktop app holds the site back and says so. That is not a leaving,
+  // and the same site after the pause is not an arrival.
+  test('a site held back while paused is neither a leaving nor, after it, an arrival', () => {
+    const { heard, chrome, whereEvent } = told();
+    const paused = () => whereEvent('pc', { event_type: NOTCH_WHERE_EVENT, payload: { app: 'chrome', name: 'Google Chrome', title: '', site: '', look: '', still: true, never: [], paused: true } });
+    chrome('mail.google.com');
+    paused();
+    chrome('mail.google.com');
+    expect(heard).toEqual(['mail.google.com']);
+    paused();
+    chrome('github.com');
+    expect(heard).toEqual(['mail.google.com', 'github.com']);
   });
 });
 
@@ -497,5 +511,11 @@ describe('pass 12: whether the person is on the bare desktop', () => {
     expect(h.where.onDesktop()).toBe(true);
     h.tell({ app: 'notepad', name: 'Notepad', title: 'notes', look: '' });
     expect(h.where.onDesktop()).toBe(false);
+  });
+
+  test('a title held back while paused is not the bare desktop: it is not known', () => {
+    const h = harness();
+    h.tell({ app: 'explorer', name: 'Windows Explorer', title: '', look: '', paused: true });
+    expect(h.where.onDesktop()).toBeNull();
   });
 });

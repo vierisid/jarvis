@@ -53,6 +53,8 @@ func makeObserversSetPausedHandler() RPCHandler {
 		if v, ok := params["screen"].(bool); ok {
 			if screenObserversPaused.Swap(v) != v {
 				log.Printf("[observers] screen and window observers %s by the brain", pausedWord(v))
+				// The title and the site go, or come back, at once (notch_where.go).
+				notchWhere.tell()
 			}
 		}
 		if v, ok := params["clipboard"].(bool); ok {

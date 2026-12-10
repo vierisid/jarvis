@@ -964,7 +964,10 @@ again), and one to sleep.
     `notch.where` is not queued behind other events, so the brain knows
     before it reads what was queued ahead of it.
 48. **A window's title goes no further than the sheet.** It is text from the
-    screen. The desktop app does not send it while it looks away. The brain
+    screen. The desktop app does not send it while it looks away, nor, with
+    the site and its icon, while Jarvis is asleep or watching is off (owner,
+    10 Dec 2026): it says `paused` instead, so that the brain takes it for
+    neither a bare desktop nor a site left. The brain
     shows it on "What I see" and gives it to nobody else from the notch.
     What is logged is that the machine looked away and why, never what was
     in front. `notch.where` is not passed to the dashboards.

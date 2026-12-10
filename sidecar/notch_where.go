@@ -450,8 +450,17 @@ func (w *NotchWhere) tell() {
 	}
 	look := notchLookFor(w.front, w.never)
 	payload := notchWherePayload(w.front, look, w.still, w.never)
-	said := strings.Join([]string{w.front.App, w.front.Name, payload["title"].(string), payload["site"].(string), w.front.Icon, string(look),
-		map[bool]string{true: "still", false: "moving"}[w.still], strings.Join(w.never, ",")}, "\x00")
+	// While Jarvis is paused or watching is off (observers_pause.go) the
+	// title and the site are not told, nor the icon, which can be the site's
+	// own (owner, 10 Dec 2026). The app is. "paused" says that the rest was
+	// held back: no title is not a bare desktop, and no site is not a site
+	// left.
+	paused := screenObserversPaused.Load()
+	if paused {
+		payload["title"], payload["site"], payload["icon"], payload["paused"] = "", "", "", true
+	}
+	said := strings.Join([]string{w.front.App, w.front.Name, payload["title"].(string), payload["site"].(string), payload["icon"].(string), string(look),
+		map[bool]string{true: "still", false: "moving"}[w.still], strings.Join(w.never, ","), map[bool]string{true: "paused", false: ""}[paused]}, "\x00")
 	if said == w.last {
 		w.mu.Unlock()
 		return
@@ -475,7 +484,7 @@ func (w *NotchWhere) tell() {
 	var icon []byte
 	// The picture goes once per connection, and never while looking away:
 	// then no app is shown at all.
-	if w.front.Icon != "" && look == notchLooking && !w.sent[w.front.Icon] {
+	if w.front.Icon != "" && look == notchLooking && !paused && !w.sent[w.front.Icon] {
 		if png, ok := w.icons[w.front.Icon]; ok {
 			icon = png
 			w.sent[w.front.Icon] = true
