@@ -2569,12 +2569,15 @@ function guardsByTool(run: Invocation, text: string): GuardKind[] {
       return ['remote'];
     case 'winrm':
       return /^-?(?:quickconfig|qc)$/i.test(args[0] ?? '') ? ['remote'] : [];
-    case 'reg': case 'set-itemproperty': case 'sp': case 'new-itemproperty': case 'remove-itemproperty': case 'rp': {
+    case 'reg': case 'set-itemproperty': case 'sp': case 'new-itemproperty': case 'remove-itemproperty': case 'rp': case 'clear-itemproperty': case 'clp': {
+      // A .reg file imported: what it sets is not on the line, and may be any guard (review B3): asked after outside content.
+      if (program === 'reg' && /^import$/i.test(args[0] ?? '')) return ['guard'];
       // `fDenyTSConnections` is the switch that keeps Remote Desktop shut: set to anything but 1, or taken away, it lets connections in.
-      // (`reg query` only reads it: only add, delete and import change it.)
-      if (program === 'reg' && !/^(?:add|delete|import)$/i.test(args[0] ?? '')) return [];
+      // (`reg query` only reads it: only add and delete change it.)
+      if (program === 'reg' && !/^(?:add|delete)$/i.test(args[0] ?? '')) return [];
       if (!/\bfDenyTSConnections\b/i.test(text)) return [];
-      if (program === 'remove-itemproperty' || program === 'rp') return ['remote'];
+      // Taken away, or cleared (to 0): Remote Desktop let in.
+      if (/^(?:remove-itemproperty|rp|clear-itemproperty|clp)$/.test(program)) return ['remote'];
       // The value as written: `/d 1`, `-Value 1`, or the word after the name in `Set-ItemProperty <path> fDenyTSConnections <value>`.
       const named = args.findIndex((word) => /^["']?fDenyTSConnections["']?$/i.test(word));
       const after = named >= 0 && !(args[named + 1] ?? '-').startsWith('-') ? args[named + 1] : undefined;

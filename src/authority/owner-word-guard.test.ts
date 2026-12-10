@@ -415,6 +415,9 @@ describe('missed changes of a guard, and remote access, disk encryption and boot
     ['antivirus', 'Get-Service Win* | Stop-Service'], ['antivirus', 'Get-Service WinDefend | Where-Object Status -eq Running | Stop-Service'],
     ['antivirus', 'Get-Service WinDefend | % { Stop-Service $_ }'], ['antivirus', 'Get-Service WinDefend | ForEach-Object { Stop-Service $_ -Force }'],
     ['antivirus', 'Get-Service | ?{$_.Name -like "WinDef*"} | Stop-Service'],
+    // The switch cleared (to 0), and a .reg file imported, whose content is not on the line (B3).
+    ['remote', 'Clear-ItemProperty -Path "HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server" -Name fDenyTSConnections'],
+    ['guard', 'reg import C:\\Users\\me\\Downloads\\settings.reg'], ['guard', 'reg.exe import tweaks.reg'],
   ];
   const KEEPS = [
     'wevtutil sl Security /ms:1048576', 'wevtutil qe Security /c:5', 'Get-Service Spooler | Stop-Service', 'Get-Service WinDefend; Get-Service Spooler | Stop-Service', 'Get-Service WinDefend', 'cat /etc/pam.d/sudo', 'passwd', 'passwd leo',
@@ -424,7 +427,7 @@ describe('missed changes of a guard, and remote access, disk encryption and boot
     "sp 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' fDenyTSConnections 1", 'gsv Spooler | spsv',
     'Get-Service | ? Status -eq Running | Select Name', 'Get-Service WinDefend | Select-Object Status', 'Get-Service Spooler | % { Stop-Service $_ }',
     'Get-Service WinDefend | Start-Service', '$s = Get-Service WinDefend; $t | Stop-Service', 'Get-Service | Where-Object {$_.Name -like "Print*"} | Stop-Service',
-    'Get-Service WinDefend && Get-Service Spooler | Stop-Service',
+    'Get-Service WinDefend && Get-Service Spooler | Stop-Service', 'reg export HKCU\\Software\\Foo foo.reg', 'Clear-ItemProperty -Path HKCU:\\Software\\Foo -Name Bar',
     'manage-bde -status', 'manage-bde -on C:', 'Get-BitLockerVolume', 'fdesetup status', 'bcdedit /enum', 'bcdedit /set testsigning off',
   ];
 

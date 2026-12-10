@@ -412,9 +412,13 @@ What holds for all of them:
     -aG sudo`, `useradd -ou0`, `dseditgroup`), a password taken away
     (`passwd -d`), a shell or an interpreter made root (`chmod u+s`,
     `setcap cap_setuid+ep`), a log-in rule written (`/etc/pam.d/`); a
-    service handed on by a pipe (`Get-Service WinDefend | Stop-Service`);
+    service handed on by a pipe, read along the whole pipeline (`Get-Service
+    WinDefend | Stop-Service`, `Get-Service | ? Name -eq WinDefend |
+    Stop-Service`, a shown name or a wildcard, a ForEach block); a .reg
+    file imported (`reg import`, its content is not on the line);
     a log switched off (`wevtutil sl Security /e:false`); remote access
-    (`Enable-PSRemoting`, `winrm quickconfig`, `fDenyTSConnections` 0), the
+    (`Enable-PSRemoting`, `winrm quickconfig`, `fDenyTSConnections` 0,
+    cleared or taken away), the
     disk's encryption (`manage-bde -off`, `Disable-BitLocker`, `fdesetup
     disable`) and the boot check (`bcdedit /set testsigning on`,
     `nointegritychecks on`) (owner, 10 Dec 2026); or sudoers written, also to a
