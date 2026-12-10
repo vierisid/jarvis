@@ -949,6 +949,10 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
       } catch {
         console.warn(`[Daemon] Invalid timezone "${jarvisConfig.timezone}" in config - using machine local time`);
       }
+      // And the process zone, before the notch is made: its clocks read
+      // local time, so they keep the schedules' zone (owner, 10 Dec 2026).
+      const { applyProcessTimezone } = await import('./process-timezone.ts');
+      if (applyProcessTimezone(jarvisConfig.timezone)) logWithTimestamp(`Process timezone: ${jarvisConfig.timezone}`);
     }
 
     // 3. Create service registry
@@ -976,6 +980,12 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         await reloadUsejarvisBillingBlock(cfg, systemConfigPath);
         await reloadUsejarvisIntegrationsBlock(cfg, systemConfigPath);
         await reloadUsejarvisCollabBlock(cfg, systemConfigPath);
+        // The owner's zone may have moved (hosting rewrites it): the process
+        // and cron zones follow it together (owner, 10 Dec 2026).
+        const raw = await readRawConfigFile(systemConfigPath).catch(() => null);
+        const { reloadProcessTimezone } = await import('./process-timezone.ts');
+        const { setCronTimezone } = await import('../lib/cron-scheduler.ts');
+        if (reloadProcessTimezone(cfg, raw?.timezone, setCronTimezone)) logWithTimestamp(`Timezone now ${cfg.timezone}`);
       },
     });
     setSectionSavedListener((section) => settingsReload?.sectionChanged(section));
