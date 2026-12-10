@@ -161,6 +161,9 @@ func darwinBrowserSite(app string) string {
 	return notchSiteOf(strings.TrimSpace(string(out)))
 }
 
+// How long after an answer read for an older title the site is asked again.
+const darwinSiteAgainAfter = time.Second
+
 var (
 	darwinSiteIcons     *notchSiteIcons
 	darwinSiteIconsOnce sync.Once
@@ -190,7 +193,11 @@ func darwinWhereSite(w *NotchWhere, app string) {
 		defer func() {
 			darwinSiteAsking.Store(false)
 			if again {
-				darwinWhereSite(w, app)
+				// A moment later, not at once: on a page whose title keeps
+				// changing (a countdown, an unread count) every answer is for
+				// an older title, and the browser would be asked without a
+				// pause. Meanwhile the title is judged as well (SiteOld).
+				time.AfterFunc(darwinSiteAgainAfter, func() { darwinWhereSite(w, app) })
 			}
 		}()
 		site := darwinBrowserSite(app)

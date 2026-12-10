@@ -293,6 +293,12 @@ func TestARetitledBrowserIsNotClearedByTheSiteOfThePageBefore(t *testing.T) {
 	if !strings.Contains(site, "darwinWhereSite(w, app)") {
 		t.Error("the Mac's site: a page that changed while its site was asked is not asked again")
 	}
+	// But a moment later, not at once: on a page whose title keeps changing
+	// (a countdown) every answer is for an older title, and the browser
+	// would be asked without a pause.
+	if !strings.Contains(site, "time.AfterFunc(darwinSiteAgainAfter, func() { darwinWhereSite(w, app) })") {
+		t.Error("the Mac's site: a page whose title keeps changing is asked for its site without a pause")
+	}
 	win := goFunc(t, "notch_where_windows.go", "(s *whereSites) siteOf")
 	if !strings.Contains(win, "s.keep(hwnd, title, <-answer)") || !strings.Contains(win, `return last, last != ""`) {
 		t.Error("Windows: a late answer is dropped, or a site read for an earlier title is not said to be old")
