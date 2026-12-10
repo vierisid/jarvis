@@ -510,6 +510,12 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 				wv.Init("window.__jarvisOpensExternally = true;")
 			}
 
+			// The notch window stays on the brain's page: a navigation away
+			// from its origin is refused (notch_nav.go). Before the first one.
+			if spec.Notch {
+				installNotchNavGuard(wv, spec.URL)
+			}
+
 			if spec.URL != "" {
 				wv.Navigate(spec.URL)
 				log.Printf("[panels] spawn(%s): navigated to %s", spec.ID, redactPanelURL(spec.URL))
