@@ -120,8 +120,10 @@ const PRESSES = new Set(['click', 'double_click', 'invoke', 'select', 'toggle'])
  * place can be worked out, a click that names no element), reads as nothing.
  */
 export async function notchPressReads(toolName: string, args: Record<string, unknown>, deps: NotchWhereDeps): Promise<ActionCategory[] | 'blind' | null> {
-  if (toolName !== 'desktop_click' && toolName !== 'desktop_pointer') return [];
-  const action = typeof args.action === 'string' && args.action ? args.action : 'click';
+  // Typed text given an element clicks that element first, on every desktop app.
+  const typesAt = toolName === 'desktop_type' && typeof args.element_id === 'number';
+  if (toolName !== 'desktop_click' && toolName !== 'desktop_pointer' && !typesAt) return [];
+  const action = typesAt ? 'click' : typeof args.action === 'string' && args.action ? args.action : 'click';
   if (!PRESSES.has(action)) return [];
   // Cannot look by its making: not a failure, and its own answer.
   if (!deps.allowed()) return 'blind';

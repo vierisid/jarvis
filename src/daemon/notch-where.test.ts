@@ -106,6 +106,13 @@ describe('what a raw press would land on, for the word of the owner', () => {
     expect(await notchPressReads('desktop_click', { element_id: 3 }, machine({ element_role: 'Button', element_name: 'Library', window_title: 'Steam' }).deps)).toEqual([]);
   });
 
+  test('typed text given an element is a click on that element first, and is read as one; with no element it presses nothing (R7-1)', async () => {
+    expect(await notchPressReads('desktop_type', { element_id: 3, text: 'a' }, machine(del).deps)).toContain('delete_data');
+    expect(await notchPressReads('desktop_type', { element_id: 3, text: 'a' }, machine(buy).deps)).toContain('make_payment');
+    expect(await notchPressReads('desktop_type', { text: 'a' }, machine(del).deps)).toEqual([]);
+    expect(await notchPressReads('desktop_type', { element_id: 3, text: 'a' }, machine(del, true, false).deps)).toBe('blind');
+  });
+
   test('a place the machine looked at and found no name for reads as nothing', async () => {
     // What is there has a kind (a game or a canvas is a Pane), so it was read.
     expect(await notchPressReads('desktop_pointer', { x: 500, y: 250 }, machine({ element_role: 'Pane', element_name: '', window_title: 'Hades', process_name: 'hades' }).deps)).toEqual([]);

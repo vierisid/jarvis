@@ -412,6 +412,31 @@ describe('the four examples, on every kind of machine: one that can say what a c
   }
 });
 
+describe('typed text given an element is a click on it first, and is held as a raw click is (R7-1)', () => {
+  const words = 'fill in the form';
+  for (const [label, landed] of [['Delete', ['delete_data']], ['Confirm purchase', ['make_payment']]] as const) {
+    test(`on "${label}": asked in a turn that read nothing and after outside content, as the click is; typed text with no element is not`, async () => {
+      setOwnerWordProbe(async (name) => (name === 'desktop_type' || name === 'desktop_click' ? [...landed] : []));
+      for (const marks of [[], ['chat attachment']]) {
+        const h = build();
+        const turn = new Set<string>(marks);
+        expect([label, marks, asked(await typed(words, () => h.run('desktop_click', { element_id: 41 }, turn)))]).toEqual([label, marks, true]);
+        expect([label, marks, asked(await typed(words, () => h.run('desktop_type', { element_id: 41, text: 'ok' }, turn)))]).toEqual([label, marks, true]);
+        expect([label, marks, asked(await typed(words, () => h.run('desktop_type', { text: 'ok' }, turn)))]).toEqual([label, marks, false]);
+      }
+    });
+  }
+
+  test('where nothing can look: it goes ahead in a turn that read nothing, and is asked after outside content', async () => {
+    setOwnerWordProbe(async () => 'blind');
+    const h = build();
+    expect(asked(await typed(words, () => h.run('desktop_type', { element_id: 41, text: 'ok' }, new Set<string>())))).toBe(false);
+    const out = await typed(words, () => h.run('desktop_type', { element_id: 41, text: 'ok' }, new Set(['chat attachment'])));
+    expect(asked(out)).toBe(true);
+    expect(h.approvals.getPending().map((one) => one.reason)).toContain(`desktop_type: ${OWNER_WORD_BLIND_REASON}`);
+  });
+});
+
 describe('a send or a command made with a browser click, a browser key, or keys and typed text on the desktop', () => {
   test('after a page: a click on Send and Control+Enter in mail are each asked about and do not run; Win+R then a shell line then Enter is a command, and runs', async () => {
     setOwnerWordBrowserReader(() => ({ page: 'https://mail.google.com/mail/u/0', element: 'Send' }));

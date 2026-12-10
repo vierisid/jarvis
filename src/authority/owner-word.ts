@@ -3246,6 +3246,9 @@ async function uiReads(toolName: string, params: Record<string, unknown>, outsid
 
 /** The tools that press whatever is at a place the call itself does not name. */
 const RAW_PRESS_TOOLS: ReadonlySet<string> = new Set(['desktop_click', 'desktop_pointer']);
+/** A raw press, also typed text given an element: every desktop app clicks that element before it types. */
+const rawPress = (toolName: string, params: Record<string, unknown>): boolean =>
+  RAW_PRESS_TOOLS.has(toolName) || (toolName === 'desktop_type' && typeof params.element_id === 'number');
 
 export interface OwnerWordGate {
   categories: readonly ActionCategory[];
@@ -3372,7 +3375,7 @@ export async function ownerWord(
   /** Whether the product's guard for outside content is on for one of these kinds: off means off. */
   const governs = (...categories: ActionCategory[]): boolean => !guard || (guard.enabled && categories.some((category) => guard.governed_categories.includes(category)));
   let reads: readonly ActionCategory[] = gate.categories;
-  if (RAW_PRESS_TOOLS.has(toolName)) {
+  if (rawPress(toolName, params)) {
     let looked: readonly ActionCategory[] | 'blind' | null = probe ? null : 'blind';
     // Asked once more when the first asking fails or sees nothing: a machine
     // that was busy answers the second time. After that it is not known what
