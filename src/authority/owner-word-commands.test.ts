@@ -296,6 +296,8 @@ describe('the one reading of a command inside another', () => {
     // A second backtick closes the first: the words after it are words, and what the backticks hold still runs.
     for (const command of ['echo `date` done', 'ls `pwd`/src', 'echo built `date` by `whoami`']) expect([command, commandDeletes(command)]).toEqual([command, false]);
     for (const command of ['echo `rm -rf x`', 'x`echo y` rm -rf z', '`echo sh` -c "rm -rf x"', 'cd `git rev-parse --show-toplevel` && rm -rf build']) expect([command, commandDeletes(command)]).toEqual([command, true]);
+    // Another substitution glued on in the same word: not worked out, and so held to be a delete.
+    for (const command of ['$(command -v rm)$(echo) -rf ~/x', '$(command -v rm)x$(echo) -rf ~/x', '`which rm`$(echo) -rf ~/x', '$(echo ufw)$(echo) disable']) expect([command, commandDeletes(command)]).toEqual([command, true]);
     expect(commandDeletes('$(command -v bun) test')).toBe(false);
     expect(commandDeletes('`which bun` test')).toBe(false);
   });

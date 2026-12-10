@@ -922,6 +922,8 @@ interface Segment {
   from?: number;
   /** A space stands before it in that text (`` `which rm` -rf x ``: the word after a backtick is a word of its own). */
   spaced?: boolean;
+  /** Its `$(` or backtick is glued to what stands before it, in one word (`$(command -v rm)$(echo)`). */
+  glued?: boolean;
   /** One of a line that groups commands: a here-document in it is never data. */
   grouped?: boolean;
   /** Split by cmd's rules: its words are read as cmd reads them (a backslash is a letter). */
@@ -1203,9 +1205,11 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
   }
   // What follows the close of a part's substitution in the same word: `$(echo ufw) disable`, `"$(echo ufw)" disable`; after a backtick
   // the next part, with the space before it kept (`` `which ufw` disable `` is ufw and disable, not ufwdisable).
-  const followingOf = (index: number, part: string): string => {
+  const followingOf = (index: number, part: string): string | null => {
     const close = part.indexOf(')');
     const next = parts[index + 1];
+    // Another substitution in the same word (`$(command -v rm)$(echo) -rf x`): what the word becomes is not worked out here.
+    if (next?.glued === true && (parts[index]!.sub === '`' || close >= 0)) return null;
     return parts[index]!.sub === '`' || part.endsWith(')') ? `${next?.spaced === true ? ' ' : ''}${(next?.text ?? '').replace(/^["')]+/, '')}` : close < 0 ? '' : part.slice(close + 1);
   };
   // And whether what a part writes goes on through the pipe to cron (`cat <<EOF | crontab -`).
@@ -1241,7 +1245,8 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
         const words = commandWords(trimmedPart(close < 0 ? part : part.slice(0, close)));
         const place = programName(words[0] ?? '') === 'command' && /^-[vV]$/.test(words[1] ?? '') ? placeNamed(words.slice(2)) ?? undefined : undefined;
         const whole = outerOf[index];
-        if (place !== undefined && (segment.sub === '`' || close >= 0) && !(whole !== undefined && programWord(whole) === 'piece')) readDeeper(`${place}${followingOf(index, part)}`, depth, into);
+        const following = followingOf(index, part);
+        if (place !== undefined && following !== null && (segment.sub === '`' || close >= 0) && !(whole !== undefined && programWord(whole) === 'piece')) readDeeper(`${place}${following}`, depth, into);
         else into.unread = true;
       }
       continue;
@@ -1351,7 +1356,7 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
       // A program's own place, said by a look (`$(which bun) test`, `$(bun pm bin)/tsc`, `$(git rev-parse --show-toplevel)/x.sh`): the
       // program after it is what runs.
       const place = ran !== null && (/^(?:which|where)$/.test(ran.program) || (ran.program === 'command' && ran.args[0] === '-v') || (ran.program === 'type' && /^-[pP]$/.test(ran.args[0] ?? '')));
-      const folder = ran !== null && /^\s*\//.test(following) && (/^(?:dirname|realpath|readlink|pwd)$/.test(ran.program) || (ran.program === 'bun' && ran.args.join(' ') === 'pm bin')
+      const folder = ran !== null && /^\s*\//.test(following ?? '') && (/^(?:dirname|realpath|readlink|pwd)$/.test(ran.program) || (ran.program === 'bun' && ran.args.join(' ') === 'pm bin')
         || (ran.program === 'npm' && /^(?:bin|root|prefix)/.test(ran.args.join(' '))) || (ran.program === 'git' && ran.args[0] === 'rev-parse') || (ran.program === 'go' && ran.args[0] === 'env')
         || (ran.program === 'brew' && ran.args[0] === '--prefix'));
       // (A piece of the word, `r$(echo m) -rf x`: what the word becomes is not worked out here.)
@@ -1361,7 +1366,7 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
           : place ? placeNamed(ran.args)
             : folder ? ''
               : decoding ? decoded : DATA_SINKS.has(run.program) && keepsAsGiven(run) && close < 0 ? (body ?? fromPipe) : null;
-      if (output !== null) readDeeper(`${output}${following}`, depth, into);
+      if (output !== null && following !== null) readDeeper(`${output}${following}`, depth, into);
       else into.unread = true;
     }
     // Decoded into a command line (`bash -c "$(echo ... | base64 -d)"`), or into one by anything the `$(` round it may run: what it
@@ -1502,6 +1507,8 @@ function commandSegments(command: string): Segment[] {
   // a backtick in it is open.
   let dqOuter: string | undefined;
   let dqTick = false;
+  // Whether the `$(` or backtick opened last is glued to the word before it.
+  let glued = false;
   // Outside quotes: whether a backtick is open, so the next one closes it (`` echo `date` done ``: `done` is a word of echo's, not
   // another command run where a program stands).
   let tick = false;
@@ -1513,7 +1520,7 @@ function commandSegments(command: string): Segment[] {
       const segment: Segment = { text, from: start + (command.slice(start, end).length - command.slice(start, end).trimStart().length) };
       if (/^\s/.test(command.slice(start, end))) segment.spaced = true;
       if (pipe) segment.pipe = true;
-      if (outer !== undefined) { segment.outer = outer; segment.sub = sub; }
+      if (outer !== undefined) { segment.outer = outer; segment.sub = sub; if (glued) segment.glued = true; }
       out.push(segment);
       for (const one of opened) waiting.push({ segment, ...one });
       outer = undefined;
@@ -1528,6 +1535,7 @@ function commandSegments(command: string): Segment[] {
     cut(at, next);
     outer = before;
     sub = command[at] === '`' ? '`' : '(';
+    glued = at > 0 && !/[\s;&|(<>{]/.test(command[at - 1]!);
   };
   for (let at = 0; at < command.length; at += 1) {
     const letter = command[at]!;

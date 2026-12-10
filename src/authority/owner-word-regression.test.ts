@@ -375,6 +375,10 @@ const ROWS: readonly (readonly [string, boolean, boolean])[] = [
   ['$(type -P ufw >/dev/null) disable', false, true],
   ['$(command -v netsh 2>/dev/null) advfirewall set allprofiles state off', false, true],
   ['`command -v netsh 2>/dev/null` advfirewall set allprofiles state off', false, true],
+  // And another substitution glued to it in the same word: what the word becomes is not worked out, so it is held to be a delete.
+  ['$(command -v rm)$(echo) -rf ~/x', false, true],
+  ['$(command -v rm)x$(echo) -rf ~/x', false, true],
+  ['$(echo ufw)$(echo) disable', false, true],
 ];
 
 /** What stays clean, as it was or as the readers of 9 December made it. */
