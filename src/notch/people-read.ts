@@ -53,10 +53,19 @@ export type PeopleReading =
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
+ * Reserved words that are also common given names ("Dev Patel", "An Nguyen", "U Thant", "Ya Li"): reserved only
+ * when the whole name is reserved ("Dev", "Dev Team", "An"), not as the first word of a name, and as a first name
+ * only with its capital, as `WORD_NAMES` are: "tell an engineer" names nobody (owner, 10 Dec 2026; the review of
+ * 10 December 2026, P2 to P4).
+ */
+export const CAPITAL_ONLY_NAMES: ReadonlySet<string> = new Set(['dev', 'an', 'u', 'ya']);
+
+/**
  * First names that are also plain words. A sentence with "will" or "may" in
  * it names nobody: such a name counts only with its capital letter.
  */
 export const WORD_NAMES = new Set([
+  ...CAPITAL_ONLY_NAMES,
   'will', 'may', 'mark', 'bill', 'rose', 'grace', 'art', 'hope', 'joy', 'june', 'april', 'august', 'frank', 'jack',
   'rob', 'sue', 'pat', 'don', 'ray', 'max', 'grant', 'chase', 'miles', 'rich', 'guy', 'dawn', 'faith', 'bob',
   'drew', 'summer', 'page', 'penny', 'sky', 'star', 'storm', 'nick', 'lane', 'reed', 'cliff', 'dale', 'jay', 'kit',
@@ -96,11 +105,6 @@ const RESERVED_NAME_WORDS = new Set([
 ]);
 /** Words that join names into a list. */
 const JOINS = new Set(['and', 'or', 'plus', 'with', 'also', 'nor']);
-/**
- * Reserved words that are also common given names ("Dev Patel", "An Nguyen", "U Thant", "Ya Li"): reserved only
- * when the whole name is reserved ("Dev", "Dev Team", "An"), not as the first word of a name (owner, 10 Dec 2026).
- */
-const RESERVED_NOT_FIRST = new Set(['dev', 'an', 'u', 'ya']);
 const RESERVED_ROLE = new RegExp(`^(?:(?:the|our|my|a|an)\\s+)?${NOTCH_ROLE_KNOWN}${NOTCH_ROLE_TAIL}$`, 'iu');
 
 /**
@@ -117,7 +121,7 @@ export function peopleNameReserved(name: string): 'whole' | 'first' | null {
   // A name that reads as a list ("Leo and Anna") would take a word meant for two people here. Only a word between
   // two others joins them: "Or Cohen" is a name.
   if (RESERVED_ROLE.test(words.join(' ')) || words.every(reserved) || words.slice(1, -1).some((word) => JOINS.has(word))) return 'whole';
-  return reserved(words[0]!) && !RESERVED_NOT_FIRST.has(words[0]!) ? 'first' : null;
+  return reserved(words[0]!) && !CAPITAL_ONLY_NAMES.has(words[0]!) ? 'first' : null;
 }
 
 /**

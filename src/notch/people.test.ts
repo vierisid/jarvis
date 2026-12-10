@@ -370,6 +370,55 @@ describe('managed by hosting', () => {
     expect(sentTo(sam)).toEqual([LEO]);
   });
 
+  // Review of 10 December 2026 (P2 to P4; owner, 10 Dec 2026): Dev, An, U and Ya are teammates' first names only
+  // with their capital. In small letters they are the owner's words, as before the names could be said.
+  describe('a teammate called An, Dev, U or Ya', () => {
+    const U = 'Uuuu000000000000000004';
+    const YA = 'Yaya000000000000000005';
+    const DEV = 'Devv000000000000000006';
+    const team = [{ id: LEO, name: 'Leo Bianchi' }, { id: ANNA, name: 'An Nguyen' }, { id: U, name: 'U Thant' }, { id: YA, name: 'Ya Li' }, { id: DEV, name: 'Dev Patel' }];
+    const heard = async (said: string) => {
+      const sam = await managedWith(team);
+      const how = await sam.hear(said);
+      const first = sam.said();
+      if (sam.kind() === 'send') await sam.done();
+      return { how, first, sent: sentTo(sam) };
+    };
+
+    test('in small letters names nobody: nothing is sent, and nothing is refused as a stranger', async () => {
+      for (const said of ['tell u the file is ready', 'ping u when it is done', 'ask u if Thursday works', 'tell ya later', 'tell dev the build is green',
+        'tell an engineer to check the logs', 'ask an expert about the contract', 'message an agency about the logo', 'ask ya mom', 'tell Leo and an intern hi']) {
+        expect([said, await heard(said)]).toEqual([said, { how: 'unasked', first: '', sent: [] }]);
+      }
+    });
+
+    test('"an" beside another teammate is words, and the sentence is for that teammate', async () => {
+      expect(await heard('tell Leo, an update is coming')).toEqual({ how: 'fixed', first: 'Telling Leo Bianchi: An update is coming…', sent: [LEO] });
+      expect(await heard('send an invoice to Leo')).toEqual({ how: 'fixed', first: 'I do not find a file like that on this laptop. Drop it on me, and pick Send to Leo Bianchi.', sent: [] });
+    });
+
+    test('with the capital, or by the whole name, it reaches them', async () => {
+      expect(await heard('tell An the file is ready')).toEqual({ how: 'fixed', first: 'Telling An Nguyen: The file is ready…', sent: [ANNA] });
+      expect(await heard('ask Dev Patel if the build is green')).toEqual({ how: 'fixed', first: 'Asking Dev Patel: If the build is green? Answers: Yes, No.', sent: [DEV] });
+      expect(await heard('tell Dev the build is green')).toEqual({ how: 'fixed', first: 'Telling Dev Patel: The build is green…', sent: [DEV] });
+      expect(await heard('tell U the file is ready')).toEqual({ how: 'fixed', first: 'Telling U Thant: The file is ready…', sent: [U] });
+      expect(await heard('tell Ya hi')).toEqual({ how: 'fixed', first: 'Telling Ya Li: Hi…', sent: [YA] });
+    });
+
+    test('a dev role given before Dev Patel joined still goes to its teammate', async () => {
+      const sam = await managedWith([{ id: LEO, name: 'Leo Bianchi' }]);
+      await sam.say('Leo is dev');
+      await sam.done();
+      sam.engine.contacts.set(DEV, { deviceId: DEV, localName: null, ownDevice: null, serverDisplayName: 'x', createdAt: 1, trust: 'vouched' });
+      sam.link.useRoster({ deviceId: SAM, orgs: [{ id: 'org_a', name: 'Acme' }], people: [{ deviceId: LEO, name: 'Leo Bianchi', orgs: ['org_a'] }, { deviceId: DEV, name: 'Dev Patel', orgs: ['org_a'] }] });
+      await sam.refresh();
+      expect(await sam.hear('tell dev team the build is green')).toBe('fixed');
+      expect(sam.said()).toBe('Telling Leo Bianchi: The build is green…');
+      await sam.done();
+      expect(sentTo(sam)).toEqual([LEO]);
+    });
+  });
+
   test('"None of them" sends nothing', async () => {
     const sam = await managedWith([{ id: LEO, name: 'Ada Lovelace' }, { id: ANNA, name: 'Ada' }]);
     await sam.say('tell Ada hi');

@@ -189,6 +189,17 @@ describe('a name that is also words the owner says', () => {
     for (const name of ['Data Smith', 'Them Rossi', 'Sales Rossi']) expect(peopleNameReserved(name)).toBe('first');
   });
 
+  // Review of 10 December 2026 (P3, P4): in small letters these are the owner's words, in every reading of a sentence.
+  test('An, Dev, U and Ya name a teammate only with their capital', () => {
+    const team = ['Leo Bianchi', 'An Nguyen', 'U Thant', 'Ya Li', 'Dev Patel'].map((name) => { const reserved = peopleNameReserved(name); return reserved ? { name, reserved } : { name }; });
+    for (const said of ['can you summarize an article for me', 'write an email to the dev team', 'tell u later', 'ask ya mom']) expect([said, peopleNamed(said, team)]).toEqual([said, []]);
+    expect(peopleNamed('tell An the file is ready', team)).toEqual([1]);
+    expect(peopleNamed('tell Dev the build is green', team)).toEqual([4]);
+    expect(peopleNamed('tell dev patel the build is green', team)).toEqual([4]);
+    for (const said of ['tell Leo, an update is coming', 'send an invoice to Leo', 'tell Leo and an intern hi', 'tell dev team the build is green']) expect([said, peopleOtherSurname(said, team)]).toEqual([said, false]);
+    expect(peopleOtherSurname('tell An Rossi hi', team)).toBe(true);
+  });
+
   test('family and work words are reserved too, and names that only contain them are not', () => {
     for (const word of ['mom', 'mum', 'dad', 'wife', 'husband', 'honey', 'boss', 'client', 'clients', 'customer', 'customers']) {
       expect(peopleNameReserved(word)).toBe('whole');
