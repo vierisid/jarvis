@@ -176,9 +176,10 @@ export interface PeerPerson {
   /** Their device. What everything is addressed to. */
   id: string;
   /**
-   * The name the owner gave them here. Never one the other side or the
-   * server gave. In managed mode: the name their organisation gave them, from
-   * hosting's roster (./managed.ts).
+   * The name the owner gave them here. In managed mode: the name from
+   * hosting's roster (./managed.ts), which the teammate chooses, so it is
+   * their words, never the owner's: it is quoted with what they sent, never
+   * written into the owner's own sentences (src/daemon/notch-peers.ts).
    */
   name: string;
   /** It is another machine of the owner's own. */
