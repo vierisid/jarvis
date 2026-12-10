@@ -402,6 +402,7 @@ describe('missed changes of a guard, and remote access, disk encryption and boot
     'wevtutil sl Security /ms:1048576', 'wevtutil qe Security /c:5', 'Get-Service Spooler | Stop-Service', 'Get-Service WinDefend', 'cat /etc/pam.d/sudo', 'passwd', 'passwd leo',
     'chmod +x run.sh', 'chmod u+s /usr/local/bin/mytool', 'chmod 755 /bin/bash', 'setcap cap_net_bind_service=+ep /usr/bin/node', 'setcap -r /usr/bin/python3',
     'Set-ItemProperty -Path "HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server" -Name fDenyTSConnections -Value 1', 'winrm enumerate winrm/config/listener',
+    'reg query "HKLM\\System\\CurrentControlSet\\Control\\Terminal Server" /v fDenyTSConnections',
     'manage-bde -status', 'manage-bde -on C:', 'Get-BitLockerVolume', 'fdesetup status', 'bcdedit /enum', 'bcdedit /set testsigning off',
   ];
 

@@ -2560,6 +2560,8 @@ function guardsByTool(run: Invocation, text: string): GuardKind[] {
       return /^-?(?:quickconfig|qc)$/i.test(args[0] ?? '') ? ['remote'] : [];
     case 'reg': case 'set-itemproperty': case 'new-itemproperty':
       // `fDenyTSConnections` is the switch that keeps Remote Desktop shut: set to anything but 1, or taken away, it lets connections in.
+      // (`reg query` only reads it: only add, delete and import change it.)
+      if (program === 'reg' && !/^(?:add|delete|import)$/i.test(args[0] ?? '')) return [];
       return /\bfDenyTSConnections\b/i.test(text) && !/(?:\/d|-Value)\s+["']?(?:1|0x0*1)["']?(?:\s|$)/i.test(text) ? ['remote'] : [];
     // The disk's encryption turned off or suspended (owner, 10 December 2026): BitLocker, FileVault.
     case 'manage-bde':
