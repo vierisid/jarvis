@@ -16,17 +16,19 @@ const BUNDLED = '/opt/jarvis/1.0.0/src/peers/connector/main.ts';
 function engines() {
   const started: string[] = [];
   const stopped: string[] = [];
+  /** When set, how long a stopped engine's program takes to end. */
+  const ending: { ms: number | null } = { ms: null };
   const make = (path: string): SetupEngine => {
     let state: EngineState = 'stopped';
     return {
       state: () => state,
       start() { started.push(path); state = 'starting'; setTimeout(() => { if (state === 'starting') state = 'up'; }, 30); },
-      stop() { stopped.push(path); state = 'stopped'; },
+      stop() { stopped.push(path); state = 'stopped'; return ending.ms === null ? undefined : new Promise<void>((resolve) => setTimeout(resolve, ending.ms!)); },
       call: async () => ({ text: '', failed: false }),
       read: async () => ({ account: { loggedIn: false } }),
     };
   };
-  return { started, stopped, make };
+  return { started, stopped, ending, make };
 }
 
 describe('managed by hosting', () => {
@@ -106,6 +108,24 @@ describe('managed by hosting', () => {
     expect(readFileSync(join(dir, 'peers', retired[0]!, 'keys'), 'utf8')).toBe('first');
     // What another way set aside is not touched.
     expect(existsSync(`${folder}.left-kept`)).toBe(true);
+    made.stop();
+  });
+
+  test('a new device: the old engine has ended before its folder is moved and a new one starts', async () => {
+    const { made, dir, started, ending } = managedSetup();
+    made.start();
+    const folder = engineDataDir(dir);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'keys'), 'first');
+    ending.ms = 80;
+    const renewing = made.newDevice();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    // The old one is still ending: its folder is where it was, and no new engine was started beside it.
+    expect(readFileSync(join(folder, 'keys'), 'utf8')).toBe('first');
+    expect(started).toHaveLength(1);
+    expect(await renewing).toBe(true);
+    expect(existsSync(folder)).toBe(false);
+    expect(started).toHaveLength(2);
     made.stop();
   });
 });

@@ -52,6 +52,8 @@ export class PeerEngine {
   /** Counts the starts, so that the end of an old engine cannot be taken for the end of the new. */
   private generation = 0;
   private wanted = false;
+  /** The end of the last program that was started: settled when it is gone. */
+  private lastEnded: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: PeerEngineOptions) {
     this.wait = options.restartFirstMs ?? ENGINE_RESTART_FIRST_MS;
@@ -66,7 +68,11 @@ export class PeerEngine {
     void this.begin();
   }
 
-  stop(): void {
+  /**
+   * Tells the engine to leave. What it gives resolves when the program has
+   * ended (ENGINE_STOP_MS at the most, then it is made to); nobody has to wait.
+   */
+  stop(): Promise<void> {
     this.wanted = false;
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     this.generation++;
@@ -76,6 +82,7 @@ export class PeerEngine {
     this.client = null;
     child?.stop();
     this.set('stopped');
+    return this.lastEnded;
   }
 
   /** Calls one of the engine's tools. Fails at once while the engine is not up. */
@@ -110,6 +117,7 @@ export class PeerEngine {
       return;
     }
     this.child = child;
+    this.lastEnded = child.ended.then(() => {}, () => {});
     const client = new EngineClient(child.transport, {
       onDialog: this.options.onDialog,
       onNotice: this.options.onNotice,

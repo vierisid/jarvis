@@ -15,7 +15,7 @@ import { existsSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { PeerEngine } from './engine.ts';
 import type { EngineState } from './engine.ts';
-import { engineDataDir } from './engine-process.ts';
+import { ENGINE_STOP_MS, engineDataDir } from './engine-process.ts';
 import type { PeerEngineLike, PeerLink } from './link.ts';
 import { ManagedPeers, managedEnginePins } from './managed.ts';
 import type { ManagedCollab, ManagedPeersOptions } from './managed.ts';
@@ -23,7 +23,8 @@ import type { ManagedCollab, ManagedPeersOptions } from './managed.ts';
 /** The engine as this file holds it. ./engine.ts is it; a test passes its own. */
 export interface SetupEngine extends PeerEngineLike {
   start(): void;
-  stop(): void;
+  /** Tells it to leave. A promise, when there is one, settles when the program has ended. */
+  stop(): void | Promise<void>;
 }
 
 export interface PeerSetupOptions {
@@ -45,6 +46,8 @@ export interface PeerSetupOptions {
 
 export class PeerSetup {
   private engine: SetupEngine | null = null;
+  /** The brain ended: stop was called. */
+  private stopped = false;
   private readonly log: (line: string) => void;
   /** Managed mode's sign-in and roster (./managed.ts). */
   private readonly managedPeers: ManagedPeers;
@@ -69,8 +72,17 @@ export class PeerSetup {
    * aside; the engine is started again either way.
    */
   async newDevice(): Promise<boolean> {
-    this.engine?.stop();
+    const ended = this.engine?.stop();
     this.engine = null;
+    // The old engine holds the revoked device and opens its files by path: it is gone before its folder is moved
+    // and a new one is made there. Waited for as long as it can take to end, and a second more.
+    if (ended) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([ended, new Promise<void>((resolve) => { timer = setTimeout(resolve, ENGINE_STOP_MS + 1000); })]);
+      if (timer) clearTimeout(timer);
+    }
+    // The brain ended while it was waited for: nothing more is started.
+    if (this.stopped) return false;
     const folder = engineDataDir(this.options.brainDataDir);
     let done = true;
     try {
@@ -94,6 +106,7 @@ export class PeerSetup {
 
   /** With the brain: the engine, when there is one, and the sign-in. */
   start(): void {
+    this.stopped = false;
     const path = this.path();
     if (path) this.startEngine(path);
     this.managedPeers.start();
@@ -101,6 +114,7 @@ export class PeerSetup {
 
   /** With the brain's end: the engine is told to leave, and is not waited for. */
   stop(): void {
+    this.stopped = true;
     this.managedPeers.stop();
     this.engine?.stop();
     this.engine = null;

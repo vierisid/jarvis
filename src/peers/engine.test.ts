@@ -389,6 +389,24 @@ describe('the engine, kept up', () => {
     expect(lines.some((line) => line.includes('40 s') || line.includes('0 s'))).toBe(true);
   });
 
+  test('stop gives what settles when the program has ended, not before', async () => {
+    let end: (code: number) => void = () => {};
+    const ended = new Promise<number | null>((resolve) => { end = resolve; });
+    const engine = new PeerEngine({
+      path: 'unused', brainDataDir: folder(),
+      startChild: () => ({ transport: { send() {}, onLine() {}, onClose() {}, close() {} }, ended, stop() {} }),
+    });
+    engine.start();
+    await Promise.resolve();
+    let gone = false;
+    const stopping = engine.stop().then(() => { gone = true; });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(gone).toBe(false);
+    end(0);
+    await stopping;
+    expect(gone).toBe(true);
+  });
+
   test('each fall waits longer than the last, up to the longest wait', async () => {
     const waits: string[] = [];
     let starts = 0;
