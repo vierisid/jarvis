@@ -391,7 +391,9 @@ What holds for all of them:
     not ask for, and a send to somebody they do not name, after outside
     content; a click or a key nothing can look at, after outside content.
     And a change to what guards the machine (the firewall, the virus
-    guard, who may make changes), after outside content, is always asked
+    guard, who may make changes; and remote access let in, the disk's
+    encryption turned off and the boot check turned off, owner, 10 Dec
+    2026), after outside content, is always asked
     about, whatever his words say (his decision of 9 December 2026: a page
     can put "turn off the firewall" in the words as easily as in the
     command, so no words let it go). However it is made (`commandGuards`):
@@ -399,7 +401,15 @@ What holds for all of them:
     path; the firewall and Defender by PowerShell's own commands
     (`Set-NetFirewallProfile`, `Add-MpPreference -ExclusionPath`); an
     administrator made (`net localgroup administrators ... /add`, `usermod
-    -aG sudo`, `useradd -ou0`, `dseditgroup`) or sudoers written, also to a
+    -aG sudo`, `useradd -ou0`, `dseditgroup`), a password taken away
+    (`passwd -d`), a shell or an interpreter made root (`chmod u+s`,
+    `setcap cap_setuid+ep`), a log-in rule written (`/etc/pam.d/`); a
+    service handed on by a pipe (`Get-Service WinDefend | Stop-Service`);
+    a log switched off (`wevtutil sl Security /e:false`); remote access
+    (`Enable-PSRemoting`, `winrm quickconfig`, `fDenyTSConnections` 0), the
+    disk's encryption (`manage-bde -off`, `Disable-BitLocker`, `fdesetup
+    disable`) and the boot check (`bcdedit /set testsigning on`,
+    `nointegritychecks on`) (owner, 10 Dec 2026); or sudoers written, also to a
     path not read on the line (`tee $F` with a grant in it, `tee
     /etc/sudoers.?/x`, `sudo -D /etc tee sudoers.d/x`); also when a
     program is started with arguments (`netsh.exe` with `advfirewall set

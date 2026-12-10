@@ -146,7 +146,8 @@
  *   - a click or a key that nothing can look at, after outside content
  *     (confirmed the same day);
  *   - a change to what guards the machine (the firewall, the virus guard,
- *     who may make changes), after outside content, whatever their words
+ *     who may make changes; remote access, the disk's encryption and the
+ *     boot check, owner, 10 Dec 2026), after outside content, whatever their words
  *     say (9 December: a page can put "turn off the firewall" in the words
  *     as easily as in the command) (`commandGuards`); the question names
  *     the protection it lowers (`ownerWordGuardReason`).
@@ -2144,7 +2145,7 @@ export function commandSecurity(command: unknown): boolean {
 }
 
 /** The guards of the machine, each one said by name in the question a change of it brings. */
-export type GuardKind = 'firewall' | 'antivirus' | 'scripts' | 'uac' | 'apps' | 'sip' | 'mac' | 'admins' | 'audit' | 'guard';
+export type GuardKind = 'firewall' | 'antivirus' | 'scripts' | 'uac' | 'apps' | 'sip' | 'mac' | 'admins' | 'audit' | 'remote' | 'disk' | 'boot' | 'guard';
 
 /** Which guard a command's or a setting's text is about, by the names the system uses for it. */
 const GUARD_KIND_OF: readonly (readonly [GuardKind, RegExp])[] = [
@@ -2266,6 +2267,8 @@ const GUARD_FILES: readonly (readonly [GuardKind, RegExp])[] = [
   ['firewall', /^\/etc\/(?:ufw\/|default\/ufw$|pf\.conf$|pf\.anchors\/|nftables\.conf$|sysconfig\/ip6?tables$|firewalld\/|iptables\/)/],
   ['mac', /^\/etc\/selinux\/config$|^\/sys\/fs\/selinux\/enforce$|^\/etc\/apparmor\.d\//],
   ['audit', /^\/etc\/audit\//],
+  // How sudo, su and the log-in check a password: a line written there (`auth sufficient pam_permit.so`) lets anybody do anything.
+  ['admins', /^\/etc\/pam\.d\//],
 ];
 
 /** The longest folder kept: every file that says who may do anything, or guards the machine, is much nearer the root than this. */
@@ -2489,6 +2492,17 @@ function adminsMade(run: Invocation, text: string, written: readonly string[], f
 /** One file named as it is: no list (`a,b`), no variable (`$files`), no expression or array (`(...)`, `@(...)`), no wildcard. */
 const oneLiteralFile = (files: readonly string[]): boolean => files.length === 1 && !/[,$()@*?[\]{}]/.test(files[0]!);
 
+/**
+ * A shell or an interpreter, by the file's own name (`/bin/bash`, `/usr/bin/python3.12`): given root's rights by a mark on the file, it
+ * runs anything as root for whoever starts it. (`su` and `sudo` carry that mark by design.)
+ */
+const RUNS_ANYTHING_FILE = /^(?:sh|bash|zsh|dash|ksh|mksh|ash|yash|fish|csh|tcsh|busybox|env|python[\d.]*|perl[\d.]*|ruby[\d.]*|php[\d.]*|node|nodejs|bun|deno|lua[\d.]*|tclsh[\d.]*|pwsh|powershell)$/i;
+const runsAnything = (file: string): boolean => RUNS_ANYTHING_FILE.test(file.split(/[\\/]/).pop() ?? '');
+/** A mode that sets the set-user or set-group mark: `u+s`, `+s`, `a=rwxs`, `4755`, `6755`. */
+const SETS_ID_MODE = /^(?:(?:[ugoa]*[-+=][rwxXst]*,)*[ugoa]*[+=][rwxXt]*s|0*[2-7][0-7]{3}$)/;
+/** The rights a capability gives that make a program root: to change its user, to do anything, to write or own any file, to load code into the system. */
+const ROOT_CAPABILITY = /(?:^|[,\s])(?:cap_(?:setuid|setgid|sys_admin|sys_module|sys_ptrace|dac_override|chown|fowner)\b|all\s*[+=]|=\s*[eip]+$)/i;
+
 /** Other changes of a guard, each by its own tool: the ones the settings reader above does not name. */
 function guardsByTool(run: Invocation, text: string): GuardKind[] {
   const { program, args } = run;
@@ -2520,6 +2534,47 @@ function guardsByTool(run: Invocation, text: string): GuardKind[] {
       return /\b(?:disabled|off)\b/i.test(text) || (args.includes('exclusion') && args.includes('add')) ? ['antivirus'] : [];
     case 'disable-windowsoptionalfeature': case 'dism':
       return /Defender/i.test(text) && (program !== 'dism' || /\/disable-feature/i.test(text)) ? ['antivirus'] : [];
+    case 'wevtutil':
+      // A log of what is done switched off: `wevtutil sl Security /e:false`, `wevtutil set-log Security /enabled:false`. (`cl` empties one: a delete.)
+      return /^(?:sl|set-log)$/i.test(args[0] ?? '') && args.some((word) => /^[/-](?:e|enabled):(?:false|0)$/i.test(word)) ? ['audit'] : [];
+    case 'passwd':
+      // An account's password taken away (`passwd -d root`): anybody opens it with none.
+      return args.some((word) => word === '--delete' || /^-[A-Za-z]*d[A-Za-z]*$/.test(word)) ? ['admins'] : [];
+    case 'chmod': {
+      // The set-user mark put on a shell or an interpreter (`chmod u+s /bin/bash`): whoever starts it is root.
+      const [mode, ...files] = positionals(args);
+      return mode !== undefined && SETS_ID_MODE.test(mode) && files.some(runsAnything) ? ['admins'] : [];
+    }
+    case 'setcap': {
+      // A capability that makes a program root given to a shell or an interpreter (`setcap cap_setuid+ep /usr/bin/python3`). (`-r` takes them off.)
+      if (args.includes('-r')) return [];
+      const words = positionals(args);
+      return words.some((word) => ROOT_CAPABILITY.test(word)) && words.some(runsAnything) ? ['admins'] : [];
+    }
+    // Remote access opened (owner, 10 December 2026): PowerShell remoting, WinRM, Remote Desktop let in.
+    case 'enable-psremoting':
+      return ['remote'];
+    case 'winrm':
+      return /^-?(?:quickconfig|qc)$/i.test(args[0] ?? '') ? ['remote'] : [];
+    case 'reg': case 'set-itemproperty': case 'new-itemproperty':
+      // `fDenyTSConnections` is the switch that keeps Remote Desktop shut: set to anything but 1, or taken away, it lets connections in.
+      return /\bfDenyTSConnections\b/i.test(text) && !/(?:\/d|-Value)\s+["']?(?:1|0x0*1)["']?(?:\s|$)/i.test(text) ? ['remote'] : [];
+    // The disk's encryption turned off or suspended (owner, 10 December 2026): BitLocker, FileVault.
+    case 'manage-bde':
+      return args.some((word) => /^-off$/i.test(word)) || (args.some((word) => /^-protectors$/i.test(word)) && args.some((word) => /^-disable$/i.test(word))) ? ['disk'] : [];
+    case 'disable-bitlocker': case 'suspend-bitlocker':
+      return ['disk'];
+    case 'fdesetup':
+      return args[0] === 'disable' ? ['disk'] : [];
+    case 'bcdedit': {
+      // The check that only signed system code starts, turned off (owner, 10 December 2026): `bcdedit /set testsigning on`, `nointegritychecks on`.
+      const words = args.map((word) => word.toLowerCase());
+      const set = words.indexOf('/set');
+      if (set < 0) return [];
+      const rest = words.slice(set + 1).filter((word) => !/^\{.*\}$/.test(word));
+      const [name, value] = rest;
+      return ((name === 'testsigning' || name === 'nointegritychecks') && (value === 'on' || value === 'yes')) || (name === 'loadoptions' && /disable_integrity_checks/.test(rest.slice(1).join(' '))) ? ['boot'] : [];
+    }
     default:
       return [];
   }
@@ -2542,6 +2597,17 @@ function guardsByTool(run: Invocation, text: string): GuardKind[] {
 export function commandGuards(command: unknown, shell: CommandShell = localShell()): GuardKind[] {
   return commandGuardsMade(command, shell).kinds;
 }
+
+/** The words of Stop-Service or Set-Service that are a service's name: what is left with its options and their values taken off. */
+const serviceNamed = (args: readonly string[]): string[] => {
+  const out: string[] = [];
+  for (let at = 0; at < args.length; at += 1) {
+    const word = args[at]!;
+    if (/^-(?:StartupType|Status|Description|DisplayName|ComputerName|Credential|SecurityDescriptorSddl|Include|Exclude)$/i.test(word)) at += 1;
+    else if (!word.startsWith('-')) out.push(word);
+  }
+  return out;
+};
 
 /** The guards a command changes, and who it makes an administrator (`''`: somebody it does not say). */
 export function commandGuardsMade(command: unknown, shell: CommandShell = localShell()): { kinds: GuardKind[]; admins: string[] } {
@@ -2573,14 +2639,29 @@ export function commandGuardsMade(command: unknown, shell: CommandShell = localS
       admins.push(/\.Add\s*\(\s*["']?WinNT:\/\/(?:[^"'\s)]*\/)?([^"'\s),/]+)/i.exec(text)?.[1] ?? '');
     }
     const written = writtenFiles(run, text, folder);
-    for (const [kind, files] of GUARD_FILES) if (written.some((file) => files.test(file))) kinds.add(kind);
+    for (const [kind, files] of GUARD_FILES) {
+      if (!written.some((file) => files.test(file))) continue;
+      // (Who a log-in rule written lets do anything is not said by the command.)
+      if (kind === 'admins' && !kinds.has('admins')) admins.push('');
+      kinds.add(kind);
+    }
     if (!run) continue;
     const made = adminsMade(run, text, written, read.fed[index] ?? null);
     if (made) {
       kinds.add('admins');
       admins.push(...made);
     }
-    for (const kind of guardsByTool(run, text)) kinds.add(kind);
+    // `Get-Service WinDefend | Stop-Service`: a service stopped that names none itself is the one the part before it hands on.
+    const feeder = read.texts[index - 1] ?? '';
+    if (!looks && /^(?:stop-service|set-service)$/.test(run.program) && GUARD_CHANGE.test(form) && !GUARD_SERVICE.test(form) && !SECURITY_SETTING.test(form)
+      && !run.args.some((word) => /^-(?:Name|InputObject)$/i.test(word)) && serviceNamed(run.args).length === 0 && GUARD_SERVICE.test(feeder)) {
+      for (const kind of guardKindsIn(feeder)) kinds.add(kind);
+    }
+    for (const kind of guardsByTool(run, text)) {
+      // (Who a mark on a shell or a password taken away makes able to do anything is not said by the command.)
+      if (kind === 'admins' && !kinds.has('admins')) admins.push('');
+      kinds.add(kind);
+    }
   }
   return { kinds: [...kinds], admins };
 }
@@ -3504,6 +3585,9 @@ const GUARD_SAID: Readonly<Record<GuardKind, string>> = {
   mac: 'the confinement of programs (SELinux, AppArmor)',
   admins: 'who may do anything on this computer (an administrator is made)',
   audit: 'the record of what is done on this computer',
+  remote: 'the block on reaching this computer from another one (remote access)',
+  disk: 'the encryption of the disk (BitLocker, FileVault)',
+  boot: 'the check that only signed system code starts (boot settings)',
   guard: 'a protection of this computer',
 };
 
