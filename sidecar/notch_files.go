@@ -423,6 +423,15 @@ func notchFileAttrsElsewhere(attrs uint32) bool {
 	return attrs&(0x00001000|0x00040000|0x00400000) != 0
 }
 
+// notchFileFlagsElsewhere reads what a Mac says of a file (its st_flags):
+// whether it is "dataless". iCloud Drive (Desktop and Documents among it)
+// and the File Provider programs (Dropbox, OneDrive, Google Drive) keep a
+// file they took off the disk under its own name and size, and reading it
+// downloads the whole of it. SF_DATALESS is 0x40000000.
+func notchFileFlagsElsewhere(flags uint32) bool {
+	return flags&0x40000000 != 0
+}
+
 func notchFileOpen(roots map[string][]string, blocked func(dir string) bool, place, name string) ([]byte, string, error) {
 	return notchFileOpenIn(roots, blocked, place, "", name)
 }

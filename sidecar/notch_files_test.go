@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -337,6 +338,31 @@ func TestAFileKeptOnlineIsKnownByWhatWindowsSaysOfIt(t *testing.T) {
 		if got := notchFileAttrsElsewhere(attrs); got != want {
 			t.Errorf("attributes %#x: elsewhere = %v, want %v", attrs, got, want)
 		}
+	}
+}
+
+// Review R10-3: on a Mac, iCloud Drive and the File Provider programs keep a
+// file they took off the disk under its own name and size, "dataless"; read,
+// it is downloaded whole. It is known by what the Mac says of it, and the
+// Mac asks (notch_files_cloud_darwin.go, compiled only on the macOS runner).
+func TestAFileKeptOnlineIsKnownByWhatTheMacSaysOfIt(t *testing.T) {
+	for flags, want := range map[uint32]bool{
+		0:                       false, // an ordinary file
+		0x00000002:              false, // UF_IMMUTABLE
+		0x00008000:              false, // UF_HIDDEN
+		0x40000000:              true,  // SF_DATALESS: iCloud, online only
+		0x40000000 | 0x00000020: true,  // dataless and compressed
+	} {
+		if got := notchFileFlagsElsewhere(flags); got != want {
+			t.Errorf("flags %#x: elsewhere = %v, want %v", flags, got, want)
+		}
+	}
+	raw, err := os.ReadFile("notch_files_cloud_darwin.go")
+	if err != nil {
+		t.Fatalf("the Mac does not ask: %v", err)
+	}
+	if src := string(raw); !strings.Contains(src, "//go:build darwin") || !strings.Contains(src, "notchFileFlagsElsewhere(st.Flags)") {
+		t.Error("the Mac's notchFileElsewhere does not read the file's flags")
 	}
 }
 
