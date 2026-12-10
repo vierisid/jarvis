@@ -3080,6 +3080,24 @@ describe('the rule per person', () => {
     expect(sam.said()).not.toContain('Three slides');
   });
 
+  test('a rule that cannot be read is not taken to mean the engine asks: the notch asks first, and shows the answer before it goes', async () => {
+    const { sam, leo } = await trusted();
+    // The engine lets Sam's requests through and sends their answers unchecked, but its rule cannot be read now.
+    expect(leo.engine.taskRules.get(SAM)).toEqual({ effect: 'allow', resultCheck: false });
+    const real = leo.engine.call.bind(leo.engine);
+    leo.engine.call = async (tool, args = {}) => (tool === 'policy' && args.action === 'show' ? { text: 'Error (timeout): the engine did not answer.', failed: true } : real(tool, args));
+    await cycle(sam, leo);
+    for (let round = 0; round < 3; round++) await settle();
+    if (!leo.said()) await leo.tap();
+    expect(leo.said()).toBe('Sam asks me: What changed in the last deck. Do it here?');
+    expect(leo.worked).toEqual([]);
+    await leo.pick(0);
+    expect(leo.said()).toBe('For Sam: Three slides changed: pricing, the roadmap and the team page. Send only that?');
+    expect(sam.engine.inbox.filter((item) => item.kind === 'task_result').length).toBe(0);
+    await leo.pick(1);
+    expect(leo.said()).toBe('Told Sam no. Nothing left this laptop.');
+  });
+
   test('a rule that lets requests begin but checks the answer still shows the answer first', async () => {
     const { sam, leo } = await joined();
     // Not one that is set here: the engine can hold it all the same.

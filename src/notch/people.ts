@@ -534,9 +534,21 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
    * be what it does. A rule that cannot be read counts as "asks".
    */
   async function ruleOf(who: PeerPerson): Promise<NotchPeopleRule> {
-    const text = await link.call('policy', { action: 'show', contact: who.id }, {}, 8000).then((result) => result.text, () => '');
+    const rule = await ruleRead(who);
+    return rule === 'unread' ? 'asks' : rule;
+  }
+
+  /**
+   * The rule as ruleOf reads it, or 'unread' when it could not be read (a
+   * timeout, an engine error). Where the notch would leave the question to
+   * the engine, an unread rule is not taken to mean the engine asks: the
+   * engine may let it through, so the notch puts its own question.
+   */
+  async function ruleRead(who: PeerPerson): Promise<NotchPeopleRule | 'unread'> {
+    const text = await link.call('policy', { action: 'show', contact: who.id }, {}, 8000).then((result) => (result.failed ? '' : result.text), () => '');
     const found = /^- task: (allow|ask|deny)(?:, (result checked by the user|result sent without check))?/m.exec(text);
-    if (!found || found[1] === 'ask') return 'asks';
+    if (!found) return 'unread';
+    if (found[1] === 'ask') return 'asks';
     if (found[1] === 'deny') return 'never';
     return found[2] === 'result sent without check' ? 'answers' : 'shows';
   }
@@ -2549,10 +2561,11 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
             const waiting = watch(stage);
             waiting.line(['Opening what ', em(from.name), ' asks…']);
             waiting.within(engineWait);
-            const rule = await Promise.race([ruleOf(from), waiting.gone]);
+            const rule = await Promise.race([ruleRead(from), waiting.gone]);
             if (rule === 'stop') return 'waits';
             if (rule === 'late') { await stage.say(['I cannot take that up right now. It waits for you.'], 3000, { mood: 'sorry' }); return 'waits'; }
-            if (rule === 'answers' || rule === 'shows') {
+            // A rule that could not be read may be one that lets it through: the notch asks itself, to be safe.
+            if (rule === 'answers' || rule === 'shows' || rule === 'unread') {
               const said = await approve(stage, from, row, waiting)();
               if (!said) return 'waits';
               if (said.choice === 'decline') {
@@ -2634,13 +2647,14 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
           const sending = watch(stage);
           sending.line(['Getting it ready for ', em(from.name), '…']);
           sending.within(engineWait);
-          const ruleNow = await Promise.race([ruleOf(from), sending.gone]);
+          const ruleNow = await Promise.race([ruleRead(from), sending.gone]);
           if (ruleNow === 'stop') return 'waits';
           if (ruleNow === 'late') { await stage.say(['I could not send it now. It waits for you.'], 3000, { mood: 'sorry' }); return 'waits'; }
           /** What the owner had before them when the answer was let go: nothing, when the rule sent it without a question. */
           let shown: NotchActionAsked = { seen: 'nothing', how: 'system' };
           const seen = (asked: NotchActionAsked): void => { shown = asked; };
-          if (ruleNow === 'answers') {
+          // A rule that could not be read may be one that sends without a check: shown here first, to be safe.
+          if (ruleNow === 'answers' || ruleNow === 'unread') {
             const said = await sendOnly(stage, from, row.answer, sending, seen)();
             if (!said) return 'waits';
             if (said.choice !== 'send') {
