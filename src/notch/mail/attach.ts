@@ -179,6 +179,9 @@ export async function sendNudge(
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** What the look before a chase's step has read, by address: the page it read it from, and the threads read whole. */
+export type ChaseLookKept = Map<string, { sig: string; ok: Set<string> }>;
+
 /**
  * Before a chase writes again: everything each person wrote since their
  * chase began is searched for, and every thread on the first page of that
@@ -196,7 +199,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * of 9 December 2026: one person whose mail could not be read held every due
  * chase, each with a reason that was not true of it).
  */
-export async function lookForAnswers(box: Pick<Mailbox, 'reader' | 'search'> | null, from: readonly StandingLookFrom[], now: () => number, read: (threads: MailThread[]) => void, log: (line: string) => void): Promise<boolean | StandingLookUnseen> {
+export async function lookForAnswers(box: Pick<Mailbox, 'reader' | 'search'> | null, from: readonly StandingLookFrom[], now: () => number, read: (threads: MailThread[]) => void, log: (line: string) => void, kept?: ChaseLookKept): Promise<boolean | StandingLookUnseen> {
+  // Who is no longer looked for is forgotten.
+  if (kept) for (const address of [...kept.keys()]) if (!from.some((one) => one.address.trim().toLowerCase() === address)) kept.delete(address);
   if (from.length === 0) return true;
   let reader: MailReader | null = null;
   try { reader = (await box?.reader()) ?? null; } catch (error) {
@@ -221,10 +226,24 @@ export async function lookForAnswers(box: Pick<Mailbox, 'reader' | 'search'> | n
       if (one.thread && !rows.some((row) => row.id === one.thread)) {
         rows.push({ id: one.thread, people: [], count: 0, draft: false, subject: '' });
       }
-      const threads = await reader.read(rows);
+      // The page as it stands: its threads, how many mails each holds and who wrote last. While it stays the same,
+      // what was read of it is not read again at the next tick (the review of 10 December 2026, P5): only what
+      // could not be read yet.
+      const sig = `${one.thread ?? ''}|${found.map((row) => `${row.id}:${row.count}:${row.people.at(-1)?.address ?? ''}`).join(',')}`;
+      let was = kept?.get(address);
+      if (!was || was.sig !== sig) { was = { sig, ok: new Set() }; kept?.set(address, was); }
+      const ok = was.ok;
+      const fresh = rows.filter((row) => !ok.has(row.id));
+      if (fresh.length === 0) continue;
+      const threads = await reader.read(fresh);
       read(threads);
-      // One of their threads could not be read: whether they answered in it is not known.
-      if (rows.some((row) => !threads.some((thread) => thread.id === row.id))) unseen.push(address);
+      for (const thread of threads) ok.add(thread.id);
+      const missed = fresh.filter((row) => !ok.has(row.id));
+      // The chase's own thread could not be read: whether they answered in it is not known, and their step waits
+      // (the rule since 10 December 2026, R6-3). Another thread of the page that could not be read is left for this
+      // pass, and read again at the next: it does not hold the step (the review of 10 December 2026, P5).
+      if (missed.some((row) => row.id === one.thread)) unseen.push(address);
+      else if (missed.length > 0) log(`[notch] ${missed.length} of the threads looked at before a step of a chase could not be read: left for this pass`);
     } catch (error) {
       // A search or a reading that fails is the mailbox's, not this person's: the page that answers one search
       // answers them all. As a look that did not get through (the review of 9 December 2026). The kind of
@@ -242,6 +261,8 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
   const log = deps.log ?? ((line: string) => console.log(line));
   const store = new MailStore(deps.db);
   const turn = new MailTabTurn();
+  /** What the looks before chases' steps read, so that a page that did not change is not read again. */
+  const chaseLooked: ChaseLookKept = new Map();
   const page = () => { const browser = deps.tab(); return browser ? googlePage(browser) : null; };
   const mailbox = (): Mailbox | null => { const tab = page(); return tab ? browserMailbox(tab, turn, { now }) : null; };
 
@@ -415,7 +436,7 @@ export function attachMailLayer(inbox: NotchInbox, deps: NotchMailLayerDeps): No
       look: async (from) => {
         const top = await look('glance');
         if (top.failed) return false;
-        return lookForAnswers(mailbox(), from ?? [], now, (threads) => { for (const listener of readListeners) listener(threads); }, log);
+        return lookForAnswers(mailbox(), from ?? [], now, (threads) => { for (const listener of readListeners) listener(threads); }, log, chaseLooked);
       },
       async find(who) {
         const box = mailbox();

@@ -9,6 +9,7 @@ import { NotchInbox } from '../inbox.ts';
 import type { NotchLine, NotchToPage } from '../protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from '../surface.ts';
 import { NUDGE_SENT_ASKS, NUDGE_SENT_WAIT_MS, NUDGE_UNSURE, attachMailLayer, lookForAnswers, sendNudge } from './attach.ts';
+import type { ChaseLookKept } from './attach.ts';
 import { attachNotchStanding, type StandingMail } from '../standing.ts';
 import { MailStore } from './store.ts';
 import type { MailMessage, MailPerson, MailThread } from './thread.ts';
@@ -406,22 +407,49 @@ describe('the look before a chase writes again', () => {
     await look(searched, [{ address: sam.address, since: NOW - DAY }, { address: 'leo@lumen.example', since: NOW - DAY }]);
     expect(searched.searched).toHaveLength(1);
     // What could be read is still told: an answer in it ends the chase all the same.
-    expect(await look(box({ found: [row('a1'), row('a2')], unread: ['a2'] }))).toEqual({ through: { unseen: [sam.address] }, told: ['a1'], logs: [] });
+    // The chase's own thread that could not be read holds the step (R6-3). Another thread of the page that could not
+    // be read is left for this pass and does not (the review of 10 December 2026, P5).
+    expect(await look(box({ found: [row('a1'), row('a2')], unread: ['a2'] }), [{ address: sam.address, since: NOW - DAY, thread: 'a2' }])).toEqual({ through: { unseen: [sam.address] }, told: ['a1'], logs: [] });
+    expect(await look(box({ found: [row('a1'), row('a2')], unread: ['a2'] }))).toEqual({ through: true, told: ['a1'], logs: ['[notch] 1 of the threads looked at before a step of a chase could not be read: left for this pass'] });
     // What is no address is not put in Gmail's search field.
     const odd = box({ found: [row('a1')] });
     expect((await look(odd, [{ address: 'sam@northwind.example OR from:anyone', since: NOW - DAY }])).through).toEqual({ unseen: ['sam@northwind.example or from:anyone'] });
     expect(odd.searched).toEqual([]);
   });
 
+  // Review of 10 December 2026 (P5): the whole page is read once, and again only when it changed.
+  test('a page that did not change is not read again at the next look; only what could not be read is', async () => {
+    const own = 'c0ffee0000000001';
+    const page = Array.from({ length: 9 }, (_one, at) => row(`t${at}`));
+    const b = box({ found: page, unread: ['t3'] });
+    const kept: ChaseLookKept = new Map();
+    const from = [{ address: sam.address, since: NOW - 4 * DAY, thread: own }];
+    const pass = () => lookForAnswers(b, from, () => NOW, () => {}, () => {}, kept);
+    expect(await pass()).toBe(true);
+    expect(b.reads).toEqual([[...page.map((one) => one.id), own]]);
+    // The same page: only the thread that could not be read is read again.
+    expect(await pass()).toBe(true);
+    expect(b.reads.at(-1)).toEqual(['t3']);
+    expect(b.reads).toHaveLength(2);
+    // A new mail in one of the threads: the page changed, and it is read again whole.
+    const changed = page.map((one) => (one.id === 't5' ? { ...one, count: 3 } : one));
+    const c = { ...b, search: async () => changed };
+    expect(await lookForAnswers(c, from, () => NOW, () => {}, () => {}, kept)).toBe(true);
+    expect(b.reads.at(-1)).toEqual([...page.map((one) => one.id), own]);
+    // Nobody left to look for: forgotten.
+    await lookForAnswers(c, [], () => NOW, () => {}, () => {}, kept);
+    expect(kept.size).toBe(0);
+  });
+
   test('one person whose mail cannot all be read holds only their own look: the others are searched, read and told', async () => {
     const b = box({ found: [row('a1'), row('a2')], unread: ['a2'] });
-    const leo = { address: 'Leo@Lumen.example', since: NOW - DAY };
-    const got = await look(b, [{ address: sam.address, since: NOW - DAY }, leo]);
+    const leo = { address: 'Leo@Lumen.example', since: NOW - DAY, thread: 'a2' };
+    const got = await look(b, [{ address: sam.address, since: NOW - DAY, thread: 'a2' }, leo]);
     // The same stand-in answers both searches: Sam's a2 is unread, so is the one found for Leo.
     expect(got.through).toEqual({ unseen: [sam.address, 'leo@lumen.example'] });
     let first = true;
     const one: ReturnType<typeof box> = { ...b, search: async (query: string) => { b.searched.push(query); const out = first ? [row('a2')] : [row('b1')]; first = false; return out; } };
-    expect(await look(one, [{ address: sam.address, since: NOW - DAY }, leo])).toEqual({ through: { unseen: [sam.address] }, told: ['b1'], logs: [] });
+    expect(await look(one, [{ address: sam.address, since: NOW - DAY, thread: 'a2' }, { ...leo, thread: null }])).toEqual({ through: { unseen: [sam.address] }, told: ['b1'], logs: [] });
     expect(b.searched.at(-1)).toBe('from:leo@lumen.example newer_than:2d');
   });
 

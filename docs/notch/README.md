@@ -2207,8 +2207,12 @@ applied).
     C10) a look that got through, but could not read all of one person's
     mail (a thread of theirs that did not open), holds only
     that person's step, with what is true: "I cannot read all of Sam's
-    mail"; everybody else's goes. A search that fails is the page's, and
-    is a look that did not get through. A step is quiet: written in the
+    mail"; everybody else's goes. Since 10 December 2026 (review P5) only
+    the chase's own thread holds the step that way: another thread of the
+    page that did not open is left for that look, and tried again at the
+    next. What was read is not read again while the page stays the same
+    (its threads, how many mails each holds, who wrote last). A search
+    that fails is the page's, and is a look that did not get through. A step is quiet: written in the
     chase's log, not said. After the second mail it comes back and asks:
     call them (handed back, and nothing more is written), wait until
     Monday, or let it go. An answer says "Done." once, also while it was
