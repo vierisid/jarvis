@@ -1093,17 +1093,24 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
         }
         // One that cannot be made here is not said yes to: the other side is told no.
         const can = yes && !!deps.agents;
-        const told = await link.tell(item.from, peerNoteText(can ? `Yes, I took ${note.name} on.` : 'Not now.', { kind: can ? 'agent-yes' : 'agent-no', of: note.id }), { replyTo: item.id });
+        // Built here, anew, from the sentence that was just read: with its own name, and on the first rung. It is made
+        // before the yes goes, so a yes is only said for an agent that exists. Kept, so that a play again after a tell
+        // that did not go does not make it twice.
+        const madeKey = `agent-made:${note.id}`;
+        let made = can && store.meta(madeKey) !== null;
+        const notMade = can && !made && !(made = deps.agents!.take(note.sentence));
+        if (made) store.setMeta(madeKey, '1');
+        const told = await link.tell(item.from, peerNoteText(made ? `Yes, I took ${note.name} on.` : 'Not now.', { kind: made ? 'agent-yes' : 'agent-no', of: note.id }), { replyTo: item.id });
         // The yes that went to them in the owner's name (a no takes nothing on, and is not written down).
-        if (can) deps.actions?.record({ kind: 'people_agent_yes', ref: `agent-in:${note.id}`, what: `Told ${from.name} you took their agent ${note.name} on`, target: from.name, asked, outcome: notchSentOutcome(told) });
+        if (made) deps.actions?.record({ kind: 'people_agent_yes', ref: `agent-in:${note.id}`, what: `Told ${from.name} you took their agent ${note.name} on`, target: from.name, asked, outcome: notchSentOutcome(told) });
         if (!told.ok) { await stage.say(['I could not tell ', em(from.name), ' now. It waits for you.'], 3200, { mood: 'sorry' }); return 'waits'; }
         store.done(item.id);
+        store.setMeta(madeKey, null);
         void link.seen(item.id);
         if (!yes) { await stage.say(['Told ', em(from.name), ' not now.'], 2400, { who: from.name }); return 'settled'; }
         if (!can) { await stage.say(['I cannot make agents on this laptop. Told ', em(from.name), ' not now.'], 3600, { mood: 'sorry', who: from.name }); return 'settled'; }
-        // Built here, anew, from the sentence that was just read: with its own name, and on the first rung.
+        if (notMade) { await stage.say(['I could not make an agent from that sentence. Told ', em(from.name), ' not now.'], 3600, { mood: 'sorry', who: from.name }); return 'settled'; }
         await stage.say(['Told ', em(from.name), '. I build it here now. It asks you first, like every new agent.'], 3400, { mark: 'check', who: from.name });
-        if (!deps.agents!.take(note.sentence)) await stage.say(['I could not make an agent from that sentence.'], 3200, { mood: 'sorry' });
         return 'settled';
       },
     });

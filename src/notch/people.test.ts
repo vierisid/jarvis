@@ -125,7 +125,7 @@ function side(server: FakeServer, id: string, handle: string, more: { clock?: No
     undo(id) { const one = chaseState.list.find((each) => `chase:${each.id}` === id); if (!one || !liveChase(one)) return null; one.state = 'dropped'; return ['Stopped.']; },
   };
   /** This side's agents, the sentences of the ones it took on, and whether it can make agents at all. */
-  const agentState: { mine: { name: string; sentence: string }[]; taken: string[] } = { mine: [], taken: [] };
+  const agentState: { mine: { name: string; sentence: string }[]; taken: string[]; refuses?: boolean } = { mine: [], taken: [] };
   /** Whether this side's owner is on a call. */
   const callState = { on: false };
   /** What this side last circled on its screen and still holds. */
@@ -156,7 +156,7 @@ function side(server: FakeServer, id: string, handle: string, more: { clock?: No
     look: () => lookState.held,
     onCall: () => callState.on,
     chases: () => chasesFake,
-    ...(more.noAgents ? {} : { agents: { list: () => agentState.mine, take: (sentence: string) => { agentState.taken.push(sentence); return true; } } }),
+    ...(more.noAgents ? {} : { agents: { list: () => agentState.mine, take: (sentence: string) => { if (agentState.refuses) return false; agentState.taken.push(sentence); return true; } } }),
     // Read in one zone whatever the machine's own, so that the days and hours below are the same everywhere.
     time: { zone: 'UTC', waitMs: more.timeWaitMs ?? 3000, calendar: async () => { timeState.reads++; if (timeState.hold) await timeState.hold; return timeState.events; } },
     openPage: async (_sidecarId, url) => { opened.push(url); return state.canOpen; },
@@ -3292,6 +3292,21 @@ describe('an agent, sent to somebody', () => {
     await passed.sam.done();
     await passed.leo.pick(1);
     expect(passed.leo.actions.since(0)).toEqual([]);
+  });
+
+  test('an agent that cannot be made from the sentence is not said to be taken on: the sender hears not now', async () => {
+    const { sam, leo } = await sent();
+    await sam.done();
+    await sam.done();
+    leo.agentState.refuses = true;
+    await leo.pick(0);
+    expect(leo.said()).toBe('I could not make an agent from that sentence. Told Sam not now.');
+    expect(leo.agentState.taken).toEqual([]);
+    expect(leo.actions.since(0)).toEqual([]);
+    await leo.done();
+    await settle();
+    if (!sam.said()) await sam.tap();
+    expect(sam.said()).toBe('Leo passed on Tony for now.');
   });
 
   test('"Not now" makes nothing, and the sender hears it', async () => {
