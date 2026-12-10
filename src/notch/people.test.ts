@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { attachNotchActions } from './actions.ts';
 import { NotchInbox } from './inbox.ts';
-import { NOTCH_PEOPLE_ASK_WAIT_MS, NOTCH_PEOPLE_FUSE_MS, NOTCH_PEOPLE_STEP_MS, NOTCH_PEOPLE_TRUST_AFTER, attachNotchPeople, peerAsksToDo, peopleName, peopleOptions } from './people.ts';
+import { NOTCH_PEOPLE_ASK_WAIT_MS, NOTCH_PEOPLE_FUSE_MS, NOTCH_PEOPLE_STEP_MS, NOTCH_PEOPLE_TICK_MS, NOTCH_PEOPLE_TRUST_AFTER, attachNotchPeople, peerAsksToDo, peopleName, peopleOptions } from './people.ts';
 import type { NotchPeopleStep } from './people.ts';
 import { NOTCH_TIME_ASKS_AN_HOUR, peerTimeCalendarUrl, peerTimeMinutes } from './people-time.ts';
 import type { MailCalendarEvent } from './mail/proposer.ts';
@@ -670,6 +670,46 @@ describe('telling somebody', () => {
     await settle();
     expect(leo.line()).toBeNull();
     expect(leo.count()).toBe(0);
+  });
+
+  // Review of 10 December 2026 (R4-3; owner, 10 Dec 2026): left unread for good, fifty of them hid what came before
+  // them from somebody the owner knows. Still nobody after one more refresh: marked seen, and said in the log.
+  test('a message from a device with no name here is marked seen once it is still nobody after a refresh', async () => {
+    const { server, leo } = await joined();
+    const anna = new FakeEngine(server, ANNA, 'anna');
+    anna.signedIn = true;
+    anna.contacts.set(LEO, { deviceId: LEO, localName: 'Leo', ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
+    await anna.call('send_message', { to: LEO, text: 'Hello from nobody you know' });
+    await settle();
+    const unread = (): number => leo.engine.inbox.filter((one) => !one.read).length;
+    // Found with no person: the people are read again then, and it is left for now.
+    expect(unread()).toBe(1);
+    await leo.people.tick();
+    await settle();
+    expect(unread()).toBe(1);
+    // A refresh later, still nobody: taken in, and said so.
+    server.clock += NOTCH_PEOPLE_TICK_MS + 1;
+    await leo.people.tick();
+    await settle();
+    expect(unread()).toBe(0);
+    expect(leo.line()).toBeNull();
+    expect(leo.count()).toBe(0);
+    expect(leo.logs.some((line) => line.includes('no person here') && line.includes('marked seen'))).toBe(true);
+  });
+
+  test('a message from a device that has a name by the next refresh is shown, not marked seen', async () => {
+    const { server, leo } = await joined();
+    const anna = new FakeEngine(server, ANNA, 'anna');
+    anna.signedIn = true;
+    anna.contacts.set(LEO, { deviceId: LEO, localName: 'Leo', ownDevice: null, serverDisplayName: 'x', createdAt: 1 });
+    await anna.call('send_message', { to: LEO, text: 'Hello, it is Anna' });
+    await settle();
+    expect(leo.count()).toBe(0);
+    leo.engine.contacts.set(ANNA, { deviceId: ANNA, localName: 'Anna', ownDevice: null, serverDisplayName: 'anna-laptop', createdAt: 1 });
+    server.clock += NOTCH_PEOPLE_TICK_MS + 1;
+    await leo.people.tick();
+    await settle();
+    expect(leo.count() + (leo.line() ? 1 : 0)).toBeGreaterThan(0);
   });
 });
 

@@ -395,6 +395,8 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
   let looking: Promise<void> | null = null;
   let again = false;
   let refreshedAt = 0;
+  /** Items from a device with no person here, by id: when that was first found. */
+  const nobodySince = new Map<string, number>();
   /** Where each waiting arrival came from: an item is read again from the engine after a restart, never from here. */
   const timer = deps.noClock ? null : setInterval(() => { void tick(); }, NOTCH_PEOPLE_TICK_MS);
   (timer as { unref?: () => void } | null)?.unref?.();
@@ -2857,8 +2859,20 @@ export function attachNotchPeople(deps: NotchPeopleDeps): NotchPeople {
       if (known && (inbox.has(`people:${item.id}`) || (item.task !== null && inbox.has(`people:req:${item.task}`)))) continue;
       let from = person(item.from);
       if (!from && now() - refreshedAt > NOTCH_PEOPLE_TICK_MS) { refreshedAt = now(); await link.refresh(); from = person(item.from); }
-      // From a device that has no name here: not somebody the owner connected with. Left where it is.
-      if (!from) continue;
+      // From a device that has no name here: not somebody the owner connected with. Left where it is until the
+      // people were read again after it was found; still nobody then, it is marked seen and said in the log, so that
+      // such items never fill the unread page the engine gives (owner, 10 Dec 2026).
+      if (!from) {
+        const since = nobodySince.get(item.id);
+        if (since === undefined) nobodySince.set(item.id, now());
+        else if (refreshedAt > since) {
+          nobodySince.delete(item.id);
+          log(`[notch] a ${item.kind} from a device with no person here was marked seen without being shown`);
+          void link.seen(item.id);
+        }
+        continue;
+      }
+      nobodySince.delete(item.id);
       store.take(item.id, item.from);
       if (forTheOwner(item)) heldForACall(item, from);
       if (item.kind === 'task_cancel') {

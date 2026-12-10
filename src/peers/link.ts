@@ -542,7 +542,7 @@ export class PeerLink {
     }
   }
 
-  /** What arrived and was not read yet, the oldest first. */
+  /** What arrived and was not read yet: the newest 50 (the engine's own limit), the oldest of them first. */
   async unread(): Promise<PeerItem[]> {
     if (!this.engine) return [];
     const document = await this.engine.read('inbox', { unread: true, limit: 50 });
