@@ -557,7 +557,10 @@ told after: "I answered Leo by myself: What changed in the last deck. Read what 
 90. **The rule is the engine's own**, for tasks from that contact, and it is read from the
     engine each time it is shown or used. Nothing here answers the engine's questions in the
     owner's place: the engine takes no answer that comes sooner than a person can read, and
-    that is not worked round. A rule that cannot be read counts as "asks every time".
+    that is not worked round. A rule that cannot be read counts as "asks every time": it is
+    shown so, it is never answered alone, and since the engine may still let the request
+    through, the notch puts its own question before the request begins, and shows the answer
+    before it goes.
 91. **A change of the rule is asked once, by the engine, in the notch's words.** The engine asks
     before any rule changes. That question is put on the notch as one line, and only the
     owner's own answer goes back. A question about another person's rule is closed.
