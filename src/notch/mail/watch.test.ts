@@ -614,7 +614,8 @@ describe('who is on some threads, for the people known', () => {
 // The owner, 9 December 2026: after the people known by name came to be those he wrote to, rows kept from before are
 // known by address only, and every send by name to them was asked about. So, once, three months of his Sent are read.
 describe('the once-only read of his Sent for whom he writes to', () => {
-  function sentWorld(count: number, paused?: () => boolean, reading?: (rows: MailListed[], call: number, patient: boolean) => MailThread[] | null) {
+  const DONE = `known:${me.address}`;
+  function sentWorld(count: number, paused?: () => boolean, reading?: (rows: MailListed[], call: number, patient: boolean) => MailThread[] | null, whose: () => string = () => me.address) {
     const store = new MailStore(new Database(':memory:'));
     const own = Array.from({ length: count }, (_one, at) => thread(`19a1b2c3d4e6${String(at).padStart(4, '0')}`, [message(me, 30 + at, 'Ciao.', { to: [mailPerson(`Person ${at}`, `p${at}@corp.example`)], cc: [] })]));
     const asked: { days: number; pages: number | undefined }[] = [];
@@ -622,7 +623,7 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     const reads: number[] = [];
     const make = () => new MailWatch({
       reader: async () => ({ through: 'browser', reader: {
-        owner: async () => me.address,
+        owner: async () => whose(),
         list: async () => [],
         read: async (rows, options) => {
           reads.push(rows.length);
@@ -647,11 +648,11 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     await watch.look('recent');
     // A short look does not: it reads his voice only.
     expect(w.asked).toEqual([{ days: 14, pages: undefined }]);
-    expect(w.store.backfilled('known')).toBe(false);
+    expect(w.store.backfilled(DONE)).toBe(false);
     await watch.look('sweep');
     expect(w.asked).toEqual([{ days: 14, pages: undefined }, { days: 14, pages: undefined }, { days: MAIL_KNOWN_BACKFILL_DAYS, pages: MAIL_KNOWN_BACKFILL_PAGES }]);
     expect(MAIL_KNOWN_BACKFILL_DAYS).toBeGreaterThanOrEqual(90);
-    expect(w.store.backfilled('known')).toBe(true);
+    expect(w.store.backfilled(DONE)).toBe(true);
     // Every thread of it was handed on for whom he wrote to.
     expect(new Set(w.told)).toEqual(new Set(w.own.map((one) => one.id)));
     await watch.look('sweep');
@@ -682,11 +683,11 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     await (watch as unknown as { backfillKnown(reader: MailReader, owner: ReadonlySet<string>): Promise<void> }).backfillKnown(
       (await (watch as unknown as { deps: { reader(): Promise<{ reader: MailReader }> } }).deps.reader()).reader, owner);
     expect(w.asked.length).toBe(asked);
-    expect(w.store.backfilled('known')).toBe(false);
+    expect(w.store.backfilled(DONE)).toBe(false);
     const empty = sentWorld(0);
     await empty.make().look('sweep');
     expect(empty.asked.some((one) => one.days === MAIL_KNOWN_BACKFILL_DAYS)).toBe(true);
-    expect(empty.store.backfilled('known')).toBe(false);
+    expect(empty.store.backfilled(DONE)).toBe(false);
   });
 
   test('cut short by a pause, it is not done, and the next full look does it', async () => {
@@ -702,10 +703,10 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     await watch.look('sweep');
     expect(told).toBeGreaterThan(24);
     expect(told).toBeLessThan(54);
-    expect(w.store.backfilled('known')).toBe(false);
+    expect(w.store.backfilled(DONE)).toBe(false);
     resumed = true;
     await watch.look('sweep');
-    expect(w.store.backfilled('known')).toBe(true);
+    expect(w.store.backfilled(DONE)).toBe(true);
   });
 
   // The review of 10 December 2026 (R6-1): a reading that gave nothing, or little, is not done, and is done again.
@@ -715,24 +716,43 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     const w = sentWorld(40, undefined, (_rows, call) => (failing && call > 4 ? [] : null));
     const watch = w.make();
     await watch.look('sweep');
-    expect(w.store.backfilled('known')).toBe(false);
+    expect(w.store.backfilled(DONE)).toBe(false);
     expect(w.reads.length).toBe(5);
     failing = false;
     await watch.look('sweep');
-    expect(w.store.backfilled('known')).toBe(true);
+    expect(w.store.backfilled(DONE)).toBe(true);
   });
 
   test('a reading of which only part came back is not done', async () => {
     // Every batch of the three months gives half of what it was asked for.
     const w = sentWorld(40, undefined, (rows, call) => (call > 4 ? rows.slice(0, Math.ceil(rows.length / 2)).map((row) => thread(row.id, [message(me, 30, 'Ciao.', { to: [leo], cc: [] })])) : null));
     await w.make().look('sweep');
-    expect(w.store.backfilled('known')).toBe(false);
+    expect(w.store.backfilled(DONE)).toBe(false);
   });
 
   test('a mailbox signed out in the middle of it leaves it not done', async () => {
     const w = sentWorld(40, undefined, (_rows, call) => { if (call > 6) throw new MailSignedOut(); return null; });
     await w.make().look('sweep');
+    expect(w.store.backfilled(DONE)).toBe(false);
+  });
+
+  // The review of 10 December 2026 (R6-4): done for one mailbox is not done for another signed in later.
+  test('done is kept by mailbox: another mailbox has its own read, and done before that was kept is the first one seen', async () => {
+    let address = me.address;
+    const w = sentWorld(30, undefined, undefined, () => address);
+    // Done before it was kept by mailbox.
+    w.store.markBackfilled('known', 1);
+    await w.make().look('sweep');
+    expect(w.asked.filter((one) => one.days === MAIL_KNOWN_BACKFILL_DAYS)).toHaveLength(0);
+    expect(w.store.backfilled(DONE)).toBe(true);
     expect(w.store.backfilled('known')).toBe(false);
+    address = 'sam.rossi@company.example';
+    await w.make().look('sweep');
+    expect(w.asked.filter((one) => one.days === MAIL_KNOWN_BACKFILL_DAYS)).toHaveLength(1);
+    expect(w.store.backfilled('known:sam.rossi@company.example')).toBe(true);
+    address = me.address;
+    await w.make().look('sweep');
+    expect(w.asked.filter((one) => one.days === MAIL_KNOWN_BACKFILL_DAYS)).toHaveLength(1);
   });
 
   test('it asks the reader to be patient, and the voice read does not', async () => {
@@ -741,6 +761,6 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     await w.make().look('sweep');
     expect(patience.slice(0, 4)).toEqual([false, false, false, false]);
     expect(patience.slice(4).every(Boolean)).toBe(true);
-    expect(w.store.backfilled('known')).toBe(true);
+    expect(w.store.backfilled(DONE)).toBe(true);
   });
 });

@@ -255,6 +255,16 @@ describe('what is done once', () => {
     expect(store.backfilled('other')).toBe(false);
     expect(new MailStore(db).backfilled('known')).toBe(true);
   });
+
+  test('can be kept under another name, once, without replacing what is there', () => {
+    const store = new MailStore(new Database(':memory:'));
+    store.markBackfilled('known', 5);
+    store.renameBackfilled('known', 'known:a@x.example');
+    expect(store.backfilled('known')).toBe(false);
+    expect(store.backfilled('known:a@x.example')).toBe(true);
+    store.renameBackfilled('known', 'known:b@x.example');
+    expect(store.backfilled('known:b@x.example')).toBe(false);
+  });
 });
 
 describe('the mail of one person that was waited on', () => {

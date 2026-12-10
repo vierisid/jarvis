@@ -372,7 +372,11 @@ export class MailWatch {
   /** The once-only read of three months of his Sent, for whom he wrote to (`MAIL_KNOWN_BACKFILL_DAYS`). */
   private async backfillKnown(reader: MailReader, owner: MailOwner): Promise<void> {
     const { store } = this.deps;
-    if (!reader.sent || !this.deps.sent || store.backfilled('known') || this.deps.paused?.()) return;
+    // Done for one mailbox: another signed in later has its own Sent (the review of 10 December 2026). Done before
+    // it was kept by mailbox is taken to have been this one's, the first seen since.
+    const done = `known:${this.ownerAddress}`;
+    if (store.backfilled('known')) store.renameBackfilled('known', done);
+    if (!reader.sent || !this.deps.sent || store.backfilled(done) || this.deps.paused?.()) return;
     try {
       const rows = (await reader.sent(MAIL_KNOWN_BACKFILL_DAYS, MAIL_KNOWN_BACKFILL_PAGES)).slice(0, MAIL_KNOWN_BACKFILL_READ);
       // A list that came back empty may be a page that did not show it: not taken as done.
@@ -396,7 +400,7 @@ export class MailWatch {
         this.log(`[notch] his sent mail was read only in part for whom he writes to (${read} of ${rows.length} threads); tried again on the next full look`);
         return;
       }
-      store.markBackfilled('known', this.now());
+      store.markBackfilled(done, this.now());
       this.log(`[notch] his sent mail of ${MAIL_KNOWN_BACKFILL_DAYS} days was read once for whom he writes to (${rows.length} threads)`);
     } catch (error) {
       this.log(`[notch] his sent mail could not be read for whom he writes to: ${error instanceof Error ? error.name : 'error'}; tried again on the next full look`);

@@ -333,6 +333,13 @@ export class MailStore {
   markBackfilled(what: string, at: number): void {
     this.db.query('INSERT OR REPLACE INTO notch_mail_once (what, at) VALUES (?, ?)').run(what, at);
   }
+  /** What was done once under one name is kept under another, and no longer under the first (a name that came to need more in it). */
+  renameBackfilled(from: string, to: string): void {
+    this.db.transaction(() => {
+      this.db.query('INSERT OR IGNORE INTO notch_mail_once (what, at) SELECT ?, at FROM notch_mail_once WHERE what = ?').run(to, from);
+      this.db.query('DELETE FROM notch_mail_once WHERE what = ?').run(from);
+    })();
+  }
 
   /**
    * Everybody on a thread that was read, and who wrote and was waited on. `byName` is true only for somebody the
