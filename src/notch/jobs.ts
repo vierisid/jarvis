@@ -322,8 +322,9 @@ export async function runRounds(run: RoundsRun, hands: NotchJobHands, options: N
       try {
         result = await hands.act(request);
       } catch {
-        // Sent, and no answer: it may have happened. It is not sent again.
-        run.step = i + 1;
+        // Sent, and no answer: it may have happened. It is not sent again. But a copy only reads: it is sent
+        // again on going on, or the paste after it would put whatever the clipboard holds, unrecorded.
+        run.step = step.kind === 'keys' && step.copy ? i : i + 1;
         return { how: 'failed', why: 'I lost touch with your computer in the middle of a step.', unsure: true };
       }
       if (!result) { run.step = i; return { how: 'failed', why: 'Your computer is not connected.' }; }

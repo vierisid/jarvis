@@ -317,6 +317,22 @@ describe('stopping, and going on', () => {
     expect(w.pastes.get(460)).toBe(1);
   });
 
+  // Review of 10 December 2026, R3-4: a copy only reads, so it is the one step that is sent again.
+  test('a copy whose answer never came is sent again on going on, and the paste after it is recorded', async () => {
+    const w = world(FIVE);
+    const run = newRoundsRun(shown(), 2);
+    // The copy of the second round: its answer is lost.
+    w.next.push(null, null, null, null, null, 'lost');
+    const end = await runRounds(run, w.hands, { signal: never(), onProgress: () => {}, ...noSleep });
+    expect(end).toEqual({ how: 'failed', why: 'I lost touch with your computer in the middle of a step.', unsure: true });
+    expect(run.step).toBe(1);
+    expect(await runRounds(run, w.hands, { signal: never(), onProgress: () => {}, ...noSleep })).toEqual({ how: 'done' });
+    expect(w.sent.filter((request) => request.do === 'copy').length).toBe(3);
+    // Both pastes are written down, so Undo can take them back.
+    expect(run.puts.map((put) => put.y)).toEqual([440, 460]);
+    expect([...w.pastes.values()]).toEqual([1, 1]);
+  });
+
   test('with no computer to ask, nothing is done and it says so', async () => {
     const w = world(FIVE);
     const run = newRoundsRun(shown(), 2);
