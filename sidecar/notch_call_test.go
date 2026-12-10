@@ -333,3 +333,59 @@ func TestCallTheHandlerAsksAndStops(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// Review R10-2: the brain asks for the same call twice, close together (a
+// retry after a slow reply), while the call before it is being closed. The
+// microphone is opened once: no second device left running, heard twice and
+// never closed.
+func TestCallTwoAsksAtOnceOpenTheMicrophoneOnce(t *testing.T) {
+	var mu sync.Mutex
+	opened, closed := 0, 0
+	closing := make(chan struct{})
+	secondDone := make(chan struct{})
+	first := true
+	ears := &notchCallEars{Mic: func(func([]byte)) (func(), error) {
+		mu.Lock()
+		opened++
+		slow := first
+		first = false
+		mu.Unlock()
+		return func() {
+			if slow {
+				// The call before is slow to close: the second ask comes meanwhile.
+				close(closing)
+				select {
+				case <-secondDone:
+				case <-time.After(200 * time.Millisecond):
+				}
+			}
+			mu.Lock()
+			closed++
+			mu.Unlock()
+		}, nil
+	}}
+	call := newNotchCall()
+	call.Use(ears, func(map[string]any, []byte) {})
+	if mic, _, _ := call.Listen("before", false); !mic {
+		t.Fatal("the call before was not listened to")
+	}
+	var done sync.WaitGroup
+	done.Add(2)
+	go func() {
+		defer done.Done()
+		call.Listen("call", false)
+	}()
+	go func() {
+		defer done.Done()
+		defer close(secondDone)
+		<-closing
+		call.Listen("call", false)
+	}()
+	done.Wait()
+	call.Stop("asked")
+	mu.Lock()
+	defer mu.Unlock()
+	if opened != 2 || closed != 2 {
+		t.Fatalf("the microphone was opened %d times and closed %d times; want twice each (the call before, and this one)", opened, closed)
+	}
+}

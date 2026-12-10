@@ -208,6 +208,12 @@ type notchCallStream struct {
 
 // NotchCall listens to one call at a time.
 type NotchCall struct {
+	// listening: one Listen at a time, from its first look to the devices
+	// opened. Two asks at once (a retry after a slow reply) would otherwise
+	// both open the microphone, and the first would be left running, heard
+	// twice and never closed. Taken before mu.
+	listening sync.Mutex
+
 	mu   sync.Mutex
 	ears *notchCallEars
 	send func(payload map[string]any, pcm []byte)
@@ -257,6 +263,8 @@ func (c *NotchCall) Listen(id string, far bool) (mic, farOn bool, why string) {
 	if id == "" {
 		return false, false, "error"
 	}
+	c.listening.Lock()
+	defer c.listening.Unlock()
 	c.mu.Lock()
 	if c.id == id {
 		mic, farOn = c.mic != nil, c.far != nil
