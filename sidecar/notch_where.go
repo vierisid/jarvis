@@ -454,12 +454,13 @@ func (w *NotchWhere) tell() {
 	// title and the site are not told, nor the icon, which can be the site's
 	// own (owner, 10 Dec 2026). The app is. "paused" says that the rest was
 	// held back: no title is not a bare desktop, and no site is not a site
-	// left.
+	// left. Nor why it would look away (S6): "bank" or "password" says what is
+	// in front as well as a title does.
 	paused := screenObserversPaused.Load()
 	if paused {
-		payload["title"], payload["site"], payload["icon"], payload["paused"] = "", "", "", true
+		payload["title"], payload["site"], payload["icon"], payload["look"], payload["paused"] = "", "", "", "", true
 	}
-	said := strings.Join([]string{w.front.App, w.front.Name, payload["title"].(string), payload["site"].(string), payload["icon"].(string), string(look),
+	said := strings.Join([]string{w.front.App, w.front.Name, payload["title"].(string), payload["site"].(string), payload["icon"].(string), payload["look"].(string),
 		map[bool]string{true: "still", false: "moving"}[w.still], strings.Join(w.never, ","), map[bool]string{true: "paused", false: ""}[paused]}, "\x00")
 	if said == w.last {
 		w.mu.Unlock()

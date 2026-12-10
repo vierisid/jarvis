@@ -217,6 +217,8 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
   const seen = new Map<string, Seen>();
   /** The site each machine last told while not paused: what `arrived` compares with. */
   const sites = new Map<string, string>();
+  /** The look each machine last told while not paused: a paused tell says none (S6), which is not looking again. */
+  const looks = new Map<string, NotchLook>();
   /** Icons by the key the desktop app gave them, as data URLs. */
   const icons = new Map<string, string>();
   /** The machine that spoke last: the one the person is at. */
@@ -285,7 +287,7 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
         while (icons.size > ICONS_KEPT) icons.delete(icons.keys().next().value!);
       }
     }
-    const before = seen.get(sidecarId)?.look ?? '';
+    const before = looks.get(sidecarId) ?? '';
     // A site held back while paused is not a site left: the one before the pause is what a site is compared with.
     const siteBefore = front === sidecarId ? sites.get(sidecarId) ?? '' : '';
     const stillBefore = front === sidecarId ? seen.get(sidecarId)?.still : undefined;
@@ -302,7 +304,8 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
     if (told.still !== stillBefore) {
       try { deps.hands?.(told.still); } catch (error) { log(`[notch] hearing of still hands failed: ${error instanceof Error ? error.message : String(error)}`); }
     }
-    if (told.look !== before) {
+    if (!told.paused) looks.set(sidecarId, told.look);
+    if (!told.paused && told.look !== before) {
       // What changed, never what is on the screen.
       log(`[notch] that machine is ${told.look ? `looking away (${told.look})` : 'watching again'}`);
       explain(told.look);
@@ -314,6 +317,7 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
     const wasFront = front === sidecarId;
     seen.delete(sidecarId);
     sites.delete(sidecarId);
+    looks.delete(sidecarId);
     if (front === sidecarId) front = seen.keys().next().value ?? null;
     refresh();
     // The machine the person was at is gone: nobody is at it.
@@ -428,6 +432,8 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
     if (deps.asleep()) return false;
     const now = seen.get(sidecarId);
     if (!now) return true;
+    // Held back while paused: what is in front is not known, so nothing is kept.
+    if (now.paused) return false;
     if (now.look && !(taken && app)) return false;
     const key = notchAppKey(app);
     return !(key && now.never.includes(key));

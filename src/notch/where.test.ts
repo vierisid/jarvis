@@ -518,4 +518,15 @@ describe('pass 12: whether the person is on the bare desktop', () => {
     h.tell({ app: 'explorer', name: 'Windows Explorer', title: '', look: '', paused: true });
     expect(h.where.onDesktop()).toBeNull();
   });
+
+  // S6: while paused the desktop app says no look either. That is not "looking again", and nothing is kept.
+  test('no look while paused is not looking again, and nothing is kept', () => {
+    const h = harness();
+    h.tell({ app: 'chrome', name: 'Google Chrome', title: '', site: 'paypal.com', look: 'bank' });
+    const before = h.logs.length;
+    h.tell({ app: 'chrome', name: 'Google Chrome', title: '', site: '', look: '', paused: true });
+    expect(h.where.mayKeep('pc', 'chrome')).toBe(false);
+    h.tell({ app: 'chrome', name: 'Google Chrome', title: '', site: 'paypal.com', look: 'bank' });
+    expect(h.logs.slice(before).filter((line) => line.includes('watching again') || line.includes('looking away'))).toEqual([]);
+  });
 });

@@ -37,6 +37,31 @@ func TestWhilePausedTheTitleAndTheSiteAreNotTold(t *testing.T) {
 	}
 }
 
+// Nor is why it would look away: "bank" or "password" says what is in front
+// as well as a title does (S6).
+func TestWhilePausedWhyItWouldLookAwayIsNotTold(t *testing.T) {
+	was := screenObserversPaused.Load()
+	defer screenObserversPaused.Store(was)
+	screenObserversPaused.Store(true)
+	w, sent := newWhere(t)
+	w.SetNever([]string{"site:secret.example"}, nil)
+	for _, front := range []notchFront{
+		{App: "chrome", Name: "Google Chrome", Title: "Accounts", Site: "paypal.com"},
+		{App: "notepad", Name: "Notepad", Title: "x", Password: true},
+		{App: "chrome", Name: "Google Chrome", Title: "Secret", Site: "secret.example"},
+	} {
+		w.SetFront(front, nil)
+		if last := (*sent)[len(*sent)-1]; last.payload["look"] != "" || last.payload["paused"] != true {
+			t.Errorf("paused, %s: %v", front.Title, last.payload)
+		}
+	}
+	screenObserversPaused.Store(false)
+	w.tell()
+	if last := (*sent)[len(*sent)-1]; last.payload["look"] != "never" {
+		t.Errorf("awake again: %v", last.payload)
+	}
+}
+
 // A pause or a wake from the brain is told at once, not with the next window.
 func TestAPauseFromTheBrainIsToldAtOnce(t *testing.T) {
 	was := screenObserversPaused.Load()
