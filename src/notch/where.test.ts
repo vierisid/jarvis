@@ -519,6 +519,20 @@ describe('pass 12: whether the person is on the bare desktop', () => {
     expect(h.where.onDesktop()).toBeNull();
   });
 
+  // S11: a desktop app just started may speak before it hears of the pause. What it says while the brain knows it
+  // is asleep or not watching is taken as held back, whatever it carries.
+  test('a title told while asleep or not watching is not kept', () => {
+    for (const how of ['asleep', 'not watching'] as const) {
+      const h = harness();
+      if (how === 'asleep') h.sleep(true); else h.setWatching(false);
+      h.tell({ app: 'explorer', name: 'Windows Explorer', title: 'Program Manager', site: '', look: '' });
+      expect(h.where.onDesktop()).toBeNull();
+      if (how === 'asleep') h.sleep(false); else h.setWatching(true);
+      h.tell({ app: 'explorer', name: 'Windows Explorer', title: 'Program Manager', site: '', look: '' });
+      expect(h.where.onDesktop()).toBe(true);
+    }
+  });
+
   // S6: while paused the desktop app says no look either. That is not "looking again", and nothing is kept.
   test('no look while paused is not looking again, and nothing is kept', () => {
     const h = harness();

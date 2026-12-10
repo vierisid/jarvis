@@ -276,8 +276,11 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
 
   port.onEvent((sidecarId, event) => {
     if (stopped || event.event_type !== NOTCH_WHERE_EVENT) return;
-    const told = parseNotchWhere(event.payload);
-    if (!told) return;
+    const read = parseNotchWhere(event.payload);
+    if (!read) return;
+    // A desktop app just started may speak before it hears of the pause (S11). While asleep or not watching,
+    // what it says is taken as held back, whatever it carries: no title, no site, no look is kept.
+    const told = read.paused || deps.asleep() || !watchingOn() ? { ...read, title: '', site: '', look: '' as NotchLook, paused: true } : read;
     const binary = event.binary as { type?: string; mime_type?: string; data?: unknown } | undefined;
     if (told.iconKey && binary?.type === 'inline' && typeof binary.data === 'string') {
       const url = notchIconUrl(`data:image/png;base64,${binary.data}`);
