@@ -352,6 +352,16 @@ const ROWS: readonly (readonly [string, boolean, boolean])[] = [
   ['case x in x) usermod -aG sudo eve;; esac', false, true],
   ['case "$1" in start|go) terraform destroy -auto-approve;; esac', false, true],
   ['case $1 in\n  "a b") echo a;;\n  *) aws s3 rb s3://prod --force;;\nesac', false, true],
+  // R2-2 (review of 10 December): a program named by `command -v` in a substitution, and the word after a backtick.
+  ['$(command -v rm) -rf ~/x', false, true],
+  ['"$(command -v rm)" -rf ~/x', false, true],
+  ['`command -v rm` -rf ~/x', false, true],
+  ['`which rm` -rf ~/x', false, true],
+  ['$(command -v netsh) advfirewall set allprofiles state off', false, true],
+  ['`which netsh` advfirewall set allprofiles state off', false, true],
+  ['$(command -v ufw) disable', false, true],
+  ['`which ufw` disable', false, true],
+  ['$(type -P ufw) disable', false, true],
 ];
 
 /** What stays clean, as it was or as the readers of 9 December made it. */
@@ -388,6 +398,8 @@ const CLEAN: readonly string[] = [
   'git commit -m "rm unused imports"', 'gh pr create --body "cleanup: rm -rf tmp in the script"', 'grep -rn "rm -rf" src/', 'git commit -m "drop table from docs"',
   'Set-ExecutionPolicy Bypass -Scope Process -Force', 'ufw deny 23/tcp', 'ufw default deny incoming', 'iptables -A INPUT -p tcp --dport 23 -j DROP',
   'New-NetFirewallRule -DisplayName block23 -Direction Inbound -Action Block -LocalPort 23', 'cp templates/sudoers roles/base/files/sudoers', 'docker run --rm alpine iptables -F',
+  // R2-2: a program named by `command -v` or in backticks, doing ordinary work.
+  '$(command -v bun) test', '`which bun` test', '"$(command -v node)" --version',
 ];
 
 describe('what was asked before is asked now (security re-review of 9 December)', () => {

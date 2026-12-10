@@ -919,6 +919,8 @@ interface Segment {
   expands?: boolean;
   /** Where it starts in the text it was cut from. */
   from?: number;
+  /** A space stands before it in that text (`` `which rm` -rf x ``: the word after a backtick is a word of its own). */
+  spaced?: boolean;
   /** One of a line that groups commands: a here-document in it is never data. */
   grouped?: boolean;
   /** Split by cmd's rules: its words are read as cmd reads them (a backslash is a letter). */
@@ -1180,6 +1182,13 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
       if (run && SAYS_IN_QUOTES(run) && segment.from !== undefined && segment.text === armless(segment.text)) into.data.push(...quotedSpans(segment.text, segment.from));
     }
   }
+  // What follows the close of a part's substitution in the same word: `$(echo ufw) disable`, `"$(echo ufw)" disable`; after a backtick
+  // the next part, with the space before it kept (`` `which ufw` disable `` is ufw and disable, not ufwdisable).
+  const followingOf = (index: number, part: string): string => {
+    const close = part.indexOf(')');
+    const next = parts[index + 1];
+    return parts[index]!.sub === '`' || part.endsWith(')') ? `${next?.spaced === true ? ' ' : ''}${(next?.text ?? '').replace(/^["')]+/, '')}` : close < 0 ? '' : part.slice(close + 1);
+  };
   // And whether what a part writes goes on through the pipe to cron (`cat <<EOF | crontab -`).
   const toCron: boolean[] = new Array<boolean>(parts.length).fill(false);
   for (let at = parts.length - 2; at >= 0; at -= 1) if (parts[at]!.pipe === true) toCron[at] = runs[at + 1]?.program === 'crontab' || toCron[at + 1]!;
@@ -1206,6 +1215,16 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
     // A here-document given to nothing that can be read (`sudo -s <<EOF`): what it holds is run.
     if (!run) {
       if (body !== undefined) readDeeper(body, depth, into);
+      // The last command of a `$(` where a command stands that runs nothing: `command -v rm` only says where rm is, and rm is what
+      // runs (`$(command -v rm) -rf x`); anything else is not read, and so held to be a delete.
+      if (atCommand[index] && segment.pipe !== true) {
+        const close = part.indexOf(')');
+        const words = commandWords(trimmedPart(close < 0 ? part : part.slice(0, close)));
+        const place = programName(words[0] ?? '') === 'command' && /^-[vV]$/.test(words[1] ?? '') ? words.slice(2).filter((word) => !word.startsWith('-')).at(-1) : undefined;
+        const whole = outerOf[index];
+        if (place !== undefined && (segment.sub === '`' || close >= 0) && !(whole !== undefined && programWord(whole) === 'piece')) readDeeper(`${place}${followingOf(index, part)}`, depth, into);
+        else into.unread = true;
+      }
       continue;
     }
     into.runs.push(run);
@@ -1306,13 +1325,13 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
       // It is known only as one command closing the substitution (`$(echo hi; echo x)`: the first is not), or behind a backtick.
       const close = part.indexOf(')');
       const inside = close < 0 ? part : part.slice(0, close);
-      const following = segment.sub === '`' || part.endsWith(')') ? (parts[index + 1]?.text ?? '').replace(/^["')]+/, '') : close < 0 ? '' : part.slice(close + 1);
+      const following = followingOf(index, part);
       const ran = invocation(inside);
       const words = ran === null ? '' : ran.args.filter((word) => !/^-[neE]+$/.test(word)).join(' ');
       const closes = segment.sub === '`' || close >= 0;
       // A program's own place, said by a look (`$(which bun) test`, `$(bun pm bin)/tsc`, `$(git rev-parse --show-toplevel)/x.sh`): the
       // program after it is what runs.
-      const place = ran !== null && (/^(?:which|where)$/.test(ran.program) || (ran.program === 'command' && ran.args[0] === '-v') || (ran.program === 'type' && ran.args[0] === '-p'));
+      const place = ran !== null && (/^(?:which|where)$/.test(ran.program) || (ran.program === 'command' && ran.args[0] === '-v') || (ran.program === 'type' && /^-[pP]$/.test(ran.args[0] ?? '')));
       const folder = ran !== null && /^\s*\//.test(following) && (/^(?:dirname|realpath|readlink|pwd)$/.test(ran.program) || (ran.program === 'bun' && ran.args.join(' ') === 'pm bin')
         || (ran.program === 'npm' && /^(?:bin|root|prefix)/.test(ran.args.join(' '))) || (ran.program === 'git' && ran.args[0] === 'rev-parse') || (ran.program === 'go' && ran.args[0] === 'env')
         || (ran.program === 'brew' && ran.args[0] === '--prefix'));
@@ -1470,6 +1489,7 @@ function commandSegments(command: string): Segment[] {
     const text = command.slice(start, end).trim();
     if (text) {
       const segment: Segment = { text, from: start + (command.slice(start, end).length - command.slice(start, end).trimStart().length) };
+      if (/^\s/.test(command.slice(start, end))) segment.spaced = true;
       if (pipe) segment.pipe = true;
       if (outer !== undefined) { segment.outer = outer; segment.sub = sub; }
       out.push(segment);

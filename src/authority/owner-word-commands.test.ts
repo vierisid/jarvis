@@ -282,6 +282,16 @@ describe('the one reading of a command inside another', () => {
     expect(invocations('ssh -i key.pem -p 22 admin@h uptime').map((one) => [one.program, one.args])).toEqual([['ssh', ['-i', 'key.pem', '-p', '22', 'admin@h', 'uptime']], ['uptime', []]]);
   });
 
+  test('a program named by `command -v`, `type -P` or `which` in a substitution is the one that runs, and a backtick ends a word (R2-2)', () => {
+    for (const where of ['$(command -v rm)', '"$(command -v rm)"', '`command -v rm`', '`which rm`', '$(command -V rm)', '$(type -P rm)']) expect(commandDeletes(`${where} -rf ~/x`)).toBe(true);
+    for (const where of ['$(command -v ufw)', '`command -v ufw`', '`which ufw`', '$(type -P ufw)']) expect(commandGuards(`${where} disable`)).toEqual(['firewall']);
+    for (const where of ['$(command -v netsh)', '`command -v netsh`', '`which netsh`']) expect(commandGuards(`${where} advfirewall set allprofiles state off`)).toEqual(['firewall']);
+    expect(invocations('$(command -v rm) -rf x').map((one) => [one.program, one.args])).toEqual([['rm', ['-rf', 'x']]]);
+    expect(invocations('`which bun` test').map((one) => one.program)).toContain('bun');
+    expect(commandDeletes('$(command -v bun) test')).toBe(false);
+    expect(commandDeletes('`which bun` test')).toBe(false);
+  });
+
   test('a command nested deeper than it is read, or given as base64 too long to read, is held to be a delete', () => {
     // Five commands inside one another: `ls` at the bottom, which is no delete, but one past the depth that is read.
     expect(commandDeletes('sh -c "bash -c \'cmd /c powershell -Command cmd /c ls\'"')).toBe(true);
