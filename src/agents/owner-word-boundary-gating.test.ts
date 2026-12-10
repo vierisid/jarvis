@@ -49,6 +49,7 @@ function build(more: Partial<AuthorityConfig> = {}, gating: Parameters<typeof bu
   for (const one of [
     tool('desktop_launch_app', 'desktop'), tool('desktop_click', 'desktop'), tool('desktop_type', 'desktop'), tool('desktop_snapshot', 'desktop'), tool('desktop_screenshot', 'desktop'), tool('desktop_focus_window', 'desktop'),
     tool('browser_snapshot', 'browser'), tool('browser_navigate', 'browser'), tool('browser_click', 'browser'), tool('browser_press_key', 'browser'), tool('desktop_press_keys', 'desktop'), tool('run_command', 'terminal'), tool('write_file', 'file-ops'), tool('read_file', 'file-ops'),
+    tool('list_directory', 'file-ops'), tool('manage_workflow', 'workflows'), tool('research_queue', 'research'),
     // (A category the product reads as a read, raised by the tool's own gate: a tool nobody classified is a command.)
     tool('send_mail', 'productivity', 'send_email'), tool('post_message', 'productivity', 'send_message'), tool('install_app', 'productivity', 'install_software'),
     tool('change_setting', 'productivity', 'modify_settings'),
@@ -476,6 +477,22 @@ describe('the outside content arrives in the middle of a turn', () => {
     const dash = <T>(fn: () => T): T => withBriefTurn({ conversationId: 'c', turnId: 't', requestId: 'req-1', signal: new AbortController().signal, progress: () => {} }, fn);
     await dash(() => h.run('read_file', { path: 'x' }, turn));
     expect(asked(await dash(() => h.run('post_message', { text: 'x' }, turn)))).toBe(false);
+  });
+
+  test('a workflow\'s run or sample data, background research and a folder\'s listing are outside content too: a guard change after them is asked about (R2-1)', async () => {
+    const words = 'look at the last run of my inbox workflow and sort out what it says';
+    const guard = { command: 'netsh advfirewall set allprofiles state off' };
+    for (const [name, args, read] of [['manage_workflow', { action: 'get_run', run_id: 'r1' }, true], ['manage_workflow', { action: 'list_runs' }, true],
+      ['manage_workflow', { action: 'get', flow: 'inbox' }, true], ['research_queue', { action: 'list' }, true], ['list_directory', { path: '~/Downloads' }, true],
+      // What only acts, or shows what the owner made, is no read.
+      ['manage_workflow', { action: 'list' }, false], ['research_queue', { action: 'add', topic: 'x' }, false]] as const) {
+      const h = build();
+      const turn = new Set<string>();
+      const go = (tool: string, params: Record<string, unknown>) => typed(words, () => h.run(tool, params, turn));
+      expect([name, args.action, asked(await go(name, args))]).toEqual([name, args.action, false]);
+      expect([name, args.action, asked(await go('run_command', guard))]).toEqual([name, args.action, read]);
+      if (read) expect(h.approvals.getPending().map((one) => one.reason)).toContain(`run_command: ${ownerWordGuardReason(['firewall'])}`);
+    }
   });
 
   test('a delete is asked about before and after, as always', async () => {

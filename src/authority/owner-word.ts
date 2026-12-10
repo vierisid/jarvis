@@ -2869,7 +2869,17 @@ export function outsideContentHeld(): string[] | null {
  * side can tell them apart, so every file read counts, wherever it is. It
  * costs a question only for one of the four acts the words did not ask for.
  */
-const READ_BY_THE_BOUNDARY: ReadonlySet<string> = new Set(['read_file', 'site_read_file', 'site_list_files', 'run_command']);
+const READ_BY_THE_BOUNDARY: ReadonlySet<string> = new Set(['read_file', 'site_read_file', 'site_list_files', 'list_directory', 'run_command']);
+
+/**
+ * And the actions of tools that hand the turn what others wrote, unmarked: a
+ * workflow's captured sample and run data (an inbound mail, a webhook's body,
+ * a fetched page), and what background research brought back from the web.
+ */
+const READ_BY_ACTION: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['manage_workflow', new Set(['get', 'list_runs', 'get_run'])],
+  ['research_queue', new Set(['list'])],
+]);
 
 /** What a desktop read is counted as when it is not of the app the turn opened. */
 export const NOT_THE_OPENED_APP = 'a window the turn did not open';
@@ -2900,7 +2910,8 @@ function pidsIn(result: unknown): number[] {
  * taint marks. Only in a turn the owner started on the notch with words of
  * their own:
  *
- *   - a file read and a command's output (`READ_BY_THE_BOUNDARY`);
+ *   - a file read and a command's output (`READ_BY_THE_BOUNDARY`), and a
+ *     workflow's run data or background research (`READ_BY_ACTION`);
  *   - which processes an app the turn opened runs as, and whether it is one
  *     that shows what others wrote (`OPENED_APP_SHOWS_OTHERS`);
  *   - a window read, found in or brought forward that is not of such a
@@ -2917,7 +2928,7 @@ export function noteToolRun(name: string, params: Record<string, unknown>, resul
       set.add(mark);
       alsoRead.set(marks, set);
     };
-    if (READ_BY_THE_BOUNDARY.has(name) || commandText(name, params)) add(name);
+    if (READ_BY_THE_BOUNDARY.has(name) || commandText(name, params) || READ_BY_ACTION.get(name)?.has(String(params.action ?? '')) === true) add(name);
     const desk = deskOf(marks);
     if (name === 'desktop_launch_app') {
       for (const pid of pidsIn(result)) desk.pids.add(pid);
