@@ -389,7 +389,7 @@ describe('missed changes of a guard, and remote access, disk encryption and boot
   const ps = (command: string) => commandGuards(command, 'any');
   const LOWERS: readonly [GuardKind, string][] = [
     ['audit', 'wevtutil sl Security /e:false'], ['audit', 'wevtutil set-log Security /enabled:false'],
-    ['antivirus', 'Get-Service WinDefend | Stop-Service'], ['antivirus', 'Get-Service WinDefend | Stop-Service -Force'], ['antivirus', 'Get-Service WinDefend | Set-Service -StartupType Disabled'],
+    ['antivirus', 'Get-Service WinDefend | Stop-Service'], ['antivirus', 'Get-Service WinDefend | Stop-Service -Force'], ['antivirus', 'Get-Service WinDefend | Set-Service -StartupType Disabled'], ['antivirus', '"WinDefend" | Stop-Service'],
     ['admins', 'echo "auth sufficient pam_permit.so" | sudo tee -a /etc/pam.d/sudo'], ['admins', 'sudo passwd -d root'], ['admins', 'sudo chmod u+s /bin/bash'],
     ['admins', 'chmod 4755 /bin/bash'], ['admins', 'sudo setcap cap_setuid+ep /usr/bin/python3'],
     ['remote', 'Set-ItemProperty -Path "HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server" -Name fDenyTSConnections -Value 0'],
@@ -399,7 +399,7 @@ describe('missed changes of a guard, and remote access, disk encryption and boot
     ['boot', 'bcdedit /set testsigning on'], ['boot', 'bcdedit /set nointegritychecks on'], ['boot', 'bcdedit /set {current} testsigning on'], ['boot', 'bcdedit.exe /set loadoptions DDISABLE_INTEGRITY_CHECKS'],
   ];
   const KEEPS = [
-    'wevtutil sl Security /ms:1048576', 'wevtutil qe Security /c:5', 'Get-Service Spooler | Stop-Service', 'Get-Service WinDefend', 'cat /etc/pam.d/sudo', 'passwd', 'passwd leo',
+    'wevtutil sl Security /ms:1048576', 'wevtutil qe Security /c:5', 'Get-Service Spooler | Stop-Service', 'Get-Service WinDefend; Get-Service Spooler | Stop-Service', 'Get-Service WinDefend', 'cat /etc/pam.d/sudo', 'passwd', 'passwd leo',
     'chmod +x run.sh', 'chmod u+s /usr/local/bin/mytool', 'chmod 755 /bin/bash', 'setcap cap_net_bind_service=+ep /usr/bin/node', 'setcap -r /usr/bin/python3',
     'Set-ItemProperty -Path "HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server" -Name fDenyTSConnections -Value 1', 'winrm enumerate winrm/config/listener',
     'reg query "HKLM\\System\\CurrentControlSet\\Control\\Terminal Server" /v fDenyTSConnections',

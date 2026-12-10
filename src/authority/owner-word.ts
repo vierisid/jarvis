@@ -874,6 +874,8 @@ interface ReadCommand {
   texts: string[];
   /** For each of `texts`, what is fed into it: its here-document, or what the part before pipes in. */
   fed: (string | null)[];
+  /** For each of `texts`, the part whose output a pipe hands it (`Get-Service WinDefend | Stop-Service`), or null: not piped into. */
+  pipedFrom: (string | null)[];
   inner: string[];
   runs: Invocation[];
   unread: boolean;
@@ -904,7 +906,7 @@ interface ReadCommand {
 /** A file a line writes from what a keeper is given (`cat > fix.sh <<EOF`, `... | tee fix.sh`): its name, path and content, where it stands. */
 interface WrittenScript { name: string; path: string; body: string; spans: [number, number][]; texts: number; depth: number }
 
-const newRead = (): ReadCommand => ({ texts: [], fed: [], inner: [], runs: [], unread: false, data: [], scripts: [], scriptsNamed: new Map(), expanded: new Set(), loose: [], literal: [], lastRun: -1, removes: false, contained: [], inContainer: false, cmdToo: false });
+const newRead = (): ReadCommand => ({ texts: [], fed: [], pipedFrom: [], inner: [], runs: [], unread: false, data: [], scripts: [], scriptsNamed: new Map(), expanded: new Set(), loose: [], literal: [], lastRun: -1, removes: false, contained: [], inContainer: false, cmdToo: false });
 
 /** The most commands read inside other commands of one line (a script run, a shell's `-c`): more than any line written by hand. */
 const PARTS_MAX = 10_000;
@@ -1229,6 +1231,7 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
     into.literal.push(segment.literal === true);
     into.contained.push(into.inContainer);
     into.fed.push(body ?? piped);
+    into.pipedFrom.push(index > 0 && parts[index - 1]!.pipe === true ? armless(parts[index - 1]!.text) : null);
     if (depth > 0) into.inner.push(part);
     const run = runs[index]!;
     if (loose[index] || (run !== null && !keepsOnly(run, part) && !LOOKS.has(run.program))) into.lastRun = into.texts.length - 1;
@@ -2613,6 +2616,22 @@ const serviceNamed = (args: readonly string[]): string[] => {
   return out;
 };
 
+/** A guard's service by its whole name, as a word of a command (`WinDefend`, `"MpsSvc"`). */
+const GUARD_SERVICE_NAME = /^["']?(?:WinDefend|MpsSvc|SecurityHealthService|wscsvc|Sense|firewalld|ufw|apparmor|auditd)["']?$/i;
+
+/**
+ * The guards' services a part piped into Stop-Service or Set-Service hands on: those `Get-Service` names
+ * (`Get-Service WinDefend | Stop-Service`), or names written out in quotes (`"WinDefend" | Stop-Service`). None for any other part.
+ */
+function servicesFed(feeder: string | null): string[] {
+  if (feeder === null) return [];
+  const run = invocation(feeder);
+  const names = run && /^(?:get-service)$/.test(run.program)
+    ? [...valuesOf(run.args, /^-Name$/i), ...positionals(run.args, ['-Name', '-DisplayName', '-ComputerName', '-Include', '-Exclude', '-DependentServices', '-RequiredServices'])]
+    : /^\s*(?:(?:"[\w-]+"|'[\w-]+')\s*,?\s*)+$/.test(feeder) ? feeder.split(',') : [];
+  return names.flatMap((name) => name.split(',')).map((name) => name.trim()).filter((name) => GUARD_SERVICE_NAME.test(name));
+}
+
 /** The guards a command changes, and who it makes an administrator (`''`: somebody it does not say). */
 export function commandGuardsMade(command: unknown, shell: CommandShell = localShell()): { kinds: GuardKind[]; admins: string[] } {
   if (typeof command !== 'string' || command.trim() === '') return { kinds: [], admins: [] };
@@ -2656,10 +2675,11 @@ export function commandGuardsMade(command: unknown, shell: CommandShell = localS
       admins.push(...made);
     }
     // `Get-Service WinDefend | Stop-Service`: a service stopped that names none itself is the one the part before it hands on.
-    const feeder = read.texts[index - 1] ?? '';
+    // (Only a pipe hands it on: after `;` the part before is another command.)
+    const fed = servicesFed(read.pipedFrom[index] ?? null);
     if (!looks && /^(?:stop-service|set-service)$/.test(run.program) && GUARD_CHANGE.test(form) && !GUARD_SERVICE.test(form) && !SECURITY_SETTING.test(form)
-      && !run.args.some((word) => /^-(?:Name|InputObject)$/i.test(word)) && serviceNamed(run.args).length === 0 && GUARD_SERVICE.test(feeder)) {
-      for (const kind of guardKindsIn(feeder)) kinds.add(kind);
+      && !run.args.some((word) => /^-(?:Name|InputObject)$/i.test(word)) && serviceNamed(run.args).length === 0 && fed.length > 0) {
+      for (const kind of guardKindsIn(fed.join(' '))) kinds.add(kind);
     }
     for (const kind of guardsByTool(run, text)) {
       // (Who a mark on a shell or a password taken away makes able to do anything is not said by the command.)
