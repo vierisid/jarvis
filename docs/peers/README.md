@@ -1183,8 +1183,8 @@ What happens:
      until it gets one. After the brain stopped its peers it answers `rung: false`. It carries no data: the worst a forged one could do is an
      early read. Under `/api/webhooks/`, two segments, so it is not the workflow ingress.
 181. **Nothing of getting in is done here.** No organisation is made, joined, hosted or left, nobody
-     is invited or removed, and the engine's folder is never set aside: its keys are this
-     device's at hosting. All of that is in the hosting dashboard.
+     is invited or removed, and the engine's folder is set aside only as rule 184 says: its keys
+     are this device's at hosting. All of that is in the hosting dashboard.
 182. **Everything after getting in is as it was.** Telling, asking, requests and their yes, files,
      a time for both, the rule per person, jobs, agents: the same code, the same lines, the same
      questions to the person. A request from a teammate is still the person's to say yes to.
@@ -1203,7 +1203,8 @@ What happens:
 184. **A device hosting no longer takes is replaced, once an hour at most.** When hosting answers
      the sign-in with 409 and exactly "device is no longer usable; the engine must make a new
      one" (the device was revoked, removed, or the account moved to another), the engine is
-     stopped, its folder is set aside as `peers/engine.retired-<time>` (one such copy is kept, an
+     stopped and waited for until it has ended (`ENGINE_STOP_MS` and a second more at the most),
+     its folder is set aside as `peers/engine.retired-<time>` (one such copy is kept, an
      older one is removed), and it is started again with a new device key and id, which then
      signs in. A second such answer within the hour sets nothing aside again: it waits like a
      refusal that waiting will not mend, and is warned once. No other status or words do this.

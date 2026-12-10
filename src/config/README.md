@@ -117,7 +117,7 @@ usejarvis_collab:
 ```
 
 - **All of it or none** (`readManagedCollab` in `src/peers/managed.ts`): a
-  partial or malformed block is ignored and the self-hosted path applies.
+  partial or malformed block is ignored and nothing of the peers runs.
 - **File-authoritative**: re-read on SIGHUP and `POST /api/config/reload`
   (`reloadUsejarvisCollabBlock`). The secrets and URLs are read live; turning
   managed mode on or off, or a new `server_url` or `engine_path`, needs a
