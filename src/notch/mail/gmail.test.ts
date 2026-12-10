@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { MailThread } from './thread.ts';
-import { gmailOwnText, gmailPeople, gmailSearch, gmailSearchPlace, gmailThread, gmailThreads, type GmailListed, type GmailPage, type GmailRawThread, type GmailRow, GMAIL_LINK_MAX, gmailLinks } from './gmail.ts';
+import { gmailOwnText, gmailPassing, gmailPeople, gmailSearch, gmailSearchPlace, gmailThread, gmailThreads, type GmailListed, type GmailPage, type GmailRawThread, type GmailRow, GMAIL_LINK_MAX, gmailLinks } from './gmail.ts';
 import { mailPerson } from './thread.ts';
 
 const id = (n: number) => n.toString(16).padStart(16, '0');
@@ -248,5 +248,19 @@ describe('a thread from what the page answered', () => {
     const read = await gmailThreads(page, [1, 2].map((n) => row(n)), { pauses: [1, 2], sleep: async (ms) => { slept.push(ms); } });
     expect(slept).toEqual([1, 2]);
     expect(read).toEqual({ threads: [], failed: { 'no messages in the print page': 2 } });
+  });
+
+  // The review of 10 December 2026: a reading that may not go on does not sit out its pauses.
+  test('asks before each pause whether it may go on, and stops asking again when it may not', async () => {
+    const slept: number[] = [];
+    const asked: number[] = [];
+    const page: GmailPage = { run: async <T,>(_name: string, args?: unknown) => (args as { ids: string[] }).ids.map((entry) => ({ id: entry, failed: 'no messages in the print page', subject: '', messages: [] })) as T };
+    const read = await gmailThreads(page, [1, 2].map((n) => row(n)), { pauses: [5, 6, 7], go: (ms) => { asked.push(ms); return ms < 6; }, sleep: async (ms) => { slept.push(ms); } });
+    expect(asked).toEqual([5, 6]);
+    expect(slept).toEqual([5]);
+    expect(read.failed).toEqual({ 'no messages in the print page': 2 });
+    expect(gmailPassing('no messages in the print page')).toBe(true);
+    expect(gmailPassing('status 503')).toBe(true);
+    expect(gmailPassing('a message with no sender')).toBe(false);
   });
 });

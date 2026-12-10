@@ -249,6 +249,9 @@ export function gmailThread(raw: GmailRawThread, row?: Pick<GmailRow, 'draft' | 
  */
 const PASSING = /^(?:no messages in the print page|could not be fetched|the page did not answer|not in the answer|not a page|status (?:429|5\d\d))$/;
 
+/** Whether a thread failed for a reason that passes (Gmail asked too much, or not answering), not for one of the thread's own. */
+export const gmailPassing = (why: string): boolean => PASSING.test(why);
+
 /** How long to leave Gmail alone before asking again for what it did not give, round by round. */
 export const GMAIL_RETRY_PAUSES_MS = [20_000, 60_000, 120_000];
 
@@ -267,6 +270,8 @@ export async function gmailThreads(
     /** Threads as they are read, a batch at a time: so that a long reading can be kept as it goes. */
     got?: (threads: MailThread[]) => void | Promise<void>;
     pauses?: number[];
+    /** Asked before each pause, with its length: false, and what is still missing stays missing. */
+    go?: (pauseMs: number) => boolean;
     sleep?: (ms: number) => Promise<void>;
   } = {},
 ): Promise<{ threads: MailThread[]; failed: Record<string, number> }> {
@@ -305,6 +310,7 @@ export async function gmailThreads(
   for (const pause of options.pauses ?? GMAIL_RETRY_PAUSES_MS) {
     const again = rows.filter((row) => PASSING.test(failed.get(row.id) ?? ''));
     if (again.length === 0) break;
+    if (options.go && !options.go(pause)) break;
     await sleep(pause);
     const still = await pass(again, false);
     for (const row of again) {

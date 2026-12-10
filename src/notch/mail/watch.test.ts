@@ -4,7 +4,7 @@ import type { MailThought } from './proposer.ts';
 import { MailStore, mailProposalId } from './store.ts';
 import { MailSignedOut } from './tab.ts';
 import { mailKnownPeople, mailPerson, type MailMessage, type MailPerson, type MailThread } from './thread.ts';
-import { MAIL_KNOWN_BACKFILL_DAYS, MAIL_KNOWN_BACKFILL_PAGES, MAIL_KNOWN_BACKFILL_READ, MailWatch, mailCandidate, mailSignature, type MailListed, type MailReader } from './watch.ts';
+import { MAIL_KNOWN_BACKFILL_BUDGET_MS, MAIL_KNOWN_BACKFILL_DAYS, MAIL_KNOWN_BACKFILL_PAGES, MAIL_KNOWN_BACKFILL_READ, MailWatch, mailCandidate, mailSignature, type MailListed, type MailReader } from './watch.ts';
 
 const HOUR = 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 14, 9, 0);
@@ -615,7 +615,8 @@ describe('who is on some threads, for the people known', () => {
 // known by address only, and every send by name to them was asked about. So, once, three months of his Sent are read.
 describe('the once-only read of his Sent for whom he writes to', () => {
   const DONE = `known:${me.address}`;
-  function sentWorld(count: number, paused?: () => boolean, reading?: (rows: MailListed[], call: number, patient: boolean) => MailThread[] | null, whose: () => string = () => me.address) {
+  type ReadOptions = NonNullable<Parameters<MailReader['read']>[1]>;
+  function sentWorld(count: number, paused?: () => boolean, reading?: (rows: MailListed[], call: number, patient: boolean, options: ReadOptions) => MailThread[] | null, whose: () => string = () => me.address, clock: () => number = () => NOW) {
     const store = new MailStore(new Database(':memory:'));
     const own = Array.from({ length: count }, (_one, at) => thread(`19a1b2c3d4e6${String(at).padStart(4, '0')}`, [message(me, 30 + at, 'Ciao.', { to: [mailPerson(`Person ${at}`, `p${at}@corp.example`)], cc: [] })]));
     const asked: { days: number; pages: number | undefined }[] = [];
@@ -628,7 +629,7 @@ describe('the once-only read of his Sent for whom he writes to', () => {
         read: async (rows, options) => {
           reads.push(rows.length);
           const all = rows.map((row) => own.find((one) => one.id === row.id)!).filter(Boolean);
-          return reading?.(rows, reads.length, options?.patient === true) ?? all;
+          return reading?.(rows, reads.length, options?.patient === true, options ?? {}) ?? all;
         },
         sent: async (days, pages) => { asked.push({ days, pages }); return own.map((one) => listed(one)); },
       } }),
@@ -636,7 +637,7 @@ describe('the once-only read of his Sent for whom he writes to', () => {
       think: async () => ({ content: JSON.stringify({ needs_reply: false, why: '', reply: '' }), model: 'm', input: 1, output: 1, cached: 0 }),
       sent: (threads) => { told.push(...threads.map((one) => one.id)); },
       ...(paused ? { paused } : {}),
-      now: () => NOW,
+      now: clock,
       log: () => {},
     });
     return { store, asked, told, reads, make, own };
@@ -753,6 +754,79 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     address = me.address;
     await w.make().look('sweep');
     expect(w.asked.filter((one) => one.days === MAIL_KNOWN_BACKFILL_DAYS)).toHaveLength(1);
+  });
+
+  // The review of 10 December 2026, again: bounded in time, done in the end, and kept by a mailbox that is known.
+  test('one run of it takes at most its time, pauses included: then it stops, not done', async () => {
+    let now = NOW;
+    let goes = 0;
+    // Every batch of the three months: a thread that never comes, and the reader's pauses, while it may go on.
+    const w = sentWorld(MAIL_KNOWN_BACKFILL_READ, undefined, (rows, call, _patient, options) => {
+      if (call <= 4) return null;
+      for (const pause of [20_000, 60_000, 120_000]) { if (!options.go?.(pause)) break; goes++; now += pause; }
+      return rows.slice(1).map((row) => thread(row.id, [message(me, 30, 'Ciao.', { to: [leo], cc: [] })]));
+    }, undefined, () => now);
+    await w.make().look('sweep');
+    expect(w.store.backfilled(DONE)).toBe(false);
+    expect(now - NOW).toBeLessThanOrEqual(MAIL_KNOWN_BACKFILL_BUDGET_MS);
+    expect(goes).toBeGreaterThan(0);
+    // Far fewer batches than the 50 of the whole of it.
+    expect(w.reads.length - 4).toBeLessThan(10);
+  });
+
+  test('a pause is not waited out once everything is paused', async () => {
+    let stopped = false;
+    const asked: boolean[] = [];
+    const w = sentWorld(40, () => stopped, (_rows, call, _patient, options) => {
+      if (call <= 4) return null;
+      stopped = true;
+      asked.push(options.go?.(20_000) ?? true);
+      return null;
+    });
+    await w.make().look('sweep');
+    expect(asked).toEqual([false]);
+    expect(w.store.backfilled(DONE)).toBe(false);
+  });
+
+  test('threads that can never be read count as looked at; temporary failures do not', async () => {
+    // A third of every batch can never be read (no sender): told as skipped by the reader.
+    const w = sentWorld(60, undefined, (rows, call, _patient, options) => {
+      if (call <= 4) return null;
+      options.skipped?.(2);
+      return rows.slice(2).map((row) => thread(row.id, [message(me, 30, 'Ciao.', { to: [leo], cc: [] })]));
+    });
+    await w.make().look('sweep');
+    expect(w.store.backfilled(DONE)).toBe(true);
+    // A batch all of whose threads can never be read is no mailbox gone away: it goes on.
+    const all = sentWorld(60, undefined, (rows, call, _patient, options) => {
+      if (call <= 4) return null;
+      if (call === 5) { options.skipped?.(rows.length); return []; }
+      return null;
+    });
+    await all.make().look('sweep');
+    expect(all.store.backfilled(DONE)).toBe(true);
+  });
+
+  test('after three runs that could not finish, it is taken as done', async () => {
+    const w = sentWorld(40, undefined, (_rows, call) => (call > 4 ? [] : null));
+    let looks = 0;
+    const watch = () => { looks++; return w.make(); };
+    for (let run = 0; run < 2; run++) await watch().look('sweep');
+    expect(w.store.backfilled(DONE)).toBe(false);
+    await watch().look('sweep');
+    expect(looks).toBe(3);
+    expect(w.store.backfilled(DONE)).toBe(true);
+  });
+
+  test('with no address of his known, nothing is kept as done and what was done before stays as it is', async () => {
+    const w = sentWorld(30, undefined, undefined, () => '');
+    w.store.markBackfilled('known', 1);
+    await w.make().look('sweep');
+    expect(w.store.backfilled('known')).toBe(true);
+    expect(w.store.backfilled('known:')).toBe(false);
+    const fresh = sentWorld(30, undefined, undefined, () => '');
+    await fresh.make().look('sweep');
+    expect(fresh.store.backfilled('known:')).toBe(false);
   });
 
   test('it asks the reader to be patient, and the voice read does not', async () => {

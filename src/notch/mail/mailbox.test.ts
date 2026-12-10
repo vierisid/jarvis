@@ -74,6 +74,18 @@ describe('reading the mailbox through the tab', () => {
     expect(threads.map((thread) => [thread.id, thread.messages.length])).toEqual([[T1, 1]]);
     expect(names().slice(-3)).toEqual(['where', 'go mail', 'threads']);
   });
+
+  test('tells how many threads can never be read, and not those that may come later', async () => {
+    const T2 = '19a1b2c3d4e5f602';
+    const T3 = '19a1b2c3d4e5f603';
+    // T2 has no sender (never readable); T3 is not in the page's answer (that passes); T1 is read.
+    const { page } = tab({ up: true, threads: (ids) => ids.flatMap((id) => (id === T3 ? [] : [id === T2 ? printed(id, 'Somebody') : printed(id)])) });
+    const reader = (await browserMailbox(page, new MailTabTurn()).reader())!;
+    const told: number[] = [];
+    const threads = await reader.read([row(T1), row(T2), row(T3)], { skipped: (count) => told.push(count) });
+    expect(threads.map((thread) => thread.id)).toEqual([T1]);
+    expect(told).toEqual([1]);
+  });
 });
 
 describe('one reply through the tab', () => {

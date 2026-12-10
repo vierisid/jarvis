@@ -10,7 +10,7 @@
  * written, the owner's window to take it back burns down, and it is sent or
  * discarded, all in the thread that was opened for it.
  */
-import { gmailSearch, gmailThreads, type GmailRow } from './gmail.ts';
+import { gmailPassing, gmailSearch, gmailThreads, type GmailRow } from './gmail.ts';
 import type { GooglePage } from './page.ts';
 import { MailSignedOut, type MailTabTurn } from './tab.ts';
 import type { MailThread } from './thread.ts';
@@ -230,8 +230,14 @@ export function browserMailbox(page: Required<GooglePage>, turn: MailTabTurn, op
     },
     // A look reads a few threads at a time and goes on to the next: one that Gmail did not give is read by the next look.
     // Four to a turn of the tab: what the owner asks for in the middle of a look waits for one such turn at most.
-    // A reading nothing waits on (`patient`) asks again, after Gmail's pauses, for what it did not give at once.
-    read: async (rows, options) => (await gmailThreads(readingPage, rows, { batch: 4, ...(options?.patient ? {} : { pauses: [] }) })).threads,
+    // A reading nothing waits on (`patient`) asks again, after Gmail's pauses, for what it did not give at once,
+    // while `go` lets it. What failed for a reason of the thread's own is told as `skipped`.
+    read: async (rows, options) => {
+      const got = await gmailThreads(readingPage, rows, { batch: 4, ...(options?.patient ? {} : { pauses: [] }), ...(options?.go ? { go: options.go } : {}) });
+      const never = Object.entries(got.failed).reduce((sum, [why, count]) => sum + (gmailPassing(why) ? 0 : count), 0);
+      if (never > 0) options?.skipped?.(never);
+      return got.threads;
+    },
     // The owner's own latest mail, for their voice.
     sent: async (days, pages = 1) => (await gmailSearch(page, `in:sent newer_than:${Math.max(1, Math.floor(days))}d`, { pages: Math.max(1, Math.min(pages, 10)), step: reading })).map((row) => listed(row)),
   };

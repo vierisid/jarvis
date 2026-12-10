@@ -56,9 +56,11 @@ export interface MailReader {
   list(days: number, pages?: number): Promise<MailListed[]>;
   /**
    * Threads in full. One that could not be read is left out. `patient`: nothing waits on this reading, so what the
-   * mailbox did not give at once may be asked for again after a pause.
+   * mailbox did not give at once may be asked for again after a pause, while `go` (asked before each pause, with
+   * its length) says it may. `skipped`: told how many of them can never be read, however often asked (a thread
+   * with no sender or no date): they say something of the thread, not of the mailbox.
    */
-  read(rows: MailListed[], options?: { patient?: boolean }): Promise<MailThread[]>;
+  read(rows: MailListed[], options?: { patient?: boolean; go?: (pauseMs: number) => boolean; skipped?: (count: number) => void }): Promise<MailThread[]>;
   /** The threads the owner last wrote in, the newest first: read for their voice. `pages`: how many pages of the list, 1 if left out. */
   sent?(days: number, pages?: number): Promise<MailListed[]>;
 }
@@ -123,8 +125,12 @@ const MAIL_VOICE_READ = 24;
 export const MAIL_KNOWN_BACKFILL_DAYS = 92;
 export const MAIL_KNOWN_BACKFILL_READ = 300;
 export const MAIL_KNOWN_BACKFILL_PAGES = 8;
-/** The part of those threads that must really have been read for it to count as done. */
+/** The part of those threads that must really have been looked at for it to count as done. */
 export const MAIL_KNOWN_BACKFILL_ENOUGH = 0.9;
+/** How long one run of it may take, the mailbox's pauses included: a look is under way, and nothing else is looked at meanwhile. */
+export const MAIL_KNOWN_BACKFILL_BUDGET_MS = 10 * 60_000;
+/** After this many runs that could not finish it, it is taken as done: the same threads are not read every full look for ever. */
+export const MAIL_KNOWN_BACKFILL_TRIES = 3;
 /** How many replies without a sentence about their thread get one in a look. */
 const MAIL_ABOUT_PER_LOOK = 8;
 /** How long a reply seen to wait is taken to wait still, before a line about it is shown. */
@@ -372,36 +378,49 @@ export class MailWatch {
   /** The once-only read of three months of his Sent, for whom he wrote to (`MAIL_KNOWN_BACKFILL_DAYS`). */
   private async backfillKnown(reader: MailReader, owner: MailOwner): Promise<void> {
     const { store } = this.deps;
+    // Whose mailbox it is not known: nothing is kept as done, and what was done before stays as it is.
+    if (!this.ownerAddress) return;
     // Done for one mailbox: another signed in later has its own Sent (the review of 10 December 2026). Done before
     // it was kept by mailbox is taken to have been this one's, the first seen since.
     const done = `known:${this.ownerAddress}`;
     if (store.backfilled('known')) store.renameBackfilled('known', done);
     if (!reader.sent || !this.deps.sent || store.backfilled(done) || this.deps.paused?.()) return;
+    const until = this.now() + MAIL_KNOWN_BACKFILL_BUDGET_MS;
+    /** A run that could not finish: not done, unless it was the last of its tries. Paused is no such run. */
+    const short = (why: string): void => {
+      if (this.deps.paused?.()) return;
+      const tries = store.triedOnce(done);
+      if (tries >= MAIL_KNOWN_BACKFILL_TRIES) {
+        store.markBackfilled(done, this.now());
+        this.log(`[notch] his sent mail could not all be read for whom he writes to (${why}) in ${tries} tries; taken as done`);
+      } else this.log(`[notch] his sent mail could not all be read for whom he writes to (${why}); tried again on the next full look`);
+    };
     try {
       const rows = (await reader.sent(MAIL_KNOWN_BACKFILL_DAYS, MAIL_KNOWN_BACKFILL_PAGES)).slice(0, MAIL_KNOWN_BACKFILL_READ);
       // A list that came back empty may be a page that did not show it: not taken as done.
       if (rows.length === 0) return;
       let read = 0;
+      let skipped = 0;
+      // Nothing waits on it: what Gmail did not give at once is asked for again after a pause, while there is time.
+      const go = (pauseMs: number): boolean => !this.deps.paused?.() && this.now() + pauseMs <= until;
       for (let at = 0; at < rows.length; at += MAIL_READ_BATCH) {
         // Paused meanwhile: not done, and done again on the next full look.
         if (this.deps.paused?.()) return;
-        // Nothing waits on it: what Gmail did not give at once is asked for again after a pause.
-        const threads = await reader.read(rows.slice(at, at + MAIL_READ_BATCH), { patient: true });
+        if (this.now() >= until) { short(`out of time at ${read + skipped} of ${rows.length} threads`); return; }
+        const batch = rows.slice(at, at + MAIL_READ_BATCH);
+        let never = 0;
+        const threads = await reader.read(batch, { patient: true, go, skipped: (count) => { never += count; } });
         try { this.deps.sent(threads, owner); } catch { /* a listener's fault is not the mailbox's */ }
-        // A batch of which nothing could be read: the mailbox went away or stopped giving. Not done; the next full look does it.
-        if (threads.length === 0) {
-          this.log(`[notch] his sent mail could not be read for whom he writes to (${read} of ${rows.length} threads); tried again on the next full look`);
-          return;
-        }
+        never = Math.min(never, batch.length - threads.length);
+        // A batch of which nothing could be read for now: the mailbox went away or stopped giving.
+        if (threads.length === 0 && never < batch.length) { short(`${read + skipped} of ${rows.length} threads`); return; }
         read += threads.length;
+        skipped += never;
       }
-      // Most of it really read, or it is not done.
-      if (read < rows.length * MAIL_KNOWN_BACKFILL_ENOUGH) {
-        this.log(`[notch] his sent mail was read only in part for whom he writes to (${read} of ${rows.length} threads); tried again on the next full look`);
-        return;
-      }
+      // Most of it looked at, or it is not done. What can never be read was looked at.
+      if (read + skipped < rows.length * MAIL_KNOWN_BACKFILL_ENOUGH) { short(`${read + skipped} of ${rows.length} threads`); return; }
       store.markBackfilled(done, this.now());
-      this.log(`[notch] his sent mail of ${MAIL_KNOWN_BACKFILL_DAYS} days was read once for whom he writes to (${rows.length} threads)`);
+      this.log(`[notch] his sent mail of ${MAIL_KNOWN_BACKFILL_DAYS} days was read once for whom he writes to (${read} of ${rows.length} threads, ${skipped} unreadable)`);
     } catch (error) {
       this.log(`[notch] his sent mail could not be read for whom he writes to: ${error instanceof Error ? error.name : 'error'}; tried again on the next full look`);
     }

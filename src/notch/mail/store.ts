@@ -205,6 +205,11 @@ export class MailStore {
       what TEXT PRIMARY KEY,
       at INTEGER NOT NULL
     )`);
+    // How many runs of something done once could not finish it (./watch.ts): after a few it is taken as done.
+    db.run(`CREATE TABLE IF NOT EXISTS notch_mail_once_tries (
+      what TEXT PRIMARY KEY,
+      tries INTEGER NOT NULL DEFAULT 0
+    )`);
     db.run('CREATE INDEX IF NOT EXISTS notch_mail_proposals_thread ON notch_mail_proposals (thread_id)');
     db.run('CREATE INDEX IF NOT EXISTS notch_mail_proposals_state ON notch_mail_proposals (state)');
   }
@@ -333,6 +338,12 @@ export class MailStore {
   markBackfilled(what: string, at: number): void {
     this.db.query('INSERT OR REPLACE INTO notch_mail_once (what, at) VALUES (?, ?)').run(what, at);
   }
+  /** One more run of something done once that could not finish it. Gives back how many there have been. */
+  triedOnce(what: string): number {
+    this.db.query('INSERT INTO notch_mail_once_tries (what, tries) VALUES (?, 1) ON CONFLICT(what) DO UPDATE SET tries = tries + 1').run(what);
+    return (this.db.query('SELECT tries FROM notch_mail_once_tries WHERE what = ?').get(what) as { tries: number }).tries;
+  }
+
   /** What was done once under one name is kept under another, and no longer under the first (a name that came to need more in it). */
   renameBackfilled(from: string, to: string): void {
     this.db.transaction(() => {
