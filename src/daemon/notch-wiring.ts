@@ -35,7 +35,7 @@ import { recordChatFailure } from "../failures/chat.ts";
 import { listOpenFailures } from "../workflows/runtime/open-failures.ts";
 import { getHumanInput, listHumanInputs, resolveHumanInput } from "../workflows/runtime/human-input.ts";
 import type { SidecarManager } from "../sidecar/manager.ts";
-import { attachNotch, createNotchReopen, NOTCH_PANEL_ID } from "../notch/attach.ts";
+import { attachNotch, createNotchReopen, notchMachine, NOTCH_PANEL_ID } from "../notch/attach.ts";
 import { createNotchDemo } from "../notch/demo.ts";
 import type { NotchDemo } from "../notch/demo.ts";
 import { NOTCH_DEMO_PATH } from "../notch/demo-gate.ts";
@@ -235,7 +235,8 @@ export function startNotch(late: NotchLate): void {
     setCaptureGuard((id, app) => notchReal?.where?.mayKeep(id, app) ?? true);
     // The dashboard's own window, on the machine named or on every one.
     const notchOpenDashboard = (sidecarId: string | null): void => {
-      const targets = sidecarId ? [sidecarId] : sidecarManager.getConnectedSidecars().map((sc) => sc.id);
+      // Every machine but a Linux one, which has no notch to open it from (owner, 10 Dec 2026).
+      const targets = sidecarId ? [sidecarId] : sidecarManager.getConnectedSidecars().filter(notchMachine).map((sc) => sc.id);
       for (const id of targets) {
         void sidecarManager.dispatchRPC(id, 'notch.open_dashboard', {}).catch((err) => {
           console.warn('[notch] the dashboard could not be opened:', err instanceof Error ? err.message : err);
@@ -503,7 +504,8 @@ export function startNotch(late: NotchLate): void {
         // click and no key. An older desktop app opens it where it likes.
         card: {
           show: () => {
-            for (const sidecar of sidecarManager.getConnectedSidecars()) {
+            // Not on Linux, which has no notch (owner, 10 Dec 2026).
+            for (const sidecar of sidecarManager.getConnectedSidecars().filter(notchMachine)) {
               void sidecarManager.dispatchRPC(sidecar.id, 'panel.spawn', {
                 id: NOTCH_INSTALLED_CARD,
                 url: `${pebblePanelOrigin}${NOTCH_PAGE_PATH}?card=installed`,

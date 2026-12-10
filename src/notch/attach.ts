@@ -24,6 +24,15 @@ export interface NotchSidecar {
   os?: string;
 }
 
+/**
+ * Whether a desktop app's machine can have the notch at all. Not on Linux
+ * (owner, 10 Dec 2026): what is sent to every machine for the notch (the
+ * installed card, the dashboard opened by the notch) leaves Linux out.
+ */
+export function notchMachine(sidecar: { os?: string }): boolean {
+  return sidecar.os !== 'linux';
+}
+
 export interface AttachNotchOptions {
   /** The page the notch shows. It must be on the brain's own origin. */
   pageUrl?: string;
@@ -207,7 +216,7 @@ export function attachNotch(port: NotchSidecarPort, options: AttachNotchOptions)
         if (surface !== 'window' || !options.pageUrl) return;
         // No notch on Linux (owner, 10 Dec 2026): its window cannot be shaped
         // or clicked through there. An older Linux app still says "window".
-        if (sidecar.os === 'linux') {
+        if (!notchMachine(sidecar)) {
           log(`[notch] "${sidecar.name}" runs on Linux, where there is no notch`);
           return;
         }

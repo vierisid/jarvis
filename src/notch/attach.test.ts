@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { NOTCH_BACK_MOST, NOTCH_BACK_WITHIN_MS, NOTCH_CAPABILITY, NOTCH_REOPEN_AFTER_MS, NOTCH_REOPEN_APART_MS, NOTCH_SPAWN_AGAIN_MS, attachNotch, createNotchReopen, type NotchSidecar, type NotchSidecarPort } from './attach.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { NOTCH_BACK_MOST, NOTCH_BACK_WITHIN_MS, NOTCH_CAPABILITY, NOTCH_REOPEN_AFTER_MS, NOTCH_REOPEN_APART_MS, NOTCH_SPAWN_AGAIN_MS, attachNotch, createNotchReopen, notchMachine, type NotchSidecar, type NotchSidecarPort } from './attach.ts';
 
 /** A sidecar manager that records what it is asked to do. */
 function fakePort(answer: () => Promise<unknown> = async () => ({ configured: true, enabled: true, surface: 'none' })) {
@@ -253,5 +255,25 @@ describe('a page whose sign-in has ended is opened again', () => {
     const h = reopener([new Error('Sidecar not connected')]);
     expect(await h.reopen.closed('s1')).toBe(false);
     expect(h.calls).toEqual(['notch.spawn']);
+  });
+});
+
+// Review 3 H4: what goes to every machine for the notch leaves Linux out.
+describe('machines that can have the notch', () => {
+  test('every machine but a Linux one; an app that did not say is not left out', () => {
+    expect(notchMachine({ os: 'linux' })).toBe(false);
+    expect(notchMachine({ os: 'windows' })).toBe(true);
+    expect(notchMachine({ os: 'darwin' })).toBe(true);
+    expect(notchMachine({})).toBe(true);
+  });
+
+  // A source check: the two loops sit deep in startNotch, behind day one and the asks, where no stand-in reaches.
+  test('the installed card and the dashboard opened for no machine in particular go only to those machines', () => {
+    const src = readFileSync(join(import.meta.dir, '..', 'daemon', 'notch-wiring.ts'), 'utf8');
+    const dashboard = src.slice(src.indexOf('const notchOpenDashboard'), src.indexOf("'notch.open_dashboard'", src.indexOf('const notchOpenDashboard')));
+    expect(dashboard).toContain('getConnectedSidecars().filter(notchMachine)');
+    const card = src.slice(src.indexOf('card: {'), src.indexOf('hide:', src.indexOf('card: {')));
+    expect(card).toContain('getConnectedSidecars().filter(notchMachine)');
+    expect(card).toContain("'panel.spawn'");
   });
 });
