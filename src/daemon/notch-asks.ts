@@ -337,6 +337,7 @@ function turnDoor(transport: BriefChatTransport, db: Database, attachments: () =
     // turn's standing, such as opening an app without asking.
     onEvent: (listener) => transport.onEvent((event) => outsideBriefTurn(() => listener(event))),
     mark(turn, text) { addMessage(turn.conversationId, { role: 'assistant', content: text }); },
+    turnsInHistory: (conversationId) => transport.repository.turnsInHistory(conversationId),
     look(turn) {
       let stored;
       try { stored = transport.repository.get(turn); } catch { return null; }

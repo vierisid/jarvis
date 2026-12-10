@@ -496,13 +496,15 @@ What holds for all of them:
     A new request started clean, though what a page or a file had said a
     moment ago was still in the conversation: text hidden there could act
     in the next request with nothing asked. Asked whether to close that,
-    he said yes. So the last 20 turns of the conversation, no older
-    than 12 hours, hand on what they read (`carried` in `asks.ts`,
-    `turnsOf` in `ledger.ts`, `TurnStanding.earlier`); only turns of that
-    conversation are counted, where the last 21 instructions of any kind
-    were, so a turn could fall out behind the notch's own commands (review
-    of 7 December 2026), and one whose reads are not known is taken as
-    having read. With anything handed on, the turn counts as having read
+    he said yes. So the turns whose messages are still in the history
+    the model reads back (its last 80 messages, however old) hand on what
+    they read, a dashboard turn sent into the notch's conversation too
+    (owner, 10 Dec 2026: the carried window equals the model's history
+    rows; it was the last 20 notch turns, no older than 12 hours)
+    (`carried` in `asks.ts`, `turnsInHistory` in `vault/chat-turns.ts`,
+    `TurnStanding.earlier`); a line no turn wrote is none, and a turn
+    whose reads are not known (a dashboard turn, one from before a
+    restart) is taken as having read. With anything handed on, the turn counts as having read
     outside content from its first step, for what is held to his words: a
     send, and what guards the machine. It does not count for a click
     nothing can look at, which is asked about for what the turn itself

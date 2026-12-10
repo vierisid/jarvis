@@ -25,6 +25,9 @@ const MAX_PENDING_TURNS = 32;
 const MAX_OUTPUT_CHARS = 256_000;
 
 /** All writes are synchronous SQLite transactions, including message/event/terminal commits. */
+/** How many messages of a conversation a turn's model reads back (`historyWithForwards`). */
+export const HISTORY_MESSAGES = 80;
+
 export class ChatTurnRepository {
   readonly conversations: ConversationRepository;
   readonly attachments: ChatAttachmentRepository;
@@ -170,7 +173,7 @@ export class ChatTurnRepository {
       EXISTS (SELECT 1 FROM brief_chat_turns b WHERE b.conversation_id = conversation_messages.conversation_id
         AND (b.user_message_id = conversation_messages.id OR b.assistant_message_id = conversation_messages.id)) AS brief FROM conversation_messages
       WHERE conversation_id = ? AND role IN ('user', 'assistant') AND id NOT IN (?, ?)
-      ORDER BY created_at DESC, id DESC LIMIT 80`).all(turn.conversationId, turn.userMessageId, turn.assistantMessageId).reverse();
+      ORDER BY created_at DESC, id DESC LIMIT ${HISTORY_MESSAGES}`).all(turn.conversationId, turn.userMessageId, turn.assistantMessageId).reverse();
     // The guest's turns in their channel thread: what they wrote, and the
     // replies a tool-less model they could steer gave them.
     const guest = (row: typeof rows[number]) => guestConversation && row.forwarded !== 1 && row.brief !== 1;
@@ -181,6 +184,19 @@ export class ChatTurnRepository {
       holdsForward: rows.some((row) => row.forwarded === 1),
       holdsGuest: rows.some(guest),
     };
+  }
+
+  /**
+   * The turns whose messages a turn started now would read back: the Brief turns that wrote any of the last
+   * `HISTORY_MESSAGES` messages of the conversation, the same rows `historyWithForwards` reads, newest first and
+   * each once. (A message no turn wrote, such as a line the notch marks after a turn that did not finish, is none.)
+   */
+  turnsInHistory(conversationId: string): string[] {
+    const rows = this.db.query<{ turnId: string | null }, [string]>(`SELECT (SELECT b.turn_id FROM brief_chat_turns b
+        WHERE b.conversation_id = m.conversation_id AND (b.user_message_id = m.id OR b.assistant_message_id = m.id) LIMIT 1) AS turnId
+      FROM conversation_messages m WHERE m.conversation_id = ? AND m.role IN ('user', 'assistant')
+      ORDER BY m.created_at DESC, m.id DESC LIMIT ${HISTORY_MESSAGES}`).all(conversationId);
+    return [...new Set(rows.flatMap((row) => (row.turnId ? [row.turnId] : [])))];
   }
 
   /** Whether a conversation is a Telegram or Discord thread: without an owner check, a guest's (fail closed). */

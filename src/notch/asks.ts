@@ -49,9 +49,11 @@ export const NOTCH_SHEET_LINES = 60;
 export const NOTCH_LEDGER_ROWS = 40;
 
 /**
- * How far back the turns of a conversation are taken to be still in what the assistant reads: the last 20
- * instructions, and nothing older than 12 hours. What they read from outside goes with the next turn (the
- * owner, 3 December 2026; authority/standing.ts, `earlier`).
+ * How far back the turns of a conversation are taken to be still in what the assistant reads: the turns whose
+ * messages are in the history the model reads back (`NotchTurnDoor.turnsInHistory`; owner, 10 Dec 2026: the
+ * carried window equals the model's history rows). What they read from outside goes with the next turn (the
+ * owner, 3 December 2026; authority/standing.ts, `earlier`). Only where the door cannot say: the last 20
+ * instructions of the notch's own ledger, and nothing older than 12 hours.
  */
 export const NOTCH_CARRIED_TURNS = 20;
 export const NOTCH_CARRIED_MS = 12 * 60 * 60_000;
@@ -113,6 +115,11 @@ export interface NotchTurnDoor {
   onEvent(listener: (event: BriefChatEvent) => void): () => void;
   /** Where a turn stands now, and its whole stored reply. Null when there is no such turn. */
   look(turn: BriefTurnRef): { state: BriefTurnState; text: string; error?: { code: string; message: string } } | null;
+  /**
+   * The ids of the turns whose messages a turn started now in this conversation would read back in its history,
+   * newest first: the notch's and any other (a dashboard turn sent into it).
+   */
+  turnsInHistory?(conversationId: string): readonly string[];
   /**
    * Writes one line into the conversation after a turn that did not finish,
    * so that the next turn's model does not take the unanswered request for
@@ -1620,11 +1627,24 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
    * What the turns before this one, in the same conversation, read from outside. The owner, 3 December 2026: a
    * new request started clean, though what a page or a file had said a moment ago was still in the
    * conversation, where a hidden instruction could act in the next request with nothing asked. Asked whether
-   * to close that: yes. So the last instructions of the conversation (`NOTCH_CARRIED_TURNS`,
-   * `NOTCH_CARRIED_MS`) hand on what they read. One whose reads are not known is taken as having read.
+   * to close that: yes. So the turns still in the history the model reads back hand on what they read (owner,
+   * 10 Dec 2026: the same window as the history, by its rows, with no age limit; a dashboard turn in this
+   * conversation counts too). One whose reads are not known (a dashboard turn, one from before a restart) is
+   * taken as having read.
    */
   const carried = (id: string, conversationId: string): string[] => {
     const marks = new Set<string>();
+    const turns = door();
+    if (turns?.turnsInHistory) {
+      let ids: readonly string[];
+      try { ids = turns.turnsInHistory(conversationId); } catch { return [NOTCH_CARRIED_UNKNOWN]; }
+      for (const turnId of ids) {
+        if (turnId === `notch-${id}`) continue;
+        const read = turnOutsideRead(turnId);
+        if (read === null) marks.add(NOTCH_CARRIED_UNKNOWN); else for (const mark of read) marks.add(mark);
+      }
+      return [...marks];
+    }
     let rows: NotchAskRow[] = [];
     // The last turns of this conversation: those of another, and what was no turn, are not counted among them.
     try { rows = ledger.turnsOf(conversationId, Date.now() - NOTCH_CARRIED_MS, NOTCH_CARRIED_TURNS, id); } catch { return [NOTCH_CARRIED_UNKNOWN]; }

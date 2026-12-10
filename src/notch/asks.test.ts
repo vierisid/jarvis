@@ -2804,4 +2804,26 @@ describe('what the turns before read goes with the next, counted among that conv
     expect(earlier[1]).toEqual([NOTCH_CARRIED_UNKNOWN]);
     expect(earlier[0]).toEqual([]);
   });
+
+  // R2-4 (owner, 10 December 2026): the window is the history the model reads back, by its rows. A dashboard turn sent into
+  // the notch's conversation, or a notch turn older than 12 hours still in that history, hands on what it read; one whose reads
+  // are not known here is taken as having read.
+  test('the turns in the model\'s history are the ones counted, a dashboard turn and an old one too', async () => {
+    const h = harness();
+    const asked: string[] = [];
+    let history: string[] = ['dash-turn-1', 'notch-from-yesterday'];
+    h.door.door.turnsInHistory = (conversationId) => { asked.push(conversationId); return history; };
+    await h.type('now send it');
+    await settle();
+    expect(asked).toEqual(['conv-notch']);
+    expect(h.door.earlier()).toEqual([[NOTCH_CARRIED_UNKNOWN]]);
+    h.door.end(h.door.running());
+    await settle();
+    for (let i = 0; i < 5 && h.line(); i++) await h.answer('done');
+    // Nothing in the history: nothing is handed on, whatever the notch's own ledger holds.
+    history = [];
+    await h.type('and to Anna');
+    await settle();
+    expect(h.door.earlier()).toEqual([[NOTCH_CARRIED_UNKNOWN], []]);
+  });
 });
