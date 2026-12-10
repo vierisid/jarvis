@@ -251,7 +251,7 @@ describe('why nothing was looked at', () => {
   });
 });
 
-function harness(options: { modelReady?: NotchLookDeps['modelReady']; talking?: () => boolean; paused?: () => boolean; shown?: NotchLookDeps['shown']; captureOn?: NotchLookDeps['captureOn']; mayKeep?: NotchLookDeps['mayKeep'] } = {}) {
+function harness(options: { modelReady?: NotchLookDeps['modelReady']; talking?: () => boolean; paused?: () => boolean; shown?: NotchLookDeps['shown']; captureOn?: NotchLookDeps['captureOn']; mayKeep?: NotchLookDeps['mayKeep']; seen?: NotchLookDeps['seen'] } = {}) {
   let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
   const pushed: NotchToPage[] = [];
   const port: NotchSurfacePort = {
@@ -276,7 +276,7 @@ function harness(options: { modelReady?: NotchLookDeps['modelReady']; talking?: 
     { onEvent: (listener) => { fromApp = listener; }, onSidecarDisconnected: (listener) => { gone = listener; } },
     {
       inbox, ask: (words, files) => { asked.push({ text: words, files }); }, talking: () => options.talking?.() ?? false,
-      modelReady: options.modelReady, paused: options.paused, shown: options.shown, captureOn: options.captureOn, mayKeep: options.mayKeep, graceMs: 20, takeMs: 60, log: (line) => logs.push(line),
+      modelReady: options.modelReady, paused: options.paused, shown: options.shown, captureOn: options.captureOn, mayKeep: options.mayKeep, seen: options.seen, graceMs: 20, takeMs: 60, log: (line) => logs.push(line),
     });
   const line = (): NotchLine | null => surface.current().line;
   const send = (payload: Record<string, unknown>, bytes?: Uint8Array, sidecarId = 'pc'): void =>
@@ -416,6 +416,16 @@ describe('a look the brain does not keep', () => {
     words.begun();
     words.taken([{ kind: 'text', name: '1,284' }], {}, 'L1', PNG, WINDOW);
     expect(await words.look.files('pc')).toBeNull();
+  });
+
+  test('a look that is refused or not kept does not blink the shutter', async () => {
+    for (const options of [{ captureOn: () => false }, { mayKeep: () => false }, { mayKeep: () => false, paused: () => true }, {}]) {
+      let blinks = 0;
+      const h = harness({ ...options, seen: () => { blinks++; } });
+      h.begun();
+      h.taken([{ kind: 'text', name: '1,284' }], {}, 'L1', PNG, WINDOW);
+      expect([Object.keys(options).join(','), blinks]).toEqual([Object.keys(options).join(','), Object.keys(options).length === 0 ? 1 : 0]);
+    }
   });
 
   test('in an app on the never-watch list, or while looking away: refused, and nothing of it goes on', async () => {

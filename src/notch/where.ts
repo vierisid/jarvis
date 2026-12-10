@@ -106,8 +106,12 @@ export interface NotchWhere {
    * Whether something a desktop app captured about `app` may be kept. False
    * while that machine looks away, while the app is on its list, and while
    * asleep: a capture that left before the desktop app knew is dropped here.
+   * `taken`: `app` is the one the capture was taken in, not a guess from the
+   * window last told to be in front. Then only that app is judged: the front
+   * window's looking-away mark may be stale (it was switched away from just
+   * now), and the desktop app refuses a window it looks away in itself.
    */
-  mayKeep(sidecarId: string, app?: string | null): boolean;
+  mayKeep(sidecarId: string, app?: string | null, taken?: boolean): boolean;
   /** Whether the person's hands are still on the machine in front, as last told. */
   still(): boolean;
   /**
@@ -407,11 +411,11 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
     }
   }
 
-  function mayKeep(sidecarId: string, app?: string | null): boolean {
+  function mayKeep(sidecarId: string, app?: string | null, taken = false): boolean {
     if (deps.asleep()) return false;
     const now = seen.get(sidecarId);
     if (!now) return true;
-    if (now.look) return false;
+    if (now.look && !(taken && app)) return false;
     const key = notchAppKey(app);
     return !(key && now.never.includes(key));
   }

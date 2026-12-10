@@ -373,8 +373,9 @@ export interface NotchLookDeps {
   /** A look was taken and read: the notch blinks, as a shutter does, and swallows it. */
   seen?: () => void;
   /**
-   * Whether the screen may be captured at all (the dashboard's switch), and whether what is in front of that
-   * desktop app may be kept (./where.ts: not asleep, not looking away, not an app on the never-watch list).
+   * Whether the screen may be captured at all (the dashboard's switch), and whether what was captured in `app`
+   * on that desktop app may be kept (./where.ts: not asleep, not an app on the never-watch list, and, when the
+   * look names no app, not looking away).
    * Checked here as well as on the desktop app, so an older or stale desktop app that still captures sends
    * nothing on: such a look is refused. Taken as yes when not given.
    */
@@ -558,13 +559,15 @@ export function attachNotchLook(port: NotchLookPort, deps: NotchLookDeps): Notch
       try { body = parseNotchLookBody(Buffer.from(binary.data, 'base64')); } catch { body = null; }
     }
     // The brain's own say on watching: a look the desktop app should not have taken goes no further.
+    let dropped = false;
     if (!refused) {
       let off = false;
       let kept = true;
       try { off = deps.captureOn?.() === false; } catch { off = true; }
       try { kept = off || deps.mayKeep?.(sidecarId, body?.app ?? '') !== false; } catch { kept = false; }
       // Nothing of it is kept. While everything is stopped that is what is said (answer), not why it was not kept.
-      if (off || !kept) { body = null; if (!deps.paused?.()) refused = off ? 'off' : 'kept'; }
+      dropped = off || !kept;
+      if (dropped) { body = null; if (!deps.paused?.()) refused = off ? 'off' : 'kept'; }
     }
     // Counts, never what was read.
     log(`[notch] a look was told: ${how}, ${refused ? `refused (${refused})` : `${body?.things.length ?? 0} thing(s), ${body?.around.length ?? 0} name(s) round them, picture ${body?.picture?.length ?? 0} bytes, window ${body?.window?.length ?? 0} bytes`}`);
@@ -575,7 +578,8 @@ export function attachNotchLook(port: NotchLookPort, deps: NotchLookDeps): Notch
       id, how, refused, app: body?.app ?? '', title: body?.title ?? '', around: body?.around ?? [], things: body?.things ?? [],
       picture: body?.picture ?? null, window: body?.window ?? null, ...(place ? { at: place } : {}),
     };
-    if (!refused) { try { deps.seen?.(); } catch { /* a sign, and nothing depends on it */ } }
+    // The shutter only for a look that was taken: one that was refused or not kept was not.
+    if (!refused && !dropped) { try { deps.seen?.(); } catch { /* a sign, and nothing depends on it */ } }
     let taken = false;
     try { taken = deps.shown?.(sidecarId, look.looked) === true; } catch (error) {
       log(`[notch] a look could not be held: ${error instanceof Error ? error.message : String(error)}`);
@@ -658,7 +662,7 @@ export function notchLookFeature(given: { port: NotchLookPort; modelReady?: Notc
         // The blink is the shutter, and what was circled is swallowed.
         seen: () => ctx.surface.act({ gesture: 'blink', kick: 230 }),
         ...(given.captureOn ? { captureOn: given.captureOn } : {}),
-        ...(where ? { mayKeep: (sidecarId: string, app: string) => where.mayKeep(sidecarId, app) } : {}),
+        ...(where ? { mayKeep: (sidecarId: string, app: string) => where.mayKeep(sidecarId, app, true) } : {}),
         log: ctx.log,
       });
       return { api, stop: () => api.stop() };

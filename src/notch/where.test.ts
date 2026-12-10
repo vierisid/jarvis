@@ -325,6 +325,20 @@ describe('the second door for what a desktop app captured', () => {
     expect(h.where.mayKeep('pc', 'notepad')).toBe(false);
   });
 
+  // Review of the R7-5 fix: a look names the app it was taken in. The front window's looking-away mark, which may be
+  // stale just after switching away from it, does not refuse it; the app's own place on the list still does, and so
+  // does sleep.
+  test('a capture that names the app it was taken in is judged by that app, not by the window last told', () => {
+    const h = harness();
+    h.tell({ ...notepad, never: ['steam'], look: 'password' });
+    expect(h.where.mayKeep('pc', 'notepad')).toBe(false);
+    expect(h.where.mayKeep('pc', 'notepad', true)).toBe(true);
+    expect(h.where.mayKeep('pc', 'Steam.exe', true)).toBe(false);
+    expect(h.where.mayKeep('pc', '', true)).toBe(false);
+    h.sleep(true);
+    expect(h.where.mayKeep('pc', 'notepad', true)).toBe(false);
+  });
+
   test('the brain asks it before keeping a capture, a window change or an idle report, and nothing else', () => {
     try {
       const asked: string[] = [];
