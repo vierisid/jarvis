@@ -874,8 +874,12 @@ interface ReadCommand {
   texts: string[];
   /** For each of `texts`, what is fed into it: its here-document, or what the part before pipes in. */
   fed: (string | null)[];
-  /** For each of `texts`, the part whose output a pipe hands it (`Get-Service WinDefend | Stop-Service`), or null: not piped into. */
-  pipedFrom: (string | null)[];
+  /**
+   * For each of `texts`, its pipeline up to a `;`, `&&` or `||` and its place in it: the parts before it are
+   * `line.slice(0, at)` (`Get-Service | ? Name -eq WinDefend | Stop-Service`: Get-Service, then the Where-Object part).
+   * One list is shared by the parts of a pipeline, so a long line is read in a time that grows with its length.
+   */
+  pipedFrom: { line: string[]; at: number }[];
   inner: string[];
   runs: Invocation[];
   unread: boolean;
@@ -1172,6 +1176,8 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
   // What the part before sends on through a pipe: what `echo` writes, what `base64 -d` decodes, a here-document `cat` writes; and
   // where that here-document stands in the line.
   let piped: string | null = null;
+  /** The parts of the pipeline being read, in order (`pipedFrom`). */
+  let pipeline: string[] = [];
   let pipedSpans: [number, number][] = [];
   // Whether what is piped on is text the line gave, made into something not read here: decoded from base64 too long to read, or
   // turned by a program that is no keeper (`echo ... | rev | sh`, `| tr a-z n-za-m | sh`).
@@ -1231,7 +1237,9 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
     into.literal.push(segment.literal === true);
     into.contained.push(into.inContainer);
     into.fed.push(body ?? piped);
-    into.pipedFrom.push(index > 0 && parts[index - 1]!.pipe === true ? armless(parts[index - 1]!.text) : null);
+    if (!(index > 0 && parts[index - 1]!.pipe === true)) pipeline = [];
+    into.pipedFrom.push({ line: pipeline, at: pipeline.length });
+    pipeline.push(part);
     if (depth > 0) into.inner.push(part);
     const run = runs[index]!;
     if (loose[index] || (run !== null && !keepsOnly(run, part) && !LOOKS.has(run.program))) into.lastRun = into.texts.length - 1;
@@ -2626,20 +2634,54 @@ const serviceNamed = (args: readonly string[]): string[] => {
 /** PowerShell's own short names of the commands the guard reader knows by their long ones. */
 const PS_ALIAS: Readonly<Record<string, string>> = { spsv: 'stop-service', gsv: 'get-service', sp: 'set-itemproperty', rp: 'remove-itemproperty' };
 
-/** A guard's service by its whole name, as a word of a command (`WinDefend`, `"MpsSvc"`). */
-const GUARD_SERVICE_NAME = /^["']?(?:WinDefend|MpsSvc|SecurityHealthService|wscsvc|Sense|firewalld|ufw|apparmor|auditd)["']?$/i;
+/** The guards' services, each by its name and the names Windows shows for it, with the name the guard reader knows it by. */
+const GUARD_SERVICES: readonly (readonly [string, readonly string[]])[] = [
+  ['WinDefend', ['WinDefend', 'Microsoft Defender Antivirus Service', 'Windows Defender Antivirus Service', 'Windows Defender Service']],
+  ['MpsSvc', ['MpsSvc', 'Windows Defender Firewall', 'Windows Firewall']],
+  ['SecurityHealthService', ['SecurityHealthService', 'Windows Security Service']],
+  ['wscsvc', ['wscsvc', 'Security Center']],
+  ['Sense', ['Sense', 'Windows Defender Advanced Threat Protection Service', 'Microsoft Defender for Endpoint Service']],
+  ['firewalld', ['firewalld']], ['ufw', ['ufw']], ['apparmor', ['apparmor']], ['auditd', ['auditd']],
+];
+
+/** The guard's service a word names: by its name or a shown name, whole, or by a wildcard that matches one (`Win*`, `*Defender*`). */
+function guardServiceNamed(word: string): string | null {
+  const wild = /[*?]/.test(word);
+  const pattern = wild ? new RegExp(`^${word.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 'i') : null;
+  for (const [service, names] of GUARD_SERVICES) {
+    if (names.some((name) => (pattern ? pattern.test(name) : name.toLowerCase() === word.toLowerCase()))) return service;
+  }
+  return null;
+}
 
 /**
- * The guards' services a part piped into Stop-Service or Set-Service hands on: those `Get-Service` names
- * (`Get-Service WinDefend | Stop-Service`), or names written out in quotes (`"WinDefend" | Stop-Service`). None for any other part.
+ * The guards' services the parts of a pipeline before Stop-Service or Set-Service hand on, read from every stage up to a `;`,
+ * `&&` or `||`: a name, a shown name or a wildcard as a word or in quotes, in `Get-Service`, a filter (`? Name -eq WinDefend`,
+ * `Where-Object {$_.Name -like "WinDef*"}`), a WMI query (`-Filter "Name='WinDefend'"`) or names written out
+ * (`"WinDefend" | Stop-Service`). A variable piped in (`$s | Stop-Service`) is read as what it was set to on the line
+ * (`$s = Get-Service WinDefend`). `texts`: the parts of the line, to find that.
  */
-function servicesFed(feeder: string | null): string[] {
-  if (feeder === null) return [];
-  const run = invocation(feeder);
-  const names = run && /^(?:get-service|gsv)$/.test(run.program)
-    ? [...valuesOf(run.args, /^-Name$/i), ...positionals(run.args, ['-Name', '-DisplayName', '-ComputerName', '-Include', '-Exclude', '-DependentServices', '-RequiredServices'])]
-    : /^\s*(?:(?:"[\w-]+"|'[\w-]+')\s*,?\s*)+$/.test(feeder) ? feeder.split(',') : [];
-  return names.flatMap((name) => name.split(',')).map((name) => name.trim()).filter((name) => GUARD_SERVICE_NAME.test(name));
+function servicesFed(stages: readonly string[], texts: readonly string[]): string[] {
+  const found = new Set<string>();
+  const read = (stage: string, depth: number): void => {
+    // A part read by cmd's rules too runs on past a `;`: only what is after the last one is in this pipeline.
+    const own = stage.split(/;|&&|\|\|/).pop() ?? '';
+    const variable = /^\s*\$(\w+)\s*$/.exec(own);
+    if (variable && depth === 0) {
+      const set = new RegExp(`^\\s*\\$${variable[1]}\\s*=\\s*(.+)$`, 'i');
+      for (const text of texts) { const value = set.exec(text); if (value) read(value[1]!, 1); }
+      return;
+    }
+    const quoted = [...own.matchAll(/"([^"]*)"|'([^']*)'/g)].map((match) => match[1] ?? match[2] ?? '');
+    const words = own.split(/[\s=(){},"'|]+/).map((word) => word.replace(/^\$_\./, ''));
+    for (const word of [...quoted, ...words]) {
+      if (!word || word === '?') continue;
+      const service = guardServiceNamed(word);
+      if (service) found.add(service);
+    }
+  };
+  for (const stage of stages) read(stage, 0);
+  return [...found];
 }
 
 /** The guards a command changes, and who it makes an administrator (`''`: somebody it does not say). */
@@ -2684,11 +2726,21 @@ export function commandGuardsMade(command: unknown, shell: CommandShell = localS
       kinds.add('admins');
       admins.push(...made);
     }
-    // `Get-Service WinDefend | Stop-Service`: a service stopped that names none itself is the one the part before it hands on.
-    // (Only a pipe hands it on: after `;` the part before is another command.)
-    const fed = servicesFed(read.pipedFrom[index] ?? null);
-    if (!looks && /^(?:stop-service|spsv|set-service)$/.test(run.program) && GUARD_CHANGE.test(form) && !GUARD_SERVICE.test(form) && !SECURITY_SETTING.test(form)
-      && !run.args.some((word) => /^-(?:Name|InputObject)$/i.test(word)) && serviceNamed(run.args).length === 0 && fed.length > 0) {
+    // `Get-Service WinDefend | Stop-Service`: a service stopped that names none itself is one the pipeline before it hands on.
+    // (Only a pipe hands it on: after `;` the part before is another command.) So is each one stopped in a ForEach
+    // block it is handed to (`... | % { Stop-Service $_ }`).
+    // (The block is read as a part of its own after the ForEach part: what is handed to it is what the ForEach is handed.)
+    // Read only for a part that stops or disables a service, so a long line of other parts costs nothing here.
+    const stopper = /^(?:stop-service|spsv|set-service)$/.test(run.program);
+    const each = stopper && index > 0 && run.args.some((word) => /^\$(?:_|PSItem)$/i.test(word)) ? invocation(read.texts[index - 1]!) : null;
+    const inEach = each !== null && /^(?:%|foreach-object|foreach)$/.test(each.program);
+    const stops = stopper && GUARD_CHANGE.test(form) && !GUARD_SERVICE.test(form) && !SECURITY_SETTING.test(form)
+      && !run.args.some((word) => /^-(?:Name|InputObject)$/i.test(word))
+      && serviceNamed(run.args).filter((word) => !(inEach && /^\$(?:_|PSItem)$/i.test(word))).length === 0;
+    const piped = stops ? read.pipedFrom[inEach ? index - 1 : index] : undefined;
+    // (The last 32 stages: no pipeline written by hand is longer, and a line of thousands is not read again for each.)
+    const fed = piped ? servicesFed(piped.line.slice(Math.max(0, piped.at - 32), piped.at).reverse(), read.texts) : [];
+    if (!looks && stops && fed.length > 0) {
       for (const kind of guardKindsIn(fed.join(' '))) kinds.add(kind);
     }
     for (const kind of guardsByTool(run, text)) {

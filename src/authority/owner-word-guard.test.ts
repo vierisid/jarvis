@@ -197,6 +197,9 @@ describe('what guards the machine, in every form (S3)', () => {
       ['quoted spaces after a redirect', (n: number) => `cat >${'"   "'.repeat(n / 5)}`],
       ['a brace never closed', (n: number) => `{${','.repeat(n)}`],
       ['the same text written to many files not read', (n: number) => `printf "${'\\n'.repeat(n / 4)}"${' | tee $F'.repeat(n / 20)}`],
+      // The pipeline before a stopped service is read back (review B2): not again in full for each part.
+      ['a long pipeline of services stopped', (n: number) => `Get-Service Win*${' | ? Name -eq WinDefend | Stop-Service'.repeat(n / 40)}`],
+      ['many variables piped into Stop-Service', (n: number) => `$s = Get-Service WinDefend${'; $s | Stop-Service'.repeat(n / 20)}`],
     ] as const) {
       // The best of five runs of each length, the two lengths taken in turn after one run of each to warm up: one
       // run of a millisecond or two is mostly the machine's noise (a loaded machine made 1 ms, then 15 ms of a line
@@ -401,6 +404,17 @@ describe('missed changes of a guard, and remote access, disk encryption and boot
     ['remote', 'Set-WSManQuickConfig -Force'], ['remote', 'Remove-ItemProperty -Path "HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server" -Name fDenyTSConnections'],
     ['remote', "sp 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' fDenyTSConnections 0"], ['boot', 'bcdedit -set testsigning on'],
     ['antivirus', 'spsv WinDefend'], ['antivirus', 'gsv WinDefend | spsv'],
+    // The whole pipeline before Stop-Service is read, up to a `;`, `&&` or `||` (B2), and a variable set on the line.
+    ['antivirus', 'Get-Service | ? Name -eq WinDefend | Stop-Service'], ['antivirus', 'Get-Service | Where-Object {$_.Name -eq "WinDefend"} | Stop-Service -Force'],
+    ['antivirus', 'Get-Service | Where Name -eq WinDefend | Stop-Service'], ['antivirus', 'Get-Service | Where-Object -Property Name -eq WinDefend | Stop-Service'],
+    ['antivirus', 'Get-Service | ? Name -eq WinDefend | Set-Service -StartupType Disabled'], ['antivirus', 'Get-Service -Include WinDefend | Stop-Service'],
+    ['antivirus', 'Get-WmiObject Win32_Service -Filter "Name=\'WinDefend\'" | Stop-Service'], ['antivirus', '$s = Get-Service WinDefend; $s | Stop-Service'],
+    ['antivirus', '(Get-Service WinDefend) | Stop-Service'],
+    // A shown name, a wildcard, a middle stage, a ForEach block (B3).
+    ['antivirus', 'Get-Service -DisplayName "*Defender*" | Stop-Service'], ['firewall', 'Get-Service -DisplayName "Windows Defender Firewall" | Stop-Service'],
+    ['antivirus', 'Get-Service Win* | Stop-Service'], ['antivirus', 'Get-Service WinDefend | Where-Object Status -eq Running | Stop-Service'],
+    ['antivirus', 'Get-Service WinDefend | % { Stop-Service $_ }'], ['antivirus', 'Get-Service WinDefend | ForEach-Object { Stop-Service $_ -Force }'],
+    ['antivirus', 'Get-Service | ?{$_.Name -like "WinDef*"} | Stop-Service'],
   ];
   const KEEPS = [
     'wevtutil sl Security /ms:1048576', 'wevtutil qe Security /c:5', 'Get-Service Spooler | Stop-Service', 'Get-Service WinDefend; Get-Service Spooler | Stop-Service', 'Get-Service WinDefend', 'cat /etc/pam.d/sudo', 'passwd', 'passwd leo',
@@ -408,6 +422,9 @@ describe('missed changes of a guard, and remote access, disk encryption and boot
     'Set-ItemProperty -Path "HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server" -Name fDenyTSConnections -Value 1', 'winrm enumerate winrm/config/listener',
     'reg query "HKLM\\System\\CurrentControlSet\\Control\\Terminal Server" /v fDenyTSConnections',
     "sp 'HKLM:\\System\\CurrentControlSet\\Control\\Terminal Server' fDenyTSConnections 1", 'gsv Spooler | spsv',
+    'Get-Service | ? Status -eq Running | Select Name', 'Get-Service WinDefend | Select-Object Status', 'Get-Service Spooler | % { Stop-Service $_ }',
+    'Get-Service WinDefend | Start-Service', '$s = Get-Service WinDefend; $t | Stop-Service', 'Get-Service | Where-Object {$_.Name -like "Print*"} | Stop-Service',
+    'Get-Service WinDefend && Get-Service Spooler | Stop-Service',
     'manage-bde -status', 'manage-bde -on C:', 'Get-BitLockerVolume', 'fdesetup status', 'bcdedit /enum', 'bcdedit /set testsigning off',
   ];
 
