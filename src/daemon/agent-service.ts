@@ -37,6 +37,7 @@ import { AgentOrchestrator } from '../agents/orchestrator.ts';
 import { loadRole } from '../roles/loader.ts';
 import { ToolRegistry } from '../actions/tools/registry.ts';
 import { scopeSystemNote, type TurnToolScope } from '../actions/tools/tool-scope.ts';
+import { withTurnScopeId } from '../actions/tools/turn-scope-store.ts';
 import { desktopOffSystemNote, screenAwarenessOffSystemNote } from '../actions/tools/desktop-guard.ts';
 import { BUILTIN_TOOLS, browser } from '../actions/tools/builtin.ts';
 import { createDelegateTool, type DelegateToolDeps } from '../actions/tools/delegate.ts';
@@ -406,7 +407,7 @@ export class AgentService implements Service, IAgentService {
       // Note: orchestrator already adds assistant response to history
       // Run extraction and learning in parallel, wait for both to settle
       await Promise.allSettled([
-        this.extractKnowledge(text, fullText).catch((err) =>
+        this.extractKnowledge(text, fullText, scope).catch((err) =>
           console.error('[AgentService] Extraction error:', err instanceof Error ? err.message : err)
         ),
         this.learnFromInteraction(text, fullText, channel).catch((err) =>
@@ -516,7 +517,7 @@ export class AgentService implements Service, IAgentService {
 
     const onComplete = async (fullText: string): Promise<void> => {
       await Promise.allSettled([
-        this.extractKnowledge(text, fullText).catch((err) =>
+        this.extractKnowledge(text, fullText, scope).catch((err) =>
           console.error('[AgentService] Extraction error:', err instanceof Error ? err.message : err)
         ),
         this.learnFromInteraction(text, fullText, channel).catch((err) =>
@@ -598,7 +599,7 @@ export class AgentService implements Service, IAgentService {
 
         const onComplete = async (fullText: string): Promise<void> => {
           await Promise.allSettled([
-            this.extractKnowledge(text, fullText).catch((err) =>
+            this.extractKnowledge(text, fullText, scope).catch((err) =>
               console.error('[AgentService] Extraction error:', err instanceof Error ? err.message : err)
             ),
             this.learnFromInteraction(text, fullText, channel).catch((err) =>
@@ -658,7 +659,7 @@ export class AgentService implements Service, IAgentService {
 
         // Run extraction and learning in parallel (non-blocking but tracked)
         Promise.allSettled([
-          this.extractKnowledge(text, response).catch((err) =>
+          this.extractKnowledge(text, response, scope).catch((err) =>
             console.error('[AgentService] Extraction error:', err instanceof Error ? err.message : err)
           ),
           this.learnFromInteraction(text, response, channel).catch((err) =>
@@ -1500,11 +1501,12 @@ export class AgentService implements Service, IAgentService {
     return context;
   }
 
-  private async extractKnowledge(userMessage: string, assistantResponse: string): Promise<void> {
+  private async extractKnowledge(userMessage: string, assistantResponse: string, scope?: TurnToolScope | null): Promise<void> {
     // Follow-up work, not a new turn: it re-sends text the turn already sent,
     // and tagging it as the person's own would count those words twice
-    // (src/llm/origin.ts).
-    return runWithOrigin('background', () => this.extractKnowledgeFromTurn(userMessage, assistantResponse));
+    // (src/llm/origin.ts). Under the turn's own scope: a commitment it finds
+    // is stamped as the turn's tool row is, so the two are one (#571).
+    return withTurnScopeId(scope?.id, () => runWithOrigin('background', () => this.extractKnowledgeFromTurn(userMessage, assistantResponse)));
   }
 
   private async extractKnowledgeFromTurn(userMessage: string, assistantResponse: string): Promise<void> {
