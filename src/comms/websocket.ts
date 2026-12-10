@@ -653,6 +653,14 @@ export class WebSocketServer {
 
           const file = Bun.file(filePath);
           if (await file.exists()) {
+            // The notch's page is known by the file served, not by how the
+            // path was spelt (//notch.html, /notch.html/, /NOTCH.html on a
+            // case-insensitive disk): any other spelling is sent to the one
+            // that carries its policy.
+            const notchPage = path.basename(filePath).toLowerCase() === NOTCH_PAGE_PATHNAME.slice(1);
+            if (notchPage && pathname !== NOTCH_PAGE_PATHNAME) {
+              return new Response(null, { status: 308, headers: { Location: NOTCH_PAGE_PATHNAME + url.search, 'Cache-Control': 'no-store' } });
+            }
             if (filePath.endsWith('.html')) {
               // The HTML points at content-hashed JS/CSS bundles. Never let a
               // browser or reverse proxy retain an old shell after an update,
@@ -663,7 +671,7 @@ export class WebSocketServer {
                 'Cache-Control': 'no-store',
               };
               // The notch's page runs only its own bundle (security-headers.ts).
-              if (pathname === NOTCH_PAGE_PATHNAME) headers['Content-Security-Policy'] = NOTCH_PAGE_CSP;
+              if (notchPage) headers['Content-Security-Policy'] = NOTCH_PAGE_CSP;
               if (!self.insecureOpenAccess) {
                 const html = await file.text();
                 return new Response(injectTokenStrip(html), { headers });

@@ -224,6 +224,61 @@ describe('the notch page policy', () => {
     }
   });
 
+  /** A GET with the path exactly as spelt: fetch() folds `//` into `/` before sending. */
+  const rawGet = (port: number, target: string): Promise<{ status: number; headers: Headers }> =>
+    new Promise((done, fail) => {
+      let text = '';
+      const answer = (): void => {
+        const [head = ''] = text.split('\r\n\r\n');
+        const [statusLine = '', ...lines] = head.split('\r\n');
+        const headers = new Headers();
+        for (const line of lines) { const at = line.indexOf(':'); if (at > 0) headers.append(line.slice(0, at).trim(), line.slice(at + 1).trim()); }
+        done({ status: Number(statusLine.split(' ')[1]), headers });
+      };
+      void Bun.connect({
+        hostname: '127.0.0.1', port,
+        socket: {
+          open(socket) { socket.write(`GET ${target} HTTP/1.1\r\nHost: localhost:${port}\r\nConnection: close\r\n\r\n`); },
+          data(_socket, chunk) { text += chunk.toString(); },
+          close: answer,
+          error(_socket, err) { fail(err); },
+        },
+      });
+    });
+
+  // Review 3 H1: the policy follows the file served, not the spelling of its path.
+  test('every spelling that reaches notch.html gets the policy or is sent to /notch.html', async () => {
+    // What a case-insensitive disk (APFS, NTFS) answers for these spellings.
+    const cased = ['NOTCH.html', 'Notch.HTML'];
+    for (const name of cased) await Bun.write(path.join(buildDir, name), html);
+    const srv = new WebSocketServer(3216);
+    srv.setInsecureOpenAccess(true);
+    srv.setStaticDir(buildDir);
+    try {
+      srv.start();
+      const spellings = ['/notch.html', '//notch.html', '/notch.html/', '//notch.html/', '/NOTCH.html', '/Notch.HTML', '/notch%2Ehtml',
+        '/notch%2ehtml', '/./notch.html', '/x/../notch.html', '/%2E/notch.html', '/notch.html?card=installed', '//notch.html?card=installed'];
+      const answers: string[] = [];
+      for (const spelling of spellings) {
+        const res = await rawGet(3216, spelling);
+        const query = spelling.includes('?') ? spelling.slice(spelling.indexOf('?')) : '';
+        const fine = res.status === 404
+          || (res.status === 200 && res.headers.get('content-security-policy') === NOTCH_PAGE_CSP)
+          || (res.status === 308 && res.headers.get('location') === `/notch.html${query}`);
+        if (!fine) answers.push(`${spelling} -> ${res.status} ${res.headers.get('content-security-policy')}`);
+      }
+      expect(answers).toEqual([]);
+      // The ones that reach the file are sent on, not refused.
+      for (const spelling of ['//notch.html', '/notch.html/', '/NOTCH.html']) {
+        const res = await rawGet(3216, spelling);
+        expect(`${spelling} ${res.status}`).toBe(`${spelling} 308`);
+      }
+    } finally {
+      srv.stop();
+      for (const name of cased) rmSync(path.join(buildDir, name), { force: true });
+    }
+  });
+
   test('the token strip the server puts into a signed-in page is allowed by its hash', () => {
     const served = injectTokenStrip(html);
     const policy = policyOf(NOTCH_PAGE_CSP);
