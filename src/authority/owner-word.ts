@@ -3052,8 +3052,11 @@ function pidsIn(result: unknown): number[] {
 /**
  * Hears every tool that ran (actions/tools/registry.ts) and keeps, for the
  * tool loop it ran in, what this boundary counts as read beside the loop's
- * taint marks. Only in a turn the owner started on the notch with words of
- * their own:
+ * taint marks. In every tool loop, a dashboard turn's and an offered one's
+ * too (review B1, 10 Dec 2026): what they read is carried into the notch's
+ * next turn (notch/asks.ts, `carried`). What is kept here is read only by the
+ * owner's word (`currentOwnerTurn`, which asks nothing outside an owner's
+ * turn) and by `turnOutsideRead`:
  *
  *   - a file read and a command's output (`READ_BY_THE_BOUNDARY`), and a
  *     workflow's run data or background research (`READ_BY_ACTION`);
@@ -3066,7 +3069,7 @@ function pidsIn(result: unknown): number[] {
 export function noteToolRun(name: string, params: Record<string, unknown>, result: unknown): void {
   try {
     const store = held.getStore();
-    if (!store || !ownersTurn()) return;
+    if (!store) return;
     const marks = store.marks;
     const add = (mark: string): void => {
       const set = alsoRead.get(marks) ?? new Set<string>();

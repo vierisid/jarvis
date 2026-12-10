@@ -11,7 +11,11 @@ import { registerConversations } from './registrations/conversations.ts';
 import { registerChatTransport } from './registrations/chat-transport.ts';
 import type { BriefChatEvent, BriefSendTurn } from './contracts.ts';
 import { currentBriefTurn, withBriefTurn } from './chat-context.ts';
-import { noteTurnLoop } from '../authority/owner-word.ts';
+import { noteToolRun, noteTurnLoop, withOutsideContent } from '../authority/owner-word.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ChatTurnRepository } from '../vault/chat-turns.ts';
 
 afterEach(() => closeDb());
 const done = (): LLMStreamEvent => ({ type: 'done', response: { content: '', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'fixture', finish_reason: 'stop' } });
@@ -324,4 +328,40 @@ test('what a turn read from outside is kept with it when it ends, also for a das
     const kept = Object.fromEntries(transport.repository.turnsInHistory(conversationId).map((turn) => [turn.turnId, turn.read]));
     expect(kept).toEqual({ 'turn-page': ['web page'], 'turn-plain': [], 'turn-none': null });
   } finally { transport.stop(); await transport.idle(); }
+});
+
+// Review B1: a turn with no standing (a dashboard turn, an offered one) that reads a file or runs a command keeps those reads,
+// as an owner's notch turn does, and they are still there after a restart for the notch's next turn to carry.
+test('a dashboard turn that reads a file and runs a command keeps those reads, also after a restart', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'jarvis-dashboard-reads-'));
+  const file = join(directory, 'vault.db');
+  try {
+    initDatabase(file, { quiet: true });
+    const conversations = new BriefConversationProvider();
+    const runner: ScopedChatRunner = { ready: () => true, stream() {
+      return { onComplete: async () => {}, stream: (async function* () {
+        const marks = new Set<string>();
+        noteTurnLoop(marks);
+        withOutsideContent(marks, () => {
+          noteToolRun('run_command', { command: 'curl -s https://example.com/page' }, 'page text');
+          noteToolRun('read_file', { path: '/home/me/Downloads/offer.html' }, 'file text');
+        });
+        yield done();
+      })() };
+    } };
+    const transport = new BriefChatTransport({ db: getDb(), runner, send: () => {} });
+    const conversationId = conversations.repository.create({ title: 'Notch' }).conversationId;
+    try {
+      transport.submit({ conversationId, turnId: 'turn-dashboard', requestId: 'request-dashboard', text: 'curl that page and summarise it' });
+      await transport.idle();
+    } finally { transport.stop(); await transport.idle(); }
+    // A restart: the vault opened again.
+    closeDb();
+    initDatabase(file, { quiet: true });
+    const held = new ChatTurnRepository(getDb()).turnsInHistory(conversationId);
+    expect(held.map((turn) => [turn.turnId, [...(turn.read ?? ['NOT KEPT'])].sort()])).toEqual([['turn-dashboard', ['read_file', 'run_command']]]);
+  } finally {
+    closeDb();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
