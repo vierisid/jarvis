@@ -8,7 +8,7 @@ import { Database } from 'bun:sqlite';
 import { NotchInbox } from '../inbox.ts';
 import type { NotchLine, NotchToPage } from '../protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from '../surface.ts';
-import { CHASE_LOOK_THREADS, NUDGE_SENT_ASKS, NUDGE_SENT_WAIT_MS, NUDGE_UNSURE, attachMailLayer, lookForAnswers, sendNudge } from './attach.ts';
+import { NUDGE_SENT_ASKS, NUDGE_SENT_WAIT_MS, NUDGE_UNSURE, attachMailLayer, lookForAnswers, sendNudge } from './attach.ts';
 import { attachNotchStanding, type StandingMail } from '../standing.ts';
 import { MailStore } from './store.ts';
 import type { MailMessage, MailPerson, MailThread } from './thread.ts';
@@ -368,25 +368,30 @@ describe('the look before a chase writes again', () => {
     expect(b.reads).toEqual([]);
   });
 
-  test('the newest threads only, and nobody to look for is a look that got through', async () => {
-    const b = box({ found: Array.from({ length: CHASE_LOOK_THREADS + 3 }, (_one, at) => row(`t${at}`)) });
-    expect((await look(b)).told.length).toBe(CHASE_LOOK_THREADS);
+  // Review of 10 December 2026 (R6-3; owner, 10 Dec 2026): she answered in an older thread, then wrote seven others.
+  test('every thread on the first page of the search is read, and nobody to look for is a look that got through', async () => {
+    const many = Array.from({ length: 9 }, (_one, at) => row(`t${at}`));
+    const b = box({ found: many });
+    expect((await look(b)).told).toEqual(many.map((one) => one.id));
+    expect(b.reads).toEqual([many.map((one) => one.id)]);
     expect(await look(null, [])).toEqual({ through: true, told: [], logs: [] });
   });
 
-  // Review of 10 December 2026 (R6-3): she answered in the chase's thread, then wrote more threads than are read.
-  test('with more of their mail than is read, the chase\'s own thread is read as well', async () => {
+  // Review of 10 December 2026 (R6-3): she answered in the chase's thread, older than the whole page.
+  test('the chase\'s own thread is read as well as the page', async () => {
     const own = 'c0ffee0000000001';
-    const many = Array.from({ length: CHASE_LOOK_THREADS + 3 }, (_one, at) => row(`t${at}`));
+    const many = Array.from({ length: 9 }, (_one, at) => row(`t${at}`));
     const b = box({ found: many });
     const got = await look(b, [{ address: sam.address, since: NOW - 4 * DAY, thread: own }]);
     expect(got.told).toContain(own);
-    expect(got.told.length).toBe(CHASE_LOOK_THREADS + 1);
-    // Among the newest already: it is not read twice. Few enough: only what was found is read.
+    expect(got.told.length).toBe(many.length + 1);
+    // On the page already: it is not read twice. Nothing from them since the chase began: nothing is read.
     const among = box({ found: [row(own), ...many] });
     expect((await look(among, [{ address: sam.address, since: NOW - 4 * DAY, thread: own }])).told.filter((id) => id === own)).toHaveLength(1);
     const few = box({ found: [row('a1')] });
-    expect((await look(few, [{ address: sam.address, since: NOW - 4 * DAY, thread: own }])).told).toEqual(['a1']);
+    expect((await look(few, [{ address: sam.address, since: NOW - 4 * DAY, thread: own }])).told).toEqual(['a1', own]);
+    const none = box({ found: [] });
+    expect((await look(none, [{ address: sam.address, since: NOW - 4 * DAY, thread: own }])).told).toEqual([]);
   });
 
   // Review of 9 December 2026 (C10): a search or a thread that fails is that person's, and comes back as theirs

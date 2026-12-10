@@ -2196,7 +2196,8 @@ applied).
     to someone who has answered. Since 2 December 2026 that look is the
     top of the last two days and then everything the person wrote since
     the chase began, searched for and read in full (`lookForAnswers` in
-    `src/notch/mail/attach.ts`, the newest `CHASE_LOOK_THREADS` threads):
+    `src/notch/mail/attach.ts`; every thread on the first page of that
+    search, and the chase's own thread as well (owner, 10 Dec 2026)):
     the top alone missed an answer of Friday on a Monday, after a weekend
     with the lid closed, and the follow-up went. A look that did not get
     through is no look: the step waits and is tried at every tick, and
