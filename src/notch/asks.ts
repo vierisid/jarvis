@@ -1111,6 +1111,8 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
     // run one step with nothing behind it.
     for (const approvalId of ask.approvals) {
       try { deps.withdrawApproval?.(approvalId); } catch { /* it was answered meanwhile */ }
+      // Nor brought up again: what is kept of its raising goes with it.
+      raisedAgain.delete(approvalId);
     }
     ask.approvals.clear();
     if (turn && state !== 'completed') {
