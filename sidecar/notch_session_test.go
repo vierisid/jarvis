@@ -957,3 +957,39 @@ func TestNotchSessionStopsThatHangShareOneWait(t *testing.T) {
 	close(around.release)
 	s.Close()
 }
+
+// No hands here yet (on the Mac: the Accessibility permission not given) is
+// not kept for the life of the program: when the permission is given later,
+// the next start makes the hands (R9-2).
+func TestNotchLookHandsNoneIsAskedAgain(t *testing.T) {
+	notchLookKeptMu.Lock()
+	wasMade, wasKept, wasMake := notchLookKeptMade, notchLookKept, notchLookHandsMake
+	notchLookKeptMade, notchLookKept = false, nil
+	notchLookKeptMu.Unlock()
+	t.Cleanup(func() {
+		notchLookKeptMu.Lock()
+		notchLookKeptMade, notchLookKept, notchLookHandsMake = wasMade, wasKept, wasMake
+		notchLookKeptMu.Unlock()
+	})
+	given := false
+	asked := 0
+	made := &fakeHands{}
+	notchLookHandsMake = func(*NotchLook) lookHands {
+		asked++
+		if !given {
+			return nil
+		}
+		return made
+	}
+	if hands := notchLookHandsStart(newNotchLook()); hands != nil {
+		t.Fatalf("hands without the permission: %v", hands)
+	}
+	given = true
+	if hands := notchLookHandsStart(newNotchLook()); hands != lookHands(made) {
+		t.Fatalf("the permission given later: the hands are still %v", hands)
+	}
+	// Hands that cannot stop, once made, are kept.
+	if hands := notchLookHandsStart(newNotchLook()); hands != lookHands(made) || asked != 2 {
+		t.Fatalf("made hands are not kept: %v, asked %d times", hands, asked)
+	}
+}

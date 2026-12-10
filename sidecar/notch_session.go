@@ -425,11 +425,15 @@ func currentNotchLookHands() lookHands {
 }
 
 // Hands that cannot stop are made once for the life of the program, as they
-// were before sessions: so is the answer "none here".
+// were before sessions. The answer "none here" is not kept: on the Mac it
+// means the Accessibility permission is not given yet, and it can be given
+// while Jarvis runs, so the next start asks again.
 var (
 	notchLookKeptMu   sync.Mutex
 	notchLookKeptMade bool
 	notchLookKept     lookHands
+	// notchLookHandsMake makes the platform's hands. A test swaps it.
+	notchLookHandsMake = platformNotchLookHands
 )
 
 // notchLookHandsStart gives the look its hands: new ones each time on a
@@ -440,7 +444,10 @@ func notchLookHandsStart(l *NotchLook) lookHands {
 	if notchLookKeptMade {
 		return notchLookKept
 	}
-	hands := platformNotchLookHands(l)
+	hands := notchLookHandsMake(l)
+	if hands == nil {
+		return nil
+	}
 	if _, stops := hands.(lookStopper); stops {
 		return hands
 	}
