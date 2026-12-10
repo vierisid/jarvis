@@ -859,6 +859,9 @@ func (macActPlatform) AppAt(at lookPoint) string {
 	return under.App
 }
 
+// AppOf: the Mac names a window's program as the where-observer does.
+func (macActPlatform) AppOf(w actWin) string { return w.App }
+
 func (macActPlatform) WindowAt(at lookPoint) (actWin, bool) {
 	target, ok := macWinAt(at)
 	return macActWinOf(target), ok

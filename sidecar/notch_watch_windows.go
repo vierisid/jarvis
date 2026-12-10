@@ -420,6 +420,9 @@ func (winActPlatform) AppAt(at lookPoint) string {
 	return whereAppOf(win32RootWindow(win32WindowFromPoint(at.X, at.Y)))
 }
 
+// AppOf names a Store app's frame by the program inside, as the where-observer does.
+func (winActPlatform) AppOf(w actWin) string { return whereAppOf(w.ref) }
+
 // WindowAt is only the window: it is read after the paste (Again).
 func (winActPlatform) WindowAt(at lookPoint) (actWin, bool) {
 	return actWin{ref: win32RootWindow(win32WindowFromPoint(at.X, at.Y))}, true

@@ -37,6 +37,9 @@ type actFakeWin struct {
 	own, small, gone bool
 	// Runs as administrator: Windows sends it no keys.
 	elevated bool
+	// The program a Store app's frame (app: ApplicationFrameHost.exe) holds,
+	// as the where-observer names it (whereAppOf).
+	hosted string
 }
 
 type actWorld struct {
@@ -691,6 +694,9 @@ func (w *actWorld) winThenKeysIn(act notchAct, keys string) *notchActError {
 
 func (w *actWorld) appOf(id uint32) string {
 	if f := w.win(id); f != nil {
+		if f.hosted != "" {
+			return f.hosted
+		}
 		return f.app
 	}
 	return ""
@@ -1146,6 +1152,7 @@ func (p actWinFake) PasteFront() (actWin, *notchActError) {
 	return actWinOf(front, got), nil
 }
 func (p actWinFake) AppAt(at lookPoint) string { return p.w.appOf(p.w.at(at)) }
+func (p actWinFake) AppOf(win actWin) string   { return p.w.appOf(uint32(win.ref)) }
 func (p actWinFake) WindowAt(at lookPoint) (actWin, bool) {
 	return actWin{ref: uintptr(p.w.at(at))}, true
 }
@@ -1257,6 +1264,7 @@ func (p actMacFake) WindowAt(at lookPoint) (actWin, bool) {
 	return actMacWinOf(target), ok
 }
 func (p actMacFake) Again(win actWin) actWin { return win }
+func (p actMacFake) AppOf(win actWin) string { return win.App }
 
 type actMacClip struct{ w *actWorld }
 

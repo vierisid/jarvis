@@ -115,3 +115,31 @@ func TestActingIsAwayWhilePaused(t *testing.T) {
 		t.Errorf("awake: %q", got)
 	}
 }
+
+// A Store app on Windows lives in a frame of ApplicationFrameHost. The list
+// holds the program inside, as the where-observer names it, and a step in
+// that window is judged by that name too (S1).
+func TestAFrameHostedAppOnTheListIsNotActedIn(t *testing.T) {
+	calc := notchAppKey("CalculatorApp.exe")
+	never := func(app, title string) string {
+		if app == calc {
+			return "never"
+		}
+		return ""
+	}
+	in := actIn(0x10, 100, 800, 600)
+	for _, act := range []notchAct{
+		{Do: "click", Win: in, X: 10, Y: 20},
+		{Do: "keys", Win: in, Keys: "ctrl,s"},
+		{Do: "type", Win: in, Text: "hello"},
+		{Do: "paste", Front: true, Text: "w"},
+		{Do: "paste", Win: in, X: 10, Y: 20, Text: "w"},
+	} {
+		w := actDesk()
+		w.wins[0].app, w.wins[0].hosted, w.wins[0].title = "ApplicationFrameHost.exe", "CalculatorApp.exe", "Calculator"
+		result, _, _ := notchActor{p: actWinFake{w}, hands: w.lookHands(), away: actAway, acts: never, sleep: w.sleep}.run(act)
+		if got := result.Result.(map[string]any); got["done"] != false || got["why"] != "never" {
+			t.Errorf("%s in a frame-hosted app on the list: %v", act.Do, got)
+		}
+	}
+}

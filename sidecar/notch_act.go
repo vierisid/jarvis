@@ -81,6 +81,10 @@ type actPlatform interface {
 	PasteFront() (actWin, *notchActError)
 	// AppAt is the program whose window is at a place.
 	AppAt(at lookPoint) string
+	// AppOf is the program a window is of, named as the where-observer names
+	// it, which is how the "never watch" list holds it: on Windows a Store
+	// app's frame is the program inside it, not ApplicationFrameHost.
+	AppOf(w actWin) string
 	// WindowAt is the window at a place; Again reads a window once more,
 	// where the platform reads it after the paste.
 	WindowAt(at lookPoint) (actWin, bool)
@@ -158,7 +162,7 @@ func (a notchActor) actsInWin(win actWin) *notchActError {
 	if a.acts == nil {
 		return nil
 	}
-	return a.actsIn(win.App, a.p.Title(win))
+	return a.actsIn(a.p.AppOf(win), a.p.Title(win))
 }
 
 // actsAt is actsIn for a place: the window a step named, or for a place on
