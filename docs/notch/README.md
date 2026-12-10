@@ -2791,10 +2791,12 @@ it says otherwise.
     where it is, and with the mouse buttons swapped the other button
     presses. A shortcut is pressed by its key, not through the keyboard
     layout (`sidecar/keys_plain.go`).
-162. **Cells pasted into a sheet are words and numbers.** One that a sheet
-    would work out (it begins with `=`, `+`, `-` or `@`, also behind a
-    blank) is given the apostrophe that makes it words
-    (`sidecar/notch_paste_safe.go`).
+162. **What is pasted is words and numbers, in every form.** Cells, a
+    table, a list, plain text and words alone (owner, 10 Dec 2026): a cell
+    or words that a sheet would work out (they begin with `=`, `+`, `-` or
+    `@`, also behind a blank) are given the apostrophe that makes them
+    words (`sidecar/notch_paste_safe.go`). One value pointed into a cell
+    goes as a cell.
 163. **A look asks about every window its line crosses.** Not only the one
     under the press. The picture is left out where its room would reach
     into a window that is looked away from. A second window of a browser

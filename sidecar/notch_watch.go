@@ -1225,25 +1225,29 @@ func pasteHTML(rows [][]string, as string) string {
 // pasteFlavours is what a paste puts on the clipboard: the plain words, the
 // table or list for a program that takes one ("" when there is none), and the
 // words a paste's shape is taken from.
+//
+// What is pasted is words and numbers that were read off a screen, never a
+// formula, in every form (owner, 10 December 2026): a sheet works out a cell
+// that begins with "=", and makes cells of plain words and of an HTML table
+// as well as of cells, so "=IMPORTDATA(...)" read off a web page would send
+// what is in the sheet somewhere else whichever form it went in. The shape
+// stays that of what was given.
 func pasteFlavours(act notchAct) (plain, html, shape string) {
 	if len(act.Rows) == 0 {
-		return act.Text, "", act.Text
+		return pasteSafeCell(act.Text), "", act.Text
 	}
 	tsv := pasteTSV(act.Rows)
+	safe := pasteSafeRows(act.Rows)
 	switch act.As {
 	case "cells":
-		// Into a sheet: both ways of saying it are cells. What is pasted there
-		// is words and numbers that were read off a screen, never a formula:
-		// a sheet works out a cell that begins with "=", and "=IMPORTDATA(…)"
-		// read off a web page would send what is in the sheet somewhere else.
-		safe := pasteSafeRows(act.Rows)
+		// Into a sheet: both ways of saying it are cells.
 		return pasteTSV(safe), pasteHTML(safe, "table"), tsv
 	case "list":
-		return pasteBullets(act.Rows), pasteHTML(act.Rows, "list"), tsv
+		return pasteBullets(safe), pasteHTML(safe, "list"), tsv
 	case "text":
-		return tsv, "", tsv
+		return pasteTSV(safe), "", tsv
 	default:
-		return pasteAligned(act.Rows), pasteHTML(act.Rows, "table"), tsv
+		return pasteAligned(safe), pasteHTML(safe, "table"), tsv
 	}
 }
 

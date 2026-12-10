@@ -288,6 +288,8 @@ export function attachNotchPut(deps: NotchPutDeps): NotchPutter {
     // yes can come minutes later, and the desktop app puts nothing where
     // another program is by then.
     const where = place === 'caret' ? { front: true } : { screen: true, x: place.x, y: place.y, ...(appSeen ? { in: appSeen } : {}) };
+    // One value into a cell goes as a cell too: as cells, the desktop app makes a formula words (R7-3).
+    if (cell && !heldIsTable(thing)) return { do: 'paste', ...where, rows: [[thing.text]], as: 'cells', hand: 0 };
     if (!heldIsTable(thing)) return { do: 'paste', ...where, text: thing.text, hand: 0 };
     return { do: 'paste', ...where, rows: thing.rows, as: cell ? 'cells' : AS[form], hand: 0 };
   }

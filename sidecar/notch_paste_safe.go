@@ -8,8 +8,8 @@ import (
 
 // Cells that go into a sheet are words and numbers, never a formula.
 //
-// What is pasted "as cells" was read off a screen: a web page, a mail, a
-// file. A sheet works out a cell that begins with "=", "+", "-" or "@", and
+// What is pasted, in any form (owner, 10 Dec 2026), was read off a screen: a
+// web page, a mail, a file. A sheet works out a cell that begins with "=", "+", "-" or "@", and
 // "=IMPORTDATA(...)" read off a page would send what is in the sheet
 // somewhere else, with nobody having typed it. So such a cell is given the
 // apostrophe that makes a sheet take it as words. A number keeps its sign.
