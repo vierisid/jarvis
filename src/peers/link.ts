@@ -629,6 +629,18 @@ export class PeerLink {
    * the request run.
    */
   async open(id: string, decide: PeerDecide): Promise<PeerOpened> {
+    // One at a time. The engine's question about a request names no task, and goes to the newest call that
+    // asks about requests: with two open at once, a late question about X would reach the line about Y, and
+    // the yes to Y's words would begin X. In turn, the question always reaches the call that opened it.
+    const turn = this.opening.then(() => this.openNow(id, decide));
+    this.opening = turn.then(() => {}, () => {});
+    return turn;
+  }
+
+  /** The requests being opened, one after the other (open). */
+  private opening: Promise<void> = Promise.resolve();
+
+  private async openNow(id: string, decide: PeerDecide): Promise<PeerOpened> {
     if (!this.engine || this.engine.state() !== 'up') return 'failed';
     let result: EngineToolResult;
     try { result = await this.call('open_task', { task: id }, decide); } catch { return 'failed'; }

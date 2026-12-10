@@ -4595,14 +4595,18 @@ describe('a question of the engine that comes late is not answered by the line o
     await leo.done();
     await anna.say("ask Leo's Pillow what changed in the last deck");
     await wait(() => anna.kind() === 'send'); await anna.done(); await anna.done();
-    await wait(() => /Anna asks me/.test(leo.said()));
-    if (!/Anna asks me/.test(leo.said())) { if (leo.line()) await leo.no(); await leo.tap(); await wait(() => /asks me/.test(leo.said()), 800); }
-    expect(leo.said()).toBe('Anna asks me: What changed in the last deck. Do it here?');
-    // Now the engine comes with its question about Sam's request. It is closed unanswered, and Anna's line stays.
+    // Requests are opened one at a time (peers/link.ts): Anna's is not put to the engine while Sam's is still
+    // being opened, so no line about Anna's stands to take the engine's late question about Sam's.
+    await wait(() => /cannot take that up/.test(leo.said()));
+    if (!/cannot take that up/.test(leo.said())) { if (leo.line()) await leo.no(); await leo.tap(); await wait(() => /cannot take that up/.test(leo.said()), 800); }
+    expect(leo.said()).toBe('I cannot take that up right now. It waits for you.');
+    await leo.done();
+    // Now the engine comes with its question about Sam's request. It reaches Sam's own line, which was left: closed unanswered.
     release();
-    await wait(() => leo.logs.some((one) => one.includes('about somebody else')), 800);
-    expect(leo.logs).toContain('[notch] a question of the engine was about somebody else than the line that would answer it: closed unanswered');
+    await wait(() => false, 100);
+    for (let round = 0; round < 6 && !/Anna asks me/.test(leo.said()); round++) { if (leo.line()) await leo.no(); else await leo.tap(); await wait(() => /Anna asks me/.test(leo.said()), 200); }
     expect(leo.said()).toBe('Anna asks me: What changed in the last deck. Do it here?');
+    expect(leo.logs).not.toContain('[notch] a question of the engine was about somebody else than the line that would answer it: closed unanswered');
     await leo.pick(0);
     await wait(() => leo.worked.length > 0, 800);
     // Anna's was worked on. Sam's holds no yes: it still waits to be asked about.

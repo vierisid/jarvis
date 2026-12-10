@@ -188,6 +188,28 @@ describe('who answers a decision', () => {
     expect(await link.dialog(approve)).toEqual({ action: 'cancel' });
   });
 
+  test('requests are opened one at a time, so a late question about one never reaches the line about another', async () => {
+    let now = 1000;
+    const link = new PeerLink({ now: () => now });
+    let release: () => void = () => {};
+    const engine = fakeEngine({ open_task: { text: 'Task t1 from "Sam" (verified) is running. Handle: t1.', failed: false } });
+    engine.wait = new Promise((resolve) => { release = resolve; });
+    link.attach(engine);
+    const asked: string[] = [];
+    const answer = (who: string) => async (): Promise<Record<string, unknown>> => { asked.push(who); now += PEER_READ_MS; return { choice: 'allow_once', resultCheck: true }; };
+    const x = link.open('X', { request: answer('x') });
+    const y = link.open('Y', { request: answer('y') });
+    await Promise.resolve();
+    // Y is not put to the engine while X is still open: the engine's late question about X goes to X's line.
+    expect(engine.calls.map((call) => call.args.task)).toEqual(['X']);
+    expect(await link.dialog(approve)).toMatchObject({ action: 'accept' });
+    expect(asked).toEqual(['x']);
+    release();
+    expect(await x).toBe('running');
+    expect(await y).toBe('running');
+    expect(engine.calls.map((call) => call.args.task)).toEqual(['X', 'Y']);
+  });
+
   test('null from the handler is a closed dialog', async () => {
     const link = new PeerLink();
     const engine = fakeEngine();
