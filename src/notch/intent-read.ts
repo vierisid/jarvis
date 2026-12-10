@@ -73,7 +73,7 @@ import {
   NOTCH_INTENT_ACTS_GUARDED, NOTCH_SENTENCE_ACTS, resolveIntent,
   type NotchAsksFor, type NotchIntent, type NotchIntentHit, type NotchIntentHow, type NotchSentenceAct,
 } from './intents.ts';
-import { NOTCH_PEOPLE_READ_KINDS, NOTCH_PEOPLE_READ_MS, NOTCH_PEOPLE_READ_NONE, NOTCH_PEOPLE_READ_PEOPLE, NOTCH_PEOPLE_READ_WORDS } from './people-read.ts';
+import { NOTCH_PEOPLE_READ_KINDS, NOTCH_PEOPLE_READ_MS, NOTCH_PEOPLE_READ_NONE, NOTCH_PEOPLE_READ_PEOPLE, NOTCH_PEOPLE_READ_WORDS, NOTCH_PEOPLE_READ_WORDS_MAX } from './people-read.ts';
 
 /**
  * How long the model has to read one sentence. After it the sentence goes on as an instruction. Five seconds
@@ -319,10 +319,12 @@ export function intentReadParse(raw: string): IntentReading | null {
   const slots: Record<string, string> = {};
   for (const [name, value] of Object.entries(read)) {
     if (name === 'intent' || name === 'acts' || !/^[a-z]{1,16}$/.test(name)) continue;
-    const said = typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? peerPlain(value, NOTCH_INTENT_READ_SLOT_MAX + 1) : null;
+    // The words of a message to a colleague are a message, not a name: they may run to what ./people-read.ts takes.
+    const max = read.intent === NOTCH_INTENT_PEOPLE && name === 'words' ? NOTCH_PEOPLE_READ_WORDS_MAX : NOTCH_INTENT_READ_SLOT_MAX;
+    const said = typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? peerPlain(value, max + 1) : null;
     if (said === null) continue;
     // Something filled in at too great a length is not a name or a time: the whole answer is none.
-    if (said.length > NOTCH_INTENT_READ_SLOT_MAX) return null;
+    if (said.length > max) return null;
     if (said) slots[name] = said;
   }
   return { intent: read.intent, slots, acts, raw: raw.slice(from, to + 1) };

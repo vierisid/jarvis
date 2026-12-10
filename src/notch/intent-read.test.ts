@@ -305,6 +305,16 @@ describe('an answer that is no reading', () => {
     // What is not a few plain words is not something filled in.
     expect(intentReadParse('{"intent":"none","acts":[],"who":{"name":"Sam"},"n":3,"__proto__":"x","WHO":"y"}')).toMatchObject({ intent: 'none', slots: { n: '3' } });
   });
+
+  test('the words of a message to a colleague may run past a name, to what a people reading takes', () => {
+    const words = 'domani la riunione slitta alle undici '.repeat(8).trim();
+    expect(words.length).toBeGreaterThan(250);
+    expect(intentReadParse(`{"intent":"people","kind":"tell","to":[1],"words":"${words}","acts":["send"]}`)).toMatchObject({ intent: 'people', slots: { words } });
+    // Past the people limit, and for any other slot past a name's, the answer is still none.
+    expect(intentReadParse(`{"intent":"people","kind":"tell","to":[1],"words":"${'a'.repeat(601)}","acts":["send"]}`)).toBeNull();
+    expect(intentReadParse(`{"intent":"people","kind":"tell","to":[1],"what":"${words}","acts":["send"]}`)).toBeNull();
+    expect(intentReadParse(`{"intent":"standing.eye","words":"${words}","acts":[]}`)).toBeNull();
+  });
 });
 
 describe('the model proposes, the table disposes', () => {
