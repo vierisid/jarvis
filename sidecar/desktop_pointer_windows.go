@@ -155,6 +155,7 @@ func win32WindowTitle(hwnd uintptr) string {
 // handleDescribeTarget says what an action would land on, for the person who
 // is asked whether it may be done: the window, and the element when there is
 // one. It only reads. With `element_id` it is that element of the last read;
+// with `focused` it is the control that has the keyboard's focus;
 // with `fx` and `fy` it is whatever is at that place; with neither it is the
 // window in front, which is where typed text and keys go.
 //
@@ -183,6 +184,30 @@ func handleDescribeTarget(params map[string]any) (*RPCResult, error) {
 			if !known {
 				return nil, nil
 			}
+			element(elem)
+			if walker, werr := uiaRawViewWalker(state.automation); werr == nil {
+				defer walker.Release()
+				if hwnd, _, ok := uiaHostingWindow(walker, elem); ok {
+					window(hwnd)
+				}
+			}
+			return nil, nil
+		})
+		if err != nil {
+			return &RPCResult{Result: map[string]any{}}, nil
+		}
+		return &RPCResult{Result: result}, nil
+	}
+
+	// With `focused` it is the control that has the keyboard's focus: what
+	// Space or Enter on their own press.
+	if focused, _ := params["focused"].(bool); focused {
+		_, err := comThread.call(func(state *uiaState) (any, error) {
+			elem, ferr := uiaGetFocusedElement(state.automation)
+			if ferr != nil || elem == nil {
+				return nil, nil
+			}
+			defer elem.Release()
 			element(elem)
 			if walker, werr := uiaRawViewWalker(state.automation); werr == nil {
 				defer walker.Release()

@@ -635,6 +635,40 @@ describe('a raw click', () => {
     expect(await ownerWord('desktop_click', { element_id: 9 }, click, turn('x'))).toBe('unseen');
     expect(ownerWordAsks('unseen')).toBe(OWNER_WORD_UNSEEN_REASON);
   });
+
+  // R7-2 (owner, 10 December 2026): a named Delete or Pay control pressed with Space or Enter on its own, or a drag let go on
+  // one, is the always-asked delete or payment, as a click on it is. Focusing it is not asked.
+  test('Space or Enter on a focused named control, and a drag let go on one, are asked as a click on it; the focus is not', async () => {
+    const asked: Record<string, unknown>[] = [];
+    setOwnerWordProbe(async (tool, params) => {
+      asked.push({ tool, ...params });
+      if (tool === 'desktop_press_keys') return ['delete_data'];
+      if (tool === 'desktop_pointer' && params.action === 'drag') return ['make_payment'];
+      // A click on element 3 lands on the same "Delete account" button.
+      return params.element_id === 3 && params.action !== 'focus' ? ['delete_data'] : [];
+    });
+    for (const outside of [true, false]) {
+      expect(await ownerWord('desktop_click', { element_id: 3 }, click, turn('tidy my account', outside))).toBe('ask');
+      expect(await ownerWord('desktop_click', { element_id: 3, action: 'focus' }, click, turn('tidy my account', outside))).toBe('go');
+      expect(await ownerWord('desktop_press_keys', { keys: 'space' }, click, turn('tidy my account', outside))).toBe('ask');
+      expect(await ownerWord('desktop_press_keys', { keys: 'enter' }, click, turn('tidy my account', outside))).toBe('ask');
+      expect(await ownerWord('desktop_pointer', { action: 'drag', x: 1, y: 1, to_x: 9, to_y: 9 }, click, turn('tidy my account', outside))).toBe('ask');
+    }
+    // A key with another held presses no control by its focus: it is not read that way.
+    asked.length = 0;
+    expect(await ownerWord('desktop_press_keys', { keys: 'ctrl,a' }, click, turn('tidy my account'))).toBe('go');
+    expect(asked).toEqual([]);
+  });
+
+  test('Space or Enter where nothing can look is asked after outside content, as a click is; where the name could not be read, as before', async () => {
+    setOwnerWordProbe(async () => 'blind');
+    expect(await ownerWord('desktop_press_keys', { keys: 'space' }, click, turn('tidy my account', false))).toBe('go');
+    expect(await ownerWord('desktop_press_keys', { keys: 'space' }, click, turn('tidy my account'))).toBe('blind');
+    setOwnerWordProbe(async () => null);
+    // Space after outside content into a window it judged before (an older desktop app that does not know the question).
+    expect(await ownerWord('desktop_press_keys', { keys: 'space' }, click, turn('tidy my account'))).toBe('go');
+    expect(await ownerWord('desktop_press_keys', { keys: 'space' }, click, turn('tidy my account', false))).toBe('go');
+  });
 });
 
 describe('a send or a command made with keys, typed text or a browser click', () => {

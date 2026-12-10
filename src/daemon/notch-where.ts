@@ -14,6 +14,7 @@ import type { ApprovalRequest } from '../authority/approval.ts';
 import type { ActionCategory } from '../roles/authority.ts';
 import { uiEffectHints } from '../authority/ui-intent.ts';
 import { pointerRequest } from '../actions/tools/desktop.ts';
+import { pressesFocusedControl } from '../authority/owner-word.ts';
 import type { NotchApprovalWhere } from '../notch/approvals.ts';
 
 /** The tools that act on whatever is on the screen at that moment. */
@@ -30,9 +31,10 @@ export interface NotchWhereDeps {
   /** Whether a model was shown that machine's screen recently enough to have read a place off it. */
   seen(target: string): boolean;
   /**
-   * Whether that machine's desktop app can say what is at a place at all.
-   * Only the Windows one can; on a Mac and on Linux `describe_target` answers
-   * with nothing, every time, so its silence there says nothing.
+   * Whether that machine's desktop app can say what is at a place at all,
+   * also which control has the keyboard's focus (`focused`). Only the Windows
+   * one can; on a Mac and on Linux `describe_target` answers with nothing,
+   * every time, so its silence there says nothing.
    */
   says(target: string): boolean;
   /** Asks that machine what is at a place. It only reads. */
@@ -122,9 +124,13 @@ const PRESSES = new Set(['click', 'double_click', 'invoke', 'select', 'toggle'])
 export async function notchPressReads(toolName: string, args: Record<string, unknown>, deps: NotchWhereDeps): Promise<ActionCategory[] | 'blind' | null> {
   // Typed text given an element clicks that element first, on every desktop app.
   const typesAt = toolName === 'desktop_type' && typeof args.element_id === 'number';
-  if (toolName !== 'desktop_click' && toolName !== 'desktop_pointer' && !typesAt) return [];
-  const action = typesAt ? 'click' : typeof args.action === 'string' && args.action ? args.action : 'click';
-  if (!PRESSES.has(action)) return [];
+  // Space or Enter on their own press the control that has the keyboard's focus (owner, 10 Dec 2026, R7-2).
+  const focused = pressesFocusedControl(toolName, args);
+  if (toolName !== 'desktop_click' && toolName !== 'desktop_pointer' && !typesAt && !focused) return [];
+  const action = typesAt || focused ? 'click' : typeof args.action === 'string' && args.action ? args.action : 'click';
+  // A drag presses where it lets go: what is there takes what is dropped (a bin, a compose window). Focus stays unasked.
+  const drag = toolName === 'desktop_pointer' && action === 'drag';
+  if (!PRESSES.has(action) && !drag) return [];
   // Cannot look by its making: not a failure, and its own answer.
   if (!deps.allowed()) return 'blind';
   const target = deps.target(args.target, toolName);
@@ -133,7 +139,9 @@ export async function notchPressReads(toolName: string, args: Record<string, unk
   if (toolName === 'desktop_pointer') {
     const place = pointerRequest(args, deps.seen(target));
     if (typeof place === 'string') return [];
-    params = { fx: place.fx, fy: place.fy };
+    params = drag ? { fx: place.to_fx, fy: place.to_fy } : { fx: place.fx, fy: place.fy };
+  } else if (focused) {
+    params = { focused: true };
   } else if (typeof args.element_id === 'number') {
     params = { element_id: args.element_id };
   } else {

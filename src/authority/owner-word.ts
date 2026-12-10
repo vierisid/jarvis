@@ -25,7 +25,9 @@
  *   - for a raw click, what the machine says is at that place, read the same
  *     way as a control's label (the probe, set by the daemon). When a
  *     machine that can say what is there fails to, also on a second try, the
- *     click is asked about.
+ *     click is asked about. Space or Enter on their own are a click on the
+ *     control with the focus, and a drag one where it lets go (owner,
+ *     10 Dec 2026, `pressesFocusedControl`).
  *
  * ## After outside content: what was not asked for
  *
@@ -3355,11 +3357,37 @@ async function uiReads(toolName: string, params: Record<string, unknown>, outsid
   return [];
 }
 
+/**
+ * Space or Enter on its own, with no other key held: it presses the control that has the keyboard's focus, as a click
+ * on it does (owner, 10 Dec 2026, R7-2). A control focused first (`desktop_click` with `focus`) and then pressed this
+ * way is asked about as the click would be; the focus itself is not.
+ */
+export function pressesFocusedControl(toolName: string, params: Record<string, unknown>): boolean {
+  if (toolName !== 'desktop_press_keys') return false;
+  const keys = keysHeld(params);
+  return keys.length === 1 && (ENTER.test(keys[0]!) || /^(?:space|spacebar)$/.test(keys[0]!));
+}
+
 /** The tools that press whatever is at a place the call itself does not name. */
 const RAW_PRESS_TOOLS: ReadonlySet<string> = new Set(['desktop_click', 'desktop_pointer']);
-/** A raw press, also typed text given an element: every desktop app clicks that element before it types. */
+/**
+ * A raw press, also typed text given an element (every desktop app clicks that element before it types), and Space or
+ * Enter on their own (they press the control with the focus). A drag (`desktop_pointer`) is a press where it lets go.
+ */
 const rawPress = (toolName: string, params: Record<string, unknown>): boolean =>
-  RAW_PRESS_TOOLS.has(toolName) || (toolName === 'desktop_type' && typeof params.element_id === 'number');
+  RAW_PRESS_TOOLS.has(toolName) || (toolName === 'desktop_type' && typeof params.element_id === 'number') || pressesFocusedControl(toolName, params);
+
+/**
+ * Whether the window in front is the app this loop opened, and that app is no shell, terminal, script host, mail or chat
+ * client, nor one that shows what others wrote: where a key nothing can look at still goes ahead after outside content
+ * (the owner's decision taken by the coordinator, 27 November 2026; as in `uiReads`).
+ */
+function ownPlainAppInFront(): boolean {
+  const loop = held.getStore()?.marks;
+  const desk = loop ? deskOf(loop) : null;
+  const own = desk?.front === true && desk.launched !== null ? desk.launched : null;
+  return own !== null && !runsWhatIsTyped(own) && !MAIL_PLACE.test(own) && !CHAT_PLACE.test(own) && !SHOWS_OTHERS.test(own);
+}
 
 export interface OwnerWordGate {
   categories: readonly ActionCategory[];
@@ -3486,8 +3514,14 @@ export async function ownerWord(
   /** Whether the product's guard for outside content is on for one of these kinds: off means off. */
   const governs = (...categories: ActionCategory[]): boolean => !guard || (guard.enabled && categories.some((category) => guard.governed_categories.includes(category)));
   let reads: readonly ActionCategory[] = gate.categories;
+  /** Space or Enter on the focused control where nothing can look at it (a Mac, screen awareness off). */
+  let keyBlind = false;
   if (rawPress(toolName, params)) {
-    let looked: readonly ActionCategory[] | 'blind' | null = probe ? null : 'blind';
+    // Space or Enter: the focused control is read as a click's place is. Where its name cannot be read, the key is judged
+    // as before by the window it goes to; where the machine says nothing can look (a Mac, screen awareness off), it is
+    // asked about after outside content as a click is. (With no probe at all, the key is judged as before.)
+    const key = pressesFocusedControl(toolName, params);
+    let looked: readonly ActionCategory[] | 'blind' | null = probe ? null : key ? [] : 'blind';
     // Asked once more when the first asking fails or sees nothing: a machine
     // that was busy answers the second time. After that it is not known what
     // is there, and not knowing is a reason to ask.
@@ -3498,9 +3532,11 @@ export async function ownerWord(
         // The machine could not say this time.
       }
     }
-    if (looked === null) return 'unseen';
-    if (looked === 'blind') {
-      if ((now.beyond ?? now.outside) && governs('control_app')) return 'blind';
+    if (looked === null) {
+      if (!key) return 'unseen';
+    } else if (looked === 'blind') {
+      if (key) keyBlind = true;
+      else if ((now.beyond ?? now.outside) && governs('control_app')) return 'blind';
     } else {
       if (looked.some((category) => STILL_ASKED.has(category))) return 'ask';
       // What is at the place is part of what the click does: a click on "Send" is a send.
@@ -3512,6 +3548,7 @@ export async function ownerWord(
   if (landed === 'blind') {
     if ((now.beyond ?? now.outside) && governs('control_app')) return 'blind';
   } else {
+    if (keyBlind && (now.beyond ?? now.outside) && governs('control_app') && !ownPlainAppInFront()) return 'blind';
     reads = [...reads, ...landed];
   }
   if (!now.outside) return 'go';

@@ -175,6 +175,33 @@ describe('what a raw press would land on, for the word of the owner', () => {
     expect(await notchPressReads('desktop_pointer', { x: 10, y: 10 }, machine(del, false).deps)).toEqual([]);
     expect(await notchPressReads('desktop_click', {}, machine(del).deps)).toEqual([]);
   });
+
+  // R7-2 (owner, 10 December 2026): Space or Enter on their own press the control with the focus, and a drag presses where
+  // it lets go; both are read as a click on that control is. Focusing a control presses nothing.
+  test('Space or Enter alone are read on the focused control, a drag at its end; focus, and a key with another held, are not', async () => {
+    for (const keys of ['space', 'enter', 'Return', ' Space ']) {
+      const m = machine({ element_role: 'Button', element_name: 'Delete account', window_title: 'Settings', process_name: 'app' });
+      expect([keys, await notchPressReads('desktop_press_keys', { keys }, m.deps)]).toEqual([keys, expect.arrayContaining(['delete_data'])]);
+      expect(m.asked).toEqual([{ target: 'desk-pc', params: { focused: true } }]);
+    }
+    expect(await notchPressReads('desktop_press_keys', { keys: 'enter' }, machine(buy).deps)).toContain('make_payment');
+    expect(await notchPressReads('desktop_press_keys', { keys: 'space' }, machine({ element_role: 'Edit', element_name: 'Search' }).deps)).toEqual([]);
+    for (const keys of ['ctrl,enter', 'shift,enter', 'alt,s', 'a', 'tab', 'ctrl+space']) {
+      const m = machine(del);
+      expect([keys, await notchPressReads('desktop_press_keys', { keys }, m.deps)]).toEqual([keys, []]);
+      expect(m.asked).toEqual([]);
+    }
+    const focus = machine(del);
+    expect(await notchPressReads('desktop_click', { element_id: 3, action: 'focus' }, focus.deps)).toEqual([]);
+    expect(focus.asked).toEqual([]);
+    // A drag: what is where it is let go, a bin or a field that takes a file.
+    const bin = machine({ element_role: 'ListItem', element_name: 'Trash', window_title: 'Desktop', process_name: 'explorer' });
+    expect(await notchPressReads('desktop_pointer', { x: 100, y: 100, action: 'drag', to_x: 900, to_y: 950 }, bin.deps)).toContain('delete_data');
+    expect(bin.asked).toEqual([{ target: 'desk-pc', params: { fx: 0.9, fy: 0.95 } }]);
+    // Where nothing can look (a Mac, screen awareness off): blind, as a click is.
+    expect(await notchPressReads('desktop_press_keys', { keys: 'enter' }, machine(del, true, true, false).deps)).toBe('blind');
+    expect(await notchPressReads('desktop_pointer', { x: 100, y: 100, action: 'drag', to_x: 900, to_y: 950 }, machine(del, true, false).deps)).toBe('blind');
+  });
 });
 
 describe('which window a key press or typed text goes to, for the owner\'s word', () => {
