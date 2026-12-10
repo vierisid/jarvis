@@ -195,6 +195,27 @@ test('the same promise, due in the same minute and still open, is one commitment
   expect(createCommitment('Send Anna the pricing', { when_due: due }).id).not.toBe(a.id);
 });
 
+// Review of 10 December 2026, R10-5 (review-11 X3).
+test('the same promise is one commitment only in the same chat scope and before it runs, and a second asking keeps what it brings', () => {
+  const due = Math.floor((Date.now() + 3_600_000) / 60_000) * 60_000 + 5_000;
+  const main = createCommitment('Send the report', { when_due: due });
+  // Another chat's task is not this one's.
+  const site = createCommitment('send the report', { when_due: due, scope_id: 'project_site_chat' });
+  expect(site.id).not.toBe(main.id);
+  expect(site.scope_id).toBe('project_site_chat');
+  expect(createCommitment('send the report.', { when_due: due, scope_id: 'project_site_chat' }).id).toBe(site.id);
+  // Asked again in the same scope: one row, with the context it lacked and the higher priority.
+  const again = createCommitment('send the report', { when_due: due, context: 'the Q4 numbers', priority: 'high' });
+  expect(again.id).toBe(main.id);
+  expect(getCommitment(main.id)).toMatchObject({ context: 'the Q4 numbers', priority: 'high' });
+  // Never lowered, and a context it has is not replaced.
+  createCommitment('send the report', { when_due: due, context: 'something else', priority: 'low' });
+  expect(getCommitment(main.id)).toMatchObject({ context: 'the Q4 numbers', priority: 'high' });
+  // One that has begun to run is not the same thing asked for again.
+  expect(claimCommitmentRun(main.id, {}, due)).not.toBeNull();
+  expect(createCommitment('send the report', { when_due: due }).id).not.toBe(main.id);
+});
+
 test('it is announced one cancel window before it is due, and runs when it is due, not up to two minutes early', () => {
   const { ex, events } = make('aggressive');
   ex.setAgentService(agent([]));

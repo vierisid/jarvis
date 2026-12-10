@@ -185,6 +185,9 @@ export function commitmentSameKey(what: string): string {
   return what.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+/** The priorities from lowest to highest: a second asking may raise a commitment's, never lower it. */
+const PRIORITY_RANK: Record<CommitmentPriority, number> = { low: 0, normal: 1, high: 2, critical: 3 };
+
 /**
  * Create a new commitment
  */
@@ -216,23 +219,37 @@ export function createCommitment(
   if (text === null) throw new CommitmentTextError('A task needs some text to say what it is');
   what = text;
   const db = getDb();
+  const priority = opts?.priority ?? 'normal';
+  const scopeId = opts?.scope_id ?? currentTurnScopeId() ?? null;
+  const withScope = commitmentsHaveScopeColumn(db);
   // The same thing, due in the same minute, and still open: it is already
   // there. A second row would be run a second time when it falls due, and a
   // promise is kept once. Only for a commitment with a due time: two undated
-  // notes with the same words are not known to be the same thing.
+  // notes with the same words are not known to be the same thing. Only in the
+  // same chat scope (another chat's task is not this one's), and not one that
+  // has already begun to run (review-11 X3).
   if (opts?.when_due != null) {
     const minute = Math.floor(opts.when_due / 60_000) * 60_000;
     const key = commitmentSameKey(what);
+    const scopeClause = withScope ? ' AND scope_id IS ?' : '';
+    const startedClause = commitmentsHaveStartedColumn(db) ? ' AND started_at IS NULL' : '';
     const open = db.prepare(
-      "SELECT * FROM commitments WHERE status IN ('pending', 'active') AND when_due >= ? AND when_due < ? ORDER BY created_at ASC"
-    ).all(minute, minute + 60_000) as CommitmentRow[];
+      `SELECT * FROM commitments WHERE status IN ('pending', 'active') AND when_due >= ? AND when_due < ?${scopeClause}${startedClause} ORDER BY created_at ASC`
+    ).all(minute, minute + 60_000, ...(withScope ? [scopeId] : [])) as CommitmentRow[];
     const same = open.find((row) => commitmentSameKey(row.what) === key);
-    if (same) return parseCommitment(same);
+    if (same) {
+      // What the second asking brings is kept: a context where the row had none, and a higher priority.
+      const context = same.context ?? opts.context ?? null;
+      const higher = PRIORITY_RANK[priority] > PRIORITY_RANK[same.priority] ? priority : same.priority;
+      if (context !== same.context || higher !== same.priority) {
+        db.prepare('UPDATE commitments SET context = ?, priority = ? WHERE id = ?').run(context, higher, same.id);
+        return parseCommitment({ ...same, context, priority: higher });
+      }
+      return parseCommitment(same);
+    }
   }
   const id = generateId();
   const now = Date.now();
-  const priority = opts?.priority ?? 'normal';
-  const scopeId = opts?.scope_id ?? currentTurnScopeId() ?? null;
 
   // `scope_id` is named only when the column is really there (#571).
   //
@@ -245,7 +262,6 @@ export function createCommitment(
   // create and a failed extraction. Probing costs one `PRAGMA` per process
   // and degrades to "provenance not recorded", which the commitment executor
   // already treats as an unscoped row.
-  const withScope = commitmentsHaveScopeColumn(db);
   const stmt = db.prepare(
     withScope
       ? 'INSERT INTO commitments (id, what, when_due, context, priority, status, retry_policy, created_from, assigned_to, created_at, completed_at, result, scope_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
