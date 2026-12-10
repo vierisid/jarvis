@@ -1112,5 +1112,14 @@ func platformNotchWindowRead() (map[string]any, error) {
 	if popups > 0 {
 		result["popups"] = popups
 	}
+	// Where the window is and which display it is on, as Windows says them:
+	// a row the program lists far down a scrolled list has a real place off
+	// the display, and the brain leaves it out rather than point there.
+	// Both are in points from the top left of the main display, as the
+	// elements' places are.
+	result["window"] = map[string]any{"x": win.Rect.X, "y": win.Rect.Y, "w": win.Rect.W, "h": win.Rect.H}
+	if screen, _ := macScreenAt(lookPoint{win.Rect.X + win.Rect.W/2, win.Rect.Y + win.Rect.H/2}); screen.W > 0 && screen.H > 0 {
+		result["screen"] = map[string]any{"x": screen.X, "y": screen.Y, "w": screen.W, "h": screen.H}
+	}
 	return result, nil
 }

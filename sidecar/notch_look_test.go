@@ -713,3 +713,16 @@ func TestAThingTheCircleWasDrawnInsideIsNotWhatWasCircled(t *testing.T) {
 		t.Fatal("a click was treated as a circle")
 	}
 }
+
+// Review R9-7: the brain leaves out what a program lists off the display only
+// when the read says where the window and its display are (src/notch/point.ts).
+// Windows says so; the Mac says so too. Held in their text: each is compiled
+// only on its own runner.
+func TestNotchWindowReadSaysWhereTheWindowAndItsDisplayAreOnBothPlatforms(t *testing.T) {
+	for _, file := range []string{"notch_look_windows.go", "notch_look_darwin.go"} {
+		read := goFunc(t, file, "platformNotchWindowRead")
+		if !strings.Contains(read, `result["window"] = map[string]any{"x": `) || !strings.Contains(read, `result["screen"] = map[string]any{"x": `) {
+			t.Errorf("%s: the window read does not say where the window and its display are", file)
+		}
+	}
+}
