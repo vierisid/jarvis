@@ -985,10 +985,8 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         await reloadUsejarvisCollabBlock(cfg, systemConfigPath);
         // The owner's zone may have moved (hosting rewrites it): the process
         // and cron zones follow it together (owner, 10 Dec 2026).
-        const raw = await readRawConfigFile(systemConfigPath).catch(() => null);
-        const { reloadProcessTimezone } = await import('./process-timezone.ts');
-        const { setCronTimezone } = await import('../lib/cron-scheduler.ts');
-        if (reloadProcessTimezone(cfg, raw?.timezone, setCronTimezone)) logWithTimestamp(`Timezone now ${cfg.timezone}`);
+        const { reloadTimezoneFromFile } = await import('./process-timezone.ts');
+        if (await reloadTimezoneFromFile(cfg, systemConfigPath)) logWithTimestamp(`Timezone now ${cfg.timezone}`);
       },
     });
     setSectionSavedListener((section) => settingsReload?.sectionChanged(section));

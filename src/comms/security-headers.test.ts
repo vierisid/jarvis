@@ -156,14 +156,29 @@ describe('the notch page policy', () => {
   const buildDir = mkdtempSync(path.join(tmpdir(), 'jarvis-notch-csp-'));
   const repo = path.join(import.meta.dir, '..', '..');
   let html = '';
+  /** The files the notch page loads: what its HTML names, and what those scripts import in turn. */
   let emitted: string[] = [];
 
   beforeAll(async () => {
-    const built = await Bun.build({ entrypoints: [path.join(repo, 'ui', 'notch.html')], outdir: buildDir });
+    // The same entrypoints as the production build (package.json build:ui), so
+    // a chunk the notch shares with the dashboard would be looked at too.
+    const script = String((await Bun.file(path.join(repo, 'package.json')).json()).scripts['build:ui']);
+    const entrypoints = script.split(/\s+/).filter((word) => word.endsWith('.html')).map((word) => path.join(repo, word));
+    expect(entrypoints).toContain(path.join(repo, 'ui', 'notch.html'));
+    expect(entrypoints.length).toBeGreaterThan(1);
+    const built = await Bun.build({ entrypoints, outdir: buildDir });
     expect(built.success).toBe(true);
-    emitted = built.outputs.map((o) => path.relative(buildDir, o.path));
     html = await Bun.file(path.join(buildDir, 'notch.html')).text();
-    await Bun.write(path.join(buildDir, 'index.html'), '<!doctype html><title>Jarvis</title>');
+    const seen = new Set<string>();
+    const visit = async (file: string): Promise<void> => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      if (!file.endsWith('.js')) return;
+      const text = await Bun.file(path.join(buildDir, file)).text();
+      for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']\.\/([^"']+)["']/g)) await visit(m[1]!);
+    };
+    for (const m of html.matchAll(/\b(?:src|href)="(?:\.\/)?([^"]+)"/g)) await visit(m[1]!);
+    emitted = [...seen];
   });
   afterAll(() => rmSync(buildDir, { recursive: true, force: true }));
 
@@ -208,11 +223,17 @@ describe('the notch page policy', () => {
           expect(allows(policy.get('img-src'), url!)).toBe(true);
         }
       }
+      expect(emitted.filter((f) => f.endsWith('.js')).length).toBeGreaterThan(0);
       for (const file of emitted) expect((await fetch(`http://localhost:3215/${file}`)).status).toBe(200);
 
       // Nothing in the script asks for what default-src 'none' refuses.
       const js = (await Promise.all(emitted.filter((f) => f.endsWith('.js')).map((f) => Bun.file(path.join(buildDir, f)).text()))).join('\n');
       expect(js).not.toMatch(/new WebSocket|new EventSource|new (Shared)?Worker|importScripts|new Function\(|\beval\(|sendBeacon|setAttribute\(['"]style/);
+      // Markup the page puts in through innerHTML (its skeleton, its icons)
+      // carries no style attribute, <style> element or inline handler, which
+      // style-src 'self' and script-src would refuse.
+      expect(js).not.toMatch(/\sstyle=\\?["']|<style\b/);
+      expect(js).not.toMatch(/\son[a-z]+=\\?["']/);
       expect([...js.matchAll(/https?:\/\/[^\s'"`)]+/g)].map((m) => m[0]).filter((u) => !u.startsWith('http://www.w3.org/'))).toEqual([]);
       expect(policy.get('connect-src')).toEqual(["'self'"]);
       expect(policy.get('img-src')).toEqual(["'self'", 'data:']);

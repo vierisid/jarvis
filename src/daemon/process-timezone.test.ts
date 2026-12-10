@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyProcessTimezone, reloadProcessTimezone } from './process-timezone.ts';
+import { getCronTimezone, setCronTimezone } from '../lib/cron-scheduler.ts';
+import { applyProcessTimezone, reloadProcessTimezone, reloadTimezoneFromFile } from './process-timezone.ts';
 
 // R3-1 (owner, 10 Dec 2026): the brain's wall clock is config.timezone.
 describe('the process time zone follows config.timezone', () => {
@@ -66,6 +68,8 @@ describe('the process time zone follows config.timezone', () => {
     expect(new Date(moment).getHours()).toBe(15);
   });
 
+  // A source check, by necessity: short of booting the whole daemon, the order
+  // of its start is only seen in its source. The reload is held by behaviour below.
   test('the daemon sets it before the notch is made, and on a config reload', () => {
     const src = readFileSync(join(import.meta.dir, 'index.ts'), 'utf8');
     const set = src.indexOf('applyProcessTimezone(jarvisConfig.timezone)');
@@ -73,6 +77,37 @@ describe('the process time zone follows config.timezone', () => {
     expect(set).toBeGreaterThan(0);
     expect(made).toBeGreaterThan(set);
     const reload = src.indexOf('reloadSystemSections: async');
-    expect(src.indexOf('reloadProcessTimezone(cfg, raw?.timezone, setCronTimezone)', reload)).toBeGreaterThan(reload);
+    expect(src.indexOf('reloadTimezoneFromFile(cfg, systemConfigPath)', reload)).toBeGreaterThan(reload);
+  });
+
+  // Review 3 H6: the reload half, run as the daemon runs it, against a config file.
+  test('a reload reads the zone from the system config file and moves the config, process and cron zones', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jarvis-tz-reload-'));
+    const file = join(dir, 'config.yaml');
+    try {
+      process.env.TZ = 'UTC';
+      setCronTimezone('UTC');
+      const config = { timezone: 'UTC' };
+      await Bun.write(file, 'timezone: europe/rome\n');
+      expect(await reloadTimezoneFromFile(config, file)).toBe(true);
+      expect(config.timezone).toBe('Europe/Rome');
+      expect(process.env.TZ).toBe('Europe/Rome');
+      expect(getCronTimezone()).toBe('Europe/Rome');
+      expect(new Date(moment).getHours()).toBe(15);
+      // Unchanged, gone from the file, not a zone, or a file that cannot be read: nothing moves.
+      expect(await reloadTimezoneFromFile(config, file)).toBe(false);
+      await Bun.write(file, 'other: 1\n');
+      expect(await reloadTimezoneFromFile(config, file)).toBe(false);
+      await Bun.write(file, 'timezone: "+01:00"\n');
+      expect(await reloadTimezoneFromFile(config, file, () => {})).toBe(false);
+      await Bun.write(file, 'timezone: [unclosed\n');
+      expect(await reloadTimezoneFromFile(config, file)).toBe(false);
+      expect(process.env.TZ).toBe('Europe/Rome');
+      expect(getCronTimezone()).toBe('Europe/Rome');
+      expect(config.timezone).toBe('Europe/Rome');
+    } finally {
+      setCronTimezone(null);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -12,6 +12,9 @@
  * change is checked to have taken before the cron zone follows it.
  */
 
+import { readRawConfigFile } from '../config/loader.ts';
+import { setCronTimezone } from '../lib/cron-scheduler.ts';
+
 /** The canonical IANA name of `zone` ("europe/rome" -> "Europe/Rome"), or null when it is not one. */
 export function canonicalTimezone(zone: unknown): string | null {
   if (typeof zone !== 'string' || !zone.trim() || zone !== zone.trim()) return null;
@@ -91,4 +94,19 @@ export function reloadProcessTimezone(
   setCron(applied);
   config.timezone = applied;
   return true;
+}
+
+/**
+ * The reload half as the daemon runs it (SIGHUP, POST /api/config/reload):
+ * re-read the zone from the system config file at `configPath` and move
+ * the config, process and cron zones to it when it changed. A file that
+ * cannot be read changes nothing. Returns whether the zone changed.
+ */
+export async function reloadTimezoneFromFile(
+  config: { timezone?: string },
+  configPath: string | undefined,
+  warn: (message: string) => void = (m) => console.warn(m),
+): Promise<boolean> {
+  const raw = await readRawConfigFile(configPath).catch(() => null);
+  return reloadProcessTimezone(config, raw?.timezone, setCronTimezone, warn);
 }
