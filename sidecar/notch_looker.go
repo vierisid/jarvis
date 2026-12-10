@@ -219,6 +219,21 @@ func notchLookAway(app, title string) string {
 	return ""
 }
 
+// notchActAway says why nothing is done in a window (a click, keys, words, a
+// copy, a paste: notch_act.go), or "" when it may be (owner, 10 Dec 2026):
+// "paused" while Jarvis is asleep or watching is off, as nothing is looked at
+// then; "never" for an app or a site on the person's list. A bank or a
+// password field is looked away from but still acted in.
+func notchActAway(app, title string) string {
+	if screenObserversPaused.Load() {
+		return "paused"
+	}
+	if notchWhere.NeverWatches(app, title) {
+		return "never"
+	}
+	return ""
+}
+
 func newNotchLook() *NotchLook {
 	return &NotchLook{changed: make(chan struct{}, 1), taken: make(chan lookTaken, 4)}
 }

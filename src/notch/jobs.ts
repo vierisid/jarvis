@@ -241,6 +241,9 @@ export function actRefusal(why: string | undefined): string {
     case 'pointer': return 'The pointer was moved while I was pressing, so I stopped.';
     case 'changed': return 'Something else is at that place now.';
     case 'off': return 'Desktop control is switched off in settings.';
+    // Owner, 10 Dec 2026: nothing is done where nothing is looked at (sidecar notchActAway).
+    case 'paused': return 'I am paused, or watching is switched off, so I do nothing on the screen.';
+    case 'never': return 'That is an app or site you told me never to watch, so I do nothing there.';
     default: return 'A step did not work.';
   }
 }

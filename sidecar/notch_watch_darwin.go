@@ -883,7 +883,7 @@ func notchActMac(act notchAct) (*RPCResult, error) {
 	macActMu.Lock()
 	defer macActMu.Unlock()
 	// Every verb is the same on every system (notch_act.go).
-	if result, err, handled := (notchActor{p: macActPlatform{}, hands: notchActHands(), away: notchLookAway}).run(act); handled {
+	if result, err, handled := (notchActor{p: macActPlatform{}, hands: notchActHands(), away: notchLookAway, acts: notchActAway}).run(act); handled {
 		return result, err
 	}
 	return nil, fmt.Errorf("notch.act: do must be click, keys, type, copy, paste, hand, home, front, find, count or pitch")

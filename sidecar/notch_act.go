@@ -106,6 +106,9 @@ type notchActor struct {
 	hands lookHands
 	// away says where the look looks away (notchLookAway).
 	away func(app, title string) string
+	// acts says where nothing is done (notchActAway): a click, keys, words,
+	// a copy or a paste. Nil: anywhere.
+	acts func(app, title string) string
 	// sleep waits (time.Sleep; nil is time.Sleep).
 	sleep func(time.Duration)
 }
@@ -130,6 +133,48 @@ func actRefuse(act notchAct, err *notchActError) (*RPCResult, error) {
 	// The word, never a place or a name.
 	log.Printf("[notch] act: %s was not done: %s", act.Do, err.Why)
 	return notchActRefusal(err), nil
+}
+
+// actsIn is why nothing may be done in a window, or nil when it may (owner,
+// 10 Dec 2026): not while Jarvis is paused or watching is off, as nothing is
+// looked at then, and not in an app or on a site the person said never to
+// watch. The brain says the reason (jobs.ts actRefusal).
+func (a notchActor) actsIn(app, title string) *notchActError {
+	if a.acts == nil {
+		return nil
+	}
+	switch a.acts(notchAppKey(app), title) {
+	case "":
+		return nil
+	case "paused":
+		return &notchActError{"paused", "nothing is done while Jarvis is paused or watching is off"}
+	default:
+		return &notchActError{"never", "nothing is done where the person said never to watch"}
+	}
+}
+
+// actsInWin is actsIn for a window a step named, or the one in front.
+func (a notchActor) actsInWin(win actWin) *notchActError {
+	if a.acts == nil {
+		return nil
+	}
+	return a.actsIn(win.App, a.p.Title(win))
+}
+
+// actsAt is actsIn for a place: the window a step named, or for a place on
+// the screen, whatever window is there.
+func (a notchActor) actsAt(act notchAct, at lookPoint, win actWin) *notchActError {
+	if a.acts == nil {
+		return nil
+	}
+	if !act.Screen {
+		return a.actsInWin(win)
+	}
+	title := ""
+	if there, ok := a.p.WindowAt(at); ok {
+		title = a.p.Title(there)
+	}
+	return a.actsIn(a.p.AppAt(at), title)
 }
 
 // sameSize is whether a window is the size a step saw it at, give or take.
@@ -302,6 +347,9 @@ func (a notchActor) click(act notchAct) (*RPCResult, error) {
 	if refusal != nil {
 		return actRefuse(act, refusal)
 	}
+	if refusal := a.actsAt(act, at, win); refusal != nil {
+		return actRefuse(act, refusal)
+	}
 	if refusal := a.p.Press(act, at, win); refusal != nil {
 		return actRefuse(act, refusal)
 	}
@@ -313,6 +361,9 @@ func (a notchActor) click(act notchAct) (*RPCResult, error) {
 func (a notchActor) inFront(act notchAct) *notchActError {
 	win, refusal := a.p.WindowNow(act)
 	if refusal != nil {
+		return refusal
+	}
+	if refusal := a.actsInWin(win); refusal != nil {
 		return refusal
 	}
 	if !a.p.WaitFront(win) {
@@ -345,6 +396,9 @@ func (a notchActor) keys(act notchAct) (*RPCResult, error) {
 func (a notchActor) typeIn(act notchAct) (*RPCResult, error) {
 	win, refusal := a.p.WindowNow(act)
 	if refusal != nil {
+		return actRefuse(act, refusal)
+	}
+	if refusal := a.actsInWin(win); refusal != nil {
 		return actRefuse(act, refusal)
 	}
 	if !a.p.WaitFront(win) {
@@ -422,6 +476,9 @@ func (a notchActor) paste(act notchAct) (*RPCResult, error) {
 		if refusal != nil {
 			return actRefuse(act, refusal)
 		}
+		if refusal := a.actsInWin(front); refusal != nil {
+			return actRefuse(act, refusal)
+		}
 		if !clip.Set(plain, html) {
 			return actRefuse(act, &notchActError{"failed", "the clipboard could not be written"})
 		}
@@ -440,6 +497,9 @@ func (a notchActor) paste(act notchAct) (*RPCResult, error) {
 	// that was there is asked for again, before the clipboard is touched.
 	if act.Screen && !notchActStillIn(act.In, notchAppKey(a.p.AppAt(at))) {
 		return actRefuse(act, &notchActError{"changed", "another program is at that place now"})
+	}
+	if refusal := a.actsAt(act, at, win); refusal != nil {
+		return actRefuse(act, refusal)
 	}
 	before, had := clip.Text()
 	if !clip.Set(plain, html) {

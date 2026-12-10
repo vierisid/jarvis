@@ -1142,7 +1142,8 @@ func (p actWinFake) PasteFront() (actWin, *notchActError) {
 	case p.w.win(front).elevated:
 		return actWin{}, &notchActError{"elevated", "that window runs as administrator"}
 	}
-	return actWin{ref: uintptr(front)}, nil
+	got, _ := p.w.winOf(front)
+	return actWinOf(front, got), nil
 }
 func (p actWinFake) AppAt(at lookPoint) string { return p.w.appOf(p.w.at(at)) }
 func (p actWinFake) WindowAt(at lookPoint) (actWin, bool) {

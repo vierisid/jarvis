@@ -975,7 +975,12 @@ again), and one to sleep.
     stopped (Esc twice, the tray's Pause, "Sleep" on the sheet) the desktop
     apps' observers are paused too (`whileAsleep`, pushed on every change of
     the pause and to every desktop app that connects). The pause used to
-    freeze what Jarvis does and leave it watching.
+    freeze what Jarvis does and leave it watching. Nor does it act where it
+    does not look (owner, 10 Dec 2026): a job's click, keys, words, copy
+    and paste, and a thing put where the person pointed, are refused while
+    it is asleep or watching is off, and in an app or on a site on the
+    "never watch" list; the job says why (`notchActAway`, `actRefusal`). A
+    password field or a bank is looked away from but still acted in.
 51. **With the notch off none of it runs.** The desktop app starts
     listening only when the brain says the notch is on, and stops again
     when it says off or the connection ends (`notchSession`), and the

@@ -768,11 +768,14 @@ describe('what was done today, and taking it back from there', () => {
 // reason nobody foresaw.
 describe('why a step was not done', () => {
   test('each reason the desktop app gives is said in its own words', () => {
-    const reasons = ['gone', 'moved', 'outside', 'covered', 'own', 'elevated', 'front', 'pointer', 'changed', 'off'];
+    const reasons = ['gone', 'moved', 'outside', 'covered', 'own', 'elevated', 'front', 'pointer', 'changed', 'off', 'paused', 'never'];
     const said = reasons.map((why) => actRefusal(why));
     for (const line of said) expect(line).not.toBe('A step did not work.');
     expect(new Set(said).size).toBe(reasons.length);
     expect(actRefusal('pointer')).toContain('pointer was moved');
+    // Owner, 10 December 2026: nothing is done while paused or where the person never watches, and a job says why.
+    expect(actRefusal('paused')).toContain('paused');
+    expect(actRefusal('never')).toContain('never to watch');
     expect(actRefusal(undefined)).toBe('A step did not work.');
   });
 });

@@ -386,6 +386,21 @@ func (w *NotchWhere) Refuses(app, title string) bool {
 	return false
 }
 
+// NeverWatches says whether a window is of an app, or shows a site, that is on the
+// person's list. Its site is known only for the window in front, as Refuses
+// knows it; another window of that browser is judged by its program alone.
+func (w *NotchWhere) NeverWatches(app, title string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.on {
+		return false
+	}
+	if notchNeverHasApp(w.never, app) {
+		return true
+	}
+	return notchAppKey(app) == w.front.App && title == w.front.Title && notchNeverHasSite(w.never, w.front.Site)
+}
+
 // oleBoolIsTrue reads a yes or no that Windows handed over in a VARIANT.
 //
 // A VARIANT's yes or no is 16 bits. The field it travels in is 64 bits wide,

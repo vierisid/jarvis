@@ -411,7 +411,9 @@ func (winActPlatform) PasteFront() (actWin, *notchActError) {
 	case windowKeyReach(front) == keysBlocked:
 		return actWin{}, &notchActError{"elevated", "that window runs as administrator"}
 	}
-	return actWin{ref: front}, nil
+	// With its program: nothing is pasted in one the person never watches.
+	win, _ := watchWindowOf(front)
+	return winActWin(front, win), nil
 }
 
 func (winActPlatform) AppAt(at lookPoint) string {
@@ -563,7 +565,7 @@ func notchActWindows(act notchAct) (*RPCResult, error) {
 	notchActMu.Lock()
 	defer notchActMu.Unlock()
 	// Every verb is the same on every system (notch_act.go).
-	if result, err, handled := (notchActor{p: winActPlatform{}, hands: notchActHands(), away: notchLookAway}).run(act); handled {
+	if result, err, handled := (notchActor{p: winActPlatform{}, hands: notchActHands(), away: notchLookAway, acts: notchActAway}).run(act); handled {
 		return result, err
 	}
 	return nil, fmt.Errorf("notch.act: do must be click, keys, type, copy, paste, hand, home, front, find, count or pitch")
