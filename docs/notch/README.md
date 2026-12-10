@@ -510,9 +510,13 @@ What holds for all of them:
     (owner, 10 Dec 2026: the carried window equals the model's history
     rows; it was the last 20 notch turns, no older than 12 hours)
     (`carried` in `asks.ts`, `turnsInHistory` in `vault/chat-turns.ts`,
-    `TurnStanding.earlier`); a line no turn wrote is none, and a turn
-    whose reads are not known (a dashboard turn, one from before a
-    restart) is taken as having read. With anything handed on, the turn counts as having read
+    `TurnStanding.earlier`); a line no turn wrote is none. What every
+    turn read, a dashboard one too, is kept with it when it ends
+    (`brief_chat_turns.outside_read`), so after a restart a turn that read
+    nothing carries nothing and one that read a page carries it while it
+    is in the history (owner, 10 Dec 2026, review A3). Only a turn with
+    nothing kept (from before reads were kept, or one that never ran a
+    loop) is taken as having read, and only for 12 hours, as before. With anything handed on, the turn counts as having read
     outside content from its first step, for what is held to his words: a
     send, and what guards the machine. It does not count for a click
     nothing can look at, which is asked about for what the turn itself

@@ -33,6 +33,10 @@ export function ensureChatTurnSchema(db: Database): void {
       approval_id TEXT PRIMARY KEY,
       turn_id TEXT NOT NULL REFERENCES brief_chat_turns(turn_id) ON DELETE CASCADE
     )`);
+    // What each turn read from outside, as a JSON list of its marks (`[]`: nothing), written when it ends; NULL: not known (a turn
+    // from before this was kept, or one that never got to run). Kept so that it outlives a restart (notch/asks.ts, `carried`).
+    const turnColumns = db.query<{ name: string }, []>('PRAGMA table_info(brief_chat_turns)').all();
+    if (!turnColumns.some(column => column.name === 'outside_read')) db.run('ALTER TABLE brief_chat_turns ADD COLUMN outside_read TEXT');
     db.run('CREATE INDEX IF NOT EXISTS idx_brief_chat_turns_conversation ON brief_chat_turns(conversation_id, created_at, turn_id)');
     db.run('CREATE INDEX IF NOT EXISTS idx_brief_chat_turns_pending ON brief_chat_turns(workspace_id, state)');
     db.run('CREATE INDEX IF NOT EXISTS idx_brief_chat_events_turn ON brief_chat_events(turn_id, sequence)');

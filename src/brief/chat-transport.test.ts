@@ -11,6 +11,7 @@ import { registerConversations } from './registrations/conversations.ts';
 import { registerChatTransport } from './registrations/chat-transport.ts';
 import type { BriefChatEvent, BriefSendTurn } from './contracts.ts';
 import { currentBriefTurn, withBriefTurn } from './chat-context.ts';
+import { noteTurnLoop } from '../authority/owner-word.ts';
 
 afterEach(() => closeDb());
 const done = (): LLMStreamEvent => ({ type: 'done', response: { content: '', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'fixture', finish_reason: 'stop' } });
@@ -298,4 +299,29 @@ test('a hosted restriction keeps its appeal contact through persisted replay', a
     expect(JSON.stringify(terminal)).toContain('To appeal, contact appeals@x.test.');
     expect(JSON.stringify([...f.frames.values()])).not.toContain('SECRET_PROVIDER_BODY');
   } finally { f.transport.stop(); await f.transport.idle(); }
+});
+
+// Review A3 (10 December 2026): what a turn read from outside is kept with it when it ends, a dashboard turn's too, so the
+// notch's next turn knows after a restart whether the turns before it read anything. One that never got to a loop keeps nothing.
+test('what a turn read from outside is kept with it when it ends, also for a dashboard turn', async () => {
+  initDatabase(':memory:', { quiet: true });
+  const conversations = new BriefConversationProvider();
+  const loops: Record<string, Set<string> | undefined> = { 'turn-page': new Set(['web page']), 'turn-plain': new Set(), 'turn-none': undefined };
+  const runner: ScopedChatRunner = { ready: () => true, stream(input) {
+    return { onComplete: async () => {}, stream: (async function* () {
+      const marks = loops[input.turnId];
+      if (marks) noteTurnLoop(marks);
+      yield done();
+    })() };
+  } };
+  const transport = new BriefChatTransport({ db: getDb(), runner, send: () => {} });
+  try {
+    const conversationId = conversations.repository.create({ title: 'Notch' }).conversationId;
+    for (const name of ['none', 'plain', 'page']) {
+      transport.submit({ conversationId, turnId: `turn-${name}`, requestId: `request-${name}`, text: `Question ${name}` });
+      await transport.idle();
+    }
+    const kept = Object.fromEntries(transport.repository.turnsInHistory(conversationId).map((turn) => [turn.turnId, turn.read]));
+    expect(kept).toEqual({ 'turn-page': ['web page'], 'turn-plain': [], 'turn-none': null });
+  } finally { transport.stop(); await transport.idle(); }
 });

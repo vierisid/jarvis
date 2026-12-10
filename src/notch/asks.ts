@@ -52,8 +52,9 @@ export const NOTCH_LEDGER_ROWS = 40;
  * How far back the turns of a conversation are taken to be still in what the assistant reads: the turns whose
  * messages are in the history the model reads back (`NotchTurnDoor.turnsInHistory`; owner, 10 Dec 2026: the
  * carried window equals the model's history rows). What they read from outside goes with the next turn (the
- * owner, 3 December 2026; authority/standing.ts, `earlier`). Only where the door cannot say: the last 20
- * instructions of the notch's own ledger, and nothing older than 12 hours.
+ * owner, 3 December 2026; authority/standing.ts, `earlier`). What each read is kept with it (review A3); one with
+ * nothing kept counts as having read for 12 hours. Only where the door cannot say: the last 20 instructions of the
+ * notch's own ledger, and nothing older than 12 hours.
  */
 export const NOTCH_CARRIED_TURNS = 20;
 export const NOTCH_CARRIED_MS = 12 * 60 * 60_000;
@@ -116,10 +117,11 @@ export interface NotchTurnDoor {
   /** Where a turn stands now, and its whole stored reply. Null when there is no such turn. */
   look(turn: BriefTurnRef): { state: BriefTurnState; text: string; error?: { code: string; message: string } } | null;
   /**
-   * The ids of the turns whose messages a turn started now in this conversation would read back in its history,
-   * newest first: the notch's and any other (a dashboard turn sent into it).
+   * The turns whose messages a turn started now in this conversation would read back in its history, newest first:
+   * the notch's and any other (a dashboard turn sent into it), each with what it read from outside as kept when it
+   * ended (null: not known) and when it began.
    */
-  turnsInHistory?(conversationId: string): readonly string[];
+  turnsInHistory?(conversationId: string): readonly { turnId: string; read: readonly string[] | null; at: number }[];
   /**
    * Writes one line into the conversation after a turn that did not finish,
    * so that the next turn's model does not take the unanswered request for
@@ -1636,12 +1638,15 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
     const marks = new Set<string>();
     const turns = door();
     if (turns?.turnsInHistory) {
-      let ids: readonly string[];
-      try { ids = turns.turnsInHistory(conversationId); } catch { return [NOTCH_CARRIED_UNKNOWN]; }
-      for (const turnId of ids) {
+      let held: readonly { turnId: string; read: readonly string[] | null; at: number }[];
+      try { held = turns.turnsInHistory(conversationId); } catch { return [NOTCH_CARRIED_UNKNOWN]; }
+      for (const { turnId, read: kept, at } of held) {
         if (turnId === `notch-${id}`) continue;
-        const read = turnOutsideRead(turnId);
-        if (read === null) marks.add(NOTCH_CARRIED_UNKNOWN); else for (const mark of read) marks.add(mark);
+        // What it read, as this brain saw it, or as was kept when it ended (it ran before a restart).
+        const read = turnOutsideRead(turnId) ?? kept;
+        // Nothing known of it (it ran before reads were kept): taken as read, but only for 12 hours, as before (review A3).
+        if (read === null) { if (Date.now() - at < NOTCH_CARRIED_MS) marks.add(NOTCH_CARRIED_UNKNOWN); }
+        else for (const mark of read) marks.add(mark);
       }
       return [...marks];
     }

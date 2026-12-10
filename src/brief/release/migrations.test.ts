@@ -54,7 +54,8 @@ function seedBrief(db: Database) {
   const conversations = new ConversationRepository(db); conversations.rename('old-chat', 'Saved title'); conversations.setOpen('old-chat', true);
   const flow = createFlow(), version = lockVersion(createDraftVersion({ flowId: flow.id, displayName: 'Fixture', trigger: { name: 'trigger', type: 'EMPTY' } }).id);
   const run = createFlowRun({ flowId: flow.id, flowVersionId: version.id });
-  db.exec(`INSERT INTO brief_chat_turns VALUES('turn','workspace','old-chat','request','input',0,'completed','user','assistant',1,2);
+  db.exec(`INSERT INTO brief_chat_turns(turn_id,workspace_id,conversation_id,request_id,input,speak,state,user_message_id,assistant_message_id,created_at,finished_at)
+      VALUES('turn','workspace','old-chat','request','input',0,'completed','user','assistant',1,2);
     INSERT INTO brief_chat_sequences VALUES('old-chat',1);
     INSERT INTO brief_chat_events VALUES('old-chat',1,'event','turn','{"kind":"terminal","state":"completed"}');
     INSERT INTO brief_chat_approvals VALUES('approval','turn');

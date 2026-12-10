@@ -25,6 +25,24 @@ const MAX_PENDING_TURNS = 32;
 const MAX_OUTPUT_CHARS = 256_000;
 
 /** All writes are synchronous SQLite transactions, including message/event/terminal commits. */
+/** A turn in what the next one reads back: its id, what it read from outside (null: not known), and when it began. */
+export interface HistoryTurn {
+  turnId: string;
+  read: readonly string[] | null;
+  at: number;
+}
+
+/** A turn's kept marks, or null when none were kept or they cannot be read (not known is not "nothing"). */
+function readMarks(stored: string | null): string[] | null {
+  if (stored === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(stored);
+    return Array.isArray(parsed) && parsed.every((mark) => typeof mark === 'string') ? parsed as string[] : null;
+  } catch {
+    return null;
+  }
+}
+
 /** How many messages of a conversation a turn's model reads back (`historyWithForwards`). */
 export const HISTORY_MESSAGES = 80;
 
@@ -190,13 +208,24 @@ export class ChatTurnRepository {
    * The turns whose messages a turn started now would read back: the Brief turns that wrote any of the last
    * `HISTORY_MESSAGES` messages of the conversation, the same rows `historyWithForwards` reads, newest first and
    * each once. (A message no turn wrote, such as a line the notch marks after a turn that did not finish, is none.)
+   * With each, what it read from outside as kept when it ended (`outsideRead`; null: not known) and when it began.
    */
-  turnsInHistory(conversationId: string): string[] {
+  turnsInHistory(conversationId: string): HistoryTurn[] {
     const rows = this.db.query<{ turnId: string | null }, [string]>(`SELECT (SELECT b.turn_id FROM brief_chat_turns b
         WHERE b.conversation_id = m.conversation_id AND (b.user_message_id = m.id OR b.assistant_message_id = m.id) LIMIT 1) AS turnId
       FROM conversation_messages m WHERE m.conversation_id = ? AND m.role IN ('user', 'assistant')
       ORDER BY m.created_at DESC, m.id DESC LIMIT ${HISTORY_MESSAGES}`).all(conversationId);
-    return [...new Set(rows.flatMap((row) => (row.turnId ? [row.turnId] : [])))];
+    const ids = [...new Set(rows.flatMap((row) => (row.turnId ? [row.turnId] : [])))];
+    const turn = this.db.query<{ read: string | null; at: number }, [string]>('SELECT outside_read AS read, created_at AS at FROM brief_chat_turns WHERE turn_id = ?');
+    return ids.map((turnId) => {
+      const row = turn.get(turnId);
+      return { turnId, read: readMarks(row?.read ?? null), at: row?.at ?? 0 };
+    });
+  }
+
+  /** Keeps what a turn read from outside, once it has ended: its marks, `[]` when it read nothing. */
+  setOutsideRead(turnId: string, marks: readonly string[]): void {
+    this.db.run('UPDATE brief_chat_turns SET outside_read = ? WHERE turn_id = ?', [JSON.stringify([...marks]), turnId]);
   }
 
   /** Whether a conversation is a Telegram or Discord thread: without an owner check, a guest's (fail closed). */

@@ -18,6 +18,7 @@ import type { BriefProvider } from './providers.ts';
 import type { BriefChatEvent, BriefSendTurn, BriefTurnRef } from './contracts.ts';
 import type { BriefCapabilities } from './capabilities.ts';
 import { currentBriefTurn, withBriefTurn, type BriefExecutionContext } from './chat-context.ts';
+import { turnOutsideRead } from '../authority/owner-word.ts';
 import { NOTCH_SHOWN_SOURCE, grantStanding, isUnusedStanding, revokeStanding, type TurnStanding } from '../authority/standing.ts';
 
 type Client = ServerWebSocket<unknown>;
@@ -342,6 +343,14 @@ export class BriefChatTransport implements BriefProvider {
     } finally {
       context.over = true;
       revokeStanding(context);
+      // What it read from outside, kept with it, so the turns after it know also after a restart (notch/asks.ts, `carried`).
+      // Not known (it never got to a tool loop): nothing is kept, and it stays "not known".
+      const read = turnOutsideRead(turn.turnId);
+      if (read !== null) {
+        try { this.repository.setOutsideRead(turn.turnId, read); } catch (error) {
+          console.error('[BriefChat] What a turn read could not be kept:', error instanceof Error ? error.message : 'unknown');
+        }
+      }
     }
   }
 }

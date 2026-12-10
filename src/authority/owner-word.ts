@@ -3105,17 +3105,19 @@ export function noteToolRun(name: string, params: Record<string, unknown>, resul
 setToolRunListener(noteToolRun);
 
 /**
- * What each turn the owner started with words of their own has read, by the
- * turn's id: the live sets of its tool loops, kept after the turn so that a
- * bare yes to the question it asked back can be told whether that turn held
- * outside content (notch/asks.ts). Memory only, and the last few hundred.
+ * What each Brief turn has read, by the turn's id: the live sets of its tool
+ * loops, kept after the turn so that a bare yes to the question it asked back
+ * can be told whether that turn held outside content, and so that the turns
+ * after it in the conversation carry what it read (notch/asks.ts). Every Brief
+ * turn, a dashboard one too (review A3, 10 Dec 2026): one that read nothing
+ * then carries nothing. Memory only, and the last few hundred; what a turn read
+ * is also kept with it when it ends (brief/chat-transport.ts).
  */
 const loopsOfTurn = new Map<string, { marks: ReadonlySet<string>; counts: (mark: string) => boolean }[]>();
 const TURNS_REMEMBERED = 300;
 
 /** Says that `marks` is the set of a tool loop of the turn running now. For the main agent's loops. */
 export function noteTurnLoop(marks: ReadonlySet<string>, counts: (mark: string) => boolean = () => true): void {
-  if (!ownersTurn()) return;
   const id = currentBriefTurn()?.turnId;
   if (!id) return;
   const loops = loopsOfTurn.get(id) ?? [];

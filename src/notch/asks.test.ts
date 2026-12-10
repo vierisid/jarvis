@@ -2806,24 +2806,40 @@ describe('what the turns before read goes with the next, counted among that conv
   });
 
   // R2-4 (owner, 10 December 2026): the window is the history the model reads back, by its rows. A dashboard turn sent into
-  // the notch's conversation, or a notch turn older than 12 hours still in that history, hands on what it read; one whose reads
-  // are not known here is taken as having read.
-  test('the turns in the model\'s history are the ones counted, a dashboard turn and an old one too', async () => {
+  // the notch's conversation, or a notch turn older than 12 hours still in that history, hands on what it read.
+  // Review A3: what each turn read is kept with it when it ends, so after a restart (nothing of it in this brain's memory) a
+  // turn that read nothing carries nothing, and one that read a page carries that page however old, while still in the
+  // history. Only a turn with nothing kept (from before reads were kept) is taken as having read, and for 12 hours, as before.
+  test('the turns in the model\'s history are the ones counted, by what each kept of its reads, after a restart too', async () => {
     const h = harness();
     const asked: string[] = [];
-    let history: string[] = ['dash-turn-1', 'notch-from-yesterday'];
+    const hours = (n: number): number => Date.now() - n * 3_600_000;
+    type Held = { turnId: string; read: readonly string[] | null; at: number };
+    let history: Held[] = [
+      { turnId: 'dash-turn-1', read: [], at: hours(1) },
+      { turnId: 'notch-from-yesterday', read: [], at: hours(30) },
+      { turnId: 'notch-before-reads-were-kept', read: null, at: hours(13) },
+    ];
     h.door.door.turnsInHistory = (conversationId) => { asked.push(conversationId); return history; };
-    await h.type('now send it');
-    await settle();
+    const next = async (words: string): Promise<void> => {
+      await h.type(words);
+      await settle();
+      h.door.end(h.door.running());
+      await settle();
+      for (let i = 0; i < 5 && h.line(); i++) await h.answer('done');
+    };
+    // Earlier turns that read nothing, and an unknown one older than 12 hours: nothing is handed on, so a send is not asked.
+    await next('now send it');
     expect(asked).toEqual(['conv-notch']);
-    expect(h.door.earlier()).toEqual([[NOTCH_CARRIED_UNKNOWN]]);
-    h.door.end(h.door.running());
-    await settle();
-    for (let i = 0; i < 5 && h.line(); i++) await h.answer('done');
+    // One that read a page, 13 hours ago and still in the history: handed on, so a send is asked.
+    history = [{ turnId: 'notch-read-a-page', read: ['web page'], at: hours(13) }, ...history];
+    await next('and to Anna');
+    // An unknown one of the last 12 hours: taken as read.
+    history = [{ turnId: 'dash-from-before', read: null, at: hours(2) }];
+    await next('and to Leo');
     // Nothing in the history: nothing is handed on, whatever the notch's own ledger holds.
     history = [];
-    await h.type('and to Anna');
-    await settle();
-    expect(h.door.earlier()).toEqual([[NOTCH_CARRIED_UNKNOWN], []]);
+    await next('and to Eve');
+    expect(h.door.earlier()).toEqual([[], ['web page'], [NOTCH_CARRIED_UNKNOWN], []]);
   });
 });
