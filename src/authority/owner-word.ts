@@ -2664,26 +2664,59 @@ function guardServiceNamed(word: string): string | null {
  * (`"WinDefend" | Stop-Service`). A variable piped in (`$s | Stop-Service`) is read as what it was set to on the line
  * (`$s = Get-Service WinDefend`). `texts`: the parts of the line, to find that.
  */
-function servicesFed(stages: readonly string[], texts: readonly string[]): string[] {
+/**
+ * What one line's reading of the services handed on keeps, so a long line is read in a time that grows with its length: each
+ * stage's text read once (`stages`), and the variables set on the line found in one pass over its parts (`assigned`).
+ */
+interface ServicesMemo {
+  texts: readonly string[];
+  stages: Map<string, readonly string[]>;
+  assigned: Map<string, string[]> | null;
+}
+
+/** The guards' services one stage's own text names (a variable is not followed here). */
+function stageServices(own: string): string[] {
   const found = new Set<string>();
-  const read = (stage: string, depth: number): void => {
-    // A part read by cmd's rules too runs on past a `;`: only what is after the last one is in this pipeline.
-    const own = stage.split(/;|&&|\|\|/).pop() ?? '';
-    const variable = /^\s*\$(\w+)\s*$/.exec(own);
-    if (variable && depth === 0) {
-      const set = new RegExp(`^\\s*\\$${variable[1]}\\s*=\\s*(.+)$`, 'i');
-      for (const text of texts) { const value = set.exec(text); if (value) read(value[1]!, 1); }
-      return;
+  const quoted = [...own.matchAll(/"([^"]*)"|'([^']*)'/g)].map((match) => match[1] ?? match[2] ?? '');
+  const words = own.split(/[\s=(){},"'|]+/).map((word) => word.replace(/^\$_\./, ''));
+  for (const word of [...quoted, ...words]) {
+    if (!word || word === '?') continue;
+    const service = guardServiceNamed(word);
+    if (service) found.add(service);
+  }
+  return [...found];
+}
+
+function servicesFed(stages: readonly string[], memo: ServicesMemo): string[] {
+  const found = new Set<string>();
+  for (const stage of stages) {
+    let services = memo.stages.get(stage);
+    if (services === undefined) {
+      services = stageFed(stage, memo);
+      memo.stages.set(stage, services);
     }
-    const quoted = [...own.matchAll(/"([^"]*)"|'([^']*)'/g)].map((match) => match[1] ?? match[2] ?? '');
-    const words = own.split(/[\s=(){},"'|]+/).map((word) => word.replace(/^\$_\./, ''));
-    for (const word of [...quoted, ...words]) {
-      if (!word || word === '?') continue;
-      const service = guardServiceNamed(word);
-      if (service) found.add(service);
+    for (const service of services) found.add(service);
+  }
+  return [...found];
+}
+
+/** The guards' services one stage hands on: what it names, or, for a variable alone, what that was set to on the line. */
+function stageFed(stage: string, memo: ServicesMemo): string[] {
+  // A part read by cmd's rules too runs on past a `;`: only what is after the last one is in this pipeline.
+  const own = (text: string): string => text.split(/;|&&|\|\|/).pop() ?? '';
+  const variable = /^\s*\$(\w+)\s*$/.exec(own(stage));
+  if (!variable) return stageServices(own(stage));
+  if (memo.assigned === null) {
+    memo.assigned = new Map();
+    for (const text of memo.texts) {
+      const set = /^\s*\$(\w+)\s*=\s*(.+)$/.exec(text);
+      if (!set) continue;
+      const name = set[1]!.toLowerCase();
+      memo.assigned.set(name, [...(memo.assigned.get(name) ?? []), set[2]!]);
     }
-  };
-  for (const stage of stages) read(stage, 0);
+  }
+  const found = new Set<string>();
+  for (const value of memo.assigned.get(variable[1]!.toLowerCase()) ?? []) for (const service of stageServices(own(value))) found.add(service);
   return [...found];
 }
 
@@ -2691,6 +2724,7 @@ function servicesFed(stages: readonly string[], texts: readonly string[]): strin
 export function commandGuardsMade(command: unknown, shell: CommandShell = localShell()): { kinds: GuardKind[]; admins: string[] } {
   if (typeof command !== 'string' || command.trim() === '') return { kinds: [], admins: [] };
   const read = readCommand(command, shell);
+  const servicesMemo: ServicesMemo = { texts: read.texts, stages: new Map(), assigned: null };
   const kinds = new Set<GuardKind>();
   const admins: string[] = [];
   let folder = '';
@@ -2742,7 +2776,7 @@ export function commandGuardsMade(command: unknown, shell: CommandShell = localS
       && serviceNamed(run.args).filter((word) => !(inEach && /^\$(?:_|PSItem)$/i.test(word))).length === 0;
     const piped = stops ? read.pipedFrom[inEach ? index - 1 : index] : undefined;
     // (The last 32 stages: no pipeline written by hand is longer, and a line of thousands is not read again for each.)
-    const fed = piped ? servicesFed(piped.line.slice(Math.max(0, piped.at - 32), piped.at).reverse(), read.texts) : [];
+    const fed = piped ? servicesFed(piped.line.slice(Math.max(0, piped.at - 32), piped.at).reverse(), servicesMemo) : [];
     if (!looks && stops && fed.length > 0) {
       for (const kind of guardKindsIn(fed.join(' '))) kinds.add(kind);
     }
