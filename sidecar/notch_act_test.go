@@ -1697,8 +1697,14 @@ func TestNotchActCopyTable(t *testing.T) {
 			win: actRefused("copy", "failed").doing("clip clear")},
 		{name: "the window is not in front", world: selected, act: notchAct{Do: "copy", Win: actIn(0x11, 100, 640, 480), Right: 1},
 			win: actRefused("copy", "front")},
+		// The window is asked for before the clipboard is emptied: a copy
+		// refused leaves the person's clipboard as it was (R9-6).
 		{name: "the window is not in front, nothing stretched", world: selected, act: notchAct{Do: "copy", Win: actIn(0x11, 100, 640, 480)},
-			win: actRefused("copy", "front").doing("clip clear")},
+			win:    actRefused("copy", "front").doing("clip clear"),
+			winNow: ptrActWant(actRefused("copy", "front")), macNow: ptrActWant(actRefused("copy", "front"))},
+		{name: "the window is gone, nothing stretched", world: selected, act: notchAct{Do: "copy", Win: actIn(0x99, 100, 640, 480)},
+			win:    actRefused("copy", "gone").doing("clip clear"),
+			winNow: ptrActWant(actRefused("copy", "gone")), macNow: ptrActWant(actRefused("copy", "gone"))},
 	})
 }
 

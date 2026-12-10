@@ -308,9 +308,9 @@ func (a notchActor) click(act notchAct) (*RPCResult, error) {
 	return actDone(nil)
 }
 
-// keysIn presses keys in a window a step named: only when that window is the
-// one in front, because the keys go to whatever is.
-func (a notchActor) keysIn(act notchAct, keys string) *notchActError {
+// inFront is why keys pressed now would not reach the window a step named,
+// or nil when they would: it is there, in front, and can take them.
+func (a notchActor) inFront(act notchAct) *notchActError {
 	win, refusal := a.p.WindowNow(act)
 	if refusal != nil {
 		return refusal
@@ -318,7 +318,13 @@ func (a notchActor) keysIn(act notchAct, keys string) *notchActError {
 	if !a.p.WaitFront(win) {
 		return &notchActError{"front", "another window is in front"}
 	}
-	if refusal := a.p.Reach(win); refusal != nil {
+	return a.p.Reach(win)
+}
+
+// keysIn presses keys in a window a step named: only when that window is the
+// one in front, because the keys go to whatever is.
+func (a notchActor) keysIn(act notchAct, keys string) *notchActError {
+	if refusal := a.inFront(act); refusal != nil {
 		return refusal
 	}
 	if err := a.p.Keys(keys); err != nil {
@@ -355,7 +361,8 @@ func (a notchActor) typeIn(act notchAct) (*RPCResult, error) {
 
 // copy copies what is selected, and tells only its shape. The clipboard is
 // emptied first, so that "nothing was copied" is not mistaken for the last
-// thing that was.
+// thing that was; but only once the window is there and in front, so that a
+// copy refused leaves the person's clipboard as it was.
 func (a notchActor) copy(act notchAct) (*RPCResult, error) {
 	for i := 0; i < act.Right; i++ {
 		if refusal := a.keysIn(act, "shift,right"); refusal != nil {
@@ -369,6 +376,9 @@ func (a notchActor) copy(act notchAct) (*RPCResult, error) {
 	}
 	if act.Right+act.Down > 0 {
 		a.wait(60 * time.Millisecond)
+	}
+	if refusal := a.inFront(act); refusal != nil {
+		return actRefuse(act, refusal)
 	}
 	clip := a.p.Clip()
 	if !clip.Clear() {
