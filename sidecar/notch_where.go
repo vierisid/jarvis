@@ -206,6 +206,8 @@ type NotchWhere struct {
 	lastLook notchLook
 	// Saves the list in this machine's settings.
 	save func(list []string) error
+	// One tell at a time (tell). Taken before mu, never under it.
+	telling sync.Mutex
 }
 
 // The system is listened to only while a brain with the notch on is
@@ -420,7 +422,12 @@ func notchWherePayload(front notchFront, look notchLook, still bool, never []str
 }
 
 // tell says the state to the brain, if it is connected and anything changed.
+// One tell at a time, from deciding what is said to handing it over: two at
+// once could hand the newer state over first, and the older one after it
+// would then stand, with nothing left to correct it.
 func (w *NotchWhere) tell() {
+	w.telling.Lock()
+	defer w.telling.Unlock()
 	w.mu.Lock()
 	if !w.on || w.send == nil {
 		w.mu.Unlock()

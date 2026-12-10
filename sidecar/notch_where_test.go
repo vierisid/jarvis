@@ -4,7 +4,9 @@ import (
 	"errors"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestNotchAppKey(t *testing.T) {
@@ -294,5 +296,47 @@ func TestARetitledBrowserIsNotClearedByTheSiteOfThePageBefore(t *testing.T) {
 	win := goFunc(t, "notch_where_windows.go", "(s *whereSites) siteOf")
 	if !strings.Contains(win, "s.keep(hwnd, title, <-answer)") || !strings.Contains(win, `return last, last != ""`) {
 		t.Error("Windows: a late answer is dropped, or a site read for an earlier title is not said to be old")
+	}
+}
+
+// Review R9-9 (B6): two tells at once (on the Mac the app-switch callback,
+// the poll and the site's answer all say where the person is). The newer
+// state is never handed over before the older one, which would leave the
+// brain holding the older state with nothing left to correct it.
+func TestNotchWhereTellsInTheOrderTheStatesWereDecided(t *testing.T) {
+	w := &NotchWhere{icons: map[string][]byte{}}
+	var mu sync.Mutex
+	var titles []string
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	w.Use(func(p map[string]any, _ []byte) {
+		if p["title"] == "First" {
+			close(entered)
+			<-release
+		}
+		mu.Lock()
+		titles = append(titles, p["title"].(string))
+		mu.Unlock()
+	})
+	var done sync.WaitGroup
+	done.Add(2)
+	go func() {
+		defer done.Done()
+		w.SetFront(notchFront{App: "notepad", Name: "Notepad", Title: "First"}, nil)
+	}()
+	<-entered
+	go func() {
+		defer done.Done()
+		w.SetFront(notchFront{App: "notepad", Name: "Notepad", Title: "Second"}, nil)
+	}()
+	// The second is given time to be handed over ahead of the first, as it
+	// was; in order, it waits for the first whatever the time.
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	done.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	if len(titles) == 0 || titles[len(titles)-1] != "Second" {
+		t.Fatalf("the brain was last told %q, not the newer state", titles)
 	}
 }
