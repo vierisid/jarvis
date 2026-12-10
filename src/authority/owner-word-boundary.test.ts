@@ -660,10 +660,15 @@ describe('a raw click', () => {
     expect(asked).toEqual([]);
   });
 
-  test('Space or Enter where nothing can look is asked after outside content, as a click is; where the name could not be read, as before', async () => {
+  test('Space or Enter where nothing can look, or the name could not be read, is judged as before by its window', async () => {
     setOwnerWordProbe(async () => 'blind');
+    setOwnerWordFrontProbe(async () => 'blind');
     expect(await ownerWord('desktop_press_keys', { keys: 'space' }, click, turn('tidy my account', false))).toBe('go');
-    expect(await ownerWord('desktop_press_keys', { keys: 'space' }, click, turn('tidy my account'))).toBe('blind');
+    // A Space nothing can name is outside decision 4 (review A1): it goes ahead, as before.
+    expect(await ownerWord('desktop_press_keys', { keys: 'space' }, click, turn('tidy my account'))).toBe('go');
+    // Enter where the window cannot be read is blind after outside content, by the rule from before (27 November).
+    expect(await ownerWord('desktop_press_keys', { keys: 'enter' }, click, turn('tidy my account'))).toBe('blind');
+    expect(await ownerWord('desktop_press_keys', { keys: 'enter' }, click, turn('tidy my account', false))).toBe('go');
     setOwnerWordProbe(async () => null);
     // Space after outside content into a window it judged before (an older desktop app that does not know the question).
     expect(await ownerWord('desktop_press_keys', { keys: 'space' }, click, turn('tidy my account'))).toBe('go');

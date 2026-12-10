@@ -698,9 +698,8 @@ What holds for all of them:
     control that has the keyboard's focus (`describe_target` with
     `focused`, UIA's focused element on Windows), and a drag where it lets
     go (owner, 10 Dec 2026); focusing a control is not asked. Where the
-    focused control's name cannot be read the key is judged as before by
-    its window; where nothing can look (a Mac, screen awareness off) it is
-    asked about after outside content, as a click is. A payment still goes to the dashboard (23). A
+    focused control's name cannot be read, or nothing can look (a Mac,
+    screen awareness off), the key is judged as before by its window. A payment still goes to the dashboard (23). A
     helper agent cannot hold a question, so a delete there is refused and
     the main agent does it. A call the product refuses outright stays
     refused, and one whose own classifier failed is judged by the ordinary

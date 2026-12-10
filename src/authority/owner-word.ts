@@ -3377,18 +3377,6 @@ const RAW_PRESS_TOOLS: ReadonlySet<string> = new Set(['desktop_click', 'desktop_
 const rawPress = (toolName: string, params: Record<string, unknown>): boolean =>
   RAW_PRESS_TOOLS.has(toolName) || (toolName === 'desktop_type' && typeof params.element_id === 'number') || pressesFocusedControl(toolName, params);
 
-/**
- * Whether the window in front is the app this loop opened, and that app is no shell, terminal, script host, mail or chat
- * client, nor one that shows what others wrote: where a key nothing can look at still goes ahead after outside content
- * (the owner's decision taken by the coordinator, 27 November 2026; as in `uiReads`).
- */
-function ownPlainAppInFront(): boolean {
-  const loop = held.getStore()?.marks;
-  const desk = loop ? deskOf(loop) : null;
-  const own = desk?.front === true && desk.launched !== null ? desk.launched : null;
-  return own !== null && !runsWhatIsTyped(own) && !MAIL_PLACE.test(own) && !CHAT_PLACE.test(own) && !SHOWS_OTHERS.test(own);
-}
-
 export interface OwnerWordGate {
   categories: readonly ActionCategory[];
   /** The tool's own classifier failed: nothing is known about what the call does. */
@@ -3514,12 +3502,10 @@ export async function ownerWord(
   /** Whether the product's guard for outside content is on for one of these kinds: off means off. */
   const governs = (...categories: ActionCategory[]): boolean => !guard || (guard.enabled && categories.some((category) => guard.governed_categories.includes(category)));
   let reads: readonly ActionCategory[] = gate.categories;
-  /** Space or Enter on the focused control where nothing can look at it (a Mac, screen awareness off). */
-  let keyBlind = false;
   if (rawPress(toolName, params)) {
-    // Space or Enter: the focused control is read as a click's place is. Where its name cannot be read, the key is judged
-    // as before by the window it goes to; where the machine says nothing can look (a Mac, screen awareness off), it is
-    // asked about after outside content as a click is. (With no probe at all, the key is judged as before.)
+    // Space or Enter: the focused control is read as a click's place is, and only a named delete or payment there is asked
+    // (decision 4). Where its name cannot be read, or nothing can look (a Mac, screen awareness off), or there is no probe,
+    // the key is judged as before by the window it goes to (`uiReads`).
     const key = pressesFocusedControl(toolName, params);
     let looked: readonly ActionCategory[] | 'blind' | null = probe ? null : key ? [] : 'blind';
     // Asked once more when the first asking fails or sees nothing: a machine
@@ -3535,8 +3521,7 @@ export async function ownerWord(
     if (looked === null) {
       if (!key) return 'unseen';
     } else if (looked === 'blind') {
-      if (key) keyBlind = true;
-      else if ((now.beyond ?? now.outside) && governs('control_app')) return 'blind';
+      if (!key && (now.beyond ?? now.outside) && governs('control_app')) return 'blind';
     } else {
       if (looked.some((category) => STILL_ASKED.has(category))) return 'ask';
       // What is at the place is part of what the click does: a click on "Send" is a send.
@@ -3548,7 +3533,6 @@ export async function ownerWord(
   if (landed === 'blind') {
     if ((now.beyond ?? now.outside) && governs('control_app')) return 'blind';
   } else {
-    if (keyBlind && (now.beyond ?? now.outside) && governs('control_app') && !ownPlainAppInFront()) return 'blind';
     reads = [...reads, ...landed];
   }
   if (!now.outside) return 'go';
