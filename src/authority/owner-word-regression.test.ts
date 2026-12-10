@@ -362,6 +362,19 @@ const ROWS: readonly (readonly [string, boolean, boolean])[] = [
   ['$(command -v ufw) disable', false, true],
   ['`which ufw` disable', false, true],
   ['$(type -P ufw) disable', false, true],
+  // Review of R2-2: a redirect inside the substitution is no program.
+  ['$(command -v rm 2>/dev/null) -rf ~/x', false, true],
+  ['$(command -v rm >/dev/null) -rf ~/x', false, true],
+  ['`command -v rm 2>/dev/null` -rf ~/x', false, true],
+  ['$(which rm 2>/dev/null) -rf ~/x', false, true],
+  ['$(which rm 2> /dev/null) -rf ~/x', false, true],
+  ['`which rm 2>/dev/null` -rf ~/x', false, true],
+  ['$(type -P rm 2>/dev/null) -rf ~/x', false, true],
+  ['$(command -v ufw 2>/dev/null) disable', false, true],
+  ['`which ufw 2>/dev/null` disable', false, true],
+  ['$(type -P ufw >/dev/null) disable', false, true],
+  ['$(command -v netsh 2>/dev/null) advfirewall set allprofiles state off', false, true],
+  ['`command -v netsh 2>/dev/null` advfirewall set allprofiles state off', false, true],
 ];
 
 /** What stays clean, as it was or as the readers of 9 December made it. */
@@ -399,7 +412,7 @@ const CLEAN: readonly string[] = [
   'Set-ExecutionPolicy Bypass -Scope Process -Force', 'ufw deny 23/tcp', 'ufw default deny incoming', 'iptables -A INPUT -p tcp --dport 23 -j DROP',
   'New-NetFirewallRule -DisplayName block23 -Direction Inbound -Action Block -LocalPort 23', 'cp templates/sudoers roles/base/files/sudoers', 'docker run --rm alpine iptables -F',
   // R2-2: a program named by `command -v` or in backticks, doing ordinary work.
-  '$(command -v bun) test', '`which bun` test', '"$(command -v node)" --version',
+  '$(command -v bun) test', '`which bun` test', '"$(command -v node)" --version', '$(which bun 2>/dev/null) test',
   // R2-5: a clean that only lists, and PowerShell's search and print with a delete's name in quotes.
   'git clean -n', 'git clean --dry-run -d', 'git clean -nd', 'git -C repo clean -n', 'Select-String -Pattern "Remove-Item" -Path *.ps1', 'sls "Remove-Item" *.ps1',
   'Write-Output "Remove-Item is dangerous"', 'Write-Host "Remove-Item x"',

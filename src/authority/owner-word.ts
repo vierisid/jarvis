@@ -1144,6 +1144,23 @@ function readDeeper(text: string, depth: number, into: ReadCommand): void {
   else into.unread = true;
 }
 
+/**
+ * The program a look names (`command -v rm`, `which -a rm 2>/dev/null`, `type -P rm`): its first word that is no option and no
+ * redirect (`2>/dev/null`, `&>x`, `>&2`, and the word after a bare `2>`).
+ */
+function placeNamed(args: readonly string[]): string | null {
+  for (let at = 0; at < args.length; at += 1) {
+    const word = args[at]!;
+    if (/^(?:\d*|&)[<>]/.test(word)) {
+      if (/^(?:\d*|&)[<>]+&?$/.test(word)) at += 1;
+      continue;
+    }
+    if (word.startsWith('-')) continue;
+    return word;
+  }
+  return null;
+}
+
 function readParts(parts: readonly Segment[], depth: number, into: ReadCommand): void {
   // What the part before sends on through a pipe: what `echo` writes, what `base64 -d` decodes, a here-document `cat` writes; and
   // where that here-document stands in the line.
@@ -1222,7 +1239,7 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
       if (atCommand[index] && segment.pipe !== true) {
         const close = part.indexOf(')');
         const words = commandWords(trimmedPart(close < 0 ? part : part.slice(0, close)));
-        const place = programName(words[0] ?? '') === 'command' && /^-[vV]$/.test(words[1] ?? '') ? words.slice(2).filter((word) => !word.startsWith('-')).at(-1) : undefined;
+        const place = programName(words[0] ?? '') === 'command' && /^-[vV]$/.test(words[1] ?? '') ? placeNamed(words.slice(2)) ?? undefined : undefined;
         const whole = outerOf[index];
         if (place !== undefined && (segment.sub === '`' || close >= 0) && !(whole !== undefined && programWord(whole) === 'piece')) readDeeper(`${place}${followingOf(index, part)}`, depth, into);
         else into.unread = true;
@@ -1341,7 +1358,7 @@ function readParts(parts: readonly Segment[], depth: number, into: ReadCommand):
       const whole = outerOf[index];
       const output = !closes || ran === null || (whole !== undefined && programWord(whole) === 'piece') ? null
         : /^(?:echo|printf|write-output)$/.test(ran.program) ? (ran.program === 'printf' ? (/%/.test(words) ? null : ansiC(words)) : ran.args.some((word) => /^-[nE]*e[nE]*$/.test(word)) ? ansiC(words) : words)
-          : place ? ran.args.filter((word) => !word.startsWith('-')).at(-1) ?? null
+          : place ? placeNamed(ran.args)
             : folder ? ''
               : decoding ? decoded : DATA_SINKS.has(run.program) && keepsAsGiven(run) && close < 0 ? (body ?? fromPipe) : null;
       if (output !== null) readDeeper(`${output}${following}`, depth, into);

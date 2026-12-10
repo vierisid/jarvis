@@ -288,6 +288,11 @@ describe('the one reading of a command inside another', () => {
     for (const where of ['$(command -v netsh)', '`command -v netsh`', '`which netsh`']) expect(commandGuards(`${where} advfirewall set allprofiles state off`)).toEqual(['firewall']);
     expect(invocations('$(command -v rm) -rf x').map((one) => [one.program, one.args])).toEqual([['rm', ['-rf', 'x']]]);
     expect(invocations('`which bun` test').map((one) => one.program)).toContain('bun');
+    // A redirect inside the substitution is no program (`2>/dev/null`, `2> /dev/null`, `>/dev/null`, `&>x`, `2>&1`).
+    for (const redirect of ['2>/dev/null', '2> /dev/null', '>/dev/null', '&>/dev/null', '2>&1']) {
+      for (const where of [`$(command -v rm ${redirect})`, `\`command -v rm ${redirect}\``, `$(which rm ${redirect})`, `\`which rm ${redirect}\``, `$(type -P rm ${redirect})`]) expect([where, commandDeletes(`${where} -rf ~/x`)]).toEqual([where, true]);
+      for (const where of [`$(command -v ufw ${redirect})`, `\`which ufw ${redirect}\``, `$(type -P ufw ${redirect})`]) expect([where, commandGuards(`${where} disable`)]).toEqual([where, ['firewall']]);
+    }
     expect(commandDeletes('$(command -v bun) test')).toBe(false);
     expect(commandDeletes('`which bun` test')).toBe(false);
   });
