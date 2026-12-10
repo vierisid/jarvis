@@ -372,6 +372,14 @@ export interface NotchLookDeps {
   shown?: (sidecarId: string, looked: NotchLooked) => boolean;
   /** A look was taken and read: the notch blinks, as a shutter does, and swallows it. */
   seen?: () => void;
+  /**
+   * Whether the screen may be captured at all (the dashboard's switch), and whether what is in front of that
+   * desktop app may be kept (./where.ts: not asleep, not looking away, not an app on the never-watch list).
+   * Checked here as well as on the desktop app, so an older or stale desktop app that still captures sends
+   * nothing on: such a look is refused. Taken as yes when not given.
+   */
+  captureOn?: () => boolean;
+  mayKeep?: (sidecarId: string, app: string) => boolean;
   now?: () => number;
   graceMs?: number;
   takeMs?: number;
@@ -543,11 +551,20 @@ export function attachNotchLook(port: NotchLookPort, deps: NotchLookDeps): Notch
       under.set(sidecarId, look);
     }
     const how = payload.how === 'click' || payload.how === 'keys' ? payload.how : 'loop';
-    const refused = typeof payload.refused === 'string' ? payload.refused.slice(0, 40) : '';
+    let refused = typeof payload.refused === 'string' ? payload.refused.slice(0, 40) : '';
     let body: ReturnType<typeof parseNotchLookBody> = null;
     const binary = event.binary as { type?: string; data?: string } | undefined;
     if (!refused && binary?.type === 'inline' && typeof binary.data === 'string') {
       try { body = parseNotchLookBody(Buffer.from(binary.data, 'base64')); } catch { body = null; }
+    }
+    // The brain's own say on watching: a look the desktop app should not have taken goes no further.
+    if (!refused) {
+      let off = false;
+      let kept = true;
+      try { off = deps.captureOn?.() === false; } catch { off = true; }
+      try { kept = off || deps.mayKeep?.(sidecarId, body?.app ?? '') !== false; } catch { kept = false; }
+      // Nothing of it is kept. While everything is stopped that is what is said (answer), not why it was not kept.
+      if (off || !kept) { body = null; if (!deps.paused?.()) refused = off ? 'off' : 'kept'; }
     }
     // Counts, never what was read.
     log(`[notch] a look was told: ${how}, ${refused ? `refused (${refused})` : `${body?.things.length ?? 0} thing(s), ${body?.around.length ?? 0} name(s) round them, picture ${body?.picture?.length ?? 0} bytes, window ${body?.window?.length ?? 0} bytes`}`);
@@ -620,13 +637,14 @@ export function attachNotchLook(port: NotchLookPort, deps: NotchLookDeps): Notch
  * are held for both: what is said while a thing is circled is about it. A look is asked about as an
  * instruction, so without the asks it is absent, and nothing is said.
  */
-export function notchLookFeature(given: { port: NotchLookPort; modelReady?: NotchLookDeps['modelReady'] } | undefined): NotchFeatureDef<'look'> {
+export function notchLookFeature(given: { port: NotchLookPort; modelReady?: NotchLookDeps['modelReady']; captureOn?: NotchLookDeps['captureOn'] } | undefined): NotchFeatureDef<'look'> {
   return {
     id: 'look',
-    wants: ['asks', 'talk', 'dayOne', 'put'],
+    wants: ['asks', 'talk', 'dayOne', 'put', 'where'],
     make(ctx) {
       const asks = ctx.use('asks');
       if (!given || !asks) return null;
+      const where = ctx.use('where');
       const api = attachNotchLook(given.port, {
         inbox: ctx.inbox,
         // Nothing was said with it: the question is the notch's own, not the owner's word.
@@ -639,6 +657,8 @@ export function notchLookFeature(given: { port: NotchLookPort; modelReady?: Notc
         shown: (sidecarId, looked) => ctx.use('dayOne')?.shown(looked) === true || (ctx.use('put')?.shown(sidecarId, looked) ?? false),
         // The blink is the shutter, and what was circled is swallowed.
         seen: () => ctx.surface.act({ gesture: 'blink', kick: 230 }),
+        ...(given.captureOn ? { captureOn: given.captureOn } : {}),
+        ...(where ? { mayKeep: (sidecarId: string, app: string) => where.mayKeep(sidecarId, app) } : {}),
         log: ctx.log,
       });
       return { api, stop: () => api.stop() };

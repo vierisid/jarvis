@@ -94,10 +94,12 @@ function harness(options: { result?: NotchActResult | null | 'lost'; paused?: ()
   const actions = attachNotchActions(db, { now: () => now, log: () => {} });
   const jobs = attachNotchJobs(inbox, { db, hands, sleep: async () => {}, now: () => now, actions, log: () => {} });
   const holds: { what: string; ms: number }[] = [];
+  /** Which desktop app each hold went to. */
+  const holdsOn: string[] = [];
   const put = attachNotchPut({
     // `ownClock`: the clock it runs on when it is given none, as in the product.
     inbox, jobs, hands, paused: options.paused, read: options.read, ...(options.ownClock ? {} : { now: () => now }), actions, log: () => {},
-    hold: (_sidecarId, what, ms) => { holds.push({ what, ms }); },
+    hold: (sidecarId, what, ms) => { holds.push({ what, ms }); holdsOn.push(sidecarId); },
   });
   const line = (): NotchLine | null => surface.current().line;
   const said = (): string => text(line()?.say);
@@ -112,7 +114,7 @@ function harness(options: { result?: NotchActResult | null | 'lost'; paused?: ()
     await settle();
     return route?.did ?? null;
   };
-  return { put, jobs, sent, holds, line, said, reply, speak, advance: (ms: number) => { now += ms; }, now: () => now, actions, db };
+  return { put, jobs, sent, holds, holdsOn, line, said, reply, speak, advance: (ms: number) => { now += ms; }, now: () => now, actions, db };
 }
 
 describe('show it a thing, then point at a place', () => {
@@ -343,6 +345,9 @@ describe('the form a thing is put in', () => {
       rows: [['Acme', '1,200.00', 'paid'], ['Lumen', '430.33', 'late'], ['Northwind', '91.00', 'paid']],
     });
     expect(h.said()).toBe('There. It is in Notepad.');
+    // R7-5: what stood beside the pointer is cleared on the desktop app it was shown on.
+    expect(h.holds.at(-1)).toEqual({ what: '', ms: 0 });
+    expect(h.holdsOn.at(-1)).toBe('pc');
   });
 
   test('with nothing held the same words are an instruction like any other', () => {

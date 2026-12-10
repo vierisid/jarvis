@@ -73,6 +73,8 @@ export interface NotchHeld {
   rows: string[][];
   app: string;
   at: number;
+  /** The desktop app it was shown on: where "put it here" said with no line up clears it from beside the pointer. */
+  sidecarId?: string;
 }
 
 /** What a page, a pane or a window is called is where a thing is, never the thing: only what such a place holds is carried. */
@@ -382,6 +384,7 @@ export function attachNotchPut(deps: NotchPutDeps): NotchPutter {
       log(`[notch] a circle was read off its picture: ${thing ? `${thing.rows.length} row(s), ${thing.rows[0]?.length ?? 0} cell(s) wide` : 'nothing could be read'}`);
       if (thing) {
         // Read: from here on it is a thing that is held like any other.
+        thing.sidecarId = sidecarId;
         held = thing;
         reading = null;
         deps.hold(sidecarId, thing.what, Math.max(1000, NOTCH_HOLD_MS - (now() - at)));
@@ -429,6 +432,7 @@ export function attachNotchPut(deps: NotchPutDeps): NotchPutter {
       }
       const thing = heldFrom(looked, now());
       if (thing) {
+        thing.sidecarId = sidecarId;
         held = thing;
         reading = null;
         deps.hold(sidecarId, thing.what, NOTCH_HOLD_MS);
@@ -481,7 +485,7 @@ export function attachNotchPut(deps: NotchPutDeps): NotchPutter {
         did: 'Put what you showed me where you pointed.',
         answers: asked !== null,
         run: () => {
-          const sidecarId = asked?.sidecarId ?? '';
+          const sidecarId = asked?.sidecarId ?? thing.sidecarId ?? '';
           if (asked) {
             // Said instead of tapped: the line that asked is answered.
             deps.inbox.remove(asked.id);

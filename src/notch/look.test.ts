@@ -251,7 +251,7 @@ describe('why nothing was looked at', () => {
   });
 });
 
-function harness(options: { modelReady?: NotchLookDeps['modelReady']; talking?: () => boolean; paused?: () => boolean; shown?: NotchLookDeps['shown'] } = {}) {
+function harness(options: { modelReady?: NotchLookDeps['modelReady']; talking?: () => boolean; paused?: () => boolean; shown?: NotchLookDeps['shown']; captureOn?: NotchLookDeps['captureOn']; mayKeep?: NotchLookDeps['mayKeep'] } = {}) {
   let onEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
   const pushed: NotchToPage[] = [];
   const port: NotchSurfacePort = {
@@ -276,7 +276,7 @@ function harness(options: { modelReady?: NotchLookDeps['modelReady']; talking?: 
     { onEvent: (listener) => { fromApp = listener; }, onSidecarDisconnected: (listener) => { gone = listener; } },
     {
       inbox, ask: (words, files) => { asked.push({ text: words, files }); }, talking: () => options.talking?.() ?? false,
-      modelReady: options.modelReady, paused: options.paused, shown: options.shown, graceMs: 20, takeMs: 60, log: (line) => logs.push(line),
+      modelReady: options.modelReady, paused: options.paused, shown: options.shown, captureOn: options.captureOn, mayKeep: options.mayKeep, graceMs: 20, takeMs: 60, log: (line) => logs.push(line),
     });
   const line = (): NotchLine | null => surface.current().line;
   const send = (payload: Record<string, unknown>, bytes?: Uint8Array, sidecarId = 'pc'): void =>
@@ -397,6 +397,54 @@ describe('a look with nothing said', () => {
     await h.wait(40);
     expect(h.line()).toBeNull();
     expect(h.look.during('pc', 0)).toBe(false);
+  });
+});
+
+// Review of 10 December 2026, R7-5 (review-06 X7): the brain checks watching itself, as it does for pointing,
+// noticing and awareness, so a desktop app that still captures when it should not sends nothing on.
+describe('a look the brain does not keep', () => {
+  test('with screen capture switched off: refused, nothing is asked or held, and nothing goes with words', async () => {
+    const shown: string[] = [];
+    const h = harness({ captureOn: () => false, shown: (_id, looked) => { shown.push(`${looked.refused}:${looked.things.length}:${looked.picture?.length ?? 0}`); return false; } });
+    h.begun();
+    h.taken([{ kind: 'text', name: '1,284' }], {}, 'L1', PNG, WINDOW);
+    await h.wait(40);
+    expect(h.said()).toBe('Watching is switched off, so I did not look.');
+    expect(h.asked).toEqual([]);
+    expect(shown).toEqual(['off:0:0']);
+    const words = harness({ captureOn: () => false, talking: () => true });
+    words.begun();
+    words.taken([{ kind: 'text', name: '1,284' }], {}, 'L1', PNG, WINDOW);
+    expect(await words.look.files('pc')).toBeNull();
+  });
+
+  test('in an app on the never-watch list, or while looking away: refused, and nothing of it goes on', async () => {
+    const kept: [string, string][] = [];
+    const h = harness({ mayKeep: (id, app) => { kept.push([id, app]); return false; } });
+    h.begun();
+    h.taken([{ kind: 'text', name: '1,284' }], {}, 'L1', PNG, WINDOW);
+    await h.wait(40);
+    expect(kept).toEqual([['pc', 'excel']]);
+    expect(h.said()).toBe('I am not looking in here.');
+    expect(h.asked).toEqual([]);
+  });
+
+  test('while everything is stopped it says so, and still nothing of it is kept', async () => {
+    const shown: number[] = [];
+    const h = harness({ paused: () => true, mayKeep: () => false, shown: (_id, looked) => { shown.push(looked.picture?.length ?? 0); return false; } });
+    h.begun();
+    h.taken([{ kind: 'text', name: '1,284' }], {}, 'L1', PNG, WINDOW);
+    await h.wait(40);
+    expect(h.said()).toBe('Everything is stopped. Wake me first.');
+    expect(shown).toEqual([0]);
+  });
+
+  test('where it may be kept, it goes on as before', async () => {
+    const h = harness({ captureOn: () => true, mayKeep: () => true });
+    h.begun();
+    h.taken([{ kind: 'text', name: '1,284' }], {}, 'L1', PNG, WINDOW);
+    await h.wait(40);
+    expect(h.asked.map((ask) => ask.text)).toEqual([NOTCH_LOOK_QUESTION]);
   });
 });
 

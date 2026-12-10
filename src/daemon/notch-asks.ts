@@ -474,7 +474,7 @@ export function notchAskDeps(options: NotchAskOptions): NonNullable<NotchRealDep
     }),
     talkPort: options.sidecars,
     // Look at this (pass 9): what was circled or clicked with the talk keys held.
-    look: { port: options.sidecars },
+    look: { port: options.sidecars, captureOn: () => isScreenCaptureEnabled() },
     stt: () => {
       const config = options.config();
       const binding = effectiveSttForBinding(config);

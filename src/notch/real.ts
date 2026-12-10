@@ -184,7 +184,7 @@ export interface NotchRealDeps {
      * clicked with the talk keys held. A look is asked about as an
      * instruction, so it needs the rest of asking.
      */
-    look?: { port: NotchLookPort; modelReady?: NotchLookDeps['modelReady'] };
+    look?: { port: NotchLookPort; modelReady?: NotchLookDeps['modelReady']; captureOn?: NotchLookDeps['captureOn'] };
   };
   /**
    * Where the person is (pass 6): the desktop apps that say which app is in
@@ -662,7 +662,7 @@ function makeNotchReal(surface: NotchSurface, deps: NotchRealDeps, built: { stop
   takeOnce = asks ? (sentence) => { asks.typed(sentence); } : null;
   // Look at this (pass 9), talking with the keys held, and a file dropped on the notch (pass 9).
   const looking = deps.asks?.look;
-  const lookAt: NotchLook | null = registry.add(notchLookFeature(looking ? { port: looking.port, modelReady: looking.modelReady ?? deps.asks!.modelReady } : undefined));
+  const lookAt: NotchLook | null = registry.add(notchLookFeature(looking ? { port: looking.port, modelReady: looking.modelReady ?? deps.asks!.modelReady, ...(looking.captureOn ? { captureOn: looking.captureOn } : {}) } : undefined));
   const talk: NotchTalk | null = registry.add(notchTalkFeature(deps.asks ? { port: deps.asks.talkPort, stt: deps.asks.stt } : undefined));
   const drop: NotchDrop | null = registry.add(notchDropFeature(deps.asks ? { gist: deps.gist } : undefined));
   const promises = deps.promises;
