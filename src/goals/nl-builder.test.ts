@@ -84,6 +84,24 @@ describe('NLGoalBuilder', () => {
     expect(proposal.objective.tags).toEqual(['product', 'launch']);
   });
 
+  // Review 3 H3: a config reload can move the owner's zone; the builder reads it when used.
+  test('the zone is read when a goal is parsed, not when the builder is made', async () => {
+    let zone = 'America/New_York';
+    const live = new NLGoalBuilder(mockLLM, { timezone: () => zone });
+    expect((await live.parseGoal('Ship MVP')).timezone).toBe('America/New_York');
+    zone = 'Europe/Rome';
+    expect((await live.parseGoal('Ship MVP')).timezone).toBe('Europe/Rome');
+    const was = process.env.TZ;
+    try {
+      process.env.TZ = 'Asia/Tokyo';
+      const byProcess = new NLGoalBuilder(mockLLM);
+      process.env.TZ = 'Europe/Rome';
+      expect((await byProcess.parseGoal('Ship MVP')).timezone).toBe('Europe/Rome');
+    } finally {
+      if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+    }
+  });
+
   test('createFromProposal creates goal hierarchy', async () => {
     const proposal = await builder.parseGoal('Ship MVP');
     const goals = builder.createFromProposal(proposal);

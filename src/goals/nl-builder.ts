@@ -17,11 +17,18 @@ type ChatMessage = { role: 'user' | 'assistant'; content: string };
 export class NLGoalBuilder {
   private llmManager: any; // LLMManager
 
-  private readonly timeZone: string;
+  /** The owner's zone, read when it is used: a config reload can move it (review 3 H3). */
+  private readonly zoneOf: () => string | undefined;
 
-  constructor(llmManager: unknown, options: { timezone?: string } = {}) {
+  constructor(llmManager: unknown, options: { timezone?: string | (() => string | undefined) } = {}) {
     this.llmManager = llmManager;
-    this.timeZone = timezone(options.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const given = options.timezone;
+    this.zoneOf = typeof given === 'function' ? given : () => given;
+    void this.timeZone; // checked once here as before: a bad zone fails at construction
+  }
+
+  private get timeZone(): string {
+    return timezone(this.zoneOf() ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   }
 
   /**

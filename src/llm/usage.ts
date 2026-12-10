@@ -97,18 +97,53 @@ export function recordUsage(rec: UsageRecord): void {
 }
 
 /**
+ * SQL for the local calendar day of a row's `ts`, in the process zone.
+ *
+ * SQLite's 'localtime' reads the C library's zone, which does not follow a
+ * runtime change of process.env.TZ (the daemon sets TZ to the owner's zone,
+ * owner 10 Dec 2026). So the zone's offsets over [fromMs, toMs] are worked
+ * out here and written into the query: one offset per stretch between two
+ * clock changes. The numbers are integers made here, never input.
+ */
+export function localDateSql(fromMs: number, toMs: number): string {
+  const offset = (at: number): number => new Date(at).getTimezoneOffset();
+  const from = Math.max(0, Math.min(fromMs, toMs)), to = Math.max(fromMs, toMs, 0);
+  const STEP = 6 * 3_600_000;
+  const stretches: Array<{ until: number; minutes: number }> = [];
+  let at = from, minutes = offset(from);
+  while (at < to) {
+    const next = Math.min(at + STEP, to);
+    if (offset(next) !== minutes) {
+      // The clock changed in (at, next]: find the first minute of the new offset.
+      let lo = at, hi = next;
+      while (hi - lo > 60_000) { const mid = Math.floor((lo + hi) / 2); if (offset(mid) === minutes) lo = mid; else hi = mid; }
+      stretches.push({ until: hi, minutes });
+      minutes = offset(hi);
+      at = hi;
+    } else {
+      at = next;
+    }
+  }
+  const shift = stretches.length === 0
+    ? String(minutes * 60_000)
+    : `CASE ${stretches.map((s) => `WHEN ts < ${s.until} THEN ${s.minutes * 60_000}`).join(' ')} ELSE ${minutes * 60_000} END`;
+  return `date((ts - (${shift}))/1000, 'unixepoch')`;
+}
+
+/**
  * Return per-day aggregates grouped by tier, subsystem, provider, model.
  * `daysBack` defaults to 7. Kept for the older /api/usage-daily endpoint.
  */
 export function getDailyRollup(daysBack: number = 7): DailyUsageRow[] {
   const db = resolveDb();
   if (!db) return [];
-  const sinceMs = Date.now() - daysBack * 24 * 60 * 60 * 1000;
+  const nowMs = Date.now();
+  const sinceMs = nowMs - daysBack * 24 * 60 * 60 * 1000;
   try {
     const rows = db
       .query<DailyUsageRow, [number]>(
         `SELECT
-          date(ts/1000, 'unixepoch', 'localtime') as date,
+          ${localDateSql(sinceMs, nowMs)} as date,
           tier,
           subsystem,
           provider,
@@ -296,7 +331,7 @@ export function queryUsage(
       provider: 'provider',
     };
     const keyColumn = groupBy === 'date'
-      ? `date(ts/1000, 'unixepoch', 'localtime')`
+      ? localDateSql(fromMs, toMs)
       : ALLOWED_GROUP_COLUMNS[groupBy];
     if (!keyColumn) {
       // Should be unreachable given the typed union and the 'none' branch
