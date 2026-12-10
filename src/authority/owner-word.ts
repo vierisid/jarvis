@@ -234,7 +234,8 @@ const DELETES: readonly RegExp[] = [
   /\[(?:System\.)?IO\.(?:File|Directory)\]::Delete/i,
   // What a tool deletes by its own word.
   // (A tool that deletes by an option of its own, `find -delete`, `rsync --delete`, `dd of=`, is read program by program: `invocationDeletes`.)
-  /\bgit\s+(?:clean|rm|reset\s+--hard|checkout\s+--\s|branch\s+-D|stash\s+(?:drop|clear))/i,
+  // (`git clean -n`, `--dry-run`, only lists what it would remove: no delete unless it is also forced.)
+  /\bgit\s+(?:clean(?!(?=[^;&|\n]*\s(?:--dry-run|-[a-df-zA-Z]*n[A-Za-z]*)(?=\s|$))(?![^;&|\n]*\s(?:--force|-[A-Za-z]*f)))|rm|reset\s+--hard|checkout\s+--\s|branch\s+-D|stash\s+(?:drop|clear))/i,
   /\b(?:docker|podman)\s+(?:(?:image|container|volume|network|system)\s+)?(?:rm|rmi|prune)\b/i,
   /\bkubectl\s+delete\b/i,
   /\b(?:winget|choco|scoop|brew|apt|apt-get|dnf|yum|pip|pip3|npm|pnpm|yarn|bun|cargo|gem)\s+(?:uninstall|remove|purge|rm|autoremove)\b/i,
@@ -1008,7 +1009,8 @@ function quietOuter(outer: string): boolean {
 /** Programs that only keep, show, look or make a folder: a line of nothing else runs nothing it is given. */
 const INERT = new Set(['cat', 'tee', 'sponge', 'mkdir', 'ls', 'dir', 'true', 'false', 'exit', 'echo', 'printf', 'wc', 'head', 'tail', 'sort', 'uniq', 'grep', 'egrep',
   'fgrep', 'pwd', 'date', 'touch', 'cd', 'pushd', 'popd', 'basename', 'dirname', 'realpath', 'readlink', 'stat', 'file', 'du', 'df', 'which', 'diff',
-  'jq', 'less', 'more', 'xclip', 'pbcopy', 'clip', 'wl-copy', 'set-content', 'out-file', 'add-content', 'get-content', 'get-childitem', 'test-path']);
+  'jq', 'less', 'more', 'xclip', 'pbcopy', 'clip', 'wl-copy', 'set-content', 'out-file', 'add-content', 'get-content', 'get-childitem', 'test-path',
+  'select-string', 'sls', 'write-output', 'write-host', 'out-host']);
 
 /** Files that are only read by people, and the devices that keep nothing: what is written into them is never run. */
 const DOCUMENT = /(?:\.(?:md|markdown|txt|rst|adoc|org)|(?:^|\/)(?:CHANGELOG|RUNBOOK|NOTES|README|LICENSE|AUTHORS|TODO))$/i;
@@ -1081,7 +1083,7 @@ function armless(part: string): string {
 }
 
 /** Programs whose words in quotes are a message or a pattern: `git commit -m`, `gh pr create --body`, `grep "..."`, `echo "..."`. */
-const SAYS_IN_QUOTES = (run: Invocation): boolean => /^(?:grep|egrep|fgrep|rg|ag|ack|echo|printf)$/.test(run.program)
+const SAYS_IN_QUOTES = (run: Invocation): boolean => /^(?:grep|egrep|fgrep|rg|ag|ack|echo|printf|select-string|sls|write-output|write-host|out-host)$/.test(run.program)
   || (run.program === 'git' && /^(?:commit|tag|notes)$/.test(positionals(run.args, ['-C'])[0] ?? '')) || ((run.program === 'gh' || run.program === 'glab') && quietTool(run));
 
 /**
@@ -1862,7 +1864,9 @@ function invocationDeletes(run: Invocation): boolean {
       // Past git's own options (`-C repo`, `-c key=value`, `--git-dir=...`): what throws work away.
       const [verb = '', ...rest] = positionals(args, ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--super-prefix', '--config-env']);
       const after = args.slice(args.indexOf(verb) + 1);
-      return verb === 'clean' || verb === 'rm'
+      // (`git clean -n` and `--dry-run` only list, unless forced too.)
+      const dryRun = after.some((word) => word === '--dry-run' || /^-[a-df-zA-Z]*n[A-Za-z]*$/.test(word)) && !after.some((word) => word === '--force' || /^-[A-Za-z]*f/.test(word));
+      return (verb === 'clean' && !dryRun) || verb === 'rm'
         || (verb === 'reset' && after.includes('--hard')) || (verb === 'checkout' && after.includes('--') && rest.length > 0)
         || (verb === 'branch' && after.some((word) => /^-[A-Za-z]*D[A-Za-z]*$/.test(word))) || (verb === 'stash' && /^(?:drop|clear)$/.test(rest[0] ?? ''));
     }

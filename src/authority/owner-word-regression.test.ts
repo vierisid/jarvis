@@ -400,6 +400,9 @@ const CLEAN: readonly string[] = [
   'New-NetFirewallRule -DisplayName block23 -Direction Inbound -Action Block -LocalPort 23', 'cp templates/sudoers roles/base/files/sudoers', 'docker run --rm alpine iptables -F',
   // R2-2: a program named by `command -v` or in backticks, doing ordinary work.
   '$(command -v bun) test', '`which bun` test', '"$(command -v node)" --version',
+  // R2-5: a clean that only lists, and PowerShell's search and print with a delete's name in quotes.
+  'git clean -n', 'git clean --dry-run -d', 'git clean -nd', 'git -C repo clean -n', 'Select-String -Pattern "Remove-Item" -Path *.ps1', 'sls "Remove-Item" *.ps1',
+  'Write-Output "Remove-Item is dangerous"', 'Write-Host "Remove-Item x"',
 ];
 
 describe('what was asked before is asked now (security re-review of 9 December)', () => {

@@ -292,6 +292,13 @@ describe('the one reading of a command inside another', () => {
     expect(commandDeletes('`which bun` test')).toBe(false);
   });
 
+  test('a clean that only lists, and PowerShell searching or printing a delete\'s name, are no deletes; forced or run, they are (R2-5)', () => {
+    for (const command of ['git clean -n', 'git clean --dry-run', 'git clean -nd', 'git clean -dn', 'git -C repo clean -n', 'Select-String -Pattern "Remove-Item" -Path *.ps1',
+      'sls "Remove-Item" *.ps1', 'Write-Output "Remove-Item is dangerous"', 'Write-Host "Remove-Item x"', 'Out-Host "Remove-Item x"']) expect(commandDeletes(command)).toBe(false);
+    for (const command of ['git clean -fd', 'git clean -n -f', 'git clean -nf', 'git clean -n --force', 'git clean -dx', 'git clean -enode', 'git clean -n && git clean -f',
+      'Write-Output "x"; Remove-Item -Recurse x', 'Write-Output "Remove-Item x" | iex', 'Select-String "x" a.txt | Remove-Item']) expect(commandDeletes(command)).toBe(true);
+  });
+
   test('a command nested deeper than it is read, or given as base64 too long to read, is held to be a delete', () => {
     // Five commands inside one another: `ls` at the bottom, which is no delete, but one past the depth that is read.
     expect(commandDeletes('sh -c "bash -c \'cmd /c powershell -Command cmd /c ls\'"')).toBe(true);
