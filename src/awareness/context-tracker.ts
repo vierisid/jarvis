@@ -22,12 +22,16 @@ const STRONG_ERROR_PATTERN = /\b(traceback|segfault|SIGSEGV|SIGABRT|panic|undefi
 // Weaker indicators — only trigger when accompanied by stack trace context
 const WEAK_ERROR_PATTERN = /\b(error|exception|failed|fatal|crash|denied|refused|timeout|ENOENT|EACCES|ECONNREFUSED)\b/i;
 
-// Context that confirms a weak error is real (stack traces, error codes, build output, HTTP errors, etc.)
-const ERROR_CONFIRM_PATTERN = /(?:\bat\s+(?:[^\s(]+\s*)?\(?(?:[^\s()]*[\/\\][^\s()]*|[^\s():]+\.[A-Za-z]\w*):\d+|\bline \d+|\.ts:\d+|\.js:\d+|\.py:\d+|\.go:\d+|throw |exit code|status [45]\d{2}|Traceback|^\s+\^|command not found|No such file|permission denied|cannot find module|Module not found|Compilation failed|Build failed|ERR!|npm ERR|error\[\w+\]|✗|✘|returned non-zero|Process exited)/mi;
+// Context that confirms a weak error is real (error codes, build output, HTTP
+// errors, etc.). Stack frames ("at fn (file.js:12:3)") are told apart in
+// code, token by token (frameAt), not here: a pattern for them backtracked
+// polynomially on a long token after "at" (review 7b X1). Every alternative
+// here is a literal or a bounded run, so a test is linear in the line.
+const ERROR_CONFIRM_PATTERN = /(?:\bline \d+|\.ts:\d+|\.js:\d+|\.py:\d+|\.go:\d+|throw |exit code|status [45]\d{2}|Traceback|^\s+\^|command not found|No such file|permission denied|cannot find module|Module not found|Compilation failed|Build failed|ERR!|npm ERR|error\[\w+\]|✗|✘|returned non-zero|Process exited)/gmi;
 
 // Test runners' FAIL and FAILED, in capitals only: case-insensitive, the weak
 // word "failed" confirmed itself ("Your payment failed", review 7 V3).
-const UPPER_FAIL_PATTERN = /\bFAIL(?:ED)?\b/;
+const UPPER_FAIL_PATTERN = /\bFAIL(?:ED)?\b/g;
 
 // JARVIS own log lines — filter these out from error detection
 const JARVIS_LOG_PREFIX = /\[(CaptureEngine|ObserverManager|file-watcher|clipboard|processes|notifications|email|calendar|Daemon|ServiceRegistry|AgentService|WSService|OCREngine|Awareness|DesktopController|Executor|HealthMonitor|ChannelManager|TelegramAdapter|BackgroundAgent|WebSocketServer|EventReactor|Orchestrator|ChannelService|ObserverService)\]/;
@@ -38,49 +42,142 @@ const URL_PATTERN = /https?:\/\/[^\s<>"{}|\\^`[\]]+/;
 // File path patterns
 const FILE_PATH_PATTERN = /(?:\/[\w.-]+){2,}(?:\.\w+)?|[A-Z]:\\[\w\\.-]+/;
 
-/**
- * Every error on screen: each match of `pattern`, keyed by its own line (or
- * up to 80 characters each side of it on a long line), so what changes on
- * other lines does not make it a new error. The key is lower case, with
- * whitespace collapsed and digits as '#', so OCR jitter in a count, a line
- * number or a clock does not either (review W6).
- */
-function errorLines(text: string, pattern: RegExp, accept: (index: number, length: number) => boolean = () => true): Array<{ key: string; text: string; index: number; line: number }> {
-  const out: Array<{ key: string; text: string; index: number; line: number }> = [];
-  for (const m of text.matchAll(new RegExp(pattern.source, 'gi'))) {
-    const idx = m.index ?? 0;
-    if (!accept(idx, m[0].length)) continue;
-    const lineStart = text.lastIndexOf('\n', idx) + 1;
-    const nl = text.indexOf('\n', idx);
-    const lineEnd = nl < 0 ? text.length : nl;
-    const key = text
-      .slice(Math.max(lineStart, idx - 80), Math.min(lineEnd, idx + m[0].length + 80))
-      .toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
-    if (!out.some(e => e.key === key)) out.push({ key, text: m[0], index: idx, line: lineStart });
-  }
-  return out;
-}
-
 /** How many lines above and below a weak error word its confirmation may be. */
 const CONFIRM_LINES_ABOVE = 2;
 const CONFIRM_LINES_BELOW = 20;
 
+/** The longest token after "at" read as a stack frame's place: longer is no file:line. */
+const FRAME_TOKEN_MAX = 300;
+
+type Span = [start: number, end: number];
+
 /**
- * Whether a weak error word at `index` (`length` long) is confirmed: by
- * ERROR_CONFIRM_PATTERN from 2 lines above it to 20 below (owner AW2, review 7
- * V2: bun test and soft-wrapped Node errors put the frame several lines
- * below the message; anywhere on the screen, a mail subject and a clock made
- * an error), or by a capital FAIL/FAILED there that is not the word itself.
+ * Whether a token after "at" is a stack frame's place: a file with a line,
+ * "src/app.ts:12:5", "/x/y.js:4", "C:\x\y.js:1:2", "node:internal/x:9", or
+ * "fn(Bar.java:42)". It needs a path separator or a file extension before
+ * ":line", so "at noon, 15:58" is none. Plain string work on a bounded token.
  */
-function confirmedNear(text: string, index: number, length: number): boolean {
-  let start = text.lastIndexOf('\n', index) + 1;
-  for (let n = 0; n < CONFIRM_LINES_ABOVE && start > 0; n++) start = text.lastIndexOf('\n', start - 2) + 1;
-  let end = index;
-  for (let n = 0; n <= CONFIRM_LINES_BELOW && end >= 0; n++) end = text.indexOf('\n', end + 1);
-  const window = text.slice(start, end < 0 ? text.length : end);
-  if (ERROR_CONFIRM_PATTERN.test(window)) return true;
-  const at = index - start;
-  return UPPER_FAIL_PATTERN.test(window.slice(0, at) + ' '.repeat(length) + window.slice(at + length));
+function frameToken(token: string): boolean {
+  if (token.length === 0 || token.length > FRAME_TOKEN_MAX) return false;
+  let t = token.replace(/[),;]+$/, '');
+  const paren = t.lastIndexOf('(');
+  if (paren >= 0) t = t.slice(paren + 1);
+  const m = /:(\d+)(?::\d+)?$/.exec(t);
+  if (!m) return false;
+  const place = t.slice(0, m.index);
+  if (place.length === 0 || /[\s()]/.test(place)) return false;
+  return /[\/\\]/.test(place) || /\.[A-Za-z]\w*$/.test(place);
+}
+
+/** The spans on `line` (offset `base` in the text) that look like stack frames. */
+function frameSpans(line: string, base: number, out: Span[]): void {
+  const at = /\bat\s+/g;
+  for (let m = at.exec(line); m; m = at.exec(line)) {
+    // The function name, then the place, or the place alone: two tokens at most.
+    let pos = at.lastIndex;
+    for (let n = 0; n < 2 && pos < line.length; n++) {
+      let end = pos;
+      while (end < line.length && end - pos <= FRAME_TOKEN_MAX && !/\s/.test(line[end]!)) end++;
+      if (frameToken(line.slice(pos, end).replace(/^\(/, ''))) { out.push([base + m.index, base + end]); break; }
+      while (end < line.length && /\s/.test(line[end]!)) end++;
+      pos = end;
+    }
+  }
+}
+
+/**
+ * What a capture's text says about errors, worked out once per capture in
+ * time linear in the text (review 7b X1): its lines, each line's confirming
+ * spans, and counts over the lines so a window of lines is asked in O(1).
+ */
+class ErrorScreen {
+  readonly starts: number[] = [];
+  /** Per line, the confirming spans on it (ERROR_CONFIRM_PATTERN, stack frames), or none. */
+  readonly confirms: Array<Span[] | undefined> = [];
+  /** Per line, the capital FAIL/FAILED spans on it, or none. */
+  readonly fails: Array<Span[] | undefined> = [];
+  /** confirmBefore[i]: how many of lines 0..i-1 have a confirming span; failBefore the same for FAIL. */
+  private confirmBefore: number[] = [0];
+  private failBefore: number[] = [0];
+
+  constructor(readonly text: string) {
+    let start = 0;
+    for (;;) {
+      this.starts.push(start);
+      const nl = text.indexOf('\n', start);
+      const line = text.slice(start, nl < 0 ? text.length : nl);
+      const i = this.starts.length - 1;
+      const confirms: Span[] = [];
+      for (const m of line.matchAll(ERROR_CONFIRM_PATTERN)) confirms.push([start + m.index!, start + m.index! + m[0].length]);
+      frameSpans(line, start, confirms);
+      const fails: Span[] = [];
+      for (const m of line.matchAll(UPPER_FAIL_PATTERN)) fails.push([start + m.index!, start + m.index! + m[0].length]);
+      if (confirms.length) this.confirms[i] = confirms;
+      if (fails.length) this.fails[i] = fails;
+      this.confirmBefore.push(this.confirmBefore[i]! + (confirms.length ? 1 : 0));
+      this.failBefore.push(this.failBefore[i]! + (fails.length ? 1 : 0));
+      if (nl < 0) break;
+      start = nl + 1;
+    }
+  }
+
+  /** The line holding offset `index`, searching up from `from` (matches come in order). */
+  lineAt(index: number, from = 0): number {
+    let lo = from, hi = this.starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (this.starts[mid]! <= index) lo = mid; else hi = mid - 1;
+    }
+    return lo;
+  }
+
+  lineEnd(i: number): number {
+    return i + 1 < this.starts.length ? this.starts[i + 1]! - 1 : this.text.length;
+  }
+
+  /**
+   * Whether a weak error word at `index` (`length` long, on line `line`) is
+   * confirmed: by a confirming span from 2 lines above it to 20 below (owner
+   * AW2, review 7 V2: bun test and soft-wrapped Node errors put the frame
+   * several lines below the message; anywhere on the screen, a mail subject
+   * and a clock made an error), or by a capital FAIL/FAILED there that is not
+   * the word itself.
+   */
+  confirmed(index: number, length: number, line: number): boolean {
+    const from = Math.max(0, line - CONFIRM_LINES_ABOVE);
+    const to = Math.min(this.starts.length - 1, line + CONFIRM_LINES_BELOW);
+    if (this.confirmBefore[to + 1]! - this.confirmBefore[from]! > 0) return true;
+    const failLines = this.failBefore[to + 1]! - this.failBefore[from]!;
+    if (failLines === 0) return false;
+    if (failLines > 1 || !this.fails[line]) return true;
+    // The only FAIL lines is the word's own: it counts when it is not the word itself.
+    return this.fails[line]!.some(([s, e]) => e <= index || s >= index + length);
+  }
+
+  /**
+   * Every error on screen: each match of `pattern` that `accept` takes,
+   * keyed by its own line (or up to 80 characters each side of it on a long
+   * line), so what changes on other lines does not make it a new error. The
+   * key is lower case, with whitespace collapsed and digits as '#', so OCR
+   * jitter in a count, a line number or a clock does not either (review W6).
+   */
+  errorLines(pattern: RegExp, accept: (index: number, length: number, line: number) => boolean = () => true): Array<{ key: string; text: string; index: number; line: number }> {
+    const out: Array<{ key: string; text: string; index: number; line: number }> = [];
+    const keys = new Set<string>();
+    let line = 0;
+    for (const m of this.text.matchAll(new RegExp(pattern.source, 'gi'))) {
+      const idx = m.index ?? 0;
+      line = this.lineAt(idx, line);
+      if (!accept(idx, m[0].length, line)) continue;
+      const key = this.text
+        .slice(Math.max(this.starts[line]!, idx - 80), Math.min(this.lineEnd(line), idx + m[0].length + 80))
+        .toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+      if (keys.has(key)) continue;
+      keys.add(key);
+      out.push({ key, text: m[0], index: idx, line: this.starts[line]! });
+    }
+    return out;
+  }
 }
 
 export class ContextTracker {
@@ -296,13 +393,14 @@ export class ContextTracker {
     // capture (review 3 B2): a new weak error below a strong one is new, and
     // an old weak one is not new when a strong one above it scrolls away. A
     // line with a strong word is keyed by that word only.
-    const strongLines = errorLines(filteredOcrText, STRONG_ERROR_PATTERN);
+    const screen = new ErrorScreen(filteredOcrText);
+    const strongLines = screen.errorLines(STRONG_ERROR_PATTERN);
     const strongLineStarts = new Set(strongLines.map(e => e.line));
     // Weak errors only fire with confirming context (stack trace, etc.) near
-    // them (confirmedNear; owner decision AW2, 11 Dec 2026): anywhere on the
+    // them (ErrorScreen.confirmed; owner decision AW2, 11 Dec 2026): anywhere on the
     // screen, a mail subject with "error" in it and a clock elsewhere made an
     // error.
-    const weakLines = errorLines(filteredOcrText, WEAK_ERROR_PATTERN, (idx, len) => confirmedNear(filteredOcrText, idx, len))
+    const weakLines = screen.errorLines(WEAK_ERROR_PATTERN, (idx, len, line) => screen.confirmed(idx, len, line))
       .filter(e => !strongLineStarts.has(e.line));
 
     // Fire once per error on screen, as stuck fires once per stall: an error
