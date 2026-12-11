@@ -147,11 +147,28 @@ static int jarvis_mac_front_app(char **name, char **title) {
 		*name = jarvis_mac_dup(called);
 		CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
 		if (list != NULL) {
+			// The title as the where-observer takes it (jarvis_where_title):
+			// the app's first layer-0 window, named or not, so that a site on
+			// the list matches with a browser's popup up (review4b F2). Only an
+			// app with no layer-0 window on the screen (a floating panel, D3)
+			// is named by its first named window of any layer.
+			int ordinary = 0;
 			for (NSDictionary *info in (__bridge NSArray *)list) {
 				if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] != front) continue;
+				if ([info[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
+				ordinary = 1;
 				NSString *t = info[(__bridge NSString *)kCGWindowName];
 				if (t != nil && t.length > 0) *title = jarvis_mac_dup(t);
 				break;
+			}
+			if (!ordinary) {
+				for (NSDictionary *info in (__bridge NSArray *)list) {
+					if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] != front) continue;
+					NSString *t = info[(__bridge NSString *)kCGWindowName];
+					if (t == nil || t.length == 0) continue;
+					*title = jarvis_mac_dup(t);
+					break;
+				}
 			}
 			CFRelease(list);
 		}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 )
@@ -240,5 +241,32 @@ func TestTheReadsAskTheNeverListBeforeTheyRead(t *testing.T) {
 	macList := goFunc(t, "desktop_darwin.go", "handleListWindows")
 	if !strings.Contains(macList, "neverBlankTitle(procName, title)") {
 		t.Error("handleListWindows (macOS) must blank the titles of never-watched windows")
+	}
+}
+
+// review4b F2: the Mac's front title for the never check is taken as the
+// where-observer takes it (jarvis_where_title: the front app's first layer-0
+// window), or a site on the list would not match while a browser's popup is
+// up. Any layer only when the app has no layer-0 window. Darwin C cannot run
+// here: its text is read.
+func TestTheMacFrontTitleIsTheWhereObserversTitle(t *testing.T) {
+	raw, err := os.ReadFile("notch_mac_darwin.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	start := strings.Index(src, "static int jarvis_mac_front_app(")
+	if start < 0 {
+		t.Fatal("no jarvis_mac_front_app")
+	}
+	end := strings.Index(src[start:], "\n}\n")
+	body := src[start : start+end]
+	layer := strings.Index(body, "[info[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;")
+	name := strings.Index(body, "kCGWindowName")
+	if layer < 0 || name < 0 || layer > name {
+		t.Error("the title must be read from the first layer-0 window of the front app before any other")
+	}
+	if !strings.Contains(body, "if (!ordinary) {") {
+		t.Error("any layer is the fallback only for an app with no layer-0 window")
 	}
 }
