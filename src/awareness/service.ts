@@ -40,14 +40,29 @@ import { createObservation } from '../vault/observations.ts';
 import { getUpcoming } from '../vault/commitments.ts';
 import { generateId, getDb } from '../vault/schema.ts';
 import { VisionLedger } from './vision-ledger.ts';
+import type { Database } from 'bun:sqlite';
 import { pruneOpportunityObservations } from '../vault/opportunity-observations.ts';
 import { OpportunityDelivery, type DeliverOpportunity } from './opportunity-delivery.ts';
 import { screenIssueKey } from '../failures/interruptions.ts';
 import { isDesktopEnabled } from '../actions/tools/desktop-guard.ts';
 
-/** The vision calls kept in the database (AW1); none when it is not open yet (tests). */
-function visionLedger(): VisionLedger | null {
-  try { return new VisionLedger(getDb); } catch { return null; }
+let visionLedgerFailureSaid = false;
+
+/**
+ * The vision calls kept in the database (AW1); none when it is not open yet
+ * (tests). Any other failure (the database busy at start, a full disk, read
+ * only) is said once: the cooldowns and the daily cap then live in memory
+ * only, and a restart can buy a look again (review 7 V7).
+ */
+export function visionLedger(db: () => Database = getDb): VisionLedger | null {
+  try { return new VisionLedger(db); } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/not initialized/i.test(msg) && !visionLedgerFailureSaid) {
+      visionLedgerFailureSaid = true;
+      console.error(`[Awareness] the vision call ledger could not be made (${msg}); vision cooldowns and the daily cap are kept in memory only until a restart.`);
+    }
+    return null;
+  }
 }
 
 export class AwarenessService implements Service {

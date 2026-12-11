@@ -115,3 +115,40 @@ describe('Awareness vision has a daily cap (AW3)', () => {
     expect(ledger.countSince(0)).toBe(1);
   });
 });
+
+// Review 7 V7/V8: rows the ledger keeps, and a ledger that cannot be made.
+describe('Vision ledger rows', () => {
+  beforeEach(() => initDatabase(':memory:'));
+
+  test('rows older than 48 hours are pruned on the next record', () => {
+    const ledger = new VisionLedger(getDb);
+    ledger.record(Date.now() - 49 * 3_600_000, 'signal');
+    ledger.record(Date.now(), 'signal');
+    expect(getDb().query('SELECT COUNT(*) AS n FROM awareness_vision_calls').get()).toEqual({ n: 1 });
+  });
+
+  test('a row stamped in the future (a clock that was ahead) neither holds the cooldown nor counts, and is pruned', () => {
+    const ledger = new VisionLedger(getDb);
+    ledger.record(Date.now() + 3_600_000, 'ambient');
+    const i = new AwarenessIntelligence(llm as never, 30_000, 900_000, ledger, 1);
+    expect(i.claimEscalation(ctx({ isAppSwitch: true }), [])?.kind).toBe('delta');
+    expect(getDb().query('SELECT COUNT(*) AS n FROM awareness_vision_calls WHERE at > ?').get(Date.now() + 60_000)).toEqual({ n: 0 });
+  });
+
+  test('a ledger that cannot be made is said once; a database not open yet is not', async () => {
+    const { visionLedger } = await import('./service.ts');
+    const logged: string[] = [];
+    const prev = console.error;
+    console.error = (...a: unknown[]) => { logged.push(a.map(String).join(' ')); };
+    try {
+      const broken = () => { throw new Error('SQLITE_BUSY: database is locked'); };
+      expect(visionLedger(broken as never)).toBeNull();
+      expect(visionLedger(broken as never)).toBeNull();
+      expect(visionLedger((() => { throw new Error('Database not initialized. Call initDatabase() first.'); }) as never)).toBeNull();
+    } finally {
+      console.error = prev;
+    }
+    expect(logged.filter(l => l.includes('SQLITE_BUSY'))).toHaveLength(1);
+    expect(logged.filter(l => l.includes('not initialized'))).toHaveLength(0);
+  });
+});
