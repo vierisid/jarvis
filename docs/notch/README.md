@@ -1025,7 +1025,13 @@ again), and one to sleep.
     (owner, 11 Dec 2026): the desktop app asks before any click, key, word or
     pointer move, for the window it would go to (`desktop_never.go`), and
     refuses with `DESKTOP_NEVER_WATCHED`, "That is an app or site you told me
-    never to watch, so I do nothing there." Watching switched off, or asleep,
+    never to watch, so I do nothing there." On the Mac keys and words are
+    judged by the frontmost application (a floating panel of a listed app
+    counts), notch.act's paste at the caret too; a click by the window at
+    its place, the ordinary window under any overlay there, and the
+    element's own program. On Windows an element whose window cannot be
+    found, in a program that hosts other apps' content (WebView2, a Store
+    app's frame), is named by the app around it, or nothing is done. Watching switched off, or asleep,
     does not refuse them here: desktop control switched off and the pause
     already stop them. With no desktop app connected the brain acts on its
     own machine through its local controller, and asks the lists the desktop

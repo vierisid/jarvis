@@ -20,7 +20,7 @@ func TestTheSharedClickAndTypeRefuseWhereThePersonNeverWatches(t *testing.T) {
 	at, front := desktopNeverAt, desktopNeverInFront
 	t.Cleanup(func() { desktopNeverAt, desktopNeverInFront = at, front })
 	var askedAt [][2]int
-	desktopNeverAt = func(method string, x, y int) error {
+	desktopNeverAt = func(method string, x, y, pid int) error {
 		askedAt = append(askedAt, [2]int{x, y})
 		return desktopNeverWatchedRefusal(method)
 	}
@@ -48,7 +48,7 @@ func TestTheSharedClickAndTypeRefuseWhereThePersonNeverWatches(t *testing.T) {
 	}
 
 	// Elsewhere both are done.
-	desktopNeverAt = func(string, int, int) error { return nil }
+	desktopNeverAt = func(string, int, int, int) error { return nil }
 	desktopNeverInFront = func(string) error { return nil }
 	if _, err := handleClickElementWith(map[string]any{"element_id": id}, darwinClickReadBack); err != nil {
 		t.Fatalf("click elsewhere: %v", err)
@@ -61,7 +61,7 @@ func TestTheSharedClickAndTypeRefuseWhereThePersonNeverWatches(t *testing.T) {
 // On Linux nothing is held back: there is no notch there, so no list.
 func TestLinuxHasNoNeverList(t *testing.T) {
 	whereForTest(t, notchFront{App: "gedit", Title: "notes"}, []string{"gedit"})
-	if err := desktopNeverAt("click_element", 10, 10); err != nil {
+	if err := desktopNeverAt("click_element", 10, 10, 4242); err != nil {
 		t.Errorf("click: %v", err)
 	}
 	if err := desktopNeverInFront("type_text"); err != nil {

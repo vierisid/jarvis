@@ -35,6 +35,54 @@ func desktopNeverWatched(method, app, title string) error {
 	return desktopNeverWatchedRefusal(method)
 }
 
+// desktopNeverForKeys judges keys and words by the program they go to: the
+// frontmost application (review4 D3). frontApp answers its name and its top
+// window's title, own when it is Jarvis itself (the keys then go to Jarvis),
+// ok false when it cannot be read; only then is the window rule asked
+// (frontWin: the top ordinary window of the app in front, or of any app).
+func desktopNeverForKeys(method string, frontApp func() (app, title string, own, ok bool), frontWin func() (app, title string, ok bool)) error {
+	if app, title, own, ok := frontApp(); ok {
+		if own {
+			return nil
+		}
+		return desktopNeverWatched(method, app, title)
+	}
+	if app, title, ok := frontWin(); ok {
+		return desktopNeverWatched(method, app, title)
+	}
+	return nil
+}
+
+// desktopNeverAnyOf refuses when any of the names a place could have (an app
+// and a title each) is never watched (review4 D8a): what is drawn topmost
+// there may be a mouse-transparent overlay of another program, and the click
+// lands in the window under it.
+func desktopNeverAnyOf(method string, named ...[2]string) error {
+	for _, n := range named {
+		if err := desktopNeverWatched(method, n[0], n[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// neverHosts are programs that show other apps' content in their own
+// process: a WebView2 app's page, a Store app's frame. An element of one is
+// not that program's (review4 D8b).
+var neverHosts = map[string]bool{"msedgewebview2": true, "applicationframehost": true}
+
+// neverHostOwner names an element by the first of its process names (its
+// own, then each ancestor's, outward) that is not a host; ok is false when
+// every one is, and then the app it belongs to cannot be told.
+func neverHostOwner(names []string) (string, bool) {
+	for _, name := range names {
+		if name != "" && !neverHosts[notchAppKey(name)] {
+			return name, true
+		}
+	}
+	return "", false
+}
+
 // desktopNeverWatchedRefusal is the refusal itself.
 func desktopNeverWatchedRefusal(method string) error {
 	return &codedError{code: desktopNeverWatchedCode, err: fmt.Errorf("%s refused, nothing was done: %s", method, desktopNeverWatchedWords)}

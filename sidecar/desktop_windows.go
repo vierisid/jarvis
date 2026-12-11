@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-ole/go-ole"
 )
 
 // ── list_windows ──────────────────────────────────────────────────────
@@ -70,15 +72,43 @@ func uiaElementNeverWatched(state *uiaState, method string, id int) error {
 	if !known {
 		return nil
 	}
-	if walker, err := uiaRawViewWalker(state.automation); err == nil {
-		hwnd, _, ok := uiaHostingWindow(walker, elem)
-		walker.Release()
-		if ok {
+	walker, werr := uiaRawViewWalker(state.automation)
+	if werr == nil {
+		defer walker.Release()
+		if hwnd, _, ok := uiaHostingWindow(walker, elem); ok {
 			return win32NeverWatched(method, hwnd)
 		}
 	}
-	pid := uint32(uiaElementGetPropertyInt(elem, UIA_ProcessIdPropertyId))
-	return desktopNeverWatched(method, processBaseName(pid), "")
+	// No window found: named by its program, and when that program only hosts
+	// other apps' content (a WebView2 page, a Store app's frame), by the
+	// first ancestor's program that does not (review4 D8b).
+	names := []string{processBaseName(uint32(uiaElementGetPropertyInt(elem, UIA_ProcessIdPropertyId)))}
+	if _, own := neverHostOwner(names); !own && werr == nil {
+		cur := elem
+		var opened []*ole.IDispatch
+		for climb := 0; climb < 64; climb++ {
+			parent, perr := uiaWalkerGetParent(walker, cur)
+			if perr != nil || parent == nil {
+				break
+			}
+			opened = append(opened, parent)
+			cur = parent
+			names = append(names, processBaseName(uint32(uiaElementGetPropertyInt(cur, UIA_ProcessIdPropertyId))))
+			if _, found := neverHostOwner(names); found {
+				break
+			}
+		}
+		for _, e := range opened {
+			e.Release()
+		}
+	}
+	app, ok := neverHostOwner(names)
+	if !ok {
+		// Whose it is cannot be told, so nothing is done.
+		return &codedError{code: desktopTargetUnreachableCode, err: fmt.Errorf(
+			"%s refused, nothing was done: element [%d] is shown by a program that hosts other apps, and the app it belongs to could not be told", method, id)}
+	}
+	return desktopNeverWatched(method, app, "")
 }
 
 // ── click_element — uses UIAutomation COM for all actions ────────────

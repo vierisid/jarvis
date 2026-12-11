@@ -90,7 +90,7 @@ func clickElement(id int, action string, policy readBackPolicy) (*RPCResult, err
 	y := toInt(rect["y"]) + toInt(rect["h"])/2
 	// Not in an app or on a site the person never watches (desktop_never.go):
 	// the window at the place the click lands.
-	if err := desktopNeverAt("click_element", x, y); err != nil {
+	if err := desktopNeverAt("click_element", x, y, pid); err != nil {
 		return nil, err
 	}
 	if err := dispatchPointer(id, action, x, y, pid); err != nil {

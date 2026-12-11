@@ -322,7 +322,7 @@ const desktopPointerTargetChecked = true
 // what is never watched (desktop_never.go), and nothing is held back. Vars so
 // that the shared click and type paths' refusals run in tests.
 var (
-	desktopNeverAt      = func(method string, x, y int) error { return nil }
+	desktopNeverAt      = func(method string, x, y, pid int) error { return nil }
 	desktopNeverInFront = func(method string) error { return nil }
 )
 

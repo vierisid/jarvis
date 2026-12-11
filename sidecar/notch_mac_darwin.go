@@ -78,7 +78,7 @@ static void jarvis_mac_win_free(JarvisMacWin *w) {
 // The topmost window of another program at a place. 1 when there is one.
 // This program's own windows are passed over: its overlays lie on top of
 // everything and are nothing a person is "in".
-static int jarvis_mac_win_at(double x, double y, JarvisMacWin *out) {
+static int jarvis_mac_win_at_in(double x, double y, JarvisMacWin *out, int ordinary) {
 	@autoreleasepool {
 		memset(out, 0, sizeof(*out));
 		CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
@@ -87,6 +87,7 @@ static int jarvis_mac_win_at(double x, double y, JarvisMacWin *out) {
 		int found = 0;
 		for (NSDictionary *info in (__bridge NSArray *)list) {
 			if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] == mine) continue;
+			if (ordinary && [info[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
 			NSNumber *alpha = info[(__bridge NSString *)kCGWindowAlpha];
 			if (alpha != nil && alpha.doubleValue <= 0.01) continue;
 			CGRect r = CGRectZero;
@@ -99,6 +100,62 @@ static int jarvis_mac_win_at(double x, double y, JarvisMacWin *out) {
 		}
 		CFRelease(list);
 		return found;
+	}
+}
+
+static int jarvis_mac_win_at(double x, double y, JarvisMacWin *out) {
+	return jarvis_mac_win_at_in(x, y, out, 0);
+}
+
+// The topmost ordinary (layer 0) window of another program at a place: under
+// any overlay drawn above it, which the mouse may pass through.
+static int jarvis_mac_win_at_ordinary(double x, double y, JarvisMacWin *out) {
+	return jarvis_mac_win_at_in(x, y, out, 1);
+}
+
+// A program's name as the where-observer names it (localizedName), by its
+// process. NULL when there is no such program. NSRunningApplication may be
+// read from any thread.
+static char *jarvis_mac_app_name(int pid) {
+	@autoreleasepool {
+		NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:(pid_t)pid];
+		return app != nil ? jarvis_mac_dup(app.localizedName) : NULL;
+	}
+}
+
+// The frontmost application, where keys and words go: its name as the
+// where-observer names it and the title of its topmost window of any layer
+// (a floating panel too), or none. 0 when it cannot be read, 2 when it is this
+// program, 1 otherwise.
+static int jarvis_mac_front_app(char **name, char **title) {
+	@autoreleasepool {
+		*name = NULL;
+		*title = NULL;
+		int mine = (int)getpid();
+		__block int front = 0;
+		__block NSString *called = nil;
+		void (^ask)(void) = ^{
+			NSRunningApplication *app = [[NSWorkspace sharedWorkspace] frontmostApplication];
+			if (app != nil) {
+				front = (int)app.processIdentifier;
+				called = app.localizedName;
+			}
+		};
+		if ([NSThread isMainThread]) ask(); else dispatch_sync(dispatch_get_main_queue(), ask);
+		if (front == 0 || called == nil || called.length == 0) return 0;
+		if (front == mine) return 2;
+		*name = jarvis_mac_dup(called);
+		CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+		if (list != NULL) {
+			for (NSDictionary *info in (__bridge NSArray *)list) {
+				if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] != front) continue;
+				NSString *t = info[(__bridge NSString *)kCGWindowName];
+				if (t != nil && t.length > 0) *title = jarvis_mac_dup(t);
+				break;
+			}
+			CFRelease(list);
+		}
+		return 1;
 	}
 }
 
@@ -824,6 +881,50 @@ func macWinAt(at lookPoint) (macWin, bool) {
 		return macWin{}, false
 	}
 	return macWinFrom(&w), true
+}
+
+// macWinAtOrdinary is the topmost ordinary window of another program at a
+// place, under any overlay (review4 D8a).
+func macWinAtOrdinary(at lookPoint) (macWin, bool) {
+	var w C.JarvisMacWin
+	if C.jarvis_mac_win_at_ordinary(C.double(at.X), C.double(at.Y), &w) == 0 {
+		return macWin{}, false
+	}
+	return macWinFrom(&w), true
+}
+
+// macAppName is a program's name by its process, as the where-observer names
+// it; "" when there is no such program.
+func macAppName(pid int) string {
+	raw := C.jarvis_mac_app_name(C.int(pid))
+	if raw == nil {
+		return ""
+	}
+	defer C.free(unsafe.Pointer(raw))
+	return C.GoString(raw)
+}
+
+// macFrontApp is the frontmost application, where keys and words go (review4
+// D3): its name and its top window's title. own when it is this program; ok
+// false when it cannot be read.
+func macFrontApp() (app, title string, own, ok bool) {
+	var name, top *C.char
+	switch C.jarvis_mac_front_app(&name, &top) {
+	case 2:
+		return "", "", true, true
+	case 1:
+	default:
+		return "", "", false, false
+	}
+	if name != nil {
+		app = C.GoString(name)
+		C.free(unsafe.Pointer(name))
+	}
+	if top != nil {
+		title = C.GoString(top)
+		C.free(unsafe.Pointer(top))
+	}
+	return app, title, false, app != ""
 }
 
 // macWinByID is a window by its number, as it is now.

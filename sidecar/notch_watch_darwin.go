@@ -851,7 +851,14 @@ func (macActPlatform) PasteFront() (actWin, *notchActError) {
 	if !ok {
 		return actWin{}, &notchActError{"gone", "no window is in front"}
 	}
-	return macActWinOf(front), nil
+	win := macActWinOf(front)
+	// Cmd + V goes to the frontmost application, which is what the "never
+	// watch" check judges (review4 D3): when only a floating panel of it is
+	// up, the top ordinary window is another program's.
+	if app, title, own, known := macFrontApp(); known && !own && app != "" {
+		win.App, win.title = app, title
+	}
+	return win, nil
 }
 
 func (macActPlatform) AppAt(at lookPoint) string {
