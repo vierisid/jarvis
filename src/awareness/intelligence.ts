@@ -25,6 +25,7 @@ import { guardImageSize, LLMProviderError } from '../llm/provider.ts';
 import type { Tier } from '../llm/tiers.ts';
 import type { ScreenContext, AwarenessEvent } from './types.ts';
 import { runWithOrigin } from '../llm/origin.ts';
+import { screenshotForModel } from '../actions/app-control/image-compact.ts';
 
 /** Which analysis a claimed escalation should run. */
 export type EscalationKind = 'struggle' | 'delta' | 'general';
@@ -175,10 +176,7 @@ export class AwarenessIntelligence {
    * General screen analysis — what is the user doing?
    */
   async analyzeGeneral(imageBase64: string, context: ScreenContext): Promise<string> {
-    const imageBlock: ContentBlock = guardImageSize({
-      type: 'image',
-      source: { type: 'base64', media_type: 'image/png', data: imageBase64 },
-    });
+    const imageBlock = await screenImage(imageBase64);
 
     const content: ContentBlock[] = [
       imageBlock,
@@ -207,10 +205,7 @@ Be brief and direct. No preamble.`,
     current: ScreenContext,
     previous: ScreenContext | null
   ): Promise<string> {
-    const imageBlock: ContentBlock = guardImageSize({
-      type: 'image',
-      source: { type: 'base64', media_type: 'image/png', data: imageBase64 },
-    });
+    const imageBlock = await screenImage(imageBase64);
 
     const previousInfo = previous
       ? `Previous: "${previous.appName}" — "${previous.windowTitle}"\nPrevious OCR: "${previous.ocrText.slice(0, 300)}"`
@@ -250,10 +245,7 @@ Be concise. 2-3 sentences max.`,
     signals: Array<{ name: string; score: number; detail: string }>,
     ocrPreview: string
   ): Promise<string> {
-    const imageBlock: ContentBlock = guardImageSize({
-      type: 'image',
-      source: { type: 'base64', media_type: 'image/png', data: imageBase64 },
-    });
+    const imageBlock = await screenImage(imageBase64);
 
     const prompt = this.buildStrugglePrompt(context, appCategory, signals, ocrPreview);
     const content: ContentBlock[] = [imageBlock, { type: 'text', text: prompt }];
@@ -411,6 +403,20 @@ Respond in JSON: { "topic": "short topic (3-5 words)", "summary": "1-2 sentence 
       };
     }
   }
+}
+
+/**
+ * The capture as the image block a vision call sends: downscaled and JPEG,
+ * with the daemon's compact screenshot values (SCREENSHOT_COMPACT), even when
+ * the full PNG would fit. Background calls are budgeted by request size, and
+ * a full capture is 1 to 2 MB of it: 11 calls used up the day's 16 MB in the
+ * Windows test of 11 Dec 2026, and a busier screen was over the 2 MB a request
+ * may be. A capture that cannot be compacted goes as it is, as before.
+ */
+async function screenImage(imageBase64: string): Promise<ContentBlock> {
+  const shot = await screenshotForModel(imageBase64, 'image/png', { always: true });
+  if (shot.ok) return shot.block;
+  return guardImageSize({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: imageBase64 } });
 }
 
 /**

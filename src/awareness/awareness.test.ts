@@ -750,6 +750,60 @@ describe('Vision tier downgrade is only for a real refusal', () => {
   });
 });
 
+describe('Awareness vision sends a compact screenshot', () => {
+  const ctx = (): ScreenContext => ({
+    captureId: 'c', timestamp: Date.now(), appName: 'Terminal', windowTitle: 'w',
+    url: null, filePath: null, ocrText: 'text', sessionId: 's',
+    isSignificantChange: false, isAppSwitch: false,
+  });
+
+  // Windows test, 11 Dec 2026: each awareness vision call carried the full
+  // PNG capture, about 1.5 MB of request (and over 2 MB, refused as
+  // request_size, for a busier screen), so 11 calls used up the 16 MB of the
+  // day's background budget. It goes as the daemon's compact screenshot does
+  // (SCREENSHOT_COMPACT: at most 1600 wide, JPEG).
+  test('every analysis sends the capture downscaled as JPEG', async () => {
+    const { encodePng, noiseRgbRows } = await import('../actions/app-control/fixtures/png.ts');
+    const { decodePng } = await import('../actions/app-control/image-compact.ts');
+    const png = encodePng(3200, 300, 2, 8, noiseRgbRows(3200, 300));
+    const base64 = Buffer.from(png).toString('base64');
+    const sent: Array<{ media_type: string; data: string }> = [];
+    const llm = {
+      chatTier: async (_tier: string, _sub: string, messages: Array<{ content: Array<{ type: string; source?: { media_type: string; data: string } }> }>) => {
+        for (const b of messages[0]!.content) if (b.type === 'image') sent.push(b.source!);
+        return { content: 'ok' };
+      },
+    };
+    const i = new AwarenessIntelligence(llm as never, 0, 0);
+    await i.analyzeGeneral(base64, ctx());
+    await i.analyzeDelta(base64, ctx(), null);
+    await i.analyzeStruggle(base64, ctx(), 'terminal', [], 'text');
+    expect(sent).toHaveLength(3);
+    for (const image of sent) {
+      expect(image.media_type).toBe('image/jpeg');
+      const jpeg = Buffer.from(image.data, 'base64');
+      // SOF0: height at +5, width at +7 (big-endian).
+      const sof = jpeg.indexOf(Buffer.from([0xff, 0xc0]));
+      expect(jpeg.readUInt16BE(sof + 7)).toBe(1600);
+      expect(jpeg.readUInt16BE(sof + 5)).toBe(150);
+    }
+    expect((await decodePng(png)).width).toBe(3200);
+  });
+
+  test('a capture that cannot be compacted still goes as it is', async () => {
+    const sent: string[] = [];
+    const llm = {
+      chatTier: async (_tier: string, _sub: string, messages: Array<{ content: Array<{ type: string; source?: { media_type: string } }> }>) => {
+        for (const b of messages[0]!.content) if (b.type === 'image') sent.push(b.source!.media_type);
+        return { content: 'ok' };
+      },
+    };
+    const i = new AwarenessIntelligence(llm as never, 0, 0);
+    expect(await i.analyzeGeneral('aGk=', ctx())).toBe('ok');
+    expect(sent).toEqual(['image/png']);
+  });
+});
+
 describe('ContextTracker — stuck fires once per episode', () => {
   beforeEach(() => initDatabase(':memory:'));
 
