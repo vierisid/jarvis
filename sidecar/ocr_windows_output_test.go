@@ -29,6 +29,21 @@ func TestWindowsOCRScriptPrintsTheTextAsBase64OfUTF8(t *testing.T) {
 	}
 }
 
+// OcrResult.Text joins the recognized lines with spaces, so on Windows the
+// whole screen came to the brain as one line (every capture of the Windows
+// test of 11 Dec 2026 had no newline). The brain reads it by lines, as the
+// macOS helper and tesseract give it: which line an error is on, which lines
+// are Jarvis's own log. The script joins the lines with newlines too.
+func TestWindowsOCRScriptKeepsTheLines(t *testing.T) {
+	src, err := os.ReadFile("ocr_windows.ps1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "$text = (@($result.Lines | ForEach-Object { $_.Text }) -join \"`n\")") {
+		t.Error("ocr_windows.ps1 does not join the recognized lines with newlines")
+	}
+}
+
 func TestDecodeWindowsOCROutputKeepsEveryCharacter(t *testing.T) {
 	text := "He said “hi” (twice) — perchè ✓ \U0001F600 {\"a\": 1}\nline two"
 	out := []byte("\r\n" + base64.StdEncoding.EncodeToString([]byte(text)) + "\r\n")
