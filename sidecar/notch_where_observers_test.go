@@ -43,6 +43,12 @@ func observerSeams(t *testing.T, app, title string) (shots, windows *atomic.Int3
 		ambientDepth, ambientHoldUntil = prevDepth, prevUntil
 		ambientMu.Unlock()
 	})
+	// Jarvis itself is not in front unless a test says so (ownFrontForTest).
+	// The real question asks the system, and on the Mac waits for the main
+	// thread, which a test binary never runs: the capture would hang.
+	prevOwn := observerOwnFront
+	t.Cleanup(func() { observerOwnFront = prevOwn })
+	observerOwnFront = func() bool { return false }
 	observerCaptureScreen = func() ([]byte, error) { shots.Add(1); return []byte("a picture of the screen"), nil }
 	observerActiveWindow = func() (string, string) { windows.Add(1); return app, title }
 	return shots, windows
