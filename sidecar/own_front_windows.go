@@ -4,11 +4,9 @@ package main
 
 import "os"
 
-// gwOwner is GW_OWNER for GetWindow; gaRootOwner is GA_ROOTOWNER for GetAncestor.
-const (
-	gwOwner     = 4
-	gaRootOwner = 3
-)
+// gwOwner is GW_OWNER for GetWindow. GA_ROOTOWNER (gaRootOwner) is declared
+// in uia_windows.go.
+const gwOwner = 4
 
 var procOwnFrontGetWindow = user32.NewProc("GetWindow")
 
