@@ -375,18 +375,21 @@ export function createNotchRender(root: HTMLElement, options: NotchRenderOptions
     }
     if (l.kind === 'offer') {
       // When it folds is not the page's to say: the brain folds it, and is told when a hand is on it.
+      // "Not now" is a button only where there is no keyboard, unless the line names its no: then it is one on
+      // every screen (day one's steps, owner 11 Dec 2026: "there is no way to decline").
+      const no: Hint = l.no ? { cap: 'esc', act: l.no } : { cap: 'esc', label: 'not now', touch: true };
       if (l.options?.length) {
         show({
-          body: 'choices', say: l.say, hint: { cap: 'esc', act: 'not now', touch: true }, ...common,
+          body: 'choices', say: l.say, hint: l.no ? no : { cap: 'esc', act: 'not now', touch: true }, ...common,
           opts: l.options.map((label, index) => ({ label, pick: () => { hooks.input({ kind: 'pick', option: label, index }); } })),
         }, instant);
       } else if (l.keys === 'esc') {
         // Only Esc is shown. A yes is told and nothing more: the brain says what it says to that, on this same line.
-        show({ body: 'line', say: l.say, hint: { cap: 'esc', act: 'not now' }, ...common }, instant);
+        show({ body: 'line', say: l.say, hint: { cap: 'esc', act: l.no ?? 'not now' }, ...common }, instant);
       } else if (l.keys === 'talk') {
-        show({ body: 'line', say: l.say, hint: [{ cap: 'jk', act: l.yes ?? 'hold and talk', mute: true }, { cap: 'esc', label: 'not now', touch: true }], ...common }, instant);
+        show({ body: 'line', say: l.say, hint: [{ cap: 'jk', act: l.yes ?? 'hold and talk', mute: true }, no], ...common }, instant);
       } else {
-        show({ body: 'line', say: l.say, hint: [{ act: l.yes ?? 'yes' }, { cap: 'esc', label: 'not now', touch: true }], ...common }, instant);
+        show({ body: 'line', say: l.say, hint: [{ act: l.yes ?? 'yes' }, no], ...common }, instant);
       }
       stepNote(l, instant);
       return;

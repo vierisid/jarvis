@@ -254,6 +254,12 @@ export interface NotchOfferLine extends NotchLineBase {
    *          for what holding it does ("hold and talk"), and Esc beside it.
    */
   keys?: 'esc' | 'talk';
+  /**
+   * The word for turning it down, drawn as a button that says no ("Not now"),
+   * where Esc is otherwise only a key and a no has no button of its own. Day
+   * one's steps carry it (owner, 11 Dec 2026: "there is no way to decline").
+   */
+  no?: string;
 }
 
 /** A panel under a title. `yes` is the word for its main action, if any. */
@@ -950,6 +956,7 @@ function readLine(value: unknown): NotchLine {
     put(line, 'yes', optText(raw.yes));
     if (!absent(raw.options)) line.options = texts(raw.options);
     if (!absent(raw.keys)) line.keys = oneOf(['esc', 'talk'] as const, raw.keys) ?? unread();
+    put(line, 'no', optText(raw.no));
   } else if (raw.kind === 'sheet') {
     line = { id, kind: 'sheet', say, blocks: readBlocks(raw.blocks) };
     put(line, 'yes', optText(raw.yes));

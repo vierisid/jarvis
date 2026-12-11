@@ -1022,6 +1022,31 @@ describe('pass 12 on the page: day one, the map and a row that is gone', () => {
     expect(sent.at(-1)).toEqual({ type: 'answer', id: 'd', act: 'no' });
   });
 
+  test('a line with a word for no shows it as a button on any screen, which answers no (day one, owner 11 Dec 2026)', () => {
+    // Without it, "not now" is a button only where there is no keyboard: on a desktop it is Esc, or being ignored.
+    show({ id: 'p', kind: 'offer', say: ['Reply?'], yes: 'show' });
+    expect(all('.hint .key').filter((key) => !key.classList.contains('nn')).map((key) => key.textContent)).toEqual([expect.stringContaining('show')]);
+    const offers: NotchLine[] = [
+      { id: 'a', kind: 'offer', say: ['Connect your email and calendar?'], yes: 'connect', no: 'Not now' },
+      { id: 'b', kind: 'offer', say: ['Now tell me what you do. Out loud.'], yes: 'hold and talk', keys: 'talk', no: 'Not now' },
+      { id: 'c', kind: 'offer', say: ['Now hand me a file.'], keys: 'esc', no: 'Not now' },
+      { id: 'd', kind: 'offer', say: ['Which one should I use?'], options: ['My own AI account', 'AI on this computer'], no: 'Not now' },
+    ];
+    for (const line of offers) {
+      sent = [];
+      show(line);
+      const nots = all('.hint .key').filter((key) => key.textContent?.includes('Not now'));
+      expect(nots.length).toBe(1);
+      const not = nots[0]!;
+      // Seen on a desktop too: not the touch-only "not now", and not a key that only tells.
+      expect(not.classList.contains('nn')).toBe(false);
+      expect(not.classList.contains('mute')).toBe(false);
+      expect(not.querySelector('.act')?.textContent).toBe('Not now');
+      not.click();
+      expect(sent).toEqual([{ type: 'answer', id: line.id, act: 'no' }]);
+    }
+  });
+
   test('a line that is answered by talking shows the pair that is held, with its word', () => {
     show({ id: 'd', kind: 'offer', say: ['Now tell me what you do. Out loud.'], yes: 'hold and talk', keys: 'talk' });
     const keys = all('.hint .key');

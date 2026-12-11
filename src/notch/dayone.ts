@@ -92,6 +92,13 @@ export const NOTCH_DAY_ONE_FOLD_MS = 45_000;
 export const NOTCH_DAY_ONE_AFTER_MS = 4300;
 /** How long the setup of an AI, and a sign-in, are waited for. */
 export const NOTCH_DAY_ONE_WAIT_MS = 15 * 60_000;
+/**
+ * The button on each step that asks, which turns it down: the step's own "later", and day one goes on. The owner,
+ * testing day one on Windows (11 Dec 2026): "all the steps ask for permission to do or set up something but there
+ * is no way to decline". Esc and a spoken "not now" still do the same.
+ */
+export const NOTCH_DAY_ONE_NOT_NOW = 'Not now';
+const no = NOTCH_DAY_ONE_NOT_NOW;
 const ITEM = 'day-one';
 const KEPT = 'dayone';
 
@@ -302,10 +309,10 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
   /** A step's answer: go on, go on past the next one too, or it was left and waits in the count. */
   type Went = 'on' | 'left' | 'past';
 
-  /** A step that asks one thing: yes, not now, or left alone. */
-  const ask = async (stage: NotchStage, name: NotchDayOneStep, parts: NotchPart[], yes: string, mood: 'look' | 'curious' | 'careful' = 'look'): Promise<'yes' | 'no' | 'left'> => {
+  /** A step that asks one thing: yes, not now, or left alone. `decline`: false where there is nothing to turn down. */
+  const ask = async (stage: NotchStage, name: NotchDayOneStep, parts: NotchPart[], yes: string, mood: 'look' | 'curious' | 'careful' = 'look', decline = true): Promise<'yes' | 'no' | 'left'> => {
     const id = stage.id();
-    stage.put({ id, kind: 'offer', say: parts, yes, mood, fold: NOTCH_DAY_ONE_FOLD_MS, step: counter(name) });
+    stage.put({ id, kind: 'offer', say: parts, yes, mood, fold: NOTCH_DAY_ONE_FOLD_MS, step: counter(name), ...(decline ? { no } : {}) });
     const answer = await stage.answer(id, ['yes', 'no', 'fold']);
     return answer.act === 'yes' ? 'yes' : answer.act === 'no' ? 'no' : 'left';
   };
@@ -326,7 +333,7 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
   async function notNow(stage: NotchStage): Promise<Went> {
     if (kept()?.esc) return 'on';
     const id = stage.id();
-    stage.put({ id, kind: 'offer', keys: 'esc', say: ['For not now, press esc, or just ignore me. I never mind. Try it.'], mood: 'look', fold: 8000, step: counter('notNow') });
+    stage.put({ id, kind: 'offer', keys: 'esc', say: ['For not now, press esc, or just ignore me. I never mind. Try it.'], mood: 'look', fold: 8000, step: counter('notNow'), no });
     for (;;) {
       const answer = await stage.answer(id, ['yes', 'no', 'fold']);
       if (answer.act === 'yes') {
@@ -347,7 +354,7 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
     let name = options[0]!;
     const id = stage.id();
     stage.put({
-      id, kind: 'offer', yes: 'good', mood: 'look', fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('litWord'),
+      id, kind: 'offer', yes: 'good', mood: 'look', fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('litWord'), no,
       say: ['The lit words are yours to change. I call you ', word('name', name, options, { label: 'I call you', free: true }), '. Click the name.'],
     });
     for (;;) {
@@ -385,7 +392,7 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
       }
       hearing = true;
       const id = stage.id();
-      stage.put({ id, kind: 'offer', keys: 'talk', yes: 'hold and talk', say: ['Now tell me what you do. Out loud.'], mood: 'listen', fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('talk') });
+      stage.put({ id, kind: 'offer', keys: 'talk', yes: 'hold and talk', say: ['Now tell me what you do. Out loud.'], mood: 'listen', fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('talk'), no });
       // While they talk, the talking has the notch: this ends under it, and is back with what was said.
       const answer = await stage.answer(id, ['yes', 'no', 'fold']);
       if (answer.act === 'fold') return 'left';
@@ -429,7 +436,7 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
       looking = true;
       const id = stage.id();
       stage.put({
-        id, kind: 'offer', keys: 'talk', yes: 'hold, then drag', mood: 'curious', fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('show'),
+        id, kind: 'offer', keys: 'talk', yes: 'hold, then drag', mood: 'curious', fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('show'), no,
         // The owner, 17 November 2026: "it doesn't specify that you need to click the hotkey and then click and drag around the circle."
         say: nudged ? ['Both at once: ', { key: 'talk' }, ' held down, and the mouse pressed and dragged round the thing.']
           : ['Now show me something. Keep ', { key: 'talk' }, ' held down, then click and drag a circle round a thing.'],
@@ -514,7 +521,7 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
     } else {
       const options = ['My own AI account', 'AI on this computer'];
       const id = stage.id();
-      stage.put({ id, kind: 'offer', say: ['First, an AI to think with. Which one should I use?'], options, fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('brain') });
+      stage.put({ id, kind: 'offer', say: ['First, an AI to think with. Which one should I use?'], options, fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('brain'), no });
       const answer = await stage.answer(id, ['pick', 'no', 'fold']);
       if (answer.act === 'fold') return 'left';
       if (answer.act !== 'pick') return later();
@@ -656,7 +663,7 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
       }
       feeding = true;
       const id = stage.id();
-      stage.put({ id, kind: 'offer', keys: 'esc', say: ['Now hand me a file. Drag any file from your desktop onto me.'], mood: 'curious', fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('drop') });
+      stage.put({ id, kind: 'offer', keys: 'esc', say: ['Now hand me a file. Drag any file from your desktop onto me.'], mood: 'curious', fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('drop'), no });
       // While a file is over it, and while it is asked about, the file has the notch: this ends under it.
       for (;;) {
         const answer = await stage.answer(id, ['yes', 'no', 'fold']);
@@ -694,7 +701,7 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
       asking = true;
       const id = stage.id();
       stage.put({
-        id, kind: 'offer', keys: 'talk', yes: 'hold and ask', mood: 'curious', fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('whereIs'),
+        id, kind: 'offer', keys: 'talk', yes: 'hold and ask', mood: 'curious', fold: NOTCH_DAY_ONE_FOLD_MS, step: counter('whereIs'), no,
         say: ['Now ask me where something is. Hold ', { key: 'talk' }, ' and say: ', em(example())],
       });
       const answer = await stage.answer(id, ['yes', 'no', 'fold']);
@@ -711,7 +718,8 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
   }
 
   async function rule(stage: NotchStage): Promise<Went> {
-    const said = await ask(stage, 'rule', ['One rule to start: every new agent asks before it acts.'], 'agreed', 'careful');
+    // No "Not now" here: the rule holds whether it is agreed to or not, and both go on the same way.
+    const said = await ask(stage, 'rule', ['One rule to start: every new agent asks before it acts.'], 'agreed', 'careful', false);
     if (said === 'left') return 'left';
     // Everything else it does, on one sheet, before it lets them go.
     if (deps.canDo) await deps.canDo(stage, { yes: 'done' });

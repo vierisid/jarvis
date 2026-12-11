@@ -990,3 +990,42 @@ describe('what the hardening audit found in day one', () => {
     expect(fresh.checks.length).toBe(before);
   });
 });
+
+describe('a clickable "Not now" on every step that asks (owner, 11 Dec 2026)', () => {
+  // The owner, testing day one on Windows: "all the steps ask for permission to do or set up something but there
+  // is no way to decline". Each such step's line carries "Not now", which the page draws as a button that says
+  // no: the step's own "later", and day one goes on to the next step.
+  const cases: { step: NotchDayOneStep; world?: Partial<World>; before?: number; skipped: string | null; next: NotchDayOneStep }[] = [
+    { step: 'hello', skipped: 'That was a not now. It is all it takes.', next: 'brain' },
+    { step: 'brain', world: { model: { ready: false, name: '', hosted: false } }, skipped: 'Later then. Until I have one I can listen and show you round, but not think.', next: 'notNow' },
+    { step: 'brain', world: { works: false }, skipped: 'Later then. Until I have one I can listen and show you round, but not think.', next: 'notNow' },
+    { step: 'brain', world: { voice: false }, before: 1, skipped: 'Later then. Until then I cannot make out what you say. It is in Settings, under Channels.', next: 'notNow' },
+    { step: 'notNow', skipped: 'Good. That is all it takes to say not now.', next: 'litWord' },
+    { step: 'litWord', skipped: null, next: 'talk' },
+    { step: 'talk', skipped: 'Later then. Hold [talk] and talk, any time.', next: 'watch' },
+    { step: 'watch', skipped: 'Then I see nothing. Open my eyes any time, in What I see.', next: 'connect' },
+    { step: 'show', skipped: 'Later then. It is always there.', next: 'connect' },
+    { step: 'connect', world: { sources: [] }, skipped: 'Later then. Connections is in Home, one step away.', next: 'lookAround' },
+    { step: 'lookAround', world: { sources: [] }, skipped: null, next: 'drop' },
+    { step: 'drop', skipped: 'Later then. Any file, any time.', next: 'whereIs' },
+    { step: 'whereIs', skipped: 'Later then. "Where is…" and "how do I…" work in any window.', next: 'habits' },
+  ];
+  for (const c of cases) {
+    test(`${c.step}${c.world ? ` (${Object.keys(c.world).join(', ')})` : ''}: its line says "Not now", and Not now skips it`, async () => {
+      const h = harness(c.world);
+      await h.upTo(c.step);
+      for (let i = 0; i < (c.before ?? 0); i++) await h.seen();
+      expect(h.line()).toMatchObject({ kind: 'offer', no: 'Not now', step: of(c.step) });
+      await h.reply('no');
+      if (c.skipped !== null) { expect(h.said()).toBe(c.skipped); await h.seen(); }
+      expect(h.day.step()).toBe(S[c.next]);
+    });
+  }
+
+  test('left out: the one rule is only said, and agreeing changes nothing, so it has no "Not now"', async () => {
+    const h = harness();
+    await h.upTo('rule');
+    expect(h.line()).toMatchObject({ kind: 'offer', yes: 'agreed' });
+    expect(h.line()).not.toHaveProperty('no');
+  });
+});
