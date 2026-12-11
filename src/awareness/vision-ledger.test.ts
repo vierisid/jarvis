@@ -40,3 +40,47 @@ describe('Awareness vision cooldowns survive a restart (AW1)', () => {
     expect(after.claimEscalation(ctx({ isAppSwitch: true }), [])?.kind).toBe('delta');
   });
 });
+
+// Owner decision AW3 (11 Dec 2026): a daily cap on awareness vision calls,
+// counted in the database, so awareness cannot use up the background budget
+// that knowledge extraction and the rest share. Local signals go on.
+describe('Awareness vision has a daily cap (AW3)', () => {
+  beforeEach(() => initDatabase(':memory:'));
+
+  test('past the cap no vision call is granted, after a restart too, and it is said once', () => {
+    const logged: string[] = [];
+    const prev = console.log;
+    console.log = (...a: unknown[]) => { logged.push(a.map(String).join(' ')); };
+    try {
+      const i = new AwarenessIntelligence(llm as never, 0, 0, new VisionLedger(getDb), 2);
+      expect(i.claimEscalation(ctx(), [ev('error_detected')])).not.toBeNull();
+      expect(i.claimEscalation(ctx(), [ev('error_detected')])).not.toBeNull();
+      expect(i.claimEscalation(ctx(), [ev('error_detected')])).toBeNull();
+      expect(i.claimEscalation(ctx({ isAppSwitch: true }), [])).toBeNull();
+      const after = new AwarenessIntelligence(llm as never, 0, 0, new VisionLedger(getDb), 2);
+      expect(after.claimEscalation(ctx(), [ev('error_detected')])).toBeNull();
+    } finally {
+      console.log = prev;
+    }
+    expect(logged.filter(l => l.includes('cloud_vision_daily_cap'))).toHaveLength(2); // once per brain
+  });
+
+  test('calls older than a day do not count', () => {
+    const ledger = new VisionLedger(getDb);
+    ledger.record(Date.now() - 25 * 3_600_000, 'signal');
+    ledger.record(Date.now() - 25 * 3_600_000, 'signal');
+    const i = new AwarenessIntelligence(llm as never, 0, 0, ledger, 2);
+    expect(i.claimEscalation(ctx(), [ev('error_detected')])).not.toBeNull();
+  });
+
+  test('a call given back does not count', () => {
+    const i = new AwarenessIntelligence(llm as never, 0, 0, new VisionLedger(getDb), 1);
+    i.releaseEscalation(i.claimEscalation(ctx(), [ev('error_detected')])!.token);
+    expect(i.claimEscalation(ctx(), [ev('error_detected')])).not.toBeNull();
+  });
+
+  test('the default leaves room for the rest of the background work', async () => {
+    const { DEFAULT_CONFIG } = await import('../config/types.ts');
+    expect(DEFAULT_CONFIG.awareness?.cloud_vision_daily_cap).toBe(30);
+  });
+});

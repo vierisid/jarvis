@@ -286,6 +286,11 @@ export type AwarenessConfig = {
   cloud_vision_cooldown_ms: number;
   /** Min gap between signal-less "what's on screen now" vision calls. */
   cloud_vision_ambient_cooldown_ms: number;
+  /**
+   * At most this many awareness vision calls in any 24 hours (owner, 11 Dec
+   * 2026, AW3). Past it awareness keeps its local signals and skips the call.
+   */
+  cloud_vision_daily_cap?: number;
   stuck_threshold_ms: number;
   struggle_grace_ms: number;          // min time before struggle fires
   struggle_cooldown_ms: number;       // min gap between struggle detections
@@ -1002,6 +1007,12 @@ export const DEFAULT_CONFIG: JarvisConfig = {
     cloud_vision_enabled: true,
     cloud_vision_cooldown_ms: 30000,
     cloud_vision_ambient_cooldown_ms: 900000,
+    // A compact vision request is about 280 KB (a 3440x1440 screen), so 30
+    // calls are about 8.4 MB and 30 requests: about half the background
+    // budget's 16 MB a day (BACKGROUND_LIMITS) and an eighth of its 240
+    // requests, leaving the rest for knowledge extraction, summaries and the
+    // notch's own looks.
+    cloud_vision_daily_cap: 30,
     stuck_threshold_ms: 120000,
     struggle_grace_ms: 45000,
     struggle_cooldown_ms: 90000,

@@ -59,8 +59,17 @@ export class AwarenessIntelligence {
    * across a brain restart (vision-ledger.ts, owner decision AW1). Without
    * one (tests) they live in memory only.
    */
+  /** Calls granted in memory, for the daily cap when there is no ledger. */
+  private grantedAt: number[] = [];
+  private capSaid = false;
+
+  /**
+   * `dailyCap`: at most this many vision calls in any 24 hours, counted in the
+   * ledger so a restart does not reset it (cloud_vision_daily_cap, owner
+   * decision AW3). Past it the local signals go on; only the call is skipped.
+   */
   constructor(llm: LLMManager, cooldownMs: number = 30000, ambientCooldownMs: number = 900000,
-    private ledger: VisionLedger | null = null) {
+    private ledger: VisionLedger | null = null, private dailyCap: number = Infinity) {
     this.llm = llm;
     this.cooldownMs = cooldownMs;
     // An ambient look-around must never be more frequent than a signal one.
@@ -101,14 +110,35 @@ export class AwarenessIntelligence {
       // nearly every capture.
       if (!context.isAppSwitch) return null;
       if (now - this.lastAmbientCallAt < this.ambientCooldownMs) return null;
+      if (this.capReached(now)) return null;
       const token = this.stampClaim(now, 'ambient');
       this.lastAmbientCallAt = now;
       return { kind: 'delta', token };
     }
 
+    if (this.capReached(now)) return null;
     const token = this.stampClaim(now, 'signal');
     if (events.some(e => e.type === 'struggle_detected')) return { kind: 'struggle', token };
     return { kind: context.isAppSwitch ? 'delta' : 'general', token };
+  }
+
+  /** Whether the daily cap is used up; said once each time it is reached. */
+  private capReached(now: number): boolean {
+    if (!Number.isFinite(this.dailyCap)) return false;
+    const since = now - 86_400_000;
+    let count: number;
+    if (this.ledger) {
+      try { count = this.ledger.countSince(since); } catch { count = 0; }
+    } else {
+      this.grantedAt = this.grantedAt.filter(t => t > since);
+      count = this.grantedAt.length;
+    }
+    if (count < this.dailyCap) { this.capSaid = false; return false; }
+    if (!this.capSaid) {
+      this.capSaid = true;
+      console.log(`[Intelligence] awareness vision paused: ${count} calls in the last 24 hours reached cloud_vision_daily_cap (${this.dailyCap}). Errors and struggle are still noticed on this computer; no screenshot goes to the model until the oldest call is a day old.`);
+    }
+    return true;
   }
 
   private stampClaim(now: number, kind: VisionKind): number {
@@ -117,6 +147,7 @@ export class AwarenessIntelligence {
     try { row = this.ledger?.record(now, kind) ?? null; } catch (err) {
       console.error('[Intelligence] could not record a vision call:', err instanceof Error ? err.message : err);
     }
+    if (!this.ledger) this.grantedAt.push(now);
     this.outstandingClaim = { token, cloud: this.lastCloudCallAt, ambient: this.lastAmbientCallAt, row };
     this.lastCloudCallAt = now;
     return token;
@@ -136,6 +167,7 @@ export class AwarenessIntelligence {
     if (!this.outstandingClaim || this.outstandingClaim.token !== token) return;
     this.lastCloudCallAt = this.outstandingClaim.cloud;
     this.lastAmbientCallAt = this.outstandingClaim.ambient;
+    if (!this.ledger) this.grantedAt.pop();
     if (this.outstandingClaim.row !== null) {
       try { this.ledger?.release(this.outstandingClaim.row); } catch { /* the cooldown then holds, as it would have */ }
     }

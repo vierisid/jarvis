@@ -11,7 +11,7 @@
 import { captureMayBeKept } from './capture-guard.ts';
 import { AWARENESS_OFF_MESSAGE, awarenessHeldLlm, awarenessHistoryVisible } from './history-guard.ts';
 import type { Service, ServiceStatus } from '../daemon/services.ts';
-import type { JarvisConfig, AwarenessConfig } from '../config/types.ts';
+import { DEFAULT_CONFIG, type JarvisConfig, type AwarenessConfig } from '../config/types.ts';
 import type { LLMManager } from '../llm/manager.ts';
 import type { AwarenessEvent, LiveContext, DailyReport, Suggestion, SessionSummary, WeeklyReport, BehavioralInsight } from './types.ts';
 import type { SuggestionType, SuggestionRow } from './types.ts';
@@ -102,7 +102,8 @@ export class AwarenessService implements Service {
       awarenessHeldLlm(llm),
       cfg.cloud_vision_enabled ? cfg.cloud_vision_cooldown_ms : Infinity,
       cfg.cloud_vision_enabled ? cfg.cloud_vision_ambient_cooldown_ms : Infinity,
-      visionLedger()
+      visionLedger(),
+      cfg.cloud_vision_daily_cap ?? DEFAULT_CONFIG.awareness?.cloud_vision_daily_cap ?? Infinity,
     );
     this.suggestionEngine = new SuggestionEngine(cfg.suggestion_rate_limit_ms, {
       googleAuth: googleAuth ?? null,
