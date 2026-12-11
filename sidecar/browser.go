@@ -358,6 +358,10 @@ func chromiumLaunchArgs(profileDir string, headless bool) []string {
 		"--no-first-run",
 		"--no-default-browser-check",
 		"--disable-features=Translate",
+		// --remote-debugging-pipe makes Chromium report navigator.webdriver as
+		// true, and Google's sign-in then refuses the browser as "not secure",
+		// so the person cannot sign in to Gmail in it. This switch keeps it false.
+		"--disable-blink-features=AutomationControlled",
 		// A tab that is not in front has its timers slowed, to once a minute
 		// after five minutes. The notch reads mail in a tab of its own that is
 		// never in front (browser_mail_tab.go), and its scripts wait on timers.
