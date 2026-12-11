@@ -350,7 +350,7 @@ export class AwarenessService implements Service {
     // Jarvis itself in front: no picture, only this mark. Its time is paused
     // (ContextTracker.pauseFor), not an app, a session change or idle.
     if (payload.own_front === true) {
-      this.contextTracker.pauseFor(event.timestamp);
+      this.contextTracker.pauseFor(event.timestamp, sidecarId);
       return;
     }
     const pixelChangePct = (payload.pixel_change_pct as number) ?? 0;

@@ -14,6 +14,10 @@ import { StruggleDetector } from './struggle-detector.ts';
 // A capture gap longer than this starts a new session.
 const IDLE_RETURN_MS = 5 * 60 * 1000;
 
+// The longest time with Jarvis itself in front that is paused rather than
+// counted: past it the time is idle, as it was before (review 7b X7).
+const OWN_FRONT_PAUSE_MS = 30 * 60 * 1000;
+
 // The closing boundary: none after a word that ends in ':' or '!' (TypeError:,
 // npm ERR!), where \b would need a letter next and so never matched (review 3 B1).
 // Strong error indicators — always trigger (rare in normaloutput)
@@ -204,6 +208,10 @@ export class ContextTracker {
   private lastErrorTimestamp: number = 0;
   /** Per app, the error lines (errorLines keys) already reported and still on screen. */
   private seenErrorKeys = new Map<string, Set<string>>();
+  /** The machine (sidecar id) of the last capture: the one whose clocks own_front pauses. */
+  private lastCaptureSource = '';
+  /** Where the current own_front pause began (the last activity before it); 0 when none. */
+  private pauseStartedAt = 0;
   private stuckReported: boolean = false;
   /** Full-text OCR hash, used only for redundancy (see processCapture). */
   private lastFullOcrHash: string = '';
@@ -472,6 +480,8 @@ export class ContextTracker {
     this.currentContext = context;
     this.capturedWindowInfo.set(sourceKey, { appName, windowTitle, timestamp: now });
     this.lastActivityTimestamp = now;
+    this.lastCaptureSource = sourceKey;
+    this.pauseStartedAt = 0;
 
     // Hashed in full, not through simpleHash: that one samples the first 2000
     // characters, which for an IDE sidebar, a persistent nav or a long
@@ -537,11 +547,19 @@ export class ContextTracker {
    * and the activity clock moves to now (no idle gap, so no session ends).
    * On return the timers go on from where they were.
    */
-  pauseFor(timestamp: number): void {
-    if (this.lastActivityTimestamp <= 0 || timestamp <= this.lastActivityTimestamp) return;
-    const paused = timestamp - this.lastActivityTimestamp;
+  pauseFor(timestamp: number, sidecarId = ''): void {
+    // Only the machine the clocks are about pauses them: Jarvis in front on
+    // another one says nothing about this screen (review 7b X7).
+    if (sidecarId !== this.lastCaptureSource) return;
+    if (this.lastActivityTimestamp <= 0) return;
+    // At most OWN_FRONT_PAUSE_MS: past that, as for a machine left alone,
+    // the time counts as idle as it did before the pause existed (X7).
+    if (this.pauseStartedAt === 0) this.pauseStartedAt = this.lastActivityTimestamp;
+    const until = Math.min(timestamp, this.pauseStartedAt + OWN_FRONT_PAUSE_MS);
+    if (until <= this.lastActivityTimestamp) return;
+    const paused = until - this.lastActivityTimestamp;
     if (this.sameWindowSince > 0) this.sameWindowSince += paused;
-    this.lastActivityTimestamp = timestamp;
+    this.lastActivityTimestamp = until;
   }
 
   endCurrentSession(timestamp = Date.now()): SessionEndedEvent | null {

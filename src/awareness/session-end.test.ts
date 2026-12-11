@@ -278,3 +278,31 @@ test('without the own_front marks the same gap ends the session, as before', asy
   await settle();
   expect(value.getCurrentSession()!.id).not.toBe(id);
 });
+
+// Review 7b X7: the pause is per machine and lasts at most 30 minutes.
+test('marks from another machine do not pause this machine\'s clocks', async () => {
+  const value = await service(() => {});
+  const start = Date.now() - 900_000;
+  await capture(value, start);
+  const id = value.getCurrentSession()!.id;
+  for (let t = start + 15_000; t <= start + 600_000; t += 15_000) {
+    const event: SidecarEvent = JSON.parse(JSON.stringify({ type: 'sidecar_event', event_type: 'screen_capture', timestamp: t, priority: 'normal', payload: { own_front: true } }));
+    await value.handleSidecarEvent('laptop', event);
+  }
+  await capture(value, start + 615_000);
+  await settle();
+  expect(value.getCurrentSession()!.id).not.toBe(id);
+});
+
+test('past 30 minutes with Jarvis in front the time counts as idle, as before', async () => {
+  const value = await service(() => {});
+  const start = Date.now() - 3_000_000;
+  await capture(value, start);
+  const id = value.getCurrentSession()!.id;
+  for (let t = start + 15_000; t <= start + 2_400_000; t += 15_000) {
+    await send(value, 'screen_capture', t, { own_front: true });
+  }
+  await capture(value, start + 2_415_000);
+  await settle();
+  expect(value.getCurrentSession()!.id).not.toBe(id);
+});
