@@ -648,6 +648,13 @@ func releasePendingField() {
 // keystroke, so its committed value can be read later even if focus has
 // moved on by then (Tab, click-away).
 func captureTypingField(front uintptr) {
+	// Typing in a never-watched app or site is left out before anything of
+	// it is read (review3 S2): the window in front, or the window that owns
+	// it, and then the field's own program and window.
+	if root := win32RootWindow(front); root != 0 && recorderLeaveOut(neverRootAndOwner(root, win32RootOwnerWindow(root), win32NeverName)...) {
+		return
+	}
+	var fieldIn [2]string
 	_, err := comThread.call(func(state *uiaState) (any, error) {
 		releasePendingField()
 		rec, err := uiaRecordedElement(state, "focus", 0, 0, clickSite{})
@@ -659,6 +666,10 @@ func captureTypingField(front uintptr) {
 			// window) is never part of a demonstration.
 			return nil, fmt.Errorf("%w: %s", errOwnWindow, ownWindowReason(rec.Pid, rec.HostPid, ownPid, rec.HostKnown))
 		}
+		if notchWhere.HasNever() && desktopNeverAnyOf("record", [2]string{rec.App, rec.Title}) != nil {
+			fieldIn = [2]string{rec.App, rec.Title}
+			return nil, errRecordLeftOut
+		}
 		elem, err := uiaGetFocusedElement(state.automation)
 		if err != nil {
 			return nil, err
@@ -668,6 +679,10 @@ func captureTypingField(front uintptr) {
 		recPendingFront = win32RootWindow(front)
 		return nil, nil
 	})
+	if errors.Is(err, errRecordLeftOut) {
+		recorderLeaveOut(fieldIn)
+		return
+	}
 	if errors.Is(err, errOwnWindow) {
 		// Not a fault, just not a step. Logged anyway, with which of the two
 		// reasons it was: "the recorder ignored my typing" is diagnosed from
@@ -738,6 +753,11 @@ func captureClick(site clickSite, mods string) {
 	// differ by at most clickSlopPx, which is enough to land on the
 	// neighbouring control at a window edge.
 	x, y := site.X, site.Y
+	// A click in a never-watched app or site (or in a popup such a window
+	// owns) is left out before anything of it is read (review3 S2).
+	if root := site.HostHwnd; root != 0 && recorderLeaveOut(neverRootAndOwner(root, win32RootOwnerWindow(root), win32NeverName)...) {
+		return
+	}
 	time.Sleep(60 * time.Millisecond)
 	val, err := comThread.call(func(state *uiaState) (any, error) {
 		return uiaRecordedElement(state, "click", x, y, site)
@@ -782,6 +802,10 @@ func captureClick(site clickSite, mods string) {
 			x, y, rec.Role, site.HostHwnd, site.HostPid)
 		return
 	}
+	// And by the program and window of the thing clicked.
+	if recorderLeaveOut([2]string{rec.App, rec.Title}) {
+		return
+	}
 	payload := interactionPayload(rec)
 	payload["action"] = "click"
 	// Where in its window the click landed, and which window that was: what a
@@ -807,6 +831,9 @@ func recordKeys(front uintptr, keys string) {
 	front = win32RootWindow(front)
 	if front == 0 || ownWindow(front) {
 		// Pressed in one of Jarvis's own windows: not part of what is shown.
+		return
+	}
+	if recorderLeaveOut(neverRootAndOwner(front, win32RootOwnerWindow(front), win32NeverName)...) {
 		return
 	}
 	win, _ := watchWindowOf(front)

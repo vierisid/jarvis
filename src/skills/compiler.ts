@@ -18,7 +18,7 @@
  *     against a before/after surface pair at run time, never vacuously.
  */
 
-import type { RawInteraction } from './recorder.ts';
+import { LEFT_OUT_NOTE, type RawInteraction } from './recorder.ts';
 import type { SkillParam, SkillStep } from './types.ts';
 
 export type CompileOptions = {
@@ -149,6 +149,10 @@ export function compileSkill(interactions: RawInteraction[], opts: CompileOption
       steps.push({ action: 'navigate', surface: 'browser', value: it.value });
     } else if (it.action === 'press_keys') {
       steps.push({ action: 'press_keys', surface, value: it.value });
+    } else if (it.action === 'left_out') {
+      // A step done in a never-watched app or site (review3 S2): it was not
+      // recorded, and the skill says so where it was.
+      steps.push({ action: 'wait', surface: 'desktop', ms: 0, note: LEFT_OUT_NOTE });
     }
   }
 

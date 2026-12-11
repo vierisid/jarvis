@@ -22,7 +22,7 @@
 import { notchAskedHow, type NotchActionAsked } from './actions.ts';
 import type { NotchFeatureDef } from './feature.ts';
 import type { Database } from 'bun:sqlite';
-import type { RawInteraction } from '../skills/recorder.ts';
+import { LEFT_OUT_NOTE, type RawInteraction } from '../skills/recorder.ts';
 import type { NotchCatch } from './catch.ts';
 import { countRequest } from './catch.ts';
 import type { NotchInbox } from './inbox.ts';
@@ -204,6 +204,7 @@ export function teachStepSaid(interaction: RawInteraction): string {
     case 'set_value': return name ? `typed into ${name}` : 'typed into a field';
     case 'press_keys': return `pressed ${keysSaid(interaction.value ?? '')}`;
     case 'launch_app': return 'opened an app';
+    case 'left_out': return LEFT_OUT_NOTE;
     default: return 'opened a page';
   }
 }

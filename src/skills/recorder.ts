@@ -19,7 +19,12 @@
 import type { SemanticRef } from '../structural/types.ts';
 
 export type RawInteraction = {
-  action: 'click' | 'set_value' | 'press_keys' | 'launch_app' | 'navigate';
+  /**
+   * left_out: a step done in an app or on a site on the never-watch list.
+   * The desktop app sends nothing of it, one placeholder for each run of
+   * such steps (review3 S2, owner 11 Dec 2026), and nothing else is kept.
+   */
+  action: 'click' | 'set_value' | 'press_keys' | 'launch_app' | 'navigate' | 'left_out';
   ref?: SemanticRef;
   value?: string;
   ts: number;
@@ -79,7 +84,10 @@ export function redactInteraction(i: RawInteraction): RawInteraction {
   return i;
 }
 
-const ACTIONS: ReadonlySet<string> = new Set(['click', 'set_value', 'press_keys', 'launch_app', 'navigate']);
+const ACTIONS: ReadonlySet<string> = new Set(['click', 'set_value', 'press_keys', 'launch_app', 'navigate', 'left_out']);
+
+/** What a step left out as never-watched is shown as (review3 S2). */
+export const LEFT_OUT_NOTE = 'a step in an app on the never-watch list was left out';
 
 function isRef(v: unknown): v is SemanticRef {
   if (!v || typeof v !== 'object') return false;
@@ -99,6 +107,8 @@ export function parseInteractionEvent(payload: unknown, now = Date.now()): RawIn
   const p = payload as Record<string, unknown>;
   if (typeof p.action !== 'string' || !ACTIONS.has(p.action)) return null;
   const action = p.action as RawInteraction['action'];
+  // Nothing of a never-watched place is kept, whatever came with it.
+  if (action === 'left_out') return { action, ts: typeof p.ts === 'number' ? p.ts : now, surface: 'desktop' };
   const ref = isRef(p.ref) ? p.ref : undefined;
   if ((action === 'click' || action === 'set_value') && !ref) return null;
   const whole = (v: unknown, least: number, most: number): number | null =>

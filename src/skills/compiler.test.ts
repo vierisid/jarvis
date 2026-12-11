@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { compileSkill } from './compiler.ts';
-import { parseInteractionEvent, redactInteraction, looksSecret, SkillRecorder, type RawInteraction } from './recorder.ts';
+import { LEFT_OUT_NOTE, parseInteractionEvent, redactInteraction, looksSecret, SkillRecorder, type RawInteraction } from './recorder.ts';
 import type { SemanticRef } from '../structural/types.ts';
 
 function ref(role: string, name: string, sig = ''): SemanticRef {
@@ -246,5 +246,28 @@ describe('compileSkill', () => {
       { name: 'x' },
     );
     expect(skill.params.map((p) => p.name)).toEqual(['item', 'item_2']);
+  });
+});
+
+// review3 S2 (owner, 11 Dec 2026): a step done in a never-watched app or site
+// reaches the brain only as a placeholder that says one was left out.
+describe('a step left out as never-watched', () => {
+  it('is kept as a placeholder with nothing of the place in it', () => {
+    const got = parseInteractionEvent({
+      action: 'left_out', ts: 7, surface: 'desktop', app: 'keepass', title: 'Vault', value: 'x',
+      ref: { role: 'Button', name: 'Copy', path: [], ordinal: 0, sig: 'a' }, win: { id: '0x1', pid: 1, w: 10, h: 10 }, pt: { x: 1, y: 1 },
+    });
+    expect(got).toEqual({ action: 'left_out', ts: 7, surface: 'desktop' });
+  });
+
+  it('compiles to one step that does nothing and says so', () => {
+    const ref = { role: 'Button', name: 'Send', path: [], ordinal: 0, sig: 's' };
+    const skill = compileSkill([
+      { action: 'left_out', ts: 1, surface: 'desktop' },
+      { action: 'click', ref, ts: 2, app: 'outlook', surface: 'desktop' },
+    ], { name: 'x' });
+    expect(skill.steps[0]).toEqual({ action: 'wait', surface: 'desktop', ms: 0, note: LEFT_OUT_NOTE });
+    expect(skill.steps[1]!.action).toBe('click');
+    expect(LEFT_OUT_NOTE).toBe('a step in an app on the never-watch list was left out');
   });
 });

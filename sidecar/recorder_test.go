@@ -952,3 +952,83 @@ func TestARecordingStartedFromTheNotchLeavesThePebbleAlone(t *testing.T) {
 		t.Fatalf("the recording after a quiet one did not say it was recording: %q", got)
 	}
 }
+
+// review3 S2 (owner, 11 Dec 2026): a recording leaves out what is done in an
+// app or on a site the person never watches: no title, no field value, no
+// place. One placeholder stands for each run of steps left out.
+func TestARecordingLeavesOutWhatIsDoneWhereThePersonNeverWatches(t *testing.T) {
+	h := newRecorderHarness(t)
+	whereForTest(t, notchFront{App: "chrome", Name: "Google Chrome", Title: "Account - Bank", Site: "bank.example"},
+		[]string{"KeePass.exe", "site:bank.example"})
+	if _, err := handleRecorderStart(map[string]any{"quiet": true}); err != nil {
+		t.Fatal(err)
+	}
+	interactions := func() []map[string]any {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		var out []map[string]any
+		for _, ev := range h.events {
+			if ev.EventType == "ui_interaction" {
+				out = append(out, ev.Payload)
+			}
+		}
+		return out
+	}
+
+	if recorderLeaveOut([2]string{"notepad.exe", "Untitled - Notepad"}) {
+		t.Fatal("a step in an app not on the list was left out")
+	}
+	if !recorderLeaveOut([2]string{"KeePass.exe", "Vault"}) || !recorderLeaveOut([2]string{"chrome", "Autofill"}, [2]string{"chrome", "Account - Bank"}) {
+		t.Fatal("a step in a never-watched app or site was not left out")
+	}
+	got := interactions()
+	if len(got) != 1 {
+		t.Fatalf("two steps left out in a row gave %d events, want one placeholder: %v", len(got), got)
+	}
+	for k := range got[0] {
+		if k != "action" && k != "surface" && k != "ts" {
+			t.Errorf("the placeholder carries %q: %v", k, got[0])
+		}
+	}
+	if got[0]["action"] != "left_out" {
+		t.Errorf("the placeholder's action is %v, want left_out", got[0]["action"])
+	}
+	// A step that is kept ends the run: the next one left out has a placeholder of its own.
+	emitInteraction(map[string]any{"action": "press_keys", "value": "ctrl,s"})
+	recorderLeaveOut([2]string{"KeePass.exe", "Vault"})
+	if got := interactions(); len(got) != 3 || got[2]["action"] != "left_out" {
+		t.Errorf("after a kept step: %v", got)
+	}
+	// A new recording starts a new run.
+	stopRecording("test")
+	if _, err := handleRecorderStart(map[string]any{"quiet": true}); err != nil {
+		t.Fatal(err)
+	}
+	recorderLeaveOut([2]string{"KeePass.exe", "Vault"})
+	if got := interactions(); len(got) != 4 {
+		t.Errorf("a new recording's first step left out gave no placeholder: %v", got)
+	}
+
+	// Nothing on the list: nothing is left out.
+	whereForTest(t, notchFront{App: "chrome", Title: "Account - Bank", Site: "bank.example"}, nil)
+	if recorderLeaveOut([2]string{"KeePass.exe", "Vault"}) {
+		t.Error("left out with nothing on the list")
+	}
+}
+
+// Each recorder asks before it reads the step it records (Windows and macOS
+// cannot run here: their text is read).
+func TestTheRecordersAskTheNeverListFirst(t *testing.T) {
+	click := goFunc(t, "recorder_windows.go", "captureClick")
+	before(t, "captureClick (windows)", click, "uiaRecordedElement(", "recorderLeaveOut(")
+	typing := goFunc(t, "recorder_windows.go", "captureTypingField")
+	before(t, "captureTypingField (windows)", typing, "uiaRecordedElement(", "recorderLeaveOut(")
+	keys := goFunc(t, "recorder_windows.go", "recordKeys")
+	before(t, "recordKeys (windows)", keys, "emitInteraction(", "recorderLeaveOut(")
+	macClick := goFunc(t, "notch_watch_darwin.go", "(s *macWatchState) recordClick")
+	before(t, "recordClick (macOS)", macClick, "macFound(", "recorderLeaveOut(")
+	macField := goFunc(t, "notch_watch_darwin.go", "(s *macWatchState) startField")
+	before(t, "startField (macOS)", macField, "macFocusedElem(", "recorderLeaveOut(")
+	macKeys := goFunc(t, "notch_watch_darwin.go", "(s *macWatchState) recordKeys")
+	before(t, "recordKeys (macOS)", macKeys, "emitInteraction(", "recorderLeaveOut(")
+}

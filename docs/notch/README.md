@@ -1060,7 +1060,15 @@ again), and one to sleep.
     (`person_asked`, which only that call can send, review4b F7). Locally the
     window list leaves out a listed program's titles and capture_screen is
     refused too (F6). Reading the clipboard is not tied to an app and is
-    unchanged.
+    unchanged. A recording (record_skill, "Watch me") leaves out what is
+    done in an app or on a site on the list (owner, 11 Dec 2026, review3
+    S2): the desktop app reads and sends nothing of such a click, key or
+    field (no title, no value, no place), judged as the agent's hands are
+    judged (on Windows a popup by the window that owns it too, on the Mac
+    the ordinary window under the click too), and sends one placeholder
+    (`left_out`) for each run of such steps instead. It is said and kept
+    as "a step in an app on the never-watch list was left out", a step
+    that does nothing; a job with one cannot be done again by place.
 51. **With the notch off none of it runs.** The desktop app starts
     listening only when the brain says the notch is on, and stops again
     when it says off or the connection ends (`notchSession`), and the

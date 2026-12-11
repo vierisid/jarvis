@@ -1067,3 +1067,17 @@ describe('the jobs it was shown, in Home', () => {
     expect(h.said()).toBe('Jobs you showed me: 0');
   });
 });
+
+// review3 S2: a step left out as never-watched is said, and a job with one
+// cannot be done again by place (a hole in it would be skipped).
+describe('a step left out as never-watched', () => {
+  const win = { id: '0x1a', pid: 100, w: 900, h: 700 };
+  test('is said as left out, and leaves no place to do the job again', () => {
+    expect(teachStepSaid({ action: 'left_out', ts: 1 })).toBe('a step in an app on the never-watch list was left out');
+    expect(teachPlaced([
+      { action: 'press_keys', value: 'ctrl,c', app: 'notepad', win, ts: 1 },
+      { action: 'left_out', ts: 2 },
+    ])).toBeNull();
+    expect(teachShapes([{ action: 'left_out', ts: 3 }])).toEqual([{ kind: 'gap', at: 3 }]);
+  });
+});

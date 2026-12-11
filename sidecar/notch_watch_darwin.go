@@ -601,6 +601,17 @@ func macInteraction(win macWin, action string) map[string]any {
 // recordClick tells a click made during a recording: the thing that was
 // clicked, as the program it is in describes it, and where in its window.
 func (s *macWatchState) recordClick(at lookPoint, win macWin, mods string) {
+	// A click in a never-watched app or site is left out before anything of
+	// it is read (review3 S2): its window, and the ordinary window there (a
+	// browser's popup is drawn over the page it belongs to), as
+	// desktopNeverAtMac judges a click.
+	named := [][2]string{{win.App, win.Title}}
+	if under, ok := macWinAtOrdinary(at); ok {
+		named = append(named, [2]string{under.App, under.Title})
+	}
+	if recorderLeaveOut(named...) {
+		return
+	}
 	// A moment for the click to have done what it does, as on Windows.
 	time.Sleep(60 * time.Millisecond)
 	found, ok := macFound(at)
@@ -623,6 +634,9 @@ func (s *macWatchState) recordClick(at lookPoint, win macWin, mods string) {
 
 // recordKeys tells a named key or a shortcut pressed during a recording.
 func (s *macWatchState) recordKeys(win macWin, keys string) {
+	if recorderLeaveOut([2]string{win.App, win.Title}) {
+		return
+	}
 	payload := macInteraction(win, "press_keys")
 	payload["value"] = keys
 	log.Printf("[recorder] press_keys: %s", keys)
@@ -634,6 +648,11 @@ func (s *macWatchState) recordKeys(win macWin, keys string) {
 func (s *macWatchState) startField() {
 	win, ok := macWinFront()
 	if !ok {
+		return
+	}
+	// Typing in a never-watched app or site is left out, its field unread (review3 S2).
+	if recorderLeaveOut([2]string{win.App, win.Title}) {
+		s.dropField()
 		return
 	}
 	field, ok := macFocusedElem(win.Pid, true)

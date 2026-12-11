@@ -68,6 +68,11 @@ var (
 	// The pebble's line and the two notifications are left out: they would
 	// say the same thing twice, in two places. Under recorderOpMu.
 	recorderQuiet bool
+
+	// recorderLeftOutRun: the last step of this recording was left out as
+	// never-watched and its placeholder has been sent, so the next one left
+	// out adds none. Under recorderMu.
+	recorderLeftOutRun bool
 )
 
 // setRecorderSender wires the observer event channel to the recorder. Called
@@ -134,6 +139,10 @@ func ownWindowReason(elemPid, hostPid, ownPid uint32, hostKnown bool) string {
 // record because it could not say, without guessing, which control received
 // it. Like errOwnWindow it is not a capture fault; unlike it, it is a step
 // the person probably expected to see, so the capture path logs it loudly.
+// errRecordLeftOut: the step is in a never-watched app or site, and is left
+// out of the recording (review3 S2).
+var errRecordLeftOut = errors.New("the step is in an app or site the person never watches")
+
 var errClickUnattributable = errors.New("the click could not be attributed to the window that received it")
 
 // clickTarget is what a click should be attributed to.
@@ -472,7 +481,35 @@ func recorderEmit(eventType string, payload map[string]any) {
 // done brain-side at push time; the sidecar marks secure fields via `secure`
 // and never includes their value.
 func emitInteraction(payload map[string]any) {
+	recorderMu.Lock()
+	recorderLeftOutRun = false
+	recorderMu.Unlock()
 	recorderEmit("ui_interaction", payload)
+}
+
+// recorderLeaveOut says whether a step about to be recorded is in an app, or
+// on a site, the person never watches (review3 S2, owner 11 Dec 2026): any
+// of the names its place could have (an app and a title each, as the other
+// never checks name them) is on the list. Such a step is not read and not
+// sent: no title, no field value, no place. In its stead the brain is told
+// once, for each run of steps left out, that a step was left out there, so
+// the recording shows the gap. Nothing on the list: false at no cost.
+func recorderLeaveOut(named ...[2]string) bool {
+	if !notchWhere.HasNever() {
+		return false
+	}
+	if desktopNeverAnyOf("record", named...) == nil {
+		return false
+	}
+	recorderMu.Lock()
+	first := !recorderLeftOutRun
+	recorderLeftOutRun = true
+	recorderMu.Unlock()
+	if first {
+		log.Printf("[recorder] left out a step in a never-watched app or site")
+		recorderEmit("ui_interaction", map[string]any{"action": "left_out", "surface": "desktop", "ts": time.Now().UnixMilli()})
+	}
+	return true
 }
 
 // recorderIndicator shows or clears the visible recording state. Runs under
@@ -544,6 +581,9 @@ func handleRecorderStart(params map[string]any) (*RPCResult, error) {
 	}
 	recorderActive = true
 	recorderQuiet, _ = params["quiet"].(bool)
+	recorderMu.Lock()
+	recorderLeftOutRun = false
+	recorderMu.Unlock()
 	recorderTimer = time.AfterFunc(capDur, func() { stopRecording("cap") })
 	recorderIndicator(true, capDur)
 	log.Printf("[recorder] recording started (cap %s)", capDur)
