@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { compileSkill } from './compiler.ts';
+import { compileSkill, onlyLeftOut } from './compiler.ts';
 import { LEFT_OUT_NOTE, parseInteractionEvent, redactInteraction, looksSecret, SkillRecorder, type RawInteraction } from './recorder.ts';
 import type { SemanticRef } from '../structural/types.ts';
 
@@ -269,5 +269,15 @@ describe('a step left out as never-watched', () => {
     expect(skill.steps[0]).toEqual({ action: 'wait', surface: 'desktop', ms: 0, leftOut: true, note: LEFT_OUT_NOTE });
     expect(skill.steps[1]!.action).toBe('click');
     expect(LEFT_OUT_NOTE).toBe('a step in an app on the never-watch list was left out');
+  });
+});
+
+// review8 R5: a skill made only of placeholders is not a skill (both savers ask this).
+describe('onlyLeftOut', () => {
+  it('is true only when every step is a placeholder', () => {
+    const left = compileSkill([{ action: 'left_out', ts: 1 }, { action: 'left_out', ts: 2 }], { name: 'x' }).steps;
+    expect(onlyLeftOut(left)).toBe(true);
+    expect(onlyLeftOut([...left, { action: 'press_keys', value: 'enter' }])).toBe(false);
+    expect(onlyLeftOut([])).toBe(false);
   });
 });

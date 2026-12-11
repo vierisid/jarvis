@@ -356,7 +356,11 @@ export type NotchSaved =
   | { ok: false; why: string };
 
 /** What a saved job would do beyond clicking, read from its steps. */
-export interface NotchSkillEffect { pays: boolean; deletes: boolean; missing: boolean }
+export interface NotchSkillEffect {
+  pays: boolean; deletes: boolean; missing: boolean;
+  /** A step of it was left out as never-watched (review3 S2): it then has no place to be done again by. */
+  leftOut?: boolean;
+}
 
 export interface NotchTeachDeps {
   inbox: NotchInbox;
@@ -599,7 +603,9 @@ export function attachNotchTeach(deps: NotchTeachDeps): NotchTeach {
     // Where nothing can be found again by its name (the Mac), a job is only ever done by place.
     const onlyPlace = deps.byPlace?.() === true;
     if (onlyPlace && !learned.placed) {
-      tell(['I cannot do that one again here: one of its steps has no place I can go back to. Show me again, with clicks and keys only.'], 'sorry', 6000);
+      tell([effect.leftOut
+        ? 'I cannot do that one again here: one of its steps was in an app on your never-watch list, so I left it out. Do that part yourself, or show me again without it.'
+        : 'I cannot do that one again here: one of its steps has no place I can go back to. Show me again, with clicks and keys only.'], 'sorry', 6000);
       return;
     }
     const begin = (by: NotchActionAsked = how): void => {

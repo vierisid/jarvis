@@ -1070,7 +1070,8 @@ again), and one to sleep.
     as "a step in an app on the never-watch list was left out"; a run of
     the skill stops there and says why, and does not do the steps after it
     without it (the person does that part, or shows the job again), and a
-    job with one cannot be done again by place.
+    job with one cannot be done again by place, which the notch says. A
+    recording made only of such steps is not saved.
 51. **With the notch off none of it runs.** The desktop app starts
     listening only when the brain says the notch is on, and stops again
     when it says off or the connection ends (`notchSession`), and the

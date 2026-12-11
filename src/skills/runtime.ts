@@ -165,8 +165,8 @@ const EMPTY: SkillSurface = { nodes: [] };
 /** The code of a run stopped at a step left out as never-watched (review3 S2). */
 export const SKILL_STEP_LEFT_OUT = 'SKILL_STEP_LEFT_OUT';
 const LEFT_OUT_DETAIL = 'stopped here: this step was done in an app or on a site on the never-watch list when the skill was recorded, '
-  + 'so it was left out and nothing of it was done. The steps after it were not run. Tell the user they can do that part themselves '
-  + 'and then run the rest, or record the skill again.';
+  + 'so it was left out and nothing of it was done. The steps after it were not run, and run_skill cannot start after it. '
+  + 'Tell the user they can do that part themselves and then do the remaining steps themselves, or record the skill again.';
 
 export async function runSkill(
   skill: Skill,

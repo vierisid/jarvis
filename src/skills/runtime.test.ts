@@ -409,5 +409,44 @@ describe('a step left out as never-watched', () => {
     expect(raws).toEqual([['desktop', 'press_keys', 'ctrl,c']]);
     expect(r.steps[1]).toMatchObject({ ok: false, code: SKILL_STEP_LEFT_OUT });
     expect(r.steps[1]!.detail).toContain('never-watch list');
+    // review8 R4: run_skill cannot start after a step, so the detail does not promise it.
+    expect(r.steps[1]!.detail).not.toContain('run the rest');
+    expect(r.steps[1]!.detail).toContain('remaining steps');
+  });
+
+  // review8 R9: first, last, repeated and alone.
+  const LEFT: SkillStep = { action: 'wait', surface: 'desktop', ms: 0, leftOut: true, note: 'left out' };
+  const KEY = (v: string): SkillStep => ({ action: 'press_keys', value: v });
+  const run = async (steps: SkillStep[], from?: number) => {
+    const { deps, raws } = scriptedDeps([{ nodes: [] }]);
+    const r = await runSkill(skill(steps), {}, { ...deps, sleep: async () => {} }, from === undefined ? {} : { from });
+    return { r, raws: raws.map((x) => x[2]) };
+  };
+
+  it('first: nothing is done', async () => {
+    const { r, raws } = await run([LEFT, KEY('a')]);
+    expect([r.failedAt, r.resumeAt, raws]).toEqual([0, 1, []]);
+  });
+
+  it('last: the steps before it are done, and going on after it does nothing more', async () => {
+    const { r, raws } = await run([KEY('a'), LEFT]);
+    expect([r.failedAt, r.resumeAt, raws]).toEqual([1, 2, ['a']]);
+    const after = await run([KEY('a'), LEFT], 2);
+    expect([after.r.ok, after.raws]).toEqual([true, []]);
+  });
+
+  it('repeated: it stops at each one, and goes on past each', async () => {
+    const steps = [KEY('a'), LEFT, KEY('b'), LEFT, KEY('c')];
+    const first = await run(steps);
+    expect([first.r.failedAt, first.r.resumeAt, first.raws]).toEqual([1, 2, ['a']]);
+    const second = await run(steps, 2);
+    expect([second.r.failedAt, second.r.resumeAt, second.raws]).toEqual([3, 4, ['b']]);
+    const third = await run(steps, 4);
+    expect([third.r.ok, third.raws]).toEqual([true, ['c']]);
+  });
+
+  it('alone: it stops at once', async () => {
+    const { r, raws } = await run([LEFT]);
+    expect([r.ok, r.failedAt, r.resumeAt, raws]).toEqual([false, 0, 1, []]);
   });
 });

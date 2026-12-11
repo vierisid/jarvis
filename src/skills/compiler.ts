@@ -71,6 +71,15 @@ function paramNameFor(ref: RawInteraction, used: Set<string>): string {
   return name;
 }
 
+/**
+ * Whether every step is a placeholder for a step left out as never-watched
+ * (review8 R5): such a recording is not saved, since a run of it could only
+ * ever stop at once.
+ */
+export function onlyLeftOut(steps: SkillStep[]): boolean {
+  return steps.length > 0 && steps.every((step) => step.leftOut === true);
+}
+
 export function compileSkill(interactions: RawInteraction[], opts: CompileOptions): CompiledSkill {
   // 1. Coalesce click-then-type on the same field.
   const coalesced: RawInteraction[] = [];

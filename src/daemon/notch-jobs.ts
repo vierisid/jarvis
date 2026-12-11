@@ -16,7 +16,7 @@ import type { NotchActResult } from '../notch/jobs.ts';
 import { parseRead } from '../notch/put.ts';
 import type { NotchRealDeps } from '../notch/real.ts';
 import type { NotchSaved } from '../notch/teach.ts';
-import { compileSkill } from '../skills/compiler.ts';
+import { compileSkill, onlyLeftOut } from '../skills/compiler.ts';
 import { resolveSkillEffect } from '../skills/effects.ts';
 import { getRecorder, type RawInteraction } from '../skills/recorder.ts';
 import { SKILL_STEP_LEFT_OUT, runSkill } from '../skills/runtime.ts';
@@ -222,6 +222,7 @@ export function notchJobDeps(options: NotchJobOptions): NonNullable<NotchRealDep
         let name = stem;
         for (let n = 2; getSkillByName(name); n++) name = `${stem}-${n}`;
         const compiled = compileSkill(interactions, { name, description: `Shown on the notch${apps.length ? ` in ${apps.join(' and ')}` : ''}` });
+        if (onlyLeftOut(compiled.steps)) return { ok: false, why: 'Everything you did was in apps on your never-watch list, so nothing was saved.' };
         if (compiled.steps.length === 0) return { ok: false, why: 'I could not make steps out of that. Nothing was saved.' };
         const saved = upsertSkill({ ...compiled, provenance: 'recorded' });
         return {
@@ -250,7 +251,10 @@ export function notchJobDeps(options: NotchJobOptions): NonNullable<NotchRealDep
         if (!row || !row.enabled || row.integrity !== 'ok') return { pays: false, deletes: false, missing: true };
         const effect = resolveSkillEffect(row, {});
         if (effect.invalid) return { pays: false, deletes: false, missing: true };
-        return { pays: effect.categories.includes('make_payment'), deletes: effect.categories.includes('delete_data'), missing: false };
+        return {
+          pays: effect.categories.includes('make_payment'), deletes: effect.categories.includes('delete_data'), missing: false,
+          leftOut: row.steps.some((step) => step.leftOut === true),
+        };
       },
       async runSkill(skill, from, run) {
         const row = getSkillByName(skill);

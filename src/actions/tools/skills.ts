@@ -38,7 +38,7 @@ import {
 import { skillIndexLine, stepSurface, type Skill, type SurfaceKind } from '../../skills/types.ts';
 import { resolveSkillEffect } from '../../skills/effects.ts';
 import { getRecorder, type RecordingEndReason } from '../../skills/recorder.ts';
-import { compileSkill } from '../../skills/compiler.ts';
+import { compileSkill, onlyLeftOut } from '../../skills/compiler.ts';
 import { ActionOutcomeError, type ActionFailure } from '../action-outcome.ts';
 import { forCard } from '../../util/card-text.ts';
 
@@ -476,6 +476,10 @@ export const recordSkillTool: ToolDefinition = {
         name,
         description: params.description as string | undefined,
       });
+      if (onlyLeftOut(compiled.steps)) {
+        recorder.takePending();
+        return 'Everything that was recorded was in apps on the never-watch list, so nothing was saved.';
+      }
       if (compiled.steps.length === 0) {
         recorder.takePending();
         return `Recorded ${session.interactions.length} interactions${ended} but none could be compiled into a step (no element refs). Nothing was saved.`;

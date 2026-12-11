@@ -858,6 +858,21 @@ describe('a shown job is done again where it was done', () => {
     expect(h.sent.filter((request) => request.do !== 'pitch')).toEqual([]);
   });
 
+  // review8 R6: a job with no place because a step was left out as never-watched says that, not "clicks and keys".
+  test('a job with a step left out as never-watched says so where it can only be done by place', async () => {
+    const h = harness({ byPlace: true, effect: { leftOut: true } });
+    await h.say('Watch me');
+    await h.does({ action: 'click', ref: ref('File'), ts: 1, app: 'TextEdit' });
+    await h.does({ action: 'left_out', ts: 2 });
+    await h.reply('yes');
+    await settle();
+    await h.reply('no');
+    await h.pass(4000);
+    await h.say('run it');
+    expect(h.said()).toBe('I cannot do that one again here: one of its steps was in an app on your never-watch list, so I left it out. Do that part yourself, or show me again without it.');
+    expect(h.sent.filter((request) => request.do !== 'pitch')).toEqual([]);
+  });
+
   // Owner decision 5, 26 November 2026: "do it again" with nothing of the job fresh acts at once only when the
   // job's window is in front. Otherwise it shows a line and waits for the yes.
   describe('asked for by words alone, some time after it was shown', () => {
