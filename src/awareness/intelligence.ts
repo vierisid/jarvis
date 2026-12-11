@@ -25,7 +25,8 @@ import { guardImageSize, LLMProviderError } from '../llm/provider.ts';
 import type { Tier } from '../llm/tiers.ts';
 import type { ScreenContext, AwarenessEvent } from './types.ts';
 import { runWithOrigin } from '../llm/origin.ts';
-import { screenshotForModel } from '../actions/app-control/image-compact.ts';
+import { COMPACTION_TIMEOUT_MS, decodeShrunkPng, encodeJpeg, MAX_IMAGE_SIDE, SCREENSHOT_COMPACT, tooBigToSend } from '../actions/app-control/image-compact.ts';
+import { BACKGROUND_LIMITS } from '../llm/background-budget.ts';
 
 /** Which analysis a claimed escalation should run. */
 export type EscalationKind = 'struggle' | 'delta' | 'general';
@@ -405,18 +406,51 @@ Respond in JSON: { "topic": "short topic (3-5 words)", "summary": "1-2 sentence 
   }
 }
 
+/** Room left in a request for the prompt and the JSON around the image. */
+const REQUEST_HEADROOM_BYTES = 16 * 1024;
+
 /**
- * The capture as the image block a vision call sends: downscaled and JPEG,
- * with the daemon's compact screenshot values (SCREENSHOT_COMPACT), even when
- * the full PNG would fit. Background calls are budgeted by request size, and
- * a full capture is 1 to 2 MB of it: 11 calls used up the day's 16 MB in the
- * Windows test of 11 Dec 2026, and a busier screen was over the 2 MB a request
- * may be. A capture that cannot be compacted goes as it is, as before.
+ * Which image a vision call sends: the compacted JPEG or the original PNG.
+ * The smaller of the two, since background calls are budgeted by request
+ * size, and on flat, text-like content JPEG can be the bigger one (review
+ * W7). But the JPEG, even if larger, when the original could not go: over
+ * the bytes a background request may carry, over the image cap, or with a
+ * side longer than providers take.
+ */
+export function pickScreenImage(originalBase64: string, jpegBase64: string, original: { width: number; height: number }): 'jpeg' | 'original' {
+  if (jpegBase64.length < originalBase64.length) return 'jpeg';
+  const block: ContentBlock = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: originalBase64 } };
+  const originalFits = originalBase64.length + REQUEST_HEADROOM_BYTES <= BACKGROUND_LIMITS.requestBytes
+    && !tooBigToSend(block) && Math.max(original.width, original.height) <= MAX_IMAGE_SIDE;
+  return originalFits ? 'original' : 'jpeg';
+}
+
+/**
+ * The capture as the image block a vision call sends: downscaled to JPEG
+ * with the daemon's compact screenshot values (SCREENSHOT_COMPACT) when that
+ * is smaller (pickScreenImage). A full capture is 1 to 2 MB of the background
+ * budget: 11 calls used up the day's 16 MB in the Windows test of 11 Dec 2026,
+ * and a busier screen was over the 2 MB a request may be. A capture that
+ * cannot be compacted goes as it is, as before.
+ *
+ * Not through screenshotForModel's queue, which the owner's own screenshot
+ * tool calls share: a background look must not make one of them wait. The
+ * escalation gate lets one analysis through per cooldown, so awareness runs
+ * at most about one compaction at a time of its own; it is bounded by the
+ * same timeout.
  */
 async function screenImage(imageBase64: string): Promise<ContentBlock> {
-  const shot = await screenshotForModel(imageBase64, 'image/png', { always: true });
-  if (shot.ok) return shot.block;
-  return guardImageSize({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: imageBase64 } });
+  const original: ContentBlock = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: imageBase64 } };
+  let small: Awaited<ReturnType<typeof decodeShrunkPng>>;
+  let jpeg: string;
+  try {
+    small = await decodeShrunkPng(Buffer.from(imageBase64, 'base64'), SCREENSHOT_COMPACT.maxWidth, MAX_IMAGE_SIDE, AbortSignal.timeout(COMPACTION_TIMEOUT_MS));
+    jpeg = Buffer.from(encodeJpeg(small, SCREENSHOT_COMPACT.jpegQuality)).toString('base64');
+  } catch {
+    return guardImageSize(original);
+  }
+  if (pickScreenImage(imageBase64, jpeg, { width: small.origWidth, height: small.origHeight }) === 'original') return guardImageSize(original);
+  return guardImageSize({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpeg } });
 }
 
 /**

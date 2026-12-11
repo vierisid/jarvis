@@ -790,6 +790,40 @@ describe('Awareness vision sends a compact screenshot', () => {
     expect((await decodePng(png)).width).toBe(3200);
   });
 
+  // Review W7: on flat, text-like content JPEG can be bigger than the PNG, and
+  // then compacting would spend more of the budget, not less.
+  test('a small flat capture whose JPEG would be bigger goes as the PNG', async () => {
+    const { encodePng } = await import('../actions/app-control/fixtures/png.ts');
+    const w = 1280, h = 720;
+    const rows = Array.from({ length: h }, (_, y) => {
+      const row = new Uint8Array(w * 3).fill(255);
+      for (let x = 0; x < w; x++) if (y % 18 < 12 && x % 9 < 6 && (x * 7 + y * 3) % 4 === 0) row.fill(0, x * 3, x * 3 + 3);
+      return row;
+    });
+    const png = Buffer.from(encodePng(w, h, 2, 8, rows)).toString('base64');
+    const sent: Array<{ media_type: string; data: string }> = [];
+    const llm = {
+      chatTier: async (_tier: string, _sub: string, messages: Array<{ content: Array<{ type: string; source?: { media_type: string; data: string } }> }>) => {
+        for (const b of messages[0]!.content) if (b.type === 'image') sent.push(b.source!);
+        return { content: 'ok' };
+      },
+    };
+    await new AwarenessIntelligence(llm as never, 0, 0).analyzeGeneral(png, ctx());
+    expect(sent[0]!.media_type).toBe('image/png');
+    expect(sent[0]!.data).toBe(png);
+  });
+
+  test('which image goes: the smaller, unless the original is over what a request may carry', async () => {
+    const { pickScreenImage } = await import('./intelligence.ts');
+    const small = { width: 1280, height: 720 };
+    expect(pickScreenImage('p'.repeat(1000), 'j'.repeat(500), small)).toBe('jpeg');
+    expect(pickScreenImage('p'.repeat(500), 'j'.repeat(1000), small)).toBe('original');
+    // Over the 2 MB a background request may be: the compacted one, even if larger.
+    expect(pickScreenImage('p'.repeat(2_100_000), 'j'.repeat(2_200_000), small)).toBe('jpeg');
+    // A side over what providers take: the compacted one.
+    expect(pickScreenImage('p'.repeat(500), 'j'.repeat(1000), { width: 9000, height: 100 })).toBe('jpeg');
+  });
+
   test('a capture that cannot be compacted still goes as it is', async () => {
     const sent: string[] = [];
     const llm = {

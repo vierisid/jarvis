@@ -906,11 +906,9 @@ export function takeCompactionsInFlightPeak(): number {
  * capture: the compaction happens here, on the bytes already in hand, so the
  * picture is of the same moment. Async because the inflate is (#769).
  */
-export async function screenshotForModel(base64: string, mediaType: string, opts: { always?: boolean } = {}): Promise<ScreenshotForModel> {
+export async function screenshotForModel(base64: string, mediaType: string): Promise<ScreenshotForModel> {
   const block: ContentBlock = { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } };
-  // `always`: compact even what fits. Awareness's own vision calls take it, since
-  // each full capture spends the background budget by its size (intelligence.ts).
-  if (!opts.always && !tooBigToSend(block) && !(mediaType === 'image/png' && sideTooLong(base64))) return { ok: true, block, compacted: false };
+  if (!tooBigToSend(block) && !(mediaType === 'image/png' && sideTooLong(base64))) return { ok: true, block, compacted: false };
   if (mediaType !== 'image/png') return { ok: false, reason: `the capture is ${mediaType}, which cannot be compacted here` };
   try {
     return await oneCompactionAtATime(async (signal): Promise<ScreenshotForModel> => {
