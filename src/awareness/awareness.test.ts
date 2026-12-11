@@ -921,6 +921,22 @@ describe('ContextTracker - an error on screen fires once', () => {
     expect(events.some(e => e.type === 'error_detected')).toBe(false);
   });
 
+  // Owner decision AW2 (11 Dec 2026): in the Windows test a mail subject with
+  // "error" in it, on a screen with a clock elsewhere ("at ... 15:58"), was
+  // taken for an error. A weak word needs its confirmation next to it.
+  test('a weak error word with its confirmation far away on the screen is not an error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const screen = 'Inbox\nSoluzione apt qbittorrent error dietpi\nPromotions\nSocial\nUpdates\nmeeting at noon, 15:58';
+    const r = tracker.processCapture('c1', screen, 'Inbox - Mail');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  test('a weak error word with its confirmation on the next line is an error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const r = tracker.processCapture('c1', 'Inbox\nrequest failed\n    at run (src/app.ts:12:5)\nPromotions', 'bash - Terminal');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
   // Review W4: a rerun that fails differently prints its error below the
   // first one, which stays in the scrollback.
   test('a new error below an old one still on screen fires', () => {
