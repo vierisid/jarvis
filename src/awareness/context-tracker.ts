@@ -45,8 +45,8 @@ const FILE_PATH_PATTERN = /(?:\/[\w.-]+){2,}(?:\.\w+)?|[A-Z]:\\[\w\\.-]+/;
  * whitespace collapsed and digits as '#', so OCR jitter in a count, a line
  * number or a clock does not either (review W6).
  */
-function errorLines(text: string, pattern: RegExp, accept: (index: number, length: number) => boolean = () => true): Array<{ key: string; text: string; index: number }> {
-  const out: Array<{ key: string; text: string; index: number }> = [];
+function errorLines(text: string, pattern: RegExp, accept: (index: number, length: number) => boolean = () => true): Array<{ key: string; text: string; index: number; line: number }> {
+  const out: Array<{ key: string; text: string; index: number; line: number }> = [];
   for (const m of text.matchAll(new RegExp(pattern.source, 'gi'))) {
     const idx = m.index ?? 0;
     if (!accept(idx, m[0].length)) continue;
@@ -56,7 +56,7 @@ function errorLines(text: string, pattern: RegExp, accept: (index: number, lengt
     const key = text
       .slice(Math.max(lineStart, idx - 80), Math.min(lineEnd, idx + m[0].length + 80))
       .toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
-    if (!out.some(e => e.key === key)) out.push({ key, text: m[0], index: idx });
+    if (!out.some(e => e.key === key)) out.push({ key, text: m[0], index: idx, line: lineStart });
   }
   return out;
 }
@@ -292,12 +292,18 @@ export class ContextTracker {
       .filter(line => !JARVIS_LOG_PREFIX.test(line))
       .join('\n');
 
-    const strongMatch = filteredOcrText.match(STRONG_ERROR_PATTERN);
-    // Weak errors only fire with confirming context (stack trace, etc.) on
-    // their own line or a line next to it (owner decision AW2, 11 Dec 2026):
-    // anywhere on the screen, a mail subject with "error" in it and a clock
-    // elsewhere made an error.
-    const weakLines = strongMatch ? [] : errorLines(filteredOcrText, WEAK_ERROR_PATTERN, (idx, len) => confirmedNear(filteredOcrText, idx, len));
+    // Strong lines, and weak ones confirmed nearby, keyed as one set per
+    // capture (review 3 B2): a new weak error below a strong one is new, and
+    // an old weak one is not new when a strong one above it scrolls away. A
+    // line with a strong word is keyed by that word only.
+    const strongLines = errorLines(filteredOcrText, STRONG_ERROR_PATTERN);
+    const strongLineStarts = new Set(strongLines.map(e => e.line));
+    // Weak errors only fire with confirming context (stack trace, etc.) near
+    // them (confirmedNear; owner decision AW2, 11 Dec 2026): anywhere on the
+    // screen, a mail subject with "error" in it and a clock elsewhere made an
+    // error.
+    const weakLines = errorLines(filteredOcrText, WEAK_ERROR_PATTERN, (idx, len) => confirmedNear(filteredOcrText, idx, len))
+      .filter(e => !strongLineStarts.has(e.line));
 
     // Fire once per error on screen, as stuck fires once per stall: an error
     // still showing is not a new one. It used to come back every 30 s for as
@@ -308,7 +314,7 @@ export class ContextTracker {
     // (terminals retitle themselves, W5), has text without it; an empty text
     // is no reading at all (OCR off or failed), so it ends nothing.
     const seen = this.seenErrorKeys.get(appName);
-    const onScreen = strongMatch ? errorLines(filteredOcrText, STRONG_ERROR_PATTERN) : weakLines;
+    const onScreen = [...strongLines, ...weakLines];
     if (seen && (onScreen.length || ocrText.trim())) {
       const present = new Set(onScreen.map(e => e.key));
       for (const key of seen) if (!present.has(key)) seen.delete(key);

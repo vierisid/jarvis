@@ -961,6 +961,26 @@ describe('ContextTracker - an error on screen fires once', () => {
     }
   });
 
+  // Review 3 B2: strong and weak error lines are one set per capture.
+  test('a new weak error below a strong one fires', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    const strong = 'TypeError: foo is not a function\nat run (src/a.ts:1:1)';
+    tracker.processCapture('c1', strong, 'bash - Terminal', t0);
+    const { events } = tracker.processCapture('c2', `${strong}\n$ retry\nrequest failed\nat go (src/b.ts:3:1)`, 'bash - Terminal', t0 + 45_000);
+    const fired = events.filter(e => e.type === 'error_detected');
+    expect(fired.map(e => e.data.errorText)).toEqual(['failed']);
+  });
+
+  test('an old weak error does not fire again when the strong one above it scrolls away', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    const weak = 'request failed\nat go (src/b.ts:3:1)';
+    tracker.processCapture('c1', `TypeError: foo is not a function\nat run (src/a.ts:1:1)\n${weak}`, 'bash - Terminal', t0);
+    const { events } = tracker.processCapture('c2', `$ ls\n${weak}`, 'bash - Terminal', t0 + 45_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
   // Review 7 V2: real runners put the stack frame several lines below the
   // message. bun test output as OCR gives it (indentation gone, so the caret
   // line is a bare '^'), and a Node error the terminal soft-wrapped.
