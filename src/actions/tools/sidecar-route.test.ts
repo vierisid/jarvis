@@ -125,6 +125,17 @@ describe('typed desktop outcomes', () => {
     });
   });
 
+  test('no route but the person\'s own screenshot can say the person asked (review4b F7)', async () => {
+    const sent: Record<string, unknown>[] = [];
+    setSidecarManagerRef(stubManager([{ ...mac, capabilities: ['desktop', 'screenshot'] }], async (_id, _method, params) => {
+      sent.push(params);
+      throw new SidecarRPCError('DESKTOP_NEVER_WATCHED', 'capture_screen refused, nothing was read');
+    }));
+    await rejection(() => routeToSidecarAction(mac.id, 'capture_screen', { person_asked: true }, 'screenshot'));
+    expect(sent).toHaveLength(1);
+    expect(Object.hasOwn(sent[0]!, 'person_asked')).toBe(false);
+  });
+
   test('a click at a place refused because it is on one of Jarvis\'s own windows is not started', async () => {
     setSidecarManagerRef(stubManager([mac], async () => {
       throw new SidecarRPCError('DESKTOP_POINTER_REFUSED',

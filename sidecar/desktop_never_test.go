@@ -281,6 +281,26 @@ func TestAScreenshotIsRefusedWhileANeverWatchedAppIsInFront(t *testing.T) {
 	}
 }
 
+// review4b F7: the person's own screenshot (the brain's attachment, which
+// alone says person_asked) is theirs, not the agent's, and is taken.
+func TestThePersonsOwnScreenshotIsTakenWhereTheAgentsIsNot(t *testing.T) {
+	whereForTest(t, notchFront{App: "keepass", Name: "KeePass", Title: "Vault"}, []string{"KeePass.exe"})
+	captured := 0
+	was := captureScreenForAgent
+	t.Cleanup(func() { captureScreenForAgent = was })
+	captureScreenForAgent = func() ([]byte, error) { captured++; return nil, errors.New("no screen here") }
+	if _, err := handleCaptureScreen(map[string]any{"person_asked": true}); isNeverWatchedErr(err) {
+		t.Fatalf("the person's own screenshot: %v", err)
+	}
+	if captured != 1 {
+		t.Errorf("captured %d times, want 1", captured)
+	}
+	// Anything but a plain true is not the person.
+	if _, err := handleCaptureScreen(map[string]any{"person_asked": "true"}); !isNeverWatchedErr(err) {
+		t.Errorf("a string is not the person: %v", err)
+	}
+}
+
 func TestTheReadsAskTheNeverListBeforeTheyRead(t *testing.T) {
 	tree := goFunc(t, "desktop_windows.go", "handleGetWindowTree")
 	before(t, "handleGetWindowTree (windows)", tree, "return uiaInspect(", `uiaPidNeverRead(state, "get_window_tree", pid)`)

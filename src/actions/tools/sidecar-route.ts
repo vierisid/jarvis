@@ -644,8 +644,12 @@ async function dispatchToSidecar(
     return fail('blocked', 'SIDECAR_TOO_OLD_FOR_BROWSER_OUTCOMES',
       'This sidecar cannot report typed browser action outcomes. Update it before running this approved action. Nothing was dispatched.');
   }
-  const sent = { ...params, ...(pre?.kind === 'send' ? pre.extra : {}),
+  const sent: Record<string, unknown> = { ...params, ...(pre?.kind === 'send' ? pre.extra : {}),
     ...(browserOutcome ? { action_outcome: true } : {}) };
+  // Only the person's own screenshot (brief/attachments.ts, which does not come
+  // through here) may say the person asked: an agent's or a workflow's call
+  // cannot pass the never-watch list by saying so (review4b F7).
+  delete sent.person_asked;
 
   try {
     const result = await sidecarManager.dispatchRPC(sidecar.id, method, sent);

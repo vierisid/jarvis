@@ -464,8 +464,11 @@ func handleCaptureScreen(params map[string]any) (*RPCResult, error) {
 				"call it without pid for the whole screen", pid)}
 	}
 	// Not while an app or a site the person never watches is in front, by the
-	// rule the look uses (owner, 11 Dec 2026, D1): nothing is captured.
-	if notchWhere.Look() == notchLookNever {
+	// rule the look uses (owner, 11 Dec 2026, D1): nothing is captured. The
+	// person's own screenshot (the brain's attachment, person_asked) is theirs,
+	// not the agent's, and is taken (review4b F7); the brain lets no other
+	// caller say so (dispatchToSidecar drops the field).
+	if person, _ := params["person_asked"].(bool); !person && notchWhere.Look() == notchLookNever {
 		return nil, desktopNeverReadRefusal("capture_screen")
 	}
 	data, err := captureScreenForAgent()

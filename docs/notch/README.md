@@ -1031,15 +1031,23 @@ again), and one to sleep.
     its place, the ordinary window under any overlay there, and the
     element's own program. On Windows an element whose window cannot be
     found, in a program that hosts other apps' content (WebView2, a Store
-    app's frame), is named by the app around it, or nothing is done. Watching switched off, or asleep,
+    app's frame), is named by the app around it; where that cannot be told
+    it goes ahead, as everywhere the desktop app cannot tell, and with an
+    empty list nothing is named at all, so a gone element stays a stale one
+    (review4b F1). On the Mac the front app's title is its first ordinary
+    window's, as the where-observer takes it (F2). Watching switched off, or asleep,
     does not refuse them here: desktop control switched off and the pause
     already stop them. With no desktop app connected the brain acts on its
-    own machine through its local controller, and asks the lists the desktop
-    apps last told it (`notch/never-list.ts`, kept in memory after a desktop
-    app goes) for the program in front, with the same refusal; with a list and
-    a program in front it cannot tell, it does nothing. After a refusal the
-    agent is told in the brain's own words, outside the frame, not to act
-    there by any route and to tell the person. Nor does the agent read
+    own machine through its local controller, and asks the list the desktop
+    app on this same machine last told it (`notch/never-list.ts`: an
+    enrolled sidecar whose hostname is this host's, kept in memory after it
+    goes; a revoked one or another machine's does not count) for the program
+    in front, with the same refusal; a program in front it cannot tell goes
+    ahead, and that is logged (review4b F3, F4). After a refusal the agent is
+    told in the brain's own words, outside the frame, not to read or act
+    there by any route and to tell the person, on every route a refusal
+    reaches it by (the desktop tools, ui_snapshot, ui_act, run_skill,
+    capture_screen). Nor does the agent read
     there (owner, 11 Dec 2026, D1): `desktop_snapshot`,
     `desktop_find_element` and `desktop_click`'s `get_value` are refused in
     such a window, with the same code and "That is an app or site you told
@@ -1048,7 +1056,11 @@ again), and one to sleep.
     such an app or site is in front, by the rule the look uses (the brain's
     local path too, for a listed program in front). The approval sheet's
     `describe_target` is the person's read, not the agent's, and is left as
-    it is; reading the clipboard is not tied to an app and is unchanged.
+    it is; so is the person's own screenshot attached in the chat
+    (`person_asked`, which only that call can send, review4b F7). Locally the
+    window list leaves out a listed program's titles and capture_screen is
+    refused too (F6). Reading the clipboard is not tied to an app and is
+    unchanged.
 51. **With the notch off none of it runs.** The desktop app starts
     listening only when the brain says the notch is on, and stops again
     when it says off or the connection ends (`notchSession`), and the
