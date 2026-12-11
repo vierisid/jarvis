@@ -118,6 +118,16 @@ export function neverWatchedFailure(message: string): ActionOutcomeError {
   return new ActionOutcomeError({ status: 'error', code: DESKTOP_NEVER_WATCHED, message, effect: 'not_started' }, NEVER_WATCHED_DIRECTIVE);
 }
 
+/**
+ * Whether an error from a route that talks to a desktop app directly (ui_*,
+ * the structural surface) is its never-watch refusal (review4b F5), so that
+ * the route can hand it on with the directive.
+ */
+export function isNeverWatchedError(err: unknown): boolean {
+  return (err instanceof SidecarRPCError && err.code === DESKTOP_NEVER_WATCHED)
+    || (err instanceof ActionOutcomeError && err.outcome.code === DESKTOP_NEVER_WATCHED);
+}
+
 const NOT_STARTED_RPC_CODES = new Set([
   'DESKTOP_INVALID_KEYS', 'DESKTOP_STALE_ELEMENT', 'DESKTOP_TARGET_OBSCURED', 'DESKTOP_TARGET_UNREACHABLE',
   'DESKTOP_POINTER_REFUSED', 'BROWSER_SNAPSHOT_SUPERSEDED', 'BROWSER_ACTION_REFUSED', 'DESKTOP_NEVER_WATCHED',
@@ -894,6 +904,9 @@ export async function routeScreenshotToSidecar(
   };
   const capture = async (extra: Record<string, unknown>): Promise<SidecarImage | string> => {
     const out = await dispatchToSidecar(target, 'capture_screen', { ...params, ...extra }, 'screenshot', typedErrors);
+    // Untyped too (the builtin capture_screen): a never-watched refusal goes up
+    // typed, with the directive (review4b F5).
+    if (out.kind === 'message' && out.code === DESKTOP_NEVER_WATCHED) throw neverWatchedFailure(out.text);
     if (out.kind === 'message') return out.text;
     return readSidecarImage(out.result)
       ?? fail('SIDECAR_NO_IMAGE', 'Error: the sidecar answered capture_screen without an image a model provider would accept, so there is nothing to look at. Try again; if it keeps happening the sidecar may need updating.');

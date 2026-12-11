@@ -27,7 +27,7 @@
  */
 
 import type { ToolDefinition, ToolGate } from './registry.ts';
-import { getSidecarManager, autoTargetForCapability } from './sidecar-route.ts';
+import { getSidecarManager, autoTargetForCapability, NEVER_WATCHED_DIRECTIVE } from './sidecar-route.ts';
 import { DESKTOP_DISABLED_CODE, desktopDisabledError, isDesktopDisabledError, isDesktopEnabled } from './desktop-guard.ts';
 import { captureSurface } from '../../structural/surface.ts';
 import { checkNavigationUrl } from '../browser/url-policy.ts';
@@ -186,8 +186,8 @@ function skillReachesDesktop(skill: Skill): boolean {
  * string: a workflow step must fail when a skill cannot run or stops part
  * way, and the chat path renders the same message as a tool result.
  */
-function fail(outcome: ActionFailure): never {
-  throw new ActionOutcomeError(outcome);
+function fail(outcome: ActionFailure, trustedTrailer = ''): never {
+  throw new ActionOutcomeError(outcome, trustedTrailer);
 }
 
 function integrityNote(s: Skill): string {
@@ -279,12 +279,15 @@ export const runSkillTool: ToolDefinition = {
     // Anything later ran the earlier steps, and the failed step itself was
     // dispatched once unless its target could not be found.
     const nothingRan = result.failedAt === -1;
+    // A step the desktop app refused as never-watched: the directive too
+    // (review4b F5). The step's detail carries the refusal's code.
+    const never = result.steps.some((s) => !s.ok && /\bDESKTOP_NEVER_WATCHED\b/.test(s.detail));
     fail({
       status: nothingRan ? 'blocked' : 'error',
       code: nothingRan ? 'SKILL_BAD_PARAMS' : 'SKILL_STEP_FAILED',
       effect: nothingRan ? 'not_started' : 'may_have_occurred',
       message: lines.join('\n'),
-    });
+    }, never ? NEVER_WATCHED_DIRECTIVE : '');
   },
 };
 

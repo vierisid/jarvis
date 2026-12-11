@@ -15,7 +15,7 @@
  */
 
 import type { ToolDefinition } from './registry.ts';
-import { getSidecarManager, autoTargetForCapability } from './sidecar-route.ts';
+import { getSidecarManager, autoTargetForCapability, isNeverWatchedError, neverWatchedFailure } from './sidecar-route.ts';
 import { captureSurface, type CaptureKind, type CaptureWindowState } from '../../structural/surface.ts';
 import { verifyPostcondition, nextHealRung, type Postcondition, type HealRung } from '../../structural/verifier.ts';
 import { resolveRef } from '../../structural/resolver.ts';
@@ -348,6 +348,8 @@ export const uiSnapshotTool: ToolDefinition = {
       });
       return formatSurface(surface, ids, window);
     } catch (err) {
+      // A never-watched window: typed, with the directive (review4b F5).
+      if (isNeverWatchedError(err)) throw neverWatchedFailure(`Error: ${err instanceof Error ? err.message : String(err)}`);
       return `Error: ${err instanceof Error ? err.message : String(err)}`;
     }
   },
@@ -455,6 +457,7 @@ export const uiActTool: ToolDefinition = {
         return 'Error: the UI surface changed since review - nothing was done; take a fresh ui_snapshot and review the action again';
       }
     } catch (err) {
+      if (isNeverWatchedError(err)) throw neverWatchedFailure(`Error: ${err instanceof Error ? err.message : String(err)} - nothing was done`);
       return `Error: could not re-capture the surface before acting (${err instanceof Error ? err.message : String(err)}) - nothing was done`;
     }
 
@@ -479,6 +482,7 @@ export const uiActTool: ToolDefinition = {
     try {
       actResult = await dispatchAct(kind, target, live.node.sessionId, action, value);
     } catch (err) {
+      if (isNeverWatchedError(err)) throw neverWatchedFailure(`Error: ${err instanceof Error ? err.message : String(err)}`);
       return `Error: ${err instanceof Error ? err.message : String(err)}`;
     }
 
