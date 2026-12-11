@@ -620,6 +620,19 @@ func (s *macWatchState) recordClick(at lookPoint, win macWin, mods string) {
 		return
 	}
 	defer found.release()
+	// Judged again by what is at the place now, after the settle, as Windows
+	// judges the element it read (review8 R3): the window there and its
+	// program, as desktopNeverAtMac names a click's place.
+	var again [][2]string
+	if now, ok := macWinAt(at); ok {
+		again = append(again, [2]string{now.App, now.Title})
+		if app := macAppName(now.Pid); app != "" {
+			again = append(again, [2]string{app, ""})
+		}
+	}
+	if recorderLeaveOutAgain(again...) {
+		return
+	}
 	payload := macInteraction(win, "click")
 	payload["secure"] = found.secure
 	payload["ref"] = macRef(found)
@@ -634,7 +647,8 @@ func (s *macWatchState) recordClick(at lookPoint, win macWin, mods string) {
 
 // recordKeys tells a named key or a shortcut pressed during a recording.
 func (s *macWatchState) recordKeys(win macWin, keys string) {
-	if recorderLeaveOut([2]string{win.App, win.Title}) {
+	// Keys go to the frontmost app: judged by it, as the agent's are (review8 R2).
+	if named, own := macRecordFrontNames(); !own && recorderLeaveOut(named...) {
 		return
 	}
 	payload := macInteraction(win, "press_keys")
@@ -650,8 +664,9 @@ func (s *macWatchState) startField() {
 	if !ok {
 		return
 	}
-	// Typing in a never-watched app or site is left out, its field unread (review3 S2).
-	if recorderLeaveOut([2]string{win.App, win.Title}) {
+	// Typing in a never-watched app or site is left out, its field unread
+	// (review3 S2), judged by the frontmost app the keys go to (review8 R2).
+	if named, own := macRecordFrontNames(); !own && recorderLeaveOut(named...) {
 		s.dropField()
 		return
 	}
@@ -661,6 +676,23 @@ func (s *macWatchState) startField() {
 	}
 	s.dropField()
 	s.typing, s.field, s.fieldIn = true, field, win
+}
+
+// macRecordFrontNames is what keys and typing are judged by in a recording,
+// as the agent's keys are (desktopNeverInFrontMac, review4 D3): the
+// frontmost app and its top window's title, and the front ordinary window
+// only when that cannot be read. own: Jarvis itself is in front.
+func macRecordFrontNames() (named [][2]string, own bool) {
+	if app, title, own, ok := macFrontApp(); ok {
+		if own {
+			return nil, true
+		}
+		return [][2]string{{app, title}}, false
+	}
+	if front, ok := macWinFront(); ok {
+		return [][2]string{{front.App, front.Title}}, false
+	}
+	return nil, false
 }
 
 func (s *macWatchState) dropField() {
@@ -687,6 +719,11 @@ func (s *macWatchState) flushField() {
 	s.typing = false
 	s.field = macElem{}
 	defer field.release()
+	// The field's window is judged again before its words are read and sent
+	// (review8 R1): at the first key its site may not have been known.
+	if recorderLeaveOut([2]string{win.App, win.Title}) {
+		return
+	}
 	payload := macInteraction(win, "set_value")
 	payload["secure"] = field.secure
 	payload["ref"] = macRef(field)

@@ -135,14 +135,14 @@ func ownWindowReason(elemPid, hostPid, ownPid uint32, hostKnown bool) string {
 	return "not one of Jarvis's own windows"
 }
 
-// errClickUnattributable marks a click the recorder deliberately did not
-// record because it could not say, without guessing, which control received
-// it. Like errOwnWindow it is not a capture fault; unlike it, it is a step
-// the person probably expected to see, so the capture path logs it loudly.
 // errRecordLeftOut: the step is in a never-watched app or site, and is left
 // out of the recording (review3 S2).
 var errRecordLeftOut = errors.New("the step is in an app or site the person never watches")
 
+// errClickUnattributable marks a click the recorder deliberately did not
+// record because it could not say, without guessing, which control received
+// it. Like errOwnWindow it is not a capture fault; unlike it, it is a step
+// the person probably expected to see, so the capture path logs it loudly.
 var errClickUnattributable = errors.New("the click could not be attributed to the window that received it")
 
 // clickTarget is what a click should be attributed to.
@@ -498,9 +498,64 @@ func recorderLeaveOut(named ...[2]string) bool {
 	if !notchWhere.HasNever() {
 		return false
 	}
+	// A site on the list is matched by the window's title once the
+	// where-observer has read that window's site, which it does a moment
+	// after the window comes in front (review8 R1). A browser step is held
+	// until then, and left out if that does not come.
+	if !recorderSiteKnown(named) {
+		deadline := time.Now().Add(recorderSiteWait)
+		for !recorderSiteKnown(named) {
+			if time.Now().After(deadline) {
+				log.Printf("[recorder] the site of a browser window was not known in time; the step is left out")
+				return recorderLeftOut()
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	return recorderJudge(named)
+}
+
+// recorderSiteKnown: no name is a browser window, or one that is has its
+// site known (a popup is known by the window that owns it).
+func recorderSiteKnown(named [][2]string) bool {
+	browser := false
+	for _, n := range named {
+		if !notchIsBrowser(n[0]) {
+			continue
+		}
+		browser = true
+		if notchWhere.SiteKnown(n[0], n[1]) {
+			return true
+		}
+	}
+	return !browser
+}
+
+// recorderLeaveOutAgain is recorderLeaveOut for a step judged again after it
+// was read (the clicked element's own program and window, a field's): the
+// first judge already waited for the site, and a name read from the element
+// (a window's full title) need not be the where-observer's.
+func recorderLeaveOutAgain(named ...[2]string) bool {
+	if !notchWhere.HasNever() {
+		return false
+	}
+	return recorderJudge(named)
+}
+
+// recorderSiteWait is the longest a browser step is held for the
+// where-observer to read its window's site (review8 R1).
+var recorderSiteWait = 2 * time.Second
+
+func recorderJudge(named [][2]string) bool {
 	if desktopNeverAnyOf("record", named...) == nil {
 		return false
 	}
+	return recorderLeftOut()
+}
+
+// recorderLeftOut sends the placeholder for a step left out, once for each
+// run of them, and is always true.
+func recorderLeftOut() bool {
 	recorderMu.Lock()
 	first := !recorderLeftOutRun
 	recorderLeftOutRun = true

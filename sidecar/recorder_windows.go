@@ -595,7 +595,12 @@ func recorderWorker(h *recorderHook, evCh <-chan recorderEvent) {
 			h.reportSlowSamples()
 			switch e.kind {
 			case "typing_started":
-				captureTypingField(e.front)
+				// Typing left out as never-watched holds no field, so the
+				// next key starts a capture again, where focus has gone by
+				// then (review8 R7).
+				if captureTypingField(e.front) {
+					h.typed.Store(false)
+				}
 			case "commit", "flush":
 				flushTypingField()
 			case "click":
@@ -646,13 +651,14 @@ func releasePendingField() {
 
 // captureTypingField remembers the keyboard-focused element at the first
 // keystroke, so its committed value can be read later even if focus has
-// moved on by then (Tab, click-away).
-func captureTypingField(front uintptr) {
+// moved on by then (Tab, click-away). It says whether the typing was left out
+// as never-watched (review8 R7: the hook then lets the next key ask again).
+func captureTypingField(front uintptr) (leftOut bool) {
 	// Typing in a never-watched app or site is left out before anything of
 	// it is read (review3 S2): the window in front, or the window that owns
 	// it, and then the field's own program and window.
 	if root := win32RootWindow(front); root != 0 && recorderLeaveOut(neverRootAndOwner(root, win32RootOwnerWindow(root), win32NeverName)...) {
-		return
+		return true
 	}
 	var fieldIn [2]string
 	_, err := comThread.call(func(state *uiaState) (any, error) {
@@ -680,19 +686,19 @@ func captureTypingField(front uintptr) {
 		return nil, nil
 	})
 	if errors.Is(err, errRecordLeftOut) {
-		recorderLeaveOut(fieldIn)
-		return
+		return recorderLeaveOutAgain(fieldIn)
 	}
 	if errors.Is(err, errOwnWindow) {
 		// Not a fault, just not a step. Logged anyway, with which of the two
 		// reasons it was: "the recorder ignored my typing" is diagnosed from
 		// this log, and a silent drop is what makes that hard.
 		log.Printf("[recorder] ignored typing: %v", err)
-		return
+		return false
 	}
 	if err != nil {
 		log.Printf("[recorder] capture failed (typing): %v", err)
 	}
+	return false
 }
 
 // flushTypingField emits the pending field as a set_value carrying its
@@ -723,6 +729,14 @@ func flushTypingField() {
 	}
 	rec, ok := val.(*recordedElement)
 	if !ok || rec == nil {
+		return
+	}
+	// The field's window is judged again before its words are sent (review8
+	// R1): at the first key the where-observer may not have read its site.
+	if front != 0 && recorderLeaveOut(neverRootAndOwner(front, win32RootOwnerWindow(front), win32NeverName)...) {
+		return
+	}
+	if recorderLeaveOutAgain([2]string{rec.App, rec.Title}) {
 		return
 	}
 	payload := interactionPayload(rec)
@@ -803,7 +817,7 @@ func captureClick(site clickSite, mods string) {
 		return
 	}
 	// And by the program and window of the thing clicked.
-	if recorderLeaveOut([2]string{rec.App, rec.Title}) {
+	if recorderLeaveOutAgain([2]string{rec.App, rec.Title}) {
 		return
 	}
 	payload := interactionPayload(rec)

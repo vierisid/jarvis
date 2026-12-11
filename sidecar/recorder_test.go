@@ -1031,4 +1031,100 @@ func TestTheRecordersAskTheNeverListFirst(t *testing.T) {
 	before(t, "startField (macOS)", macField, "macFocusedElem(", "recorderLeaveOut(")
 	macKeys := goFunc(t, "notch_watch_darwin.go", "(s *macWatchState) recordKeys")
 	before(t, "recordKeys (macOS)", macKeys, "emitInteraction(", "recorderLeaveOut(")
+
+	// review8 R9: the click is judged again by what was read, before anything is sent.
+	afterRead(t, "captureClick (windows)", click, "uiaRecordedElement(", "recorderLeaveOutAgain([2]string{rec.App, rec.Title})", "interactionPayload(")
+	// R1: a field's window is judged again when its words are sent.
+	flush := goFunc(t, "recorder_windows.go", "flushTypingField")
+	before(t, "flushTypingField (windows)", flush, "emitInteraction(", "recorderLeaveOut(neverRootAndOwner(", "recorderLeaveOutAgain([2]string{rec.App, rec.Title})")
+	macFlush := goFunc(t, "notch_watch_darwin.go", "(s *macWatchState) flushField")
+	before(t, "flushField (macOS)", macFlush, "macElemHolds(", "recorderLeaveOut(")
+	// R3: the Mac judges again by the window at the place after the settle.
+	afterRead(t, "recordClick (macOS)", macClick, "macFound(", "recorderLeaveOutAgain(", "macRef(")
+	// R2: keys and typing on the Mac are judged by the frontmost app, as the agent's keys are (D3).
+	before(t, "recordKeys (macOS), the front app", macKeys, "recorderLeaveOut(", "macRecordFrontNames()")
+	before(t, "startField (macOS), the front app", macField, "recorderLeaveOut(", "macRecordFrontNames()")
+	front := goFunc(t, "notch_watch_darwin.go", "macRecordFrontNames")
+	before(t, "macRecordFrontNames", front, "macWinFront()", "macFrontApp()")
+	// R7: typing left out lets the next key start a capture again.
+	worker := goFunc(t, "recorder_windows.go", "recorderWorker")
+	before(t, "recorderWorker", worker, "h.typed.Store(false)", "if captureTypingField(e.front) {")
+}
+
+// afterRead fails unless `check` comes after `read` and before `send` in body.
+func afterRead(t *testing.T, where, body, read, check, send string) {
+	t.Helper()
+	r, c, s := strings.Index(body, read), strings.Index(body, check), strings.Index(body, send)
+	if r < 0 || c < 0 || s < 0 || !(r < c && c < s) {
+		t.Errorf("%s: %q must come after %q and before %q", where, check, read, send)
+	}
+}
+
+// review8 R1: a site on the list is matched by the window's title once the
+// where-observer has read that window's site. A browser step whose window the
+// observer has not caught up with is held until it has, at most a moment,
+// and is left out if it still has not: so a step on a listed site is never
+// recorded because the observer was a second behind.
+func TestARecordingHoldsABrowserStepUntilItsSiteIsKnown(t *testing.T) {
+	newRecorderHarness(t)
+	was := recorderSiteWait
+	recorderSiteWait = 300 * time.Millisecond
+	t.Cleanup(func() { recorderSiteWait = was })
+	mail := notchFront{App: "chrome", Name: "Google Chrome", Title: "Inbox - Mail", Site: "mail.example"}
+	whereForTest(t, mail, []string{"site:bank.example"})
+	if _, err := handleRecorderStart(map[string]any{"quiet": true}); err != nil {
+		t.Fatal(err)
+	}
+	timed := func(named ...[2]string) (bool, time.Duration) {
+		started := time.Now()
+		out := recorderLeaveOut(named...)
+		return out, time.Since(started)
+	}
+	later := func(front notchFront) {
+		where := notchWhere
+		go func() { time.Sleep(40 * time.Millisecond); where.SetFront(front, nil) }()
+	}
+
+	// The window in front, its site known and not listed: kept at once.
+	if out, took := timed([2]string{"chrome.exe", "Inbox - Mail"}); out || took > 100*time.Millisecond {
+		t.Errorf("the known window: left out %v after %v", out, took)
+	}
+	// A popup is judged with the window that owns it, which is known.
+	if out, took := timed([2]string{"chrome.exe", ""}, [2]string{"chrome.exe", "Inbox - Mail"}); out || took > 100*time.Millisecond {
+		t.Errorf("a popup of the known window: left out %v after %v", out, took)
+	}
+	// Not a browser: nothing to wait for.
+	if out, took := timed([2]string{"notepad.exe", "Untitled"}); out || took > 100*time.Millisecond {
+		t.Errorf("notepad: left out %v after %v", out, took)
+	}
+	// Another browser window, and the observer catches up: on the bank, left out.
+	later(notchFront{App: "chrome", Title: "Account - Bank", Site: "bank.example"})
+	if out, _ := timed([2]string{"chrome.exe", "Account - Bank"}); !out {
+		t.Error("a click on the bank, judged before the observer had read it, was kept")
+	}
+	// The observer catches up with a page not on the list: kept.
+	later(notchFront{App: "chrome", Title: "News", Site: "news.example"})
+	if out, _ := timed([2]string{"chrome.exe", "News"}); out {
+		t.Error("a page not on the list was left out once its site was known")
+	}
+	// The observer never catches up: left out, after the wait.
+	if out, took := timed([2]string{"chrome.exe", "Somewhere else"}); !out || took < 250*time.Millisecond {
+		t.Errorf("a window whose site never became known: left out %v after %v", out, took)
+	}
+	// The site known for an earlier title only (SiteOld): held as well.
+	whereForTest(t, notchFront{App: "chrome", Title: "Inbox - Mail", Site: "mail.example", SiteOld: true}, []string{"site:bank.example"})
+	if out, _ := timed([2]string{"chrome.exe", "Inbox - Mail"}); !out {
+		t.Error("a window whose site was read for an earlier title was kept without waiting for it")
+	}
+	// Only apps on the list: a browser is never held.
+	whereForTest(t, mail, []string{"KeePass.exe"})
+	if out, took := timed([2]string{"chrome.exe", "Account - Bank"}); out || took > 100*time.Millisecond {
+		t.Errorf("with no site on the list: left out %v after %v", out, took)
+	}
+	// Judged again after a read: never held.
+	whereForTest(t, mail, []string{"site:bank.example"})
+	started := time.Now()
+	if out := recorderLeaveOutAgain([2]string{"chrome.exe", "A very long title"}); out || time.Since(started) > 100*time.Millisecond {
+		t.Errorf("judged again: left out %v after %v", out, time.Since(started))
+	}
 }

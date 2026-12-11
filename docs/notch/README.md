@@ -1065,7 +1065,12 @@ again), and one to sleep.
     S2): the desktop app reads and sends nothing of such a click, key or
     field (no title, no value, no place), judged as the agent's hands are
     judged (on Windows a popup by the window that owns it too, on the Mac
-    the ordinary window under the click too), and sends one placeholder
+    the ordinary window under the click too, and keys and typing by the
+    frontmost app; a click and a field are judged again by what was read,
+    a field's window again when its words are sent). With a site on the
+    list, a step in a browser window whose site the where-observer has not
+    yet read for that window and title is held up to 2 s until it has, and
+    left out if it still has not (review8 R1). It sends one placeholder
     (`left_out`) for each run of such steps instead. It is said and kept
     as "a step in an app on the never-watch list was left out"; a run of
     the skill stops there and says why, and does not do the steps after it

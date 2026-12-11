@@ -394,6 +394,30 @@ func (w *NotchWhere) HasNever() bool {
 	return w.on && len(w.never) > 0
 }
 
+// SiteKnown says whether a window's site, as far as the list goes, is known:
+// the app is not a browser, or is on the list itself, or no site is on the
+// list, or the window is the one in front with that title and its site was
+// read for that title (not SiteOld). Only then does NeverWatches answer for a
+// listed site (review8 R1).
+func (w *NotchWhere) SiteKnown(app, title string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.on || !notchIsBrowser(app) || notchNeverHasApp(w.never, notchAppKey(app)) {
+		return true
+	}
+	sites := false
+	for _, entry := range w.never {
+		if strings.HasPrefix(entry, notchSiteMark) {
+			sites = true
+			break
+		}
+	}
+	if !sites {
+		return true
+	}
+	return notchAppKey(app) == w.front.App && title == w.front.Title && !w.front.SiteOld
+}
+
 // NeverWatches says whether a window is of an app, or shows a site, that is on the
 // person's list. Its site is known only for the window in front, as Refuses
 // knows it; another window of that browser is judged by its program alone.
