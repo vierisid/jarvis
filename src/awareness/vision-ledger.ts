@@ -37,9 +37,14 @@ export class VisionLedger {
     return Number(this.db().run('INSERT INTO awareness_vision_calls(at, kind) VALUES (?, ?)', [at, kind]).lastInsertRowid);
   }
 
-  /** A call granted but never made (its image could not be fetched). */
-  release(id: number): void {
-    this.db().run('DELETE FROM awareness_vision_calls WHERE id = ?', [id]);
+  /**
+   * A call granted but never made (its image could not be fetched, or nothing
+   * was sent). By id and stamp: a row id can be reused once its row is gone
+   * (no AUTOINCREMENT, and record() prunes future rows), and a release must
+   * not delete the later claim's row (review 7b X3).
+   */
+  release(id: number, at: number): void {
+    this.db().run('DELETE FROM awareness_vision_calls WHERE id = ? AND at = ?', [id, at]);
   }
 
   /** The last call of any kind, and the last ambient one; 0 when none. */

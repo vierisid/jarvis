@@ -210,3 +210,30 @@ describe('A vision call counts once a request went out (X2)', () => {
     } finally { setBackgroundBudget(null); }
   });
 });
+
+// Review 7b X3: the per-claim stamps do not pile up, and a release deletes
+// only its own row even when a row id was reused.
+describe('Vision claims settle (X3)', () => {
+  beforeEach(() => initDatabase(':memory:'));
+
+  test('a call that was sent leaves no stamp behind', async () => {
+    const i = new AwarenessIntelligence(llm as never, 0, 0, new VisionLedger(getDb), 100);
+    for (let n = 0; n < 5; n++) {
+      const claim = i.claimEscalation(ctx(), [ev('error_detected')])!;
+      await i.analyzeGeneral('aGk=', ctx(), claim.token);
+    }
+    expect((i as unknown as { claimStamps: Map<number, unknown> }).claimStamps.size).toBe(0);
+  });
+
+  test('a release deletes only the row it stamped, not a later one that reused its id', () => {
+    const ledger = new VisionLedger(getDb);
+    const at = Date.now() - 1000;
+    const first = ledger.record(at, 'signal');
+    // The row went (a clock step back pruned it as "future") and its id was reused.
+    getDb().run('DELETE FROM awareness_vision_calls WHERE id = ?', [first]);
+    const second = ledger.record(Date.now(), 'signal');
+    expect(second).toBe(first);
+    ledger.release(first, at);
+    expect(ledger.countSince(0)).toBe(1);
+  });
+});

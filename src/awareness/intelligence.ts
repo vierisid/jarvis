@@ -136,6 +136,10 @@ export class AwarenessIntelligence {
       this.grantedAt = this.grantedAt.filter(t => t > since);
       count = this.grantedAt.length;
     }
+    // A claim left unsettled (its analysis never ran) goes with the day it counts in.
+    for (const [token, stamp] of this.claimStamps) {
+      if (stamp.at <= since) this.claimStamps.delete(token);
+    }
     if (count < this.dailyCap) { this.capSaid = false; return false; }
     if (!this.capSaid) {
       this.capSaid = true;
@@ -189,7 +193,7 @@ export class AwarenessIntelligence {
       const i = this.grantedAt.lastIndexOf(stamp.at);
       if (i >= 0) this.grantedAt.splice(i, 1);
     } else if (stamp.row !== null) {
-      try { this.ledger.release(stamp.row); } catch { /* it then counts, as it would have */ }
+      try { this.ledger.release(stamp.row, stamp.at); } catch { /* it then counts, as it would have */ }
     }
   }
 
@@ -223,6 +227,9 @@ export class AwarenessIntelligence {
       if (token !== undefined && !note.sent) this.forgetClaim(token);
       console.error(`[Intelligence] ${subsystem} ${note.sent ? 'failed' : 'not sent'}:`, err instanceof Error ? err.message : err);
       return '';
+    } finally {
+      // The claim is settled, counted or released: its stamp goes (review 7b X3).
+      if (token !== undefined) this.claimStamps.delete(token);
     }
   }
 
