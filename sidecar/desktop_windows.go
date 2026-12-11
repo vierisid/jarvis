@@ -22,7 +22,12 @@ import (
 func handleListWindows(params map[string]any) (*RPCResult, error) {
 	// Native EnumWindows — the previous implementation recompiled embedded
 	// C# in a fresh PowerShell on every call (~0.7-1.5s); this is ~1ms.
-	return &RPCResult{Result: map[string]any{"windows": enumTopWindows()}}, nil
+	windows := enumTopWindows()
+	// A window the person never watches is listed without its title (D1).
+	for i := range windows {
+		windows[i].Title = neverBlankTitle(whereAppOf(windows[i].Hwnd), windows[i].Title)
+	}
+	return &RPCResult{Result: map[string]any{"windows": windows}}, nil
 }
 
 // ── get_window_tree (desktop_snapshot) — uses UIAutomation COM ───────
@@ -40,8 +45,14 @@ func handleGetWindowTree(params map[string]any) (*RPCResult, error) {
 	semantic, _ := params["semantic"].(bool)
 
 	val, err := comThread.call(func(state *uiaState) (any, error) {
+		if err := uiaPidNeverRead(state, "get_window_tree", pid); err != nil {
+			return nil, err
+		}
 		return uiaInspect(state, pid, maxDepth, false, semantic)
 	})
+	if isNeverWatched(err) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get_window_tree failed: %w", err)
 	}
@@ -64,19 +75,53 @@ func win32NeverWatched(method string, hwnd uintptr) error {
 	return desktopNeverWatched(method, whereAppOf(root), win32WindowTitle(root))
 }
 
+// isNeverWatched is whether err is a never-watch refusal, which a handler
+// hands back as it is, not wrapped in "failed".
+func isNeverWatched(err error) bool {
+	var never *codedError
+	return errors.As(err, &never) && never.code == desktopNeverWatchedCode
+}
+
+// uiaPidNeverRead refuses `method`, a read, of the window a read of pid takes
+// (findWindowByPid, the window uiaInspect and uiaFindElements read) when the
+// person never watches it (D1). What cannot be found is left to the read,
+// which says so.
+func uiaPidNeverRead(state *uiaState, method string, pid int) error {
+	pid, err := resolvePid(pid)
+	if err != nil {
+		return nil
+	}
+	window, err := findWindowByPid(state, pid)
+	if err != nil || window == nil {
+		return nil
+	}
+	defer window.Release()
+	if hwnd := uintptr(uiaElementGetPropertyInt(window, UIA_NativeWindowHandlePropertyId)); hwnd != 0 {
+		root := win32RootWindow(hwnd)
+		return desktopNeverRead(method, whereAppOf(root), win32WindowTitle(root))
+	}
+	return desktopNeverRead(method, processBaseName(uint32(pid)), "")
+}
+
 // uiaElementNeverWatched is win32NeverWatched for an element of the last
 // read: its hosting window, or failing that its program. An id that is not
-// known is left to uiaPerformAction, which refuses it.
-func uiaElementNeverWatched(state *uiaState, method string, id int) error {
+// known is left to uiaPerformAction, which refuses it. read: the action only
+// reads (get_value), and the refusal says nothing was read.
+func uiaElementNeverWatched(state *uiaState, method string, id int, read bool) error {
 	elem, _, known := state.cache.get(id)
 	if !known {
 		return nil
+	}
+	judge := desktopNeverWatched
+	if read {
+		judge = desktopNeverRead
 	}
 	walker, werr := uiaRawViewWalker(state.automation)
 	if werr == nil {
 		defer walker.Release()
 		if hwnd, _, ok := uiaHostingWindow(walker, elem); ok {
-			return win32NeverWatched(method, hwnd)
+			root := win32RootWindow(hwnd)
+			return judge(method, whereAppOf(root), win32WindowTitle(root))
 		}
 	}
 	// No window found: named by its program, and when that program only hosts
@@ -108,7 +153,7 @@ func uiaElementNeverWatched(state *uiaState, method string, id int) error {
 		return &codedError{code: desktopTargetUnreachableCode, err: fmt.Errorf(
 			"%s refused, nothing was done: element [%d] is shown by a program that hosts other apps, and the app it belongs to could not be told", method, id)}
 	}
-	return desktopNeverWatched(method, app, "")
+	return judge(method, app, "")
 }
 
 // ── click_element — uses UIAutomation COM for all actions ────────────
@@ -127,17 +172,14 @@ func handleClickElement(params map[string]any) (*RPCResult, error) {
 	value, _ := params["value"].(string)
 
 	val, err := comThread.call(func(state *uiaState) (any, error) {
-		// Every action but reading a value acts in the app: not where the
-		// person never watches.
-		if action != "get_value" {
-			if err := uiaElementNeverWatched(state, "click_element", int(elemID)); err != nil {
-				return nil, err
-			}
+		// Not where the person never watches: an action acts in the app, and
+		// get_value reads it (owner, 11 Dec 2026, decisions A and D1).
+		if err := uiaElementNeverWatched(state, "click_element", int(elemID), action == "get_value"); err != nil {
+			return nil, err
 		}
 		return uiaPerformAction(state, int(elemID), action, value)
 	})
-	var never *codedError
-	if errors.As(err, &never) && never.code == desktopNeverWatchedCode {
+	if isNeverWatched(err) {
 		return nil, err
 	}
 	if err != nil {
@@ -165,13 +207,12 @@ func handleTypeText(params map[string]any) (*RPCResult, error) {
 	clicked := ""
 	if elemID, ok := params["element_id"].(float64); ok {
 		_, err := comThread.call(func(state *uiaState) (any, error) {
-			if err := uiaElementNeverWatched(state, "type_text", int(elemID)); err != nil {
+			if err := uiaElementNeverWatched(state, "type_text", int(elemID), false); err != nil {
 				return nil, err
 			}
 			return uiaPerformAction(state, int(elemID), "click", "")
 		})
-		var never *codedError
-		if errors.As(err, &never) && never.code == desktopNeverWatchedCode {
+		if isNeverWatched(err) {
 			return nil, err
 		}
 		if err != nil {
@@ -527,8 +568,14 @@ func handleFindElement(params map[string]any) (*RPCResult, error) {
 	controlType, _ := params["control_type"].(string)
 
 	val, err := comThread.call(func(state *uiaState) (any, error) {
+		if err := uiaPidNeverRead(state, "find_element", pid); err != nil {
+			return nil, err
+		}
 		return uiaFindElements(state, pid, automationId, name, className, controlType)
 	})
+	if isNeverWatched(err) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("find_element failed: %w", err)
 	}

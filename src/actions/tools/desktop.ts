@@ -14,7 +14,7 @@ import { recordActionVerification, observedWindow } from '../action-verification
 import type { AppController, UIElement, WindowInfo } from '../app-control/interface.ts';
 import { getAppController } from '../app-control/interface.ts';
 import type { ToolDefinition, ToolResult } from './registry.ts';
-import { routeToSidecarAction as routeToSidecar, routeToSidecarActionReply, routeScreenshotToSidecar, routeToSidecarPrepared, resolveToolTarget, captureMachineApprovalGuard, lastScreenPicture, neverWatchedFailure, NEVER_WATCHED_WORDS } from './sidecar-route.ts';
+import { routeToSidecarAction as routeToSidecar, routeToSidecarActionReply, routeScreenshotToSidecar, routeToSidecarPrepared, resolveToolTarget, captureMachineApprovalGuard, lastScreenPicture, neverWatchedFailure, NEVER_WATCHED_WORDS, NEVER_READ_WORDS } from './sidecar-route.ts';
 import { neverListsHeard } from '../../notch/never-list.ts';
 import { notchAppKey } from '../../notch/where.ts';
 import { withTrustedTrailer } from '../../roles/untrusted.ts';
@@ -120,7 +120,7 @@ export function __setLocalPlatformForTests(platform: NodeJS.Platform | null): vo
  * the list is not matched here, as the site in front is not known locally.
  * With a list and a program in front that cannot be told, nothing is done.
  */
-async function refuseLocalNeverWatched(controller: AppController, method: string): Promise<void> {
+async function refuseLocalNeverWatched(controller: AppController, method: string, read = false): Promise<void> {
   const platform = localPlatform ?? process.platform;
   if (platform !== 'win32' && platform !== 'darwin') return;
   const never = neverListsHeard();
@@ -134,9 +134,13 @@ async function refuseLocalNeverWatched(controller: AppController, method: string
   const app = front ? notchAppKey(front.app) : '';
   if (!app) {
     throw new ActionOutcomeError({ status: 'blocked', code: 'DESKTOP_FRONT_UNKNOWN', effect: 'not_started',
-      message: `Error: ${method} refused, nothing was done: the app in front could not be told, and the person has apps on their never-watch list.` });
+      message: `Error: ${method} refused, nothing was ${read ? 'read' : 'done'}: the app in front could not be told, and the person has apps on their never-watch list.` });
   }
-  if (never.includes(app)) throw neverWatchedFailure(`Error: ${method} refused, nothing was done: ${NEVER_WATCHED_WORDS}`);
+  if (never.includes(app)) {
+    throw neverWatchedFailure(read
+      ? `Error: ${method} refused, nothing was read: ${NEVER_READ_WORDS}`
+      : `Error: ${method} refused, nothing was done: ${NEVER_WATCHED_WORDS}`);
+  }
 }
 
 /**
@@ -746,6 +750,8 @@ export const desktopScreenshotTool: ToolDefinition = {
       return routeScreenshotToSidecar(target, params, true);
     }
     return executeLocal(async (controller) => {
+      // Not while a listed app is in front (owner, 11 Dec 2026, D1).
+      await refuseLocalNeverWatched(controller, 'capture_screen', true);
       const buffer = params.pid !== undefined
         ? await controller.captureWindow(params.pid as number)
         : await controller.captureScreen();

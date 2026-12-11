@@ -1039,8 +1039,16 @@ again), and one to sleep.
     app goes) for the program in front, with the same refusal; with a list and
     a program in front it cannot tell, it does nothing. After a refusal the
     agent is told in the brain's own words, outside the frame, not to act
-    there by any route and to tell the person. What only reads (`desktop_screenshot`,
-    `desktop_snapshot`, `desktop_list_windows`) is not refused.
+    there by any route and to tell the person. Nor does the agent read
+    there (owner, 11 Dec 2026, D1): `desktop_snapshot`,
+    `desktop_find_element` and `desktop_click`'s `get_value` are refused in
+    such a window, with the same code and "That is an app or site you told
+    me never to watch, so I read nothing there."; `desktop_list_windows`
+    still lists it, without its title; `desktop_screenshot` is refused while
+    such an app or site is in front, by the rule the look uses (the brain's
+    local path too, for a listed program in front). The approval sheet's
+    `describe_target` is the person's read, not the agent's, and is left as
+    it is; reading the clipboard is not tied to an app and is unchanged.
 51. **With the notch off none of it runs.** The desktop app starts
     listening only when the brain says the notch is on, and stops again
     when it says off or the connection ends (`notchSession`), and the

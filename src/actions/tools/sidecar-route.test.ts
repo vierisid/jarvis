@@ -147,7 +147,7 @@ describe('typed desktop outcomes', () => {
     expect(String((err as Error).message)).toContain('That is an app or site you told me never to watch, so I do nothing there.');
     // The brain's own directive rides beside it, to be placed after the frame (review4 D5).
     expect(String(err.trustedTrailer)).toContain('never-watch list');
-    expect(String(err.trustedTrailer)).toContain('Do not act there by any tool or route');
+    expect(String(err.trustedTrailer)).toContain('Do not read or act there by any tool or route');
   });
 
   test('no other failure carries a trailer', async () => {

@@ -3,13 +3,14 @@
 package main
 
 import (
-	"errors"
 	"os"
+	"strings"
+	"syscall"
 	"testing"
 )
 
-// review4 D9: the never-watch refusal of the Windows handlers against real UI
-// Automation, on a window this test owns (openTestDialog,
+// review4 D9 and D1: the never-watch refusal of the Windows handlers against
+// real UI Automation, on a window this test owns (openTestDialog,
 // uia_element_guard_windows_test.go). The test's own program is put on the
 // list, so the window is a never-watched one. Only pattern actions are used:
 // nothing moves the pointer, and a refused type_text types nothing anywhere.
@@ -23,29 +24,25 @@ func neverWatchThisProgram(t *testing.T) {
 	whereForTest(t, notchFront{App: "notepad", Name: "Notepad", Title: "Untitled - Notepad"}, []string{me})
 }
 
-func isNeverWatched(err error) bool {
-	var coded *codedError
-	return errors.As(err, &coded) && coded.code == desktopNeverWatchedCode
-}
-
+// editValue reads the edit box past every check: uiaPerformAction itself.
 func editValue(t *testing.T, id int) string {
 	t.Helper()
-	res, err := handleClickElement(map[string]any{"element_id": float64(id), "action": "get_value"})
+	res, err := act(id)
 	if err != nil {
-		t.Fatalf("get_value in a never-watched window: %v", err)
+		t.Fatalf("reading the edit box: %v", err)
 	}
-	value, _ := res.Result.(map[string]any)["value"].(string)
+	value, _ := res["value"].(string)
 	return value
 }
 
 func TestWindowsClickElementIsRefusedInANeverWatchedWindow(t *testing.T) {
 	d := openTestDialog(t)
+	ids := snapshotIDs(t)
+	send, edit := idOf(t, ids, "101"), idOf(t, ids, "102")
 	neverWatchThisProgram(t)
 	if err := win32NeverWatched("press_keys", d.top); !isNeverWatched(err) {
 		t.Fatalf("the test window: got %v, want a %s refusal", err, desktopNeverWatchedCode)
 	}
-	ids := snapshotIDs(t)
-	send, edit := idOf(t, ids, "101"), idOf(t, ids, "102")
 
 	for _, c := range []struct {
 		id     int
@@ -59,22 +56,24 @@ func TestWindowsClickElementIsRefusedInANeverWatchedWindow(t *testing.T) {
 		if c.value != "" {
 			params["value"] = c.value
 		}
-		if _, err := handleClickElement(params); !isNeverWatched(err) {
+		if _, err := handleClickElement(params); !isNeverWatched(err) || !strings.Contains(err.Error(), "nothing was done") {
 			t.Errorf("%s: got %v, want a %s refusal", c.action, err, desktopNeverWatchedCode)
 		}
 	}
-	// get_value only reads, and is not refused (owner, 11 Dec 2026, decision A);
-	// the refused set_value changed nothing.
+	// get_value only reads, and is refused as a read (owner, D1).
+	if _, err := handleClickElement(map[string]any{"element_id": float64(edit), "action": "get_value"}); !isNeverWatched(err) ||
+		!strings.Contains(err.Error(), "nothing was read") {
+		t.Errorf("get_value: got %v, want a read refusal", err)
+	}
 	if got := editValue(t, edit); got != "hello" {
 		t.Errorf("the edit box reads %q after a refused set_value", got)
 	}
 }
 
 func TestWindowsTypeTextIsRefusedOnAnElementOfANeverWatchedWindow(t *testing.T) {
-	d := openTestDialog(t)
-	neverWatchThisProgram(t)
-	_ = d
+	openTestDialog(t)
 	edit := idOf(t, snapshotIDs(t), "102")
+	neverWatchThisProgram(t)
 	if _, err := handleTypeText(map[string]any{"element_id": float64(edit), "text": "x"}); !isNeverWatched(err) {
 		t.Fatalf("got %v, want a %s refusal", err, desktopNeverWatchedCode)
 	}
@@ -83,7 +82,37 @@ func TestWindowsTypeTextIsRefusedOnAnElementOfANeverWatchedWindow(t *testing.T) 
 	}
 }
 
-// Off the list, the same window is acted in.
+// D1: a never-watched window's elements are not read, and it is listed
+// without its title.
+func TestWindowsReadsOfANeverWatchedWindowAreRefused(t *testing.T) {
+	d := openTestDialog(t)
+	neverWatchThisProgram(t)
+	me := float64(syscall.Getpid())
+	if _, err := handleGetWindowTree(map[string]any{"pid": me}); !isNeverWatched(err) || !strings.Contains(err.Error(), "nothing was read") {
+		t.Errorf("get_window_tree: got %v, want a read refusal", err)
+	}
+	if _, err := handleFindElement(map[string]any{"pid": me, "automation_id": "102"}); !isNeverWatched(err) {
+		t.Errorf("find_element: got %v, want a read refusal", err)
+	}
+	res, err := handleListWindows(map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, w := range res.Result.(map[string]any)["windows"].([]windowInfo) {
+		if w.Hwnd == d.top {
+			found = true
+			if w.Title != "" {
+				t.Errorf("the never-watched window is listed with its title %q", w.Title)
+			}
+		}
+	}
+	if !found {
+		t.Error("the never-watched window must still be listed, without its title")
+	}
+}
+
+// Off the list, the same window is read and acted in.
 func TestWindowsClickElementActsInAWindowNotOnTheList(t *testing.T) {
 	openTestDialog(t)
 	whereForTest(t, notchFront{App: "notepad", Title: "Untitled - Notepad"}, []string{"1password.exe"})
@@ -91,7 +120,11 @@ func TestWindowsClickElementActsInAWindowNotOnTheList(t *testing.T) {
 	if _, err := handleClickElement(map[string]any{"element_id": float64(edit), "action": "set_value", "value": "set"}); err != nil {
 		t.Fatalf("set_value off the list: %v", err)
 	}
-	if got := editValue(t, edit); got != "set" {
+	res, err := handleClickElement(map[string]any{"element_id": float64(edit), "action": "get_value"})
+	if err != nil {
+		t.Fatalf("get_value off the list: %v", err)
+	}
+	if got, _ := res.Result.(map[string]any)["value"].(string); got != "set" {
 		t.Errorf("the edit box reads %q", got)
 	}
 }

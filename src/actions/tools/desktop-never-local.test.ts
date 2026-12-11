@@ -6,6 +6,7 @@ import { ActionOutcomeError } from '../action-outcome.ts';
 import {
   desktopPressKeysTool,
   desktopTypeTool,
+  desktopScreenshotTool,
   __setLocalDesktopControllerFactoryForTests,
   __setLocalPlatformForTests,
 } from './desktop.ts';
@@ -81,6 +82,21 @@ describe('the local desktop path refuses in a never-watched app (review4 D2)', (
       expect(did).toEqual([]);
     });
   }
+
+  test('a picture of the screen is not taken while a listed app is in front (owner, D1)', async () => {
+    noSidecars();
+    __setLocalPlatformForTests('win32');
+    rememberNeverList('sc-pc', ['keepass']);
+    const { c } = controller({ app: 'KeePass', title: 'Vault' });
+    let captured = 0;
+    c.captureScreen = async () => { captured++; return Buffer.alloc(0); };
+    __setLocalDesktopControllerFactoryForTests(() => c);
+    const err = await refusal(() => desktopScreenshotTool.execute({}));
+    expect(err.outcome).toMatchObject({ code: 'DESKTOP_NEVER_WATCHED', effect: 'not_started' });
+    expect(err.message).toContain('nothing was read: That is an app or site you told me never to watch, so I read nothing there.');
+    expect(err.trustedTrailer).toBe(NEVER_WATCHED_DIRECTIVE);
+    expect(captured).toBe(0);
+  });
 
   test('another app is acted in, and a list forgotten by nobody stays after the desktop app is gone', async () => {
     noSidecars();

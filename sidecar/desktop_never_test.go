@@ -162,8 +162,83 @@ func TestTheNamingOfTheMacAndWindowsChecksIsWired(t *testing.T) {
 	if !strings.Contains(element, "neverHostOwner(") {
 		t.Error("uiaElementNeverWatched must name a hosted element by the app around it")
 	}
+	// Every click_element action is checked, get_value (a read) too (owner, D1).
 	click := goFunc(t, "desktop_windows.go", "handleClickElement")
-	if !strings.Contains(click, `if action != "get_value" {`) {
-		t.Error("every click_element action but get_value must be checked")
+	before(t, "handleClickElement (windows)", click, "return uiaPerformAction(", `uiaElementNeverWatched(state, "click_element", int(elemID), action == "get_value")`)
+	if strings.Contains(click, `if action != "get_value"`) {
+		t.Error("get_value must not be let through any more")
+	}
+}
+
+// The owner, 11 Dec 2026 (D1): what reads a window is refused there too, with
+// a sentence that says nothing was read.
+func TestReadsAreRefusedWhereThePersonNeverWatches(t *testing.T) {
+	whereForTest(t, notchFront{App: "chrome", Name: "Google Chrome", Title: "Account - Bank", Site: "bank.example"},
+		[]string{"1Password.exe", "site:bank.example"})
+	for _, never := range [][2]string{{"1Password.exe", "Vault"}, {"chrome", "Account - Bank"}} {
+		err := desktopNeverRead("get_window_tree", never[0], never[1])
+		var coded *codedError
+		if !errors.As(err, &coded) || coded.code != desktopNeverWatchedCode {
+			t.Fatalf("%v: got %v, want a %s refusal", never, err, desktopNeverWatchedCode)
+		}
+		if !strings.Contains(err.Error(), "get_window_tree refused, nothing was read: That is an app or site you told me never to watch, so I read nothing there.") {
+			t.Errorf("the refusal does not say nothing was read: %v", err)
+		}
+	}
+	if err := desktopNeverRead("get_window_tree", "notepad.exe", "Untitled"); err != nil {
+		t.Errorf("another app: %v", err)
+	}
+	// A list of windows keeps a listed one, without its title.
+	if got := neverBlankTitle("1Password.exe", "Vault - Personal"); got != "" {
+		t.Errorf("a listed app's title: %q", got)
+	}
+	if got := neverBlankTitle("chrome", "Account - Bank"); got != "" {
+		t.Errorf("the listed site's title: %q", got)
+	}
+	if got := neverBlankTitle("notepad", "Untitled - Notepad"); got != "Untitled - Notepad" {
+		t.Errorf("another app's title: %q", got)
+	}
+}
+
+// A picture of the screen is refused while a never-watched app or site is in
+// front, by the rule the look uses (notchWhere.Look), before anything is captured.
+func TestAScreenshotIsRefusedWhileANeverWatchedAppIsInFront(t *testing.T) {
+	whereForTest(t, notchFront{App: "keepass", Name: "KeePass", Title: "Vault"}, []string{"KeePass.exe"})
+	captured := 0
+	was := captureScreenForAgent
+	t.Cleanup(func() { captureScreenForAgent = was })
+	captureScreenForAgent = func() ([]byte, error) { captured++; return nil, errors.New("no screen here") }
+	_, err := handleCaptureScreen(map[string]any{})
+	var coded *codedError
+	if !errors.As(err, &coded) || coded.code != desktopNeverWatchedCode || !strings.Contains(err.Error(), "nothing was read") {
+		t.Fatalf("got %v, want a %s refusal", err, desktopNeverWatchedCode)
+	}
+	if captured != 0 {
+		t.Error("the screen was captured before the refusal")
+	}
+	// With another app in front it is taken.
+	whereForTest(t, notchFront{App: "notepad", Name: "Notepad", Title: "Untitled"}, []string{"KeePass.exe"})
+	if _, err := handleCaptureScreen(map[string]any{}); errors.As(err, &coded) && coded.code == desktopNeverWatchedCode {
+		t.Fatalf("another app in front: %v", err)
+	}
+	if captured != 1 {
+		t.Errorf("captured %d times, want 1", captured)
+	}
+}
+
+func TestTheReadsAskTheNeverListBeforeTheyRead(t *testing.T) {
+	tree := goFunc(t, "desktop_windows.go", "handleGetWindowTree")
+	before(t, "handleGetWindowTree (windows)", tree, "return uiaInspect(", `uiaPidNeverRead(state, "get_window_tree", pid)`)
+	find := goFunc(t, "desktop_windows.go", "handleFindElement")
+	before(t, "handleFindElement (windows)", find, "return uiaFindElements(", `uiaPidNeverRead(state, "find_element", pid)`)
+	list := goFunc(t, "desktop_windows.go", "handleListWindows")
+	if !strings.Contains(list, "neverBlankTitle(") {
+		t.Error("handleListWindows (windows) must blank the titles of never-watched windows")
+	}
+	macTree := goFunc(t, "desktop_darwin.go", "handleGetWindowTree")
+	before(t, "handleGetWindowTree (macOS)", macTree, "walkDarwinTree(", `desktopNeverReadPid("get_window_tree", pid)`)
+	macList := goFunc(t, "desktop_darwin.go", "handleListWindows")
+	if !strings.Contains(macList, "neverBlankTitle(procName, title)") {
+		t.Error("handleListWindows (macOS) must blank the titles of never-watched windows")
 	}
 }

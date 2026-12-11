@@ -77,7 +77,8 @@ end tell`
 		isFG := strings.TrimSpace(parts[7]) == "true"
 
 		windows = append(windows, map[string]any{
-			"title":         title,
+			// A window the person never watches is listed without its title (D1).
+			"title":         neverBlankTitle(procName, title),
 			"pid":           pid,
 			"process_name":  procName,
 			"left":          left,
@@ -133,6 +134,10 @@ func handleGetWindowTree(params map[string]any) (*RPCResult, error) {
 		depth = int(v)
 	}
 
+	// Not a window the person never watches (owner, 11 Dec 2026, D1).
+	if err := desktopNeverReadPid("get_window_tree", pid); err != nil {
+		return nil, err
+	}
 	tree, err := walkDarwinTree(pid, depth, jxaWalkTimeout)
 	if err != nil {
 		return nil, err
@@ -187,6 +192,19 @@ func desktopNeverAtMac(method string, x, y, pid int) error {
 		}
 	}
 	return desktopNeverAnyOf(method, named...)
+}
+
+// desktopNeverReadPid refuses a read of a program's window when the person
+// never watches it (D1): named as the where-observer names it, with the
+// title of its top window when it is the app in front (a site is known only
+// there).
+func desktopNeverReadPid(method string, pid int) error {
+	app := macAppName(pid)
+	title := ""
+	if front, top, own, ok := macFrontApp(); ok && !own && front == app {
+		title = top
+	}
+	return desktopNeverRead(method, app, title)
 }
 
 // desktopNeverInFrontMac is the check for keys and words: they go to the

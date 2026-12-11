@@ -446,6 +446,10 @@ func captureScreenBytes() ([]byte, error) {
 // window (#710). Returned before anything is captured.
 const captureWindowUnsupportedCode = "SCREENSHOT_WINDOW_UNSUPPORTED"
 
+// captureScreenForAgent is how capture_screen takes the picture; a var so
+// that a test can see whether it was taken.
+var captureScreenForAgent = captureScreenBytes
+
 func handleCaptureScreen(params map[string]any) (*RPCResult, error) {
 	// There is no window capture here: every platform's capture is the whole
 	// screen. A `pid` used to be ignored, so a request for one window came back
@@ -459,7 +463,12 @@ func handleCaptureScreen(params map[string]any) (*RPCResult, error) {
 			"capture_screen captures the whole screen and cannot capture one window (pid %v), so nothing was captured; "+
 				"call it without pid for the whole screen", pid)}
 	}
-	data, err := captureScreenBytes()
+	// Not while an app or a site the person never watches is in front, by the
+	// rule the look uses (owner, 11 Dec 2026, D1): nothing is captured.
+	if notchWhere.Look() == notchLookNever {
+		return nil, desktopNeverReadRefusal("capture_screen")
+	}
+	data, err := captureScreenForAgent()
 	if err != nil {
 		return nil, err
 	}

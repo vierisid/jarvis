@@ -83,6 +83,32 @@ func neverHostOwner(names []string) (string, bool) {
 	return "", false
 }
 
+// desktopNeverReadWords is what a refused read gives the agent to say (owner,
+// 11 Dec 2026, D1): what only reads a window (an element tree, a find, a
+// field's value, a picture of the screen) is refused there too.
+const desktopNeverReadWords = "That is an app or site you told me never to watch, so I read nothing there."
+
+// desktopNeverRead is desktopNeverWatched for a read: same rule, same code.
+func desktopNeverRead(method, app, title string) error {
+	if !notchWhere.NeverWatches(notchAppKey(app), title) {
+		return nil
+	}
+	return desktopNeverReadRefusal(method)
+}
+
+func desktopNeverReadRefusal(method string) error {
+	return &codedError{code: desktopNeverWatchedCode, err: fmt.Errorf("%s refused, nothing was read: %s", method, desktopNeverReadWords)}
+}
+
+// neverBlankTitle is a window's title as a list of windows gives it: none for
+// a window the person never watches, which is still listed (D1).
+func neverBlankTitle(app, title string) string {
+	if notchWhere.NeverWatches(notchAppKey(app), title) {
+		return ""
+	}
+	return title
+}
+
 // desktopNeverWatchedRefusal is the refusal itself.
 func desktopNeverWatchedRefusal(method string) error {
 	return &codedError{code: desktopNeverWatchedCode, err: fmt.Errorf("%s refused, nothing was done: %s", method, desktopNeverWatchedWords)}

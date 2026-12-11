@@ -100,6 +100,8 @@ let sidecarManager: SidecarManager | null = null;
 export const DESKTOP_NEVER_WATCHED = 'DESKTOP_NEVER_WATCHED';
 /** The desktop app's own sentence for it (sidecar/desktop_never.go), for the brain's local path to say the same. */
 export const NEVER_WATCHED_WORDS = 'That is an app or site you told me never to watch, so I do nothing there.';
+/** The same for a read (owner, 11 Dec 2026, D1). */
+export const NEVER_READ_WORDS = 'That is an app or site you told me never to watch, so I read nothing there.';
 
 /**
  * What the model is told to do about a `DESKTOP_NEVER_WATCHED` refusal, in the
@@ -108,8 +110,8 @@ export const NEVER_WATCHED_WORDS = 'That is an app or site you told me never to 
  * frame, as `launchDirective` does for desktop_launch_app (#708).
  */
 export const NEVER_WATCHED_DIRECTIVE = '\n\n[never watch] The person put that app or site on their never-watch list. '
-  + 'Do not act there by any tool or route: do not retry, do not bring it forward and try again, do not type or '
-  + 'press keys into it with a command or the clipboard. Tell the user it is on their never-watch list and stop.';
+  + 'Do not read or act there by any tool or route: do not retry, do not bring it forward and try again, do not '
+  + 'reach it with a command, a screenshot or the clipboard. Tell the user it is on their never-watch list and stop.';
 
 /** The typed failure for an action refused in a never-watched app or site, with the directive. */
 export function neverWatchedFailure(message: string): ActionOutcomeError {
