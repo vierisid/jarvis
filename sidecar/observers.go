@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"image/png"
 	"log"
 	"os"
 	"runtime/debug"
@@ -278,7 +276,7 @@ var (
 type ScreenObserver struct {
 	intervalMs         int
 	minChangeThreshold float64
-	previousSample     *screenSample // the last kept capture's pixels, on a sparse grid
+	previousBuffer     []byte
 	mu                 sync.Mutex
 	captureCount       int
 	ocrEnabled         bool
@@ -381,10 +379,10 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 		return // a voice turn started (or a pause) while we were grabbing the screen
 	}
 
-	changePct, sample := o.computePixelDiff(imageData)
+	changePct := o.computePixelDiff(imageData)
 
 	o.mu.Lock()
-	hasPrevious := o.previousSample != nil
+	hasPrevious := o.previousBuffer != nil
 	o.mu.Unlock()
 
 	if changePct < o.minChangeThreshold && hasPrevious {
@@ -392,7 +390,7 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 	}
 
 	o.mu.Lock()
-	o.previousSample = sample
+	o.previousBuffer = imageData
 	o.captureCount++
 	captureId := o.captureCount
 	o.mu.Unlock()
@@ -461,57 +459,31 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 	}
 }
 
-// screenSample is a capture's pixels on a sparse grid: every
-// screenSampleStride-th pixel of every screenSampleStride-th row.
-type screenSample struct {
-	w, h int
-	px   []uint32
-}
-
-const screenSampleStride = 10
-
-// sampleScreen reads a PNG capture into a screenSample.
-func sampleScreen(data []byte) (*screenSample, error) {
-	img, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	b := img.Bounds()
-	s := &screenSample{w: b.Dx(), h: b.Dy()}
-	for y := b.Min.Y; y < b.Max.Y; y += screenSampleStride {
-		for x := b.Min.X; x < b.Max.X; x += screenSampleStride {
-			r, g, bl, a := img.At(x, y).RGBA()
-			s.px = append(s.px, (r>>8)<<24|(g>>8)<<16|(bl>>8)<<8|a>>8)
-		}
-	}
-	return s, nil
-}
-
-// computePixelDiff is the share of sampled pixels that differ from the last
-// kept capture, and this capture's sample. It compares pixels, not the PNG's
-// bytes: two encodings of one picture differ as bytes, and compressed data
-// shifts after the first changed pixel, so the byte comparison it replaced
-// called every capture 100% changed and the threshold held nothing back. A
-// capture that cannot be read as a PNG counts as all changed and has no sample.
-func (o *ScreenObserver) computePixelDiff(current []byte) (float64, *screenSample) {
+func (o *ScreenObserver) computePixelDiff(current []byte) float64 {
 	o.mu.Lock()
-	prev := o.previousSample
+	prev := o.previousBuffer
 	o.mu.Unlock()
 
-	cur, err := sampleScreen(current)
-	if err != nil {
-		return 1.0, nil
+	if prev == nil {
+		return 1.0
 	}
-	if prev == nil || prev.w != cur.w || prev.h != cur.h || len(prev.px) != len(cur.px) || len(cur.px) == 0 {
-		return 1.0, cur
+	if len(current) != len(prev) {
+		return 1.0
 	}
+
+	step := 100
 	changed := 0
-	for i, p := range cur.px {
-		if p != prev.px[i] {
+	total := 0
+	for i := 0; i < len(current); i += step {
+		total++
+		if current[i] != prev[i] {
 			changed++
 		}
 	}
-	return float64(changed) / float64(len(cur.px)), cur
+	if total == 0 {
+		return 1.0
+	}
+	return float64(changed) / float64(total)
 }
 
 func truncate(s string, maxLen int) string {
