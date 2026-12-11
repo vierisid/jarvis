@@ -332,6 +332,12 @@ export class AwarenessService implements Service {
 
   private async handleScreenCapture(sidecarId: string, event: SidecarEvent): Promise<void> {
     const payload = event.payload as Record<string, unknown>;
+    // Jarvis itself in front: no picture, only this mark. Its time is paused
+    // (ContextTracker.pauseFor), not an app, a session change or idle.
+    if (payload.own_front === true) {
+      this.contextTracker.pauseFor(event.timestamp);
+      return;
+    }
     const pixelChangePct = (payload.pixel_change_pct as number) ?? 0;
     const captureId = String(payload.capture_id ?? generateId());
     const imagePath = String(payload.image_path ?? '');

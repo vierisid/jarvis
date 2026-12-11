@@ -364,6 +364,7 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 	// no app switch and no new session (owner decision AW4, 11 Dec 2026).
 	// Asked of the system by process, here and again after the capture.
 	if observerOwnFront() {
+		o.sendOwnFront(ctx, send)
 		return
 	}
 	imageData, err := observerCaptureScreen()
@@ -438,6 +439,7 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 	}
 	if observerOwnFront() {
 		_ = os.Remove(imagePath)
+		o.sendOwnFront(ctx, send)
 		return
 	}
 
@@ -469,6 +471,22 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 	}
 	if err := send(ctx, event, nil); err != nil {
 		log.Printf("[screen] Failed to send event: %v", err)
+	}
+}
+
+// sendOwnFront tells the brain Jarvis's own window is in front, instead of
+// a capture: no picture, no app, no text. The brain pauses its clocks for that
+// time, so it is not idle, a session's end or time stuck (review 7 V4/V5).
+func (o *ScreenObserver) sendOwnFront(ctx context.Context, send EventSender) {
+	event := SidecarEvent{
+		Type:      "sidecar_event",
+		EventType: "screen_capture",
+		Timestamp: time.Now().UnixMilli(),
+		Priority:  "normal",
+		Payload:   map[string]any{"own_front": true},
+	}
+	if err := send(ctx, event, nil); err != nil {
+		log.Printf("[screen] Failed to send own_front: %v", err)
 	}
 }
 
@@ -515,6 +533,7 @@ type WindowObserver struct {
 	lastApp          string
 	lastWindow       string
 	sameWindowSince  time.Time
+	ownSince         time.Time // when Jarvis's own window came to the front; zero when it is not
 	mu               sync.Mutex
 }
 
@@ -552,8 +571,15 @@ func (o *WindowObserver) poll(ctx context.Context, send EventSender) {
 	if notchWhere.Look() != notchLooking {
 		return
 	}
-	// Jarvis's own window is not a change of window (AW4, as in capture).
+	// Jarvis's own window is not a change of window (AW4, as in capture),
+	// and its time is paused, not time in the window before it (review 7
+	// V4): on return the same-window clock goes on from where it was.
 	if observerOwnFront() {
+		o.mu.Lock()
+		if o.ownSince.IsZero() {
+			o.ownSince = time.Now()
+		}
+		o.mu.Unlock()
 		return
 	}
 	appName, windowTitle := observerActiveWindow()
@@ -562,6 +588,10 @@ func (o *WindowObserver) poll(ctx context.Context, send EventSender) {
 	}
 
 	o.mu.Lock()
+	if !o.ownSince.IsZero() {
+		o.sameWindowSince = o.sameWindowSince.Add(time.Since(o.ownSince))
+		o.ownSince = time.Time{}
+	}
 	prevApp := o.lastApp
 	prevWindow := o.lastWindow
 	changed := appName != o.lastApp || windowTitle != o.lastWindow

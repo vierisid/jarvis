@@ -246,3 +246,35 @@ test('a throwing session-end listener does not discard the summary or the next s
   expect(value.getCurrentSession()!.id).not.toBe(id);
   expect(summary).toHaveBeenCalledTimes(1);
 });
+
+// Review 7 V4/V5 (owner: Jarvis's own windows are not a change, 11 Dec 2026):
+// while Jarvis itself is in front the desktop app sends no picture, only a
+// mark that it is (own_front). That time is paused: it ends no session, is
+// no idle gap and is no time stuck in the window before it.
+test('time with Jarvis itself in front ends no session and is not time stuck', async () => {
+  const events: AwarenessEvent[] = [];
+  const value = await service(event => events.push(event));
+  const start = Date.now() - 900_000;
+  await capture(value, start);
+  const id = value.getCurrentSession()!.id;
+  // Ten minutes in Jarvis: past the 5 minute idle gap and the 5 minute stuck threshold.
+  for (let t = start + 15_000; t <= start + 600_000; t += 15_000) {
+    await send(value, 'screen_capture', t, { own_front: true });
+  }
+  await capture(value, start + 615_000);
+  await settle();
+  expect(value.getCurrentSession()!.id).toBe(id);
+  expect(events.filter(event => event.type === 'session_ended')).toHaveLength(0);
+  expect(events.filter(event => event.type === 'stuck_detected')).toHaveLength(0);
+});
+
+test('without the own_front marks the same gap ends the session, as before', async () => {
+  const events: AwarenessEvent[] = [];
+  const value = await service(event => events.push(event));
+  const start = Date.now() - 900_000;
+  await capture(value, start);
+  const id = value.getCurrentSession()!.id;
+  await capture(value, start + 615_000);
+  await settle();
+  expect(value.getCurrentSession()!.id).not.toBe(id);
+});

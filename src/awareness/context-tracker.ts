@@ -422,6 +422,20 @@ export class ContextTracker {
     }
   }
 
+  /**
+   * Jarvis itself was in front at `timestamp` (the desktop app's own_front
+   * mark). That time is paused, not counted (review 7 V4/V5): the time since
+   * the last activity is taken out of the same-window clock (no time stuck),
+   * and the activity clock moves to now (no idle gap, so no session ends).
+   * On return the timers go on from where they were.
+   */
+  pauseFor(timestamp: number): void {
+    if (this.lastActivityTimestamp <= 0 || timestamp <= this.lastActivityTimestamp) return;
+    const paused = timestamp - this.lastActivityTimestamp;
+    if (this.sameWindowSince > 0) this.sameWindowSince += paused;
+    this.lastActivityTimestamp = timestamp;
+  }
+
   endCurrentSession(timestamp = Date.now()): SessionEndedEvent | null {
     if (!this.currentSessionId) return null;
     const endedAt = Math.max(timestamp, this.currentSessionLastObservedAt);
