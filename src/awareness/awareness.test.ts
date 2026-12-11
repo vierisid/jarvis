@@ -1012,6 +1012,21 @@ describe('ContextTracker - an error on screen fires once', () => {
   // or "Chat 15:58" passed for a stack frame.
   // Review 7b X4: no confirmation may be the weak word's own text, and a
   // capital FAIL confirms only within 3 lines.
+  // CI on the stack (awareness-delivery-policy F11 R1): review 7 V3 made FAIL
+  // capitals-only, so a lowercase "failed" no longer confirmed another weak
+  // word on its line. "failed" may not confirm itself, but it does confirm a
+  // weak word that labels the same line ("Error: ...").
+  test('a terminal line with Error and failed on it is an error', () => {
+    const r = new ContextTracker(testConfig).processCapture('c1', 'Error: connection failed while compiling synthetic project', 'Build', Date.now(),
+      { appName: 'Terminal' });
+    expect(r.events.filter(e => e.type === 'error_detected').map(e => e.data.errorText)).toEqual(['Error']);
+  });
+
+  test('a lowercase failed confirms a line label on its own line only', () => {
+    const r = new ContextTracker(testConfig).processCapture('c1', 'Error: invoice 42\nAnna 08:01\nsync failed again', 'Inbox - Mail');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
   test('a weak word inside a confirming phrase does not confirm itself', () => {
     for (const [screen, title] of [
       ['#general\nMarco: tried to open the shared folder, permission denied lol\nAnna: :(', 'general - Slack'],

@@ -38,6 +38,12 @@ const ERROR_CONFIRM_PATTERN = /(?:\bline \d+|\.ts:\d+|\.js:\d+|\.py:\d+|\.go:\d+
 // word "failed" confirmed itself ("Your payment failed", review 7 V3).
 const UPPER_FAIL_PATTERN = /\bFAIL(?:ED)?\b/g;
 
+// fail/failed in any case, which confirms a weak word that labels its line
+// ("Error: connection failed while compiling", a terminal line): on that
+// line only, never the word itself, and not for a weak word in the middle of
+// a line (console.error('save failed') in source code, review 7b X5).
+const SAME_LINE_FAIL_PATTERN = /\bFAIL(?:ED)?\b/gi;
+
 // JARVIS own log lines — filter these out from error detection
 const JARVIS_LOG_PREFIX = /\[(CaptureEngine|ObserverManager|file-watcher|clipboard|processes|notifications|email|calendar|Daemon|ServiceRegistry|AgentService|WSService|OCREngine|Awareness|DesktopController|Executor|HealthMonitor|ChannelManager|TelegramAdapter|BackgroundAgent|WebSocketServer|EventReactor|Orchestrator|ChannelService|ObserverService)\]/;
 
@@ -103,6 +109,8 @@ class ErrorScreen {
   readonly confirms: Array<Span[] | undefined> = [];
   /** Per line, the capital FAIL/FAILED spans on it, or none. */
   readonly fails: Array<Span[] | undefined> = [];
+  /** Per line, the fail/failed spans on it in any case, or none. */
+  readonly lineFails: Array<Span[] | undefined> = [];
   /** confirmBefore[i]: how many of lines 0..i-1 have a confirming span; failBefore the same for FAIL. */
   private confirmBefore: number[] = [0];
   private failBefore: number[] = [0];
@@ -121,6 +129,9 @@ class ErrorScreen {
       for (const m of line.matchAll(UPPER_FAIL_PATTERN)) fails.push([start + m.index!, start + m.index! + m[0].length]);
       if (confirms.length) this.confirms[i] = confirms;
       if (fails.length) this.fails[i] = fails;
+      const lineFails: Span[] = [];
+      for (const m of line.matchAll(SAME_LINE_FAIL_PATTERN)) lineFails.push([start + m.index!, start + m.index! + m[0].length]);
+      if (lineFails.length) this.lineFails[i] = lineFails;
       this.confirmBefore.push(this.confirmBefore[i]! + (confirms.length ? 1 : 0));
       this.failBefore.push(this.failBefore[i]! + (fails.length ? 1 : 0));
       if (nl < 0) break;
@@ -155,7 +166,14 @@ class ErrorScreen {
    */
   confirmed(index: number, length: number, line: number): boolean {
     return this.within(this.confirms, this.confirmBefore, index, length, line, CONFIRM_LINES_ABOVE, CONFIRM_LINES_BELOW)
-      || this.within(this.fails, this.failBefore, index, length, line, FAIL_LINES, FAIL_LINES);
+      || this.within(this.fails, this.failBefore, index, length, line, FAIL_LINES, FAIL_LINES)
+      || (this.labelsLine(index, length, line) && !!this.lineFails[line]?.some(([s, e]) => e <= index || s >= index + length));
+  }
+
+  /** Whether the weak word at `index` opens its line as a label: "Error:", "error :". */
+  private labelsLine(index: number, length: number, line: number): boolean {
+    if (this.text.slice(this.starts[line]!, index).trim() !== '') return false;
+    return /^\s*:/.test(this.text.slice(index + length, index + length + 8));
   }
 
   /** Whether a span of `spans` from `above` lines above `line` to `below` below is not the word at index..index+length. */
