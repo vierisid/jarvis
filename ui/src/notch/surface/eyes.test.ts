@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { FrameFn, Frames, Timers } from './dom.ts';
 import type { Shape } from './shape.ts';
 
@@ -135,5 +137,50 @@ describe('the eyes follow the pointer frame by frame, and the frames stop when t
     expect(px()).toBeGreaterThan(-2.4);
     for (let i = 0; i < 300 && live.size; i++) tick();
     expect(px()).toBe(-2.4);
+  });
+});
+
+describe('the pointer has one lag, not two (review5 E1)', () => {
+  // The glide is the pointer's only easing. A CSS transition on the eye's translate would restart on every
+  // frame of it and add a second ~60 ms lag. The looks and gestures (--gx/--gy/--ox/--oy) still ease, by
+  // transitions of their own, registered with @property so they can be interpolated.
+  const css = readFileSync(resolve(import.meta.dir, '../notch.css'), 'utf8');
+  const eyeRule = (): string => css.match(/\n\.eye \{([^}]*)\}/)?.[1] ?? '';
+
+  test('the eye\'s translate (which carries --px/--py) has no transition', () => {
+    const transition = eyeRule().match(/transition:([^;]*);/)?.[1] ?? '';
+    expect(transition).not.toBe('');
+    expect(transition).not.toMatch(/(^|,)\s*translate\b/);
+    expect(transition).not.toMatch(/\ball\b/);
+  });
+
+  test('the looks\' offsets are registered lengths and keep a 70 ms transition', () => {
+    for (const name of ['--gx', '--gy', '--ox', '--oy']) {
+      const reg = css.match(new RegExp(`@property ${name} \\{([^}]*)\\}`))?.[1] ?? '';
+      expect(reg).toMatch(/syntax:\s*'<length>'/);
+      expect(reg).toMatch(/inherits:\s*true/);
+      expect(reg).toMatch(/initial-value:\s*0px/);
+      expect(eyeRule()).toMatch(new RegExp(`transition:[^;]*${name} \\.07s linear`));
+    }
+    // The pointer's own offset is not registered: CSS never interpolates it.
+    expect(css).not.toMatch(/@property --p[xy]\b/);
+  });
+});
+
+describe('the glide stops once the rest is invisible (review5 E2)', () => {
+  test('a full 2.3 px turn at 60 Hz is done within 15 frames', () => {
+    const { gazeStep } = eyesModule;
+    let x = 0, n = 0;
+    while (x !== 2.3 && n < 100) { x = gazeStep(x, 2.3, 1000 / 60); n++; }
+    expect(x).toBe(2.3);
+    expect(n).toBeLessThanOrEqual(15);
+  });
+
+  test('it snaps to the target within 0.05 px, not further out', () => {
+    const { gazeStep } = eyesModule;
+    // A step that lands 0.04 px short snaps; one that lands 0.06 px short does not.
+    const tau = 60, dt = 10, k = 1 - Math.exp(-dt / tau);
+    expect(gazeStep(2 - 0.04 / (1 - k), 2, dt, tau)).toBe(2);
+    expect(gazeStep(2 - 0.06 / (1 - k), 2, dt, tau)).not.toBe(2);
   });
 });

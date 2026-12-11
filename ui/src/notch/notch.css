@@ -84,6 +84,14 @@ html.notch-window, html.notch-window body { margin: 0; height: 100%; overflow: h
 .nin[data-body="rest"] .eyes { width: 20px; }
 
 /* Eyes: the Pebble's character. Two bars with a small library of looks and gestures. */
+/* The looks' and gestures' offsets are registered lengths, so each can ease by a transition of its own. The
+   pointer's offset (--px/--py) is not: eyes.ts glides it every frame, and a transition on the translate it
+   shares would add a second lag on top (review5 E1). Without @property (WebKit before Safari 16.4) the looks
+   snap instead of easing; the pointer is unchanged. */
+@property --gx { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --gy { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --ox { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --oy { syntax: '<length>'; inherits: true; initial-value: 0px; }
 .eyes {
   appearance: none; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; flex: none;
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 30px; height: 26px; border-radius: 8px;
@@ -92,7 +100,7 @@ html.notch-window, html.notch-window body { margin: 0; height: 100%; overflow: h
 .eye {
   position: relative; display: grid; justify-items: center; align-items: end; width: 6px; height: 12px; --t: 0deg; --s: 1; --ox: 0px; --oy: 0px; --lh: 1;
   translate: calc(var(--px) + var(--gx) + var(--ox)) calc(var(--py) + var(--gy) + var(--oy)); rotate: var(--t); scale: var(--s);
-  transition: translate .07s linear, rotate .24s var(--ease), scale .3s var(--spring);
+  transition: --gx .07s linear, --gy .07s linear, --ox .07s linear, --oy .07s linear, rotate .24s var(--ease), scale .3s var(--spring);
 }
 .eye b {
   display: block; width: var(--ew); height: calc(var(--eh) * var(--lh)); border-radius: var(--er); background: var(--ec); transform: scaleY(var(--open)); margin-bottom: 1px;

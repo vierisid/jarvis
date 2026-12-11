@@ -28,13 +28,13 @@ export const NOTCH_GECKO_ONE_IN = 14;
  * (They used to jump at most every 140 ms, which looked jerky: owner, 11 Dec 2026.)
  */
 export const NOTCH_GAZE_TAU_MS = 60;
-/** Nearer than this, in px, the eyes are where they look, and their frames stop. */
-const GAZE_SETTLED_PX = 0.01;
+/** Nearer than this, in px (too little to see), the eyes are where they look, and their frames stop (review5 E2). */
+const GAZE_SETTLED_PX = 0.05;
 
 /**
  * One frame of the way from `cur` to `target`, `dtMs` after the last: the
  * same part of the way for the same time whatever the frame rate, never past
- * the target, and exactly on it once it is nearer than a hundredth of a px.
+ * the target, and exactly on it once it is nearer than GAZE_SETTLED_PX.
  */
 export function gazeStep(cur: number, target: number, dtMs: number, tauMs = NOTCH_GAZE_TAU_MS): number {
   if (!(dtMs > 0)) return cur;
