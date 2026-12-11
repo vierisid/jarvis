@@ -67,7 +67,10 @@ try {
 
     $text = if ($null -eq $result.Text) { "" } else { $result.Text }
 
-    @{ text = $text } | ConvertTo-Json -Compress
+    # Base64 of the UTF-8 bytes, not the text itself: Windows PowerShell 5.1
+    # writes a redirected stdout in the console's code page, which loses every
+    # character outside it and turns curly quotes into plain ones.
+    [Console]::Out.Write([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($text)))
 }
 catch {
     Fail "$($_.Exception.Message)"
