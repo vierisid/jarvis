@@ -246,6 +246,27 @@ describe('desktop.ps1 script asset', () => {
     expect(script).toContain('exit 1');
   });
 
+  // review3 B4: a Store app's top-level window belongs to ApplicationFrameHost.
+  // The never-watch list names the program inside it, as the desktop app's
+  // whereAppOf does, so front-app and list-windows must name that one.
+  test('front-app and list-windows name a Store app by the program its frame hosts (review3 B4)', () => {
+    const block = (cmd: string): string => {
+      const start = script.indexOf(`'${cmd}' {`);
+      expect(start).toBeGreaterThan(-1);
+      const next = script.indexOf("\n    '", start + 1);
+      return script.slice(start, next);
+    };
+    for (const cmd of ['front-app', 'list-windows']) {
+      const body = block(cmd);
+      expect(body).toMatch(/Get-Process -Id \$\w+\.appPid\b/);
+      expect(body).not.toMatch(/Get-Process -Id \$\w+\.pid\b/);
+    }
+    // The hosted program: the first child window of another process.
+    expect(script).toMatch(/static extern bool EnumChildWindows\(/);
+    expect(script).toMatch(/"ApplicationFrameHost", StringComparison\.OrdinalIgnoreCase/);
+    expect(script).toContain('$parts = $Line -split "`t", 9');
+  });
+
   const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major'], {
     encoding: 'utf-8', timeout: 30_000,
   }).status === 0;

@@ -50,6 +50,7 @@ public static class JarvisWin32 {
 
     delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr lParam);
 
     const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
     const uint MOUSEEVENTF_LEFTUP = 0x0004;
@@ -58,7 +59,25 @@ public static class JarvisWin32 {
 
     struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 
-    // Fields: pid, focused, x, y, width, height, className, title.
+    // The process of the program a window shows. A Store app's top-level
+    // window belongs to ApplicationFrameHost; the program is the process of
+    // its first child window from another process, as the desktop app's
+    // whereAppOf names it, so the never-watch list matches it (review3 B4).
+    static uint AppPid(IntPtr hWnd, uint processId) {
+        string host;
+        try { host = System.Diagnostics.Process.GetProcessById((int)processId).ProcessName; } catch (Exception) { return processId; }
+        if (!string.Equals(host, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)) return processId;
+        uint hosted = 0;
+        EnumChildWindows(hWnd, delegate(IntPtr child, IntPtr lParam) {
+            uint childPid;
+            GetWindowThreadProcessId(child, out childPid);
+            if (childPid != 0 && childPid != processId) { hosted = childPid; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return hosted != 0 ? hosted : processId;
+    }
+
+    // Fields: pid, focused, x, y, width, height, appPid, className, title.
     // Tab-separated; title comes last and has tabs/newlines squashed.
     static string Describe(IntPtr hWnd, IntPtr foreground) {
         StringBuilder title = new StringBuilder(512);
@@ -76,6 +95,7 @@ public static class JarvisWin32 {
             hWnd == foreground ? "1" : "0",
             r.Left.ToString(), r.Top.ToString(),
             (r.Right - r.Left).ToString(), (r.Bottom - r.Top).ToString(),
+            AppPid(hWnd, processId).ToString(),
             safeClass, safeTitle
         });
     }
@@ -170,7 +190,7 @@ function Read-Payload {
 
 function ConvertFrom-WindowLine {
   param([string]$Line)
-  $parts = $Line -split "`t", 8
+  $parts = $Line -split "`t", 9
   return [PSCustomObject]@{
     pid = [int]$parts[0]
     focused = ($parts[1] -eq '1')
@@ -178,8 +198,9 @@ function ConvertFrom-WindowLine {
     y = [int]$parts[3]
     width = [int]$parts[4]
     height = [int]$parts[5]
-    className = $parts[6]
-    title = $parts[7]
+    appPid = [int]$parts[6]
+    className = $parts[7]
+    title = $parts[8]
   }
 }
 
@@ -210,18 +231,19 @@ try {
     }
     'front-app' {
       # The program keys go to, by its process name, for the "never watch"
-      # list (review4 D2).
+      # list (review4 D2); a Store app by the program its frame hosts (review3 B4).
       $win = ConvertFrom-WindowLine -Line ([JarvisWin32]::ActiveWindow())
       $name = ''
-      try { $name = (Get-Process -Id $win.pid -ErrorAction Stop).ProcessName } catch { $name = '' }
+      try { $name = (Get-Process -Id $win.appPid -ErrorAction Stop).ProcessName } catch { $name = '' }
       Write-Output (ConvertTo-Json -InputObject ([PSCustomObject]@{ app = $name; title = $win.title }) -Compress)
     }
     'list-windows' {
       $wins = @([JarvisWin32]::ListWindows() | ForEach-Object { ConvertFrom-WindowLine -Line $_ })
-      # With each window's process name, for the "never watch" list (review4b F6).
+      # With each window's process name, for the "never watch" list (review4b F6);
+      # a Store app by the program its frame hosts (review3 B4).
       foreach ($w in $wins) {
         $name = ''
-        try { $name = (Get-Process -Id $w.pid -ErrorAction Stop).ProcessName } catch { $name = '' }
+        try { $name = (Get-Process -Id $w.appPid -ErrorAction Stop).ProcessName } catch { $name = '' }
         $w | Add-Member -NotePropertyName app -NotePropertyValue $name
       }
       Write-Output (ConvertTo-Json -InputObject $wins -Compress)
