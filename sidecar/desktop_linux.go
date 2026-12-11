@@ -318,6 +318,14 @@ const desktopPlatformName = "Linux"
 // pointer before it clicks (#705).
 const desktopPointerTargetChecked = true
 
+// desktopNeverAt and desktopNeverInFront: Linux has no notch, so no list of
+// what is never watched (desktop_never.go), and nothing is held back. Vars so
+// that the shared click and type paths' refusals run in tests.
+var (
+	desktopNeverAt      = func(method string, x, y int) error { return nil }
+	desktopNeverInFront = func(method string) error { return nil }
+)
+
 // linuxReadBack is the read-back every Linux element action gets: the walk's
 // own budget for a click and ahead of a keystroke alike.
 var linuxReadBack = readBackPolicy{budget: atSPIWalkTimeout}

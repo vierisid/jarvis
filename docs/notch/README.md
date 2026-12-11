@@ -1019,7 +1019,16 @@ again), and one to sleep.
     and paste, and a thing put where the person pointed, are refused while
     it is asleep or watching is off, and in an app or on a site on the
     "never watch" list; the job says why (`notchActAway`, `actRefusal`). A
-    password field or a bank is looked away from but still acted in.
+    password field or a bank is looked away from but still acted in. The
+    agent's own hands (`desktop_click`, `desktop_type`, `desktop_press_keys`,
+    `desktop_pointer`) do nothing in an app or on a site on the list either
+    (owner, 11 Dec 2026): the desktop app asks before any click, key, word or
+    pointer move, for the window it would go to (`desktop_never.go`), and
+    refuses with `DESKTOP_NEVER_WATCHED`, "That is an app or site you told me
+    never to watch, so I do nothing there." Watching switched off, or asleep,
+    does not refuse them here: desktop control switched off and the pause
+    already stop them. What only reads (`desktop_screenshot`,
+    `desktop_snapshot`, `desktop_list_windows`) is not refused.
 51. **With the notch off none of it runs.** The desktop app starts
     listening only when the brain says the notch is on, and stops again
     when it says off or the connection ends (`notchSession`), and the

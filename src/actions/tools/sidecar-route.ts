@@ -91,10 +91,15 @@ let sidecarManager: SidecarManager | null = null;
  * unreadable. `refuseStaleElement` (sidecar/browser_snapshot.go) returns it
  * before its first CDP command; `browser_elem_gen_test.go` pins that nothing
  * reached the browser.
+ *
+ * `DESKTOP_NEVER_WATCHED` is a click, keys, words or a pointer action refused
+ * because the window they would go to is of an app, or shows a site, the
+ * person said never to watch (owner, 11 Dec 2026). The sidecar asks before any
+ * input (`sidecar/desktop_never.go`); its message is the reason to report.
  */
 const NOT_STARTED_RPC_CODES = new Set([
   'DESKTOP_INVALID_KEYS', 'DESKTOP_STALE_ELEMENT', 'DESKTOP_TARGET_OBSCURED', 'DESKTOP_TARGET_UNREACHABLE',
-  'DESKTOP_POINTER_REFUSED', 'BROWSER_SNAPSHOT_SUPERSEDED', 'BROWSER_ACTION_REFUSED',
+  'DESKTOP_POINTER_REFUSED', 'BROWSER_SNAPSHOT_SUPERSEDED', 'BROWSER_ACTION_REFUSED', 'DESKTOP_NEVER_WATCHED',
 ]);
 
 /**

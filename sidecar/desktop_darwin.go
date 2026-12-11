@@ -160,6 +160,28 @@ const desktopPlatformName = "macOS"
 // the pointer (see dispatchPointer), and a click's reply says so.
 const desktopPointerTargetChecked = false
 
+// desktopNeverAt refuses a click at a place whose window is of an app, or shows
+// a site, the person never watches (desktop_never.go): the window there now,
+// named as notch.act names it (macActPlatform.AppAt). Jarvis's own windows are
+// passed over, as they are by the click itself.
+var desktopNeverAt = func(method string, x, y int) error {
+	under, ok := macWinAt(lookPoint{X: x, Y: y})
+	if !ok {
+		return nil
+	}
+	return desktopNeverWatched(method, under.App, under.Title)
+}
+
+// desktopNeverInFront is desktopNeverAt for keys and words: they go to the
+// window in front.
+var desktopNeverInFront = func(method string) error {
+	front, ok := macWinFront()
+	if !ok {
+		return nil
+	}
+	return desktopNeverWatched(method, front.App, front.Title)
+}
+
 // walkDarwinTree runs the JXA accessibility walk for one process. Ids are
 // indices in this walk's depth-first order, so the snapshot and the read-back
 // in resolveDesktopElement must both come through here with the same depth.
@@ -306,6 +328,10 @@ func handlePressKeys(params map[string]any) (*RPCResult, error) {
 		return nil, fmt.Errorf("missing required parameter: keys")
 	}
 
+	// Not in an app or on a site the person never watches (desktop_never.go).
+	if err := desktopNeverInFront("press_keys"); err != nil {
+		return nil, err
+	}
 	script := convertKeysToOsascript(keys)
 	if _, err := runOsascript(script, 5*time.Second); err != nil {
 		return nil, fmt.Errorf("press_keys failed: %w", err)

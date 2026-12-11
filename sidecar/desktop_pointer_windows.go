@@ -110,6 +110,10 @@ func handlePointerAction(params map[string]any) (*RPCResult, error) {
 	if err := pointerPlaceFree(x, y); err != nil {
 		return nil, fmt.Errorf("pointer_action refused: %w", err)
 	}
+	// Not in an app or on a site the person never watches (desktop_never.go).
+	if err := win32NeverWatched("pointer_action", win32WindowFromPoint(x, y)); err != nil {
+		return nil, err
+	}
 	// The window that is there now, as a number: nothing read from the screen
 	// goes into this reply.
 	result := map[string]any{
@@ -132,6 +136,9 @@ func handlePointerAction(params map[string]any) (*RPCResult, error) {
 		toX, toY := pointerPixel(req.ToFX, w), pointerPixel(req.ToFY, h)
 		if err := pointerPlaceFree(toX, toY); err != nil {
 			return nil, fmt.Errorf("pointer_action refused: %w", err)
+		}
+		if err := win32NeverWatched("pointer_action", win32WindowFromPoint(toX, toY)); err != nil {
+			return nil, err
 		}
 		acted = win32Drag(x, y, toX, toY)
 		result["to_screen_x"], result["to_screen_y"] = toX, toY

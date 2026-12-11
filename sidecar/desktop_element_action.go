@@ -88,6 +88,11 @@ func clickElement(id int, action string, policy readBackPolicy) (*RPCResult, err
 
 	x := toInt(rect["x"]) + toInt(rect["w"])/2
 	y := toInt(rect["y"]) + toInt(rect["h"])/2
+	// Not in an app or on a site the person never watches (desktop_never.go):
+	// the window at the place the click lands.
+	if err := desktopNeverAt("click_element", x, y); err != nil {
+		return nil, err
+	}
 	if err := dispatchPointer(id, action, x, y, pid); err != nil {
 		return nil, err
 	}
@@ -132,6 +137,10 @@ func handleTypeTextWith(params map[string]any, policy readBackPolicy, keystroke 
 			return nil, fmt.Errorf("failed to click element before typing: %w", err)
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+	// The window in front is where the text goes (desktop_never.go).
+	if err := desktopNeverInFront("type_text"); err != nil {
+		return nil, err
 	}
 	if err := keystroke(text); err != nil {
 		return nil, fmt.Errorf("type_text failed: %w", err)

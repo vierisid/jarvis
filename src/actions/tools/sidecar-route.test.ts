@@ -135,6 +135,18 @@ describe('typed desktop outcomes', () => {
     });
   });
 
+  test('an action refused in an app or site the person never watches is not started, and says why', async () => {
+    // sidecar/desktop_never.go (owner, 11 Dec 2026): asked before any key,
+    // click or pointer move.
+    setSidecarManagerRef(stubManager([mac], async () => {
+      throw new SidecarRPCError('DESKTOP_NEVER_WATCHED',
+        'type_text refused, nothing was done: That is an app or site you told me never to watch, so I do nothing there.');
+    }));
+    const err = await rejection(() => routeToSidecarAction(mac.id, 'type_text', { text: 'hello' }, 'desktop'));
+    expect(err).toMatchObject({ outcome: { status: 'error', code: 'DESKTOP_NEVER_WATCHED', effect: 'not_started' } });
+    expect(String((err as Error).message)).toContain('That is an app or site you told me never to watch, so I do nothing there.');
+  });
+
   test('a reviewed browser action refused for a superseded snapshot is not started (#676)', async () => {
     // sidecar/browser_snapshot.go's refuseStaleElement sends
     // BROWSER_SNAPSHOT_SUPERSEDED before its first CDP command

@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -47,6 +48,39 @@ func handleGetWindowTree(params map[string]any) (*RPCResult, error) {
 	return &RPCResult{Result: result}, nil
 }
 
+// -- never-watched apps and sites (desktop_never.go) --
+
+// win32NeverWatched refuses `method` in the top-level window of hwnd when the
+// person never watches its app or the site it shows. The app is named as the
+// where-observer names it (whereAppOf): a Store app on the list is the
+// program inside its frame, not ApplicationFrameHost.
+func win32NeverWatched(method string, hwnd uintptr) error {
+	root := win32RootWindow(hwnd)
+	if root == 0 {
+		return nil
+	}
+	return desktopNeverWatched(method, whereAppOf(root), win32WindowTitle(root))
+}
+
+// uiaElementNeverWatched is win32NeverWatched for an element of the last
+// read: its hosting window, or failing that its program. An id that is not
+// known is left to uiaPerformAction, which refuses it.
+func uiaElementNeverWatched(state *uiaState, method string, id int) error {
+	elem, _, known := state.cache.get(id)
+	if !known {
+		return nil
+	}
+	if walker, err := uiaRawViewWalker(state.automation); err == nil {
+		hwnd, _, ok := uiaHostingWindow(walker, elem)
+		walker.Release()
+		if ok {
+			return win32NeverWatched(method, hwnd)
+		}
+	}
+	pid := uint32(uiaElementGetPropertyInt(elem, UIA_ProcessIdPropertyId))
+	return desktopNeverWatched(method, processBaseName(pid), "")
+}
+
 // ── click_element — uses UIAutomation COM for all actions ────────────
 
 func handleClickElement(params map[string]any) (*RPCResult, error) {
@@ -63,8 +97,19 @@ func handleClickElement(params map[string]any) (*RPCResult, error) {
 	value, _ := params["value"].(string)
 
 	val, err := comThread.call(func(state *uiaState) (any, error) {
+		// Every action but reading a value acts in the app: not where the
+		// person never watches.
+		if action != "get_value" {
+			if err := uiaElementNeverWatched(state, "click_element", int(elemID)); err != nil {
+				return nil, err
+			}
+		}
 		return uiaPerformAction(state, int(elemID), action, value)
 	})
+	var never *codedError
+	if errors.As(err, &never) && never.code == desktopNeverWatchedCode {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("click_element (action=%s) failed: %w", action, err)
 	}
@@ -90,8 +135,15 @@ func handleTypeText(params map[string]any) (*RPCResult, error) {
 	clicked := ""
 	if elemID, ok := params["element_id"].(float64); ok {
 		_, err := comThread.call(func(state *uiaState) (any, error) {
+			if err := uiaElementNeverWatched(state, "type_text", int(elemID)); err != nil {
+				return nil, err
+			}
 			return uiaPerformAction(state, int(elemID), "click", "")
 		})
+		var never *codedError
+		if errors.As(err, &never) && never.code == desktopNeverWatchedCode {
+			return nil, err
+		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to click element before typing: %w", err)
 		}
@@ -109,6 +161,10 @@ func handleTypeText(params map[string]any) (*RPCResult, error) {
 	reach := windowKeyReach(front)
 	if reach == keysBlocked {
 		return nil, fmt.Errorf("type_text refused: %w", keysBlockedError("typed", clicked))
+	}
+	// Not in an app or on a site the person never watches (desktop_never.go).
+	if err := win32NeverWatched("type_text", front); err != nil {
+		return nil, err
 	}
 
 	// Native SendInput — replaces a per-call PowerShell spawn running
@@ -140,6 +196,9 @@ func handlePressKeys(params map[string]any) (*RPCResult, error) {
 	reach := windowKeyReach(front)
 	if reach == keysBlocked {
 		return nil, fmt.Errorf("press_keys refused: %w", keysBlockedError("pressed", ""))
+	}
+	if err := win32NeverWatched("press_keys", front); err != nil {
+		return nil, err
 	}
 
 	// Native SendInput chords — replaces per-call PowerShell SendKeys. This
