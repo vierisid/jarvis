@@ -518,16 +518,18 @@ export class AwarenessService implements Service {
               context,
               String(struggleEvent.data.appCategory ?? 'general'),
               (struggleEvent.data.signals as Array<{ name: string; score: number; detail: string }>) ?? [],
-              String(struggleEvent.data.ocrPreview ?? context.ocrText.slice(0, 500))
+              String(struggleEvent.data.ocrPreview ?? context.ocrText.slice(0, 500)),
+              escalation.token,
             );
           } else if (escalation.kind === 'delta') {
             cloudAnalysis = await this.intelligence.analyzeDelta(
               base64,
               context,
-              previousContext
+              previousContext,
+              escalation.token,
             );
           } else {
-            cloudAnalysis = await this.intelligence.analyzeGeneral(base64, context);
+            cloudAnalysis = await this.intelligence.analyzeGeneral(base64, context, escalation.token);
           }
         }
       }

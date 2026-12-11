@@ -83,4 +83,35 @@ describe('Awareness vision has a daily cap (AW3)', () => {
     const { DEFAULT_CONFIG } = await import('../config/types.ts');
     expect(DEFAULT_CONFIG.awareness?.cloud_vision_daily_cap).toBe(30);
   });
+
+  // Review 7 V1: the cap counts calls sent, not calls the background budget
+  // refused, nor ones stopped before they went (awareness off, aborted).
+  test('a call refused before it was sent does not count', async () => {
+    const { BackgroundThrottled } = await import('../llm/background-budget.ts');
+    const { AwarenessHeldError } = await import('./history-guard.ts');
+    for (const refusal of [
+      new BackgroundThrottled('foreground_busy', null),
+      new AwarenessHeldError(),
+      Object.assign(new Error('aborted'), { name: 'AbortError' }),
+    ]) {
+      initDatabase(':memory:');
+      const refusing = { chatTier: async () => { throw refusal; } };
+      const ledger = new VisionLedger(getDb);
+      const i = new AwarenessIntelligence(refusing as never, 0, 0, ledger, 1);
+      const claim = i.claimEscalation(ctx(), [ev('error_detected')])!;
+      expect(await i.analyzeGeneral('aGk=', ctx(), claim.token)).toBe('');
+      expect(ledger.countSince(0)).toBe(0);
+      expect(i.claimEscalation(ctx(), [ev('error_detected')])).not.toBeNull();
+    }
+  });
+
+  test('a call that was sent and failed still counts', async () => {
+    const { LLMProviderError } = await import('../llm/provider.ts');
+    const failing = { chatTier: async () => { throw new LLMProviderError('500 internal error', 'server'); } };
+    const ledger = new VisionLedger(getDb);
+    const i = new AwarenessIntelligence(failing as never, 0, 0, ledger, 1);
+    const claim = i.claimEscalation(ctx(), [ev('error_detected')])!;
+    await i.analyzeGeneral('aGk=', ctx(), claim.token);
+    expect(ledger.countSince(0)).toBe(1);
+  });
 });

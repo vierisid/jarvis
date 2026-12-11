@@ -25,9 +25,10 @@ import { guardImageSize, LLMProviderError } from '../llm/provider.ts';
 import type { Tier } from '../llm/tiers.ts';
 import type { ScreenContext, AwarenessEvent } from './types.ts';
 import { runWithOrigin } from '../llm/origin.ts';
+import { AwarenessHeldError } from './history-guard.ts';
 import type { VisionKind, VisionLedger } from './vision-ledger.ts';
 import { COMPACTION_TIMEOUT_MS, decodeShrunkPng, encodeJpeg, MAX_IMAGE_SIDE, SCREENSHOT_COMPACT, tooBigToSend } from '../actions/app-control/image-compact.ts';
-import { BACKGROUND_LIMITS } from '../llm/background-budget.ts';
+import { BACKGROUND_LIMITS, BackgroundThrottled } from '../llm/background-budget.ts';
 
 /** Which analysis a claimed escalation should run. */
 export type EscalationKind = 'struggle' | 'delta' | 'general';
@@ -61,6 +62,8 @@ export class AwarenessIntelligence {
    */
   /** Calls granted in memory, for the daily cap when there is no ledger. */
   private grantedAt: number[] = [];
+  /** Each granted claim's ledger row (or in-memory stamp), until it is forgotten. */
+  private claimStamps = new Map<number, { row: number | null; at: number }>();
   private capSaid = false;
 
   /**
@@ -148,6 +151,7 @@ export class AwarenessIntelligence {
       console.error('[Intelligence] could not record a vision call:', err instanceof Error ? err.message : err);
     }
     if (!this.ledger) this.grantedAt.push(now);
+    this.claimStamps.set(token, { row, at: now });
     this.outstandingClaim = { token, cloud: this.lastCloudCallAt, ambient: this.lastAmbientCallAt, row };
     this.lastCloudCallAt = now;
     return token;
@@ -167,11 +171,26 @@ export class AwarenessIntelligence {
     if (!this.outstandingClaim || this.outstandingClaim.token !== token) return;
     this.lastCloudCallAt = this.outstandingClaim.cloud;
     this.lastAmbientCallAt = this.outstandingClaim.ambient;
-    if (!this.ledger) this.grantedAt.pop();
-    if (this.outstandingClaim.row !== null) {
-      try { this.ledger?.release(this.outstandingClaim.row); } catch { /* the cooldown then holds, as it would have */ }
-    }
+    this.forgetClaim(token);
     this.outstandingClaim = null;
+  }
+
+  /**
+   * Take a claim out of the daily count (the ledger row, or the in-memory
+   * stamp), leaving the cooldowns as they are. For a call that was never
+   * sent: refused by the background budget, stopped because awareness went
+   * off, or aborted (review 7 V1). Once per claim.
+   */
+  private forgetClaim(token: number): void {
+    const stamp = this.claimStamps.get(token);
+    if (!stamp) return;
+    this.claimStamps.delete(token);
+    if (!this.ledger) {
+      const i = this.grantedAt.lastIndexOf(stamp.at);
+      if (i >= 0) this.grantedAt.splice(i, 1);
+    } else if (stamp.row !== null) {
+      try { this.ledger.release(stamp.row); } catch { /* it then counts, as it would have */ }
+    }
   }
 
   /**
@@ -189,10 +208,19 @@ export class AwarenessIntelligence {
     subsystem: string,
     content: ContentBlock[],
     maxTokens: number,
+    token?: number,
   ): Promise<string> {
     // Awareness runs on its own schedule, and what it sends is screen content,
     // not anything the person typed (src/llm/origin.ts).
-    return runWithOrigin('background', () => this.visionChatUnderOrigin(subsystem, content, maxTokens));
+    try {
+      return await runWithOrigin('background', () => this.visionChatUnderOrigin(subsystem, content, maxTokens));
+    } catch (err) {
+      // Only a call that never went out lands here (visionChatUnderOrigin
+      // rethrows those): it is no call against the daily cap.
+      if (token !== undefined) this.forgetClaim(token);
+      console.error(`[Intelligence] ${subsystem} not sent:`, err instanceof Error ? err.message : err);
+      return '';
+    }
   }
 
   private async visionChatUnderOrigin(
@@ -205,6 +233,7 @@ export class AwarenessIntelligence {
       const response = await this.llm.chatTier(this.visionTier, subsystem, messages, { max_tokens: maxTokens });
       return response.content;
     } catch (err) {
+      if (notSent(err)) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       if (this.visionTier !== 'low' || !looksLikeVisionRefusal(err)) {
         // A rate limit, timeout or 5xx says nothing about what the model can
@@ -222,6 +251,7 @@ export class AwarenessIntelligence {
         const response = await this.llm.chatTier('medium', subsystem, messages, { max_tokens: maxTokens });
         return response.content;
       } catch (retryErr) {
+        if (notSent(retryErr)) throw retryErr;
         console.error(`[Intelligence] ${subsystem} failed:`, retryErr instanceof Error ? retryErr.message : retryErr);
         return '';
       }
@@ -231,7 +261,7 @@ export class AwarenessIntelligence {
   /**
    * General screen analysis — what is the user doing?
    */
-  async analyzeGeneral(imageBase64: string, context: ScreenContext): Promise<string> {
+  async analyzeGeneral(imageBase64: string, context: ScreenContext, token?: number): Promise<string> {
     const imageBlock = await screenImage(imageBase64);
 
     const content: ContentBlock[] = [
@@ -250,7 +280,7 @@ Be brief and direct. No preamble.`,
       },
     ];
 
-    return this.visionChat('awareness_general', content, 300);
+    return this.visionChat('awareness_general', content, 300, token);
   }
 
   /**
@@ -259,7 +289,8 @@ Be brief and direct. No preamble.`,
   async analyzeDelta(
     imageBase64: string,
     current: ScreenContext,
-    previous: ScreenContext | null
+    previous: ScreenContext | null,
+    token?: number,
   ): Promise<string> {
     const imageBlock = await screenImage(imageBase64);
 
@@ -287,7 +318,7 @@ Be concise. 2-3 sentences max.`,
       },
     ];
 
-    return this.visionChat('awareness_delta', content, 200);
+    return this.visionChat('awareness_delta', content, 200, token);
   }
 
   /**
@@ -299,14 +330,15 @@ Be concise. 2-3 sentences max.`,
     context: ScreenContext,
     appCategory: string,
     signals: Array<{ name: string; score: number; detail: string }>,
-    ocrPreview: string
+    ocrPreview: string,
+    token?: number,
   ): Promise<string> {
     const imageBlock = await screenImage(imageBase64);
 
     const prompt = this.buildStrugglePrompt(context, appCategory, signals, ocrPreview);
     const content: ContentBlock[] = [imageBlock, { type: 'text', text: prompt }];
 
-    return this.visionChat('awareness_struggle', content, 600);
+    return this.visionChat('awareness_struggle', content, 600, token);
   }
 
   private buildStrugglePrompt(
@@ -516,6 +548,16 @@ async function screenImage(imageBase64: string): Promise<ContentBlock> {
  * 5xx, which are about the request, not the model. The message check narrows
  * it further, since a bad_request can also mean a malformed prompt.
  */
+/**
+ * Whether a call failed without going out: the background budget refused it
+ * (BackgroundThrottled), awareness was off (AwarenessHeldError), or it was
+ * aborted. A provider error after sending (a 5xx, a timeout) is not this.
+ */
+function notSent(err: unknown): boolean {
+  return err instanceof BackgroundThrottled || err instanceof AwarenessHeldError
+    || (err instanceof Error && err.name === 'AbortError');
+}
+
 function looksLikeVisionRefusal(err: unknown): boolean {
   const code = err instanceof LLMProviderError ? err.code : undefined;
   if (code !== undefined && code !== 'bad_request' && code !== 'not_found') return false;
