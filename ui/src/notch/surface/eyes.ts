@@ -4,7 +4,7 @@
  * class that plays once. Names and timings are the prototype's.
  */
 import type { NotchGesture, NotchMood } from '../../../../src/notch/protocol.ts';
-import type { Timers } from './dom.ts';
+import type { Frames, Timers } from './dom.ts';
 import type { Shape } from './shape.ts';
 
 /**
@@ -20,6 +20,28 @@ export const NOTCH_GECKO_MS = 1500;
  */
 export const NOTCH_GECKO_ONE_IN = 14;
 
+/**
+ * How quickly the eyes come round to where they look: in this many ms they
+ * have come most (63%) of the way. The desktop app says where the pointer is
+ * about 30 times a second; the eyes head for each place as it comes and glide
+ * there frame by frame, so they move fluidly at any frame rate.
+ * (They used to jump at most every 140 ms, which looked jerky: owner, 11 Dec 2026.)
+ */
+export const NOTCH_GAZE_TAU_MS = 60;
+/** Nearer than this, in px, the eyes are where they look, and their frames stop. */
+const GAZE_SETTLED_PX = 0.01;
+
+/**
+ * One frame of the way from `cur` to `target`, `dtMs` after the last: the
+ * same part of the way for the same time whatever the frame rate, never past
+ * the target, and exactly on it once it is nearer than a hundredth of a px.
+ */
+export function gazeStep(cur: number, target: number, dtMs: number, tauMs = NOTCH_GAZE_TAU_MS): number {
+  if (!(dtMs > 0)) return cur;
+  const next = cur + (target - cur) * (1 - Math.exp(-dtMs / tauMs));
+  return Math.abs(target - next) < GAZE_SETTLED_PX ? target : next;
+}
+
 /** The looks in which the eyes follow the pointer. */
 const FOLLOW: ReadonlySet<string> = new Set(['idle', 'look', 'listen', 'urgent', 'curious', 'careful', 'surprised']);
 
@@ -28,6 +50,8 @@ export interface EyesDeps {
   eyes: HTMLElement;
   shape: Shape;
   timers: Timers;
+  /** The page's one frame loop: the eyes glide on it while they are on their way, and leave it when there. */
+  frames: Frames;
   reduce: boolean;
   /** True while something is on the notch: waking up then looks at it. */
   busy(): boolean;
@@ -42,13 +66,36 @@ export interface Eyes {
   /** Turns the eyes to one side by hand, for something coming along the edge. */
   glance(left: boolean): void;
   gesture(g: NotchGesture, ms?: number): void;
-  /** The pointer moved: the eyes follow it, not on every move, and settle when it rests. */
+  /** The pointer moved: the eyes follow it, gliding, and settle when it rests. */
   pointer(x: number, y: number): void;
 }
 
 export function createEyes(deps: EyesDeps): Eyes {
-  const { nin, eyes, shape, timers, reduce } = deps;
-  const centre = (): void => { eyes.style.setProperty('--px', '0px'); eyes.style.setProperty('--py', '0px'); };
+  const { nin, eyes, shape, timers, frames, reduce } = deps;
+  // Where the eyes look (the target) and where they are on the way there.
+  let tx = 0, ty = 0, cx = 0, cy = 0, last = -1, gliding = false;
+  const draw = (): void => {
+    eyes.style.setProperty('--px', cx.toFixed(2) + 'px');
+    eyes.style.setProperty('--py', cy.toFixed(2) + 'px');
+  };
+  const glide = (ts: number): boolean => {
+    // The first frame of a glide has no frame before it to measure from: it only takes the time.
+    const dt = last < 0 ? 0 : ts - last;
+    last = ts;
+    cx = gazeStep(cx, tx, dt); cy = gazeStep(cy, ty, dt);
+    draw();
+    if (cx === tx && cy === ty) { gliding = false; return false; }
+    return true;
+  };
+  /** Turns the eyes to look `x`, `y` px off centre: gliding there, or at once with reduced motion. */
+  const lookTo = (x: number, y: number): void => {
+    tx = x; ty = y;
+    if (reduce) { cx = x; cy = y; draw(); return; }
+    if (gliding || (cx === tx && cy === ty)) return;
+    gliding = true; last = -1;
+    frames.run(glide);
+  };
+  const centre = (): void => lookTo(0, 0);
   const mood = (): NotchMood => (nin.dataset.mood ?? 'idle') as NotchMood;
 
   function setMood(m: NotchMood): void {
@@ -65,8 +112,7 @@ export function createEyes(deps: EyesDeps): Eyes {
     const r = eyes.getBoundingClientRect();
     const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
     const d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 240);
-    eyes.style.setProperty('--px', (dx / d * 2.3 * k).toFixed(2) + 'px');
-    eyes.style.setProperty('--py', (dy / d * 1.8 * k).toFixed(2) + 'px');
+    lookTo(Number((dx / d * 2.3 * k).toFixed(2)), Number((dy / d * 1.8 * k).toFixed(2)));
   }
 
   function gesture(g: NotchGesture, ms = 520): void {
@@ -101,13 +147,12 @@ export function createEyes(deps: EyesDeps): Eyes {
     timers.after(ms, () => eyes.classList.remove(g));
   }
 
-  let lastMove = 0, lastDart = 0, dartTimer = 0, calmTimer = 0;
+  let lastMove = 0, calmTimer = 0;
   function pointer(x: number, y: number): void {
     if (reduce) return;
-    const now = lastMove = performance.now();
-    const dart = (): void => { lastDart = performance.now(); if (FOLLOW.has(mood())) gaze(x, y); };
-    timers.cancel(dartTimer);
-    if (now - lastDart > 140) dart(); else dartTimer = timers.after(150, dart);
+    lastMove = performance.now();
+    // Every place counts: the eyes head for the newest one, and the glide makes it fluid.
+    if (FOLLOW.has(mood())) gaze(x, y);
     timers.cancel(calmTimer);
     calmTimer = timers.after(2400, () => { if (mood() !== 'track') centre(); });
   }
@@ -131,6 +176,6 @@ export function createEyes(deps: EyesDeps): Eyes {
 
   return {
     setMood, mood, gaze, gesture, pointer,
-    glance(left) { eyes.style.setProperty('--px', left ? '-2.4px' : '2.4px'); eyes.style.setProperty('--py', '-.6px'); },
+    glance(left) { lookTo(left ? -2.4 : 2.4, -.6); },
   };
 }

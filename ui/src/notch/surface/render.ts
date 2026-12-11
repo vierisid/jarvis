@@ -104,7 +104,7 @@ export function createNotchRender(root: HTMLElement, options: NotchRenderOptions
   const sounds = createSounds();
   const m = (): NotchPageModel => hooks.model();
   const shape = createShape({ wrap, notch, nin, measure, blob, frames, reduce, width: options.width, changed: options.changed, housing: options.housing });
-  const eyes = createEyes({ nin, eyes: eyesEl, shape, timers, reduce, busy: () => m().cur !== null, rest: () => m().face });
+  const eyes = createEyes({ nin, eyes: eyesEl, shape, timers, frames, reduce, busy: () => m().cur !== null, rest: () => m().face });
   const edge = createEdge({ line: lineSvg, blob, nin, frames, timers, shape, eyes, reduce, width: options.width, changed: options.changed });
 
   let shownCount = 0;
