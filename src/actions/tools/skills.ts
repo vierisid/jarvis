@@ -27,7 +27,7 @@
  */
 
 import type { ToolDefinition, ToolGate } from './registry.ts';
-import { getSidecarManager, autoTargetForCapability, NEVER_WATCHED_DIRECTIVE } from './sidecar-route.ts';
+import { getSidecarManager, autoTargetForCapability, DESKTOP_NEVER_WATCHED, NEVER_WATCHED_DIRECTIVE } from './sidecar-route.ts';
 import { DESKTOP_DISABLED_CODE, desktopDisabledError, isDesktopDisabledError, isDesktopEnabled } from './desktop-guard.ts';
 import { captureSurface } from '../../structural/surface.ts';
 import { checkNavigationUrl } from '../browser/url-policy.ts';
@@ -280,8 +280,9 @@ export const runSkillTool: ToolDefinition = {
     // dispatched once unless its target could not be found.
     const nothingRan = result.failedAt === -1;
     // A step the desktop app refused as never-watched: the directive too
-    // (review4b F5). The step's detail carries the refusal's code.
-    const never = result.steps.some((s) => !s.ok && /\bDESKTOP_NEVER_WATCHED\b/.test(s.detail));
+    // (review4b F5). Judged by the code the refusal carried, never by the
+    // detail, which can quote a window title or a field value (review3 B3).
+    const never = result.steps.some((s) => !s.ok && s.code === DESKTOP_NEVER_WATCHED);
     fail({
       status: nothingRan ? 'blocked' : 'error',
       code: nothingRan ? 'SKILL_BAD_PARAMS' : 'SKILL_STEP_FAILED',

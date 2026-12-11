@@ -25,6 +25,8 @@
  */
 
 import { isDesktopDisabledError } from '../actions/tools/desktop-guard.ts';
+import { ActionOutcomeError } from '../actions/action-outcome.ts';
+import { SidecarRPCError } from '../sidecar/rpc.ts';
 import { resolveRef } from '../structural/resolver.ts';
 import { nextHealRung, verifyPostcondition, type HealRung, type VerifyContext } from '../structural/verifier.ts';
 import type { SemanticNode } from '../structural/types.ts';
@@ -65,6 +67,12 @@ export type StepResult = {
   detail: string;
   /** The postcondition held only after a re-observe rung; the action was still dispatched once. */
   healed?: boolean;
+  /**
+   * A failed step whose dispatch or surface read threw a coded error (a
+   * desktop app's refusal): that code, taken from the error, never from text
+   * (review3 B3). The detail can quote outside text, such as a window title.
+   */
+  code?: string;
 };
 
 export type SkillRunResult = {
@@ -181,12 +189,12 @@ export async function runSkill(
     try { await options.onStep(event); } catch { /* a watcher is not part of the run */ }
   };
   const results: StepResult[] = [];
-  const ended = async (i: number, step: SkillStep, ok: boolean, detail: string, healed?: boolean): Promise<void> => {
-    results.push({ index: i, action: step.action, ok, detail, ...(healed ? { healed } : {}) });
+  const ended = async (i: number, step: SkillStep, ok: boolean, detail: string, healed?: boolean, code?: string): Promise<void> => {
+    results.push({ index: i, action: step.action, ok, detail, ...(healed ? { healed } : {}), ...(code ? { code } : {}) });
     await tell({ index: i, total, phase: 'end', step, ok, detail });
   };
-  const fail = async (i: number, step: SkillStep, detail: string, dispatched: boolean): Promise<SkillRunResult> => {
-    await ended(i, step, false, detail);
+  const fail = async (i: number, step: SkillStep, detail: string, dispatched: boolean, err?: unknown): Promise<SkillRunResult> => {
+    await ended(i, step, false, detail, undefined, errCode(err));
     return { ok: false, steps: results, failedAt: i, resumeAt: dispatched ? i + 1 : i };
   };
   const snapshotSafe = async (kind: SurfaceKind): Promise<SkillSurface> => {
@@ -225,14 +233,14 @@ export async function runSkill(
         await deps.raw(kind, step.action, value);
       } catch (err) {
         // It threw from inside the dispatch: it may have happened.
-        return fail(i, step, msg(err), true);
+        return fail(i, step, msg(err), true, err);
       }
     } else {
       // Element action: resolve the ref against a fresh surface, then act.
       try {
         before = await deps.snapshot(kind);
       } catch (err) {
-        return fail(i, step, `could not capture the ${kind} surface: ${msg(err)}`, false);
+        return fail(i, step, `could not capture the ${kind} surface: ${msg(err)}`, false, err);
       }
       const resolved = resolveRef(step.ref!, before.nodes, CONFIDENCE_FLOOR);
       if (!resolved.node) {
@@ -243,7 +251,7 @@ export async function runSkill(
       try {
         await deps.act(kind, resolved.node.sessionId, step.action, value);
       } catch (err) {
-        return fail(i, step, msg(err), true);
+        return fail(i, step, msg(err), true, err);
       }
     }
 
@@ -336,4 +344,11 @@ async function verifyStep(
 
 function msg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/** The code a thrown error carries as a field (a SidecarRPCError, an ActionOutcomeError), if any. */
+function errCode(err: unknown): string | undefined {
+  if (err instanceof SidecarRPCError) return err.code;
+  if (err instanceof ActionOutcomeError) return err.outcome.code;
+  return undefined;
 }
