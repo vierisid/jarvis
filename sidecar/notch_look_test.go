@@ -735,7 +735,7 @@ func TestNotchWindowReadSaysWhereTheWindowAndItsDisplayAreOnBothPlatforms(t *tes
 // text: the Mac code is compiled only on the macOS runner.
 func TestNotchMacObjectiveCCalledFromGoEmptiesItsOwnPool(t *testing.T) {
 	for file, names := range map[string][]string{
-		"notch_mac_darwin.go": {"jarvis_mac_win_at", "jarvis_mac_win_by_id", "jarvis_mac_win_find", "jarvis_mac_win_front",
+		"notch_mac_darwin.go": {"jarvis_mac_win_at", "jarvis_mac_win_at_ordinary", "jarvis_mac_app_name", "jarvis_mac_front_app", "jarvis_mac_win_by_id", "jarvis_mac_win_find", "jarvis_mac_win_front",
 			"jarvis_mac_ax_read", "jarvis_mac_ax_at", "jarvis_mac_ax_parent", "jarvis_mac_ax_describe", "jarvis_mac_ax_value",
 			"jarvis_mac_png", "jarvis_mac_clip_set", "jarvis_mac_type"},
 		"notch_where_darwin.go": {"jarvis_where_title"},

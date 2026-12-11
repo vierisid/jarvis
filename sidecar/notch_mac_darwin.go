@@ -104,13 +104,17 @@ static int jarvis_mac_win_at_in(double x, double y, JarvisMacWin *out, int ordin
 }
 
 static int jarvis_mac_win_at(double x, double y, JarvisMacWin *out) {
-	return jarvis_mac_win_at_in(x, y, out, 0);
+	@autoreleasepool {
+		return jarvis_mac_win_at_in(x, y, out, 0);
+	}
 }
 
 // The topmost ordinary (layer 0) window of another program at a place: under
 // any overlay drawn above it, which the mouse may pass through.
 static int jarvis_mac_win_at_ordinary(double x, double y, JarvisMacWin *out) {
-	return jarvis_mac_win_at_in(x, y, out, 1);
+	@autoreleasepool {
+		return jarvis_mac_win_at_in(x, y, out, 1);
+	}
 }
 
 // A program's name as the where-observer names it (localizedName), by its
