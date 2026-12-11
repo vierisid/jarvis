@@ -14,8 +14,10 @@ import { StruggleDetector } from './struggle-detector.ts';
 // A capture gap longer than this starts a new session.
 const IDLE_RETURN_MS = 5 * 60 * 1000;
 
-// Strong error indicators — always trigger (rare in normal output)
-const STRONG_ERROR_PATTERN = /\b(traceback|segfault|SIGSEGV|SIGABRT|panic|undefined is not|cannot read prop|stack overflow|out of memory|unhandled rejection|uncaught exception|TypeError:|ReferenceError:|SyntaxError:|RangeError:|ModuleNotFoundError|ImportError|FileNotFoundError|PermissionError|ConnectionRefusedError|ECONNREFUSED|ENOTFOUND|EPERM|Build failed|Compilation error|npm ERR!)\b/i;
+// The closing boundary: none after a word that ends in ':' or '!' (TypeError:,
+// npm ERR!), where \b would need a letter next and so never matched (review 3 B1).
+// Strong error indicators — always trigger (rare in normaloutput)
+const STRONG_ERROR_PATTERN = /\b(traceback|segfault|SIGSEGV|SIGABRT|panic|undefined is not|cannot read prop|stack overflow|out of memory|unhandled rejection|uncaught exception|TypeError:|ReferenceError:|SyntaxError:|RangeError:|ModuleNotFoundError|ImportError|FileNotFoundError|PermissionError|ConnectionRefusedError|ECONNREFUSED|ENOTFOUND|EPERM|Build failed|Compilation error|npm ERR!)(?:(?<=[:!])|\b)/i;
 
 // Weaker indicators — only trigger when accompanied by stack trace context
 const WEAK_ERROR_PATTERN = /\b(error|exception|failed|fatal|crash|denied|refused|timeout|ENOENT|EACCES|ECONNREFUSED)\b/i;

@@ -279,6 +279,23 @@ describe('ContextTracker', () => {
     expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
   });
 
+  // Review 3 B1: the strong words that end in ':' or '!' never matched, since
+  // a closing \b after them needs a letter or digit next.
+  for (const [word, text] of [
+    ['TypeError:', 'TypeError: foo is not a function'],
+    ['ReferenceError:', 'ReferenceError: bar is not defined'],
+    ['SyntaxError:', 'SyntaxError: Unexpected token }'],
+    ['RangeError:', 'RangeError: Maximum call size exceeded'],
+    ['npm ERR!', 'npm ERR! code ELIFECYCLE'],
+  ] as const) {
+    test(`detects ${word} on its own`, () => {
+      const tracker = new ContextTracker(testConfig);
+      const r = tracker.processCapture('cap-1', `$ node app.js\n${text}\n$`, 'bash - Terminal');
+      const fired = r.events.find(e => e.type === 'error_detected');
+      expect(fired?.data.errorText).toBe(word);
+    });
+  }
+
   test('detects stuck state', () => {
     const tracker = new ContextTracker(testConfig);
 
