@@ -255,7 +255,7 @@ export interface NotchOfferLine extends NotchLineBase {
    */
   keys?: 'esc' | 'talk';
   /**
-   * The word for turning it down, drawn as a button that says no ("Not now"),
+   * The word for turning it down, drawn as a button that says no ("not now"),
    * where Esc is otherwise only a key and a no has no button of its own. Day
    * one's steps carry it (owner, 11 Dec 2026: "there is no way to decline").
    */

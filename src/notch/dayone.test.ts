@@ -991,9 +991,9 @@ describe('what the hardening audit found in day one', () => {
   });
 });
 
-describe('a clickable "Not now" on every step that asks (owner, 11 Dec 2026)', () => {
+describe('a clickable "not now" on every step that asks (owner, 11 Dec 2026)', () => {
   // The owner, testing day one on Windows: "all the steps ask for permission to do or set up something but there
-  // is no way to decline". Each such step's line carries "Not now", which the page draws as a button that says
+  // is no way to decline". Each such step's line carries "not now", which the page draws as a button that says
   // no: the step's own "later", and day one goes on to the next step.
   const cases: { step: NotchDayOneStep; world?: Partial<World>; before?: number; skipped: string | null; next: NotchDayOneStep }[] = [
     { step: 'hello', skipped: 'That was a not now. It is all it takes.', next: 'brain' },
@@ -1011,18 +1011,18 @@ describe('a clickable "Not now" on every step that asks (owner, 11 Dec 2026)', (
     { step: 'whereIs', skipped: 'Later then. "Where is…" and "how do I…" work in any window.', next: 'habits' },
   ];
   for (const c of cases) {
-    test(`${c.step}${c.world ? ` (${Object.keys(c.world).join(', ')})` : ''}: its line says "Not now", and Not now skips it`, async () => {
+    test(`${c.step}${c.world ? ` (${Object.keys(c.world).join(', ')})` : ''}: its line says "not now", and not now skips it`, async () => {
       const h = harness(c.world);
       await h.upTo(c.step);
       for (let i = 0; i < (c.before ?? 0); i++) await h.seen();
-      expect(h.line()).toMatchObject({ kind: 'offer', no: 'Not now', step: of(c.step) });
+      expect(h.line()).toMatchObject({ kind: 'offer', no: 'not now', step: of(c.step) });
       await h.reply('no');
       if (c.skipped !== null) { expect(h.said()).toBe(c.skipped); await h.seen(); }
       expect(h.day.step()).toBe(S[c.next]);
     });
   }
 
-  test('left out: the one rule is only said, and agreeing changes nothing, so it has no "Not now"', async () => {
+  test('left out: the one rule is only said, and agreeing changes nothing, so it has no "not now"', async () => {
     const h = harness();
     await h.upTo('rule');
     expect(h.line()).toMatchObject({ kind: 'offer', yes: 'agreed' });

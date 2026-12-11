@@ -20,8 +20,8 @@ const blocks: NotchBlock[] = [
 /** Every kind of line, with everything a line can carry, as something that shows a line gives it: without its rules. */
 const lines: NotchLine[] = [
   { id: 'say-1', kind: 'say', say: ['Sent to ', { em: 'Marco' }, '.'], ms: 2400, left: 900, mood: 'happy', mark: 'check', who: 'Scout', src: 'mail', arrive: 'left', unasked: true, step: 'step 3/11' },
-  { id: 'offer-1', kind: 'offer', say: ['Reply to ', { em: 'Marco' }, '?'], yes: 'show', fold: 0, keys: 'talk', no: 'Not now' },
-  { id: 'offer-2', kind: 'offer', say: ['Which one?'], options: ['This', 'That'], fold: 14000, no: 'Not now' },
+  { id: 'offer-1', kind: 'offer', say: ['Reply to ', { em: 'Marco' }, '?'], yes: 'show', fold: 0, keys: 'talk', no: 'not now' },
+  { id: 'offer-2', kind: 'offer', say: ['Which one?'], options: ['This', 'That'], fold: 14000, no: 'not now' },
   { id: 'offer-3', kind: 'offer', say: ['Try Esc.'], keys: 'esc' },
   { id: 'sheet-1', kind: 'sheet', say: ['A draft'], blocks, yes: 'send', stay: true, no: 'back', whole: true },
   { id: 'ask-1', kind: 'ask', say: [], placeholder: 'Tell me', yes: 'ask', blocks: [], focus: true, stay: true },

@@ -375,7 +375,7 @@ export function createNotchRender(root: HTMLElement, options: NotchRenderOptions
     }
     if (l.kind === 'offer') {
       // When it folds is not the page's to say: the brain folds it, and is told when a hand is on it.
-      // "Not now" is a button only where there is no keyboard, unless the line names its no: then it is one on
+      // "not now" is a button only where there is no keyboard, unless the line names its no: then it is one on
       // every screen (day one's steps, owner 11 Dec 2026: "there is no way to decline").
       const no: Hint = l.no ? { cap: 'esc', act: l.no } : { cap: 'esc', label: 'not now', touch: true };
       if (l.options?.length) {

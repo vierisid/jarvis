@@ -97,7 +97,7 @@ export const NOTCH_DAY_ONE_WAIT_MS = 15 * 60_000;
  * testing day one on Windows (11 Dec 2026): "all the steps ask for permission to do or set up something but there
  * is no way to decline". Esc and a spoken "not now" still do the same.
  */
-export const NOTCH_DAY_ONE_NOT_NOW = 'Not now';
+export const NOTCH_DAY_ONE_NOT_NOW = 'not now';
 const no = NOTCH_DAY_ONE_NOT_NOW;
 const ITEM = 'day-one';
 const KEPT = 'dayone';
@@ -718,7 +718,7 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
   }
 
   async function rule(stage: NotchStage): Promise<Went> {
-    // No "Not now" here: the rule holds whether it is agreed to or not, and both go on the same way.
+    // No "not now" here: the rule holds whether it is agreed to or not, and both go on the same way.
     const said = await ask(stage, 'rule', ['One rule to start: every new agent asks before it acts.'], 'agreed', 'careful', false);
     if (said === 'left') return 'left';
     // Everything else it does, on one sheet, before it lets them go.

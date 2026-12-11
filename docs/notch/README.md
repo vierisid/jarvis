@@ -2551,7 +2551,7 @@ animation, the line, day one animation."
     step when opened. A brain that stops in the middle goes on from that
     step. Once over it never begins by itself again; "day one" and the
     settings begin it again from the first step. Every step that asks
-    something has a "Not now" button beside its keys, on every screen
+    something has a "not now" button beside its keys, on every screen
     (owner, 11 Dec 2026): it is the step's own no, as Esc and a spoken
     "not now" are, and day one goes on to the next step. The one rule
     (step 13) has none: it holds either way, and is only agreed to.
