@@ -47,8 +47,8 @@ func before(t *testing.T, where, body, then string, first ...string) {
 
 func TestWindowsTypingAsksWhereItGoesBeforeTheFirstKey(t *testing.T) {
 	typing := goFunc(t, "desktop_windows.go", "handleTypeText")
-	before(t, "handleTypeText", typing, "typeTextNative(", "typeLineBreakIsSoft(params)", "ownWindow(front)", "windowKeyReach(front)", "keysBlocked")
-	if !strings.Contains(typing, "typeTextNative(text, softBreak)") {
+	before(t, "handleTypeText", typing, "typeTextForAgent(", "typeLineBreakIsSoft(params)", "ownWindow(front)", "windowKeyReach(front)", "keysBlocked")
+	if !strings.Contains(typing, "typeTextForAgent(text, softBreak)") {
 		t.Error("handleTypeText must type its line breaks the way it was asked to")
 	}
 	if !strings.Contains(typing, `"foreground_pid"`) || !strings.Contains(typing, `"delivery"`) {

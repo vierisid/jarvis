@@ -70,15 +70,22 @@ func TestWindowsClickElementIsRefusedInANeverWatchedWindow(t *testing.T) {
 	}
 }
 
+// It cannot type into anyone's window even if the refusal breaks (review4b
+// F8): the element named is the button, whose click is Invoke (no pointer
+// moves), and the typing itself is swapped for a recorder.
 func TestWindowsTypeTextIsRefusedOnAnElementOfANeverWatchedWindow(t *testing.T) {
 	openTestDialog(t)
-	edit := idOf(t, snapshotIDs(t), "102")
+	send := idOf(t, snapshotIDs(t), "101")
 	neverWatchThisProgram(t)
-	if _, err := handleTypeText(map[string]any{"element_id": float64(edit), "text": "x"}); !isNeverWatched(err) {
+	typed := []string{}
+	was := typeTextForAgent
+	t.Cleanup(func() { typeTextForAgent = was })
+	typeTextForAgent = func(text string, _ bool) error { typed = append(typed, text); return nil }
+	if _, err := handleTypeText(map[string]any{"element_id": float64(send), "text": "x"}); !isNeverWatched(err) {
 		t.Fatalf("got %v, want a %s refusal", err, desktopNeverWatchedCode)
 	}
-	if got := editValue(t, edit); got != "hello" {
-		t.Errorf("the edit box reads %q after a refused type_text", got)
+	if len(typed) != 0 {
+		t.Errorf("typed %q in a never-watched window", typed)
 	}
 }
 

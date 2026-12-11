@@ -198,6 +198,10 @@ func handleClickElement(params map[string]any) (*RPCResult, error) {
 
 // ── type_text ────────────────────────────────────────────────────────
 
+// typeTextForAgent is how type_text types: typeTextNative, a var so that a
+// test can never type into a real window (review4b F8).
+var typeTextForAgent = typeTextNative
+
 func handleTypeText(params map[string]any) (*RPCResult, error) {
 	text, _ := params["text"].(string)
 	if text == "" {
@@ -247,7 +251,7 @@ func handleTypeText(params map[string]any) (*RPCResult, error) {
 	// Native SendInput — replaces a per-call PowerShell spawn running
 	// SendKeys, which was slow (~250-500ms overhead), lossy on long/fast
 	// text, and required metacharacter escaping.
-	if err := typeTextNative(text, softBreak); err != nil {
+	if err := typeTextForAgent(text, softBreak); err != nil {
 		return nil, fmt.Errorf("type_text failed: %w", err)
 	}
 	// Which window that was, as a number and a fixed word: nothing read from

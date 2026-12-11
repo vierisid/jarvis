@@ -57,7 +57,7 @@ func TestDesktopHandlersAskTheNeverListBeforeTheyAct(t *testing.T) {
 	before(t, "handleClickElement (windows)", click, "return uiaPerformAction(", "uiaElementNeverWatched(")
 	typing := goFunc(t, "desktop_windows.go", "handleTypeText")
 	before(t, "handleTypeText (windows), the element", typing, `uiaPerformAction(state, int(elemID), "click", "")`, "uiaElementNeverWatched(")
-	before(t, "handleTypeText (windows)", typing, "typeTextNative(", `win32NeverWatched("type_text", front)`)
+	before(t, "handleTypeText (windows)", typing, "typeTextForAgent(", `win32NeverWatched("type_text", front)`)
 	keys := goFunc(t, "desktop_windows.go", "handlePressKeys")
 	before(t, "handlePressKeys (windows)", keys, "pressKeysNative(", `win32NeverWatched("press_keys", front)`)
 	pointer := goFunc(t, "desktop_pointer_windows.go", "handlePointerAction")
