@@ -1531,6 +1531,21 @@ func win32GetWindowPid(hwnd uintptr) uint32 {
 // top-level window.
 const gaRoot = 2
 
+// gaRootOwner is GA_ROOTOWNER: GA_ROOT, then up the owner chain too, so an
+// owned popup (a browser's autofill dropdown, a select list, a menu) resolves
+// to the main window that owns it.
+const gaRootOwner = 3
+
+// win32RootOwnerWindow returns the window that owns hwnd's top-level window,
+// following owners up (GA_ROOTOWNER), or 0 when GetAncestor fails.
+func win32RootOwnerWindow(hwnd uintptr) uintptr {
+	if hwnd == 0 {
+		return 0
+	}
+	owner, _, _ := procGetAncestor.Call(hwnd, gaRootOwner)
+	return owner
+}
+
 // win32RootWindow returns the top-level window that hosts hwnd, or hwnd
 // itself when it is already top-level (or GetAncestor fails).
 func win32RootWindow(hwnd uintptr) uintptr {

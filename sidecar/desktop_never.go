@@ -66,6 +66,21 @@ func desktopNeverAnyOf(method string, named ...[2]string) error {
 	return nil
 }
 
+// neverRootAndOwner names a window for desktopNeverAnyOf by its top-level
+// window (root) and by the window that owns it (owner, GA_ROOTOWNER on
+// Windows), when that is another window (review3 S1). A browser's popup (an
+// autofill dropdown, a select list, a menu) is a top-level window of its own
+// with no title; its owner is the main window, whose title is the one the
+// where-observer holds, so a site on the list covers the popup too, as the
+// Mac's ordinary window under the point does (desktopNeverAtMac).
+func neverRootAndOwner(root, owner uintptr, name func(uintptr) [2]string) [][2]string {
+	named := [][2]string{name(root)}
+	if owner != 0 && owner != root {
+		named = append(named, name(owner))
+	}
+	return named
+}
+
 // neverHosts are programs that show other apps' content in their own
 // process: a WebView2 app's page, a Store app's frame. An element of one is
 // not that program's (review4 D8b).

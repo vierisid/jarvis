@@ -66,13 +66,21 @@ func handleGetWindowTree(params map[string]any) (*RPCResult, error) {
 // win32NeverWatched refuses `method` in the top-level window of hwnd when the
 // person never watches its app or the site it shows. The app is named as the
 // where-observer names it (whereAppOf): a Store app on the list is the
-// program inside its frame, not ApplicationFrameHost.
+// program inside its frame, not ApplicationFrameHost. A popup (an autofill
+// dropdown, a select list, a menu) is judged by the window that owns it too
+// (review3 S1).
 func win32NeverWatched(method string, hwnd uintptr) error {
 	root := win32RootWindow(hwnd)
 	if root == 0 {
 		return nil
 	}
-	return desktopNeverWatched(method, whereAppOf(root), win32WindowTitle(root))
+	return desktopNeverAnyOf(method, neverRootAndOwner(root, win32RootOwnerWindow(root), win32NeverName)...)
+}
+
+// win32NeverName names a window for the never check: its app as whereAppOf
+// names it, and its title.
+func win32NeverName(hwnd uintptr) [2]string {
+	return [2]string{whereAppOf(hwnd), win32WindowTitle(hwnd)}
 }
 
 // isNeverWatched is whether err is a never-watch refusal, which a handler
@@ -125,8 +133,14 @@ func uiaElementNeverWatched(state *uiaState, method string, id int, read bool) e
 	if werr == nil {
 		defer walker.Release()
 		if hwnd, _, ok := uiaHostingWindow(walker, elem); ok {
+			// A popup's element: judged by the popup's owner too (review3 S1).
 			root := win32RootWindow(hwnd)
-			return judge(method, whereAppOf(root), win32WindowTitle(root))
+			for _, n := range neverRootAndOwner(root, win32RootOwnerWindow(root), win32NeverName) {
+				if err := judge(method, n[0], n[1]); err != nil {
+					return err
+				}
+			}
+			return nil
 		}
 	}
 	// No window found: named by its program, and when that program only hosts

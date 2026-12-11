@@ -64,7 +64,7 @@ func TestDesktopHandlersAskTheNeverListBeforeTheyAct(t *testing.T) {
 	before(t, "handlePointerAction (windows)", pointer, "switch req.Action {", `win32NeverWatched("pointer_action", win32WindowFromPoint(x, y))`)
 	before(t, "handlePointerAction (windows), the drag's end", pointer, "win32Drag(", `win32NeverWatched("pointer_action", win32WindowFromPoint(toX, toY))`)
 	never := goFunc(t, "desktop_windows.go", "win32NeverWatched")
-	if !strings.Contains(never, "whereAppOf(") {
+	if !strings.Contains(never, "win32NeverName") || !strings.Contains(goFunc(t, "desktop_windows.go", "win32NeverName"), "whereAppOf(") {
 		t.Error("win32NeverWatched must name a Store app by the program inside its frame (whereAppOf)")
 	}
 
@@ -342,5 +342,39 @@ func TestTheMacFrontTitleIsTheWhereObserversTitle(t *testing.T) {
 	}
 	if !strings.Contains(body, "if (!ordinary) {") {
 		t.Error("any layer is the fallback only for an app with no layer-0 window")
+	}
+}
+
+// review3 S1: on Windows a popup (an autofill dropdown, a select list, a
+// menu) is a top-level window of its own, owned by the browser's main window,
+// with no title of its own. It is judged by its owner too, as the Mac judges
+// the ordinary window under the point, so a click in it over a never-watched
+// site is refused.
+func TestAPopupIsJudgedByTheWindowThatOwnsIt(t *testing.T) {
+	whereForTest(t, notchFront{App: "chrome", Name: "Google Chrome", Title: "Account - Bank", Site: "bank.example"},
+		[]string{"site:bank.example"})
+	const popup, browser = uintptr(0x200), uintptr(0x100)
+	name := func(h uintptr) [2]string {
+		if h == browser {
+			return [2]string{"chrome.exe", "Account - Bank"}
+		}
+		return [2]string{"chrome.exe", ""}
+	}
+	if err := desktopNeverAnyOf("pointer_action", neverRootAndOwner(popup, 0, name)...); err != nil {
+		t.Fatalf("the popup alone is not on the list: %v", err)
+	}
+	if err := desktopNeverAnyOf("pointer_action", neverRootAndOwner(popup, browser, name)...); !isNeverWatchedErr(err) {
+		t.Errorf("a popup owned by the bank's window: got %v, want a %s refusal", err, desktopNeverWatchedCode)
+	}
+	if got := neverRootAndOwner(browser, browser, name); len(got) != 1 {
+		t.Errorf("a window that is its own owner is named %d times, want once", len(got))
+	}
+
+	// The Windows checks ask for the owner (they cannot run here).
+	for _, fn := range []string{"win32NeverWatched", "uiaElementNeverWatched"} {
+		body := goFunc(t, "desktop_windows.go", fn)
+		if !strings.Contains(body, "neverRootAndOwner(root, win32RootOwnerWindow(root)") {
+			t.Errorf("%s must judge a popup by its owner too (neverRootAndOwner, GA_ROOTOWNER)", fn)
+		}
 	}
 }
