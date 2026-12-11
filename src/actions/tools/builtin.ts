@@ -34,7 +34,7 @@ import type { SnapshotReadLog } from './snapshot-read-log.ts';
 import { getMachineScope } from '../machine-scope.ts';
 import { WebappTemplateDelivery, globalWebappTemplateDelivery, usablePageUrl } from './webapp-template-injection.ts';
 import { listSidecarsTool } from './sidecar-list.ts';
-import { DESKTOP_TOOLS, localScreenshotResult } from './desktop.ts';
+import { DESKTOP_TOOLS, localScreenshotResult, refuseLocalScreenNeverWatched } from './desktop.ts';
 import { awaitCaptureTool, awaitCaptureToolOutput, captureViaPrivateFileAsync, CaptureTimeoutError } from '../app-control/capture-file.ts';
 import { sanitizedEnv } from '../../util/subprocess-env.ts';
 import { linuxSystemExe, SystemExeNotFoundError, win32SystemExe } from '../../util/system-exe.ts';
@@ -941,6 +941,8 @@ export const captureScreenTool: ToolDefinition = {
       // Compacted when the raw PNG is over the image cap (#711), as the
       // routed branch is.
       // Awaited, not returned: a rejection must land in the catch below (#769).
+      // Not while a program on this machine's never-watch list is in front (D1, review4b F6).
+      await refuseLocalScreenNeverWatched('capture_screen');
       return await localScreenshotResult(await localCaptureScreen(), 'image/png', 'Screenshot captured', false);
     } catch (err) {
       // A canceled run's fence (#803) is a stop, not a capture error: as in

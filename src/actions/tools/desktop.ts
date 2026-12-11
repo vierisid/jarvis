@@ -14,8 +14,9 @@ import { recordActionVerification, observedWindow } from '../action-verification
 import type { AppController, UIElement, WindowInfo } from '../app-control/interface.ts';
 import { getAppController } from '../app-control/interface.ts';
 import type { ToolDefinition, ToolResult } from './registry.ts';
-import { routeToSidecarAction as routeToSidecar, routeToSidecarActionReply, routeScreenshotToSidecar, routeToSidecarPrepared, resolveToolTarget, captureMachineApprovalGuard, lastScreenPicture, neverWatchedFailure, NEVER_WATCHED_WORDS, NEVER_READ_WORDS } from './sidecar-route.ts';
-import { neverListsHeard } from '../../notch/never-list.ts';
+import { routeToSidecarAction as routeToSidecar, routeToSidecarActionReply, routeScreenshotToSidecar, routeToSidecarPrepared, resolveToolTarget, captureMachineApprovalGuard, lastScreenPicture, getSidecarManager, neverWatchedFailure, NEVER_WATCHED_WORDS, NEVER_READ_WORDS } from './sidecar-route.ts';
+import { neverListForHost } from '../../notch/never-list.ts';
+import { hostname } from 'node:os';
 import { notchAppKey } from '../../notch/where.ts';
 import { withTrustedTrailer } from '../../roles/untrusted.ts';
 import { ActionOutcomeError } from '../action-outcome.ts';
@@ -111,19 +112,35 @@ export function __setLocalPlatformForTests(platform: NodeJS.Platform | null): vo
 }
 
 /**
- * The local path's "never watch" check (review4 D2), before any click, key or
- * word. With a desktop app connected the desktop app refuses
+ * The list of the desktop app on this machine, on Windows and macOS (review4
+ * D2, review4b F3): heard over notch.where, kept after the desktop app goes,
+ * and only from an enrolled sidecar whose hostname is this host's. Empty
+ * elsewhere, and on Linux, which has no notch.
+ */
+function localNeverList(): string[] {
+  const platform = localPlatform ?? process.platform;
+  if (platform !== 'win32' && platform !== 'darwin') return [];
+  let sidecars: ReadonlyArray<{ id: string; hostname?: string | null }> = [];
+  try {
+    sidecars = getSidecarManager()?.listSidecars() ?? [];
+  } catch {
+    sidecars = [];
+  }
+  return neverListForHost(sidecars, hostname());
+}
+
+/**
+ * The local path's "never watch" check (review4 D2), before any click, key,
+ * word or picture. With a desktop app connected the desktop app refuses
  * (sidecar/desktop_never.go); with none, the local controller acts on this
- * machine and asks no one, so the lists the desktop apps last told are asked
- * here (notch/never-list.ts). Windows and macOS only: there is no notch on
- * Linux. Judged by the program in front, where keys and words go; a site on
- * the list is not matched here, as the site in front is not known locally.
- * With a list and a program in front that cannot be told, nothing is done.
+ * machine and asks no one, so this machine's list is asked here. Judged by the
+ * program in front, where keys and words go; a site on the list is not matched
+ * here, as the site in front is not known locally. A program in front that
+ * cannot be told goes ahead, as the desktop app does where it cannot tell
+ * (review4b F4), and that is logged.
  */
 async function refuseLocalNeverWatched(controller: AppController, method: string, read = false): Promise<void> {
-  const platform = localPlatform ?? process.platform;
-  if (platform !== 'win32' && platform !== 'darwin') return;
-  const never = neverListsHeard();
+  const never = localNeverList();
   if (never.length === 0) return;
   let front: { app: string; title: string } | null = null;
   try {
@@ -133,14 +150,26 @@ async function refuseLocalNeverWatched(controller: AppController, method: string
   }
   const app = front ? notchAppKey(front.app) : '';
   if (!app) {
-    throw new ActionOutcomeError({ status: 'blocked', code: 'DESKTOP_FRONT_UNKNOWN', effect: 'not_started',
-      message: `Error: ${method} refused, nothing was ${read ? 'read' : 'done'}: the app in front could not be told, and the person has apps on their never-watch list.` });
+    console.log(`[desktop] ${method}: the app in front could not be told, so the never-watch list was not asked`);
+    return;
   }
   if (never.includes(app)) {
     throw neverWatchedFailure(read
       ? `Error: ${method} refused, nothing was read: ${NEVER_READ_WORDS}`
       : `Error: ${method} refused, nothing was done: ${NEVER_WATCHED_WORDS}`);
   }
+}
+
+/** The local check for a picture of the screen, for the builtin capture_screen (review4b F6). */
+export function refuseLocalScreenNeverWatched(method: string): Promise<void> {
+  return refuseLocalNeverWatched(getLocalController(), method, true);
+}
+
+/** A window's title as the local list gives it: none for a program on this machine's list (D1, review4b F6). */
+function localListedTitles(windows: WindowInfo[]): WindowInfo[] {
+  const never = localNeverList();
+  if (never.length === 0) return windows;
+  return windows.map((w) => (w.app && never.includes(notchAppKey(w.app)) ? { ...w, title: '' } : w));
 }
 
 /**
@@ -404,7 +433,7 @@ export const desktopListWindowsTool: ToolDefinition = {
     if (target) {
       return routeToSidecar(target, 'list_windows', params, 'desktop');
     }
-    return executeLocal(async (controller) => formatWindows(await controller.listWindows()));
+    return executeLocal(async (controller) => formatWindows(localListedTitles(await controller.listWindows())));
   },
 };
 

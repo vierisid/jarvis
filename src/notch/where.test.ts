@@ -90,7 +90,8 @@ const notepad = { app: 'notepad', name: 'Notepad', title: 'Untitled - Notepad', 
 
 describe('the lists heard are kept for the local desktop path (review4 D2)', () => {
   test('a list told is kept, also while paused and after the desktop app is gone', async () => {
-    const { __forgetNeverListsForTests, neverListsHeard } = await import('./never-list.ts');
+    const { __forgetNeverListsForTests, neverListForHost } = await import('./never-list.ts');
+    const neverListsHeard = (): string[] => neverListForHost([{ id: 'pc', hostname: 'desk-pc.local' }], 'DESK-PC');
     __forgetNeverListsForTests();
     const h = harness();
     h.sleep(true);

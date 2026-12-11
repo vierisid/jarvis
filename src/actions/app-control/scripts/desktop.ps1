@@ -218,6 +218,12 @@ try {
     }
     'list-windows' {
       $wins = @([JarvisWin32]::ListWindows() | ForEach-Object { ConvertFrom-WindowLine -Line $_ })
+      # With each window's process name, for the "never watch" list (review4b F6).
+      foreach ($w in $wins) {
+        $name = ''
+        try { $name = (Get-Process -Id $w.pid -ErrorAction Stop).ProcessName } catch { $name = '' }
+        $w | Add-Member -NotePropertyName app -NotePropertyValue $name
+      }
       Write-Output (ConvertTo-Json -InputObject $wins -Compress)
     }
     'click-at' {

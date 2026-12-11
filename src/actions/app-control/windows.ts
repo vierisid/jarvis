@@ -128,6 +128,8 @@ export function mapKeysToSendKeys(keys: string[]): string {
 }
 
 type ScriptWindow = {
+  /** The process name, where the script read it (list-windows, review4b F6). */
+  app?: string;
   pid: number;
   focused: boolean;
   x: number;
@@ -145,6 +147,7 @@ function toWindowInfo(raw: ScriptWindow): WindowInfo {
     className: raw.className || 'Unknown',
     bounds: { x: raw.x, y: raw.y, width: raw.width, height: raw.height },
     focused: raw.focused,
+    ...(typeof raw.app === 'string' && raw.app ? { app: raw.app } : {}),
   };
 }
 

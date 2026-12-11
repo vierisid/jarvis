@@ -123,6 +123,8 @@ function parseWindowLine(line: string): WindowInfo | null {
       height: parseInt(parts[5]!, 10) || 0,
     },
     focused: parts[1] === '1',
+    // The line's class field is the process name (desktop.applescript windowLine).
+    ...(parts[6] ? { app: parts[6] } : {}),
   };
 }
 

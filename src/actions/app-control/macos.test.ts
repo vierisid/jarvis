@@ -73,6 +73,7 @@ describe('MacAppController fallback', () => {
       className: 'Safari',
       bounds: { x: 10, y: 20, width: 300, height: 200 },
       focused: true,
+      app: 'Safari',
     });
   });
 

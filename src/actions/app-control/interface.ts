@@ -6,6 +6,8 @@ export type WindowInfo = {
   className: string;
   bounds: { x: number; y: number; width: number; height: number };
   focused: boolean;
+  /** The program the window belongs to, by its process name, where the controller reads it (the "never watch" list, review4b F6). */
+  app?: string;
 };
 
 export type UIElement = {
