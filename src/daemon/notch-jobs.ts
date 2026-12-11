@@ -19,7 +19,7 @@ import type { NotchSaved } from '../notch/teach.ts';
 import { compileSkill } from '../skills/compiler.ts';
 import { resolveSkillEffect } from '../skills/effects.ts';
 import { getRecorder, type RawInteraction } from '../skills/recorder.ts';
-import { runSkill } from '../skills/runtime.ts';
+import { SKILL_STEP_LEFT_OUT, runSkill } from '../skills/runtime.ts';
 import { deleteSkill, getSkillByName, recordSkillRun, upsertSkill } from '../vault/skills.ts';
 
 /** How long one thing done again may take before its answer is given up: a pointer's way, a press, a copy that waits for the clipboard. */
@@ -47,7 +47,9 @@ export function jobWords(said: string): string | null {
 }
 
 /** Why a replay stopped, in plain words. The runtime's own sentence is for a log. */
-export function replayRefusal(detail: string): string {
+export function replayRefusal(detail: string, code?: string): string {
+  // By the step's code, never its words (review3 S2).
+  if (code === SKILL_STEP_LEFT_OUT) return 'A step was in an app on your never-watch list, so I stopped there. Do that part yourself, or show me the job again.';
   if (/could not locate target/i.test(detail)) return 'I could not find the next thing to click on the screen.';
   if (/could not capture/i.test(detail)) return 'I could not read the window.';
   if (/not verified/i.test(detail)) return 'A step did not seem to land.';
@@ -278,7 +280,8 @@ export function notchJobDeps(options: NotchJobOptions): NonNullable<NotchRealDep
         recordSkillRun(row.id, false);
         const failed = result.steps.at(-1);
         return {
-          end: { how: 'failed', why: replayRefusal(failed?.detail ?? ''), ...(result.resumeAt !== undefined && result.resumeAt > (result.failedAt ?? 0) ? { unsure: true } : {}) },
+          // A step left out as never-watched was not done at all: not unsure.
+          end: { how: 'failed', why: replayRefusal(failed?.detail ?? '', failed?.code), ...(failed?.code !== SKILL_STEP_LEFT_OUT && result.resumeAt !== undefined && result.resumeAt > (result.failedAt ?? 0) ? { unsure: true } : {}) },
           next: result.resumeAt ?? from,
         };
       },

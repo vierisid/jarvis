@@ -28,5 +28,8 @@ describe('how a job shown on the notch is worded', () => {
     expect(replayRefusal('could not capture the desktop surface: no window')).toBe('I could not read the window.');
     expect(replayRefusal('not verified: the surface is unchanged. The click was dispatched once and NOT repeated')).toBe('A step did not seem to land.');
     expect(replayRefusal('anything else')).toBe('A step did not work.');
+    // review3 S2: by the step's code, never by its words.
+    expect(replayRefusal('anything', 'SKILL_STEP_LEFT_OUT')).toBe('A step was in an app on your never-watch list, so I stopped there. Do that part yourself, or show me the job again.');
+    expect(replayRefusal('title is still "never-watch list"')).toBe('A step did not work.');
   });
 });

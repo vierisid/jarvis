@@ -266,7 +266,7 @@ describe('a step left out as never-watched', () => {
       { action: 'left_out', ts: 1, surface: 'desktop' },
       { action: 'click', ref, ts: 2, app: 'outlook', surface: 'desktop' },
     ], { name: 'x' });
-    expect(skill.steps[0]).toEqual({ action: 'wait', surface: 'desktop', ms: 0, note: LEFT_OUT_NOTE });
+    expect(skill.steps[0]).toEqual({ action: 'wait', surface: 'desktop', ms: 0, leftOut: true, note: LEFT_OUT_NOTE });
     expect(skill.steps[1]!.action).toBe('click');
     expect(LEFT_OUT_NOTE).toBe('a step in an app on the never-watch list was left out');
   });

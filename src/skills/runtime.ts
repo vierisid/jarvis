@@ -162,6 +162,12 @@ export function validateSteps(steps: SkillStep[]): string | null {
 
 const EMPTY: SkillSurface = { nodes: [] };
 
+/** The code of a run stopped at a step left out as never-watched (review3 S2). */
+export const SKILL_STEP_LEFT_OUT = 'SKILL_STEP_LEFT_OUT';
+const LEFT_OUT_DETAIL = 'stopped here: this step was done in an app or on a site on the never-watch list when the skill was recorded, '
+  + 'so it was left out and nothing of it was done. The steps after it were not run. Tell the user they can do that part themselves '
+  + 'and then run the rest, or record the skill again.';
+
 export async function runSkill(
   skill: Skill,
   callerArgs: Record<string, string>,
@@ -214,6 +220,14 @@ export async function runSkill(
 
     // Asked to stop: this step and the ones after it are not started.
     if (options.signal?.aborted) return { ok: false, steps: results, stoppedAt: i };
+
+    if (step.action === 'wait' && step.leftOut) {
+      // A step left out of the recording as never-watched (review3 S2): the
+      // steps after it are not done without it. Nothing of it was done, and
+      // a later run may go on after it once the person has done that part.
+      await ended(i, step, false, LEFT_OUT_DETAIL, undefined, SKILL_STEP_LEFT_OUT);
+      return { ok: false, steps: results, failedAt: i, resumeAt: i + 1 };
+    }
 
     if (step.action === 'wait') {
       await tell({ index: i, total, phase: 'start', step });

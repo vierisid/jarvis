@@ -152,7 +152,8 @@ export function compileSkill(interactions: RawInteraction[], opts: CompileOption
     } else if (it.action === 'left_out') {
       // A step done in a never-watched app or site (review3 S2): it was not
       // recorded, and the skill says so where it was.
-      steps.push({ action: 'wait', surface: 'desktop', ms: 0, note: LEFT_OUT_NOTE });
+      // A run stops at it (src/skills/runtime.ts).
+      steps.push({ action: 'wait', surface: 'desktop', ms: 0, leftOut: true, note: LEFT_OUT_NOTE });
     }
   }
 

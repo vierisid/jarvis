@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { runSkill, validateSteps, type SkillRuntimeDeps, type SkillSurface } from './runtime.ts';
+import { SKILL_STEP_LEFT_OUT, runSkill, validateSteps, type SkillRuntimeDeps, type SkillSurface } from './runtime.ts';
 import type { Skill, SkillStep } from './types.ts';
 import { surfaceFromUia, type SemanticNode, type SemanticRef } from '../structural/types.ts';
 
@@ -389,5 +389,25 @@ describe('a run that is watched, stopped and gone on with', () => {
     const refused = await runSkill(three(), {}, deps, { from: 7 });
     expect(refused).toMatchObject({ ok: false, failedAt: -1 });
     expect(acts.length).toBe(2);
+  });
+});
+
+// review3 S2 (coordinator, 11 Dec 2026): a step left out of a recording as
+// never-watched stops a run there; the steps after it are not done without it.
+describe('a step left out as never-watched', () => {
+  it('stops the run there and says why, and a later run may go on after it', async () => {
+    const { deps, raws } = scriptedDeps([{ nodes: [] }]);
+    const s = skill([
+      { action: 'press_keys', value: 'ctrl,c' },
+      { action: 'wait', surface: 'desktop', ms: 0, leftOut: true, note: 'a step in an app on the never-watch list was left out' },
+      { action: 'press_keys', value: 'ctrl,v' },
+    ]);
+    const r = await runSkill(s, {}, { ...deps, sleep: async () => {} });
+    expect(r.ok).toBe(false);
+    expect(r.failedAt).toBe(1);
+    expect(r.resumeAt).toBe(2);
+    expect(raws).toEqual([['desktop', 'press_keys', 'ctrl,c']]);
+    expect(r.steps[1]).toMatchObject({ ok: false, code: SKILL_STEP_LEFT_OUT });
+    expect(r.steps[1]!.detail).toContain('never-watch list');
   });
 });
