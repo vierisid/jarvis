@@ -145,6 +145,17 @@ describe('typed desktop outcomes', () => {
     const err = await rejection(() => routeToSidecarAction(mac.id, 'type_text', { text: 'hello' }, 'desktop'));
     expect(err).toMatchObject({ outcome: { status: 'error', code: 'DESKTOP_NEVER_WATCHED', effect: 'not_started' } });
     expect(String((err as Error).message)).toContain('That is an app or site you told me never to watch, so I do nothing there.');
+    // The brain's own directive rides beside it, to be placed after the frame (review4 D5).
+    expect(String(err.trustedTrailer)).toContain('never-watch list');
+    expect(String(err.trustedTrailer)).toContain('Do not act there by any tool or route');
+  });
+
+  test('no other failure carries a trailer', async () => {
+    setSidecarManagerRef(stubManager([mac], async () => {
+      throw new SidecarRPCError('DESKTOP_POINTER_REFUSED', 'pointer_action refused: nothing was done.');
+    }));
+    const err = await rejection(() => routeToSidecarAction(mac.id, 'pointer_action', { fx: 0.5, fy: 0.5 }, 'desktop'));
+    expect(err.trustedTrailer ?? '').toBe('');
   });
 
   test('a reviewed browser action refused for a superseded snapshot is not started (#676)', async () => {

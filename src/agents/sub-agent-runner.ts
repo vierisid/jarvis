@@ -649,7 +649,7 @@ async function executeTool(
       const category = failing?.category;
       if (authorityCtx && isTaintSourceTool(toolCall.name, category)) authorityCtx.taint.add(toolCall.name);
       return { text: markUntrustedToolFailure(toolCall.name, category, err.message, MAX_TOOL_RESULT_CHARS,
-        failing?.failureIsOutsideContent === true), failed: true };
+        failing?.failureIsOutsideContent === true) + err.trustedTrailer, failed: true };
     }
     const message = err instanceof Error ? err.message : String(err);
     // And the same for a plain Error on a tool that declares its failures as

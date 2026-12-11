@@ -485,8 +485,13 @@ export class DeferredExecutor {
         this.approvalManager.markExecuted(requestId, receipt, 'failed');
         this.logReceipt(request, true, null, 'failed');
       }
-      this.onResult?.(requestId, request, errorStr);
-      return { claimed: true, result: errorStr, failed: true };
+      // A refusal can carry the brain's own directive (review4 D5): handed over
+      // separately, as a return's trailer is, and kept off the row (#829).
+      const trailer = err instanceof ActionOutcomeError ? err.trustedTrailer : '';
+      this.onResult?.(requestId, request, errorStr + trailer);
+      return trailer
+        ? { claimed: true, result: errorStr + trailer, outside: errorStr, trailer, failed: true }
+        : { claimed: true, result: errorStr, failed: true };
     }
   }
 

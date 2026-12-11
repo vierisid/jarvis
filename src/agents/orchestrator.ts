@@ -2336,7 +2336,8 @@ export class AgentOrchestrator {
           }
           if (receipt.failed && tool?.failureIsOutsideContent === true) {
             this.noteTaint(toolCall.name, tool?.category);
-            return markUntrustedToolFailure(toolCall.name, tool?.category, receipt.result, MAX_TOOL_RESULT_CHARS, true);
+            return markUntrustedToolFailure(toolCall.name, tool?.category, receipt.outside ?? receipt.result, MAX_TOOL_RESULT_CHARS, true)
+              + (receipt.trailer ?? '');
           }
           // A picture (#709): the blocks, sized, capped (#876) and framed exactly
           // as the ungated path below hands them over, rather than the receipt's text
@@ -2498,7 +2499,7 @@ export class AgentOrchestrator {
         const category = failing?.category;
         this.noteTaint(toolCall.name, category);
         return markUntrustedToolFailure(toolCall.name, category, err.message, MAX_TOOL_RESULT_CHARS,
-          failing?.failureIsOutsideContent === true);
+          failing?.failureIsOutsideContent === true) + err.trustedTrailer;
       }
       const message = err instanceof Error ? err.message : String(err);
       // A PLAIN Error never reached the framing step at all: this branch is the
@@ -2728,7 +2729,7 @@ export class AgentOrchestrator {
       if (err instanceof ActionOutcomeError) {
         this.noteTaint(name, tool?.category);
         return markUntrustedToolFailure(name, tool?.category, err.message, MAX_TOOL_RESULT_CHARS,
-          tool?.failureIsOutsideContent === true);
+          tool?.failureIsOutsideContent === true) + err.trustedTrailer;
       }
       const message = err instanceof Error ? err.message : String(err);
       // The realtime path, same shape and the same reasoning as the text path's

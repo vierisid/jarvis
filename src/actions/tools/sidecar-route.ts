@@ -97,6 +97,23 @@ let sidecarManager: SidecarManager | null = null;
  * person said never to watch (owner, 11 Dec 2026). The sidecar asks before any
  * input (`sidecar/desktop_never.go`); its message is the reason to report.
  */
+export const DESKTOP_NEVER_WATCHED = 'DESKTOP_NEVER_WATCHED';
+
+/**
+ * What the model is told to do about a `DESKTOP_NEVER_WATCHED` refusal, in the
+ * brain's own words (review4 D5). The sidecar's sentence reaches the model
+ * inside a frame whose preamble says not to follow it; this goes after the
+ * frame, as `launchDirective` does for desktop_launch_app (#708).
+ */
+export const NEVER_WATCHED_DIRECTIVE = '\n\n[never watch] The person put that app or site on their never-watch list. '
+  + 'Do not act there by any tool or route: do not retry, do not bring it forward and try again, do not type or '
+  + 'press keys into it with a command or the clipboard. Tell the user it is on their never-watch list and stop.';
+
+/** The typed failure for an action refused in a never-watched app or site, with the directive. */
+export function neverWatchedFailure(message: string): ActionOutcomeError {
+  return new ActionOutcomeError({ status: 'error', code: DESKTOP_NEVER_WATCHED, message, effect: 'not_started' }, NEVER_WATCHED_DIRECTIVE);
+}
+
 const NOT_STARTED_RPC_CODES = new Set([
   'DESKTOP_INVALID_KEYS', 'DESKTOP_STALE_ELEMENT', 'DESKTOP_TARGET_OBSCURED', 'DESKTOP_TARGET_UNREACHABLE',
   'DESKTOP_POINTER_REFUSED', 'BROWSER_SNAPSHOT_SUPERSEDED', 'BROWSER_ACTION_REFUSED', 'DESKTOP_NEVER_WATCHED',
@@ -559,7 +576,10 @@ async function dispatchToSidecar(
   const fail = (status: ActionFailure['status'], code: string, message: string,
     effect: ActionFailure['effect'] = 'not_started'): SidecarDispatch => {
     failedToolResult(undefined);
-    if (typedErrors) throw new ActionOutcomeError({ status, code, message, effect });
+    if (typedErrors) {
+      if (code === DESKTOP_NEVER_WATCHED) throw neverWatchedFailure(message);
+      throw new ActionOutcomeError({ status, code, message, effect });
+    }
     return { kind: 'message', text: message, code };
   };
   if (!sidecarManager) {
