@@ -887,6 +887,41 @@ describe('ContextTracker - an error on screen fires once', () => {
     expect(events.some(e => e.type === 'error_detected')).toBe(false);
   });
 
+  // Review W4: a rerun that fails differently prints its error below the
+  // first one, which stays in the scrollback.
+  test('a new error below an old one still on screen fires', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bash - Terminal', t0);
+    const both = `${terminal('Error: x is undefined')}\n${terminal('Error: y is not defined')}`;
+    const second = tracker.processCapture('c2', both, 'bash - Terminal', t0 + 45_000);
+    const fired = second.events.filter(e => e.type === 'error_detected');
+    expect(fired).toHaveLength(1);
+    expect(String(fired[0]!.data.errorContext)).toContain('y is not defined');
+    const third = tracker.processCapture('c3', both, 'bash - Terminal', t0 + 90_000);
+    expect(third.events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  // Review W5: terminals retitle themselves with the running command.
+  test('the error goes away in the same app even when the title changed', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bun test - Terminal', t0);
+    tracker.processCapture('c2', '$ clear\n$ ls\nsrc package.json', 'bash - Terminal', t0 + 15_000);
+    const { events } = tracker.processCapture('c3', terminal('Error: x is undefined'), 'bun test - Terminal', t0 + 60_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  // Review W6: OCR reads a digit or a letter differently from one capture to
+  // the next.
+  test('OCR jitter in the digits or spacing of the line is not a new error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', 'Error: request failed after 3 tries\n    at run (src/app.ts:12:5)', 'bash - Terminal', t0);
+    const { events } = tracker.processCapture('c2', 'Error:  request  failed after 8 tries\n    at run (src/app.ts:12:5)', 'bash - Terminal', t0 + 45_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
   test('what changes elsewhere on the screen does not make it a new error', () => {
     const tracker = new ContextTracker(testConfig);
     const t0 = Date.now();

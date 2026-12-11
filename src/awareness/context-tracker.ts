@@ -32,6 +32,28 @@ const URL_PATTERN = /https?:\/\/[^\s<>"{}|\\^`[\]]+/;
 // File path patterns
 const FILE_PATH_PATTERN = /(?:\/[\w.-]+){2,}(?:\.\w+)?|[A-Z]:\\[\w\\.-]+/;
 
+/**
+ * Every error on screen: each match of `pattern`, keyed by its own line (or
+ * up to 80 characters each side of it on a long line), so what changes on
+ * other lines does not make it a new error. The key is lower case, with
+ * whitespace collapsed and digits as '#', so OCR jitter in a count, a line
+ * number or a clock does not either (review W6).
+ */
+function errorLines(text: string, pattern: RegExp): Array<{ key: string; text: string; index: number }> {
+  const out: Array<{ key: string; text: string; index: number }> = [];
+  for (const m of text.matchAll(new RegExp(pattern.source, 'gi'))) {
+    const idx = m.index ?? 0;
+    const lineStart = text.lastIndexOf('\n', idx) + 1;
+    const nl = text.indexOf('\n', idx);
+    const lineEnd = nl < 0 ? text.length : nl;
+    const key = text
+      .slice(Math.max(lineStart, idx - 80), Math.min(lineEnd, idx + m[0].length + 80))
+      .toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+    if (!out.some(e => e.key === key)) out.push({ key, text: m[0], index: idx });
+  }
+  return out;
+}
+
 export class ContextTracker {
   private config: AwarenessConfig;
   private currentContext: ScreenContext | null = null;
@@ -44,9 +66,8 @@ export class ContextTracker {
   private lastActivityTimestamp: number = 0;
   private lastErrorText: string = '';
   private lastErrorTimestamp: number = 0;
-  /** The error last reported (its line on screen) and the window it was in. */
-  private lastErrorKey: string = '';
-  private lastErrorWindow: string = '';
+  /** Per app, the error lines (errorLines keys) already reported and still on screen. */
+  private seenErrorKeys = new Map<string, Set<string>>();
   private stuckReported: boolean = false;
   /** Full-text OCR hash, used only for redundancy (see processCapture). */
   private lastFullOcrHash: string = '';
@@ -247,32 +268,33 @@ export class ContextTracker {
     // Weak errors only fire if there's confirming context (stack trace, etc.)
     const errorMatch = strongMatch ?? (weakMatch && ERROR_CONFIRM_PATTERN.test(filteredOcrText) ? weakMatch : null);
 
-    const errorWindow = `${appName}\u0000${windowTitle}`;
-    if (errorMatch) {
-      const idx = filteredOcrText.indexOf(errorMatch[0]);
-      const errorContext = filteredOcrText.slice(Math.max(0, idx - 100), idx + 200);
-      // Which error this is: its own line, or up to 80 characters each side
-      // of it on a long line. Not errorContext, which runs into the lines
-      // around it and changes whenever anything near it does.
-      const lineStart = filteredOcrText.lastIndexOf('\n', idx) + 1;
-      const lineEnd = filteredOcrText.indexOf('\n', idx) < 0 ? filteredOcrText.length : filteredOcrText.indexOf('\n', idx);
-      const errorKey = filteredOcrText
-        .slice(Math.max(lineStart, idx - 80), Math.min(lineEnd, idx + errorMatch[0].length + 80))
-        .replace(/\s+/g, ' ').trim().toLowerCase();
-
-      // Don't re-fire the same error text within 30 seconds, and fire once
-      // per error on screen, as stuck fires once per stall: the same error
-      // still showing is not a new one. It used to come back every 30 s for
-      // as long as it stayed, each time a vision call with a full screenshot
-      // (Windows test, 11 Dec 2026). A different error, or the same one after
-      // its window showed text without it, is new.
-      const sameError = errorMatch[0].toLowerCase() === this.lastErrorText.toLowerCase();
+    // Fire once per error on screen, as stuck fires once per stall: an error
+    // still showing is not a new one. It used to come back every 30 s for as
+    // long as it stayed, each time a vision call with a full screenshot
+    // (Windows test, 11 Dec 2026). Every error line on screen is keyed, so a
+    // new one below an old one in the scrollback is new (review W4). An
+    // error is forgotten when a capture of the same app, whatever its title
+    // (terminals retitle themselves, W5), has text without it; an empty text
+    // is no reading at all (OCR off or failed), so it ends nothing.
+    const seen = this.seenErrorKeys.get(appName);
+    const onScreen = errorMatch
+      ? errorLines(filteredOcrText, strongMatch ? STRONG_ERROR_PATTERN : WEAK_ERROR_PATTERN)
+      : [];
+    if (seen && (onScreen.length || ocrText.trim())) {
+      const present = new Set(onScreen.map(e => e.key));
+      for (const key of seen) if (!present.has(key)) seen.delete(key);
+    }
+    const fresh = onScreen.find(e => !seen?.has(e.key));
+    if (fresh) {
+      // Don't re-fire the same error text within 30 seconds.
+      const sameError = fresh.text.toLowerCase() === this.lastErrorText.toLowerCase();
       const cooldownExpired = (now - this.lastErrorTimestamp) > 30_000;
-      if ((!sameError || cooldownExpired) && errorKey !== this.lastErrorKey) {
+      if (!sameError || cooldownExpired) {
+        const errorContext = filteredOcrText.slice(Math.max(0, fresh.index - 100), fresh.index + 200);
         events.push({
           type: 'error_detected',
           data: {
-            errorText: errorMatch[0],
+            errorText: fresh.text,
             errorContext: errorContext.trim(),
             appName,
             windowTitle,
@@ -280,15 +302,12 @@ export class ContextTracker {
           timestamp: now,
         });
 
-        this.lastErrorText = errorMatch[0];
+        this.lastErrorText = fresh.text;
         this.lastErrorTimestamp = now;
-        this.lastErrorKey = errorKey;
-        this.lastErrorWindow = errorWindow;
+        const keys = seen ?? new Set<string>();
+        for (const e of onScreen) keys.add(e.key);
+        this.seenErrorKeys.set(appName, keys);
       }
-    } else if (errorWindow === this.lastErrorWindow && ocrText.trim()) {
-      // The error's window was read and the error is gone from it. An empty
-      // text is no reading at all (OCR off or failed), so it ends nothing.
-      this.lastErrorKey = '';
     }
 
     // Build context object
