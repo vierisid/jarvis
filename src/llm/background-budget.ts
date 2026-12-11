@@ -146,6 +146,22 @@ function admissionMode(): 'governed' | 'foreground' | 'unmanaged' {
   return currentOrigin() === 'background' ? 'governed' : 'unmanaged';
 }
 
+/**
+ * Whether any request went out to a provider inside a call: a caller that
+ * counts what it sent (awareness's daily vision cap, review 7b X2) runs its
+ * call under noteTransports and reads `sent` afterwards. A BackgroundThrottled
+ * from a retry or a failover after a first transport does not mean nothing
+ * was sent; this does.
+ */
+const transportNotes = new AsyncLocalStorage<{ sent: boolean }>();
+export function noteTransports<T>(note: { sent: boolean }, fn: () => T): T {
+  return transportNotes.run(note, fn);
+}
+function transportStarted(): void {
+  const note = transportNotes.getStore();
+  if (note) note.sent = true;
+}
+
 /** A provider-internal retry is another transport, not part of the first reservation. */
 function acquireProviderLease(governor: BackgroundBudget, messages: LLMMessage[], options?: LLMOptions) {
   let lease = governor.acquire(messages, options);
@@ -155,8 +171,10 @@ function acquireProviderLease(governor: BackgroundBudget, messages: LLMMessage[]
     lease.release();
     retryOptions.checkDeadline?.();
     lease = governor.acquire(messages, retryOptions);
+    transportStarted();
     return { ...lease.options, reserveRetry };
   };
+  transportStarted();
   return { options: { ...lease.options, reserveRetry }, release: () => lease.release() };
 }
 
@@ -165,6 +183,7 @@ export async function backgroundChat(provider: LLMProvider, messages: LLMMessage
   const governor = mode === 'governed' ? budget : null;
   if (!governor) {
     const release = mode === 'foreground' ? budget?.foregroundStarted() : undefined;
+    transportStarted();
     try { return await provider.chat(messages, options); } finally { release?.(); }
   }
   const lease = acquireProviderLease(governor, messages, options);
@@ -178,6 +197,7 @@ export async function* backgroundStream(provider: LLMProvider, messages: LLMMess
   const governor = mode === 'governed' ? budget : null;
   if (!governor) {
     const release = mode === 'foreground' ? budget?.foregroundStarted() : undefined;
+    transportStarted();
     try { yield* provider.stream(messages, options); } finally { release?.(); }
     return;
   }

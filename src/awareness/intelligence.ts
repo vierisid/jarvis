@@ -28,7 +28,7 @@ import { runWithOrigin } from '../llm/origin.ts';
 import { AwarenessHeldError } from './history-guard.ts';
 import type { VisionKind, VisionLedger } from './vision-ledger.ts';
 import { COMPACTION_TIMEOUT_MS, decodeShrunkPng, encodeJpeg, MAX_IMAGE_SIDE, SCREENSHOT_COMPACT, tooBigToSend } from '../actions/app-control/image-compact.ts';
-import { BACKGROUND_LIMITS, BackgroundThrottled } from '../llm/background-budget.ts';
+import { BACKGROUND_LIMITS, BackgroundThrottled, noteTransports } from '../llm/background-budget.ts';
 
 /** Which analysis a claimed escalation should run. */
 export type EscalationKind = 'struggle' | 'delta' | 'general';
@@ -212,13 +212,16 @@ export class AwarenessIntelligence {
   ): Promise<string> {
     // Awareness runs on its own schedule, and what it sends is screen content,
     // not anything the person typed (src/llm/origin.ts).
+    const note = { sent: false };
     try {
-      return await runWithOrigin('background', () => this.visionChatUnderOrigin(subsystem, content, maxTokens));
+      return await noteTransports(note, () => runWithOrigin('background', () => this.visionChatUnderOrigin(subsystem, content, maxTokens)));
     } catch (err) {
-      // Only a call that never went out lands here (visionChatUnderOrigin
-      // rethrows those): it is no call against the daily cap.
-      if (token !== undefined) this.forgetClaim(token);
-      console.error(`[Intelligence] ${subsystem} not sent:`, err instanceof Error ? err.message : err);
+      // Only a refusal, awareness held or an abort lands here
+      // (visionChatUnderOrigin rethrows those). It is no call against the
+      // daily cap only when no request at all went out: a retry or failover
+      // refused after a first transport still counts (review 7b X2).
+      if (token !== undefined && !note.sent) this.forgetClaim(token);
+      console.error(`[Intelligence] ${subsystem} ${note.sent ? 'failed' : 'not sent'}:`, err instanceof Error ? err.message : err);
       return '';
     }
   }

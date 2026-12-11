@@ -3,6 +3,10 @@ import { getDb, initDatabase } from '../vault/schema.ts';
 import { AwarenessIntelligence } from './intelligence.ts';
 import { VisionLedger } from './vision-ledger.ts';
 import type { AwarenessEvent, ScreenContext } from './types.ts';
+import { Database } from 'bun:sqlite';
+import { BackgroundBudget, BACKGROUND_LIMITS, setBackgroundBudget } from '../llm/background-budget.ts';
+import { LLMManager } from '../llm/manager.ts';
+import type { LLMOptions, LLMResponse } from '../llm/provider.ts';
 
 const ctx = (over: Partial<ScreenContext> = {}): ScreenContext => ({
   captureId: 'c', timestamp: Date.now(), appName: 'Terminal', windowTitle: 'w',
@@ -150,5 +154,59 @@ describe('Vision ledger rows', () => {
     }
     expect(logged.filter(l => l.includes('SQLITE_BUSY'))).toHaveLength(1);
     expect(logged.filter(l => l.includes('not initialized'))).toHaveLength(0);
+  });
+});
+
+// Review 7b X2: a vision call counts once any request left for a provider,
+// even when a later retry or failover is refused by the background budget.
+// It is released only when nothing at all was sent.
+describe('A vision call counts once a request went out (X2)', () => {
+  beforeEach(() => initDatabase(':memory:'));
+
+  async function managerWith(chat: (options: LLMOptions | undefined, budget: BackgroundBudget) => Promise<LLMResponse>) {
+    const db = new Database(':memory:');
+    const budget = new BackgroundBudget(() => db, BACKGROUND_LIMITS);
+    setBackgroundBudget(budget);
+    const m = new LLMManager();
+    m.registerProvider({
+      name: 'fixture', chat: (_messages: unknown, options?: LLMOptions) => chat(options, budget),
+      stream: async function* () { /* unused */ }, listModels: async () => [],
+    } as never);
+    m.setTierMap({ low: { provider: 'fixture' }, medium: { provider: 'fixture' } });
+    return { m, budget };
+  }
+
+  test('a retry the budget refused after a first transport keeps the call counted', async () => {
+    const { m } = await managerWith(async (options, budget) => {
+      // The first transport went out and failed; the retry is refused (a foreground turn began).
+      budget.foregroundStarted();
+      options!.reserveRetry!(options!);
+      throw new Error('unreachable');
+    });
+    try {
+      const ledger = new VisionLedger(getDb);
+      const i = new AwarenessIntelligence(m, 0, 0, ledger, 5);
+      const claim = i.claimEscalation(ctx(), [ev('error_detected')])!;
+      expect(await i.analyzeGeneral('aGk=', ctx(), claim.token)).toBe('');
+      expect(ledger.countSince(0)).toBe(1);
+    } finally { setBackgroundBudget(null); }
+  });
+
+  test('a call the budget refused before any transport is released', async () => {
+    let calls = 0;
+    const { m, budget } = await managerWith(async () => {
+      calls++;
+      return { content: 'ok', tool_calls: [], model: 'f', finish_reason: 'stop', usage: { input_tokens: 1, output_tokens: 1 } };
+    });
+    try {
+      const ledger = new VisionLedger(getDb);
+      const i = new AwarenessIntelligence(m, 0, 0, ledger, 5);
+      const claim = i.claimEscalation(ctx(), [ev('error_detected')])!;
+      const done = budget.foregroundStarted();
+      expect(await i.analyzeGeneral('aGk=', ctx(), claim.token)).toBe('');
+      done();
+      expect(calls).toBe(0);
+      expect(ledger.countSince(0)).toBe(0);
+    } finally { setBackgroundBudget(null); }
   });
 });
