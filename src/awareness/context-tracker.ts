@@ -24,10 +24,11 @@ const WEAK_ERROR_PATTERN = /\b(error|exception|failed|fatal|crash|denied|refused
 
 // Context that confirms a weak error is real (error codes, build output, HTTP
 // errors, etc.). Stack frames ("at fn (file.js:12:3)") are told apart in
-// code, token by token (frameAt), not here: a pattern for them backtracked
+// code, token by token (frameSpans), not here: a pattern for them backtracked
 // polynomially on a long token after "at" (review 7b X1). Every alternative
-// here is a literal or a bounded run, so a test is linear in the line.
-const ERROR_CONFIRM_PATTERN = /(?:\bline \d+|\.ts:\d+|\.js:\d+|\.py:\d+|\.go:\d+|throw |exit code|status [45]\d{2}|Traceback|^\s+\^|command not found|No such file|permission denied|cannot find module|Module not found|Compilation failed|Build failed|ERR!|npm ERR|error\[\w+\]|✗|✘|returned non-zero|Process exited)/gmi;
+// here is a literal or a bounded run, so a test is linear in the line. No `throw `:
+// it marks source code, not an error on screen (review 7b X5).
+const ERROR_CONFIRM_PATTERN = /(?:\bline \d+|\.ts:\d+|\.js:\d+|\.py:\d+|\.go:\d+|exit code|status [45]\d{2}|Traceback|^\s+\^|command not found|No such file|permission denied|cannot find module|Module not found|Compilation failed|Build failed|ERR!|npm ERR|error\[\w+\]|✗|✘|returned non-zero|Process exited)/gmi;
 
 // Test runners' FAIL and FAILED, in capitals only: case-insensitive, the weak
 // word "failed" confirmed itself ("Your payment failed", review 7 V3).

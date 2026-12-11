@@ -1022,6 +1022,16 @@ describe('ContextTracker - an error on screen fires once', () => {
     }
   });
 
+  // Review 7b X5: `throw ` marks source code, not an error on screen.
+  test('source code with throw near an error word is not an error', () => {
+    const code = [
+      'try {', 'await save(doc);', '} catch (error) {', 'console.error(\'save failed\', error);',
+      'throw new SaveError(\'could not save\');', '}',
+    ].join('\n');
+    const r = new ContextTracker(testConfig).processCapture('c1', code, 'store.ts - Visual Studio Code');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
   test('a capital FAIL confirms within 3 lines, not further', () => {
     const near = 'we hit a timeout on the vendor API again\nok\nCI is red, FAIL on main';
     const far = 'we hit a timeout on the vendor API again\nok\nlooking\nstill\nCI is red, FAIL on main';
