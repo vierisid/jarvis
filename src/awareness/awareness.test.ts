@@ -1010,6 +1010,25 @@ describe('ContextTracker - an error on screen fires once', () => {
 
   // Review 7 V3: in a mail list "failed" confirmed itself, and "that ... 15:58"
   // or "Chat 15:58" passed for a stack frame.
+  // Review 7b X4: no confirmation may be the weak word's own text, and a
+  // capital FAIL confirms only within 3 lines.
+  test('a weak word inside a confirming phrase does not confirm itself', () => {
+    for (const [screen, title] of [
+      ['#general\nMarco: tried to open the shared folder, permission denied lol\nAnna: :(', 'general - Slack'],
+      ['Inbox\nRe: compilation failed on my laptop too\nPromotions', 'Inbox - Mail'],
+    ] as const) {
+      const r = new ContextTracker(testConfig).processCapture('c1', screen, title);
+      expect(r.events.filter(e => e.type === 'error_detected').map(e => e.data.errorText)).toEqual([]);
+    }
+  });
+
+  test('a capital FAIL confirms within 3 lines, not further', () => {
+    const near = 'we hit a timeout on the vendor API again\nok\nCI is red, FAIL on main';
+    const far = 'we hit a timeout on the vendor API again\nok\nlooking\nstill\nCI is red, FAIL on main';
+    expect(new ContextTracker(testConfig).processCapture('c1', near, 'dev - Slack').events.some(e => e.type === 'error_detected')).toBe(true);
+    expect(new ContextTracker(testConfig).processCapture('c1', far, 'dev - Slack').events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
   test('mail list rows are not errors', () => {
     const rows = [
       'Mail Delivery Subsystem\nMail delivery failed: returning message to sender\nyesterday',

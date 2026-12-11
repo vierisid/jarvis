@@ -45,6 +45,8 @@ const FILE_PATH_PATTERN = /(?:\/[\w.-]+){2,}(?:\.\w+)?|[A-Z]:\\[\w\\.-]+/;
 /** How many lines above and below a weak error word its confirmation may be. */
 const CONFIRM_LINES_ABOVE = 2;
 const CONFIRM_LINES_BELOW = 20;
+/** How many lines above and below a capital FAIL/FAILED confirms (review 7b X4). */
+const FAIL_LINES = 3;
 
 /** The longest token after "at" read as a stack frame's place: longer is no file:line. */
 const FRAME_TOKEN_MAX = 300;
@@ -140,18 +142,25 @@ class ErrorScreen {
    * confirmed: by a confirming span from 2 lines above it to 20 below (owner
    * AW2, review 7 V2: bun test and soft-wrapped Node errors put the frame
    * several lines below the message; anywhere on the screen, a mail subject
-   * and a clock made an error), or by a capital FAIL/FAILED there that is not
-   * the word itself.
+   * and a clock made an error), or by a capital FAIL/FAILED within 3 lines (a
+   * runner's summary sits by its failure; further off it is another mail or
+   * chat row, review 7b X4). No confirmation may be the word itself: "permission
+   * denied" does not confirm its "denied", nor "Compilation failed" its
+   * "failed" (X4).
    */
   confirmed(index: number, length: number, line: number): boolean {
-    const from = Math.max(0, line - CONFIRM_LINES_ABOVE);
-    const to = Math.min(this.starts.length - 1, line + CONFIRM_LINES_BELOW);
-    if (this.confirmBefore[to + 1]! - this.confirmBefore[from]! > 0) return true;
-    const failLines = this.failBefore[to + 1]! - this.failBefore[from]!;
-    if (failLines === 0) return false;
-    if (failLines > 1 || !this.fails[line]) return true;
-    // The only FAIL lines is the word's own: it counts when it is not the word itself.
-    return this.fails[line]!.some(([s, e]) => e <= index || s >= index + length);
+    return this.within(this.confirms, this.confirmBefore, index, length, line, CONFIRM_LINES_ABOVE, CONFIRM_LINES_BELOW)
+      || this.within(this.fails, this.failBefore, index, length, line, FAIL_LINES, FAIL_LINES);
+  }
+
+  /** Whether a span of `spans` from `above` lines above `line` to `below` below is not the word at index..index+length. */
+  private within(spans: Array<Span[] | undefined>, before: number[], index: number, length: number, line: number, above: number, below: number): boolean {
+    const from = Math.max(0, line - above);
+    const to = Math.min(this.starts.length - 1, line + below);
+    const own = spans[line];
+    const others = before[to + 1]! - before[from]! - (own ? 1 : 0);
+    if (others > 0) return true;
+    return !!own && own.some(([s, e]) => e <= index || s >= index + length);
   }
 
   /**
