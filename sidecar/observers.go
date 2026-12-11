@@ -264,6 +264,8 @@ var (
 	readClipboardContent  = platformClipboardRead
 	observerCaptureScreen = captureScreenBytes
 	observerActiveWindow  = platformGetActiveWindow
+	// Whether the window in front is this program's own (own_front_*.go).
+	observerOwnFront = platformOwnFront
 )
 
 // ── Screen Observer ──────────────────────────────────────────────────
@@ -357,6 +359,13 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 	if screenObservationHeld() {
 		return
 	}
+	// Jarvis's own window in front (the desktop app, a panel, the notch) is
+	// not somewhere the person went: no picture, no event, so the brain sees
+	// no app switch and no new session (owner decision AW4, 11 Dec 2026).
+	// Asked of the system by process, here and again after the capture.
+	if observerOwnFront() {
+		return
+	}
 	imageData, err := observerCaptureScreen()
 	if err != nil {
 		// Not allowed is a state, not a failure of this try: said once, not
@@ -425,6 +434,10 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 			_ = os.Remove(imagePath)
 		}
 		log.Printf("[screen] capture #%d dropped: looking away", captureId)
+		return
+	}
+	if observerOwnFront() {
+		_ = os.Remove(imagePath)
 		return
 	}
 
@@ -537,6 +550,10 @@ func (o *WindowObserver) poll(ctx context.Context, send EventSender) {
 	// Looking away (notch_where.go): the title of a window nobody is to read
 	// is not read out either.
 	if notchWhere.Look() != notchLooking {
+		return
+	}
+	// Jarvis's own window is not a change of window (AW4, as in capture).
+	if observerOwnFront() {
 		return
 	}
 	appName, windowTitle := observerActiveWindow()
