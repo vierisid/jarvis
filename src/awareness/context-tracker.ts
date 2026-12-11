@@ -44,6 +44,9 @@ export class ContextTracker {
   private lastActivityTimestamp: number = 0;
   private lastErrorText: string = '';
   private lastErrorTimestamp: number = 0;
+  /** The error last reported (its line on screen) and the window it was in. */
+  private lastErrorKey: string = '';
+  private lastErrorWindow: string = '';
   private stuckReported: boolean = false;
   /** Full-text OCR hash, used only for redundancy (see processCapture). */
   private lastFullOcrHash: string = '';
@@ -244,15 +247,28 @@ export class ContextTracker {
     // Weak errors only fire if there's confirming context (stack trace, etc.)
     const errorMatch = strongMatch ?? (weakMatch && ERROR_CONFIRM_PATTERN.test(filteredOcrText) ? weakMatch : null);
 
+    const errorWindow = `${appName}\u0000${windowTitle}`;
     if (errorMatch) {
-      // Cooldown: don't re-fire same error text within 30 seconds
+      const idx = filteredOcrText.indexOf(errorMatch[0]);
+      const errorContext = filteredOcrText.slice(Math.max(0, idx - 100), idx + 200);
+      // Which error this is: its own line, or up to 80 characters each side
+      // of it on a long line. Not errorContext, which runs into the lines
+      // around it and changes whenever anything near it does.
+      const lineStart = filteredOcrText.lastIndexOf('\n', idx) + 1;
+      const lineEnd = filteredOcrText.indexOf('\n', idx) < 0 ? filteredOcrText.length : filteredOcrText.indexOf('\n', idx);
+      const errorKey = filteredOcrText
+        .slice(Math.max(lineStart, idx - 80), Math.min(lineEnd, idx + errorMatch[0].length + 80))
+        .replace(/\s+/g, ' ').trim().toLowerCase();
+
+      // Don't re-fire the same error text within 30 seconds, and fire once
+      // per error on screen, as stuck fires once per stall: the same error
+      // still showing is not a new one. It used to come back every 30 s for
+      // as long as it stayed, each time a vision call with a full screenshot
+      // (Windows test, 11 Dec 2026). A different error, or the same one after
+      // its window showed text without it, is new.
       const sameError = errorMatch[0].toLowerCase() === this.lastErrorText.toLowerCase();
       const cooldownExpired = (now - this.lastErrorTimestamp) > 30_000;
-
-      if (!sameError || cooldownExpired) {
-        const idx = filteredOcrText.indexOf(errorMatch[0]);
-        const errorContext = filteredOcrText.slice(Math.max(0, idx - 100), idx + 200);
-
+      if ((!sameError || cooldownExpired) && errorKey !== this.lastErrorKey) {
         events.push({
           type: 'error_detected',
           data: {
@@ -266,7 +282,13 @@ export class ContextTracker {
 
         this.lastErrorText = errorMatch[0];
         this.lastErrorTimestamp = now;
+        this.lastErrorKey = errorKey;
+        this.lastErrorWindow = errorWindow;
       }
+    } else if (errorWindow === this.lastErrorWindow && ocrText.trim()) {
+      // The error's window was read and the error is gone from it. An empty
+      // text is no reading at all (OCR off or failed), so it ends nothing.
+      this.lastErrorKey = '';
     }
 
     // Build context object

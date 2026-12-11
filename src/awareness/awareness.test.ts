@@ -786,6 +786,75 @@ describe('ContextTracker — stuck fires once per episode', () => {
   });
 });
 
+describe('ContextTracker - an error on screen fires once', () => {
+  beforeEach(() => initDatabase(':memory:'));
+
+  const terminal = (error: string, tail = '') =>
+    `$ bun test\n${error}\n    at run (src/app.ts:12:5)\n${tail}`;
+
+  // Windows test, 11 Dec 2026: a terminal with one failure on it stayed in
+  // front, and error_detected came back every 30 s for as long as it did. Each
+  // one is a vision call with a full screenshot, which used up the day's
+  // background budget in about 20 minutes.
+  test('the same error still on screen does not fire again, however long it stays', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    let fired = 0;
+    for (let n = 0; n < 12; n++) {
+      const { events } = tracker.processCapture(`c${n}`, terminal('Error: x is undefined'), 'bash - Terminal', t0 + n * 45_000);
+      fired += events.filter(e => e.type === 'error_detected').length;
+    }
+    expect(fired).toBe(1);
+  });
+
+  test('a different error is a new one', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bash - Terminal', t0);
+    const { events } = tracker.processCapture('c2', terminal('Error: y is not defined'), 'bash - Terminal', t0 + 45_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  test('an error that went away and came back is a new one', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bash - Terminal', t0);
+    tracker.processCapture('c2', '$ clear\n$ bun test\n12 pass', 'bash - Terminal', t0 + 15_000);
+    const { events } = tracker.processCapture('c3', terminal('Error: x is undefined'), 'bash - Terminal', t0 + 45_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  test('a capture whose text could not be read does not end the error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bash - Terminal', t0);
+    tracker.processCapture('c2', '', 'bash - Terminal', t0 + 15_000);
+    const { events } = tracker.processCapture('c3', terminal('Error: x is undefined'), 'bash - Terminal', t0 + 45_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  test('what changes elsewhere on the screen does not make it a new error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    let fired = 0;
+    for (let n = 0; n < 6; n++) {
+      const screen = `${terminal('Error: x is undefined')}\nspinner ${'|/-\\'[n % 4]} ${n * 15}s elapsed\n${'other line '.repeat(n)}`;
+      const { events } = tracker.processCapture(`c${n}`, screen, 'bash - Terminal', t0 + n * 45_000);
+      fired += events.filter(e => e.type === 'error_detected').length;
+    }
+    expect(fired).toBe(1);
+  });
+
+  test('looking at another window and back is not a new error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bash - Terminal', t0);
+    tracker.processCapture('c2', 'Inbox (3) - Mail', 'Inbox - Mail', t0 + 15_000);
+    const { events } = tracker.processCapture('c3', terminal('Error: x is undefined'), 'bash - Terminal', t0 + 60_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+});
+
 describe('ContextTracker — redundancy uses the full OCR text', () => {
   beforeEach(() => initDatabase(':memory:'));
 
