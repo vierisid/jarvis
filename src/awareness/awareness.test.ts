@@ -954,6 +954,56 @@ describe('ContextTracker - an error on screen fires once', () => {
     expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
   });
 
+  test('a weak error word with its confirmation on the same line or the line before is an error', () => {
+    for (const screen of ['$ make\nbuild error, exit code 2\n$', '$ make\nexit code 2\nbuild error\n$']) {
+      const r = new ContextTracker(testConfig).processCapture('c1', screen, 'bash - Terminal');
+      expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
+    }
+  });
+
+  // Review 7 V2: real runners put the stack frame several lines below the
+  // message. bun test output as OCR gives it (indentation gone, so the caret
+  // line is a bare '^'), and a Node error the terminal soft-wrapped.
+  test('bun test output with the frame lines below the message is an error', () => {
+    const screen = [
+      'src/x.test.ts:', '1 | import { test, expect } from \'bun:test\';', '2 | test(\'adds\', () => {',
+      '3 | expect(1 + 1).toEqual(3);', '^', 'error: expect(received).toEqual(expected)',
+      'Expected: 3', 'Received: 2', 'at <anonymous> (/home/dev/x/src/x.test.ts:3:17)',
+      '(fail) adds [0.21ms]', '0 pass', '1 fail',
+    ].join('\n');
+    const r = new ContextTracker(testConfig).processCapture('c1', screen, 'bash - Terminal');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  test('a soft-wrapped Node error with its frames lines below is an error', () => {
+    const screen = [
+      '$ node server.js',
+      'Error: connect to the database at db.internal port 5432 was refused because the',
+      'server is not accepting connections right now, please check',
+      'the configuration',
+      'at Socket.connect (/home/dev/app/node_modules/pg/lib/conn.js:88:10)',
+      'at main (/home/dev/app/server.js:12:3)',
+    ].join('\n');
+    const r = new ContextTracker(testConfig).processCapture('c1', screen, 'bash - Terminal');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  // Review 7 V3: in a mail list "failed" confirmed itself, and "that ... 15:58"
+  // or "Chat 15:58" passed for a stack frame.
+  test('mail list rows are not errors', () => {
+    const rows = [
+      'Mail Delivery Subsystem\nMail delivery failed: returning message to sender\nyesterday',
+      'PayPal\nYour payment failed\n14:02',
+      'Kuroi\nqbittorrent error on dietpi\nLooks like that package broke 15:58',
+      'Sync error report\nTeam Chat 15:58',
+      'Inbox\nSoluzione apt qbittorrent error dietpi\nmeeting at noon, 15:58\nOnline 5 people',
+    ];
+    for (const row of [...rows, rows.join('\n')]) {
+      const r = new ContextTracker(testConfig).processCapture('c1', `Inbox\n${row}\nPromotions`, 'Inbox - Mail');
+      expect(r.events.filter(e => e.type === 'error_detected').map(e => e.data.errorContext)).toEqual([]);
+    }
+  });
+
   // Review W4: a rerun that fails differently prints its error below the
   // first one, which stays in the scrollback.
   test('a new error below an old one still on screen fires', () => {

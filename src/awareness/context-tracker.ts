@@ -23,7 +23,11 @@ const STRONG_ERROR_PATTERN = /\b(traceback|segfault|SIGSEGV|SIGABRT|panic|undefi
 const WEAK_ERROR_PATTERN = /\b(error|exception|failed|fatal|crash|denied|refused|timeout|ENOENT|EACCES|ECONNREFUSED)\b/i;
 
 // Context that confirms a weak error is real (stack traces, error codes, build output, HTTP errors, etc.)
-const ERROR_CONFIRM_PATTERN = /(?:at .+:\d+|line \d+|\.ts:\d+|\.js:\d+|\.py:\d+|\.go:\d+|throw |exit code|status [45]\d{2}|Traceback|^\s+\^|command not found|No such file|permission denied|cannot find module|Module not found|Compilation failed|Build failed|ERR!|npm ERR|error\[\w+\]|✗|✘|FAIL|FAILED|returned non-zero|Process exited)/mi;
+const ERROR_CONFIRM_PATTERN = /(?:\bat\s+(?:[^\s(]+\s*)?\(?(?:[^\s()]*[\/\\][^\s()]*|[^\s():]+\.[A-Za-z]\w*):\d+|\bline \d+|\.ts:\d+|\.js:\d+|\.py:\d+|\.go:\d+|throw |exit code|status [45]\d{2}|Traceback|^\s+\^|command not found|No such file|permission denied|cannot find module|Module not found|Compilation failed|Build failed|ERR!|npm ERR|error\[\w+\]|✗|✘|returned non-zero|Process exited)/mi;
+
+// Test runners' FAIL and FAILED, in capitals only: case-insensitive, the weak
+// word "failed" confirmed itself ("Your payment failed", review 7 V3).
+const UPPER_FAIL_PATTERN = /\bFAIL(?:ED)?\b/;
 
 // JARVIS own log lines — filter these out from error detection
 const JARVIS_LOG_PREFIX = /\[(CaptureEngine|ObserverManager|file-watcher|clipboard|processes|notifications|email|calendar|Daemon|ServiceRegistry|AgentService|WSService|OCREngine|Awareness|DesktopController|Executor|HealthMonitor|ChannelManager|TelegramAdapter|BackgroundAgent|WebSocketServer|EventReactor|Orchestrator|ChannelService|ObserverService)\]/;
@@ -41,11 +45,11 @@ const FILE_PATH_PATTERN = /(?:\/[\w.-]+){2,}(?:\.\w+)?|[A-Z]:\\[\w\\.-]+/;
  * whitespace collapsed and digits as '#', so OCR jitter in a count, a line
  * number or a clock does not either (review W6).
  */
-function errorLines(text: string, pattern: RegExp, accept: (index: number) => boolean = () => true): Array<{ key: string; text: string; index: number }> {
+function errorLines(text: string, pattern: RegExp, accept: (index: number, length: number) => boolean = () => true): Array<{ key: string; text: string; index: number }> {
   const out: Array<{ key: string; text: string; index: number }> = [];
   for (const m of text.matchAll(new RegExp(pattern.source, 'gi'))) {
     const idx = m.index ?? 0;
-    if (!accept(idx)) continue;
+    if (!accept(idx, m[0].length)) continue;
     const lineStart = text.lastIndexOf('\n', idx) + 1;
     const nl = text.indexOf('\n', idx);
     const lineEnd = nl < 0 ? text.length : nl;
@@ -57,12 +61,26 @@ function errorLines(text: string, pattern: RegExp, accept: (index: number) => bo
   return out;
 }
 
-/** Whether ERROR_CONFIRM_PATTERN is on the line at `index`, or the line before or after it. */
-function confirmedNear(text: string, index: number): boolean {
-  const start = text.lastIndexOf('\n', text.lastIndexOf('\n', index) - 1) + 1;
+/** How many lines above and below a weak error word its confirmation may be. */
+const CONFIRM_LINES_ABOVE = 2;
+const CONFIRM_LINES_BELOW = 20;
+
+/**
+ * Whether a weak error word at `index` (`length` long) is confirmed: by
+ * ERROR_CONFIRM_PATTERN from 2 lines above it to 20 below (owner AW2, review 7
+ * V2: bun test and soft-wrapped Node errors put the frame several lines
+ * below the message; anywhere on the screen, a mail subject and a clock made
+ * an error), or by a capital FAIL/FAILED there that is not the word itself.
+ */
+function confirmedNear(text: string, index: number, length: number): boolean {
+  let start = text.lastIndexOf('\n', index) + 1;
+  for (let n = 0; n < CONFIRM_LINES_ABOVE && start > 0; n++) start = text.lastIndexOf('\n', start - 2) + 1;
   let end = index;
-  for (let n = 0; n < 2 && end >= 0; n++) end = text.indexOf('\n', end + 1);
-  return ERROR_CONFIRM_PATTERN.test(text.slice(start, end < 0 ? text.length : end));
+  for (let n = 0; n <= CONFIRM_LINES_BELOW && end >= 0; n++) end = text.indexOf('\n', end + 1);
+  const window = text.slice(start, end < 0 ? text.length : end);
+  if (ERROR_CONFIRM_PATTERN.test(window)) return true;
+  const at = index - start;
+  return UPPER_FAIL_PATTERN.test(window.slice(0, at) + ' '.repeat(length) + window.slice(at + length));
 }
 
 export class ContextTracker {
@@ -279,7 +297,7 @@ export class ContextTracker {
     // their own line or a line next to it (owner decision AW2, 11 Dec 2026):
     // anywhere on the screen, a mail subject with "error" in it and a clock
     // elsewhere made an error.
-    const weakLines = strongMatch ? [] : errorLines(filteredOcrText, WEAK_ERROR_PATTERN, idx => confirmedNear(filteredOcrText, idx));
+    const weakLines = strongMatch ? [] : errorLines(filteredOcrText, WEAK_ERROR_PATTERN, (idx, len) => confirmedNear(filteredOcrText, idx, len));
 
     // Fire once per error on screen, as stuck fires once per stall: an error
     // still showing is not a new one. It used to come back every 30 s for as
