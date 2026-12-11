@@ -208,6 +208,14 @@ try {
       $win = ConvertFrom-WindowLine -Line ([JarvisWin32]::ActiveWindow())
       Write-Output (ConvertTo-Json -InputObject $win -Compress)
     }
+    'front-app' {
+      # The program keys go to, by its process name, for the "never watch"
+      # list (review4 D2).
+      $win = ConvertFrom-WindowLine -Line ([JarvisWin32]::ActiveWindow())
+      $name = ''
+      try { $name = (Get-Process -Id $win.pid -ErrorAction Stop).ProcessName } catch { $name = '' }
+      Write-Output (ConvertTo-Json -InputObject ([PSCustomObject]@{ app = $name; title = $win.title }) -Compress)
+    }
     'list-windows' {
       $wins = @([JarvisWin32]::ListWindows() | ForEach-Object { ConvertFrom-WindowLine -Line $_ })
       Write-Output (ConvertTo-Json -InputObject $wins -Compress)

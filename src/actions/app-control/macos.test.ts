@@ -57,6 +57,14 @@ describe('MacAppController fallback', () => {
     expect(calls[0]!.cmd.slice(0, 3)).toEqual(['osascript', SCRIPT_PATH, 'get-active-window']);
   });
 
+  test('frontApp names the program in front, with or without a window (review4 D2)', async () => {
+    const { ctrl, calls } = controller(() => ({ stdout: '1Password\tQuick Access\n' }));
+    expect(await ctrl.frontApp()).toEqual({ app: '1Password', title: 'Quick Access' });
+    expect(calls[0]!.cmd.slice(0, 3)).toEqual(['osascript', SCRIPT_PATH, 'front-app']);
+    const bare = controller(() => ({ stdout: 'Finder\t\n' }));
+    expect(await bare.ctrl.frontApp()).toEqual({ app: 'Finder', title: '' });
+  });
+
   test('getActiveWindow parses the tab-separated line', async () => {
     const { ctrl } = controller(() => ({ stdout: windowLine(42, true, 'Docs — Draft') }));
     expect(await ctrl.getActiveWindow()).toEqual({

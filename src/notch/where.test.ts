@@ -88,6 +88,20 @@ function harness(options: { watching?: boolean; openEyes?: 'works' | 'desktop of
 
 const notepad = { app: 'notepad', name: 'Notepad', title: 'Untitled - Notepad', look: '', still: false, never: [], icon: 'k1' };
 
+describe('the lists heard are kept for the local desktop path (review4 D2)', () => {
+  test('a list told is kept, also while paused and after the desktop app is gone', async () => {
+    const { __forgetNeverListsForTests, neverListsHeard } = await import('./never-list.ts');
+    __forgetNeverListsForTests();
+    const h = harness();
+    h.sleep(true);
+    h.tell({ ...notepad, never: ['KeePass.exe', 'site:bank.example'] });
+    expect(neverListsHeard()).toEqual(['keepass', 'site:bank.example']);
+    h.gone();
+    expect(neverListsHeard()).toEqual(['keepass', 'site:bank.example']);
+    __forgetNeverListsForTests();
+  });
+});
+
 describe('what a desktop app says about where you are', () => {
   test('is read carefully: a name of one line, a list of plain names, and no title while it looks away', () => {
     expect(parseNotchWhere({ app: 'Notepad.exe', name: ' Note\npad ', title: 'a\tb', look: '', still: true, never: ['Steam.EXE', 'steam', 7, ''], icon: 'k' }))

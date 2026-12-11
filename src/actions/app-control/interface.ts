@@ -44,6 +44,12 @@ export interface AppController {
 
   // Optional extended operations
   launchApp?(executable: string, args?: string): Promise<object>;
+  /**
+   * The program keys and words go to now, by its process name, and its top
+   * window's title: what the "never watch" list is asked about on the local
+   * path (review4 D2). Null when nothing is in front.
+   */
+  frontApp?(): Promise<{ app: string; title: string } | null>;
   closeWindow?(pid: number): Promise<void>;
   dragElement?(from: UIElement, to: UIElement): Promise<void>;
 }

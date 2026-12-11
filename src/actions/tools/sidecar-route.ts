@@ -98,6 +98,8 @@ let sidecarManager: SidecarManager | null = null;
  * input (`sidecar/desktop_never.go`); its message is the reason to report.
  */
 export const DESKTOP_NEVER_WATCHED = 'DESKTOP_NEVER_WATCHED';
+/** The desktop app's own sentence for it (sidecar/desktop_never.go), for the brain's local path to say the same. */
+export const NEVER_WATCHED_WORDS = 'That is an app or site you told me never to watch, so I do nothing there.';
 
 /**
  * What the model is told to do about a `DESKTOP_NEVER_WATCHED` refusal, in the

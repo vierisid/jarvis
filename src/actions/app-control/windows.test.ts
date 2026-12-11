@@ -115,6 +115,14 @@ describe('WindowsAppController fallback', () => {
     expect(cmd).not.toContain('-Command');
   });
 
+  test('frontApp names the program in front by its process name (review4 D2)', async () => {
+    const { ctrl, calls } = controller(() => ({ stdout: '{"app":"KeePass","title":"Vault"}' }));
+    expect(await ctrl.frontApp()).toEqual({ app: 'KeePass', title: 'Vault' });
+    expect(calls[0]!.cmd).toContain('front-app');
+    const none = controller(() => ({ stdout: '{"app":"","title":""}' }));
+    expect(await none.ctrl.frontApp()).toBeNull();
+  });
+
   test('getActiveWindow parses the script JSON', async () => {
     const { ctrl } = controller(() => ({ stdout: windowJson }));
     const win = await ctrl.getActiveWindow();

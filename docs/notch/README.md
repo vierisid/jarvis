@@ -1027,7 +1027,13 @@ again), and one to sleep.
     refuses with `DESKTOP_NEVER_WATCHED`, "That is an app or site you told me
     never to watch, so I do nothing there." Watching switched off, or asleep,
     does not refuse them here: desktop control switched off and the pause
-    already stop them. What only reads (`desktop_screenshot`,
+    already stop them. With no desktop app connected the brain acts on its
+    own machine through its local controller, and asks the lists the desktop
+    apps last told it (`notch/never-list.ts`, kept in memory after a desktop
+    app goes) for the program in front, with the same refusal; with a list and
+    a program in front it cannot tell, it does nothing. After a refusal the
+    agent is told in the brain's own words, outside the frame, not to act
+    there by any route and to tell the person. What only reads (`desktop_screenshot`,
     `desktop_snapshot`, `desktop_list_windows`) is not refused.
 51. **With the notch off none of it runs.** The desktop app starts
     listening only when the brain says the notch is on, and stops again

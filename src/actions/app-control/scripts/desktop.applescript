@@ -15,6 +15,8 @@ on run argv
 	set cmd to item 1 of argv
 	if cmd is "get-active-window" then
 		return activeWindowLine()
+	else if cmd is "front-app" then
+		return frontAppLine()
 	else if cmd is "list-windows" then
 		return listWindowLines()
 	else if cmd is "focus-window" then
@@ -71,6 +73,21 @@ on activeWindowLine()
 	end tell
 	return my windowLine(procPid, procName, true, win)
 end activeWindowLine
+
+-- The program keys go to, and its first window's title if it has one: the
+-- "never watch" list is asked about it (review4 D2). An app with no window
+-- is still the one in front.
+on frontAppLine()
+	tell application "System Events"
+		set frontProc to first application process whose frontmost is true
+		set procName to name of frontProc
+		set winTitle to ""
+		try
+			set winTitle to name of item 1 of (windows of frontProc)
+		end try
+	end tell
+	return my sanitizeField(procName) & tab & my sanitizeField(winTitle)
+end frontAppLine
 
 on listWindowLines()
 	set out to {}

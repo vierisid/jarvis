@@ -9,9 +9,11 @@ import "fmt"
 // for looking, and the agent's tools go on working then (desktop control off
 // and the emergency pause already stop them in the brain).
 //
-// The list lives in this program (notch_where.go), so the brain cannot ask it:
-// each handler asks here before any key, click, pointer move or clipboard
-// write, for the window the input would go to.
+// The list lives in this program (notch_where.go), and only this program knows
+// the window the input would go to: each handler asks here before any key,
+// click or pointer move. The brain keeps the lists it is told
+// (src/notch/never-list.ts) only for its own local desktop path, used when no
+// desktop app is connected.
 
 // desktopNeverWatchedCode marks such a refusal: nothing was done. The daemon
 // reports it as not started (NOT_STARTED_RPC_CODES in

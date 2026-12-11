@@ -159,6 +159,11 @@ export class MacAppController implements AppController {
     return info;
   }
 
+  async frontApp(): Promise<{ app: string; title: string } | null> {
+    const [app = '', title = ''] = (await this.runScript('front-app')).replace(/\r?\n$/, '').split('\t');
+    return app.trim() ? { app: app.trim(), title } : null;
+  }
+
   async getWindowTree(_pid: number): Promise<UIElement[]> {
     throw new Error(`UI element traversal is not available locally on macOS. ${MAC_SIDECAR_HINT}`);
   }

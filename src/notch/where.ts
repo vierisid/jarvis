@@ -29,6 +29,7 @@ import { notchIconUrl } from './protocol.ts';
 import type { NotchBlock, NotchMood, NotchPart, NotchWhereApp } from './protocol.ts';
 import { NotchStageEnded, type NotchStage } from './stage.ts';
 import type { NotchSurface } from './surface.ts';
+import { rememberNeverList } from './never-list.ts';
 
 /** The event a desktop app sends when where you are, or whether it is looking, changes. */
 export const NOTCH_WHERE_EVENT = 'notch.where';
@@ -278,6 +279,8 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
     if (stopped || event.event_type !== NOTCH_WHERE_EVENT) return;
     const read = parseNotchWhere(event.payload);
     if (!read) return;
+    // Kept past this desktop app's going: the local desktop path asks it (never-list.ts).
+    rememberNeverList(sidecarId, read.never);
     // A desktop app just started may speak before it hears of the pause (S11). While asleep or not watching,
     // what it says is taken as held back, whatever it carries: no title, no site, no look is kept.
     const told = read.paused || deps.asleep() || !watchingOn() ? { ...read, title: '', site: '', look: '' as NotchLook, paused: true } : read;
@@ -417,6 +420,7 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
           const current = seen.get(machine);
           if (current && Array.isArray(list)) {
             current.never = [...new Set(list.map(notchNeverEntry).filter(Boolean))];
+            rememberNeverList(machine, current.never);
             const off = current.never.includes(current.app) || notchNeverHasSite(current.never, current.site);
             if (off) current.look = 'never';
             else if (current.look === 'never') current.look = '';

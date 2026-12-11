@@ -14,7 +14,9 @@ import { recordActionVerification, observedWindow } from '../action-verification
 import type { AppController, UIElement, WindowInfo } from '../app-control/interface.ts';
 import { getAppController } from '../app-control/interface.ts';
 import type { ToolDefinition, ToolResult } from './registry.ts';
-import { routeToSidecarAction as routeToSidecar, routeToSidecarActionReply, routeScreenshotToSidecar, routeToSidecarPrepared, resolveToolTarget, captureMachineApprovalGuard, lastScreenPicture } from './sidecar-route.ts';
+import { routeToSidecarAction as routeToSidecar, routeToSidecarActionReply, routeScreenshotToSidecar, routeToSidecarPrepared, resolveToolTarget, captureMachineApprovalGuard, lastScreenPicture, neverWatchedFailure, NEVER_WATCHED_WORDS } from './sidecar-route.ts';
+import { neverListsHeard } from '../../notch/never-list.ts';
+import { notchAppKey } from '../../notch/where.ts';
 import { withTrustedTrailer } from '../../roles/untrusted.ts';
 import { ActionOutcomeError } from '../action-outcome.ts';
 import { WorkflowCancellationError } from '../../workflows/runtime/cancellation-error.ts';
@@ -101,6 +103,40 @@ function isToolDisabled(): string | null {
 
 function getLocalController(): AppController {
   return localControllerFactory();
+}
+
+let localPlatform: NodeJS.Platform | null = null;
+export function __setLocalPlatformForTests(platform: NodeJS.Platform | null): void {
+  localPlatform = platform;
+}
+
+/**
+ * The local path's "never watch" check (review4 D2), before any click, key or
+ * word. With a desktop app connected the desktop app refuses
+ * (sidecar/desktop_never.go); with none, the local controller acts on this
+ * machine and asks no one, so the lists the desktop apps last told are asked
+ * here (notch/never-list.ts). Windows and macOS only: there is no notch on
+ * Linux. Judged by the program in front, where keys and words go; a site on
+ * the list is not matched here, as the site in front is not known locally.
+ * With a list and a program in front that cannot be told, nothing is done.
+ */
+async function refuseLocalNeverWatched(controller: AppController, method: string): Promise<void> {
+  const platform = localPlatform ?? process.platform;
+  if (platform !== 'win32' && platform !== 'darwin') return;
+  const never = neverListsHeard();
+  if (never.length === 0) return;
+  let front: { app: string; title: string } | null = null;
+  try {
+    front = (await controller.frontApp?.()) ?? null;
+  } catch {
+    front = null;
+  }
+  const app = front ? notchAppKey(front.app) : '';
+  if (!app) {
+    throw new ActionOutcomeError({ status: 'blocked', code: 'DESKTOP_FRONT_UNKNOWN', effect: 'not_started',
+      message: `Error: ${method} refused, nothing was done: the app in front could not be told, and the person has apps on their never-watch list.` });
+  }
+  if (never.includes(app)) throw neverWatchedFailure(`Error: ${method} refused, nothing was done: ${NEVER_WATCHED_WORDS}`);
 }
 
 /**
@@ -449,6 +485,7 @@ export const desktopClickTool: ToolDefinition = {
         return unsupportedAction(action);
       }
       const element = withAction(await confirmedLocalElement(controller, params.element_id as number), action);
+      await refuseLocalNeverWatched(controller, 'click_element');
       await controller.clickElement(element);
       return `Clicked element [${params.element_id}] with action "${action}".`;
     }));
@@ -545,9 +582,11 @@ export const desktopTypeTool: ToolDefinition = {
           message: 'Error: line_break "shift_enter" needs the Jarvis desktop app on Windows, and this text has a line break in it, so nothing was typed. '
             + 'Type it one line at a time, pressing shift,enter with desktop_press_keys between the lines.' });
       }
+      await refuseLocalNeverWatched(controller, 'type_text');
       if (elementId !== undefined) {
         await controller.clickElement(await confirmedLocalElement(controller, elementId));
         await Bun.sleep(100);
+        await refuseLocalNeverWatched(controller, 'type_text');
       }
       const text = params.text as string;
       await controller.typeText(text);
@@ -593,6 +632,7 @@ export const desktopPressKeysTool: ToolDefinition = {
     }
     return executeLocal(async (controller) => {
       const keys = normalizeKeys(params.keys as string);
+      await refuseLocalNeverWatched(controller, 'press_keys');
       await controller.pressKeys(keys);
       return `Pressed keys: ${keys.join('+')}`;
     });

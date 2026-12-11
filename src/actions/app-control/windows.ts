@@ -198,6 +198,12 @@ export class WindowsAppController implements AppController {
     return toWindowInfo(await this.runScriptJson<ScriptWindow>('get-active-window'));
   }
 
+  async frontApp(): Promise<{ app: string; title: string } | null> {
+    const raw = await this.runScriptJson<{ app?: unknown; title?: unknown }>('front-app');
+    const app = typeof raw?.app === 'string' ? raw.app : '';
+    return app ? { app, title: typeof raw.title === 'string' ? raw.title : '' } : null;
+  }
+
   async getWindowTree(_pid: number): Promise<UIElement[]> {
     throw new Error(
       'UI element traversal is not available locally on Windows. Run the JARVIS sidecar on this machine ' +
