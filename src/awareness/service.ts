@@ -38,11 +38,18 @@ import {
 } from '../vault/awareness.ts';
 import { createObservation } from '../vault/observations.ts';
 import { getUpcoming } from '../vault/commitments.ts';
-import { generateId } from '../vault/schema.ts';
+import { generateId, getDb } from '../vault/schema.ts';
+import { VisionLedger } from './vision-ledger.ts';
 import { pruneOpportunityObservations } from '../vault/opportunity-observations.ts';
 import { OpportunityDelivery, type DeliverOpportunity } from './opportunity-delivery.ts';
 import { screenIssueKey } from '../failures/interruptions.ts';
 import { isDesktopEnabled } from '../actions/tools/desktop-guard.ts';
+
+/** The vision calls kept in the database (AW1); none when it is not open yet (tests). */
+function visionLedger(): VisionLedger | null {
+  try { return new VisionLedger(getDb); } catch { return null; }
+}
+
 export class AwarenessService implements Service {
   name = 'awareness';
   private _status: ServiceStatus = 'stopped';
@@ -94,7 +101,8 @@ export class AwarenessService implements Service {
     this.intelligence = new AwarenessIntelligence(
       awarenessHeldLlm(llm),
       cfg.cloud_vision_enabled ? cfg.cloud_vision_cooldown_ms : Infinity,
-      cfg.cloud_vision_enabled ? cfg.cloud_vision_ambient_cooldown_ms : Infinity
+      cfg.cloud_vision_enabled ? cfg.cloud_vision_ambient_cooldown_ms : Infinity,
+      visionLedger()
     );
     this.suggestionEngine = new SuggestionEngine(cfg.suggestion_rate_limit_ms, {
       googleAuth: googleAuth ?? null,

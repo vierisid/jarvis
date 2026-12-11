@@ -25,6 +25,7 @@ import { guardImageSize, LLMProviderError } from '../llm/provider.ts';
 import type { Tier } from '../llm/tiers.ts';
 import type { ScreenContext, AwarenessEvent } from './types.ts';
 import { runWithOrigin } from '../llm/origin.ts';
+import type { VisionKind, VisionLedger } from './vision-ledger.ts';
 import { COMPACTION_TIMEOUT_MS, decodeShrunkPng, encodeJpeg, MAX_IMAGE_SIDE, SCREENSHOT_COMPACT, tooBigToSend } from '../actions/app-control/image-compact.ts';
 import { BACKGROUND_LIMITS } from '../llm/background-budget.ts';
 
@@ -50,14 +51,29 @@ export class AwarenessIntelligence {
    * undoing — otherwise a slow capture's failed fetch rolls back a *later*
    * capture's claim and reopens the gate while that call is still in flight.
    */
-  private outstandingClaim: { token: number; cloud: number; ambient: number } | null = null;
+  private outstandingClaim: { token: number; cloud: number; ambient: number; row: number | null } | null = null;
   private nextClaimToken = 1;
 
-  constructor(llm: LLMManager, cooldownMs: number = 30000, ambientCooldownMs: number = 900000) {
+  /**
+   * `ledger` keeps the granted calls in the database, so the cooldowns hold
+   * across a brain restart (vision-ledger.ts, owner decision AW1). Without
+   * one (tests) they live in memory only.
+   */
+  constructor(llm: LLMManager, cooldownMs: number = 30000, ambientCooldownMs: number = 900000,
+    private ledger: VisionLedger | null = null) {
     this.llm = llm;
     this.cooldownMs = cooldownMs;
     // An ambient look-around must never be more frequent than a signal one.
     this.ambientCooldownMs = Math.max(ambientCooldownMs, cooldownMs);
+    if (ledger) {
+      try {
+        const last = ledger.lastCalls();
+        this.lastCloudCallAt = last.cloud;
+        this.lastAmbientCallAt = last.ambient;
+      } catch (err) {
+        console.error('[Intelligence] could not read the last vision calls:', err instanceof Error ? err.message : err);
+      }
+    }
   }
 
   /**
@@ -85,19 +101,23 @@ export class AwarenessIntelligence {
       // nearly every capture.
       if (!context.isAppSwitch) return null;
       if (now - this.lastAmbientCallAt < this.ambientCooldownMs) return null;
-      const token = this.stampClaim(now);
+      const token = this.stampClaim(now, 'ambient');
       this.lastAmbientCallAt = now;
       return { kind: 'delta', token };
     }
 
-    const token = this.stampClaim(now);
+    const token = this.stampClaim(now, 'signal');
     if (events.some(e => e.type === 'struggle_detected')) return { kind: 'struggle', token };
     return { kind: context.isAppSwitch ? 'delta' : 'general', token };
   }
 
-  private stampClaim(now: number): number {
+  private stampClaim(now: number, kind: VisionKind): number {
     const token = this.nextClaimToken++;
-    this.outstandingClaim = { token, cloud: this.lastCloudCallAt, ambient: this.lastAmbientCallAt };
+    let row: number | null = null;
+    try { row = this.ledger?.record(now, kind) ?? null; } catch (err) {
+      console.error('[Intelligence] could not record a vision call:', err instanceof Error ? err.message : err);
+    }
+    this.outstandingClaim = { token, cloud: this.lastCloudCallAt, ambient: this.lastAmbientCallAt, row };
     this.lastCloudCallAt = now;
     return token;
   }
@@ -116,6 +136,9 @@ export class AwarenessIntelligence {
     if (!this.outstandingClaim || this.outstandingClaim.token !== token) return;
     this.lastCloudCallAt = this.outstandingClaim.cloud;
     this.lastAmbientCallAt = this.outstandingClaim.ambient;
+    if (this.outstandingClaim.row !== null) {
+      try { this.ledger?.release(this.outstandingClaim.row); } catch { /* the cooldown then holds, as it would have */ }
+    }
     this.outstandingClaim = null;
   }
 
