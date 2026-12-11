@@ -109,6 +109,23 @@ func neverBlankTitle(app, title string) string {
 	return title
 }
 
+// neverHostedNames is what an element with no window found is judged by
+// (review4b F1): the app around a host when the walk found one; otherwise the
+// names as they are, so that a walk that failed part way, or a dead element
+// whose program cannot be read, goes ahead unless one of them is itself
+// listed. The sidecar fails open where it cannot tell, and a dead element is
+// then refused by the stale-element check, with its hint.
+func neverHostedNames(names []string) [][2]string {
+	if app, ok := neverHostOwner(names); ok {
+		return [][2]string{{app, ""}}
+	}
+	out := make([][2]string, 0, len(names))
+	for _, name := range names {
+		out = append(out, [2]string{name, ""})
+	}
+	return out
+}
+
 // desktopNeverWatchedRefusal is the refusal itself.
 func desktopNeverWatchedRefusal(method string) error {
 	return &codedError{code: desktopNeverWatchedCode, err: fmt.Errorf("%s refused, nothing was done: %s", method, desktopNeverWatchedWords)}

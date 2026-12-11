@@ -112,6 +112,22 @@ func TestWindowsReadsOfANeverWatchedWindowAreRefused(t *testing.T) {
 	}
 }
 
+// review4b F1: an element whose window has closed is refused as stale, with
+// its hint, whatever the list holds; the never check does not answer first
+// for an element whose app it cannot tell.
+func TestWindowsAGoneElementIsStaleWhateverTheList(t *testing.T) {
+	for _, never := range [][]string{nil, {"1password.exe"}, {processBaseName(uint32(os.Getpid()))}} {
+		d := openTestDialog(t)
+		send := idOf(t, snapshotIDs(t), "101")
+		whereForTest(t, notchFront{App: "notepad", Title: "Untitled - Notepad"}, never)
+		d.on(func() { tProcDestroyWindow.Call(d.top) })
+		_, err := handleClickElement(map[string]any{"element_id": float64(send), "action": "invoke"})
+		if !isStale(err) {
+			t.Errorf("list %v: got %v, want a %s refusal", never, err, desktopStaleElementCode)
+		}
+	}
+}
+
 // Off the list, the same window is read and acted in.
 func TestWindowsClickElementActsInAWindowNotOnTheList(t *testing.T) {
 	openTestDialog(t)

@@ -142,6 +142,60 @@ func TestAHostedElementIsNamedByTheAppAroundIt(t *testing.T) {
 	}
 }
 
+// review4b F1: what an element with no window found is judged by. The app
+// around a host when the walk found one; otherwise the names as they are, so
+// that a walk that failed part way, or a dead element whose program cannot be
+// read at all, goes ahead unless one of those names is itself on the list (the
+// sidecar fails open where it cannot tell), and a dead element is refused by
+// the stale-element check with its hint, not here.
+func TestAnElementWhoseAppCannotBeToldIsNotRefusedForThat(t *testing.T) {
+	whereForTest(t, notchFront{App: "notepad", Title: "Untitled"}, []string{"olk.exe"})
+	judge := func(names ...string) error {
+		return desktopNeverAnyOf("click_element", neverHostedNames(names)...)
+	}
+	if err := judge("msedgewebview2.exe", "olk.exe"); !isNeverWatchedErr(err) {
+		t.Errorf("the listed app around a WebView2 element: got %v, want a refusal", err)
+	}
+	if err := judge("msedgewebview2.exe", ""); err != nil {
+		t.Errorf("a walk that failed part way, nothing on the list: %v", err)
+	}
+	if err := judge(""); err != nil {
+		t.Errorf("a dead element: %v", err)
+	}
+	if err := judge("msedgewebview2.exe"); err != nil {
+		t.Errorf("only a host, not on the list: %v", err)
+	}
+	// With no list nothing is named at all.
+	if !notchWhere.HasNever() {
+		t.Error("a list with an entry")
+	}
+	whereForTest(t, notchFront{App: "notepad", Title: "Untitled"}, nil)
+	if notchWhere.HasNever() {
+		t.Error("an empty list holds nothing")
+	}
+	off := &NotchWhere{icons: map[string][]byte{}}
+	off.SetNever([]string{"olk.exe"}, nil)
+	if off.HasNever() {
+		t.Error("with the notch off the list holds nothing back")
+	}
+}
+
+func isNeverWatchedErr(err error) bool {
+	var coded *codedError
+	return errors.As(err, &coded) && coded.code == desktopNeverWatchedCode
+}
+
+func TestTheElementCheckAsksNothingWithoutAList(t *testing.T) {
+	element := goFunc(t, "desktop_windows.go", "uiaElementNeverWatched")
+	before(t, "uiaElementNeverWatched", element, "state.cache.get(id)", "if !notchWhere.HasNever() {")
+	if strings.Contains(element, "desktopTargetUnreachableCode") {
+		t.Error("an element whose app cannot be told is not refused for that")
+	}
+	if !strings.Contains(element, "neverHostedNames(names)") {
+		t.Error("uiaElementNeverWatched must judge by neverHostedNames")
+	}
+}
+
 func TestTheNamingOfTheMacAndWindowsChecksIsWired(t *testing.T) {
 	front := goFunc(t, "desktop_darwin.go", "desktopNeverInFrontMac")
 	for _, asked := range []string{"desktopNeverForKeys(", "macFrontApp()", "macWinFront()"} {

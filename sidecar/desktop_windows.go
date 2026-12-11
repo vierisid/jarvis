@@ -108,6 +108,11 @@ func uiaPidNeverRead(state *uiaState, method string, pid int) error {
 // known is left to uiaPerformAction, which refuses it. read: the action only
 // reads (get_value), and the refusal says nothing was read.
 func uiaElementNeverWatched(state *uiaState, method string, id int, read bool) error {
+	// Nothing on the list: nothing is named, and an element that is gone is
+	// refused by the stale-element check, with its hint (review4b F1).
+	if !notchWhere.HasNever() {
+		return nil
+	}
 	elem, _, known := state.cache.get(id)
 	if !known {
 		return nil
@@ -128,7 +133,7 @@ func uiaElementNeverWatched(state *uiaState, method string, id int, read bool) e
 	// other apps' content (a WebView2 page, a Store app's frame), by the
 	// first ancestor's program that does not (review4 D8b).
 	names := []string{processBaseName(uint32(uiaElementGetPropertyInt(elem, UIA_ProcessIdPropertyId)))}
-	if _, own := neverHostOwner(names); !own && werr == nil {
+	if _, own := neverHostOwner(names); !own && names[0] != "" && werr == nil {
 		cur := elem
 		var opened []*ole.IDispatch
 		for climb := 0; climb < 64; climb++ {
@@ -147,13 +152,14 @@ func uiaElementNeverWatched(state *uiaState, method string, id int, read bool) e
 			e.Release()
 		}
 	}
-	app, ok := neverHostOwner(names)
-	if !ok {
-		// Whose it is cannot be told, so nothing is done.
-		return &codedError{code: desktopTargetUnreachableCode, err: fmt.Errorf(
-			"%s refused, nothing was done: element [%d] is shown by a program that hosts other apps, and the app it belongs to could not be told", method, id)}
+	// Whose it is cannot always be told (a walk that failed, an element that
+	// is gone): then it goes ahead unless a name it has is listed (F1).
+	for _, n := range neverHostedNames(names) {
+		if err := judge(method, n[0], n[1]); err != nil {
+			return err
+		}
 	}
-	return judge(method, app, "")
+	return nil
 }
 
 // ── click_element — uses UIAutomation COM for all actions ────────────

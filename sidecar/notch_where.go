@@ -386,6 +386,14 @@ func (w *NotchWhere) Refuses(app, title string) bool {
 	return false
 }
 
+// HasNever says whether the person's list holds anything back now: the notch
+// is on and the list has an entry. Without one, nothing need be named.
+func (w *NotchWhere) HasNever() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.on && len(w.never) > 0
+}
+
 // NeverWatches says whether a window is of an app, or shows a site, that is on the
 // person's list. Its site is known only for the window in front, as Refuses
 // knows it; another window of that browser is judged by its program alone.
