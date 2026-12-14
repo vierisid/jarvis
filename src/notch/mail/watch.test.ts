@@ -622,6 +622,7 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     const asked: { days: number; pages: number | undefined }[] = [];
     const told: string[] = [];
     const reads: number[] = [];
+    const logs: string[] = [];
     const make = () => new MailWatch({
       reader: async () => ({ through: 'browser', reader: {
         owner: async () => whose(),
@@ -638,9 +639,9 @@ describe('the once-only read of his Sent for whom he writes to', () => {
       sent: (threads) => { told.push(...threads.map((one) => one.id)); },
       ...(paused ? { paused } : {}),
       now: clock,
-      log: () => {},
+      log: (line) => { logs.push(line); },
     });
-    return { store, asked, told, reads, make, own };
+    return { store, asked, told, reads, make, own, logs };
   }
 
   test('the first full look reads three months of it, once: later looks, and a brain started again, keep the usual window', async () => {
@@ -854,5 +855,23 @@ describe('the once-only read of his Sent for whom he writes to', () => {
     expect(patience.slice(0, 4)).toEqual([false, false, false, false]);
     expect(patience.slice(4).every(Boolean)).toBe(true);
     expect(w.store.backfilled(DONE)).toBe(true);
+  });
+
+  // The owner, 14 December 2026: what the log says of the owner assumes no gender.
+  test('what it logs of the owner says neither he nor she', async () => {
+    const gendered = /\b(?:he|him|his|she|her|hers)\b/i;
+    const lines: string[] = [];
+    // Read in full; nothing read for now; too little read, three times over; a reader that throws.
+    const done = sentWorld(30);
+    await done.make().look('sweep');
+    const none = sentWorld(40, undefined, (_rows, _call, patient) => (patient ? [] : null));
+    await none.make().look('sweep');
+    const little = sentWorld(40, undefined, (rows, _call, patient) => (patient ? rows.slice(0, 3).map((row) => thread(row.id, [message(me, 30, 'Ciao.', { to: [leo], cc: [] })])) : null));
+    for (let run = 0; run < 3; run++) await little.make().look('sweep');
+    const broken = sentWorld(40, undefined, (_rows, call) => { if (call > 4) throw new Error('gone'); return null; });
+    await broken.make().look('sweep');
+    for (const w of [done, none, little, broken]) lines.push(...w.logs.filter((line) => line.includes('sent mail')));
+    expect(lines.length).toBeGreaterThanOrEqual(6);
+    expect(lines.filter((line) => gendered.test(line))).toEqual([]);
   });
 });

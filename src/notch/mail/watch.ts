@@ -392,8 +392,8 @@ export class MailWatch {
       const tries = store.triedOnce(done);
       if (tries >= MAIL_KNOWN_BACKFILL_TRIES) {
         store.markBackfilled(done, this.now());
-        this.log(`[notch] his sent mail could not all be read for whom he writes to (${why}) in ${tries} tries; taken as done`);
-      } else this.log(`[notch] his sent mail could not all be read for whom he writes to (${why}); tried again on the next full look`);
+        this.log(`[notch] the owner's sent mail could not all be read for whom they write to (${why}) in ${tries} tries; taken as done`);
+      } else this.log(`[notch] the owner's sent mail could not all be read for whom they write to (${why}); tried again on the next full look`);
     };
     try {
       const rows = (await reader.sent(MAIL_KNOWN_BACKFILL_DAYS, MAIL_KNOWN_BACKFILL_PAGES)).slice(0, MAIL_KNOWN_BACKFILL_READ);
@@ -416,7 +416,7 @@ export class MailWatch {
         // of whose threads are said to be unreadable, before any thread was read at all, is taken the same way: it
         // is likelier the mailbox than every thread. Not done, and no try counted: an outage is no run that ran.
         if (threads.length === 0 && (never < batch.length || read === 0)) {
-          this.log(`[notch] his sent mail could not be read for whom he writes to for now (${read + skipped} of ${rows.length} threads); tried again on the next full look`);
+          this.log(`[notch] the owner's sent mail could not be read for whom they write to for now (${read + skipped} of ${rows.length} threads); tried again on the next full look`);
           return;
         }
         read += threads.length;
@@ -425,9 +425,9 @@ export class MailWatch {
       // Most of it looked at, or it is not done. What can never be read was looked at.
       if (read + skipped < rows.length * MAIL_KNOWN_BACKFILL_ENOUGH) { short(`${read + skipped} of ${rows.length} threads`); return; }
       store.markBackfilled(done, this.now());
-      this.log(`[notch] his sent mail of ${MAIL_KNOWN_BACKFILL_DAYS} days was read once for whom he writes to (${read} of ${rows.length} threads, ${skipped} unreadable)`);
+      this.log(`[notch] the owner's sent mail of ${MAIL_KNOWN_BACKFILL_DAYS} days was read once for whom they write to (${read} of ${rows.length} threads, ${skipped} unreadable)`);
     } catch (error) {
-      this.log(`[notch] his sent mail could not be read for whom he writes to: ${error instanceof Error ? error.name : 'error'}; tried again on the next full look`);
+      this.log(`[notch] the owner's sent mail could not be read for whom they write to: ${error instanceof Error ? error.name : 'error'}; tried again on the next full look`);
     }
   }
 
