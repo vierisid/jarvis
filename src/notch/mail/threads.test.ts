@@ -139,8 +139,11 @@ describe('the words of a mail, as they are read', () => {
   });
 });
 
-/** Reads one thread printed with this date and these recipient lines, in a page of this language. */
-async function readPrinted(date: string, recipients: string[], lang = 'en') {
+/**
+ * Reads one thread printed with this date and these recipient lines, in a print page of this language.
+ * `live`: the language of the Gmail page the script runs in; `languages`: the browser's languages.
+ */
+async function readPrinted(date: string, recipients: string[], lang = 'en', where: { live?: string; languages?: string[] } = {}) {
   const window = new Window({ url: 'https://mail.google.com/mail/u/0/' });
   const printed = new window.DOMParser().parseFromString(`<html lang="${lang}"><head><title>Gmail</title></head><body>
     <div class="maincontent"><font size="+1"><b>Giovedi</b></font>
@@ -163,8 +166,10 @@ async function readPrinted(date: string, recipients: string[], lang = 'en') {
     open(): void {}
     send(): void { this.onload(); }
   }
-  const answer = await new AsyncFunction('args', 'GLOBALS', 'location', 'XMLHttpRequest', 'setTimeout', source)(
-    { ids: [THREAD] }, Array.from({ length: 10 }, (_, at) => (at === 9 ? 'key' : null)), { origin: 'https://mail.google.com', pathname: '/mail/u/0/' }, Request, (fn: () => void) => { fn(); return 0; });
+  const live = { documentElement: { lang: where.live ?? '' } };
+  const answer = await new AsyncFunction('args', 'GLOBALS', 'location', 'XMLHttpRequest', 'setTimeout', 'document', 'navigator', source)(
+    { ids: [THREAD] }, Array.from({ length: 10 }, (_, at) => (at === 9 ? 'key' : null)), { origin: 'https://mail.google.com', pathname: '/mail/u/0/' }, Request, (fn: () => void) => { fn(); return 0; },
+    live, { languages: where.languages ?? [] });
   expect(answer).toHaveLength(1);
   return answer[0]!.messages[0] as unknown as { from: string; to: string; cc: string; at: number | null };
 }
@@ -205,5 +210,70 @@ describe('a thread printed in any language Gmail is shown in', () => {
   test('what is not a date is still not one', async () => {
     expect((await readPrinted('ieri', ['A: sam@northwind.example'], 'it')).at).toBeNull();
     expect((await readPrinted('10 brumaio 2026, 15:04', ['A: sam@northwind.example'], 'it')).at).toBeNull();
+  });
+
+  // Review 9 (14 December 2026), M1 and M5: To is only a line called To in some language. A Reply-To line, a
+  // Bcc line, or a line of a name not known is never taken for it: To then stays empty, as it did before.
+  test('a Reply-To, a Bcc, or a line of an unknown name is never To', async () => {
+    const to = async (lines: string[], lang = 'en') => {
+      const message = await readPrinted('Tue, Nov 10, 2026 at 3:04 PM', lines, lang);
+      return [message.to, message.cc];
+    };
+    expect(await to(['Rispondi a: list@groups.example', 'A: sam@northwind.example', 'Cc: leo@northwind.example'], 'it')).toEqual(['sam@northwind.example', 'leo@northwind.example']);
+    expect(await to(['Reply-To: list@groups.example', 'To: sam@northwind.example'])).toEqual(['sam@northwind.example', '']);
+    expect(await to(['Reply-To: list@groups.example', 'Cc: leo@northwind.example'])).toEqual(['', 'leo@northwind.example']);
+    expect(await to(['Antwort an: list@groups.example', 'An: sam@northwind.example'], 'de')).toEqual(['sam@northwind.example', '']);
+    expect(await to(['Gesehen von: list@groups.example'], 'de')).toEqual(['', '']);
+    // A message of the owner's sent to Bcc alone prints only that line.
+    for (const [lang, line] of [['pl', 'UDW'], ['ru', 'Скрытая копия'], ['sv', 'Hemlig kopia'], ['cs', 'Skrytá kopie'], ['it', 'Ccn'], ['el', 'Ιδιαίτ. κοιν.']] as const) {
+      expect([lang, ...await to([`${line}: hidden@northwind.example`], lang)]).toEqual([lang, '', '']);
+    }
+    // To and Cc as Polish, Russian, Swedish and Czech print them.
+    for (const [lang, a, c] of [['pl', 'Do', 'DW'], ['ru', 'Кому', 'Копия'], ['sv', 'Till', 'Kopia'], ['cs', 'Komu', 'Kopie']] as const) {
+      expect([lang, ...await to([`${a}: sam@northwind.example`, `${c}: leo@northwind.example`, 'Unbekannt: bob@northwind.example'], lang)]).toEqual([lang, 'sam@northwind.example', 'leo@northwind.example']);
+    }
+  });
+
+  // M2: a twelve-hour clock read as twenty-four is twelve hours wrong. Markers the browser knows are read; any other is no date.
+  test('the half of the day in other languages is read, and one not known gives no date rather than a wrong one', async () => {
+    expect((await readPrinted('Τρί, 10 Νοε 2026 στις 3:04 μ.μ.', ['Προς: sam@northwind.example'], 'el')).at).toBe(AT);
+    expect((await readPrinted('mar, 10 nov 2026, 3:04 p. m.', ['Para: sam@northwind.example'], 'es')).at).toBe(AT);
+    expect((await readPrinted('mar, 10 nov 2026, 3:04 a. m.', ['Para: sam@northwind.example'], 'es')).at).toBe(MORNING);
+    expect((await readPrinted('10 Nov 2026, 3:04 PTG', ['Kepada: sam@northwind.example'], 'ms')).at).toBe(AT);
+    expect((await readPrinted('10 Nov 2026, 3:04 m.d.', ['Për: sam@northwind.example'], 'sq')).at).toBe(AT);
+    expect((await readPrinted('Nov 10, 2026, 3:04 zz', ['To: sam@northwind.example'])).at).toBeNull();
+    expect((await readPrinted('Nov 10, 2026, 3:04 x.y.', ['To: sam@northwind.example'])).at).toBeNull();
+    // A twenty-four-hour time with a zone after it is still read.
+    expect((await readPrinted('mar 10 nov 2026, 15:04 GMT+1', ['A: sam@northwind.example'], 'it')).at).toBe(AT);
+  });
+
+  // M3 and M4: "lis" is October in Croatian and November in Polish. The language of the Gmail page decides, even when
+  // the print page says English (it is asked for with hl=en); with nothing to decide it, there is no date.
+  test('a month name that is another month in another language follows the mailbox\'s language, or gives no date', async () => {
+    const OCTOBER = new Date(2026, 9, 10, 15, 4).getTime();
+    expect((await readPrinted('10. lis 2026. u 15:04', ['Za: sam@northwind.example'], 'en', { live: 'hr' })).at).toBe(OCTOBER);
+    expect((await readPrinted('10. lis 2026. u 15:04', ['Do: sam@northwind.example'], 'en', { live: 'pl' })).at).toBe(new Date(2026, 10, 10, 15, 4).getTime());
+    expect((await readPrinted('10. lis 2026. u 15:04', ['Za: sam@northwind.example'], 'en')).at).toBeNull();
+    // The browser's own languages come after the page's.
+    expect((await readPrinted('10. lis 2026. u 15:04', ['Za: sam@northwind.example'], 'en', { languages: ['hr-HR'] })).at).toBe(OCTOBER);
+    expect((await readPrinted('10. lis 2026. u 15:04', ['Za: sam@northwind.example'], 'en', { live: 'pl', languages: ['hr-HR'] })).at).toBe(new Date(2026, 10, 10, 15, 4).getTime());
+  });
+
+  // M6: dates in numbers, and the year first with the month in words.
+  test('a year first, and a date in numbers whose order the mailbox\'s language says, are read; an order not known is not', async () => {
+    expect((await readPrinted('2026. nov. 10. 15:04', ['Címzett: sam@northwind.example'], 'en', { live: 'hu' })).at).toBe(AT);
+    expect((await readPrinted('2026년 11월 10일 (화) 오후 3:04', ['받는사람: sam@northwind.example'], 'en', { live: 'ko' })).at).toBe(AT);
+    expect((await readPrinted('10.11.2026 klo 15.04', ['Vastaanottaja: sam@northwind.example'], 'en', { live: 'fi' })).at).toBe(AT);
+    expect((await readPrinted('10.11.2026, 15:04', ['An: sam@northwind.example'], 'en', { live: 'de' })).at).toBe(AT);
+    expect((await readPrinted('11/10/2026, 3:04 PM', ['To: sam@northwind.example'], 'en', { live: 'en-US' })).at).toBe(AT);
+    // The print page's own language is not trusted for the order: it is asked for in English whatever the mailbox's.
+    expect((await readPrinted('10.11.2026 klo 15.04', ['Vastaanottaja: sam@northwind.example'], 'en')).at).toBeNull();
+    expect((await readPrinted('10/11/2026, 15:04', ['To: sam@northwind.example'], 'fi')).at).toBeNull();
+  });
+
+  // M7: a language whose own calendar is not the Gregorian one gives no month names of that calendar.
+  test('month names are of the Gregorian calendar whatever the language', async () => {
+    expect((await readPrinted('10 آبان 2026, 15:04', ['To: sam@northwind.example'], 'en', { live: 'fa' })).at).toBeNull();
+    expect((await readPrinted('10 نوامبر 2026, 15:04', ['To: sam@northwind.example'], 'en', { live: 'fa' })).at).toBe(AT);
   });
 });
