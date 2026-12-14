@@ -1700,16 +1700,66 @@ function posixQuoteLeftOpen(command: string): boolean {
   return quote !== '';
 }
 
+/** How many readings of the last lines are kept: the checks on one command (a delete, a payment, a guard) each ask for its reading. */
+const READS_KEPT = 4;
+/** The last lines read, newest first, each with the shell it was read for and its reading (read-only: it is shared). */
+const readsKept: { command: string; shell: CommandShell; read: ReadCommand }[] = [];
+/** How many lines were read (not taken from `readsKept`), for tests. */
+let commandReads = 0;
+export const __commandReadsForTests = (): number => commandReads;
+export const __readCommandForTests = (command: string, shell: CommandShell): ReadCommand => readCommand(command, shell);
+
 /**
- * What a line runs, read anew each time (nothing is kept between calls, so
- * nothing a caller does to it carries over). By a POSIX shell's rules; and
+ * The most parts a reading has that is made read-only. Freezing a list costs about as much as reading the line it came from,
+ * and makes the list slower to read after (Bun), so a reading longer than any line written by hand is kept as it is: no caller
+ * changes a reading, and one that did would throw on every short line its tests give it.
+ */
+const FROZEN_MAX = 256;
+
+/**
+ * What a line runs (`readLine`), read once for the checks on it: the reading depends on nothing but the line and the shell, so
+ * one of the last lines read is given again, the same reading, shared and never to be changed (`FROZEN_MAX`).
+ */
+function readCommand(command: string, shell: CommandShell = localShell()): ReadCommand {
+  const at = readsKept.findIndex((one) => one.shell === shell && one.command === command);
+  const fresh = (): ReadCommand => { const read = readLine(command, shell); return read.texts.length <= FROZEN_MAX ? frozen(read) : read; };
+  const kept = at >= 0 ? readsKept.splice(at, 1)[0]! : { command, shell, read: fresh() };
+  readsKept.unshift(kept);
+  if (readsKept.length > READS_KEPT) readsKept.length = READS_KEPT;
+  return kept.read;
+}
+
+/** A value with every object, list, map and set in it made read-only: a change to one throws (strict mode), a map's or set's too. */
+function frozen<T>(value: T): T {
+  const refuse = (): never => { throw new TypeError('a reading of a line is read-only'); };
+  const pending: unknown[] = [value];
+  const seen = new Set<object>();
+  while (pending.length > 0) {
+    const one = pending.pop();
+    if (typeof one !== 'object' || one === null || seen.has(one)) continue;
+    seen.add(one);
+    if (one instanceof Map || one instanceof Set) {
+      for (const change of one instanceof Map ? ['set', 'delete', 'clear'] : ['add', 'delete', 'clear']) Object.defineProperty(one, change, { value: refuse });
+      for (const inner of one.values()) pending.push(inner);
+    } else {
+      for (const inner of Object.values(one)) pending.push(inner);
+    }
+    Object.freeze(one);
+  }
+  return value;
+}
+
+/**
+ * What a line runs, read anew. By a POSIX shell's rules; and
  * by cmd's too (where `'` and `#` are plain letters and `^` escapes) when
  * the line may run under cmd, or shows cmd's own writing (a caret, a
  * `%VARIABLE%`), or leaves a quote open that no POSIX shell would run. What
  * either reading finds counts; cmd's reading leaves out the here-documents
- * the POSIX reading found to be data.
+ * the POSIX reading found to be data. It reads nothing but the line and the
+ * shell given (no clock, setting, file or platform), so `readCommand` keeps it.
  */
-function readCommand(command: string, shell: CommandShell = localShell()): ReadCommand {
+function readLine(command: string, shell: CommandShell): ReadCommand {
+  commandReads += 1;
   const into = newRead();
   // A Windows path (`C:\Windows\...`, `.\tools\x.exe`, `\\server\share`) is cmd's writing too: a POSIX shell would take its
   // backslashes off.
@@ -1744,7 +1794,8 @@ export function commandUnwrapped(part: string): string[] {
 
 /** Every program a command line runs, each read past what only runs it. */
 export function invocations(command: string): Invocation[] {
-  return readCommand(command).runs;
+  // A copy: the reading is shared and read-only.
+  return readCommand(command).runs.map((run) => ({ ...run, args: [...run.args] }));
 }
 
 /**

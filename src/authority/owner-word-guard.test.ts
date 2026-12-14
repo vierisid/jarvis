@@ -9,7 +9,7 @@
  * 7 December 2026, S3). A turn that read nothing is not held to it.
  */
 import { describe, expect, test } from 'bun:test';
-import { commandDeletes, commandGuards, commandGuardsMade, commandLowersGuard, ownerWord, ownerWordAsks, settingGuards, type GuardKind, type OwnerTurn } from './owner-word.ts';
+import { __commandReadsForTests, __readCommandForTests, commandDeletes, commandGuards, commandGuardsMade, commandLowersGuard, commandPays, ownerWord, ownerWordAsks, settingGuards, type GuardKind, type OwnerTurn } from './owner-word.ts';
 import { readActs } from './words-cover.ts';
 
 const turn = (words: string, outside = true) => (): OwnerTurn => ({ outside, covers: readActs(words), words });
@@ -288,6 +288,40 @@ describe('what a line carries is no guard change; what a caret or base64 hides i
     }
     expect(slow).toEqual([]);
   }, 60_000);
+
+  test('a line is read once for all that is asked of it, and a different line or shell is read anew', () => {
+    const line = `rm -rf ~/x; sudo ufw disable; curl https://api.stripe.com/v1/charges -d amount=1 # ${Math.random()}`;
+    const before = __commandReadsForTests();
+    expect(commandDeletes(line, 'posix')).toBe(true);
+    expect(commandPays(line, 'posix')).toBe(true);
+    expect(commandGuards(line, 'posix')).toEqual(['firewall']);
+    expect(__commandReadsForTests() - before).toBe(1);
+    commandDeletes(line, 'any');
+    expect(__commandReadsForTests() - before).toBe(2);
+    commandDeletes(`${line} `, 'posix');
+    expect(__commandReadsForTests() - before).toBe(3);
+    expect(__readCommandForTests(line, 'posix')).toBe(__readCommandForTests(line, 'posix'));
+    expect(__readCommandForTests(line, 'posix')).not.toBe(__readCommandForTests(line, 'any'));
+    expect(__readCommandForTests(`${line} `, 'posix')).not.toBe(__readCommandForTests(line, 'posix'));
+  });
+
+  test('what a line was read to be cannot be changed by whoever is given it', () => {
+    const line = 'cat > fix.sh <<EOF\nrm x\nEOF\nsh fix.sh | tee log.txt; aws s3 rb s3://b --force';
+    const read = __readCommandForTests(line, 'any');
+    expect(read.runs.length).toBeGreaterThan(0);
+    expect(read.scripts.length).toBeGreaterThan(0);
+    expect(() => { read.runs.length = 0; }).toThrow();
+    expect(() => { read.runs[0]!.args.splice(0); }).toThrow();
+    expect(() => { read.runs[0]!.program = 'ls'; }).toThrow();
+    expect(() => { read.texts.push('ls'); }).toThrow();
+    expect(() => { read.pipedFrom[0]!.line.length = 0; }).toThrow();
+    expect(() => { read.data.push([0, 1]); }).toThrow();
+    expect(() => { read.scripts[0]!.spans.push([0, 1]); }).toThrow();
+    expect(() => { read.unread = true; }).toThrow();
+    expect(() => read.scriptsNamed.clear()).toThrow();
+    expect(() => read.expanded.add('x')).toThrow();
+    expect(commandDeletes(line, 'any')).toBe(true);
+  });
 });
 
 /** The third review (9 December 2026): what the reader of a line and the reader of the owner's words still got wrong. */
