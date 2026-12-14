@@ -4,19 +4,91 @@
 const key = typeof GLOBALS !== 'undefined' && Array.isArray(GLOBALS) && typeof GLOBALS[9] === 'string' ? GLOBALS[9] : null;
 if (!key) throw new Error('no key for this mailbox in the page');
 const base = location.origin + location.pathname;
-const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
-
-// "Tue, Nov 10, 2026 at 3:04 PM", in this computer's own time. The page is asked for in English (hl=en).
-const when = (text) => {
-  const found = /([A-Z][a-z]{2})[a-z]* (\d{1,2}), (\d{4})(?:,| at)? (\d{1,2}):(\d{2})\s*([AP]M)?/.exec(String(text).replace(/[  ]/g, ' '));
-  if (!found) return null;
-  const month = MONTHS[found[1].toLowerCase()];
-  if (month === undefined) return null;
-  let hour = Number(found[4]);
-  if (found[6] === 'PM' && hour < 12) hour += 12;
-  if (found[6] === 'AM' && hour === 12) hour = 0;
-  const at = new Date(Number(found[3]), month, Number(found[2]), hour, Number(found[5])).getTime();
+// The page is asked for in English (hl=en), but Gmail prints a thread in the language the mailbox is shown
+// in all the same (the owner's Italian Gmail, 14 December 2026: "mar 10 nov 2026, 15:04"). So a date is read
+// in any language: the names of the months come from the browser's own knowledge of each language.
+const LANGUAGES = ['en', 'it', 'de', 'fr', 'es', 'pt', 'nl', 'pl', 'sv', 'da', 'nb', 'fi', 'cs', 'sk', 'hu', 'ro', 'hr', 'sl', 'ca', 'tr', 'ru', 'uk', 'el', 'id'];
+let months = null;
+// A month's names in lower case and without their dots: long and short, alone and beside a day.
+const monthNames = (doc) => {
+  if (months) return months;
+  months = new Map();
+  const asked = [doc && doc.documentElement && doc.documentElement.lang, ...(typeof navigator !== 'undefined' && navigator.languages ? navigator.languages : []), ...LANGUAGES];
+  for (const language of asked) {
+    if (!language) continue;
+    for (const shape of [{ month: 'long' }, { month: 'short' }, { month: 'long', day: 'numeric' }, { month: 'short', day: 'numeric' }]) {
+      let format;
+      try { format = new Intl.DateTimeFormat(language, shape); } catch { continue; }
+      for (let month = 0; month < 12; month++) {
+        const part = format.formatToParts(new Date(2026, month, 15)).find((one) => one.type === 'month');
+        const name = part ? part.value.toLowerCase().replace(/\./g, '').trim() : '';
+        // The first language to name it keeps it; a number is not a name.
+        if (name && !/\d/.test(name) && !months.has(name)) months.set(name, month);
+      }
+    }
+  }
+  return months;
+};
+// "Tue, Nov 10, 2026 at 3:04 PM", "mar 10 nov 2026, 15:04", "Di., 10. Nov. 2026 um 15:04", and the year first in
+// numbers as in Japanese, in this computer's own time. Null when no day, month, year and time are found.
+const when = (text, doc) => {
+  const line = String(text).replace(/[\u00a0\u202f\u2009]/g, ' ');
+  let day; let month; let year; let rest;
+  // The year first, in numbers: 2026<year>11<month>10<day>, 2026. 11. 10.
+  const numbers = /(\d{4})\s*[\u5e74./-]\s*(\d{1,2})\s*[\u6708./-]\s*(\d{1,2})\s*[\u65e5\uc77c.]?/u.exec(line);
+  if (numbers) {
+    [year, month, day] = [Number(numbers[1]), Number(numbers[2]) - 1, Number(numbers[3])];
+    rest = line.slice(numbers.index + numbers[0].length);
+  } else {
+    const names = monthNames(doc);
+    // The month is the word between the day and the year, or before the day: "mar" in "mar 10 nov 2026" is
+    // a Tuesday, not a March.
+    const dayFirst = /(\d{1,2})\.?\s+(?:de\s+)?(\p{L}+)\.?,?\s+(?:de\s+)?(\d{4})/u.exec(line);
+    const monthFirst = /(\p{L}+)\.?\s+(\d{1,2}),?\s+(\d{4})/u.exec(line);
+    if (dayFirst && names.has(dayFirst[2].toLowerCase())) {
+      [day, month, year] = [Number(dayFirst[1]), names.get(dayFirst[2].toLowerCase()), Number(dayFirst[3])];
+      rest = line.slice(dayFirst.index + dayFirst[0].length);
+    } else if (monthFirst && names.has(monthFirst[1].toLowerCase())) {
+      [month, day, year] = [names.get(monthFirst[1].toLowerCase()), Number(monthFirst[2]), Number(monthFirst[3])];
+      rest = line.slice(monthFirst.index + monthFirst[0].length);
+    } else return null;
+  }
+  // The time after the date: hours and minutes, and which half of the day in a twelve-hour clock.
+  const time = /(?<!\d)(\d{1,2})[:.](\d{2})(?!\d)/.exec(rest);
+  if (!time || month < 0 || month > 11 || day < 1 || day > 31) return null;
+  let hour = Number(time[1]);
+  const after = rest.slice(time.index + time[0].length).trim().toUpperCase().replace(/\./g, '');
+  const before = rest.slice(0, time.index).trim();
+  // AM and PM, and the same in Japanese, Chinese and Korean, where it stands before the time.
+  const pm = /^PM\b/.test(after) || /(?:\u5348\u5f8c|\u4e0b\u5348|\uc624\ud6c4)$/.test(before);
+  const am = /^AM\b/.test(after) || /(?:\u5348\u524d|\u4e0a\u5348|\uc624\uc804)$/.test(before);
+  if (pm && hour < 12) hour += 12;
+  if (am && hour === 12) hour = 0;
+  if (hour > 23 || Number(time[2]) > 59) return null;
+  const at = new Date(year, month, day, hour, Number(time[2])).getTime();
   return Number.isFinite(at) ? at : null;
+};
+
+// Who a message went to, from the lines under its sender: "To: ...", "A: ...", "An: ...". Gmail prints them in
+// the mailbox's language, always in the same order: To, then Cc, then Bcc, each only when there is one. Cc is
+// called Cc in nearly every language; Bcc has a name of its own in many, and is never taken for To.
+const COPY = /^(?:cc|kopie|kopia|kopio|kopi)$/;
+const BLIND = /^(?:bcc|ccn|cci|cco|bkopie|blindkopie|ukryta kopia|dold kopia|skjult kopi|piilokopio)$/;
+const recipients = (lines) => {
+  const found = { to: '', cc: '' };
+  let first = true;
+  for (const entry of lines) {
+    const at = entry.indexOf(':');
+    if (at <= 0) continue;
+    const label = entry.slice(0, at).replace(/[\s\u00a0.]+/g, ' ').trim().toLowerCase();
+    const value = entry.slice(at + 1).trim();
+    if (COPY.test(label)) { if (!found.cc) found.cc = value; first = false; continue; }
+    if (BLIND.test(label)) { first = false; continue; }
+    // The first line, when it is not a copy, is To, whatever it is called. No other is guessed at.
+    if (first || label === 'to') found.to = value;
+    first = false;
+  }
+  return found;
 };
 
 // The text of a piece of mail, with its line breaks, and without the history quoted inside it.
@@ -169,16 +241,15 @@ const one = async (id) => {
     const rows = [...table.querySelectorAll(':scope > tbody > tr')];
     const head = rows[0];
     const cells = head ? [...head.children].filter((cell) => cell.tagName === 'TD') : [];
-    const lines = [...table.querySelectorAll('.recipient div')].map((div) => div.textContent.trim());
-    const line = (label) => (lines.find((entry) => entry.toLowerCase().startsWith(label + ':')) || '').slice(label.length + 1).trim();
+    const sent = recipients([...table.querySelectorAll('.recipient div')].map((div) => div.textContent.trim()));
     // The third row holds a table of one cell: the message in its first block, and under it the list of files that came with it.
     const cell = rows[2] ? rows[2].querySelector(':scope > td > table > tbody > tr > td') : null;
     const body = cell ? (cell.querySelector(':scope > div') || cell) : null;
     return {
       from: cells[0] ? cells[0].textContent.trim() : '',
-      to: line('to'),
-      cc: line('cc'),
-      at: when(cells[1] ? cells[1].textContent : ''),
+      to: sent.to,
+      cc: sent.cc,
+      at: when(cells[1] ? cells[1].textContent : '', doc),
       text: body ? textOf(body) : '',
       // The files that came with it, by name: each is listed under the message with its name in bold.
       files: cell ? [...cell.querySelectorAll('table.att b')].map((name) => name.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 12) : [],

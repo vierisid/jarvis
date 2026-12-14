@@ -138,3 +138,72 @@ describe('the words of a mail, as they are read', () => {
     for (const [html, words] of shown) expect([html, await read(html)]).toEqual([html, words]);
   });
 });
+
+/** Reads one thread printed with this date and these recipient lines, in a page of this language. */
+async function readPrinted(date: string, recipients: string[], lang = 'en') {
+  const window = new Window({ url: 'https://mail.google.com/mail/u/0/' });
+  const printed = new window.DOMParser().parseFromString(`<html lang="${lang}"><head><title>Gmail</title></head><body>
+    <div class="maincontent"><font size="+1"><b>Giovedi</b></font>
+      <table class="message"><tbody>
+        <tr><td>Anna Conti &lt;anna@lumen.example&gt;</td><td>${date}</td></tr>
+        <tr><td><div class="recipient">${recipients.map((line) => `<div>${line}</div>`).join('')}</div></td></tr>
+        <tr><td><table><tbody><tr><td><div><p>Ciao.</p></div></td></tr></tbody></table></td></tr>
+      </tbody></table>
+    </div></body></html>`, 'text/html');
+  class Request {
+    status = 200;
+    responseURL = 'https://mail.google.com/mail/u/0/?view=pt';
+    responseXML: unknown = printed;
+    responseType = '';
+    withCredentials = false;
+    timeout = 0;
+    onload: () => void = () => {};
+    onerror: () => void = () => {};
+    ontimeout: () => void = () => {};
+    open(): void {}
+    send(): void { this.onload(); }
+  }
+  const answer = await new AsyncFunction('args', 'GLOBALS', 'location', 'XMLHttpRequest', 'setTimeout', source)(
+    { ids: [THREAD] }, Array.from({ length: 10 }, (_, at) => (at === 9 ? 'key' : null)), { origin: 'https://mail.google.com', pathname: '/mail/u/0/' }, Request, (fn: () => void) => { fn(); return 0; });
+  expect(answer).toHaveLength(1);
+  return answer[0]!.messages[0] as unknown as { from: string; to: string; cc: string; at: number | null };
+}
+
+// The owner, 14 December 2026: their Gmail is shown in Italian, and not one of 300 sent threads could be read.
+// Gmail prints a thread in the mailbox's own language, and a date in other words than English left every
+// thread out as one "with no date".
+describe('a thread printed in any language Gmail is shown in', () => {
+  const AT = new Date(2026, 10, 10, 15, 4).getTime();
+  const MORNING = new Date(2026, 10, 10, 3, 4).getTime();
+  // [language, date, recipient lines]
+  const printedIn: [string, string, string[]][] = [
+    ['en', 'Tue, Nov 10, 2026 at 3:04 PM', ['To: sam@northwind.example', 'Cc: leo@northwind.example']],
+    ['it', 'mar 10 nov 2026, 15:04', ['A: sam@northwind.example', 'Cc: leo@northwind.example', 'Ccn: bob@northwind.example']],
+    ['it', 'mar 10 nov 2026 alle ore 15:04', ['A: sam@northwind.example', 'Cc: leo@northwind.example']],
+    ['de', 'Di., 10. Nov. 2026 um 15:04', ['An: sam@northwind.example', 'Cc: leo@northwind.example']],
+    ['fr', 'mar. 10 nov. 2026 à 15:04', ['À : sam@northwind.example', 'Cc : leo@northwind.example', 'Cci : bob@northwind.example']],
+    ['es', 'mar, 10 nov 2026, 15:04', ['Para: sam@northwind.example', 'Cc: leo@northwind.example', 'Cco: bob@northwind.example']],
+    ['pt-BR', 'ter., 10 de nov. de 2026 às 15:04', ['Para: sam@northwind.example', 'Cc: leo@northwind.example']],
+    ['ja', '2026年11月10日(火) 15:04', ['To: sam@northwind.example', 'Cc: leo@northwind.example']],
+  ];
+
+  test('the date is read, and To and Cc are told apart, whatever the language', async () => {
+    for (const [lang, date, recipients] of printedIn) {
+      const message = await readPrinted(date, recipients, lang);
+      expect([lang, date, message.at]).toEqual([lang, date, AT]);
+      expect([lang, message.to, message.cc]).toEqual([lang, 'sam@northwind.example', 'leo@northwind.example']);
+    }
+  });
+
+  test('a morning hour in twelve hours, and a day of the week that is also a month, are read as they are', async () => {
+    expect((await readPrinted('Nov 10, 2026, 3:04 AM', ['To: sam@northwind.example'])).at).toBe(MORNING);
+    // "mar" is Tuesday and March in Italian: the month is the word between the day and the year.
+    expect((await readPrinted('mar 10 nov 2026, 03:04', ['A: sam@northwind.example'], 'it')).at).toBe(MORNING);
+    expect((await readPrinted('mer 10 mar 2026, 15:04', ['A: sam@northwind.example'], 'it')).at).toBe(new Date(2026, 2, 10, 15, 4).getTime());
+  });
+
+  test('what is not a date is still not one', async () => {
+    expect((await readPrinted('ieri', ['A: sam@northwind.example'], 'it')).at).toBeNull();
+    expect((await readPrinted('10 brumaio 2026, 15:04', ['A: sam@northwind.example'], 'it')).at).toBeNull();
+  });
+});
