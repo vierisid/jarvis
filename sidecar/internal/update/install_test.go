@@ -6,12 +6,19 @@ import (
 	"testing"
 )
 
-func writeEntry(t *testing.T, dir, body string) {
+// writeEntry puts this platform's installed entry in an install directory,
+// writeStaged the package's payload entry in a staged bin/ (on Windows the
+// two names differ: jarvis.exe in the package, pillow.exe installed).
+func writeEntry(t *testing.T, dir, body string) { writeNamed(t, dir, installedEntry, body) }
+
+func writeStaged(t *testing.T, dir, body string) { writeNamed(t, dir, payloadEntry, body) }
+
+func writeNamed(t *testing.T, dir, name, body string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, payloadEntry), []byte(body), 0755); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0755); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -31,7 +38,7 @@ func readEntry(t *testing.T, path string) string {
 func TestSwapKeepsOldAndRollbackRestoresIt(t *testing.T) {
 	install, staged := t.TempDir(), t.TempDir()
 	writeEntry(t, install, "old")
-	writeEntry(t, staged, "new")
+	writeStaged(t, staged, "new")
 
 	if err := Swap(staged, install); err != nil {
 		t.Fatalf("Swap: %v", err)
@@ -67,7 +74,7 @@ func TestSwapKeepsOldAndRollbackRestoresIt(t *testing.T) {
 func TestCleanupOldAfterHealthyStart(t *testing.T) {
 	install, staged := t.TempDir(), t.TempDir()
 	writeEntry(t, install, "old")
-	writeEntry(t, staged, "new")
+	writeStaged(t, staged, "new")
 	if err := Swap(staged, install); err != nil {
 		t.Fatalf("Swap: %v", err)
 	}
@@ -89,7 +96,7 @@ func TestCleanupOldAfterHealthyStart(t *testing.T) {
 // A first install has no live copy to rename aside.
 func TestSwapIntoEmptyDir(t *testing.T) {
 	install, staged := t.TempDir(), t.TempDir()
-	writeEntry(t, staged, "new")
+	writeStaged(t, staged, "new")
 	if err := Swap(staged, install); err != nil {
 		t.Fatalf("Swap: %v", err)
 	}
@@ -129,7 +136,7 @@ func TestSwapAndRollbackDirectoryEntry(t *testing.T) {
 	mk(staged, "new")
 	exe := filepath.Join(install, "Jarvis.app", "Contents", "MacOS", "jarvis")
 
-	if err := swapEntry(staged, install, "Jarvis.app"); err != nil {
+	if err := swapEntry(staged, install, "Jarvis.app", "Jarvis.app"); err != nil {
 		t.Fatalf("swapEntry: %v", err)
 	}
 	if got := readEntry(t, exe); got != "new" {
@@ -151,7 +158,7 @@ func TestSwapAndRollbackDirectoryEntry(t *testing.T) {
 func TestRollbackWithLeftoverFailedCopy(t *testing.T) {
 	install, staged := t.TempDir(), t.TempDir()
 	writeEntry(t, install, "old")
-	writeEntry(t, staged, "new")
+	writeStaged(t, staged, "new")
 	leftover := livePath(install) + ".failed-1"
 	if err := os.WriteFile(leftover, []byte("stale"), 0755); err != nil {
 		t.Fatal(err)

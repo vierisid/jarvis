@@ -111,9 +111,22 @@ func bundleInstallDir(exe string) (string, error) {
 // the binary sits in, when it has the expected name (case-insensitively on
 // Windows).
 func exeInstallDir(exe, name string, foldCase bool) (string, error) {
+	return exeInstallDirAny(exe, foldCase, name)
+}
+
+// windowsInstallDir is the Windows layout: pillow.exe, or jarvis.exe for an
+// install from before the rename (and for the npm package, whose bin/ keeps
+// that name). Pure path logic, kept platform-neutral for the tests.
+func windowsInstallDir(exe string) (string, error) {
+	return exeInstallDirAny(exe, true, WindowsExeName, LegacyWindowsExeName)
+}
+
+func exeInstallDirAny(exe string, foldCase bool, names ...string) (string, error) {
 	base := filepath.Base(exe)
-	if base != name && !(foldCase && strings.EqualFold(base, name)) {
-		return "", fmt.Errorf("unexpected executable name %q", base)
+	for _, name := range names {
+		if base == name || (foldCase && strings.EqualFold(base, name)) {
+			return filepath.Dir(exe), nil
+		}
 	}
-	return filepath.Dir(exe), nil
+	return "", fmt.Errorf("unexpected executable name %q", base)
 }

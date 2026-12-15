@@ -81,7 +81,7 @@ type winTrustData struct {
 // exe. Revocation is checked from cache only — the machine may be offline mid
 // install, and the sha512 pin against the registry already anchors freshness.
 func VerifyPayloadSignature(stagedBin string) error {
-	exe := filepath.Join(stagedBin, WindowsExeName)
+	exe := filepath.Join(stagedBin, payloadEntry)
 
 	pathW, err := windows.UTF16PtrFromString(exe)
 	if err != nil {

@@ -307,6 +307,20 @@ func writePayload(t *testing.T, dir, content string) string {
 	return exe
 }
 
+// writeStagedPayload is writePayload for a staged package's bin/, where the
+// Windows binary keeps the package's name (jarvis.exe) rather than the
+// installed one (pillow.exe).
+func writeStagedPayload(t *testing.T, stagedBin, content string) {
+	t.Helper()
+	exe := update.PayloadIn(stagedBin)
+	if err := os.MkdirAll(filepath.Dir(exe), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, []byte(content), 0755); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // payloadEntryIn is the top-level entry Swap replaces in dir: the binary, or
 // Jarvis.app on darwin.
 func payloadEntryIn(t *testing.T, dir string) string {
@@ -340,7 +354,7 @@ func handOffFailsAfterSwap(t *testing.T, afterSwap func(dir string)) (f *fakeUpd
 	live = writePayload(t, mode.InstallDir, "old")
 	f.install = func(_ context.Context, _ *update.Release, dir string, _ func(string)) error {
 		staged := t.TempDir()
-		writePayload(t, staged, "new")
+		writeStagedPayload(t, staged, "new")
 		if err := update.Swap(staged, dir); err != nil {
 			return err
 		}
