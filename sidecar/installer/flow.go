@@ -17,6 +17,13 @@ import (
 // -H windowsgui, so the handoff is version-gated.
 const minSetupSidecarVersion = "0.9.1"
 
+// migrateLegacyExe moves an install from before the Windows rename off
+// jarvis.exe (a no-op elsewhere). The installer does not run from the install
+// directory, so it is never the legacy exe itself.
+var migrateLegacyExe = func(installDir string) error {
+	return update.MigrateLegacyExe(installDir, "", "")
+}
+
 func logf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 }
@@ -147,6 +154,13 @@ func performInstall(registryURL string, silent bool, progress progressFn) instal
 	// real on Windows, no-op elsewhere.
 	if err := registerInstall(installDir, rel.Version); err != nil {
 		logf("warning: system registration incomplete: %v", err)
+	}
+	// An install from before the rename (Windows): point autostart and the
+	// rest at pillow.exe and remove jarvis.exe. The app was stopped above.
+	// A failure leaves jarvis.exe and what names it working; the app retries
+	// the move itself once it runs.
+	if err := migrateLegacyExe(installDir); err != nil {
+		logf("warning: could not finish moving off the old exe name: %v", err)
 	}
 	return out
 }

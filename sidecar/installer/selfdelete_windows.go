@@ -53,8 +53,9 @@ func validateRemovableInstallDir(dir string) error {
 	if strings.ContainsAny(dir, `"&|<>^%`) {
 		return fmt.Errorf("install directory %q contains unsafe characters", dir)
 	}
-	// Must actually look like our install: one of the binaries we put there.
-	for _, marker := range []string{sidecarExeName, uninstallExeName} {
+	// Must actually look like our install: one of the binaries we put there
+	// (jarvis.exe in an install from before the rename).
+	for _, marker := range []string{sidecarExeName, legacyExeName, uninstallExeName} {
 		if _, err := os.Stat(filepath.Join(dir, marker)); err == nil {
 			return nil
 		}
