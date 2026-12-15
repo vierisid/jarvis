@@ -208,6 +208,50 @@ func removeLegacy(legacyExe string) error {
 	return errors.Join(errs...)
 }
 
+// startMenuShortcutDepth is how many levels of subfolders under the Start
+// Menu's Programs are searched for a shortcut to the app (review m4).
+const startMenuShortcutDepth = 3
+
+// shortcutRoot is a folder searched for shortcuts, with how many levels of
+// subfolders below it are searched too (0: the folder alone).
+type shortcutRoot struct {
+	dir   string
+	depth int
+}
+
+// findShortcuts lists the .lnk files under each root, down to its depth. A
+// folder that cannot be read is skipped. Folder links are not followed, so a
+// junction cannot lead the search out of the root or round in a loop.
+func findShortcuts(roots []shortcutRoot) []string {
+	var links []string
+	var walk func(dir string, depth int)
+	walk = func(dir string, depth int) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			p := filepath.Join(dir, e.Name())
+			switch {
+			case e.Type()&os.ModeSymlink != 0:
+				if strings.EqualFold(filepath.Ext(e.Name()), ".lnk") {
+					links = append(links, p)
+				}
+			case e.IsDir():
+				if depth > 0 {
+					walk(p, depth-1)
+				}
+			case strings.EqualFold(filepath.Ext(e.Name()), ".lnk"):
+				links = append(links, p)
+			}
+		}
+	}
+	for _, r := range roots {
+		walk(r.dir, r.depth)
+	}
+	return links
+}
+
 // samePathExe compares two executable paths the way Windows does (review m3):
 // quotes and surrounding space dropped, separators and case folded, and each
 // folder resolved first (symlinks and junctions, and on Windows 8.3 short

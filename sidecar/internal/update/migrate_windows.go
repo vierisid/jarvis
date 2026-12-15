@@ -42,24 +42,27 @@ type windowsRegistrations struct {
 	uninstallKey     string
 	aumidKey         string
 	protocolCmdKey   string
-	shortcutDirs     func() []string
+	shortcutDirs     func() []shortcutRoot
 }
 
-// userShortcutDirs are the folders a shortcut to the app is found in: the
-// Start Menu's Programs (top level, where the installer puts Jarvis.lnk), the
-// desktop, the taskbar's pins and Quick Launch. Not recursive: a shortcut in
-// a folder of the user's own is theirs to fix.
-func userShortcutDirs() []string {
-	var dirs []string
+// userShortcutDirs are the folders a shortcut to the app is found in: this
+// user's Start Menu Programs with its subfolders down to
+// startMenuShortcutDepth (owner, 15 Dec 2026: a shortcut the user moved into
+// a folder of their own there is followed too), and the top level of the
+// desktop, the taskbar's pins and Quick Launch. The all-users Start Menu is
+// not ours to write, and scheduled tasks and other launchers are not
+// repointed.
+func userShortcutDirs() []shortcutRoot {
+	var dirs []shortcutRoot
 	if appdata := os.Getenv("APPDATA"); appdata != "" {
 		dirs = append(dirs,
-			filepath.Join(appdata, "Microsoft", "Windows", "Start Menu", "Programs"),
-			filepath.Join(appdata, "Microsoft", "Internet Explorer", "Quick Launch"),
-			filepath.Join(appdata, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"),
+			shortcutRoot{filepath.Join(appdata, "Microsoft", "Windows", "Start Menu", "Programs"), startMenuShortcutDepth},
+			shortcutRoot{filepath.Join(appdata, "Microsoft", "Internet Explorer", "Quick Launch"), 0},
+			shortcutRoot{filepath.Join(appdata, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"), 0},
 		)
 	}
 	if desktop, err := windows.KnownFolderPath(windows.FOLDERID_Desktop, 0); err == nil && desktop != "" {
-		dirs = append(dirs, desktop)
+		dirs = append(dirs, shortcutRoot{desktop, 0})
 	}
 	return dirs
 }
@@ -206,12 +209,8 @@ func repointValue(path, name string, rewrite func(string) (string, bool)) error 
 // retargetShortcuts points every .lnk in dirs whose target is from at to,
 // and its icon too when that was from. Shortcuts to anything else are not
 // written.
-func retargetShortcuts(dirs []string, from, to string) error {
-	var links []string
-	for _, d := range dirs {
-		m, _ := filepath.Glob(filepath.Join(d, "*.lnk"))
-		links = append(links, m...)
-	}
+func retargetShortcuts(dirs []shortcutRoot, from, to string) error {
+	links := findShortcuts(dirs)
 	if len(links) == 0 {
 		return nil
 	}

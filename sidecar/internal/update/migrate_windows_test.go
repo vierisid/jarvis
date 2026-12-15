@@ -76,7 +76,7 @@ func TestWindowsRegistrationsRepointOnlyWhatNamesTheLegacyExe(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(links, "Broken.lnk"), []byte("not a shortcut"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	r.shortcutDirs = func() []string { return []string{links, filepath.Join(links, "missing")} }
+	r.shortcutDirs = func() []shortcutRoot { return []shortcutRoot{{links, 0}, {filepath.Join(links, "missing"), 3}} }
 
 	if err := errors.Join(r.RepointRun(dir, from, to), r.RepointOthers(dir, from, to)); err != nil {
 		t.Fatal(err)

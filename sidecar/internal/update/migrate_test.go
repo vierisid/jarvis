@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -185,6 +186,43 @@ func TestSamePathExeComparesResolvedFolders(t *testing.T) {
 	}
 	if namesLegacyLoosely(filepath.Join(real, "pillow.exe"), real, exe) {
 		t.Error("namesLegacyLoosely took pillow.exe for the legacy exe")
+	}
+}
+
+// Review m4 (owner, 15 Dec 2026): Start Menu subfolders are searched down to
+// three levels; the other folders at their top level only.
+func TestFindShortcutsSearchesStartMenuSubfolders(t *testing.T) {
+	start, desk := t.TempDir(), t.TempDir()
+	for _, p := range []string{
+		filepath.Join(start, "Jarvis.lnk"),
+		filepath.Join(start, "Tools", "Jarvis.LNK"),
+		filepath.Join(start, "a", "b", "c", "deep.lnk"),
+		filepath.Join(start, "a", "b", "c", "d", "too-deep.lnk"),
+		filepath.Join(start, "Tools", "readme.txt"),
+		filepath.Join(desk, "Jarvis.lnk"),
+		filepath.Join(desk, "sub", "not-searched.lnk"),
+	} {
+		writeNamed(t, filepath.Dir(p), filepath.Base(p), "x")
+	}
+	got := map[string]bool{}
+	for _, l := range findShortcuts([]shortcutRoot{{start, startMenuShortcutDepth}, {desk, 0}, {filepath.Join(desk, "missing"), 3}}) {
+		rel, _ := filepath.Rel(filepath.Dir(start), l)
+		if strings.HasPrefix(l, desk) {
+			rel, _ = filepath.Rel(filepath.Dir(desk), l)
+			rel = "desk:" + filepath.ToSlash(rel[strings.Index(rel, string(filepath.Separator))+1:])
+		} else {
+			rel = "start:" + filepath.ToSlash(rel[strings.Index(rel, string(filepath.Separator))+1:])
+		}
+		got[rel] = true
+	}
+	want := map[string]bool{"start:Jarvis.lnk": true, "start:Tools/Jarvis.LNK": true, "start:a/b/c/deep.lnk": true, "desk:Jarvis.lnk": true}
+	if len(got) != len(want) {
+		t.Errorf("found %v, want %v", got, want)
+	}
+	for k := range want {
+		if !got[k] {
+			t.Errorf("missing %s (found %v)", k, got)
+		}
 	}
 }
 
