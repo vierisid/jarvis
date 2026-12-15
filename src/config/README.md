@@ -88,6 +88,11 @@ usejarvis_billing:
   summary and nothing else. Every change is a link to `page_url` with an
   `?action=` (`manage`, `payment-method`, `change-plan`, `cancel`), opened in
   the system browser where the user's own account session authorizes it.
+- **Invoices open through `page_url` too.** Each invoice's Invoice and PDF
+  buttons open `page_url?invoice=<payment id>&kind=hosted|pdf` (read-only;
+  `invoiceLink` in `daemon/hosted-billing.ts`), where the account page fetches
+  a fresh link. The summary's stored `invoiceUrl` / `invoicePdfUrl` expire
+  about 30 days after the charge, so they are no longer opened.
 - **File-authoritative** like `usejarvis_ai`: re-read on SIGHUP and
   `POST /api/config/reload` (`reloadUsejarvisBillingBlock`).
 - `GET /api/billing` serves the parsed summary and the links to the UI, and
