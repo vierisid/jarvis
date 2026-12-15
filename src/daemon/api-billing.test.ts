@@ -108,9 +108,9 @@ describe('GET /api/billing', () => {
           plans: [],
           paymentMethods: [],
           payments: [
-            { id: 'pay-1', amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z',
+            { id: '11111111-2222-4333-8444-555555555555', amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z',
               invoiceNumber: 'AB-1', invoiceUrl: 'https://invoice.stripe.com/i/x', invoicePdfUrl: null },
-            { id: 'pay-2', amountCents: -833, taxCents: -166, currency: 'usd', paidAt: '2026-09-02T00:00:00.000Z',
+            { id: '11111111-2222-4333-8444-666666666666', amountCents: -833, taxCents: -166, currency: 'usd', paidAt: '2026-09-02T00:00:00.000Z',
               invoiceNumber: null, invoiceUrl: null, invoicePdfUrl: null },
           ],
         }),
@@ -120,8 +120,8 @@ describe('GET /api/billing', () => {
     const body = (await res.json()) as { summary: { payments: Array<{ invoiceLinks: unknown }> } };
     expect(body.summary.payments.map((p) => p.invoiceLinks)).toEqual([
       {
-        hosted: 'https://app.example/billing?invoice=pay-1&kind=hosted',
-        pdf: 'https://app.example/billing?invoice=pay-1&kind=pdf',
+        hosted: 'https://app.example/billing?invoice=11111111-2222-4333-8444-555555555555&kind=hosted',
+        pdf: 'https://app.example/billing?invoice=11111111-2222-4333-8444-555555555555&kind=pdf',
       },
       null,
     ]);

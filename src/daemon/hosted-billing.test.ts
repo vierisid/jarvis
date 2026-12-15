@@ -110,15 +110,16 @@ describe('invoice deep links', () => {
 
   test('every invoice payment gets both links, whether or not Stripe links were stored; refunds and plain payments none', () => {
     const base = { amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z' };
+    const id = (n: number) => `0000000${n}-aaaa-4bbb-8ccc-${String(n).padStart(12, 'd')}`;
     const s = parseHostedBillingSummary({
       ...SUMMARY,
       payments: [
-        { ...base, id: 'number-only', invoiceNumber: 'AB-1' },
-        { ...base, id: 'pdf-only', invoicePdfUrl: 'https://pay.stripe.com/x/pdf' },
-        { ...base, id: 'hosted-only', invoiceUrl: 'https://invoice.stripe.com/i/x' },
-        { ...base, id: 'zero', amountCents: 0, taxCents: 0, invoiceNumber: 'AB-0' },
-        { ...base, id: 'plain' },
-        { ...base, id: 'refund', amountCents: -833, taxCents: -166, invoiceNumber: 'AB-1' },
+        { ...base, id: id(1), invoiceNumber: 'AB-1' },
+        { ...base, id: id(2), invoicePdfUrl: 'https://pay.stripe.com/x/pdf' },
+        { ...base, id: id(3), invoiceUrl: 'https://invoice.stripe.com/i/x' },
+        { ...base, id: id(4), amountCents: 0, taxCents: 0, invoiceNumber: 'AB-0' },
+        { ...base, id: id(5) },
+        { ...base, id: id(6), amountCents: -833, taxCents: -166, invoiceNumber: 'AB-1' },
         // No id from the control plane: nothing the page could look up.
         { ...base, invoiceNumber: 'AB-2' },
       ],
@@ -128,11 +129,30 @@ describe('invoice deep links', () => {
       hosted: `https://app.example/billing?invoice=${id}&kind=hosted`,
       pdf: `https://app.example/billing?invoice=${id}&kind=pdf`,
     });
-    expect(links).toEqual([link('number-only'), link('pdf-only'), link('hosted-only'), link('zero'), null, null, null]);
+    expect(links).toEqual([link(id(1)), link(id(2)), link(id(3)), link(id(4)), null, null, null]);
     // The stored links are kept as sent, and the parsed summary is not changed.
     expect(s.payments[1]?.invoicePdfUrl).toBe('https://pay.stripe.com/x/pdf');
     expect(s.payments[0]?.invoiceLinks).toBeUndefined();
   });
+
+  test('only a uuid-shaped payment id gets links, the only id the account page looks up', () => {
+    const base = { amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z', invoiceNumber: 'AB-1' };
+    const ids = [
+      '3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b',
+      '3F2B8C1E-9A4D-4E7F-B6A5-0C1D2E3F4A5B',
+      'pay-1',
+      '3f2b8c1e9a4d4e7fb6a50c1d2e3f4a5b',
+      '{3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b}',
+      '3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b&kind=pdf',
+      '------------------------------------',
+      '',
+    ];
+    const s = parseHostedBillingSummary({ ...SUMMARY, payments: ids.map((id) => ({ ...base, id })) })!;
+    expect(withInvoiceLinks(s, 'https://app.example/billing').payments.map((p) => p.invoiceLinks !== null)).toEqual([
+      true, true, false, false, false, false, false, false,
+    ]);
+  });
+
 });
 
 describe('billing summary parsing', () => {

@@ -224,11 +224,16 @@ export function invoiceLink(pageUrl: string, paymentId: string, kind: InvoiceKin
 /**
  * A payment that has an invoice to open: it carries an invoice number or either
  * stored link, and it is not a refund (gross below zero), which reverses an
- * invoice and has none of its own. A payment whose id the control plane did not
- * send (the parser's stand-in key) names nothing the page could look up.
+ * invoice and has none of its own. The id must be uuid-shaped: the account page
+ * ignores any other `invoice=` (hosting apps/dashboard/src/billing-action.ts
+ * invoiceRequestFrom), so a button for one would land on the plain billing page
+ * with no word why. That also rules out the parser's stand-in key for a payment
+ * the control plane sent no id for.
  */
+const PAYMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function isInvoicePayment(p: HostedBillingPayment): boolean {
-  if (p.id === fallbackPaymentId(p.paidAt, p.amountCents, p.taxCents)) return false;
+  if (!PAYMENT_ID.test(p.id)) return false;
   if (p.amountCents + p.taxCents < 0) return false;
   return p.invoiceNumber !== null || p.invoiceUrl !== null || p.invoicePdfUrl !== null;
 }
@@ -317,11 +322,6 @@ function parsePaymentMethod(v: unknown): HostedBillingPaymentMethod | null {
   };
 }
 
-/** The list key a payment gets when the control plane sent no id. */
-function fallbackPaymentId(paidAt: string, amountCents: number, taxCents: number): string {
-  return `${paidAt}:${amountCents}:${taxCents}`;
-}
-
 function parsePayment(v: unknown): HostedBillingPayment | null {
   if (!isObj(v)) return null;
   const amountCents = num(v.amountCents);
@@ -330,7 +330,7 @@ function parsePayment(v: unknown): HostedBillingPayment | null {
   return {
     // Used as a list key: the fallback must not collide for two payments at
     // the same instant.
-    id: typeof v.id === 'string' ? v.id : fallbackPaymentId(paidAt, amountCents, num(v.taxCents) ?? 0),
+    id: typeof v.id === 'string' ? v.id : `${paidAt}:${amountCents}:${num(v.taxCents) ?? 0}`,
     amountCents,
     taxCents: num(v.taxCents) ?? 0,
     currency: v.currency,
