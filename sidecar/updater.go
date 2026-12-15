@@ -779,26 +779,34 @@ func (u *Updater) applyNative(ctx context.Context, version string, att *applyAtt
 		return
 	}
 	dir := u.mode.InstallDir
-	if u.runningLegacy() {
-		// Still running as jarvis.exe: put this version in place as
-		// pillow.exe, with autostart and the rest pointing at it, before the
-		// swap. The swap then keeps that copy as pillow.exe.old, so a failed
-		// update rolls back to it under the name everything now names.
-		// Only the copy and autostart block the update (review M1): a shortcut
-		// or the uninstall icon that cannot be moved yet is retried on the
-		// next start, and the app works under the new name meanwhile.
-		if err := u.migrateExe(dir); err != nil {
-			var partial *update.PartialMigrationError
-			if !errors.As(err, &partial) {
-				u.failAttempt(att, version, fmt.Errorf("could not move to %s first: %w", update.WindowsExeName, err))
-				return
+	// migrateMu is held across the install too (review m2): the proven-start
+	// migration runs on a goroutine of its own, and in the middle of the swap
+	// (pillow.exe renamed to .old, the new one not yet in place) it would see
+	// no pillow.exe and put a copy of this version there.
+	if err := func() error {
+		u.migrateMu.Lock()
+		defer u.migrateMu.Unlock()
+		if u.runningLegacy() {
+			// Still running as jarvis.exe: put this version in place as
+			// pillow.exe, with autostart and the rest pointing at it, before
+			// the swap. The swap then keeps that copy as pillow.exe.old, so a
+			// failed update rolls back to it under the name everything now
+			// names. Only the copy and autostart block the update (review
+			// M1): a shortcut or the uninstall icon that cannot be moved yet
+			// is retried on the next start, and the app works under the new
+			// name meanwhile.
+			if err := u.migrateExeLocked(dir); err != nil {
+				var partial *update.PartialMigrationError
+				if !errors.As(err, &partial) {
+					return fmt.Errorf("could not move to %s first: %w", update.WindowsExeName, err)
+				}
+				log.Printf("[update] moved to %s; the rest is retried next start: %v", update.WindowsExeName, err)
 			}
-			log.Printf("[update] moved to %s; the rest is retried next start: %v", update.WindowsExeName, err)
 		}
-	}
-	if err := u.install(ctx, rel, dir, func(phase string) {
-		u.setState(UpdateState{Phase: phase, Version: version})
-	}); err != nil {
+		return u.install(ctx, rel, dir, func(phase string) {
+			u.setState(UpdateState{Phase: phase, Version: version})
+		})
+	}(); err != nil {
 		u.failAttempt(att, version, err)
 		return
 	}
@@ -980,6 +988,14 @@ func (u *Updater) migrateExe(dir string) error {
 	}
 	u.migrateMu.Lock()
 	defer u.migrateMu.Unlock()
+	return u.migrateExeLocked(dir)
+}
+
+// migrateExeLocked is migrateExe with migrateMu already held.
+func (u *Updater) migrateExeLocked(dir string) error {
+	if u.migrate == nil || !u.updatable() || u.mode.Kind != update.ModeNative {
+		return nil
+	}
 	return u.migrate(dir, u.exe, u.running)
 }
 

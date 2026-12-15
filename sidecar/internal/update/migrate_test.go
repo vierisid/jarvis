@@ -56,7 +56,7 @@ func TestMigrateFromTheRunningLegacyExe(t *testing.T) {
 	if !exists(legacy) {
 		t.Error("the running jarvis.exe was removed")
 	}
-	if exists(live + ".staging") {
+	if exists(live + ".migrate") {
 		t.Error("staging copy left behind")
 	}
 	if len(regs.calls) != 1 || regs.calls[0] != [3]string{dir, legacy, live} {
@@ -124,6 +124,22 @@ func TestMigrateOtherRegistrationsFailingIsOnlyPartial(t *testing.T) {
 	err = migrateLegacy(dir, legacy, "0.14.0", LegacyWindowsExeName, WindowsExeName, regs, noVersion)
 	if err == nil || errors.As(err, &partial) {
 		t.Errorf("failed autostart repoint: err = %v, want a blocking error", err)
+	}
+}
+
+// Review m2: the migration never touches Swap's pillow.exe.staging, which an
+// update in progress may be about to rename into place.
+func TestMigrateLeavesSwapStagingAlone(t *testing.T) {
+	dir := t.TempDir()
+	writeNamed(t, dir, LegacyWindowsExeName, "the app")
+	writeNamed(t, dir, WindowsExeName+".staging", "the update")
+	legacy := filepath.Join(dir, LegacyWindowsExeName)
+
+	if err := migrateLegacy(dir, legacy, "0.14.0", LegacyWindowsExeName, WindowsExeName, &fakeRegs{}, noVersion); err != nil {
+		t.Fatal(err)
+	}
+	if got := readEntry(t, filepath.Join(dir, WindowsExeName+".staging")); got != "the update" {
+		t.Errorf("pillow.exe.staging = %q, want the update left alone", got)
 	}
 }
 

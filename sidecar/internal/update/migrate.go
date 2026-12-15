@@ -136,7 +136,9 @@ func ensureInstalledCopy(running, liveExe, runningVersion string, binVersion fun
 			return nil
 		}
 	}
-	staging := liveExe + ".staging"
+	// A name of its own, not Swap's .staging (review m2): the two must never
+	// remove each other's half-made copy.
+	staging := liveExe + ".migrate"
 	os.Remove(staging)
 	if err := CopyFilePreserve(running, staging); err != nil {
 		os.Remove(staging)

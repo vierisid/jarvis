@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jarvis/sidecar/internal/update"
 )
@@ -133,6 +135,41 @@ func TestUpdaterUpdatesAfterAPartialMoveToPillow(t *testing.T) {
 	defer f.mu.Unlock()
 	if len(f.installed) != 1 || len(f.handedOff) != 1 {
 		t.Errorf("installed %v, handed off %v: a partial move blocked the update", f.installed, f.handedOff)
+	}
+}
+
+// Review m2: the proven-start migration (cleanupPrevious, on a goroutine of
+// its own) waits while an update is installing, so it can never see the
+// moment in the swap when pillow.exe is renamed aside.
+func TestUpdaterProvenStartMigrationWaitsForTheInstall(t *testing.T) {
+	f, m := legacyUpdater(t, "pillow.exe")
+	entered, release := make(chan struct{}), make(chan struct{})
+	f.install = func(_ context.Context, rel *update.Release, _ string, _ func(string)) error {
+		close(entered)
+		<-release
+		f.mu.Lock()
+		f.installed = append(f.installed, rel.Version)
+		f.mu.Unlock()
+		return nil
+	}
+	if err := f.Start(""); err != nil {
+		t.Fatal(err)
+	}
+	<-entered
+	f.Updater.mu.Lock()
+	f.cleaned = false
+	f.Updater.mu.Unlock()
+	done := make(chan struct{})
+	go func() { f.cleanupPrevious(); close(done) }()
+	time.Sleep(50 * time.Millisecond)
+	if calls := m.get(); len(calls) != 0 {
+		t.Errorf("the migration ran while the install was in progress: %v", calls)
+	}
+	close(release)
+	<-done
+	f.waitSettled(t)
+	if calls := m.get(); len(calls) != 1 {
+		t.Errorf("migrate calls after the install = %v, want one", calls)
 	}
 }
 
