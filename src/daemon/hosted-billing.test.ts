@@ -153,6 +153,25 @@ describe('invoice deep links', () => {
     ]);
   });
 
+  test('invoiceLinks sent by the control plane are ignored: only the brain builds them, from page_url', () => {
+    const forged = { hosted: 'https://evil.example/x', pdf: 'https://evil.example/y' };
+    const base = { amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z', invoiceLinks: forged };
+    const s = parseHostedBillingSummary({
+      ...SUMMARY,
+      payments: [
+        { ...base, id: '3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b', invoiceNumber: 'AB-1' },
+        { ...base, id: '4f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b' },
+      ],
+    })!;
+    expect(s.payments.map((p) => p.invoiceLinks)).toEqual([undefined, undefined]);
+    expect(withInvoiceLinks(s, 'https://app.example/billing').payments.map((p) => p.invoiceLinks)).toEqual([
+      {
+        hosted: 'https://app.example/billing?invoice=3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b&kind=hosted',
+        pdf: 'https://app.example/billing?invoice=3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b&kind=pdf',
+      },
+      null,
+    ]);
+  });
 });
 
 describe('billing summary parsing', () => {
