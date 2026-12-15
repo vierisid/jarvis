@@ -6,8 +6,8 @@ import { restrictionCopy } from '../util/hosted-error.ts';
  *
  * Today the only signal that a window is full is the assistant declining to
  * answer (src/util/hosted-error.ts turns the proxy's 429 into copy that points
- * at a meter). This fires two warnings per window — three-quarters used, and
- * used up — for the short session window (6 hours by default; its length
+ * at a meter). This fires two warnings per window (three-quarters used, and
+ * used up) for the short session window (6 hours by default; its length
  * comes with the meter) and the week.
  *
  * ## Why the de-duplication is PERSISTENT
@@ -136,7 +136,7 @@ export function decideUsageAlerts(
   //
   // Budget exhaustion is caught by the percentages instead: sessionPct is
   // spend÷max_budget on the very key the proxy enforces, so >=100 IS the
-  // refusal condition for the session window. The WEEK has no such guarantee —
+  // refusal condition for the session window. The WEEK has no such guarantee:
   // the proxy enforces a rolling 7 days from key creation while we report a
   // Monday-aligned week, and nothing reads the proxy's own weekly counter, so a
   // refusal on it is invisible here. That gap is docs/LLM.md POC item 1 and

@@ -8,7 +8,7 @@ import type { HostedRestriction } from '../util/hosted-error.ts';
  *
  * ## Why not straight from the proxy
  *
- * The session window IS readable here — `/key/info` carries spend, max_budget
+ * The session window IS readable here: `/key/info` carries spend, max_budget
  * and the reset, and the provider already reads it for budget copy. The WEEK is
  * not: its allowance comes from plan grants this instance does not hold, and
  * weekly spend lives in the control plane's rollups. Reading one window from
