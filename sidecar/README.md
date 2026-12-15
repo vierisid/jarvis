@@ -34,7 +34,7 @@ headers. Two paths actually work:
 CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ \
   GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
   CGO_CFLAGS="-I$(pwd)/include" CGO_CXXFLAGS="-I$(pwd)/include" \
-  go build -ldflags "-H windowsgui" -o jarvis.exe .
+  go build -ldflags "-H windowsgui" -o pillow.exe .
 
 # macOS — must be built on a Mac; both arches via clang -target.
 CC="clang -target arm64-apple-macos11" GOOS=darwin GOARCH=arm64 go build -o jarvis .

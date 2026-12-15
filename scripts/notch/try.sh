@@ -56,12 +56,14 @@ elif [ "$TARGET" = "mac" ]; then
   START_HINT="$APP_DIR/start-sidecar.command"
 fi
 
-# Which jarvis.exe is running, if any: "test" for the one in APP_DIR, "other"
-# for any other (an installed Jarvis), empty for none.
+# Which desktop app is running, if any: pillow.exe, or jarvis.exe (its name
+# before the rename, which an installed Jarvis may still run as). "test" for
+# the one in APP_DIR, "other" for any other (an installed Jarvis), empty for
+# none.
 running_jarvis() {
   local dir paths
   dir="$(wslpath -w "$APP_DIR" | tr '[:upper:]' '[:lower:]')"
-  paths="$(powershell.exe -NoProfile -Command "Get-Process jarvis -ErrorAction SilentlyContinue | ForEach-Object { \$_.Path }" 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+  paths="$(powershell.exe -NoProfile -Command "Get-Process pillow,jarvis -ErrorAction SilentlyContinue | ForEach-Object { \$_.Path }" 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
   [ -n "$paths" ] || return 0
   while IFS= read -r path; do
     [ -n "$path" ] || continue
@@ -78,7 +80,7 @@ if [ "$TARGET" = "windows" ]; then
     test)
       if [ "$BUILD" = 1 ] || [ "$START" = 1 ]; then
         say "Stopping the test build that is still running"
-        powershell.exe -NoProfile -Command "Get-Process jarvis -ErrorAction SilentlyContinue | Stop-Process -Force" >/dev/null 2>&1 || true
+        powershell.exe -NoProfile -Command "Get-Process pillow,jarvis -ErrorAction SilentlyContinue | Stop-Process -Force" >/dev/null 2>&1 || true
         # Stopped is not gone: wait until Windows no longer lists it.
         for _ in $(seq 1 20); do
           [ -z "$(running_jarvis)" ] && break
@@ -97,31 +99,34 @@ if [ "$BUILD" = 1 ] && [ "$TARGET" = "windows" ]; then
     CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ \
       GOOS=windows GOARCH=amd64 CGO_ENABLED=1 \
       CGO_CFLAGS="-I$PWD/include" CGO_CXXFLAGS="-I$PWD/include" \
-      go build -ldflags "-H windowsgui" -o "$OUT/jarvis.exe" . )
+      go build -ldflags "-H windowsgui" -o "$OUT/pillow.exe" . )
   mkdir -p "$APP_DIR/bin"
   # Windows keeps a program's file locked for a moment after the program has
   # gone. When nothing had to be compiled the build is over in seconds, sooner
   # than that, so the copy is tried for a while before giving up.
   COPIED=0
   for _ in $(seq 1 20); do
-    if cp "$OUT/jarvis.exe" "$APP_DIR/bin/jarvis.exe" 2>/dev/null; then COPIED=1; break; fi
+    if cp "$OUT/pillow.exe" "$APP_DIR/bin/pillow.exe" 2>/dev/null; then COPIED=1; break; fi
     sleep 1
   done
   if [ "$COPIED" != 1 ]; then
     rm -rf "$OUT"
-    echo "Could not replace $APP_DIR/bin/jarvis.exe after 20 seconds. The test build is probably still running on Windows: quit it from its tray icon, then run this again." >&2
+    echo "Could not replace $APP_DIR/bin/pillow.exe after 20 seconds. The test build is probably still running on Windows: quit it from its tray icon, then run this again." >&2
     exit 1
   fi
   rm -rf "$OUT"
+  # The test build was bin\jarvis.exe before the rename. A copy left there is
+  # stale, and nothing starts it any more.
+  rm -f "$APP_DIR/bin/jarvis.exe"
   cp scripts/integration/start-sidecar.cmd "$APP_DIR/start-sidecar.cmd"
-  echo "Desktop app: $(wslpath -w "$APP_DIR")\\bin\\jarvis.exe"
+  echo "Desktop app: $(wslpath -w "$APP_DIR")\\bin\\pillow.exe"
 fi
 
 # A local build is unsigned. Windows Smart App Control lets some unsigned
 # programs run and refuses others, per file. Find out now, and say so, instead
 # of starting a brain that no desktop app will ever join.
-if [ "$TARGET" = "windows" ] && [ -f "$APP_DIR/bin/jarvis.exe" ]; then
-  if ! (cd "$APP_DIR" && timeout 30 ./bin/jarvis.exe --version >/dev/null 2>&1); then
+if [ "$TARGET" = "windows" ] && [ -f "$APP_DIR/bin/pillow.exe" ]; then
+  if ! (cd "$APP_DIR" && timeout 30 ./bin/pillow.exe --version >/dev/null 2>&1); then
     echo >&2
     echo "Windows refused to run this build of the desktop app." >&2
     echo "The usual cause is Smart App Control, which blocks programs that are not signed." >&2
@@ -276,7 +281,7 @@ echo "Data:  $DATA_DIR   (separate from any installed Jarvis)"
 echo "Brain: http://localhost:$PORT"
 echo "Demo:  in a second terminal, run scripts/notch/demo.sh"
 echo "Real:  for real approvals and promises to test on, run scripts/notch/fixture.sh"
-if [ "$START" = 1 ] && [ "$TARGET" = "windows" ] && [ -f "$APP_DIR/bin/jarvis.exe" ]; then
+if [ "$START" = 1 ] && [ "$TARGET" = "windows" ] && [ -f "$APP_DIR/bin/pillow.exe" ]; then
   # A desktop app that was never enrolled gets the token that was just made,
   # and asks for nothing. One that is enrolled starts as it always has.
   START_ARGS=""

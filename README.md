@@ -72,7 +72,7 @@ On Linux or Windows you can also launch the extracted binary with the token:
 ./jarvis --token '<enrollment-token>'
 ```
 
-The brain CLI and sidecar binary are both named `jarvis`. Use the desktop launcher or the explicit sidecar path (`./jarvis`, or `jarvis.exe` on Windows) to distinguish them from the brain CLI.
+The brain CLI and sidecar binary are both named `jarvis`. Use the desktop launcher or the explicit sidecar path (`./jarvis`, or `pillow.exe` for the installed Windows app) to distinguish them from the brain CLI.
 
 The desktop app is versioned separately from the brain and updates itself to the version your brain ships with, never newer. You get a prompt at startup, a tray item, and an **Update** button in **Settings -> Sidecar**. If a desktop app is too old for the brain (**Update required**), the brain refuses the connection; the app keeps running, offers the update, and retries every 30 minutes. See the [sidecar guide](sidecar/README.md) for details.
 
