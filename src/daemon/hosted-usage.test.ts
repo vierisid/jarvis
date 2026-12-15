@@ -4,6 +4,7 @@ import type { JarvisConfig } from '../config/types.ts';
 import {
   makeHostedUsageReader,
   readHostedUsageConfig,
+  sessionLabel,
   USAGE_CACHE_MS,
   type HostedUsageMeter,
 } from './hosted-usage.ts';
@@ -16,6 +17,7 @@ const METER: HostedUsageMeter = {
   sessionResetsAt: '2026-08-26T12:00:00.000Z',
   weekResetsAt: '2026-08-31T00:00:00.000Z',
   restricted: null,
+  sessionHours: 6,
 };
 
 const SECRET = 'a'.repeat(64);
@@ -67,6 +69,36 @@ describe('hosted usage reader: the restriction', () => {
       const read = makeHostedUsageReader({ fetchImpl: fn, now: () => 1_000 });
       expect((await read(configWith()))?.restricted as unknown).toEqual(expected);
     }
+  });
+});
+
+describe('hosted usage reader: the window length', () => {
+  test('sessionHours is kept when it is an integer 1-24, and null otherwise (an older control plane sends none)', async () => {
+    const cases: Array<[unknown, number | null]> = [
+      [6, 6],
+      [1, 1],
+      [24, 24],
+      // Does not divide 24, but hosting's dashboard labels any integer 1-24, so this does too.
+      [7, 7],
+      [undefined, null],
+      [null, null],
+      [0, null],
+      [25, null],
+      [2.5, null],
+      ['6', null],
+      [-6, null],
+    ];
+    for (const [raw, expected] of cases) {
+      const { fn } = stubFetch(() => new Response(JSON.stringify({ ...METER, sessionHours: raw }), { status: 200 }));
+      const read = makeHostedUsageReader({ fetchImpl: fn, now: () => 1_000 });
+      expect((await read(configWith()))?.sessionHours).toBe(expected);
+    }
+  });
+
+  test('labels the window by its length, falling back to "Current window"', () => {
+    expect(sessionLabel({ sessionHours: 6 })).toBe('6-hour window');
+    expect(sessionLabel({ sessionHours: 7 })).toBe('7-hour window');
+    for (const bad of [undefined, null, 0, 25, 2.5]) expect(sessionLabel({ sessionHours: bad })).toBe('Current window');
   });
 });
 

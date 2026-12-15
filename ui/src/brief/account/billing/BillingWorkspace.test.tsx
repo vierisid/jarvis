@@ -158,6 +158,20 @@ test("restricted accounts never imply a reset restores service; missing session 
   expect(host.querySelectorAll('[role="meter"]')).toHaveLength(1);
   expect(host.textContent).not.toContain("0%");
 });
+test("the session meter names the window length the meter carries, else Current window", async () => {
+  const labels = () =>
+    [...host.querySelectorAll(".brief-billing-meter > div:first-child > span")].map(
+      (n) => n.textContent,
+    );
+  fixture.budget.meter!.sessionHours = 8;
+  await render();
+  expect(labels()).toEqual(["8-hour window", "This week"]);
+  for (const bad of [undefined, null, 0, 25, 2.5]) {
+    fixture.budget.meter!.sessionHours = bad as number;
+    await render();
+    expect(labels()).toEqual(["Current window", "This week"]);
+  }
+});
 test("history expansion and focused control survive every shell combination", async () => {
   fixture = makeBillingFixture("long-history");
   await render();

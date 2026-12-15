@@ -129,3 +129,22 @@ test("usage null is unknown, legacy restrictions are optional, invalid readings 
   ])
     expect(readableMeter({ ...meter, ...patch })).toBeNull();
 });
+test("the window length is carried through when it is an integer 1-24, else null", () => {
+  const meter = makeBillingFixture().budget.meter!;
+  const cases: Array<[unknown, number | null]> = [
+    [6, 6],
+    [1, 1],
+    [24, 24],
+    [7, 7],
+    [undefined, null],
+    [null, null],
+    [0, null],
+    [25, null],
+    [2.5, null],
+    ["6", null],
+  ];
+  for (const [raw, expected] of cases)
+    expect(readableMeter({ ...meter, sessionHours: raw })?.sessionHours).toBe(
+      expected,
+    );
+});

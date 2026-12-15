@@ -87,6 +87,19 @@ describe('deciding which warnings are due', () => {
     expect(both.map((a) => `${a.window}:${a.level}`).sort()).toEqual(['session:75', 'week:100']);
   });
 
+  test('names the session window by the length the meter carries, else "the current window"', () => {
+    const body = (sessionHours: unknown) =>
+      decideUsageAlerts(meter({ sessionPct: 80, sessionHours: sessionHours as number }), fakeStore().delivered)[0]!.body;
+    expect(body(6)).toBe('You have used over 75% of your included AI usage for this 6-hour window.');
+    expect(body(12)).toContain('for this 12-hour window.');
+    expect(body(7)).toContain('for this 7-hour window.');
+    for (const missing of [undefined, null, 0, 25, 2.5]) {
+      expect(body(missing)).toBe('You have used over 75% of your included AI usage for the current window.');
+    }
+    const [full] = decideUsageAlerts(meter({ sessionPct: 100, sessionHours: 4 }), fakeStore().delivered);
+    expect(full!.body).toBe('You have used all of your included AI usage for this 4-hour window. It resumes when the window resets.');
+  });
+
   test('names the window in copy the user can act on', () => {
     const [a] = decideUsageAlerts(meter({ weekPct: 100 }), fakeStore().delivered);
     expect(a!.body).toContain('this week');

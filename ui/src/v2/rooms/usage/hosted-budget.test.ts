@@ -7,6 +7,7 @@ import {
   formatPct,
   formatResetIn,
   meterTone,
+  sessionLabel,
   WARN_PCT,
   type BudgetView,
   type HostedMeter,
@@ -24,6 +25,30 @@ const meter = (over: Partial<HostedMeter> = {}): HostedMeter => ({
 });
 
 const NOW = Date.parse('2026-08-26T09:30:00.000Z');
+
+describe('the session window label', () => {
+  test('names the length the meter carries, falling back to "Current window"', () => {
+    expect(sessionLabel(meter({ sessionHours: 6 }))).toBe('6-hour window');
+    expect(sessionLabel(meter({ sessionHours: 12 }))).toBe('12-hour window');
+    // 7 does not divide 24; the hosting dashboard still labels it, so this does too.
+    expect(sessionLabel(meter({ sessionHours: 7 }))).toBe('7-hour window');
+    for (const bad of [undefined, null, 0, 25, 2.5]) {
+      expect(sessionLabel(meter({ sessionHours: bad as number }))).toBe('Current window');
+    }
+  });
+
+  test('the banner says "this N-hour window", or "the current window" without a length', () => {
+    expect(bannerFor(meter({ sessionPct: 80, sessionHours: 8 }))?.text).toBe(
+      'You have used over 75% of your included AI usage for this 8-hour window.',
+    );
+    expect(bannerFor(meter({ sessionPct: 80 }))?.text).toBe(
+      'You have used over 75% of your included AI usage for the current window.',
+    );
+    expect(bannerFor(meter({ sessionPct: 80, weekPct: 91, sessionHours: 0 }))?.text).toContain(
+      'the current window and this week',
+    );
+  });
+});
 
 describe('meter tone', () => {
   test('turns at the SAME threshold the daemon notifies on', () => {
@@ -96,9 +121,9 @@ describe('banner', () => {
   });
 
   test('names WHICH window is hot, and both when both are', () => {
-    expect(bannerFor(meter({ sessionPct: 80 }))?.text).toContain('this 6-hour window');
+    expect(bannerFor(meter({ sessionPct: 80, sessionHours: 6 }))?.text).toContain('this 6-hour window');
     expect(bannerFor(meter({ weekPct: 91 }))?.text).toContain('this week');
-    const both = bannerFor(meter({ sessionPct: 80, weekPct: 91 }))!;
+    const both = bannerFor(meter({ sessionPct: 80, weekPct: 91, sessionHours: 6 }))!;
     expect(both.text).toContain('this 6-hour window and this week');
     expect(both.tone).toBe('hold');
   });

@@ -1,4 +1,4 @@
-import type { HostedUsageMeter } from './hosted-usage.ts';
+import { sessionPhrase, type HostedUsageMeter } from './hosted-usage.ts';
 import { restrictionCopy } from '../util/hosted-error.ts';
 
 /**
@@ -7,7 +7,8 @@ import { restrictionCopy } from '../util/hosted-error.ts';
  * Today the only signal that a window is full is the assistant declining to
  * answer (src/util/hosted-error.ts turns the proxy's 429 into copy that points
  * at a meter). This fires two warnings per window — three-quarters used, and
- * used up — for the 6-hour session window and the week.
+ * used up — for the short session window (6 hours by default; its length
+ * comes with the meter) and the week.
  *
  * ## Why the de-duplication is PERSISTENT
  *
@@ -48,13 +49,14 @@ export function alertKey(window: UsageWindow, level: UsageLevel, resetsAt: strin
   return `${FLAG_PREFIX}${window}.${level}.${resetsAt}`;
 }
 
-const WINDOW_LABEL: Record<UsageWindow, string> = {
-  session: 'this 6-hour window',
-  week: 'this week',
-};
+/** The window inside the sentence. The session window names its length only
+ * when the meter carries it, as the room's banner does (usage-contract.test.ts). */
+function windowLabel(window: UsageWindow, meter: HostedUsageMeter): string {
+  return window === 'session' ? sessionPhrase(meter) : 'this week';
+}
 
-function alertFor(window: UsageWindow, level: UsageLevel, resetsAt: string): UsageAlert {
-  const label = WINDOW_LABEL[window];
+function alertFor(window: UsageWindow, level: UsageLevel, resetsAt: string, meter: HostedUsageMeter): UsageAlert {
+  const label = windowLabel(window, meter);
   return {
     window,
     level,
@@ -108,12 +110,12 @@ export function decideUsageAlerts(
     // from 40% to full between two checks gets one notification, not two.
     if (pct >= 100) {
       exhausted = true;
-      const full = alertFor(window, 100, resetsAt);
+      const full = alertFor(window, 100, resetsAt, meter);
       if (!delivered(full.key)) out.push(full);
       return;
     }
     if (pct >= WARN_PCT) {
-      const warn = alertFor(window, WARN_PCT, resetsAt);
+      const warn = alertFor(window, WARN_PCT, resetsAt, meter);
       if (!delivered(warn.key)) out.push(warn);
     }
   };
@@ -134,7 +136,7 @@ export function decideUsageAlerts(
   //
   // Budget exhaustion is caught by the percentages instead: sessionPct is
   // spend÷max_budget on the very key the proxy enforces, so >=100 IS the
-  // refusal condition for the 6-hour window. The WEEK has no such guarantee —
+  // refusal condition for the session window. The WEEK has no such guarantee —
   // the proxy enforces a rolling 7 days from key creation while we report a
   // Monday-aligned week, and nothing reads the proxy's own weekly counter, so a
   // refusal on it is invisible here. That gap is docs/LLM.md POC item 1 and

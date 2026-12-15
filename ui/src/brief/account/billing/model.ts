@@ -189,5 +189,14 @@ export function readableMeter(value: unknown): HostedMeter | null {
           contact: text(restriction.contact) ? restriction.contact : null,
         }
       : null,
+    // Optional: a control plane that predates it sends none, and the label
+    // then reads "Current window" (hosted-budget.ts sessionLabel).
+    sessionHours:
+      finite(value.sessionHours) &&
+      Number.isInteger(value.sessionHours) &&
+      value.sessionHours >= 1 &&
+      value.sessionHours <= 24
+        ? value.sessionHours
+        : null,
   };
 }

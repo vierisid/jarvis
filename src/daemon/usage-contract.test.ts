@@ -33,6 +33,7 @@ describe('the daemon and the Usage room agree', () => {
       sessionResetsAt: '2026-08-26T12:00:00.000Z',
       weekResetsAt: '2026-08-31T00:00:00.000Z',
       restricted: { reason: 'content_policy', contact: 'support@usejarvis.test' },
+      sessionHours: 6,
     };
     const asRoom: HostedMeter = fromDaemon;
     const backAgain: HostedUsageMeter = asRoom;
@@ -40,11 +41,35 @@ describe('the daemon and the Usage room agree', () => {
       'blocked',
       'entitled',
       'restricted',
+      'sessionHours',
       'sessionPct',
       'sessionResetsAt',
       'weekPct',
       'weekResetsAt',
     ]);
+  });
+
+  test('on how the session window is named, in the notification and in the room', async () => {
+    // The OS notification (daemon) and the room's banner and meter (UI) each
+    // label the window from sessionHours; neither can import the other.
+    const { bannerFor, sessionLabel: roomLabel } = await import('../../ui/src/v2/rooms/usage/hosted-budget.ts');
+    const { sessionLabel: daemonLabel } = await import('./hosted-usage.ts');
+    const { decideUsageAlerts } = await import('./usage-alerts.ts');
+    for (const sessionHours of [1, 6, 7, 12, 24, undefined, null, 0, 25, 2.5]) {
+      const meter: HostedUsageMeter = {
+        entitled: true,
+        blocked: false,
+        sessionPct: 80,
+        weekPct: 10,
+        sessionResetsAt: '2026-08-26T12:00:00.000Z',
+        weekResetsAt: '2026-08-31T00:00:00.000Z',
+        restricted: null,
+        sessionHours: sessionHours as number,
+      };
+      expect(roomLabel(meter)).toBe(daemonLabel(meter));
+      const [alert] = decideUsageAlerts(meter, () => false);
+      expect(alert?.body).toBe(bannerFor(meter)!.text);
+    }
   });
 
   test('on what a restricted account is told, in the chat and in the room', async () => {

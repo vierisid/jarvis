@@ -32,6 +32,7 @@ import {
   barWidthPct,
   formatPct,
   meterTone,
+  sessionLabel,
 } from "../../../v2/rooms/usage/hosted-budget";
 import {
   openExternal,
@@ -292,7 +293,7 @@ function BillingContent({
                   {(
                     [
                       [
-                        "6-hour window",
+                        sessionLabel(meter),
                         meter.sessionPct,
                         meter.sessionResetsAt,
                       ],
