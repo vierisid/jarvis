@@ -891,6 +891,35 @@ jobs:
             exit 1
           fi
 
+      # The self-update and installer packages, on Windows. Their registry,
+      # shortcut and exe-name code (moving an install from jarvis.exe to
+      # pillow.exe) is Windows-only, so it ran nowhere before. The registry
+      # test writes only under HKCU\Software\JarvisSidecarMigrateTest-* and
+      # removes it; the shortcuts it makes are in its own temp folders.
+      - name: Run the update and installer tests (windows/amd64, cgo)
+        working-directory: sidecar
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          set -euo pipefail
+          export CGO_CFLAGS="-I$(pwd)/include" CGO_CXXFLAGS="-I$(pwd)/include"
+          log="$RUNNER_TEMP/sidecar-windows-update-tests.log"
+          set +e
+          go test -count=1 -timeout 10m -v ./internal/update/ ./installer/ 2>&1 | tr -d '\r' | tee "$log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+          # The Windows-only tests ran and passed, not skipped or filtered out.
+          for name in TestWindowsRegistrationsRepointOnlyWhatNamesTheLegacyExe TestWindowsRunValueInAnotherFormIsRepointed TestLegacyInstallIsStillRecognisedAndLaunched; do
+            if ! grep -q "^--- PASS: ${name} " "$log"; then
+              echo "::error::${name} did not pass on Windows"
+              exit 1
+            fi
+          done
+
   # The desktop toast (src/comms/desktop-notify.ts) is built by a Windows
   # PowerShell 5.1 script through the WinRT XML DOM, and model-written text
   # goes into it (#515). The ubuntu job proves with pwsh that the text never

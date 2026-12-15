@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -75,7 +76,7 @@ func TestExtractHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("missing bundle binary: %v", err)
 	}
-	if fi.Mode().Perm()&0100 == 0 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm()&0100 == 0 { // Windows keeps no exec bit
 		t.Error("exec bit lost on bundle binary")
 	}
 	if _, err := os.Stat(filepath.Join(dest, "package.json")); err == nil {

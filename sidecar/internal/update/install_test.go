@@ -3,6 +3,7 @@ package update
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -142,7 +143,7 @@ func TestSwapAndRollbackDirectoryEntry(t *testing.T) {
 	if got := readEntry(t, exe); got != "new" {
 		t.Errorf("after swap = %q, want new", got)
 	}
-	if fi, err := os.Stat(exe); err != nil || fi.Mode().Perm()&0100 == 0 {
+	if fi, err := os.Stat(exe); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm()&0100 == 0) {
 		t.Errorf("exec bit lost in the copy: %v %v", fi, err)
 	}
 	if err := rollbackEntry(install, "Jarvis.app"); err != nil {
