@@ -53,12 +53,8 @@ func MigrateLegacyExe(installDir, running, runningVersion string) error {
 		platformRegistrations, BinaryVersion)
 }
 
-// HasLegacyExe reports whether installDir still holds anything under the
-// legacy exe name (the exe, or a copy an update or a rollback left).
-func HasLegacyExe(installDir string) bool {
-	return legacyEntry != "" && hasLegacy(filepath.Join(installDir, legacyEntry))
-}
-
+// hasLegacy reports whether anything is left under the legacy exe name (the
+// exe, or a copy an update or a rollback kept).
 func hasLegacy(legacyExe string) bool {
 	for _, p := range []string{legacyExe, legacyExe + ".old", legacyExe + ".staging"} {
 		if _, err := os.Lstat(p); err == nil {

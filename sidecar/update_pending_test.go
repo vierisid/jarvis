@@ -75,7 +75,9 @@ func TestPendingUpdateClearedForOtherVersions(t *testing.T) {
 // relaunches jarvis.exe, not a pillow.exe that is not there.
 func TestPendingUpdateRollsBackTheLegacyExe(t *testing.T) {
 	prevDir, prevVer, prevRelaunch, prevEntry := configDir, sidecarVersion, relaunchRestored, pendingEntry
-	t.Cleanup(func() { configDir, sidecarVersion, relaunchRestored, pendingEntry = prevDir, prevVer, prevRelaunch, prevEntry })
+	t.Cleanup(func() {
+		configDir, sidecarVersion, relaunchRestored, pendingEntry = prevDir, prevVer, prevRelaunch, prevEntry
+	})
 	configDir = t.TempDir()
 	sidecarVersion = "0.14.0"
 	pendingEntry = func() string { return "jarvis.exe" }
