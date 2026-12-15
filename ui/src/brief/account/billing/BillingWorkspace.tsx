@@ -252,6 +252,9 @@ function BillingContent({
             <div className="brief-billing-actions">
               {lifetime ? (
                 <>
+                  {/* Ended: nothing to change here, but the account page is where
+                      the dashboard offers reactivation (owner, 15 Dec 2026). */}
+                  {!lifetime.active && action("Open billing", "page")}
                   {lifetime.changePlanUrl &&
                     linkButton("Change plan on AppSumo", lifetime.changePlanUrl)}
                   {lifetime.note && <p>{lifetime.note}</p>}

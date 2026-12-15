@@ -169,13 +169,18 @@ test("a lifetime plan with no change-plan page says where plan changes happen", 
   expect(planCard().textContent).toContain("Plan changes happen in your AppSumo account.");
 });
 
-test("an ended lifetime plan says so and offers nothing", async () => {
+test("an ended lifetime plan says so and offers only the account page, no Stripe action", async () => {
   body.summary = lifetimeSummary({ active: false, tier: null, changePlanUrl: null });
   await render();
   expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Ended");
   expect(planCard().querySelector(".bl-plan__meta")!.textContent).toBe("Lifetime plan ended");
-  expect(planCard().querySelector(".bl-plan__act")).toBeNull();
-  for (const a of [...STRIPE_ACTIONS, "Change plan on AppSumo"]) expect(buttons()).not.toContain(a);
+  // The account page, where the dashboard offers reactivation (owner, 15 Dec 2026).
+  expect(buttons(planCard().querySelector(".bl-plan__act")!)).toEqual(["Open billing"]);
+  for (const a of [...STRIPE_ACTIONS.filter((a) => a !== "Open billing"), "Change plan on AppSumo"]) {
+    expect(buttons()).not.toContain(a);
+  }
+  await click("Open billing");
+  expect(opened).toEqual([LINKS.page]);
 });
 
 test("a lifetime plan with a live Stripe subscription keeps the lifetime card and adds the Stripe line and portal", async () => {

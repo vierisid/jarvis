@@ -156,10 +156,13 @@ function Live({
 
   const actions = (() => {
     if (lifetime) {
-      // An ended lifetime plan has nothing to change, as on the dashboard.
-      if (!lifetime.changePlanUrl && !lifetime.note && !lifetime.alsoStripe) return null;
       return (
         <>
+          {/* Ended: nothing to change here, but the account page is where the
+              dashboard offers reactivation (owner, 15 Dec 2026). Not a Stripe action. */}
+          {!lifetime.active && (
+            <button className="bl-btn bl-btn--pri" onClick={() => open(links.page)}>Open billing</button>
+          )}
           {lifetime.changePlanUrl && (
             <button className="bl-btn" onClick={() => open(lifetime.changePlanUrl!)}>Change plan on AppSumo</button>
           )}
