@@ -3412,6 +3412,15 @@ private:
     wchar_t currentExePath[MAX_PATH];
     GetModuleFileNameW(nullptr, currentExePath, MAX_PATH);
     wchar_t *currentExeName = PathFindFileNameW(currentExePath);
+    // PATCHED (jarvis): the WebView2 user data folder is named after the exe,
+    // and the Windows app was renamed from jarvis.exe to pillow.exe. Keep
+    // pillow.exe on the folder jarvis.exe used (%APPDATA%\jarvis.exe), so the
+    // rename does not reset what the app's pages keep there (local storage,
+    // cookies, cache).
+    const wchar_t *userDataName = currentExeName;
+    if (lstrcmpiW(currentExeName, L"pillow.exe") == 0) {
+      userDataName = L"jarvis.exe";
+    }
 
     wchar_t dataPath[MAX_PATH];
     if (!SUCCEEDED(
@@ -3419,7 +3428,7 @@ private:
       return false;
     }
     wchar_t userDataFolder[MAX_PATH];
-    PathCombineW(userDataFolder, dataPath, currentExeName);
+    PathCombineW(userDataFolder, dataPath, userDataName);
 
     m_com_handler = new webview2_com_handler(
         wnd, cb,

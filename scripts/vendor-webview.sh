@@ -113,6 +113,10 @@ grep -q 'defined(WEBVIEW_COCOA) || defined(WEBVIEW_GTK)' "$HEADER"
 # not spin forever in the destructor's event-queue pump. Losing this is a hang
 # of the panel goroutine and a stuck "panel already exists", not a build error.
 grep -q 'if (m_owns_window && m_message_window) {' "$HEADER"
+# win32: pillow.exe keeps the WebView2 user data folder jarvis.exe used. Losing
+# this builds green and silently resets every page's storage after the rename.
+grep -q 'if (lstrcmpiW(currentExeName, L"pillow.exe") == 0) {' "$HEADER"
+grep -q 'PathCombineW(userDataFolder, dataPath, userDataName);' "$HEADER"
 grep -q "PATCHED (jarvis)" "$VENDOR_DIR/webview.go"         # nil WebView on NULL handle
 grep -q "PATCHED (jarvis)" "$VENDOR_DIR/jarvis_native.go"   # browser controller accessor
 grep -q "SetHostOwnsRunLoop" "$VENDOR_DIR/jarvis_native.go" # cocoa: the flag's Go binding

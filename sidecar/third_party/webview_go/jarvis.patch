@@ -210,7 +210,32 @@
        // Not strictly needed for windows to close immediately but aligns
        // behavior across backends.
        deplete_run_loop_event_queue();
-@@ -3500,7 +3594,16 @@
+@@ -3318,6 +3412,15 @@
+     wchar_t currentExePath[MAX_PATH];
+     GetModuleFileNameW(nullptr, currentExePath, MAX_PATH);
+     wchar_t *currentExeName = PathFindFileNameW(currentExePath);
++    // PATCHED (jarvis): the WebView2 user data folder is named after the exe,
++    // and the Windows app was renamed from jarvis.exe to pillow.exe. Keep
++    // pillow.exe on the folder jarvis.exe used (%APPDATA%\jarvis.exe), so the
++    // rename does not reset what the app's pages keep there (local storage,
++    // cookies, cache).
++    const wchar_t *userDataName = currentExeName;
++    if (lstrcmpiW(currentExeName, L"pillow.exe") == 0) {
++      userDataName = L"jarvis.exe";
++    }
+ 
+     wchar_t dataPath[MAX_PATH];
+     if (!SUCCEEDED(
+@@ -3325,7 +3428,7 @@
+       return false;
+     }
+     wchar_t userDataFolder[MAX_PATH];
+-    PathCombineW(userDataFolder, dataPath, currentExeName);
++    PathCombineW(userDataFolder, dataPath, userDataName);
+ 
+     m_com_handler = new webview2_com_handler(
+         wnd, cb,
+@@ -3500,7 +3603,16 @@
  
  WEBVIEW_API webview_t webview_create(int debug, void *wnd) {
    auto w = new webview::webview(debug, wnd);
@@ -228,7 +253,7 @@
      delete w;
      return nullptr;
    }
-@@ -3519,6 +3622,17 @@
+@@ -3519,6 +3631,17 @@
    static_cast<webview::webview *>(w)->terminate();
  }
  
