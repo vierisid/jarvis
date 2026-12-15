@@ -119,6 +119,17 @@ func (f *fakeUpdater) waitSettled(t *testing.T) {
 	}
 }
 
+// waitHandedOff waits for the hand-off: the restarting state that settles
+// the updater is emitted just before handOff runs, on the updater's goroutine.
+func waitHandedOff(t *testing.T, f *fakeUpdater) {
+	t.Helper()
+	waitUntil(t, func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return len(f.handedOff) > 0
+	})
+}
+
 // waitUntil polls cond: OnAck's registry check runs on its own goroutine.
 func waitUntil(t *testing.T, cond func() bool) {
 	t.Helper()
@@ -248,6 +259,7 @@ func TestUpdaterNativeApplyHandsOffToInstalledBinary(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	f.waitSettled(t)
+	waitHandedOff(t, f)
 
 	f.mu.Lock()
 	defer f.mu.Unlock()

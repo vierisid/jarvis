@@ -89,6 +89,7 @@ func TestUpdaterMovesToPillowBeforeAnUpdateFromJarvisExe(t *testing.T) {
 	if m.installedBefore != 0 {
 		t.Error("the migration ran after the install")
 	}
+	waitHandedOff(t, f)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.installed) != 1 {
@@ -130,6 +131,7 @@ func TestUpdaterUpdatesAfterAPartialMoveToPillow(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.waitSettled(t)
+	waitHandedOff(t, f)
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
