@@ -72,8 +72,8 @@ const (
 	// Brand icon resources compiled into rsrc_windows_amd64.syso from jarvis.rc.
 	// ID 2 is also the .exe / taskbar application icon (lowest-numbered group
 	// icon). ID 3 is the vermilion drop shown when the connection drops.
-	trayIconBrandID = 2 // light drop on dark tile — normal state + app icon
-	trayIconErrorID = 3 // vermilion drop on dark tile — connection-error state
+	trayIconBrandID = 2 // Pillow citron drop on ink tile: normal state + app icon
+	trayIconErrorID = 3 // vermilion drop on ink tile: connection-error state
 )
 
 // NOTIFYICONDATAW (current/Vista+ layout).
