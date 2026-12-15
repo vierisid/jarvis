@@ -8,4 +8,5 @@ var platformRegistrations exeRegistrations = noRegistrations{}
 
 type noRegistrations struct{}
 
-func (noRegistrations) Repoint(string, string, string) error { return nil }
+func (noRegistrations) RepointRun(string, string, string) error    { return nil }
+func (noRegistrations) RepointOthers(string, string, string) error { return nil }

@@ -3,6 +3,7 @@
 package update
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -68,9 +69,14 @@ func TestWindowsRegistrationsRepointOnlyWhatNamesTheLegacyExe(t *testing.T) {
 	links := t.TempDir()
 	makeShortcut(t, filepath.Join(links, "Jarvis.lnk"), from)
 	makeShortcut(t, filepath.Join(links, "Other.lnk"), other)
+	// Review M1: a .lnk that cannot be loaded (here not a shortcut at all)
+	// is skipped, not an error that would block an update.
+	if err := os.WriteFile(filepath.Join(links, "Broken.lnk"), []byte("not a shortcut"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	r.shortcutDirs = func() []string { return []string{links, filepath.Join(links, "missing")} }
 
-	if err := r.Repoint(dir, from, to); err != nil {
+	if err := errors.Join(r.RepointRun(dir, from, to), r.RepointOthers(dir, from, to)); err != nil {
 		t.Fatal(err)
 	}
 	if got := get(r.runKey, r.runValue); got != `"`+to+`"` {
@@ -102,7 +108,7 @@ func TestWindowsRegistrationsRepointOnlyWhatNamesTheLegacyExe(t *testing.T) {
 	}
 	_ = k.DeleteValue(r.runValue)
 	k.Close()
-	if err := r.Repoint(dir, from, to); err != nil {
+	if err := errors.Join(r.RepointRun(dir, from, to), r.RepointOthers(dir, from, to)); err != nil {
 		t.Fatal(err)
 	}
 	k, err = registry.OpenKey(registry.CURRENT_USER, r.runKey, registry.QUERY_VALUE)

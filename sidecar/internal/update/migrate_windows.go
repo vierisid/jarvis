@@ -64,13 +64,16 @@ func userShortcutDirs() []string {
 	return dirs
 }
 
-// Repoint moves each registration that names from to to. Every one is tried;
-// the error joins those that failed, and the caller then keeps from in place.
-func (r windowsRegistrations) Repoint(installDir, from, to string) error {
+// RepointRun moves the autostart Run value (see repointRun).
+func (r windowsRegistrations) RepointRun(_, from, to string) error {
+	return r.repointRun(from, to)
+}
+
+// RepointOthers moves each other registration that names from to to. Every
+// one is tried; the error joins those that failed, and the caller then keeps
+// from in place.
+func (r windowsRegistrations) RepointOthers(installDir, from, to string) error {
 	var errs []error
-	if err := r.repointRun(from, to); err != nil {
-		errs = append(errs, fmt.Errorf("autostart: %w", err))
-	}
 	if err := r.repointUninstallIcon(installDir, from, to); err != nil {
 		errs = append(errs, fmt.Errorf("uninstall entry: %w", err))
 	}
@@ -191,16 +194,23 @@ func retargetShortcuts(dirs []string, from, to string) error {
 	return errors.Join(errs...)
 }
 
+// retargetShortcut rewrites one shortcut that targets from. A shortcut that
+// cannot be loaded or read (corrupt, locked, a cloud placeholder offline) is
+// someone else's problem: it is skipped, never an error, since most such
+// files have nothing to do with the app. Only a failed write of one that does
+// target from is reported.
 func retargetShortcut(ws *ole.IDispatch, lnk, from, to string) error {
 	res, err := oleutil.CallMethod(ws, "CreateShortcut", lnk)
 	if err != nil {
-		return err
+		Logf("skipping shortcut %s, which cannot be loaded: %v", lnk, err)
+		return nil
 	}
 	sc := res.ToIDispatch()
 	defer sc.Release()
 	target, err := oleutil.GetProperty(sc, "TargetPath")
 	if err != nil {
-		return err
+		Logf("skipping shortcut %s, whose target cannot be read: %v", lnk, err)
+		return nil
 	}
 	if !samePathFold(target.ToString(), from) {
 		return nil

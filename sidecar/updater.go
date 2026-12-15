@@ -784,9 +784,16 @@ func (u *Updater) applyNative(ctx context.Context, version string, att *applyAtt
 		// pillow.exe, with autostart and the rest pointing at it, before the
 		// swap. The swap then keeps that copy as pillow.exe.old, so a failed
 		// update rolls back to it under the name everything now names.
+		// Only the copy and autostart block the update (review M1): a shortcut
+		// or the uninstall icon that cannot be moved yet is retried on the
+		// next start, and the app works under the new name meanwhile.
 		if err := u.migrateExe(dir); err != nil {
-			u.failAttempt(att, version, fmt.Errorf("could not move to %s first: %w", update.WindowsExeName, err))
-			return
+			var partial *update.PartialMigrationError
+			if !errors.As(err, &partial) {
+				u.failAttempt(att, version, fmt.Errorf("could not move to %s first: %w", update.WindowsExeName, err))
+				return
+			}
+			log.Printf("[update] moved to %s; the rest is retried next start: %v", update.WindowsExeName, err)
 		}
 	}
 	if err := u.install(ctx, rel, dir, func(phase string) {

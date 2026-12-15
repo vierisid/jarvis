@@ -11,14 +11,23 @@ import (
 // The Windows names are driven explicitly here so the rename runs on every OS
 // (CI runs these tests on Linux only).
 
+// fakeRegs records one call per migration (the Run repoint, which always
+// comes first). err fails the Run repoint, othersErr the other registrations.
 type fakeRegs struct {
-	calls [][3]string
-	err   error
+	calls     [][3]string
+	err       error
+	othersErr error
+	others    int
 }
 
-func (f *fakeRegs) Repoint(dir, from, to string) error {
+func (f *fakeRegs) RepointRun(dir, from, to string) error {
 	f.calls = append(f.calls, [3]string{dir, from, to})
 	return f.err
+}
+
+func (f *fakeRegs) RepointOthers(string, string, string) error {
+	f.others++
+	return f.othersErr
 }
 
 func noVersion(string) (string, error) { return "", errors.New("not runnable here") }
@@ -79,6 +88,42 @@ func TestMigrateKeepsTheLegacyExeWhenRepointFails(t *testing.T) {
 	}
 	if !exists(legacy) {
 		t.Error("jarvis.exe removed although the registrations still name it")
+	}
+}
+
+// Review M1: a registration other than autostart (a shortcut, the uninstall
+// icon) that cannot be written does not make the migration a failure: the
+// copy and autostart are in place, so it is a PartialMigrationError an update
+// may go ahead after. Run from pillow.exe it keeps jarvis.exe, which such a
+// registration may still name, for the next start to retry.
+func TestMigrateOtherRegistrationsFailingIsOnlyPartial(t *testing.T) {
+	dir := t.TempDir()
+	writeNamed(t, dir, LegacyWindowsExeName, "the app")
+	legacy := filepath.Join(dir, LegacyWindowsExeName)
+	regs := &fakeRegs{othersErr: errors.New("shortcut save refused")}
+
+	err := migrateLegacy(dir, legacy, "0.14.0", LegacyWindowsExeName, WindowsExeName, regs, noVersion)
+	var partial *PartialMigrationError
+	if !errors.As(err, &partial) {
+		t.Fatalf("err = %v, want a PartialMigrationError", err)
+	}
+	if !exists(filepath.Join(dir, WindowsExeName)) || len(regs.calls) != 1 || regs.others != 1 {
+		t.Errorf("copy or autostart not done (calls %v, others %d)", regs.calls, regs.others)
+	}
+
+	err = migrateLegacy(dir, filepath.Join(dir, WindowsExeName), "0.14.0", LegacyWindowsExeName, WindowsExeName, regs, noVersion)
+	if !errors.As(err, &partial) {
+		t.Fatalf("from pillow.exe err = %v, want a PartialMigrationError", err)
+	}
+	if !exists(legacy) {
+		t.Error("jarvis.exe removed although a registration naming it could not be moved")
+	}
+
+	// A failed autostart repoint is a real failure.
+	regs = &fakeRegs{err: errors.New("access denied")}
+	err = migrateLegacy(dir, legacy, "0.14.0", LegacyWindowsExeName, WindowsExeName, regs, noVersion)
+	if err == nil || errors.As(err, &partial) {
+		t.Errorf("failed autostart repoint: err = %v, want a blocking error", err)
 	}
 }
 

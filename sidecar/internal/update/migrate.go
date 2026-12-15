@@ -33,11 +33,30 @@ import (
 // exeRegistrations is what outside the install directory names the installed
 // executable by path.
 type exeRegistrations interface {
-	// Repoint makes every registration that names the executable from name
-	// to instead. Registrations naming anything else are left alone, and a
-	// registration that is absent (autostart turned off) stays absent.
-	Repoint(installDir, from, to string) error
+	// RepointRun moves the autostart Run value from from to to. It is the one
+	// registration whose loss costs the user something they did not ask for
+	// (the app no longer starting at login), so its failure blocks.
+	RepointRun(installDir, from, to string) error
+	// RepointOthers moves every other registration that names from to to.
+	// Registrations naming anything else are left alone, one that is absent
+	// stays absent, and one that cannot be read is skipped. Only a failed
+	// write of one that names from is an error, and it is retried on the
+	// next start rather than blocking anything.
+	RepointOthers(installDir, from, to string) error
 }
+
+// PartialMigrationError is a migration whose copy and autostart are in place
+// but some other registration (a shortcut, the uninstall icon, the
+// notification identity) could not be written yet. The app is fully usable
+// under the new name, an update may go ahead, and the rest is retried on the
+// next start.
+type PartialMigrationError struct{ Err error }
+
+func (e *PartialMigrationError) Error() string {
+	return "some registrations still name the old exe: " + e.Err.Error()
+}
+
+func (e *PartialMigrationError) Unwrap() error { return e.Err }
 
 // MigrateLegacyExe moves the install in installDir from the legacy exe name to
 // the installed one. running is the executable of the calling process, or ""
@@ -81,8 +100,11 @@ func migrateLegacy(dir, running, runningVersion, legacy, installed string,
 		if err := ensureInstalledCopy(running, liveExe, runningVersion, binVersion); err != nil {
 			return fmt.Errorf("copying %s to %s: %w", legacy, installed, err)
 		}
-		if err := reg.Repoint(dir, legacyExe, liveExe); err != nil {
-			return fmt.Errorf("pointing at %s: %w", installed, err)
+		if err := reg.RepointRun(dir, legacyExe, liveExe); err != nil {
+			return fmt.Errorf("pointing autostart at %s: %w", installed, err)
+		}
+		if err := reg.RepointOthers(dir, legacyExe, liveExe); err != nil {
+			return &PartialMigrationError{Err: err}
 		}
 		return nil
 	}
@@ -95,8 +117,12 @@ func migrateLegacy(dir, running, runningVersion, legacy, installed string,
 		// everything points at.
 		return nil
 	}
-	if err := reg.Repoint(dir, legacyExe, liveExe); err != nil {
-		return fmt.Errorf("pointing at %s: %w", installed, err)
+	if err := reg.RepointRun(dir, legacyExe, liveExe); err != nil {
+		return fmt.Errorf("pointing autostart at %s: %w", installed, err)
+	}
+	if err := reg.RepointOthers(dir, legacyExe, liveExe); err != nil {
+		// Something that names the legacy exe could not be moved: keep it.
+		return &PartialMigrationError{Err: err}
 	}
 	return removeLegacy(legacyExe)
 }

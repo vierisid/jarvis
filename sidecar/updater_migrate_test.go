@@ -118,6 +118,24 @@ func TestUpdaterDoesNotUpdateWhenTheMoveToPillowFails(t *testing.T) {
 	}
 }
 
+// Review M1: when the copy and autostart are in place but some other
+// registration (an unrelated shortcut, the uninstall icon) could not be moved,
+// the update goes ahead; the rest is retried on the next start.
+func TestUpdaterUpdatesAfterAPartialMoveToPillow(t *testing.T) {
+	f, m := legacyUpdater(t, "jarvis.exe")
+	m.err = &update.PartialMigrationError{Err: errors.New("shortcut save refused")}
+	if err := f.Start(""); err != nil {
+		t.Fatal(err)
+	}
+	f.waitSettled(t)
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.installed) != 1 || len(f.handedOff) != 1 {
+		t.Errorf("installed %v, handed off %v: a partial move blocked the update", f.installed, f.handedOff)
+	}
+}
+
 // Running as pillow.exe, an update does not migrate first.
 func TestUpdaterUpdatesPillowWithoutMigrating(t *testing.T) {
 	f, m := legacyUpdater(t, "pillow.exe")
