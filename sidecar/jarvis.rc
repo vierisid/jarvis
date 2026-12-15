@@ -23,9 +23,9 @@ BEGIN
             VALUE "CompanyName",      "Usejarvis Inc."
             VALUE "FileDescription",  "JARVIS Sidecar"
             VALUE "FileVersion",      "__VERSION__"
-            VALUE "InternalName",     "jarvis"
+            VALUE "InternalName",     "pillow"
             VALUE "LegalCopyright",   "Copyright (C) Usejarvis Inc."
-            VALUE "OriginalFilename", "jarvis.exe"
+            VALUE "OriginalFilename", "pillow.exe"
             VALUE "ProductName",      "JARVIS"
             VALUE "ProductVersion",   "__VERSION__"
         END
