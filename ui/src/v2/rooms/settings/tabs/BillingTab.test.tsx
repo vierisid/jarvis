@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { SettingsHook } from "../useSettingsData";
+import { formatDate } from "../../../billing/billing-view";
 
 /* Settings -> Billing, rendered from GET /api/billing as the daemon serves it. */
 
@@ -142,6 +143,36 @@ const lifetimeSummary = (lifetime: Record<string, unknown>, stripeManageable = f
 const STRIPE_ACTIONS = ["Change plan", "Update card", "Cancel", "Resume subscription", "Open billing", "Update", "Add one", "Manage"];
 const sublabels = () => [...host.querySelectorAll(".bl-sublabel")].map((n) => n.textContent);
 const planCard = () => host.querySelector(".bl-plan")!;
+/** The "Billing period" rows as [label, value], or null when the section is absent. */
+const periodRows = () => {
+  const label = [...host.querySelectorAll(".bl-sublabel")].find((n) => n.textContent === "Billing period");
+  if (!label) return null;
+  return [...(label.nextElementSibling as HTMLElement).querySelectorAll(".bl-receipt__row")].map((r) => [
+    r.children[0]!.textContent ?? "",
+    r.children[1]!.textContent ?? "",
+  ]);
+};
+
+test("a lifetime plan shows Customer since and nothing of a period, even if the summary carries period dates", async () => {
+  const s = lifetimeSummary({ active: true, tier: 2, changePlanUrl: null });
+  body.summary = {
+    ...s,
+    subscription: { ...s.subscription, currentPeriodStart: "2026-09-01T00:00:00.000Z", currentPeriodEnd: "2099-10-01T00:00:00.000Z" },
+  };
+  await render();
+  expect(periodRows()).toEqual([["Customer since", formatDate("2026-06-01T00:00:00.000Z") ?? ""]]);
+});
+
+test("an ended lifetime plan shows Customer since too", async () => {
+  body.summary = lifetimeSummary({ active: false, tier: null, changePlanUrl: null });
+  await render();
+  expect(periodRows()).toEqual([["Customer since", formatDate("2026-06-01T00:00:00.000Z") ?? ""]]);
+});
+
+test("a Stripe plan keeps its full period block", async () => {
+  await render();
+  expect(periodRows()!.map(([k]) => k)).toEqual(["Current period", "Renews", "Customer since"]);
+});
 
 test("an active lifetime plan: Lifetime, never renews, no price or renewal, AppSumo's page and no Stripe actions", async () => {
   body.summary = lifetimeSummary({ active: true, tier: 2, changePlanUrl: "https://appsumo.com/account/products/" });
@@ -152,9 +183,8 @@ test("an active lifetime plan: Lifetime, never renews, no price or renewal, AppS
   expect(host.textContent).not.toContain("$9.99");
   expect(host.textContent).not.toContain("Next charge");
   expect(host.textContent).not.toContain("Renews");
-  // The period block keeps only what is still true.
-  const label = [...host.querySelectorAll(".bl-sublabel")].find((n) => n.textContent === "Billing period");
-  expect(label?.nextElementSibling?.textContent ?? "").not.toMatch(/Current period|Next charge|Renews|Ends/);
+  // The period block keeps only "Customer since": no period, renewal or charge.
+  expect(periodRows()).toEqual([["Customer since", formatDate("2026-06-01T00:00:00.000Z") ?? ""]]);
   for (const a of STRIPE_ACTIONS) expect(buttons()).not.toContain(a);
   expect(host.textContent).not.toContain("You also have a Stripe subscription");
   await click("Change plan on AppSumo");
@@ -199,12 +229,15 @@ test("a lifetime plan with a live Stripe subscription keeps the lifetime card an
   expect(buttons()).not.toContain("Cancel");
 });
 
-test("a Stripe plan, with or without the new fields, keeps every Stripe action", async () => {
-  for (const extra of [{}, { lifetime: null, stripeManageable: false }]) {
+// One test per shape: the shared billing store reads again on mount, not on a re-render.
+for (const [name, extra] of [
+  ["without the new fields", {}],
+  ["with lifetime null", { lifetime: null, stripeManageable: false }],
+] as const)
+  test(`a Stripe plan ${name} keeps every Stripe action`, async () => {
     body.summary = summary(extra);
     await render();
     for (const a of ["Change plan", "Update card", "Cancel", "Update", "Manage"]) expect(buttons()).toContain(a);
     expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Active");
     expect(planCard().querySelector(".bl-plan__price")?.textContent).toContain("9.99");
-  }
-});
+  });

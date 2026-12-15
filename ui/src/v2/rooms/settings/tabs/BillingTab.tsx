@@ -207,7 +207,8 @@ function Live({
   })();
 
   const periodRows: Array<[string, string]> = [];
-  // A lifetime plan has no period, renewal or end date to show.
+  // A lifetime plan has no period, renewal or end date to show; it keeps only
+  // "Customer since" below.
   if (sub && !lifetime) {
     const start = formatDate(sub.currentPeriodStart);
     const end = formatDate(sub.currentPeriodEnd);
@@ -227,6 +228,8 @@ function Live({
       const grace = formatDate(sub.graceUntil);
       if (grace && sub.graceUntil && Date.parse(sub.graceUntil) > now) periodRows.push(["Online until", grace]);
     }
+  }
+  if (sub) {
     const since = formatDate(sub.startedAt);
     if (since) periodRows.push(["Customer since", since]);
   }
