@@ -1,6 +1,6 @@
 name: Installer Release
 
-# Builds, signs and publishes the desktop installer (Jarvis-Setup.exe /
+# Builds, signs and publishes the desktop installer (Pillow-Setup.exe /
 # Install-Jarvis.dmg) on its OWN cadence, versioned from
 # sidecar/installer/VERSION.
 #
@@ -22,8 +22,14 @@ name: Installer Release
 #   * installer-v<VERSION> — immutable, per-version, for history + rollback.
 #   * installer-latest     — rolling; its ASSETS are replaced every release,
 #                            giving the website permanently stable URLs:
+#                            releases/download/installer-latest/Pillow-Setup.exe
 #                            releases/download/installer-latest/Jarvis-Setup.exe
 #                            releases/download/installer-latest/Install-Jarvis.dmg
+#                            Jarvis-Setup.exe is the installer's name before
+#                            the Windows rename, still linked from the website
+#                            and the dashboard: a byte-identical copy of the
+#                            signed Pillow-Setup.exe, made after signing and
+#                            checked against its digest (Stage release assets).
 #                            (Only the assets roll: the underlying git tag is
 #                            created on the first publish and is not moved
 #                            afterwards, so that release's "Source code"
@@ -163,7 +169,7 @@ jobs:
           ALLOW_UNPINNED_WINDOWS: ${{ vars.ALLOW_UNPINNED_WINDOWS }}
         run: |
           set -euo pipefail
-          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe
+          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe
           export CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++
           export CGO_CFLAGS="-I$(pwd)/include" CGO_CXXFLAGS="-I$(pwd)/include"
           make manifest-installer
@@ -181,23 +187,23 @@ jobs:
           fi
           # -trimpath keeps -ldflags out of the embedded build info, so the
           # check below sees the pin only when the -X target really exists.
-          go build -trimpath -ldflags "$LDFLAGS" -o Jarvis-Setup.exe ./installer/
+          go build -trimpath -ldflags "$LDFLAGS" -o Pillow-Setup.exe ./installer/
           # Via a file, not a pipe: `grep -q` exiting early SIGPIPEs strings,
           # which pipefail would report as a missing pin.
-          strings Jarvis-Setup.exe > /tmp/installer-strings.txt
+          strings Pillow-Setup.exe > /tmp/installer-strings.txt
           if [ -n "${SIGNING_PUBLISHER_CN}" ] && ! grep -qF "${SIGNING_PUBLISHER_CN}" /tmp/installer-strings.txt; then
-            echo "::error::publisher pin '${SIGNING_PUBLISHER_CN}' is not present in Jarvis-Setup.exe — check the -ldflags quoting"
+            echo "::error::publisher pin '${SIGNING_PUBLISHER_CN}' is not present in Pillow-Setup.exe — check the -ldflags quoting"
             exit 1
           fi
           if [ -n "${SPKI}" ] && ! grep -qF "${SPKI}" /tmp/installer-strings.txt; then
-            echo "::error::signer key pin '${SPKI}' is not present in Jarvis-Setup.exe -- check the -X path"
+            echo "::error::signer key pin '${SPKI}' is not present in Pillow-Setup.exe -- check the -X path"
             exit 1
           fi
 
       - name: Digest
         id: digest
         working-directory: sidecar
-        run: echo "sha256=$(sha256sum Jarvis-Setup.exe | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "sha256=$(sha256sum Pillow-Setup.exe | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       # Not under the installer-* name: that is the signed installer, which
       # only sign-windows uploads and publish downloads by that pattern.
@@ -205,7 +211,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-installer-win32-x64
-          path: sidecar/Jarvis-Setup.exe
+          path: sidecar/Pillow-Setup.exe
           if-no-files-found: error
           # A failed signer or verifier can be re-run up to 30 days after the
           # run started, and it downloads this; a re-run of all jobs instead
@@ -304,12 +310,12 @@ jobs:
           set -euo pipefail
           [[ "$SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::build-windows reported no digest"; exit 1; }
           in="${RUNNER_TEMP}/unsigned"
-          if [ "$(find "$in" -mindepth 1 -print)" != "${in}/Jarvis-Setup.exe" ] || [ -L "${in}/Jarvis-Setup.exe" ] || [ ! -f "${in}/Jarvis-Setup.exe" ]; then
-            echo "::error::the unsigned-installer-win32-x64 artifact is not exactly one file, Jarvis-Setup.exe"
+          if [ "$(find "$in" -mindepth 1 -print)" != "${in}/Pillow-Setup.exe" ] || [ -L "${in}/Pillow-Setup.exe" ] || [ ! -f "${in}/Pillow-Setup.exe" ]; then
+            echo "::error::the unsigned-installer-win32-x64 artifact is not exactly one file, Pillow-Setup.exe"
             exit 1
           fi
-          echo "${SHA256}  ${in}/Jarvis-Setup.exe" | sha256sum -c -
-          install -m 0644 "${in}/Jarvis-Setup.exe" Jarvis-Setup.exe
+          echo "${SHA256}  ${in}/Pillow-Setup.exe" | sha256sum -c -
+          install -m 0644 "${in}/Pillow-Setup.exe" Pillow-Setup.exe
 
       # Windows signing needs BOTH the KMS keyring variable AND the issued
       # certificate chain in the repo. They arrive at DIFFERENT times: the
@@ -343,16 +349,16 @@ jobs:
           if [ -z "$missing" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
             if [ "${ALLOW_UNSIGNED_WINDOWS}" = "true" ]; then
-              echo "::warning::ALLOW_UNSIGNED_WINDOWS is set but signing is configured, so it changed nothing this run. Delete the variable, or the next missing signing config ships an UNSIGNED Jarvis-Setup.exe instead of failing."
+              echo "::warning::ALLOW_UNSIGNED_WINDOWS is set but signing is configured, so it changed nothing this run. Delete the variable, or the next missing signing config ships an UNSIGNED Pillow-Setup.exe instead of failing."
             fi
           elif [ "${DRY_RUN}" = "true" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::${missing}. This dry run continues and builds an UNSIGNED Jarvis-Setup.exe; a real release would stop here unless ALLOW_UNSIGNED_WINDOWS is true."
+            echo "::warning::${missing}. This dry run continues and builds an UNSIGNED Pillow-Setup.exe; a real release would stop here unless ALLOW_UNSIGNED_WINDOWS is true."
           elif [ "${ALLOW_UNSIGNED_WINDOWS}" = "true" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::${missing}. Shipping an UNSIGNED Jarvis-Setup.exe because ALLOW_UNSIGNED_WINDOWS is true (SmartScreen will block it)."
+            echo "::warning::${missing}. Shipping an UNSIGNED Pillow-Setup.exe because ALLOW_UNSIGNED_WINDOWS is true (SmartScreen will block it)."
           else
-            echo "::error::${missing}, so this release would ship an UNSIGNED Jarvis-Setup.exe. ${fix}, or set the repository variable ALLOW_UNSIGNED_WINDOWS to true to ship unsigned on purpose."
+            echo "::error::${missing}, so this release would ship an UNSIGNED Pillow-Setup.exe. ${fix}, or set the repository variable ALLOW_UNSIGNED_WINDOWS to true to ship unsigned on purpose."
             exit 1
           fi
 
@@ -380,19 +386,19 @@ jobs:
           GCP_ACCESS_TOKEN: ${{ steps.gcp-auth.outputs.access_token }}
           GCP_KMS_KEYRING: ${{ vars.GCP_KMS_KEYRING }}
           GCP_KMS_KEY_ALIAS: ${{ vars.GCP_KMS_KEY_ALIAS }}
-        run: scripts/sign-windows.sh --defer-verify Jarvis-Setup.exe
+        run: scripts/sign-windows.sh --defer-verify Pillow-Setup.exe
 
       # The SIGNED installer's digest: signing changes the bytes, and publish
       # takes the artifact only by this.
       - name: Digest
         id: digest
         working-directory: sidecar
-        run: echo "sha256=$(sha256sum Jarvis-Setup.exe | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "sha256=$(sha256sum Pillow-Setup.exe | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-win32-x64
-          path: sidecar/Jarvis-Setup.exe
+          path: sidecar/Pillow-Setup.exe
           if-no-files-found: error
 
   # --- Windows: post-sign verification (no OIDC) ---
@@ -430,11 +436,11 @@ jobs:
           set -euo pipefail
           [[ "$SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sign-windows reported no digest"; exit 1; }
           in="${RUNNER_TEMP}/signed"
-          if [ "$(find "$in" -mindepth 1 -print)" != "${in}/Jarvis-Setup.exe" ] || [ -L "${in}/Jarvis-Setup.exe" ] || [ ! -f "${in}/Jarvis-Setup.exe" ]; then
-            echo "::error::the installer-win32-x64 artifact is not exactly one file, Jarvis-Setup.exe"
+          if [ "$(find "$in" -mindepth 1 -print)" != "${in}/Pillow-Setup.exe" ] || [ -L "${in}/Pillow-Setup.exe" ] || [ ! -f "${in}/Pillow-Setup.exe" ]; then
+            echo "::error::the installer-win32-x64 artifact is not exactly one file, Pillow-Setup.exe"
             exit 1
           fi
-          echo "${SHA256}  ${in}/Jarvis-Setup.exe" | sha256sum -c -
+          echo "${SHA256}  ${in}/Pillow-Setup.exe" | sha256sum -c -
 
       # #869, checked again in a job that holds no token: the signer decides
       # whether to sign, and this refuses its answer when a real run without
@@ -448,7 +454,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${SIGNED}" != "true" ] && [ "${DRY_RUN}" != "true" ] && [ "${ALLOW_UNSIGNED_WINDOWS}" != "true" ]; then
-            echo "::error::sign-windows did not sign Jarvis-Setup.exe, and this is a real run without ALLOW_UNSIGNED_WINDOWS set to true, so it would ship unsigned. See its Windows signing readiness step."
+            echo "::error::sign-windows did not sign Pillow-Setup.exe, and this is a real run without ALLOW_UNSIGNED_WINDOWS set to true, so it would ship unsigned. See its Windows signing readiness step."
             exit 1
           fi
 
@@ -479,8 +485,8 @@ jobs:
           SIGN_REQUIRE_TRUSTED_CHAIN: "1"
         run: |
           set -euo pipefail
-          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe
-          scripts/sign-windows.sh --verify-only "${RUNNER_TEMP}/signed/Jarvis-Setup.exe"
+          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe
+          scripts/sign-windows.sh --verify-only "${RUNNER_TEMP}/signed/Pillow-Setup.exe"
 
   # --- macOS: universal binary -> Install Jarvis.app (unsigned) ----
   # Builds and holds no Apple secret (#870): go, cgo, clang, lipo and make
@@ -904,24 +910,32 @@ jobs:
           done
           cd artifacts
           got="$(find . -mindepth 1 -not -type d | sort)"
-          want="$(printf '%s\n' ./installer-darwin/Install-Jarvis.dmg ./installer-win32-x64/Jarvis-Setup.exe)"
+          want="$(printf '%s\n' ./installer-darwin/Install-Jarvis.dmg ./installer-win32-x64/Pillow-Setup.exe)"
           if [ "$got" != "$want" ] || [ -n "$(find . -mindepth 1 -not -type d -not -type f -print -quit)" ]; then
             echo "::error::the downloaded installer artifacts are not exactly the two that were built"
             printf '%s\n' "$got"
             exit 1
           fi
-          printf '%s  %s\n' "$SHA_WIN32_X64" installer-win32-x64/Jarvis-Setup.exe "$SHA_DARWIN" installer-darwin/Install-Jarvis.dmg |
+          printf '%s  %s\n' "$SHA_WIN32_X64" installer-win32-x64/Pillow-Setup.exe "$SHA_DARWIN" installer-darwin/Install-Jarvis.dmg |
             sha256sum --strict -c -
 
       - name: Stage release assets
         env:
           INSTALLER_VERSION: ${{ needs.resolve.outputs.version }}
+          SHA_WIN32_X64: ${{ needs.sign-windows.outputs.sha256 }}
         run: |
           set -euo pipefail
           mkdir -p release
           # Unversioned asset names: the website links to
           # releases/download/installer-latest/<name>, which must never change.
-          cp artifacts/installer-win32-x64/Jarvis-Setup.exe release/
+          cp artifacts/installer-win32-x64/Pillow-Setup.exe release/
+          # Jarvis-Setup.exe, the name before the Windows rename, is what the
+          # website and the dashboard still link to. A copy of the signed
+          # installer, never built or signed on its own: both must carry the
+          # digest sign-windows reported.
+          cp release/Pillow-Setup.exe release/Jarvis-Setup.exe
+          printf '%s  %s\n' "$SHA_WIN32_X64" release/Pillow-Setup.exe "$SHA_WIN32_X64" release/Jarvis-Setup.exe |
+            sha256sum --strict -c -
           cp artifacts/installer-darwin/Install-Jarvis.dmg release/
           (cd release && sha256sum * > SHA256SUMS)
           ls -lh release/
@@ -937,6 +951,7 @@ jobs:
           make_latest: "false"
           draft: false
           files: |
+            release/Pillow-Setup.exe
             release/Jarvis-Setup.exe
             release/Install-Jarvis.dmg
             release/SHA256SUMS
@@ -953,11 +968,13 @@ jobs:
             Currently **v${{ needs.resolve.outputs.version }}**.
 
             Permanent download URLs (safe to link from the website):
-            - `releases/download/installer-latest/Jarvis-Setup.exe`
+            - `releases/download/installer-latest/Pillow-Setup.exe`
             - `releases/download/installer-latest/Install-Jarvis.dmg`
+            - `releases/download/installer-latest/Jarvis-Setup.exe` (the same file as Pillow-Setup.exe, under its earlier name)
           make_latest: "false"
           draft: false
           files: |
+            release/Pillow-Setup.exe
             release/Jarvis-Setup.exe
             release/Install-Jarvis.dmg
             release/SHA256SUMS
