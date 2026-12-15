@@ -115,7 +115,7 @@ grep -q 'defined(WEBVIEW_COCOA) || defined(WEBVIEW_GTK)' "$HEADER"
 grep -q 'if (m_owns_window && m_message_window) {' "$HEADER"
 # win32: pillow.exe keeps the WebView2 user data folder jarvis.exe used. Losing
 # this builds green and silently resets every page's storage after the rename.
-grep -q 'if (lstrcmpiW(currentExeName, L"pillow.exe") == 0) {' "$HEADER"
+grep -q 'if (CompareStringOrdinal(currentExeName, -1, L"pillow.exe", -1, TRUE) ==$' "$HEADER"
 grep -q 'PathCombineW(userDataFolder, dataPath, userDataName);' "$HEADER"
 grep -q "PATCHED (jarvis)" "$VENDOR_DIR/webview.go"         # nil WebView on NULL handle
 grep -q "PATCHED (jarvis)" "$VENDOR_DIR/jarvis_native.go"   # browser controller accessor

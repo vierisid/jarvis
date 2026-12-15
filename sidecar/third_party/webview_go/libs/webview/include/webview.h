@@ -3418,7 +3418,8 @@ private:
     // rename does not reset what the app's pages keep there (local storage,
     // cookies, cache).
     const wchar_t *userDataName = currentExeName;
-    if (lstrcmpiW(currentExeName, L"pillow.exe") == 0) {
+    if (CompareStringOrdinal(currentExeName, -1, L"pillow.exe", -1, TRUE) ==
+        CSTR_EQUAL) {
       userDataName = L"jarvis.exe";
     }
 

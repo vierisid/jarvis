@@ -281,13 +281,16 @@ storage, cookies, cache). `embed` now maps `pillow.exe` to the old name:
 
 ```cpp
     const wchar_t *userDataName = currentExeName;
-    if (lstrcmpiW(currentExeName, L"pillow.exe") == 0) {
+    if (CompareStringOrdinal(currentExeName, -1, L"pillow.exe", -1, TRUE) ==
+        CSTR_EQUAL) {
       userDataName = L"jarvis.exe";
     }
     ...
     PathCombineW(userDataFolder, dataPath, userDataName);
 ```
 
+The comparison is ordinal (`CompareStringOrdinal`, ignoring case), not by the
+user's locale, so a Turkish dotted or dotless i cannot change the answer.
 Only that one name is mapped: the installer (`Pillow-Setup.exe`) and dev builds
 keep a folder of their own, so two different programs never share one (WebView2
 refuses a second environment on a folder with different options). The script
