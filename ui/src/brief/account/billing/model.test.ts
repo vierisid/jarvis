@@ -166,3 +166,42 @@ test("the window length is carried through when it is an integer 1-24, else null
       expected,
     );
 });
+test("lifetime and stripeManageable are read when present, and absent reads as a Stripe plan", () => {
+  const plain = readableSummary(makeBillingFixture().billing.summary)!;
+  expect(plain.lifetime).toBeNull();
+  expect(plain.stripeManageable).toBe(false);
+  const summary = makeBillingFixture("lifetime").billing.summary!;
+  expect(readableSummary(summary)).toMatchObject({
+    lifetime: {
+      active: true,
+      tier: 2,
+      changePlanUrl: "https://appsumo.example.test/account/products/",
+    },
+    stripeManageable: false,
+  });
+  for (const url of [
+    "http://appsumo.example.test/x",
+    "javascript:alert(1)",
+    "https://user:pw@appsumo.example.test/",
+    null,
+  ]) {
+    summary.lifetime = { active: true, tier: 2, changePlanUrl: url };
+    expect(readableSummary(summary)!.lifetime!.changePlanUrl).toBeNull();
+  }
+  summary.lifetime = {
+    active: false,
+    tier: 2,
+    changePlanUrl: "https://appsumo.example.test/x",
+  };
+  expect(readableSummary(summary)!.lifetime).toEqual({
+    active: false,
+    tier: null,
+    changePlanUrl: null,
+  });
+  for (const bad of ["x", 7, {}, { active: "yes" }]) {
+    (summary as unknown as Record<string, unknown>).lifetime = bad;
+    expect(readableSummary(summary)!.lifetime).toBeNull();
+  }
+  summary.stripeManageable = "true" as unknown as boolean;
+  expect(readableSummary(summary)!.stripeManageable).toBe(false);
+});

@@ -14,6 +14,8 @@ import {
   formatExpiry,
   formatMoney,
   invoiceLinksOf,
+  lifetimeView,
+  stripeActionsShown,
   needsAttention,
   nextChargeDate,
   paymentRow,
@@ -216,6 +218,81 @@ describe('the charged card and attention', () => {
       nextChargeDate(summary({ upcomingInvoice: { amountDueCents: 1, currency: 'usd', date: '2026-09-30T00:00:00.000Z' } })),
     ).toBe('2026-09-30T00:00:00.000Z');
     expect(nextChargeDate(summary({ subscription: sub({ cancelAtPeriodEnd: true }) }))).toBeNull();
+  });
+});
+
+describe('a lifetime plan (AppSumo)', () => {
+  const life = (active = true, changePlanUrl: string | null = 'https://appsumo.com/account/products/') =>
+    active ? { active, tier: 2, changePlanUrl } : { active, tier: null, changePlanUrl: null };
+
+  test('Stripe actions show for a Stripe plan, or a lifetime plan with a live Stripe subscription, never otherwise', () => {
+    expect(stripeActionsShown(summary())).toBe(true);
+    // An older daemon sends neither field.
+    expect(stripeActionsShown(summary({ lifetime: undefined, stripeManageable: undefined }))).toBe(true);
+    expect(stripeActionsShown(summary({ lifetime: null, stripeManageable: false }))).toBe(true);
+    expect(stripeActionsShown(summary({ lifetime: life(), stripeManageable: false }))).toBe(false);
+    expect(stripeActionsShown(summary({ lifetime: life() }))).toBe(false);
+    expect(stripeActionsShown(summary({ lifetime: life(false), stripeManageable: false }))).toBe(false);
+    expect(stripeActionsShown(summary({ lifetime: life(), stripeManageable: true }))).toBe(true);
+  });
+
+  test('active: a Lifetime state that never renews, with the AppSumo change-plan page when there is one', () => {
+    const s = summary({ lifetime: life(), stripeManageable: false });
+    expect(lifetimeView(s)).toEqual({
+      active: true,
+      chip: { tone: 'ok', label: 'Lifetime' },
+      changePlanUrl: 'https://appsumo.com/account/products/',
+      note: null,
+      alsoStripe: null,
+    });
+    expect(planMeta(s, NOW)).toBe('Lifetime plan from AppSumo · never renews');
+    expect(lifetimeView(summary({ lifetime: life(true, null) }))).toMatchObject({
+      changePlanUrl: null,
+      note: 'Plan changes happen in your AppSumo account.',
+    });
+    // https only, checked here too.
+    expect(lifetimeView(summary({ lifetime: life(true, 'http://appsumo.com/x') }))).toMatchObject({
+      changePlanUrl: null,
+      note: 'Plan changes happen in your AppSumo account.',
+    });
+    expect(lifetimeView(summary({ lifetime: life(true, 'javascript:alert(1)') }))?.changePlanUrl).toBeNull();
+    expect(lifetimeView(summary())).toBeNull();
+  });
+
+  test('ended: says so, and offers nothing to change', () => {
+    const s = summary({ subscription: sub({ status: 'canceled', currentPeriodEnd: null }), lifetime: life(false) });
+    expect(lifetimeView(s)).toEqual({
+      active: false,
+      chip: { tone: 'neutral', label: 'Ended' },
+      changePlanUrl: null,
+      note: null,
+      alsoStripe: null,
+    });
+    expect(planMeta(s, NOW)).toBe('Lifetime plan ended');
+  });
+
+  test('with a live Stripe subscription too: the lifetime card stays, plus a line about the Stripe one', () => {
+    const v = lifetimeView(summary({ lifetime: life(), stripeManageable: true }))!;
+    expect(v.chip.label).toBe('Lifetime');
+    expect(v.alsoStripe).toBe(
+      "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both.",
+    );
+  });
+
+  test('no renewal, no next charge, no card worry, no Stripe banner', () => {
+    const s = summary({
+      lifetime: life(),
+      paymentMethods: [],
+      upcomingInvoice: { amountDueCents: 999, currency: 'usd', date: '2026-10-01T00:00:00.000Z' },
+    });
+    expect(nextChargeDate(s)).toBeNull();
+    expect(needsAttention(s)).toBe(false);
+    expect(planMeta(s, NOW)).not.toContain('Renews');
+    expect(bannerFor({ ...s, subscription: sub({ status: 'past_due' }) }, NOW)).toBeNull();
+    // A live Stripe subscription next to it keeps its banner.
+    expect(bannerFor({ ...s, stripeManageable: true, subscription: sub({ status: 'past_due' }) }, NOW)?.action.link).toBe(
+      'paymentMethod',
+    );
   });
 });
 

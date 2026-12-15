@@ -38,6 +38,7 @@
 .bl-plan__meta { padding: 0 17px 14px; font-size: 12.5px; color: var(--ink3); line-height: 1.55; }
 .bl-plan__meta b { color: var(--ink2); font-weight: 600; }
 .bl-plan__act { display: flex; gap: 8px; padding: 12px 17px; border-top: 1px solid var(--rule); background: var(--panel2); flex-wrap: wrap; }
+.bl-plan__note { flex-basis: 100%; font-size: 12.5px; color: var(--ink3); line-height: 1.55; }
 
 /* buttons shared by the plan card + modal + banner */
 .bl-btn {

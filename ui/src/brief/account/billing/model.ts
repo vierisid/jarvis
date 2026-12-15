@@ -124,6 +124,22 @@ export function readableSummary(value: unknown): BillingSummary | null {
       });
     }
   }
+  // Additive fields (2026-12-15); absent from an older daemon or control plane.
+  // A malformed lifetime reads as none, the same as the daemon's parser.
+  const life = value.lifetime;
+  const lifetime: BillingSummary["lifetime"] =
+    record(life) && typeof life.active === "boolean"
+      ? life.active
+        ? {
+            active: true,
+            tier:
+              finite(life.tier) && Number.isInteger(life.tier)
+                ? life.tier
+                : null,
+            changePlanUrl: externalUrl(life.changePlanUrl, true),
+          }
+        : { active: false, tier: null, changePlanUrl: null }
+      : null;
   const next = value.upcomingInvoice;
   const upcomingInvoice =
     record(next) && finite(next.amountDueCents) && currency(next.currency)
@@ -143,6 +159,8 @@ export function readableSummary(value: unknown): BillingSummary | null {
     plans,
     payments,
     subscription,
+    lifetime,
+    stripeManageable: value.stripeManageable === true,
     paymentMethods,
     upcomingInvoice,
   };

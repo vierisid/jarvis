@@ -96,9 +96,34 @@ export interface HostedBillingPayment {
   invoiceLinks?: InvoiceLinks | null;
 }
 
+/**
+ * An AppSumo lifetime plan (control plane: docs/APPSUMO.md "Brain", docs/BILLING.md
+ * summary). Never the license key. `tier` and `changePlanUrl` are null when the
+ * plan has ended (`active: false`); `changePlanUrl` is AppSumo's own page, https
+ * only.
+ */
+export interface HostedBillingLifetime {
+  active: boolean;
+  tier: number | null;
+  changePlanUrl: string | null;
+}
+
 export interface HostedBillingSummary {
   account: { email: string };
+  /** The pinned shape (F-24): a lifetime plan is described by `lifetime` beside it. */
   subscription: HostedBillingSubscription | null;
+  /**
+   * Set for an AppSumo lifetime plan, null otherwise, and null from a control
+   * plane that predates the field (2026-12-15), which reads as a Stripe plan.
+   */
+  lifetime: HostedBillingLifetime | null;
+  /**
+   * A Stripe subscription the portal can act on exists (active, trialing or
+   * past_due). Stripe actions are offered when `lifetime === null ||
+   * stripeManageable`. False when absent, which with `lifetime` absent too
+   * still offers them, as before the field existed.
+   */
+  stripeManageable: boolean;
   plans: HostedBillingPlan[];
   upcomingInvoice: HostedBillingUpcomingInvoice | null;
   /** null = the control plane could not read the card processor right now. */
@@ -268,6 +293,19 @@ function parseSubscription(v: unknown): HostedBillingSubscription | null {
   };
 }
 
+function parseLifetime(v: unknown): HostedBillingLifetime | null {
+  if (!isObj(v) || typeof v.active !== 'boolean') return null;
+  // Only a live plan has a tier and a change-plan page; the contract says so,
+  // and an ended plan must not offer a way to change it.
+  if (!v.active) return { active: false, tier: null, changePlanUrl: null };
+  const tier = num(v.tier);
+  return {
+    active: true,
+    tier: tier !== null && Number.isInteger(tier) ? tier : null,
+    changePlanUrl: httpsOrNull(v.changePlanUrl),
+  };
+}
+
 function parsePaymentMethod(v: unknown): HostedBillingPaymentMethod | null {
   if (!isObj(v) || typeof v.brand !== 'string') return null;
   return {
@@ -322,6 +360,8 @@ export function parseHostedBillingSummary(raw: unknown): HostedBillingSummary | 
   return {
     account: { email: isObj(raw.account) && typeof raw.account.email === 'string' ? raw.account.email : '' },
     subscription: parseSubscription(raw.subscription),
+    lifetime: parseLifetime(raw.lifetime),
+    stripeManageable: raw.stripeManageable === true,
     plans: compact(raw.plans, parsePlan),
     upcomingInvoice: parseUpcoming(raw.upcomingInvoice),
     paymentMethods: raw.paymentMethods == null ? null : compact(raw.paymentMethods, parsePaymentMethod),

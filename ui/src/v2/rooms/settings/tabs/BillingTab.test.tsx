@@ -122,3 +122,84 @@ test("Invoice and PDF open the account page deep links for every invoice, and ne
   await click("PDF", rows[1]!);
   expect(opened).toEqual([deep("p1").hosted, deep("p2").pdf]);
 });
+
+const lifetimeSummary = (lifetime: Record<string, unknown>, stripeManageable = false) =>
+  summary({
+    subscription: {
+      status: lifetime.active ? "active" : "canceled",
+      currentPeriodStart: null,
+      currentPeriodEnd: null,
+      cancelAtPeriodEnd: false,
+      cancelAt: null,
+      graceUntil: null,
+      startedAt: "2026-06-01T00:00:00.000Z",
+    },
+    // A preview must not show for a plan that never renews.
+    upcomingInvoice: { amountDueCents: 999, currency: "usd", date: "2099-10-01T00:00:00.000Z" },
+    lifetime,
+    stripeManageable,
+  });
+const STRIPE_ACTIONS = ["Change plan", "Update card", "Cancel", "Resume subscription", "Open billing", "Update", "Add one", "Manage"];
+const sublabels = () => [...host.querySelectorAll(".bl-sublabel")].map((n) => n.textContent);
+const planCard = () => host.querySelector(".bl-plan")!;
+
+test("an active lifetime plan: Lifetime, never renews, no price or renewal, AppSumo's page and no Stripe actions", async () => {
+  body.summary = lifetimeSummary({ active: true, tier: 2, changePlanUrl: "https://appsumo.com/account/products/" });
+  await render();
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Lifetime");
+  expect(planCard().querySelector(".bl-plan__meta")!.textContent).toBe("Lifetime plan from AppSumo · never renews");
+  expect(planCard().querySelector(".bl-plan__price")).toBeNull();
+  expect(host.textContent).not.toContain("$9.99");
+  expect(host.textContent).not.toContain("Next charge");
+  expect(host.textContent).not.toContain("Renews");
+  // The period block keeps only what is still true.
+  const label = [...host.querySelectorAll(".bl-sublabel")].find((n) => n.textContent === "Billing period");
+  expect(label?.nextElementSibling?.textContent ?? "").not.toMatch(/Current period|Next charge|Renews|Ends/);
+  for (const a of STRIPE_ACTIONS) expect(buttons()).not.toContain(a);
+  expect(host.textContent).not.toContain("You also have a Stripe subscription");
+  await click("Change plan on AppSumo");
+  expect(opened).toEqual(["https://appsumo.com/account/products/"]);
+  expect(sublabels()).toContain("Payment method");
+});
+
+test("a lifetime plan with no change-plan page says where plan changes happen", async () => {
+  body.summary = lifetimeSummary({ active: true, tier: 2, changePlanUrl: null });
+  await render();
+  expect(buttons()).not.toContain("Change plan on AppSumo");
+  expect(planCard().textContent).toContain("Plan changes happen in your AppSumo account.");
+});
+
+test("an ended lifetime plan says so and offers nothing", async () => {
+  body.summary = lifetimeSummary({ active: false, tier: null, changePlanUrl: null });
+  await render();
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Ended");
+  expect(planCard().querySelector(".bl-plan__meta")!.textContent).toBe("Lifetime plan ended");
+  expect(planCard().querySelector(".bl-plan__act")).toBeNull();
+  for (const a of [...STRIPE_ACTIONS, "Change plan on AppSumo"]) expect(buttons()).not.toContain(a);
+});
+
+test("a lifetime plan with a live Stripe subscription keeps the lifetime card and adds the Stripe line and portal", async () => {
+  body.summary = lifetimeSummary({ active: true, tier: 2, changePlanUrl: "https://appsumo.com/account/products/" }, true);
+  await render();
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Lifetime");
+  expect(planCard().textContent).toContain(
+    "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both.",
+  );
+  await click("Manage Stripe subscription");
+  expect(opened).toEqual([LINKS.manage]);
+  // Update card and the portal home come back; the card's own Change plan and Cancel stay AppSumo's.
+  expect(buttons()).toContain("Update");
+  expect(buttons()).toContain("Manage");
+  expect(buttons()).not.toContain("Change plan");
+  expect(buttons()).not.toContain("Cancel");
+});
+
+test("a Stripe plan, with or without the new fields, keeps every Stripe action", async () => {
+  for (const extra of [{}, { lifetime: null, stripeManageable: false }]) {
+    body.summary = summary(extra);
+    await render();
+    for (const a of ["Change plan", "Update card", "Cancel", "Update", "Manage"]) expect(buttons()).toContain(a);
+    expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Active");
+    expect(planCard().querySelector(".bl-plan__price")?.textContent).toContain("9.99");
+  }
+});

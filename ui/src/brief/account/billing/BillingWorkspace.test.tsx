@@ -451,3 +451,112 @@ test("an undated preview cannot promise a charge for a non-renewing subscription
     "Next charge",
   );
 });
+
+function buttonLabels() {
+  return [...host.querySelectorAll<HTMLButtonElement>("button")].map((n) =>
+    (
+      n.querySelector(".brief-button__label")?.textContent ?? n.textContent
+    )?.trim(),
+  );
+}
+const STRIPE_ACTIONS = [
+  "Change plan",
+  "Update card",
+  "Manage billing",
+  "Cancel subscription",
+  "Resume subscription",
+  "Open billing",
+];
+function lifetimeFixture(example: "lifetime" | "lifetime-ended") {
+  return makeBillingFixture(example, (url) => {
+    opened.push(url);
+    return true;
+  });
+}
+
+test("an active lifetime plan reads as one: Lifetime, never renews, no price, AppSumo's change-plan page and no Stripe actions", async () => {
+  fixture = lifetimeFixture("lifetime");
+  // A renewal preview must not show for a plan that never renews.
+  fixture.billing.summary!.upcomingInvoice = {
+    amountDueCents: 10370,
+    currency: "EUR",
+    date: null,
+  };
+  await render();
+  const plan = host.querySelector(".brief-billing-plan")!;
+  expect(plan.querySelector(".brief-billing-chip")!.textContent).toBe(
+    "Lifetime",
+  );
+  expect(plan.textContent).toContain(
+    "Lifetime plan from AppSumo · never renews",
+  );
+  expect(plan.querySelector(".brief-billing-price")).toBeNull();
+  expect(plan.textContent).not.toContain("€");
+  expect(plan.textContent).not.toContain("Next charge");
+  expect(plan.textContent).not.toContain("Renews");
+  for (const label of STRIPE_ACTIONS)
+    expect(buttonLabels()).not.toContain(label);
+  expect(host.textContent).not.toContain("You also have a Stripe subscription");
+  await click("Change plan on AppSumo");
+  expect(opened).toEqual(["https://appsumo.example.test/account/products/"]);
+});
+
+test("a lifetime plan without an https change-plan page says where plan changes happen", async () => {
+  for (const url of [null, "http://appsumo.example.test/x"]) {
+    fixture = lifetimeFixture("lifetime");
+    fixture.billing.summary!.lifetime!.changePlanUrl = url;
+    await render();
+    expect(buttonLabels()).not.toContain("Change plan on AppSumo");
+    expect(host.textContent).toContain(
+      "Plan changes happen in your AppSumo account.",
+    );
+  }
+});
+
+test("an ended lifetime plan says so and offers nothing to change", async () => {
+  fixture = lifetimeFixture("lifetime-ended");
+  await render();
+  const plan = host.querySelector(".brief-billing-plan")!;
+  expect(plan.querySelector(".brief-billing-chip")!.textContent).toBe("Ended");
+  expect(plan.textContent).toContain("Lifetime plan ended");
+  expect(plan.textContent).not.toContain("AppSumo account");
+  expect(buttonLabels()).not.toContain("Change plan on AppSumo");
+  for (const label of STRIPE_ACTIONS)
+    expect(buttonLabels()).not.toContain(label);
+});
+
+test("a lifetime plan with a live Stripe subscription keeps the lifetime card and offers the Stripe portal", async () => {
+  fixture = lifetimeFixture("lifetime");
+  fixture.billing.summary!.stripeManageable = true;
+  await render();
+  const plan = host.querySelector(".brief-billing-plan")!;
+  expect(plan.querySelector(".brief-billing-chip")!.textContent).toBe(
+    "Lifetime",
+  );
+  expect(plan.textContent).toContain(
+    "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both.",
+  );
+  await click("Manage Stripe subscription");
+  expect(opened).toEqual([BILLING_LINKS.manage]);
+  // The other Stripe actions come back; the plan's own Change plan and Cancel stay the lifetime card's.
+  expect(buttonLabels()).toContain("Update card");
+  expect(buttonLabels()).toContain("Manage billing");
+  expect(buttonLabels()).not.toContain("Change plan");
+  expect(buttonLabels()).not.toContain("Cancel subscription");
+});
+
+test("a Stripe plan from a control plane without the lifetime fields keeps every Stripe action", async () => {
+  delete fixture.billing.summary!.lifetime;
+  delete fixture.billing.summary!.stripeManageable;
+  await render();
+  for (const label of [
+    "Change plan",
+    "Update card",
+    "Manage billing",
+    "Cancel subscription",
+  ])
+    expect(buttonLabels()).toContain(label);
+  expect(host.querySelector(".brief-billing-chip")!.textContent).toBe(
+    "Active",
+  );
+});

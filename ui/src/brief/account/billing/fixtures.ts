@@ -24,6 +24,8 @@ export const BILLING_EXAMPLES = [
   "multiple-prices",
   "undated-charge",
   "long-history",
+  "lifetime",
+  "lifetime-ended",
 ] as const;
 export type BillingExample = (typeof BILLING_EXAMPLES)[number];
 export const BILLING_NOW = Date.parse("2026-10-13T12:00:00Z");
@@ -210,6 +212,23 @@ export function makeBillingFixture(
         interval: "year",
       });
       break;
+    case "lifetime":
+    case "lifetime-ended": {
+      // An AppSumo lifetime plan: no period, no renewal, nothing at Stripe.
+      const active = example === "lifetime";
+      summary.subscription = {
+        ...summary.subscription!,
+        status: active ? "active" : "canceled",
+        currentPeriodStart: null,
+        currentPeriodEnd: null,
+      };
+      summary.lifetime = active
+        ? { active, tier: 2, changePlanUrl: "https://appsumo.example.test/account/products/" }
+        : { active, tier: null, changePlanUrl: null };
+      summary.stripeManageable = false;
+      summary.paymentMethods = [];
+      break;
+    }
     case "undated-charge":
       summary.subscription!.currentPeriodEnd = null;
       summary.upcomingInvoice = {

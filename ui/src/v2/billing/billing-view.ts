@@ -57,9 +57,21 @@ export interface BillingPayment {
   invoiceLinks?: { hosted: string; pdf: string } | null;
 }
 
+/** An AppSumo lifetime plan: tier and changePlanUrl are null once it has ended. */
+export interface BillingLifetime {
+  active: boolean;
+  tier: number | null;
+  changePlanUrl: string | null;
+}
+
 export interface BillingSummary {
   account: { email: string };
   subscription: BillingSubscription | null;
+  /** Set for an AppSumo lifetime plan; null or absent otherwise (and from an
+   *  older daemon or control plane, which reads as a Stripe plan). */
+  lifetime?: BillingLifetime | null;
+  /** A Stripe subscription the portal can act on exists. Absent reads false. */
+  stripeManageable?: boolean;
   plans: BillingPlan[];
   upcomingInvoice: { amountDueCents: number; currency: string; date: string | null } | null;
   paymentMethods: BillingPaymentMethod[] | null;
@@ -241,6 +253,46 @@ export function chargedCard(summary: BillingSummary): BillingPaymentMethod | nul
   return methods.find((m) => m.isDefault) ?? (methods.length === 1 ? methods[0]! : null);
 }
 
+// ── Lifetime plans (AppSumo) ───────────────────────────────────────────────
+
+/**
+ * Whether the Stripe actions (Manage billing, Update card, Change plan, Cancel)
+ * can do anything: not for a lifetime plan, unless a Stripe subscription is live
+ * next to it. The control plane's rule (docs/APPSUMO.md "Brain"); a portal link
+ * for a lifetime-only owner lands on a note, not on Stripe.
+ */
+export function stripeActionsShown(summary: BillingSummary): boolean {
+  return summary.lifetime == null || summary.stripeManageable === true;
+}
+
+export interface LifetimeView {
+  active: boolean;
+  chip: { tone: BillingTone; label: string };
+  /** AppSumo's change-plan page, https only, for a live plan that has one. */
+  changePlanUrl: string | null;
+  /** The line in place of that link, or null. */
+  note: string | null;
+  /** A Stripe subscription is live next to the lifetime plan: say so, and offer its portal. */
+  alsoStripe: string | null;
+}
+
+/** The plan card's lifetime state, or null for a Stripe plan (the hosting dashboard's PlanCard wording). */
+export function lifetimeView(summary: BillingSummary): LifetimeView | null {
+  const l = summary.lifetime;
+  if (!l) return null;
+  const url = l.active && typeof l.changePlanUrl === "string" && /^https:\/\//.test(l.changePlanUrl) ? l.changePlanUrl : null;
+  return {
+    active: l.active,
+    chip: l.active ? { tone: "ok", label: "Lifetime" } : { tone: "neutral", label: "Ended" },
+    changePlanUrl: url,
+    note: l.active && !url ? "Plan changes happen in your AppSumo account." : null,
+    alsoStripe:
+      summary.stripeManageable === true
+        ? "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both."
+        : null,
+  };
+}
+
 // ── State ──────────────────────────────────────────────────────────────────
 
 /**
@@ -284,6 +336,8 @@ export function endsAt(sub: BillingSubscription): string | null {
 
 /** When the next charge is due: Stripe's preview, else the renewal date of an active plan. */
 export function nextChargeDate(summary: BillingSummary): string | null {
+  // A lifetime plan never renews: nothing is charged next.
+  if (summary.lifetime) return null;
   if (billingState(summary.subscription) !== "active") return null;
   return summary.upcomingInvoice?.date ?? summary.subscription?.currentPeriodEnd ?? null;
 }
@@ -294,6 +348,7 @@ export function nextChargeDate(summary: BillingSummary): string | null {
  * quiet "All good" line must never sit above any of these.
  */
 export function needsAttention(summary: BillingSummary): boolean {
+  if (summary.lifetime) return false;
   if (billingState(summary.subscription) !== "active") return false;
   if (summary.paymentMethods === null || summary.paymentMethods.length === 0) return true;
   const card = chargedCard(summary);
@@ -328,6 +383,10 @@ export function recurringTotal(plans: BillingPlan[]): BillingPrice | null {
  * than promised.
  */
 export function planMeta(summary: BillingSummary, now: number): string {
+  // Nothing renews or ends on a date: AppSumo ends a lifetime plan only by a refund.
+  if (summary.lifetime) {
+    return summary.lifetime.active ? "Lifetime plan from AppSumo · never renews" : "Lifetime plan ended";
+  }
   const sub = summary.subscription;
   if (!sub) return "You don't have a subscription on this account.";
   const card = chargedCard(summary);
@@ -373,6 +432,8 @@ export interface BannerView {
  * others speak exactly as much as the situation warrants.
  */
 export function bannerFor(summary: BillingSummary, now: number): BannerView | null {
+  // Every banner's action is a Stripe one, which a lifetime-only plan has none of.
+  if (!stripeActionsShown(summary)) return null;
   const sub = summary.subscription;
   switch (billingState(sub)) {
     case "past_due": {

@@ -183,6 +183,48 @@ describe('billing summary parsing', () => {
     expect(s.payments[0]?.invoicePdfUrl).toBeNull();
   });
 
+  test('an older control plane sends no lifetime: it reads as a Stripe plan, not manageable, subscription unchanged', () => {
+    const s = parseHostedBillingSummary(SUMMARY)!;
+    expect(s.lifetime).toBeNull();
+    expect(s.stripeManageable).toBe(false);
+  });
+
+  test('a lifetime plan parses beside the pinned subscription, whose shape stays as it was', () => {
+    const lifetime = { active: true, tier: 2, changePlanUrl: 'https://appsumo.com/account/products/' };
+    const s = parseHostedBillingSummary({ ...SUMMARY, lifetime, stripeManageable: true })!;
+    expect(s.lifetime).toEqual(lifetime);
+    expect(s.stripeManageable).toBe(true);
+    expect(Object.keys(s.subscription!).sort()).toEqual([
+      'cancelAt',
+      'cancelAtPeriodEnd',
+      'currentPeriodEnd',
+      'currentPeriodStart',
+      'graceUntil',
+      'startedAt',
+      'status',
+    ]);
+  });
+
+  test('a lifetime plan keeps only what it may show: https change-plan pages, integer tiers, nothing once ended', () => {
+    const read = (lifetime: unknown, stripeManageable?: unknown) =>
+      parseHostedBillingSummary({ ...SUMMARY, lifetime, stripeManageable });
+    const live = { active: true, tier: 2, changePlanUrl: 'https://appsumo.com/x' };
+    expect(read({ ...live, changePlanUrl: 'http://appsumo.com/x' })?.lifetime).toEqual({ ...live, changePlanUrl: null });
+    expect(read({ ...live, changePlanUrl: 'javascript:alert(1)' })?.lifetime?.changePlanUrl).toBeNull();
+    expect(read({ ...live, changePlanUrl: null })?.lifetime?.changePlanUrl).toBeNull();
+    expect(read({ ...live, tier: 1.5 })?.lifetime?.tier).toBeNull();
+    expect(read({ ...live, tier: '2' })?.lifetime?.tier).toBeNull();
+    // Ended: the contract sends nulls; anything else is not offered either.
+    expect(read({ active: false, tier: 2, changePlanUrl: 'https://appsumo.com/x' })?.lifetime).toEqual({
+      active: false,
+      tier: null,
+      changePlanUrl: null,
+    });
+    // Malformed reads as none rather than as an invented plan.
+    for (const bad of ['lifetime', 7, [], {}, { active: 'yes' }]) expect(read(bad)?.lifetime).toBeNull();
+    for (const notTrue of [undefined, null, 'true', 1, false]) expect(read(null, notTrue)?.stripeManageable).toBe(false);
+  });
+
   test('null payment methods stay NULL (unavailable), not an empty list (none saved)', () => {
     expect(parseHostedBillingSummary({ ...SUMMARY, paymentMethods: null })?.paymentMethods).toBeNull();
     // Absent reads like null rather than blanking the whole page.
