@@ -71,6 +71,17 @@ export function readableSummary(value: unknown): BillingSummary | null {
       invoiceNumber: text(p.invoiceNumber) ? p.invoiceNumber : null,
       invoiceUrl: externalUrl(p.invoiceUrl, true),
       invoicePdfUrl: externalUrl(p.invoicePdfUrl, true),
+      // The deep links on the account page, the same rule as the other links
+      // from `links`; both or neither.
+      invoiceLinks:
+        record(p.invoiceLinks) &&
+        externalUrl(p.invoiceLinks.hosted) &&
+        externalUrl(p.invoiceLinks.pdf)
+          ? {
+              hosted: p.invoiceLinks.hosted as string,
+              pdf: p.invoiceLinks.pdf as string,
+            }
+          : null,
     });
   }
   let subscription: BillingSummary["subscription"] = null;

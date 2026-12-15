@@ -13,7 +13,7 @@ import {
   formatExpiry,
   formatMoney,
   formatPrice,
-  isHttpsUrl,
+  invoiceLinksOf,
   needsAttention,
   nextChargeDate,
   paymentRow,
@@ -281,6 +281,7 @@ function Live({
         {payments.map((p) => {
           const row = paymentRow(p);
           const date = formatDate(p.paidAt);
+          const invoice = invoiceLinksOf(p);
           return (
             <div className="bl-receipt__row" key={p.id}>
               <span>{date ? `${date} · ` : ""}{row.label}</span>
@@ -289,8 +290,8 @@ function Live({
                   {row.amount}
                   {row.tax && <span className="bl-tax"> incl. {row.tax} tax</span>}
                 </span>
-                {isHttpsUrl(p.invoiceUrl) && <button className="link" onClick={() => open(p.invoiceUrl!)}>Invoice</button>}
-                {isHttpsUrl(p.invoicePdfUrl) && <button className="link" onClick={() => open(p.invoicePdfUrl!)}>PDF</button>}
+                {invoice && <button className="link" onClick={() => open(invoice.hosted)}>Invoice</button>}
+                {invoice && <button className="link" onClick={() => open(invoice.pdf)}>PDF</button>}
               </span>
             </div>
           );

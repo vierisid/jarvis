@@ -77,6 +77,10 @@ export function makeBillingFixture(
       invoiceNumber: `PREVIEW-${i + 1}`,
       invoiceUrl: `https://billing.example.test/invoice/${i}`,
       invoicePdfUrl: `https://billing.example.test/invoice/${i}.pdf`,
+      invoiceLinks: {
+        hosted: `https://billing.example.test/?invoice=preview-${i}&kind=hosted`,
+        pdf: `https://billing.example.test/?invoice=preview-${i}&kind=pdf`,
+      },
     })),
   };
   const fixture: BillingFixture = {

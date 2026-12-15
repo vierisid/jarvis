@@ -114,6 +114,24 @@ test("untrusted document and action URLs cannot execute or expose embedded crede
   summary.payments[0]!.invoicePdfUrl = "javascript:alert(1)";
   expect(readableSummary(summary)!.payments[0]!.invoicePdfUrl).toBeNull();
 });
+test("invoice deep links are carried when both are http(s), else dropped together", () => {
+  const summary = makeBillingFixture().billing.summary!;
+  expect(readableSummary(summary)!.payments[0]!.invoiceLinks).toEqual(
+    summary.payments[0]!.invoiceLinks,
+  );
+  for (const bad of [
+    { hosted: "javascript:alert(1)", pdf: "https://billing.example.test/" },
+    { hosted: "https://billing.example.test/", pdf: "data:text/html,x" },
+    { hosted: "https://user:pw@billing.example.test/", pdf: "https://billing.example.test/" },
+    { hosted: "https://billing.example.test/" },
+    "https://billing.example.test/",
+    null,
+    undefined,
+  ]) {
+    (summary.payments[0] as unknown as Record<string, unknown>).invoiceLinks = bad;
+    expect(readableSummary(summary)!.payments[0]!.invoiceLinks).toBeNull();
+  }
+});
 test("usage null is unknown, legacy restrictions are optional, invalid readings fail closed", () => {
   const meter = makeBillingFixture("degraded").budget.meter!;
   delete (meter as Partial<typeof meter>).restricted;

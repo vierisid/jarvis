@@ -47,8 +47,14 @@ export interface BillingPayment {
   currency: string;
   paidAt: string;
   invoiceNumber: string | null;
+  /** Stripe's stored links. They expire about 30 days after the charge, so
+   *  nothing here opens them; `invoiceLinks` is what Invoice and PDF open. */
   invoiceUrl: string | null;
   invoicePdfUrl: string | null;
+  /** The account page's deep links (`?invoice=<id>&kind=hosted|pdf`), which
+   *  fetch a fresh link per click. Set by the daemon for an invoice; null or
+   *  absent for anything else, and from a daemon that predates them. */
+  invoiceLinks?: { hosted: string; pdf: string } | null;
 }
 
 export interface BillingSummary {
@@ -113,12 +119,17 @@ function isLinks(v: unknown): v is BillingLinks {
 }
 
 /**
- * The only URLs this page opens that do not come from `links`: receipts. The
- * daemon already drops anything else; checked again here so the invariant holds
- * where the click happens.
+ * What a payment's Invoice and PDF buttons open, or null for no buttons: the
+ * account page's deep links, which fetch a fresh link per click (Stripe's
+ * stored ones expire about a month after the charge). Never for a refund, and
+ * only http(s), the same rule as `links`, checked again where the click happens.
  */
-export function isHttpsUrl(v: string | null): v is string {
-  return typeof v === "string" && /^https:\/\//.test(v);
+export function invoiceLinksOf(p: BillingPayment): { hosted: string; pdf: string } | null {
+  if (p.amountCents + p.taxCents < 0) return null;
+  const l = p.invoiceLinks;
+  if (!l || typeof l !== "object") return null;
+  const ok = (v: unknown) => typeof v === "string" && /^https?:\/\//.test(v);
+  return ok(l.hosted) && ok(l.pdf) ? { hosted: l.hosted, pdf: l.pdf } : null;
 }
 
 /**

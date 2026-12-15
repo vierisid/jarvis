@@ -115,8 +115,9 @@ test("plan, usage, payment and history use provided data and every action hands 
     ["Update card", BILLING_LINKS.paymentMethod],
     ["Manage billing", BILLING_LINKS.manage],
     ["Cancel subscription", BILLING_LINKS.cancel],
-    ["View", fixture.billing.summary!.payments[0]!.invoiceUrl!],
-    ["PDF", fixture.billing.summary!.payments[0]!.invoicePdfUrl!],
+    // The account page's deep links, never Stripe's expiring stored links.
+    ["View", "https://billing.example.test/?invoice=preview-0&kind=hosted"],
+    ["PDF", "https://billing.example.test/?invoice=preview-0&kind=pdf"],
   ]) {
     await click(label!);
     expect(opened.at(-1)).toBe(url);
@@ -213,13 +214,40 @@ test("malformed summaries and unsafe receipt links are unavailable", async () =>
   expect(host.textContent).toContain("Billing is unavailable");
   expect(host.querySelector("table")).toBeNull();
   fixture = makeBillingFixture();
-  fixture.billing.summary!.payments[0]!.invoiceUrl = "javascript:alert(1)";
-  fixture.billing.summary!.payments[0]!.invoicePdfUrl =
-    "http://example.test/invoice";
+  fixture.billing.summary!.payments[0]!.invoiceLinks = {
+    hosted: "javascript:alert(1)",
+    pdf: "https://billing.example.test/?invoice=preview-0&kind=pdf",
+  };
   fixture.billing.links!.cancel = "javascript:alert(1)";
   await render();
   expect(host.querySelector("tbody tr")!.textContent).toContain("Unavailable");
   expect(host.textContent).not.toContain("Cancel subscription");
+});
+test("Invoice and PDF show for every invoice the daemon linked, stored Stripe links or not, and never for a refund", async () => {
+  fixture = makeBillingFixture("mixed-currency", (url) => {
+    opened.push(url);
+    return true;
+  });
+  const [first, , refund] = fixture.billing.summary!.payments;
+  // Stripe's stored links are gone (expired, or never sent): the deep links still open.
+  first!.invoiceUrl = null;
+  first!.invoicePdfUrl = null;
+  // The refund row carries links too: it still gets no buttons.
+  expect(refund!.invoiceLinks).toBeTruthy();
+  await render();
+  const rows = [...host.querySelectorAll("tbody tr")];
+  expect(rows).toHaveLength(3);
+  expect(rows[0]!.querySelectorAll("button")).toHaveLength(2);
+  expect(rows[2]!.textContent).toContain("Refund");
+  expect(rows[2]!.querySelectorAll("button")).toHaveLength(0);
+  expect(rows[2]!.textContent).toContain("Unavailable");
+  await React.act(async () => rows[0]!.querySelectorAll("button")[0]!.click());
+  expect(opened).toEqual([first!.invoiceLinks!.hosted]);
+  // An older daemon sends no deep links: no buttons, not the stored ones.
+  for (const p of fixture.billing.summary!.payments) delete p.invoiceLinks;
+  first!.invoiceUrl = "https://billing.example.test/invoice/0";
+  await render();
+  expect(host.querySelectorAll("tbody button")).toHaveLength(0);
 });
 test("live room shares the canonical billing store, reads only GET and refreshes on return; desktop handoff is accepted", async () => {
   const requests: string[] = [];

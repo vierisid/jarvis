@@ -2093,7 +2093,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
      */
     '/api/billing': {
       GET: async (req: Request) => {
-        const { readHostedBillingConfig, readHostedBilling, billingLinks } = await import('./hosted-billing.ts');
+        const { readHostedBillingConfig, readHostedBilling, billingLinks, withInvoiceLinks } = await import('./hosted-billing.ts');
         const cfg = readHostedBillingConfig(ctx.config);
         if (!cfg) {
           const { isHostedInstall } = await import('./usejarvis-ai.ts');
@@ -2105,8 +2105,10 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
         const fresh = new URL(req.url).searchParams.get('fresh') === '1';
         const summary = await readHostedBilling(ctx.config, { fresh });
         const links = billingLinks(cfg.pageUrl);
+        // Each invoice opens through the account page's deep link, which fetches
+        // a fresh one: the stored links expire about a month after the charge.
         return summary
-          ? json({ ok: true, summary, links })
+          ? json({ ok: true, summary: withInvoiceLinks(summary, cfg.pageUrl), links })
           : json({ ok: false, error: 'Billing is unavailable right now', links });
       },
     },

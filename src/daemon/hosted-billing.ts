@@ -79,9 +79,21 @@ export interface HostedBillingPayment {
   currency: string;
   paidAt: string;
   invoiceNumber: string | null;
-  /** https only; opened in the system browser. */
+  /**
+   * Stripe's own links, https only. They EXPIRE about 30 days after the charge
+   * (control plane: docs/BILLING.md "Invoice links expire"), so nothing opens
+   * them: `invoiceLinks` is what the Invoice and PDF buttons open. Kept because
+   * the wire shape is pinned, and because their presence marks an invoice.
+   */
   invoiceUrl: string | null;
   invoicePdfUrl: string | null;
+  /**
+   * The account page's deep links to this payment's invoice and its PDF, which
+   * fetch a fresh link each time (see `invoiceLink`). Set by `withInvoiceLinks`
+   * for an invoice, null for anything else (a refund, a plain payment); absent
+   * straight out of the parser.
+   */
+  invoiceLinks?: InvoiceLinks | null;
 }
 
 export interface HostedBillingSummary {
@@ -160,6 +172,55 @@ export function billingLinks(pageUrl: string): BillingLinks {
   };
 }
 
+/** What `?kind=` asks the account page for: the hosted invoice page, or its PDF. */
+export type InvoiceKind = 'hosted' | 'pdf';
+
+export interface InvoiceLinks {
+  hosted: string;
+  pdf: string;
+}
+
+/**
+ * The account page's read-only deep link to one payment's invoice:
+ * `<page_url>?invoice=<payment id>&kind=hosted|pdf` (control plane:
+ * docs/BILLING.md "Changes: deep links into the portal"). The page checks the
+ * payment is the signed-in user's, fetches a fresh link from the card
+ * processor and replaces itself with it, or says there is none. Stripe's stored
+ * links expire about a month after each charge, so this is the only invoice
+ * link that keeps working. Keeps the page's own query, like `billingLinks`.
+ */
+export function invoiceLink(pageUrl: string, paymentId: string, kind: InvoiceKind): string {
+  const u = new URL(pageUrl);
+  u.searchParams.set('invoice', paymentId);
+  u.searchParams.set('kind', kind);
+  return u.toString();
+}
+
+/**
+ * A payment that has an invoice to open: it carries an invoice number or either
+ * stored link, and it is not a refund (gross below zero), which reverses an
+ * invoice and has none of its own. A payment whose id the control plane did not
+ * send (the parser's stand-in key) names nothing the page could look up.
+ */
+export function isInvoicePayment(p: HostedBillingPayment): boolean {
+  if (p.id === fallbackPaymentId(p.paidAt, p.amountCents, p.taxCents)) return false;
+  if (p.amountCents + p.taxCents < 0) return false;
+  return p.invoiceNumber !== null || p.invoiceUrl !== null || p.invoicePdfUrl !== null;
+}
+
+/** The summary with each payment's `invoiceLinks` set: the deep links for an invoice, null otherwise. */
+export function withInvoiceLinks(summary: HostedBillingSummary, pageUrl: string): HostedBillingSummary {
+  return {
+    ...summary,
+    payments: summary.payments.map((p) => ({
+      ...p,
+      invoiceLinks: isInvoicePayment(p)
+        ? { hosted: invoiceLink(pageUrl, p.id, 'hosted'), pdf: invoiceLink(pageUrl, p.id, 'pdf') }
+        : null,
+    })),
+  };
+}
+
 // ── Parsing ─────────────────────────────────────────────────────────────────
 //
 // Validated, not trusted: a field we do not recognise must read as absent rather
@@ -218,6 +279,11 @@ function parsePaymentMethod(v: unknown): HostedBillingPaymentMethod | null {
   };
 }
 
+/** The list key a payment gets when the control plane sent no id. */
+function fallbackPaymentId(paidAt: string, amountCents: number, taxCents: number): string {
+  return `${paidAt}:${amountCents}:${taxCents}`;
+}
+
 function parsePayment(v: unknown): HostedBillingPayment | null {
   if (!isObj(v)) return null;
   const amountCents = num(v.amountCents);
@@ -226,7 +292,7 @@ function parsePayment(v: unknown): HostedBillingPayment | null {
   return {
     // Used as a list key: the fallback must not collide for two payments at
     // the same instant.
-    id: typeof v.id === 'string' ? v.id : `${paidAt}:${amountCents}:${num(v.taxCents) ?? 0}`,
+    id: typeof v.id === 'string' ? v.id : fallbackPaymentId(paidAt, amountCents, num(v.taxCents) ?? 0),
     amountCents,
     taxCents: num(v.taxCents) ?? 0,
     currency: v.currency,

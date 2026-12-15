@@ -25,6 +25,7 @@ import {
   nextChargeDate,
   formatDate,
   paymentRow,
+  invoiceLinksOf,
   type BillingLinks,
 } from "../../../v2/billing/billing-view";
 import {
@@ -400,6 +401,7 @@ function BillingContent({
                       .slice(0, expanded ? undefined : 12)
                       .map((payment, i) => {
                         const row = paymentRow(payment);
+                        const invoice = invoiceLinksOf(payment);
                         return (
                           <tr key={payment.id || `${payment.paidAt}:${i}`}>
                             <td data-label="Date">
@@ -417,30 +419,28 @@ function BillingContent({
                             <td data-label="Document">
                               <span>{row.label}</span>
                               <div>
-                                {payment.invoiceUrl && (
-                                  <BriefButton
-                                    size="sm"
-                                    variant="text"
-                                    aria-label={`View ${row.label}, ${formatDate(payment.paidAt)}`}
-                                    onClick={() => go(payment.invoiceUrl!)}
-                                  >
-                                    View
-                                  </BriefButton>
+                                {invoice ? (
+                                  <>
+                                    <BriefButton
+                                      size="sm"
+                                      variant="text"
+                                      aria-label={`View ${row.label}, ${formatDate(payment.paidAt)}`}
+                                      onClick={() => go(invoice.hosted)}
+                                    >
+                                      View
+                                    </BriefButton>
+                                    <BriefButton
+                                      size="sm"
+                                      variant="text"
+                                      aria-label={`PDF for ${row.label}, ${formatDate(payment.paidAt)}`}
+                                      onClick={() => go(invoice.pdf)}
+                                    >
+                                      PDF
+                                    </BriefButton>
+                                  </>
+                                ) : (
+                                  <small>Unavailable</small>
                                 )}
-                                {payment.invoicePdfUrl && (
-                                  <BriefButton
-                                    size="sm"
-                                    variant="text"
-                                    aria-label={`PDF for ${row.label}, ${formatDate(payment.paidAt)}`}
-                                    onClick={() => go(payment.invoicePdfUrl!)}
-                                  >
-                                    PDF
-                                  </BriefButton>
-                                )}
-                                {!payment.invoiceUrl &&
-                                  !payment.invoicePdfUrl && (
-                                    <small>Unavailable</small>
-                                  )}
                               </div>
                             </td>
                           </tr>

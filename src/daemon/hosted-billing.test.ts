@@ -5,9 +5,11 @@ import {
   BILLING_CACHE_MS,
   BILLING_FRESH_MIN_MS,
   billingLinks,
+  invoiceLink,
   makeHostedBillingReader,
   parseHostedBillingSummary,
   readHostedBillingConfig,
+  withInvoiceLinks,
 } from './hosted-billing.ts';
 
 const SECRET = 'a'.repeat(64);
@@ -86,6 +88,50 @@ describe('hosted billing config', () => {
     expect(new URL(links.paymentMethod).searchParams.get('action')).toBe('payment-method');
     expect(new URL(links.changePlan).searchParams.get('action')).toBe('change-plan');
     expect(new URL(links.manage).searchParams.get('action')).toBe('manage');
+  });
+});
+
+describe('invoice deep links', () => {
+  test('carry the payment id and kind on the account page, encoded, keeping its own query', () => {
+    const hosted = new URL(invoiceLink('https://app.example/billing?ref=brain', 'a&b c#d', 'hosted'));
+    expect(hosted.origin + hosted.pathname).toBe('https://app.example/billing');
+    expect(hosted.searchParams.get('ref')).toBe('brain');
+    expect(hosted.searchParams.get('invoice')).toBe('a&b c#d');
+    expect(hosted.searchParams.get('kind')).toBe('hosted');
+    expect(hosted.hash).toBe('');
+    expect(invoiceLink('https://app.example/billing', 'p1', 'pdf')).toBe(
+      'https://app.example/billing?invoice=p1&kind=pdf',
+    );
+    // One value each, even if the page URL already named one.
+    const again = new URL(invoiceLink('https://app.example/billing?invoice=old&kind=x', 'p2', 'hosted'));
+    expect(again.searchParams.getAll('invoice')).toEqual(['p2']);
+    expect(again.searchParams.getAll('kind')).toEqual(['hosted']);
+  });
+
+  test('every invoice payment gets both links, whether or not Stripe links were stored; refunds and plain payments none', () => {
+    const base = { amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z' };
+    const s = parseHostedBillingSummary({
+      ...SUMMARY,
+      payments: [
+        { ...base, id: 'number-only', invoiceNumber: 'AB-1' },
+        { ...base, id: 'pdf-only', invoicePdfUrl: 'https://pay.stripe.com/x/pdf' },
+        { ...base, id: 'hosted-only', invoiceUrl: 'https://invoice.stripe.com/i/x' },
+        { ...base, id: 'zero', amountCents: 0, taxCents: 0, invoiceNumber: 'AB-0' },
+        { ...base, id: 'plain' },
+        { ...base, id: 'refund', amountCents: -833, taxCents: -166, invoiceNumber: 'AB-1' },
+        // No id from the control plane: nothing the page could look up.
+        { ...base, invoiceNumber: 'AB-2' },
+      ],
+    })!;
+    const links = withInvoiceLinks(s, 'https://app.example/billing').payments.map((p) => p.invoiceLinks);
+    const link = (id: string) => ({
+      hosted: `https://app.example/billing?invoice=${id}&kind=hosted`,
+      pdf: `https://app.example/billing?invoice=${id}&kind=pdf`,
+    });
+    expect(links).toEqual([link('number-only'), link('pdf-only'), link('hosted-only'), link('zero'), null, null, null]);
+    // The stored links are kept as sent, and the parsed summary is not changed.
+    expect(s.payments[1]?.invoicePdfUrl).toBe('https://pay.stripe.com/x/pdf');
+    expect(s.payments[0]?.invoiceLinks).toBeUndefined();
   });
 });
 

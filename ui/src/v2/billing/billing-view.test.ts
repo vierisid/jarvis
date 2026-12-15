@@ -13,7 +13,7 @@ import {
   endsAt,
   formatExpiry,
   formatMoney,
-  isHttpsUrl,
+  invoiceLinksOf,
   needsAttention,
   nextChargeDate,
   paymentRow,
@@ -87,10 +87,6 @@ describe('classifying GET /api/billing', () => {
     const evil = { ...LINKS, cancel: 'javascript:alert(1)' };
     expect(classifyBillingResponse(200, { ok: true, summary: summary(), links: evil }).kind).toBe('failed');
     expect(classifyBillingResponse(200, { ok: false, links: evil })).toEqual({ kind: 'unavailable', links: null });
-    expect(isHttpsUrl('https://invoice.stripe.com/i/x')).toBe(true);
-    expect(isHttpsUrl('javascript:alert(1)')).toBe(false);
-    expect(isHttpsUrl('http://x')).toBe(false);
-    expect(isHttpsUrl(null)).toBe(false);
   });
 
   test('unavailable keeps the links so the user still has a way to their account', () => {
@@ -271,6 +267,21 @@ describe('money and cards', () => {
     expect(refund.refund).toBe(true);
     expect(refund.label).toBe('Refund');
     expect(refund.tax).toBeNull();
+  });
+
+  test('Invoice and PDF open the deep links, for every payment that has them, and never for a refund', () => {
+    const links = { hosted: 'https://app.example/billing?invoice=1&kind=hosted', pdf: 'https://app.example/billing?invoice=1&kind=pdf' };
+    const p = { id: '1', amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z', invoiceNumber: 'AB-1', invoiceUrl: null, invoicePdfUrl: null, invoiceLinks: links };
+    expect(invoiceLinksOf(p)).toEqual(links);
+    // The stored Stripe links are never what opens, even when they are there.
+    expect(invoiceLinksOf({ ...p, invoiceUrl: 'https://invoice.stripe.com/i/x', invoicePdfUrl: 'https://pay.stripe.com/x' })).toEqual(links);
+    expect(invoiceLinksOf({ ...p, invoiceUrl: 'https://invoice.stripe.com/i/x', invoiceLinks: null })).toBeNull();
+    // An older daemon sends no deep links.
+    const { invoiceLinks: _l, ...older } = p;
+    expect(invoiceLinksOf(older)).toBeNull();
+    expect(invoiceLinksOf({ ...p, amountCents: -833, taxCents: -166 })).toBeNull();
+    expect(invoiceLinksOf({ ...p, invoiceLinks: { ...links, pdf: 'javascript:alert(1)' } })).toBeNull();
+    expect(invoiceLinksOf({ ...p, invoiceLinks: { ...links, hosted: 7 as unknown as string } })).toBeNull();
   });
 
   test('bold markers split into segments', () => {
