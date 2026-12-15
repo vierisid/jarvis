@@ -68,3 +68,41 @@ func TestPendingUpdateClearedForOtherVersions(t *testing.T) {
 		t.Error("stale marker kept")
 	}
 }
+
+// An updater from before the rename swapped jarvis.exe (keeping
+// jarvis.exe.old) and relaunched the new version as jarvis.exe. If that
+// version never proves itself, the rollback restores jarvis.exe.old and
+// relaunches jarvis.exe, not a pillow.exe that is not there.
+func TestPendingUpdateRollsBackTheLegacyExe(t *testing.T) {
+	prevDir, prevVer, prevRelaunch, prevEntry := configDir, sidecarVersion, relaunchRestored, pendingEntry
+	t.Cleanup(func() { configDir, sidecarVersion, relaunchRestored, pendingEntry = prevDir, prevVer, prevRelaunch, prevEntry })
+	configDir = t.TempDir()
+	sidecarVersion = "0.14.0"
+	pendingEntry = func() string { return "jarvis.exe" }
+	var relaunched []string
+	relaunchRestored = func(exe string) error { relaunched = append(relaunched, exe); return nil }
+
+	install := t.TempDir()
+	for name, body := range map[string]string{"jarvis.exe": "new", "jarvis.exe.old": "old"} {
+		if err := os.WriteFile(filepath.Join(install, name), []byte(body), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writePendingUpdate(install, "0.13.0", "0.14.0"); err != nil {
+		t.Fatal(err)
+	}
+	for start := 1; start < maxUnprovenStarts; start++ {
+		if checkPendingUpdate() {
+			t.Fatalf("rolled back on start %d", start)
+		}
+	}
+	if !checkPendingUpdate() {
+		t.Fatal("no rollback after the last unproven start")
+	}
+	if b, _ := os.ReadFile(filepath.Join(install, "jarvis.exe")); string(b) != "old" {
+		t.Errorf("jarvis.exe after rollback = %q, want old", b)
+	}
+	if want := filepath.Join(install, "jarvis.exe"); len(relaunched) != 1 || relaunched[0] != want {
+		t.Errorf("relaunched %v, want %s", relaunched, want)
+	}
+}

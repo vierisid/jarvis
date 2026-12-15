@@ -106,9 +106,18 @@ type Updater struct {
 	// (update_pending.go) for a native update.
 	markPending  func(installDir, from, to string) error
 	clearPending func()
-	schedule     func(d time.Duration, f func()) func()
-	now          func() time.Time
-	cooldown     time.Duration
+	// migrate moves a Windows install from jarvis.exe to pillow.exe
+	// (update.MigrateLegacyExe); nil does nothing. entryOf names the
+	// install-directory entry an executable is (update.EntryOf when nil):
+	// jarvis.exe for a process still running under the old name. migrateMu
+	// keeps the proven-start migration and an update's one from running at
+	// once.
+	migrate   func(installDir, running, version string) error
+	entryOf   func(exe string) string
+	migrateMu sync.Mutex
+	schedule  func(d time.Duration, f func()) func()
+	now       func() time.Time
+	cooldown  time.Duration
 	// readFailedAt, when set, replaces lastFailure's read of failedAt: tests
 	// use it to see when Start reads the cooldown (#1160).
 	readFailedAt func() time.Time
@@ -166,6 +175,7 @@ func newUpdater(running string) *Updater {
 		cooldown:     failureCooldown,
 		markPending:  writePendingUpdate,
 		clearPending: clearPendingUpdate,
+		migrate:      update.MigrateLegacyExe,
 	}
 	u.pmResolve = func(pm, version string) ([]string, string, error) {
 		_, args, pathEnv, err := update.PackageManagerInvocation(pm, version, u.registry, u.exe)
@@ -769,6 +779,16 @@ func (u *Updater) applyNative(ctx context.Context, version string, att *applyAtt
 		return
 	}
 	dir := u.mode.InstallDir
+	if u.runningLegacy() {
+		// Still running as jarvis.exe: put this version in place as
+		// pillow.exe, with autostart and the rest pointing at it, before the
+		// swap. The swap then keeps that copy as pillow.exe.old, so a failed
+		// update rolls back to it under the name everything now names.
+		if err := u.migrateExe(dir); err != nil {
+			u.failAttempt(att, version, fmt.Errorf("could not move to %s first: %w", update.WindowsExeName, err))
+			return
+		}
+	}
 	if err := u.install(ctx, rel, dir, func(phase string) {
 		u.setState(UpdateState{Phase: phase, Version: version})
 	}); err != nil {
@@ -928,14 +948,50 @@ func (u *Updater) cleanupPrevious() {
 		return
 	}
 	dir := u.mode.InstallDir
-	if !update.HasOld(dir) {
-		return
+	// The copy kept under the name this process runs as: jarvis.exe.old when
+	// an updater from before the rename installed it as jarvis.exe.
+	entry := u.runningEntry()
+	if update.HasOldEntry(dir, entry) {
+		if err := update.CleanupOldEntry(dir, entry); err != nil {
+			log.Printf("[update] could not remove the previous version: %v", err)
+		} else {
+			log.Printf("[update] removed the previous version kept for rollback")
+		}
 	}
-	if err := update.CleanupOld(dir); err != nil {
-		log.Printf("[update] could not remove the previous version: %v", err)
-		return
+	// Proven, so this copy is the one to move a Windows install from
+	// jarvis.exe to pillow.exe with (a no-op once it is moved, and elsewhere).
+	if err := u.migrateExe(dir); err != nil {
+		log.Printf("[update] moving to %s is not done yet, next start tries again: %v", update.WindowsExeName, err)
 	}
-	log.Printf("[update] removed the previous version kept for rollback")
+}
+
+// migrateExe moves a Windows install from jarvis.exe to pillow.exe; see
+// update.MigrateLegacyExe. An unstamped dev build never does.
+func (u *Updater) migrateExe(dir string) error {
+	if u.migrate == nil || !u.updatable() || u.mode.Kind != update.ModeNative {
+		return nil
+	}
+	u.migrateMu.Lock()
+	defer u.migrateMu.Unlock()
+	return u.migrate(dir, u.exe, u.running)
+}
+
+// runningEntry is the install-directory entry this process runs as.
+func (u *Updater) runningEntry() string {
+	if u.entryOf != nil {
+		return u.entryOf(u.exe)
+	}
+	return update.EntryOf(u.exe)
+}
+
+// runningLegacy reports whether this process runs under the old Windows
+// name, so not as what the install directory's ExecutableIn names.
+func (u *Updater) runningLegacy() bool {
+	installed := update.EntryOf(update.ExecutableIn(u.mode.InstallDir))
+	if u.entryOf != nil {
+		installed = u.entryOf(update.ExecutableIn(u.mode.InstallDir))
+	}
+	return u.runningEntry() != installed
 }
 
 // installNative downloads, verifies and swaps in rel.
