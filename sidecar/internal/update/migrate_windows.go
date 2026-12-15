@@ -78,12 +78,12 @@ func (r windowsRegistrations) RepointOthers(installDir, from, to string) error {
 		errs = append(errs, fmt.Errorf("uninstall entry: %w", err))
 	}
 	if err := repointValue(r.aumidKey, "IconUri", func(v string) (string, bool) {
-		return to, samePathFold(v, from)
+		return to, samePathExe(v, from)
 	}); err != nil {
 		errs = append(errs, fmt.Errorf("notification icon: %w", err))
 	}
 	if err := repointValue(r.protocolCmdKey, "", func(v string) (string, bool) {
-		return `"` + to + `" "%1"`, strings.EqualFold(v, `"`+from+`" "%1"`)
+		return `"` + to + `" "%1"`, strings.HasSuffix(v, ` "%1"`) && samePathExe(strings.TrimSuffix(v, ` "%1"`), from)
 	}); err != nil {
 		errs = append(errs, fmt.Errorf("jarvis:// handler: %w", err))
 	}
@@ -99,8 +99,58 @@ func (r windowsRegistrations) RepointOthers(installDir, from, to string) error {
 // user who turned autostart off keeps it off.
 func (r windowsRegistrations) repointRun(from, to string) error {
 	return repointValue(r.runKey, r.runValue, func(v string) (string, bool) {
-		return `"` + to + `"`, samePathFold(strings.Trim(strings.TrimSpace(v), `"`), from)
+		return `"` + to + `"`, samePathExe(strings.Trim(strings.TrimSpace(v), `"`), from)
 	})
+}
+
+// StillNames re-reads the Run value and the uninstall entry's DisplayIcon
+// (review m3). Either one still naming the legacy exe, by the loose match,
+// keeps it in place.
+func (r windowsRegistrations) StillNames(installDir, from string) bool {
+	read := func(path, name string) string {
+		k, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
+		if err != nil {
+			return ""
+		}
+		defer k.Close()
+		v, _, _ := k.GetStringValue(name)
+		return v
+	}
+	if namesLegacyLoosely(firstCommandPath(read(r.runKey, r.runValue)), installDir, from) {
+		return true
+	}
+	icon := read(r.uninstallKey, "DisplayIcon")
+	if i := strings.LastIndex(icon, ","); i > 0 {
+		icon = icon[:i]
+	}
+	return namesLegacyLoosely(icon, installDir, from)
+}
+
+// firstCommandPath is the program of a command line: the first quoted part,
+// or the whole value when it is not quoted.
+func firstCommandPath(v string) string {
+	v = strings.TrimSpace(v)
+	if strings.HasPrefix(v, `"`) {
+		if end := strings.Index(v[1:], `"`); end >= 0 {
+			return v[1 : end+1]
+		}
+	}
+	return v
+}
+
+// longPath turns 8.3 short names into long ones (C:\Users\JOHNSM~1 is
+// C:\Users\John Smith), or returns p as it is when it cannot.
+func longPath(p string) string {
+	in, err := windows.UTF16PtrFromString(p)
+	if err != nil {
+		return p
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetLongPathName(in, &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || int(n) > len(buf) {
+		return p
+	}
+	return windows.UTF16ToString(buf[:n])
 }
 
 // repointUninstallIcon rewrites DisplayIcon of the uninstall entry that
@@ -122,7 +172,7 @@ func (r windowsRegistrations) repointUninstallIcon(installDir, from, to string) 
 	if i := strings.LastIndex(icon, ","); i > 0 {
 		path, suffix = icon[:i], icon[i:]
 	}
-	if !samePathFold(strings.Trim(path, `"`), from) {
+	if !samePathExe(strings.Trim(path, `"`), from) {
 		return nil
 	}
 	return k.SetStringValue("DisplayIcon", to+suffix)
@@ -212,7 +262,7 @@ func retargetShortcut(ws *ole.IDispatch, lnk, from, to string) error {
 		Logf("skipping shortcut %s, whose target cannot be read: %v", lnk, err)
 		return nil
 	}
-	if !samePathFold(target.ToString(), from) {
+	if !samePathExe(target.ToString(), from) {
 		return nil
 	}
 	if _, err := oleutil.PutProperty(sc, "TargetPath", to); err != nil {
@@ -223,7 +273,7 @@ func retargetShortcut(ws *ole.IDispatch, lnk, from, to string) error {
 		if i := strings.LastIndex(loc, ","); i > 0 {
 			loc, suffix = loc[:i], loc[i:]
 		}
-		if samePathFold(loc, from) {
+		if samePathExe(loc, from) {
 			if _, err := oleutil.PutProperty(sc, "IconLocation", to+suffix); err != nil {
 				return err
 			}

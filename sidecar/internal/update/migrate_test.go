@@ -18,6 +18,8 @@ type fakeRegs struct {
 	err       error
 	othersErr error
 	others    int
+	// stillNames is what the re-read before the removal finds.
+	stillNames bool
 }
 
 func (f *fakeRegs) RepointRun(dir, from, to string) error {
@@ -29,6 +31,8 @@ func (f *fakeRegs) RepointOthers(string, string, string) error {
 	f.others++
 	return f.othersErr
 }
+
+func (f *fakeRegs) StillNames(string, string) bool { return f.stillNames }
 
 func noVersion(string) (string, error) { return "", errors.New("not runnable here") }
 
@@ -124,6 +128,63 @@ func TestMigrateOtherRegistrationsFailingIsOnlyPartial(t *testing.T) {
 	err = migrateLegacy(dir, legacy, "0.14.0", LegacyWindowsExeName, WindowsExeName, regs, noVersion)
 	if err == nil || errors.As(err, &partial) {
 		t.Errorf("failed autostart repoint: err = %v, want a blocking error", err)
+	}
+}
+
+// Review m3: jarvis.exe is never removed while autostart or the uninstall
+// icon still names it, whatever the repoint said.
+func TestMigrateKeepsTheLegacyExeWhileAutostartStillNamesIt(t *testing.T) {
+	dir := t.TempDir()
+	writeNamed(t, dir, WindowsExeName, "the app")
+	writeNamed(t, dir, LegacyWindowsExeName, "legacy")
+	regs := &fakeRegs{stillNames: true}
+	if err := migrateLegacy(dir, "", "", LegacyWindowsExeName, WindowsExeName, regs, noVersion); err == nil {
+		t.Error("no error while autostart still names jarvis.exe")
+	}
+	if !exists(filepath.Join(dir, LegacyWindowsExeName)) {
+		t.Error("jarvis.exe removed while autostart still names it")
+	}
+}
+
+// Review m3: an exe path is compared the way Windows does, with each folder
+// resolved first, not as text.
+func TestSamePathExeComparesResolvedFolders(t *testing.T) {
+	real := filepath.Join(t.TempDir(), "Jarvis")
+	if err := os.MkdirAll(real, 0755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skipf("no symlinks here: %v", err)
+	}
+	exe := filepath.Join(real, "jarvis.exe")
+	for _, same := range []string{
+		filepath.Join(link, "jarvis.exe"),
+		filepath.Join(real, "JARVIS.EXE"),
+		`"` + exe + `"`,
+		" " + exe + " ",
+		filepath.Join(real, ".", "jarvis.exe"),
+	} {
+		if !samePathExe(same, exe) {
+			t.Errorf("samePathExe(%q, %q) = false", same, exe)
+		}
+	}
+	for _, other := range []string{
+		filepath.Join(real, "pillow.exe"),
+		filepath.Join(t.TempDir(), "jarvis.exe"),
+		"",
+	} {
+		if samePathExe(other, exe) {
+			t.Errorf("samePathExe(%q, %q) = true", other, exe)
+		}
+	}
+	// The loose match before a removal also takes a folder of the same name
+	// it cannot resolve (another form of the path that does not resolve here).
+	if !namesLegacyLoosely(filepath.Join("/nowhere", "jarvis", "JARVIS.exe"), real, exe) {
+		t.Error("namesLegacyLoosely missed a same-named folder")
+	}
+	if namesLegacyLoosely(filepath.Join(real, "pillow.exe"), real, exe) {
+		t.Error("namesLegacyLoosely took pillow.exe for the legacy exe")
 	}
 }
 

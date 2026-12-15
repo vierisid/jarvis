@@ -43,6 +43,11 @@ type exeRegistrations interface {
 	// write of one that names from is an error, and it is retried on the
 	// next start rather than blocking anything.
 	RepointOthers(installDir, from, to string) error
+	// StillNames reports whether the Run value or the uninstall entry's icon
+	// still names from, by a looser match than the repoint
+	// (namesLegacyLoosely). The legacy exe is never removed while one does
+	// (review m3).
+	StillNames(installDir, from string) bool
 }
 
 // PartialMigrationError is a migration whose copy and autostart are in place
@@ -92,7 +97,7 @@ func migrateLegacy(dir, running, runningVersion, legacy, installed string,
 	legacyExe := filepath.Join(dir, legacy)
 	liveExe := filepath.Join(dir, installed)
 
-	if running != "" && samePathFold(running, legacyExe) {
+	if running != "" && samePathExe(running, legacyExe) {
 		// This process is the legacy exe: it cannot remove itself, so it puts
 		// a copy of itself in place under the new name and moves the
 		// registrations to it. The next start runs pillow.exe, which removes
@@ -123,6 +128,9 @@ func migrateLegacy(dir, running, runningVersion, legacy, installed string,
 	if err := reg.RepointOthers(dir, legacyExe, liveExe); err != nil {
 		// Something that names the legacy exe could not be moved: keep it.
 		return &PartialMigrationError{Err: err}
+	}
+	if reg.StillNames(dir, legacyExe) {
+		return fmt.Errorf("autostart or the uninstall entry still names %s, so it is kept", legacy)
 	}
 	return removeLegacy(legacyExe)
 }
@@ -200,8 +208,47 @@ func removeLegacy(legacyExe string) error {
 	return errors.Join(errs...)
 }
 
-// samePathFold compares two file paths the way Windows does: cleaned and
-// case-insensitively.
-func samePathFold(a, b string) bool {
-	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+// samePathExe compares two executable paths the way Windows does (review m3):
+// quotes and surrounding space dropped, separators and case folded, and each
+// folder resolved first (symlinks and junctions, and on Windows 8.3 short
+// names to long ones), the way the install directory itself was resolved.
+// A registration holds the path as it was written (the installer's
+// %LOCALAPPDATA%, the app's own os.Executable()), which may be another form
+// of the same file.
+func samePathExe(a, b string) bool {
+	a, b = cleanExePath(a), cleanExePath(b)
+	if a == "" || b == "" || !strings.EqualFold(filepath.Base(a), filepath.Base(b)) {
+		return false
+	}
+	return strings.EqualFold(resolveDir(filepath.Dir(a)), resolveDir(filepath.Dir(b)))
+}
+
+func cleanExePath(p string) string {
+	p = strings.Trim(strings.TrimSpace(p), `"`)
+	if p == "" {
+		return ""
+	}
+	return filepath.Clean(filepath.FromSlash(p))
+}
+
+// resolveDir is a folder in its canonical form, or as written when it cannot
+// be resolved (it is gone, or not accessible).
+func resolveDir(dir string) string {
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	return filepath.Clean(longPath(dir))
+}
+
+// namesLegacyLoosely is the check before the legacy exe is removed: p names a
+// file of the legacy name in installDir, by samePathExe or, when in doubt, in
+// a folder of the same name. It errs on keeping the exe, which costs a file;
+// removing it while autostart still names it costs the user their autostart.
+func namesLegacyLoosely(p, installDir, legacyExe string) bool {
+	p = cleanExePath(p)
+	if p == "" || !strings.EqualFold(filepath.Base(p), filepath.Base(legacyExe)) {
+		return false
+	}
+	return samePathExe(p, legacyExe) ||
+		strings.EqualFold(filepath.Base(filepath.Dir(p)), filepath.Base(filepath.Clean(installDir)))
 }

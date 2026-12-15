@@ -8,11 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-ole/go-ole"
 	"github.com/go-ole/go-ole/oleutil"
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -94,10 +96,10 @@ func TestWindowsRegistrationsRepointOnlyWhatNamesTheLegacyExe(t *testing.T) {
 	if got := get(r.protocolCmdKey, ""); got != `"`+to+`" "%1"` {
 		t.Errorf("jarvis:// command = %s", got)
 	}
-	if got := shortcutTarget(t, filepath.Join(links, "Jarvis.lnk")); !samePathFold(got, to) {
+	if got := shortcutTarget(t, filepath.Join(links, "Jarvis.lnk")); !samePathExe(got, to) {
 		t.Errorf("Jarvis.lnk targets %s", got)
 	}
-	if got := shortcutTarget(t, filepath.Join(links, "Other.lnk")); !samePathFold(got, other) {
+	if got := shortcutTarget(t, filepath.Join(links, "Other.lnk")); !samePathExe(got, other) {
 		t.Errorf("Other.lnk was retargeted to %s", got)
 	}
 
@@ -118,6 +120,59 @@ func TestWindowsRegistrationsRepointOnlyWhatNamesTheLegacyExe(t *testing.T) {
 	defer k.Close()
 	if _, _, err := k.GetStringValue(r.runValue); err != registry.ErrNotExist {
 		t.Errorf("a removed Run value came back: %v", err)
+	}
+}
+
+// Review m3: a Run value that names jarvis.exe in another form (other case,
+// the folder's 8.3 short name, forward slashes) is still recognised: it is
+// repointed, and until it is, the legacy exe counts as named.
+func TestWindowsRunValueInAnotherFormIsRepointed(t *testing.T) {
+	root := fmt.Sprintf(`Software\JarvisSidecarMigrateTest-%d`, time.Now().UnixNano())
+	t.Cleanup(func() { deleteTestTree(root) })
+	// A folder name long enough to have an 8.3 form where those are made.
+	dir := filepath.Join(t.TempDir(), "Jarvis Programs Folder")
+	writeNamed(t, dir, LegacyWindowsExeName, "legacy")
+	writeNamed(t, dir, WindowsExeName, "app")
+	from, to := filepath.Join(dir, LegacyWindowsExeName), filepath.Join(dir, WindowsExeName)
+
+	written := strings.ToUpper(dir)
+	if in, err := windows.UTF16PtrFromString(dir); err == nil {
+		buf := make([]uint16, windows.MAX_LONG_PATH)
+		if n, err := windows.GetShortPathName(in, &buf[0], uint32(len(buf))); err == nil && n > 0 && int(n) <= len(buf) {
+			written = strings.ToUpper(windows.UTF16ToString(buf[:n]))
+		}
+	}
+	if written == strings.ToUpper(dir) {
+		t.Log("no 8.3 name on this volume; checking the other case and slashes only")
+	}
+	written = strings.ReplaceAll(written, `\`, "/") + "/Jarvis.EXE"
+
+	r := windowsRegistrations{runKey: root + `\Run`, runValue: "JarvisSidecar", uninstallKey: root + `\Uninstall\Jarvis`}
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, r.runKey, registry.ALL_ACCESS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.SetStringValue(r.runValue, `"`+written+`"`); err != nil {
+		t.Fatal(err)
+	}
+	k.Close()
+
+	if !r.StillNames(dir, from) {
+		t.Errorf("Run value %s not seen as naming %s", written, from)
+	}
+	if err := r.RepointRun(dir, from, to); err != nil {
+		t.Fatal(err)
+	}
+	k, err = registry.OpenKey(registry.CURRENT_USER, r.runKey, registry.QUERY_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer k.Close()
+	if v, _, _ := k.GetStringValue(r.runValue); v != `"`+to+`"` {
+		t.Errorf("Run value = %s, want %s", v, to)
+	}
+	if r.StillNames(dir, from) {
+		t.Error("still named after the repoint")
 	}
 }
 
