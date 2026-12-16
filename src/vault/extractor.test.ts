@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, describe } from 'bun:test';
+import { test, expect, beforeEach, describe, spyOn } from 'bun:test';
 import { initDatabase } from './schema.ts';
 import {
   buildExtractionPrompt,
@@ -15,6 +15,7 @@ import { findRelationships } from './relationships.ts';
 import { findCommitments } from './commitments.ts';
 import type { LLMProvider, LLMMessage, LLMOptions, LLMResponse } from '../llm/provider.ts';
 import { LLMManager } from '../llm/manager.ts';
+import { BackgroundThrottled } from '../llm/background-budget.ts';
 
 /**
  * Wrap a mock LLMProvider in a real LLMManager wired to the `medium` tier,
@@ -115,6 +116,42 @@ describe('Vault Extractor', () => {
   });
 
   describe('extractAndStore', () => {
+    function failingManager(error: Error): LLMManager {
+      return makeManager({
+        name: 'mock',
+        async chat(): Promise<LLMResponse> { throw error; },
+        async *stream() { yield { type: 'done', response: {} as any }; },
+        async listModels() { return ['mock-model']; },
+      });
+    }
+
+    test('background work held back is one short line, not an error with a stack', async () => {
+      const error = spyOn(console, 'error').mockImplementation(() => {});
+      const log = spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        const result = await extractAndStore('Hello', 'Hi', failingManager(new BackgroundThrottled('foreground_busy', null)));
+        expect(result.entities).toHaveLength(0);
+        expect(error).not.toHaveBeenCalled();
+        const lines = log.mock.calls.filter(c => String(c[0]).startsWith('[Extractor]'));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toHaveLength(1);
+        expect(String(lines[0]![0])).toContain('foreground_busy');
+      } finally {
+        error.mockRestore();
+        log.mockRestore();
+      }
+    });
+
+    test('a real failure stays loud', async () => {
+      const error = spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        await extractAndStore('Hello', 'Hi', failingManager(new Error('boom')));
+        expect(error.mock.calls.filter(c => c[0] === 'Failed to extract and store:')).toHaveLength(1);
+      } finally {
+        error.mockRestore();
+      }
+    });
+
     test('should return empty result when no provider given', async () => {
       const result = await extractAndStore('Hello', 'Hi there');
 
