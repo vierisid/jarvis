@@ -30,8 +30,12 @@ import (
 const (
 	// Until a browser has answered once: long enough for the consent window.
 	notchSiteFirstAsk = 30 * time.Second
-	// After a browser has answered.
+	// After a browser has answered, or once the long time is spent.
 	notchSiteAsk = 1500 * time.Millisecond
+	// How many questions to a browser that never answered may run out the
+	// long time. A browser that hangs, or a consent window nobody answers,
+	// must not cost 30 s a question for good.
+	notchSiteLongAsks = 2
 )
 
 // notchSiteFail is why a browser did not say which page it is on.
@@ -120,14 +124,21 @@ func notchSiteClassify(timedOut bool, exitCode int, stderr string) (reason notch
 type notchSiteAsker struct {
 	mu       sync.Mutex
 	answered map[string]bool
+	// The person's answer to the consent window is known: allowed (it
+	// answered) or refused (-1743). Either way there is no window to wait for.
+	decided  map[string]bool
+	timedOut map[string]int    // questions that ran out the long time, per browser
 	last     map[string]string // the last reason written, per browser
 }
 
-// timeout is how long the next question to app may take.
+// timeout is how long the next question to app may take: long while a
+// consent window may be up (never answered, nothing decided, and fewer than
+// notchSiteLongAsks long questions already ran out), short otherwise.
 func (a *notchSiteAsker) timeout(app string) time.Duration {
+	key := notchAppKey(app)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.answered[notchAppKey(app)] {
+	if a.answered[key] || a.decided[key] || a.timedOut[key] >= notchSiteLongAsks {
 		return notchSiteAsk
 	}
 	return notchSiteFirstAsk
@@ -141,10 +152,15 @@ func (a *notchSiteAsker) record(app string, reason notchSiteFail, detail string)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.answered == nil {
-		a.answered, a.last = map[string]bool{}, map[string]string{}
+		a.answered, a.decided, a.timedOut, a.last = map[string]bool{}, map[string]bool{}, map[string]int{}, map[string]string{}
 	}
-	if reason == notchSiteOK {
-		a.answered[key] = true
+	switch reason {
+	case notchSiteOK:
+		a.answered[key], a.decided[key] = true, true
+	case notchSiteDenied:
+		a.decided[key] = true
+	case notchSiteTimeout:
+		a.timedOut[key]++
 	}
 	// The state is the reason alone: an "other" whose message differs each
 	// time is still the one state, and is written once.
@@ -161,4 +177,34 @@ func (a *notchSiteAsker) record(app string, reason notchSiteFail, detail string)
 		state += " (" + detail + ")"
 	}
 	return fmt.Sprintf("[notch] where: %s did not say which page it is on: %s. Its name is shown instead", app, state)
+}
+
+// notchSiteInFlight is which browsers are being asked now: one question to
+// a browser at a time, and a slow one to one browser (a consent window that
+// waits on the person) never holds up another's.
+type notchSiteInFlight struct {
+	mu  sync.Mutex
+	now map[string]bool
+}
+
+// try takes app's turn, and reports whether it was free.
+func (f *notchSiteInFlight) try(app string) bool {
+	key := notchAppKey(app)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.now == nil {
+		f.now = map[string]bool{}
+	}
+	if f.now[key] {
+		return false
+	}
+	f.now[key] = true
+	return true
+}
+
+// done gives app's turn back.
+func (f *notchSiteInFlight) done(app string) {
+	f.mu.Lock()
+	delete(f.now, notchAppKey(app))
+	f.mu.Unlock()
 }

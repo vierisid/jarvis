@@ -196,7 +196,9 @@ const darwinSiteAgainAfter = time.Second
 var (
 	darwinSiteIcons     *notchSiteIcons
 	darwinSiteIconsOnce sync.Once
-	darwinSiteAsking    atomic.Bool
+	// Which browsers are being asked now: per browser, so a first question
+	// that waits on a consent window never holds up another browser.
+	darwinSiteAsking notchSiteInFlight
 )
 
 // darwinWhereSite asks the browser in front for its site, in the background,
@@ -208,7 +210,7 @@ func darwinWhereSite(w *NotchWhere, app string) {
 		return
 	}
 	// A browser the person said never to watch is not asked where it is.
-	if !notchIsBrowser(app) || notchNeverHasApp(w.Never(), app) || !darwinSiteAsking.CompareAndSwap(false, true) {
+	if !notchIsBrowser(app) || notchNeverHasApp(w.Never(), app) || !darwinSiteAsking.try(app) {
 		return
 	}
 	// The title the site is read for: an answer read while the page changed
@@ -220,7 +222,7 @@ func darwinWhereSite(w *NotchWhere, app string) {
 	go func() {
 		again := false
 		defer func() {
-			darwinSiteAsking.Store(false)
+			darwinSiteAsking.done(app)
 			if again {
 				// A moment later, not at once: on a page whose title keeps
 				// changing (a countdown, an unread count) every answer is for

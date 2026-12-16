@@ -50,7 +50,7 @@ func TestNotchSiteAskerTimeoutIsLongUntilTheFirstAnswer(t *testing.T) {
 	if a.timeout("Google Chrome") != notchSiteFirstAsk {
 		t.Fatal("the first question should have the long time")
 	}
-	a.record("Google Chrome", notchSiteDenied, "")
+	a.record("Google Chrome", notchSiteNoWindow, "")
 	if a.timeout("Google Chrome") != notchSiteFirstAsk {
 		t.Fatal("still never answered: still the long time")
 	}
@@ -86,5 +86,46 @@ func TestNotchSiteAskerWritesOncePerChange(t *testing.T) {
 	}
 	if line := a.record("Google Chrome", notchSiteOther, "exit 1: b"); line != "" {
 		t.Fatalf("another detail of the same reason is the same state: %q", line)
+	}
+}
+
+func TestNotchSiteAskerLongTimeIsSpentAfterTwoTimeouts(t *testing.T) {
+	var a notchSiteAsker
+	for i := 0; i < notchSiteLongAsks; i++ {
+		if a.timeout("Arc") != notchSiteFirstAsk {
+			t.Fatalf("question %d should still have the long time", i+1)
+		}
+		a.record("Arc", notchSiteTimeout, "")
+	}
+	if a.timeout("Arc") != notchSiteAsk {
+		t.Fatal("a browser that keeps timing out must not keep the long time")
+	}
+	// A refusal is an answer to the consent window: nothing left to wait for.
+	a.record("Vivaldi", notchSiteDenied, "")
+	if a.timeout("Vivaldi") != notchSiteAsk {
+		t.Fatal("after a refusal, the short time")
+	}
+	// Not asked yet (-1744) is no answer: the window may still come.
+	a.record("Brave Browser", notchSiteConsent, "")
+	if a.timeout("Brave Browser") != notchSiteFirstAsk {
+		t.Fatal("before any answer, the long time")
+	}
+}
+
+// A slow first question to one browser never holds up another's.
+func TestNotchSiteInFlightIsPerBrowser(t *testing.T) {
+	var f notchSiteInFlight
+	if !f.try("Google Chrome") {
+		t.Fatal("a free browser")
+	}
+	if f.try("google chrome") {
+		t.Fatal("one question to a browser at a time")
+	}
+	if !f.try("Safari") {
+		t.Fatal("Chrome's question must not hold up Safari's")
+	}
+	f.done("Google Chrome")
+	if !f.try("Google Chrome") {
+		t.Fatal("its turn was given back")
 	}
 }
