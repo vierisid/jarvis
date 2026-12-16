@@ -856,3 +856,29 @@ func TestNotchPageCallsAreSignsToThePulse(t *testing.T) {
 		t.Error("the page's answer to the question no longer reaches the pulse")
 	}
 }
+
+// The taps are held off before every goroutine's stack is written: in a
+// process with many goroutines that takes a while, and every key and click
+// on the machine waits on a tap that is not served meanwhile. (On the Mac CI
+// runner the hold came after the test had stopped waiting for it.)
+func TestNotchPulseHoldsTheTapsBeforeWritingTheStacks(t *testing.T) {
+	var order []string
+	logged := log.Writer()
+	log.SetOutput(writerFunc(func(p []byte) (int, error) {
+		if strings.Contains(string(p), "has not run for") {
+			order = append(order, "log")
+		}
+		return len(p), nil
+	}))
+	t.Cleanup(func() { log.SetOutput(logged) })
+	notchPulseTellTo(&NotchService{}, notchPulseState{WindowChanged: true, WindowGone: true}, func(stalled bool) {
+		order = append(order, "hold")
+	}, time.Now())
+	if len(order) != 2 || order[0] != "hold" {
+		t.Fatalf("order %v, want the hold before the log", order)
+	}
+}
+
+type writerFunc func(p []byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }

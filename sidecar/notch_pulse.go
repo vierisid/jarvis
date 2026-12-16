@@ -253,6 +253,10 @@ func notchPulseTellTo(svc *NotchService, s notchPulseState, hold func(stalled bo
 		log.Printf("[notch] the page has not answered a single question in %v: asking does not work here, so nothing watches this page, and Esc stays as the page says", notchPulseProveWithin)
 	}
 	if s.WindowChanged {
+		// The taps first: writing every goroutine's stack can take a while
+		// in a process with many of them, and every key and click on the
+		// machine waits on a tap that is not served meanwhile.
+		hold(s.WindowGone)
 		if s.WindowGone {
 			stacks := "(not written again so soon: see the last time)"
 			if notchDumps.allow(now) {
@@ -263,7 +267,6 @@ func notchPulseTellTo(svc *NotchService, s notchPulseState, hold func(stalled bo
 		} else {
 			log.Printf("[notch] the window's thread runs again")
 		}
-		hold(s.WindowGone)
 	}
 	if s.PageChanged {
 		if s.PageGone {
