@@ -52,7 +52,9 @@ package main
 #import <ApplicationServices/ApplicationServices.h>
 #import <Security/Security.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
+#include <libproc.h>
 
 extern int goNotchKey(int kind, int mods);
 
@@ -292,6 +294,51 @@ static void jarvis_notch_tap_drop(CFMachPortRef tap, CFRunLoopSourceRef source) 
     }
 }
 
+// Other programs' ACTIVE taps that see modifier changes (a tap that only
+// listens cannot hold a key, so it is left out), for the log: one line each,
+// "pid<TAB>average usec<TAB>worst usec<TAB>name", the name the app's own
+// (never a path). Returns how many were written. Any thread.
+static int jarvis_notch_other_taps(char* out, int n) {
+    if (n <= 0) return 0;
+    out[0] = 0;
+    uint32_t count = 0;
+    if (CGGetEventTapList(0, NULL, &count) != kCGErrorSuccess || count == 0) return 0;
+    if (count > 256) count = 256;
+    CGEventTapInformation* taps = calloc(count, sizeof *taps);
+    if (taps == NULL) return 0;
+    if (CGGetEventTapList(count, taps, &count) != kCGErrorSuccess) {
+        free(taps);
+        return 0;
+    }
+    pid_t me = getpid();
+    int used = 0, found = 0;
+    @autoreleasepool {
+        for (uint32_t i = 0; i < count; i++) {
+            CGEventTapInformation* t = &taps[i];
+            if (!t->enabled) continue;
+            if (t->options != kCGEventTapOptionDefault) continue;
+            if ((t->eventsOfInterest & CGEventMaskBit(kCGEventFlagsChanged)) == 0) continue;
+            if (t->tappingProcess == me) continue;
+            char name[128];
+            name[0] = 0;
+            NSRunningApplication* app = [NSRunningApplication runningApplicationWithProcessIdentifier:t->tappingProcess];
+            NSString* localized = app != nil ? app.localizedName : nil;
+            if (localized != nil && localized.UTF8String != NULL) {
+                snprintf(name, sizeof name, "%s", localized.UTF8String);
+            } else if (proc_name(t->tappingProcess, name, (uint32_t)sizeof name) <= 0) {
+                name[0] = 0;
+            }
+            int w = snprintf(out + used, (size_t)(n - used), "%d\t%.0f\t%.0f\t%s\n",
+                (int)t->tappingProcess, (double)t->avgUsecLatency, (double)t->maxUsecLatency, name);
+            if (w < 0 || w >= n - used) break;
+            used += w;
+            found++;
+        }
+    }
+    free(taps);
+    return found;
+}
+
 // Takes both taps out. On the input thread only.
 static void jarvis_notch_tap_stop(void) {
     CFMachPortRef tap = jarvis_notch_tap;
@@ -348,8 +395,11 @@ func notchTapSeen(kind, mods int) bool {
 		return kb.key(notchKeyOther, notchMods(mods))
 	case 4:
 		// The system switched the tap off for a while: keys came and went
-		// unseen, so none can be taken as still down.
+		// unseen, so none can be taken as still down. A filter that holds
+		// the keys too long is one way that happens: who filters them is
+		// written down again (at most once a minute), off this thread.
 		kb.reset()
+		go notchLogOtherTaps(false)
 	case 5:
 		return kb.escRepeat()
 	case 6:
@@ -538,6 +588,7 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 		in := C.jarvis_notch_tap_start() != 0
 		notchTapMu.Unlock()
 		if in {
+			go notchLogOtherTaps(true)
 			if C.jarvis_notch_tap_listens_only() == 0 {
 				log.Printf("[notch] keys: the system refused a tap that only listens; the keys are heard by a tap that keeps nothing but Esc, as before")
 			}
@@ -654,6 +705,24 @@ func notchKeysLookStart(kb *notchKeyboard) (stop func()) {
 			close(quit)
 			<-done
 		})
+	}
+}
+
+// notchOtherTapsLooked keeps the listing of other programs' taps to the
+// start of each watch, and once a minute at most otherwise.
+var notchOtherTapsLooked notchOtherTapsGate
+
+// notchLogOtherTaps writes which other apps filter the modifier keys, and
+// warns of one slow enough that the talk keys may not be heard
+// (notch_keys_taps.go). start: the watch has just begun.
+func notchLogOtherTaps(start bool) {
+	if !notchOtherTapsLooked.due(time.Now(), start) {
+		return
+	}
+	buf := make([]byte, 16384)
+	C.jarvis_notch_other_taps((*C.char)(unsafe.Pointer(&buf[0])), C.int(len(buf)))
+	for _, line := range notchOtherTapLines(notchParseOtherTaps(C.GoString((*C.char)(unsafe.Pointer(&buf[0]))))) {
+		log.Print(line)
 	}
 }
 
