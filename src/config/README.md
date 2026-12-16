@@ -95,12 +95,18 @@ usejarvis_billing:
   about 30 days after the charge, so they are no longer opened.
 - **A lifetime plan beside Stripe.** The summary's `stripeBase` and
   `coexistence` say which base is in use (Stripe wins the base; add-ons
-  stack). The page warns about paying twice only when a Stripe BASE sits
-  beside a lifetime plan (amber while it renews, neutral once it is set to end
-  and the lifetime plan takes over, red for add-ons with no base), shows add-ons
-  on a lifetime plan with no warning, and keeps a lifetime plan on hold in
-  sight. Stop renewal needs the account session, so its action opens
-  `page_url`. A control plane without the fields keeps the older rule
+  stack). The Billing page warns about paying twice only when a Stripe BASE
+  sits beside a lifetime plan on hold: amber while it renews, amber with
+  "Update card" when its payment failed (the lifetime plan takes over if it
+  lapses), neutral once its end is scheduled (the lifetime plan takes over
+  then). Add-ons on a lifetime plan show with their next charge and no
+  warning; add-ons with no base at all get a red "need a hosting plan"
+  notice. The lifetime plan on hold stays in sight on the plan card. Stop
+  renewal needs the account session, so those actions open `page_url`.
+- **The top-of-app banner follows.** With a lifetime plan on hold, an ending
+  Stripe base shows no "canceled" banner (nothing is lost), and a failed
+  Stripe payment never says Pillow stops (the lifetime plan takes over).
+- **Older control planes** send neither field: the page keeps the older rule
   (`stripeManageable` alone).
 - **File-authoritative** like `usejarvis_ai`: re-read on SIGHUP and
   `POST /api/config/reload` (`reloadUsejarvisBillingBlock`).
