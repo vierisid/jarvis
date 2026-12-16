@@ -113,6 +113,72 @@ var readPermissionStatuses = setupPermissionStatuses
 // same reason.
 var readAutomationStatus = setupAutomationStatus
 
+// The automation row is read through a cache with a deadline, outside the
+// sample lock. It asks macOS once per supported browser that is running,
+// and that question goes to the browser: a browser that hangs or is still
+// starting could hold it. It changes only when the person answers macOS's
+// window, so a few seconds old is fine, and a read that is late gives the
+// last answer instead of holding up the report and every poller behind it.
+const (
+	automationReadTTL      = 5 * time.Second
+	automationReadDeadline = time.Second
+)
+
+type automationReadCache struct {
+	mu      sync.Mutex
+	have    bool
+	at      time.Time
+	status  string
+	apps    []permissionApp
+	reading chan struct{} // closed when the read in flight ends; nil with none
+}
+
+var automationReads automationReadCache
+
+// get is the automation row, read afresh when the last read is older than
+// automationReadTTL, waiting at most automationReadDeadline for that read.
+func (c *automationReadCache) get(now time.Time) (string, []permissionApp) {
+	c.mu.Lock()
+	if c.have && now.Sub(c.at) < automationReadTTL {
+		status, apps := c.status, c.apps
+		c.mu.Unlock()
+		return status, apps
+	}
+	reading := c.reading
+	if reading == nil {
+		reading = make(chan struct{})
+		c.reading = reading
+		read := readAutomationStatus
+		go func() {
+			status, apps := read()
+			c.mu.Lock()
+			c.have, c.at, c.status, c.apps = true, time.Now(), status, apps
+			c.reading = nil
+			c.mu.Unlock()
+			close(reading)
+		}()
+	}
+	c.mu.Unlock()
+	select {
+	case <-reading:
+	case <-time.After(automationReadDeadline):
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.have {
+		// Nothing read yet, and the first read is late.
+		return "undetermined", nil
+	}
+	return c.status, c.apps
+}
+
+// forget makes the next get read afresh: after asking, the answer may change.
+func (c *automationReadCache) forget() {
+	c.mu.Lock()
+	c.have = false
+	c.mu.Unlock()
+}
+
 // Sampling the four statuses is not free - the macOS notification-settings read
 // waits on a callback (up to 2s) - and the dashboard polls this while the
 // screen is open. Handlers run concurrently (one goroutine per RPC in
@@ -139,6 +205,9 @@ const permSampleTTL = 700 * time.Millisecond
 // insist on its own second 2s read, hanging the button for four seconds to
 // learn what the sample it just discarded already knew.
 func samplePermissionRows(freshSince time.Time) []permissionRow {
+	// Outside the lock, with its own cache and deadline (automationReads).
+	automation, apps := automationReads.get(time.Now())
+
 	permSampleMu.Lock()
 	defer permSampleMu.Unlock()
 
@@ -147,7 +216,6 @@ func samplePermissionRows(freshSince time.Time) []permissionRow {
 	}
 
 	notif, mic, screen, ax := readPermissionStatuses()
-	automation, apps := readAutomationStatus()
 	byName := map[string]string{
 		"notifications": notif,
 		"microphone":    mic,
@@ -277,6 +345,9 @@ func handleSystemRequestPermission(params map[string]any) (*RPCResult, error) {
 	// deadline rather than a "force" flag.
 	askedAt := time.Now()
 	setupRequestPermission(name)
+	if name == "automation" {
+		automationReads.forget()
+	}
 
 	paneOpened := false
 	var paneErr string

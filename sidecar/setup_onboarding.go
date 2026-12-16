@@ -55,7 +55,7 @@ func runOnboarding(cfg *SidecarConfig) {
 	permSnap.Autostart = cfg.Preferences.StartAtStartup
 	samplePermissions := func() {
 		n, m, s, a := setupPermissionStatuses()
-		auto, _ := setupAutomationStatus()
+		auto, _ := automationReads.get(time.Now())
 		permMu.Lock()
 		permSnap.Notifications, permSnap.Microphone, permSnap.Screen, permSnap.Accessibility = n, m, s, a
 		permSnap.Automation = auto

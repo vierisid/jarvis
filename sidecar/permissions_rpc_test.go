@@ -19,6 +19,7 @@ func resetPermissionSample(t *testing.T) {
 	permSampleRows = nil
 	permSampleAt = time.Time{}
 	permSampleMu.Unlock()
+	automationReads.forget()
 }
 
 // stubStatuses swaps in a fake reader for the length of one test.
@@ -280,7 +281,8 @@ func TestAutomationRowCarriesItsApps(t *testing.T) {
 	readAutomationStatus = func() (string, []permissionApp) {
 		return "denied", []permissionApp{{Name: "Google Chrome", Status: "denied"}, {Name: "Safari", Status: "not_running"}}
 	}
-	t.Cleanup(func() { readAutomationStatus = prev })
+	automationReads.forget()
+	t.Cleanup(func() { readAutomationStatus = prev; automationReads.forget() })
 
 	blob, err := json.Marshal(buildPermissionsReport(time.Now()))
 	if err != nil {
@@ -310,5 +312,50 @@ func TestAutomationRowCarriesItsApps(t *testing.T) {
 	}
 	if setupPlatform != "darwin" && setupPermissionGrant("automation") != grantNone {
 		t.Errorf("automation can only be asked for on a Mac")
+	}
+}
+
+// A browser that holds macOS's question holds up neither the report nor the
+// pollers behind it: a late read gives the last answer, and only one read is
+// ever in flight.
+func TestAutomationReadsHaveADeadlineAndACache(t *testing.T) {
+	var c automationReadCache
+	prev := readAutomationStatus
+	t.Cleanup(func() { readAutomationStatus = prev })
+	var mu sync.Mutex
+	reads := 0
+	gate := make(chan struct{})
+	readAutomationStatus = func() (string, []permissionApp) {
+		mu.Lock()
+		reads++
+		mu.Unlock()
+		<-gate
+		return "granted", []permissionApp{{Name: "Safari", Status: "granted"}}
+	}
+	start := time.Now()
+	if status, _ := c.get(time.Now()); status != "undetermined" {
+		t.Fatalf("a late first read: %q, want undetermined", status)
+	}
+	if took := time.Since(start); took > automationReadDeadline+500*time.Millisecond {
+		t.Fatalf("the late read held the caller %v", took)
+	}
+	// Still in flight: a second caller does not start another read.
+	c.get(time.Now())
+	close(gate)
+	// Once it lands, it is the answer, and it is kept for the TTL.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if status, _ := c.get(time.Now()); status == "granted" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the read never landed")
+		}
+	}
+	c.get(time.Now())
+	mu.Lock()
+	defer mu.Unlock()
+	if reads != 1 {
+		t.Fatalf("%d reads, want 1", reads)
 	}
 }
