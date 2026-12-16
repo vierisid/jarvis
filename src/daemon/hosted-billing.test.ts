@@ -264,6 +264,90 @@ describe('billing summary parsing', () => {
     for (const notTrue of [undefined, null, 'true', 1, false]) expect(read(null, notTrue)?.stripeManageable).toBe(false);
   });
 
+  /** The coexistence fields as the control plane sends them (docs/BILLING.md "Wire contract"). */
+  const COEXIST = {
+    base: 'stripe',
+    lifetime: { tier: 2, state: 'on_hold' },
+    stripeBaseRenewal: {
+      status: 'active',
+      renews: true,
+      cancelAtPeriodEnd: false,
+      cancelAt: null,
+      currentPeriodEnd: '2026-11-01T00:00:00.000Z',
+      endsAt: null,
+      base: { key: 'base', name: 'Base', quantity: 1, prices: [{ interval: 'month', unitAmount: 999, currency: 'usd' }] },
+      addOns: [{ key: 'tokens', name: 'Tokens' }],
+      addOnsAlsoEnd: true,
+    },
+    stripeAddOns: true,
+    stranded: false,
+  };
+
+  test('an older control plane sends no stripeBase or coexistence: both read as unknown (null), not as false', () => {
+    const s = parseHostedBillingSummary(SUMMARY)!;
+    expect(s.stripeBase).toBeNull();
+    expect(s.coexistence).toBeNull();
+  });
+
+  test('stripeBase and coexistence parse beside lifetime, the subscription shape unchanged', () => {
+    const s = parseHostedBillingSummary({ ...SUMMARY, lifetime: null, stripeManageable: true, stripeBase: true, coexistence: COEXIST })!;
+    expect(s.stripeBase).toBe(true);
+    expect(s.coexistence).toEqual({
+      base: 'stripe',
+      lifetime: { tier: 2, state: 'on_hold' },
+      stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal },
+      stripeAddOns: true,
+      stranded: false,
+    });
+    expect(parseHostedBillingSummary({ ...SUMMARY, stripeBase: false })!.stripeBase).toBe(false);
+    expect(Object.keys(s.subscription!)).not.toContain('coexistence');
+  });
+
+  test('a malformed coexistence part reads as absent and the rest of it, and the summary, stays', () => {
+    const read = (coexistence: unknown, stripeBase: unknown = true) =>
+      parseHostedBillingSummary({ ...SUMMARY, stripeBase, coexistence });
+    for (const bad of ['x', 7, [], null]) expect(read(bad)!.coexistence).toBeNull();
+    for (const notBool of ['true', 1, null, undefined]) {
+      expect(parseHostedBillingSummary({ ...SUMMARY, stripeBase: notBool, coexistence: COEXIST })!.stripeBase).toBeNull();
+    }
+    // Unknown base, unknown lifetime state, a lifetime that is not an object.
+    expect(read({ ...COEXIST, base: 'appsumo' })!.coexistence!.base).toBeNull();
+    expect(read({ ...COEXIST, lifetime: { tier: 2, state: 'paused' } })!.coexistence!.lifetime).toBeNull();
+    expect(read({ ...COEXIST, lifetime: 'on_hold' })!.coexistence!.lifetime).toBeNull();
+    // A tier that is not an integer reads as none; the state stays.
+    for (const tier of [1.5, '2', null]) {
+      expect(read({ ...COEXIST, lifetime: { tier, state: 'on_hold' } })!.coexistence!.lifetime).toEqual({ tier: null, state: 'on_hold' });
+    }
+    // A renewal without `renews` is dropped whole; the other parts stay.
+    const noRenews = read({ ...COEXIST, stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, renews: 'yes' } })!.coexistence!;
+    expect(noRenews.stripeBaseRenewal).toBeNull();
+    expect(noRenews.lifetime).toEqual({ tier: 2, state: 'on_hold' });
+    // Inside the renewal: bad dates, a nameless base, nameless add-ons drop alone.
+    const r = read({
+      ...COEXIST,
+      stripeBaseRenewal: {
+        ...COEXIST.stripeBaseRenewal,
+        renews: false,
+        cancelAtPeriodEnd: 'true',
+        currentPeriodEnd: 'soon',
+        endsAt: 'not a date',
+        base: { key: 'base' },
+        addOns: [{ key: 'disk' }, 'tokens', { key: 'tokens', name: 'Tokens' }],
+      },
+    })!.coexistence!.stripeBaseRenewal!;
+    expect(r).toMatchObject({ renews: false, cancelAtPeriodEnd: false, currentPeriodEnd: null, endsAt: null, base: null });
+    expect(r.addOns).toEqual([{ key: 'tokens', name: 'Tokens' }]);
+    expect(r.addOnsAlsoEnd).toBe(true);
+    // addOnsAlsoEnd needs add-ons it can name; a renewing base has no end date.
+    const noAddOns = read({ ...COEXIST, stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, addOns: 'Tokens' } })!;
+    expect(noAddOns.coexistence!.stripeBaseRenewal!.addOnsAlsoEnd).toBe(false);
+    const renewingEnd = read({ ...COEXIST, stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, endsAt: '2026-11-01T00:00:00.000Z' } })!;
+    expect(renewingEnd.coexistence!.stripeBaseRenewal!.endsAt).toBeNull();
+    // Flags are true only when the wire says true.
+    const flags = read({ ...COEXIST, stripeAddOns: 'true', stranded: 1 })!.coexistence!;
+    expect([flags.stripeAddOns, flags.stranded]).toEqual([false, false]);
+  });
+
   test('null payment methods stay NULL (unavailable), not an empty list (none saved)', () => {
     expect(parseHostedBillingSummary({ ...SUMMARY, paymentMethods: null })?.paymentMethods).toBeNull();
     // Absent reads like null rather than blanking the whole page.

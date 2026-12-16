@@ -108,6 +108,42 @@ export interface HostedBillingLifetime {
   changePlanUrl: string | null;
 }
 
+/**
+ * Which base is in use when a lifetime plan and Stripe meet (control plane:
+ * docs/BILLING.md "Wire contract", `coexistence`; docs/APPSUMO.md "Lifetime
+ * plan beside Stripe"). Stripe wins the base; add-ons always stack. Never
+ * stored there either: recomputed from the live subscriptions on every read.
+ */
+export interface HostedBillingCoexistence {
+  /** Where the base in use comes from; `none` = not entitled. null when unrecognised. */
+  base: 'stripe' | 'lifetime' | 'none' | null;
+  /** The live lifetime plan: `in_use`, or `on_hold` while a Stripe base is in use. */
+  lifetime: { tier: number | null; state: 'in_use' | 'on_hold' } | null;
+  /** The newest live Stripe subscription holding a base, or null. */
+  stripeBaseRenewal: HostedBillingStripeBaseRenewal | null;
+  /** A live Stripe subscription holds add-ons (stacked on the base in use, or stranded). */
+  stripeAddOns: boolean;
+  /** Live Stripe add-ons with no base: not entitled ("add-ons need a hosting plan"). */
+  stranded: boolean;
+}
+
+export interface HostedBillingStripeBaseRenewal {
+  status: string;
+  /** Active or trialing with no cancel scheduled. */
+  renews: boolean;
+  cancelAtPeriodEnd: boolean;
+  cancelAt: string | null;
+  currentPeriodEnd: string | null;
+  /** When it stops being the base (the date a lifetime plan on hold takes over); null while it renews. */
+  endsAt: string | null;
+  /** Its hosting plan; null for a legacy subscription with no items. */
+  base: HostedBillingPlan | null;
+  /** Add-ons on this SAME subscription. */
+  addOns: Array<{ key: string; name: string }>;
+  /** Stopping its renewal ends those add-ons too. */
+  addOnsAlsoEnd: boolean;
+}
+
 export interface HostedBillingSummary {
   account: { email: string };
   /** The pinned shape (F-24): a lifetime plan is described by `lifetime` beside it. */
@@ -124,6 +160,15 @@ export interface HostedBillingSummary {
    * still offers them, as before the field existed.
    */
   stripeManageable: boolean;
+  /**
+   * A live Stripe subscription holds a BASE (a hosting plan), so a lifetime plan
+   * beside it is on hold. False for Stripe add-ons stacked on a lifetime plan.
+   * null from a control plane that predates it (2026-12-16): the UI then keeps
+   * the rule it had before, which `stripeManageable` alone decides.
+   */
+  stripeBase: boolean | null;
+  /** The coexistence detail, null when absent (older control plane) or unreadable. */
+  coexistence: HostedBillingCoexistence | null;
   plans: HostedBillingPlan[];
   upcomingInvoice: HostedBillingUpcomingInvoice | null;
   /** null = the control plane could not read the card processor right now. */
@@ -311,6 +356,56 @@ function parseLifetime(v: unknown): HostedBillingLifetime | null {
   };
 }
 
+const COEXIST_BASES = ['stripe', 'lifetime', 'none'] as const;
+const LIFETIME_STATES = ['in_use', 'on_hold'] as const;
+
+function parseStripeBaseRenewal(v: unknown): HostedBillingStripeBaseRenewal | null {
+  // `renews` is what every banner turns on: without it there is nothing to say.
+  if (!isObj(v) || typeof v.renews !== 'boolean') return null;
+  const addOns = Array.isArray(v.addOns)
+    ? v.addOns.flatMap((a): Array<{ key: string; name: string }> =>
+        isObj(a) && typeof a.name === 'string' && a.name.trim()
+          ? [{ key: typeof a.key === 'string' ? a.key : '', name: a.name }]
+          : [],
+      )
+    : [];
+  return {
+    status: typeof v.status === 'string' ? v.status : '',
+    renews: v.renews,
+    cancelAtPeriodEnd: v.cancelAtPeriodEnd === true,
+    cancelAt: date(v.cancelAt),
+    currentPeriodEnd: date(v.currentPeriodEnd),
+    endsAt: v.renews ? null : date(v.endsAt),
+    base: parsePlan(v.base),
+    addOns,
+    // Only add-ons we can name can be said to end.
+    addOnsAlsoEnd: v.addOnsAlsoEnd === true && addOns.length > 0,
+  };
+}
+
+/**
+ * Each part on its own: a malformed part reads as absent and the rest stays,
+ * and the summary never fails over it (it is additive, display-only).
+ */
+function parseCoexistence(v: unknown): HostedBillingCoexistence | null {
+  if (!isObj(v)) return null;
+  const life = v.lifetime;
+  const tier = isObj(life) ? num(life.tier) : null;
+  return {
+    base: COEXIST_BASES.find((b) => b === v.base) ?? null,
+    lifetime:
+      isObj(life) && LIFETIME_STATES.some((st) => st === life.state)
+        ? {
+            tier: tier !== null && Number.isInteger(tier) ? tier : null,
+            state: life.state as 'in_use' | 'on_hold',
+          }
+        : null,
+    stripeBaseRenewal: parseStripeBaseRenewal(v.stripeBaseRenewal),
+    stripeAddOns: v.stripeAddOns === true,
+    stranded: v.stranded === true,
+  };
+}
+
 function parsePaymentMethod(v: unknown): HostedBillingPaymentMethod | null {
   if (!isObj(v) || typeof v.brand !== 'string') return null;
   return {
@@ -362,6 +457,8 @@ export function parseHostedBillingSummary(raw: unknown): HostedBillingSummary | 
     subscription: parseSubscription(raw.subscription),
     lifetime: parseLifetime(raw.lifetime),
     stripeManageable: raw.stripeManageable === true,
+    stripeBase: typeof raw.stripeBase === 'boolean' ? raw.stripeBase : null,
+    coexistence: parseCoexistence(raw.coexistence),
     plans: compact(raw.plans, parsePlan),
     upcomingInvoice: parseUpcoming(raw.upcomingInvoice),
     paymentMethods: raw.paymentMethods == null ? null : compact(raw.paymentMethods, parsePaymentMethod),
