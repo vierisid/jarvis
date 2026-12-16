@@ -339,6 +339,34 @@ static int jarvis_notch_other_taps(char* out, int n) {
     return found;
 }
 
+// This program's own taps, for the log: one line each,
+// "enabled<TAB>listens<TAB>event mask<TAB>average usec". Any thread.
+static void jarvis_notch_own_taps(char* out, int n) {
+    if (n <= 0) return;
+    out[0] = 0;
+    uint32_t count = 0;
+    if (CGGetEventTapList(0, NULL, &count) != kCGErrorSuccess || count == 0) return;
+    if (count > 256) count = 256;
+    CGEventTapInformation* taps = calloc(count, sizeof *taps);
+    if (taps == NULL) return;
+    if (CGGetEventTapList(count, taps, &count) != kCGErrorSuccess) {
+        free(taps);
+        return;
+    }
+    pid_t me = getpid();
+    int used = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        CGEventTapInformation* t = &taps[i];
+        if (t->tappingProcess != me) continue;
+        int w = snprintf(out + used, (size_t)(n - used), "%d\t%d\t%llu\t%.0f\n",
+            t->enabled ? 1 : 0, t->options == kCGEventTapOptionListenOnly ? 1 : 0,
+            (unsigned long long)t->eventsOfInterest, (double)t->avgUsecLatency);
+        if (w < 0 || w >= n - used) break;
+        used += w;
+    }
+    free(taps);
+}
+
 // Takes both taps out. On the input thread only.
 static void jarvis_notch_tap_stop(void) {
     CFMachPortRef tap = jarvis_notch_tap;
@@ -375,40 +403,114 @@ var notchTapKeyboard atomic.Pointer[notchKeyboard]
 // leaves the keys alone meanwhile: the hold puts them right when it ends.
 var notchTapHeld atomic.Bool
 
-// notchKeysWatchdogStart looks at the keyboard's own state beside the tap
-// and puts the keys right when the tap missed a change (notch_keyboard.go,
-// notchKeysWatchdog). The function it returns ends it and waits for it.
+// notchKeysWatchdogStart runs, beside the tap, the watchdog that lets keys
+// go when the tap missed their release (notch_keyboard.go), and the
+// heartbeat of the tap's thread. The watchdog looks only while the keys
+// believe a modifier is down, and sleeps otherwise; both end when the tap is
+// no longer this keyboard's (stopped, or refused). The function it returns
+// ends them and waits.
 func notchKeysWatchdogStart(kb *notchKeyboard) (stop func()) {
 	quit := make(chan struct{})
 	done := make(chan struct{})
+	ours := func() bool { return notchTapKeyboard.Load() == kb }
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(notchKeysWatchdogEvery)
-		defer ticker.Stop()
 		var w notchKeysWatchdog
 		for {
+			if believed, _ := kb.believed(); believed == 0 {
+				// Nothing down: nothing to let go. Asleep until something is.
+				w = notchKeysWatchdog{}
+				select {
+				case <-quit:
+					return
+				case <-kb.downs:
+				}
+				continue
+			}
 			select {
 			case <-quit:
 				return
-			case now := <-ticker.C:
-				if notchTapKeyboard.Load() != kb || notchTapHeld.Load() {
-					w = notchKeysWatchdog{}
-					continue
-				}
-				var mods, esc C.int
-				var downs C.uint
-				C.jarvis_notch_keys_now(&mods, &downs, &esc)
-				kb.watchdogStep(&w, now, notchMods(mods), esc != 0)
+			case <-time.After(notchKeysWatchdogEvery):
 			}
+			if !ours() {
+				return
+			}
+			if notchTapHeld.Load() {
+				w = notchKeysWatchdog{}
+				continue
+			}
+			var mods, esc C.int
+			var downs C.uint
+			C.jarvis_notch_keys_now(&mods, &downs, &esc)
+			// The letting go runs on the tap's own thread, in order with
+			// what the tap delivers.
+			kb.watchdogStep(&w, time.Now(), notchMods(mods), notchInput.Do)
 		}
+	}()
+	beatDone := make(chan struct{})
+	go func() {
+		defer close(beatDone)
+		notchInputHeartbeat(quit, ours)
 	}()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			close(quit)
 			<-done
+			<-beatDone
 		})
 	}
+}
+
+// How often the tap's thread is checked, and how long it may take to run a
+// job before that is said.
+const (
+	notchInputBeatEvery = time.Second
+	notchInputBeatLimit = 3 * time.Second
+)
+
+// notchInputHeartbeat puts a job on the tap's thread once a second and says
+// when one has waited longer than notchInputBeatLimit: the main thread has
+// the pulse, and nothing else watches this one. A thread that stands still
+// serves no tap, and the keys hear nothing.
+func notchInputHeartbeat(quit <-chan struct{}, ours func() bool) {
+	var beat notchBeat
+	ticker := time.NewTicker(notchInputBeatEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-quit:
+			return
+		case now := <-ticker.C:
+			if !ours() {
+				return
+			}
+			post, late := beat.tick(now, notchInputBeatLimit)
+			if post {
+				notchInput.Do(func() {
+					if beat.ran() {
+						log.Printf("[notch] keys: the taps' thread runs again")
+					}
+				})
+			}
+			if late > 0 {
+				stacks := "(not written again so soon: see the last time)"
+				if notchDumps.allow(now) {
+					stacks = string(notchAllStacks())
+				}
+				log.Printf("[notch] keys: the taps' thread has not run for %v: no tap is served, and the keys hear nothing. Every goroutine:\n%s", late.Round(time.Second), stacks)
+				notchLogOwnTaps("the taps' thread stands still")
+			}
+		}
+	}
+}
+
+// notchLogOwnTaps writes this program's taps as the system lists them:
+// which is on, which only listens, how slow each is.
+func notchLogOwnTaps(when string) {
+	buf := make([]byte, 4096)
+	C.jarvis_notch_own_taps((*C.char)(unsafe.Pointer(&buf[0])), C.int(len(buf)))
+	log.Print(notchOwnTapsLine(when, notchParseOwnTaps(C.GoString((*C.char)(unsafe.Pointer(&buf[0]))))))
 }
 
 // notchTapMu is held while the tap is put in, taken out, or held off, so that
@@ -424,9 +526,14 @@ func notchTapSeen(kind, mods int) bool {
 	if kb == nil {
 		return false
 	}
+	if kind != 0 {
+		kb.tapEvents.Add(1)
+	}
 	switch kind {
 	case 0:
-		return kb.key(notchKeyModifiers, notchMods(mods))
+		// Checked against the keyboard once the tap is known to run behind
+		// (notchKeyboard.tapModifiers).
+		return kb.tapModifiers(notchMods(mods), notchKeysHardware)
 	case 1:
 		return kb.key(notchKeyEscDown, notchMods(mods))
 	case 2:
@@ -630,9 +737,12 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 	kb.escHook.Store(&ask)
 	notchTapEsc.Store(settle)
 	var look func() // the looking, when the tap was refused; input thread only
-	// The watchdog beside the tap, from the start: it does nothing while
-	// the tap and the keyboard agree, and nothing after the tap was refused
-	// (the keyboard is then looked at instead, and the tap feeds nothing).
+	// The watchdog and the heartbeat beside the tap (notchKeysWatchdogStart):
+	// the watchdog only lets keys go, and only while the keys believe one is
+	// down; both end if the tap is refused. And this program's own taps are
+	// written down at the first talk and after each correction.
+	kb.onFirstTalk = func() { notchLogOwnTaps("first talk") }
+	kb.onCorrected = func() { go notchLogOwnTaps("after the watchdog let keys go") }
 	watchdogStop := notchKeysWatchdogStart(kb)
 	notchInput.Do(func() {
 		if notchTapKeyboard.Load() != kb {

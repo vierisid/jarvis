@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -68,5 +69,47 @@ func TestNotchOtherTapsGate(t *testing.T) {
 	}
 	if !g.due(at.Add(81*time.Second), false) {
 		t.Fatal("a minute after the last look it is due")
+	}
+}
+
+func TestNotchOwnTapsLineNamesEachTap(t *testing.T) {
+	text := "1\t1\t" + strconv.Itoa(notchMaskFlagsChanged|notchMaskKeyDown) + "\t120\n" +
+		"0\t0\t" + strconv.Itoa(notchMaskKeyDown|notchMaskKeyUp) + "\t9000\n" +
+		"1\t0\t" + strconv.Itoa(notchMaskLeftDown|notchMaskMouseMoved) + "\t300\n"
+	line := notchOwnTapsLine("first talk", notchParseOwnTaps(text))
+	for _, want := range []string{"(first talk)", "keys (listens) on, average 0.1 ms", "esc (active) off, average 9.0 ms", "pointer (active) on"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("%q lacks %q", line, want)
+		}
+	}
+	if got := notchOwnTapsLine("x", nil); !strings.Contains(got, "lists none") {
+		t.Fatal(got)
+	}
+}
+
+func TestNotchBeatSaysOnceWhenTheThreadStandsStill(t *testing.T) {
+	var b notchBeat
+	at := time.Unix(100, 0)
+	if post, _ := b.tick(at, 3*time.Second); !post {
+		t.Fatal("the first tick posts")
+	}
+	if post, late := b.tick(at.Add(time.Second), 3*time.Second); post || late != 0 {
+		t.Fatal("waiting, not late yet")
+	}
+	if b.ran() {
+		t.Fatal("not late")
+	}
+	b.tick(at.Add(2*time.Second), 3*time.Second)
+	if _, late := b.tick(at.Add(5*time.Second), 3*time.Second); late != 3*time.Second {
+		t.Fatalf("late %v", late)
+	}
+	if _, late := b.tick(at.Add(9*time.Second), 3*time.Second); late != 0 {
+		t.Fatal("said again in the same standstill")
+	}
+	if !b.ran() {
+		t.Fatal("running again after being late is said")
+	}
+	if post, _ := b.tick(at.Add(10*time.Second), 3*time.Second); !post {
+		t.Fatal("posts again")
 	}
 }

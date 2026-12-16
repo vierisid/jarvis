@@ -157,3 +157,106 @@ func (g *notchOtherTapsGate) due(now time.Time, start bool) bool {
 	g.last = now
 	return true
 }
+
+// notchOwnTap is one of this program's own taps, as the system lists it.
+type notchOwnTap struct {
+	Enabled bool
+	Listens bool   // listen-only, as opposed to active
+	Mask    uint64 // the events it is for (CGEventMask)
+	AvgUsec float64
+}
+
+// Event type bits of CGEventMask (CGEventType numbers).
+const (
+	notchMaskLeftDown     = 1 << 1
+	notchMaskMouseMoved   = 1 << 5
+	notchMaskKeyDown      = 1 << 10
+	notchMaskKeyUp        = 1 << 11
+	notchMaskFlagsChanged = 1 << 12
+)
+
+// notchParseOwnTaps reads "enabled<TAB>listens<TAB>mask<TAB>avg usec" lines.
+func notchParseOwnTaps(text string) []notchOwnTap {
+	var taps []notchOwnTap
+	for _, line := range strings.Split(text, "\n") {
+		parts := strings.Split(line, "\t")
+		if len(parts) != 4 {
+			continue
+		}
+		mask, err1 := strconv.ParseUint(parts[2], 10, 64)
+		avg, err2 := strconv.ParseFloat(parts[3], 64)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		taps = append(taps, notchOwnTap{Enabled: parts[0] == "1", Listens: parts[1] == "1", Mask: mask, AvgUsec: avg})
+	}
+	return taps
+}
+
+// notchOwnTapsLine is one line for the log: each of this program's taps, by
+// what it is for, whether the system has it on, and how slow it is.
+func notchOwnTapsLine(when string, taps []notchOwnTap) string {
+	if len(taps) == 0 {
+		return "[notch] keys: our taps (" + when + "): the system lists none"
+	}
+	var parts []string
+	for _, tap := range taps {
+		name := "other"
+		switch {
+		case tap.Mask&notchMaskFlagsChanged != 0:
+			name = "keys"
+		case tap.Mask&(notchMaskKeyDown|notchMaskKeyUp) != 0:
+			name = "esc"
+		case tap.Mask&(notchMaskLeftDown|notchMaskMouseMoved) != 0:
+			name = "pointer"
+		}
+		kind := "active"
+		if tap.Listens {
+			kind = "listens"
+		}
+		state := "off"
+		if tap.Enabled {
+			state = "on"
+		}
+		parts = append(parts, fmt.Sprintf("%s (%s) %s, average %s", name, kind, state, notchTapLatency(tap.AvgUsec)))
+	}
+	sort.Strings(parts)
+	return "[notch] keys: our taps (" + when + "): " + strings.Join(parts, "; ")
+}
+
+// notchBeat watches that a thread runs: a job is put on it, and when the job
+// has not run within the limit, that is said once, and said again when it
+// runs. For the Mac's input thread, which serves the taps (the pulse watches
+// only the main thread).
+type notchBeat struct {
+	mu       sync.Mutex
+	posted   time.Time // when the job now waiting was put on the thread
+	pending  bool
+	reported bool
+}
+
+// tick is the watcher's look. post: put a job on the thread now. late: the
+// job waiting has not run for this long (said once per standstill).
+func (b *notchBeat) tick(now time.Time, limit time.Duration) (post bool, late time.Duration) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.pending {
+		b.pending, b.posted = true, now
+		return true, 0
+	}
+	if waited := now.Sub(b.posted); waited >= limit && !b.reported {
+		b.reported = true
+		return false, waited
+	}
+	return false, 0
+}
+
+// ran is the job running on the thread. It reports whether the thread had
+// been said to stand still.
+func (b *notchBeat) ran() (wasLate bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	wasLate = b.reported
+	b.pending, b.reported = false, false
+	return wasLate
+}
