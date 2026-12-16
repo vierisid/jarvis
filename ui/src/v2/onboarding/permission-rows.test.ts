@@ -326,3 +326,37 @@ describe("autoRequestable", () => {
     expect(autoRequestable({ available: false, reason: "no_sidecar" })).toEqual([]);
   });
 });
+
+describe("the automation row's states", () => {
+  const closed: PermRow = { name: "automation", status: "undetermined", grant: "prompt",
+    apps: [{ name: "Safari", status: "not_running" }, { name: "Google Chrome", status: "not_running" }] };
+
+  test("with no browser open it says so, offers no dead Allow, and lets the screen be settled", () => {
+    const granted = MAC_ROWS.map((r) => ({ ...r, status: "granted" as const }));
+    const rows = displayRows(report("darwin", [...granted, closed]));
+    const row = rows.find((r) => r.name === "automation")!;
+    expect(row.waitingFor).toBe("Open a browser first");
+    expect(row.actionable).toBe(false);
+    expect(allSettled(rows)).toBe(true);
+  });
+
+  test("a refused browser offers its switch in System Settings, not a prompt macOS will not show", () => {
+    const refused: PermRow = { name: "automation", status: "denied", grant: "prompt",
+      apps: [{ name: "Google Chrome", status: "denied" }] };
+    const row = displayRows(report("darwin", [refused])).find((r) => r.name === "automation")!;
+    expect(row.grant).toBe("pane");
+    expect(row.actionable).toBe(true);
+    expect(row.paneName).toBe("Automation");
+    expect(requestFeedback({ available: true, host: HOST, name: "automation", grant: "pane", paneOpened: false, permissions: [] } as unknown as PermRequestResult, row.paneName!))
+      .toContain("Privacy & Security \u203A Automation");
+  });
+
+  test("an open browser not yet asked keeps its Allow, and holds up settled", () => {
+    const open: PermRow = { ...closed, apps: [{ name: "Safari", status: "undetermined" }] };
+    const rows = displayRows(report("darwin", [open]));
+    const row = rows.find((r) => r.name === "automation")!;
+    expect(row.waitingFor).toBeUndefined();
+    expect(row.grant).toBe("prompt");
+    expect(allSettled(rows)).toBe(false);
+  });
+});

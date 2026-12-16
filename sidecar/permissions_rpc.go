@@ -364,6 +364,13 @@ func handleSystemRequestPermission(params map[string]any) (*RPCResult, error) {
 	}
 
 	mode := setupPermissionGrant(name)
+	// A browser that was refused is never asked again by macOS: the only
+	// way left is its switch in System Settings, so that list is opened.
+	if name == "automation" && mode == grantPrompt {
+		if status, _ := automationReads.get(time.Now()); status == "denied" {
+			mode = grantPane
+		}
+	}
 	if mode == grantNone {
 		return nil, fmt.Errorf("permission %q cannot be requested on %s", name, setupPlatform)
 	}

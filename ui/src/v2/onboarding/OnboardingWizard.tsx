@@ -1154,7 +1154,7 @@ export function OnboardingWizard({
                             aria-busy={busyRow}
                             disabled={!row.actionable || busyRow || unbundled}
                             onClick={() => {
-                              void perms.request(row.name, row.label).then((opened) => {
+                              void perms.request(row.name, row.paneName ?? row.label).then((opened) => {
                                 // Only once the pane genuinely came up. Setting
                                 // this on the click would tell a user whose
                                 // System Settings never opened to go and check
@@ -1163,7 +1163,9 @@ export function OnboardingWizard({
                               });
                             }}
                           >
-                            {busyRow
+                            {row.waitingFor
+                              ? row.waitingFor
+                              : busyRow
                               ? (row.grant === "pane" ? "Opening…" : "Asking…")
                               : row.grant === "pane" ? "Open settings ↗" : "Allow"}
                           </button>

@@ -47,6 +47,8 @@ export interface PermCopy {
   body: string;
   /** Key into the wizard's inline SVG map. */
   glyph: string;
+  /** The list's name in System Settings, when it is not the label. */
+  paneName?: string;
   /**
    * A permission whose absence breaks a feature SILENTLY, with no prompt to
    * rescue the user later. That is the whole reason this screen exists, and
@@ -98,6 +100,7 @@ export const PERM_COPY: Record<string, PermCopy> = {
   },
   automation: {
     label: "Browsers",
+    paneName: "Automation",
     glyph: "auto",
     required: false,
     body: "Lets the notch show which site you are on in your browser. macOS asks once for each browser that is open.",
@@ -134,6 +137,13 @@ export interface DisplayRow extends PermCopy {
    * and a dot that never changes colour is worse than no dot.
    */
   hasState: boolean;
+  /**
+   * Nothing can be done until the person does something elsewhere: the
+   * Automation row with no supported browser open (macOS can ask only an app
+   * that is running). Says what, in place of a button that would ask nobody,
+   * and does not hold up "that's everything".
+   */
+  waitingFor?: string;
 }
 
 /**
@@ -160,19 +170,27 @@ export function displayRows(report: PermReport): DisplayRow[] {
     // heard of.
     if (!row || !copy) continue;
 
-    const actionable = row.grant !== "none";
+    // Automation: with no supported browser open there is nobody to ask; a
+    // browser that was refused is never asked again by macOS, so the row
+    // offers its switch in System Settings instead (the desktop app opens
+    // that list when asked for a refused row).
+    const noBrowser = name === "automation" && row.status !== "granted" && row.status !== "denied"
+      && (row.apps ?? []).length > 0 && (row.apps ?? []).every((a) => a.status === "not_running");
+    const grant: PermGrant = name === "automation" && row.status === "denied" && row.grant === "prompt" ? "pane" : row.grant;
+    const actionable = grant !== "none" && !noBrowser;
     const hasState = row.status !== "na";
     // Nothing to show and nothing to do. This is every row on Linux, and three
     // of the four on Windows.
-    if (!actionable && !hasState) continue;
+    if (!actionable && !hasState && !noBrowser) continue;
 
     rows.push({
       ...copy,
       name,
       status: row.status,
-      grant: row.grant,
+      grant,
       actionable,
       hasState,
+      ...(noBrowser ? { waitingFor: "Open a browser first" } : {}),
       // A row with no readable state cannot be "required": the screen would be
       // asserting something is missing when it cannot tell.
       required: copy.required && hasState,
@@ -238,7 +256,7 @@ export function outstandingRequired(rows: DisplayRow[]): DisplayRow[] {
 
 /** True once nothing on screen is left to do. */
 export function allSettled(rows: DisplayRow[]): boolean {
-  return rows.every((r) => !r.hasState || r.status === "granted");
+  return rows.every((r) => !r.hasState || r.status === "granted" || r.waitingFor !== undefined);
 }
 
 /**

@@ -289,6 +289,9 @@ var setupPaneURLs = map[string]string{
 	"microphone":    "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
 	"screen":        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
 	"accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+	// Only for a browser that was refused: macOS never asks again after a
+	// no, and the switch is in this list (handleSystemRequestPermission).
+	"automation": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
 }
 
 // setupOpenPane deep-links the System Settings pane for a permission row.
