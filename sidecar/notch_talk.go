@@ -28,6 +28,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"log"
 	"sort"
 	"sync"
@@ -155,10 +156,57 @@ type notchTalker struct {
 	// The pieces of the open recording. Written on the audio thread.
 	piecesMu sync.Mutex
 	pieces   []notchTalkPiece
+
+	// Why a hold of the talk keys did not open the microphone, written at a
+	// bounded rate (notchEveryLog).
+	refusals notchEveryLog
 }
 
 func newNotchTalker() *notchTalker {
 	return &notchTalker{cap: notchTalkCap, cmds: make(chan notchTalkCmd, 16)}
+}
+
+// How long opening the microphone may take before the log says so: the loop
+// waits on it, and keys pressed meanwhile queue behind it.
+const notchTalkSlowOpen = 2 * time.Second
+
+// notchEveryLog writes a line at most once per key per notchRejectLogEvery,
+// counting the ones it held back into the next. For lines that a person
+// pressing keys can cause again and again.
+type notchEveryLog struct {
+	mu     sync.Mutex
+	last   map[string]time.Time
+	hidden map[string]int
+	// Where the lines go. Nil: the log.
+	out func(line string)
+}
+
+func (l *notchEveryLog) say(key, line string, now time.Time) {
+	l.mu.Lock()
+	if l.last == nil {
+		l.last, l.hidden = map[string]time.Time{}, map[string]int{}
+	}
+	if last, ok := l.last[key]; ok && now.Sub(last) < notchRejectLogEvery {
+		l.hidden[key]++
+		l.mu.Unlock()
+		return
+	}
+	if hidden := l.hidden[key]; hidden > 0 {
+		line += fmt.Sprintf(" (%d more like it since the last such line)", hidden)
+	}
+	l.last[key], l.hidden[key] = now, 0
+	out := l.out
+	l.mu.Unlock()
+	if out != nil {
+		out(line)
+	} else {
+		log.Print(line)
+	}
+}
+
+// refused writes why a hold of the talk keys opened no microphone.
+func (t *notchTalker) refused(key, why string) {
+	t.refusals.say(key, "[notch] talk: the keys were held and no recording started: "+why, time.Now())
 }
 
 // use gives the talker its way to the brain and, if this app has one, its
@@ -204,7 +252,9 @@ func (t *notchTalker) key(action notchKeyAction) {
 	case t.cmds <- cmd:
 	default:
 		// Full only if the loop is stuck in the device. Whatever is open is
-		// closed by its cap.
+		// closed by its cap. Said, because from outside it looks exactly like
+		// keys that are not heard.
+		t.refused("stuck", "the talk loop is still busy with an earlier recording (the microphone may be stuck opening or closing); this key was dropped")
 	}
 }
 
@@ -247,13 +297,16 @@ func newNotchTalkID() string {
 
 func (t *notchTalker) begin() {
 	if t.cur != "" {
+		t.refused("open", "a recording is already open ("+t.cur+")")
 		return
 	}
 	mic, send := t.parts()
 	if send == nil {
+		t.refused("conn", "no connection to the brain")
 		return
 	}
 	if mic == nil {
+		t.refused("none", "no microphone was given to the notch on this connection")
 		send("refused", map[string]any{"reason": "none"}, nil)
 		return
 	}
@@ -265,6 +318,7 @@ func (t *notchTalker) begin() {
 	}
 	t.pieces = t.pieces[:0]
 	t.piecesMu.Unlock()
+	opening := time.Now()
 	refused := mic.Open(id, func(chunk []byte) {
 		// On the audio thread: measure, note, and nothing else.
 		piece := notchTalkPiece{rms: float32(pcmRMSint16(chunk)), bytes: int32(len(chunk))}
@@ -274,7 +328,20 @@ func (t *notchTalker) begin() {
 		}
 		t.piecesMu.Unlock()
 	})
+	if took := time.Since(opening); took >= notchTalkSlowOpen {
+		log.Printf("[notch] talk: opening the microphone took %.1fs", took.Seconds())
+	}
 	if refused != "" {
+		switch refused {
+		case "muted":
+			t.refused("muted", "the microphone is muted")
+		case "busy":
+			t.refused("busy", "the microphone is held by another capture")
+		case "error":
+			t.refused("error", "the microphone could not be opened")
+		default:
+			t.refused("other", "the microphone was refused ("+refused+")")
+		}
 		send("refused", map[string]any{"reason": refused}, nil)
 		return
 	}
@@ -282,10 +349,13 @@ func (t *notchTalker) begin() {
 	t.sampleRate = mic.SampleRate
 	send("start", map[string]any{"talk_id": id}, nil)
 	t.capTimer = time.AfterFunc(t.cap, func() {
-		select {
-		case t.cmds <- notchTalkCmd{kind: 2, reason: "cap", id: id}:
-		default:
-		}
+		// Never dropped: the cap is what closes a recording whose key-up was
+		// lost, and a dropped cap left that recording open for good, so that
+		// every later hold of the keys found "a recording already open" and
+		// started nothing. On the timer's own goroutine, so waiting for room
+		// holds nothing else up; an end for a recording that has already
+		// ended is passed over by its id.
+		t.cmds <- notchTalkCmd{kind: 2, reason: "cap", id: id}
 	})
 }
 

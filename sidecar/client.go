@@ -836,6 +836,11 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 		// path (when the daemon dispatches `pebble.start_listening` after
 		// matching a wake phrase that had no trailing command).
 		var sessionInFlight atomic.Bool
+		// Who holds sessionInFlight, for the line that says the notch's talk
+		// keys found the microphone busy. Set after a successful CAS, cleared
+		// before the Store(false).
+		var sessionHolder atomic.Pointer[string]
+		holdMic := func(who string) { sessionHolder.Store(&who) }
 
 		// micRefused is the visible consequence of a mute-blocked mic. An early
 		// return with no feedback reads as a broken hotkey, so say it twice: on
@@ -876,7 +881,9 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 				log.Printf("[audio] session %s skipped — capture already in flight", sessionID)
 				return
 			}
+			holdMic("a voice session (" + source + ")")
 			defer sessionInFlight.Store(false)
+			defer sessionHolder.Store(nil)
 
 			// The turn starts here and ends somewhere in the daemon (STT, then
 			// the LLM, then TTS), so hold ambient screen awareness off on a
@@ -955,12 +962,17 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 			Muted:      micMuted,
 			Open: func(id string, onChunk func([]byte)) string {
 				if micMuted() {
-					log.Printf("[notch] talk refused — microphone muted")
 					return "muted"
 				}
 				if !sessionInFlight.CompareAndSwap(false, true) {
+					who := "something that did not say"
+					if h := sessionHolder.Load(); h != nil {
+						who = *h
+					}
+					log.Printf("[notch] talk: the microphone is held by %s", who)
 					return "busy"
 				}
+				holdMic("an earlier notch recording")
 				ambientHoldFor(voiceTurnAmbientHold)
 				if wakeListener != nil {
 					wakeListener.Pause()
@@ -969,6 +981,7 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 				if err := audioSvc.Start(id); err != nil {
 					log.Printf("[notch] talk: the microphone could not be opened: %v", err)
 					audioSvc.SetChunkListener(nil)
+					sessionHolder.Store(nil)
 					sessionInFlight.Store(false)
 					if wakeListener != nil {
 						wakeListener.Resume(ctx)
@@ -980,6 +993,7 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 			Close: func() ([]byte, time.Duration) {
 				pcm, dur, _ := audioSvc.Stop()
 				audioSvc.SetChunkListener(nil)
+				sessionHolder.Store(nil)
 				sessionInFlight.Store(false)
 				if wakeListener != nil {
 					wakeListener.Resume(ctx)
