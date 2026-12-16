@@ -163,6 +163,30 @@
   border: 1px solid var(--brief-card-edge);
   border-radius: 10px 0 10px 10px;
 }
+/* A lifetime plan beside Stripe: amber while a Stripe base is paid for beside
+   it, red for add-ons with no base, the plain notice when it takes over. */
+.brief-root .brief-billing .brief-billing-coexist {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.brief-root .brief-billing .brief-billing-coexist > p {
+  flex: 1 1 280px;
+  margin: 0;
+  color: var(--brief-ink);
+}
+.brief-root .brief-billing .brief-billing-coexist[data-tone="warn"] {
+  border-color: var(--brief-attention-text);
+  border-left-width: 4px;
+  background: var(--brief-attention-surface);
+}
+.brief-root .brief-billing .brief-billing-coexist[data-tone="danger"] {
+  border-color: var(--brief-error-text);
+  border-left-width: 4px;
+  background: var(--brief-error-surface);
+}
 .brief-root .brief-billing-method {
   display: flex;
   align-items: center;

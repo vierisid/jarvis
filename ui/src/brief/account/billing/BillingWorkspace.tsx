@@ -28,6 +28,8 @@ import {
   invoiceLinksOf,
   lifetimeView,
   stripeActionsShown,
+  coexistBanner,
+  heldLifetime,
   type BillingLinks,
 } from "../../../v2/billing/billing-view";
 import {
@@ -139,6 +141,10 @@ function BillingContent({
   // actions only when a Stripe subscription is live next to it.
   const lifetime = summary ? lifetimeView(summary) : null;
   const stripe = summary ? stripeActionsShown(summary) : true;
+  // A lifetime plan beside Stripe (which base is in use), and a lifetime plan
+  // on hold, which the plan card would otherwise not mention at all.
+  const coexist = summary ? coexistBanner(summary, now) : null;
+  const held = summary ? heldLifetime(summary) : null;
   const total = summary && !lifetime ? recurringTotal(summary.plans) : null;
   const totalText =
     total && Number.isFinite(total.unitAmount) ? formatPrice(total) : null;
@@ -200,6 +206,19 @@ function BillingContent({
               .
             </p>
           )}
+          {coexist && (
+            <div
+              className="brief-billing-notice brief-billing-coexist"
+              data-tone={coexist.tone}
+              role="status"
+            >
+              <p>
+                <StrongCopy text={coexist.message} />
+              </p>
+              {coexist.action &&
+                action(coexist.action.label, coexist.action.link)}
+            </div>
+          )}
           <section
             className="brief-billing-plan"
             aria-labelledby="billing-plan-title"
@@ -233,6 +252,7 @@ function BillingContent({
               <p>
                 <StrongCopy text={planMeta(summary, now)} />
               </p>
+              {held && <p className="brief-billing-held">{held}</p>}
               {state === "active" &&
                 !lifetime &&
                 summary.upcomingInvoice &&
@@ -258,12 +278,10 @@ function BillingContent({
                   {lifetime.changePlanUrl &&
                     linkButton("Change plan on AppSumo", lifetime.changePlanUrl)}
                   {lifetime.note && <p>{lifetime.note}</p>}
-                  {lifetime.alsoStripe && (
-                    <>
-                      <p>{lifetime.alsoStripe}</p>
-                      {action("Manage Stripe subscription", "manage")}
-                    </>
-                  )}
+                  {lifetime.addOns && <p>{lifetime.addOns}</p>}
+                  {lifetime.alsoStripe && <p>{lifetime.alsoStripe}</p>}
+                  {lifetime.manageStripe &&
+                    action("Manage Stripe subscription", "manage")}
                 </>
               ) : state === "active"
                 ? action("Change plan", "changePlan")
