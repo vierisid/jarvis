@@ -359,3 +359,31 @@ func TestAutomationReadsHaveADeadlineAndACache(t *testing.T) {
 		t.Fatalf("%d reads, want 1", reads)
 	}
 }
+
+func TestAutomationIsAskedByDefaultOnceForEachOpenBrowser(t *testing.T) {
+	asked := map[string]bool{}
+	apps := []permissionApp{{Name: "Google Chrome", Status: "undetermined"}, {Name: "Safari", Status: "not_running"}, {Name: "Arc", Status: "granted"}}
+	if got := automationToAsk(apps, asked); len(got) != 1 || got[0] != "Google Chrome" {
+		t.Fatalf("first look: %v", got)
+	}
+	if got := automationToAsk(apps, asked); len(got) != 0 {
+		t.Fatalf("asked again: %v", got)
+	}
+	// Safari is opened later: it is asked when it shows up.
+	apps[1].Status = "undetermined"
+	if got := automationToAsk(apps, asked); len(got) != 1 || got[0] != "Safari" {
+		t.Fatalf("a browser opened later: %v", got)
+	}
+}
+
+func TestAutomationNoBrowser(t *testing.T) {
+	if automationNoBrowser(nil) {
+		t.Fatal("nothing known is not \"no browser\"")
+	}
+	if !automationNoBrowser([]permissionApp{{Status: "not_running"}, {Status: "not_running"}}) {
+		t.Fatal("all closed")
+	}
+	if automationNoBrowser([]permissionApp{{Status: "not_running"}, {Status: "denied"}}) {
+		t.Fatal("one open")
+	}
+}

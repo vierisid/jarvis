@@ -32,10 +32,12 @@ type setupPermState struct {
 	Microphone    string `json:"microphone"`
 	Screen        string `json:"screen"`
 	Accessibility string `json:"accessibility"`
-	// Apple events to the browsers (setupAutomationStatus): optional, and
-	// asked only of a browser that is open.
+	// Apple events to the browsers (setupAutomationStatus): asked by the
+	// wizard by itself of each browser that is open, never blocking Finish.
 	Automation string `json:"automation"`
-	Autostart  bool   `json:"autostart"`
+	// No supported browser is open, so none can be asked yet.
+	AutomationNoBrowser bool `json:"automation_no_browser"`
+	Autostart           bool `json:"autostart"`
 }
 
 // runOnboarding blocks until the wizard window closes. Autostart is applied
@@ -50,16 +52,28 @@ func runOnboarding(cfg *SidecarConfig) {
 	var (
 		permMu   sync.Mutex
 		permSnap setupPermState
+		// The browsers the wizard has asked for Automation by itself, under
+		// permMu.
+		autoAsked = map[string]bool{}
 	)
 	permSnap.Platform = setupPlatform
 	permSnap.Autostart = cfg.Preferences.StartAtStartup
 	samplePermissions := func() {
 		n, m, s, a := setupPermissionStatuses()
-		auto, _ := automationReads.get(time.Now())
+		auto, apps := automationReads.get(time.Now())
 		permMu.Lock()
 		permSnap.Notifications, permSnap.Microphone, permSnap.Screen, permSnap.Accessibility = n, m, s, a
-		permSnap.Automation = auto
+		permSnap.Automation, permSnap.AutomationNoBrowser = auto, automationNoBrowser(apps)
+		// Automation works by default: each open browser that has not been
+		// asked is asked by the wizard itself, once, and the person only
+		// answers macOS's own window. A closed one is asked the first time
+		// the notch looks at it.
+		ask := len(automationToAsk(apps, autoAsked)) > 0
 		permMu.Unlock()
+		if ask {
+			setupRequestPermission("automation")
+			automationReads.forget()
+		}
 	}
 	samplePermissions()
 
@@ -217,7 +231,7 @@ const onboardingWindowHTML = `<!doctype html>
       <div class="sv7"><span class="dot" data-dot="accessibility"></span><button class="sbtn" onclick="grantViaPane('accessibility')">Open Settings</button></div>
     </div>
     <div class="srow" id="row-automation">
-      <div class="sl7"><div class="a">Browsers (optional)</div><div class="b">Lets the notch see which site your browser is on. macOS asks once for each browser that is open; one that is closed is asked the first time it is used.</div></div>
+      <div class="sl7"><div class="a">Browsers</div><div class="b">Lets the notch show which site you are on in your browser. macOS asks once for each browser that is open; one that is closed is asked the first time the notch looks at it.</div></div>
       <div class="sv7"><span class="dot" data-dot="automation"></span><button class="sbtn" onclick="grant('automation')">Allow</button></div>
     </div>
   </div>
@@ -238,7 +252,8 @@ const onboardingWindowHTML = `<!doctype html>
 </div>` + brandTitlebarHTML + `
 <script>
   var rows = ['notifications', 'microphone', 'screen', 'accessibility', 'automation'];
-  // Optional rows: the wizard is done without them.
+  // Rows the wizard is done without: Automation is asked by default, and a
+  // refusal never holds up Finish.
   var optional = { automation: true };
 
   function paint(st) {
@@ -253,6 +268,11 @@ const onboardingWindowHTML = `<!doctype html>
       dot.className = 'dot ' + v;
       var btn = row.querySelector('button');
       btn.style.visibility = (v === 'granted') ? 'hidden' : 'visible';
+      if (name === 'automation') {
+        // With no browser open there is nothing macOS can be asked about yet.
+        btn.disabled = !!st.automation_no_browser;
+        btn.textContent = st.automation_no_browser ? 'Open a browser first' : 'Allow';
+      }
     });
     if (!anyVisible) {
       document.getElementById('permSec').style.display = 'none';

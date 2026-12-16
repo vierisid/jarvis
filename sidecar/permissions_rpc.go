@@ -52,6 +52,35 @@ type permissionApp struct {
 	Status string `json:"status"` // granted | denied | undetermined | not_running | unknown
 }
 
+// automationNoBrowser: the browsers are known and none is running, so none
+// can be asked yet.
+func automationNoBrowser(apps []permissionApp) bool {
+	if len(apps) == 0 {
+		return false
+	}
+	for _, app := range apps {
+		if app.Status != "not_running" {
+			return false
+		}
+	}
+	return true
+}
+
+// automationToAsk is the browsers that are open and not yet asked, and not
+// asked already by whoever keeps asked (which it marks): for asking by
+// default, once each.
+func automationToAsk(apps []permissionApp, asked map[string]bool) []string {
+	var fresh []string
+	for _, app := range apps {
+		if app.Status != "undetermined" || asked[app.Name] {
+			continue
+		}
+		asked[app.Name] = true
+		fresh = append(fresh, app.Name)
+	}
+	return fresh
+}
+
 // automationRowStatus is the automation row's one status, from the browsers'
 // own: a browser that is not running cannot be asked and counts for nothing.
 // One refusal is the row's answer (it is the one the person must act on);
