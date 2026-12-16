@@ -369,6 +369,8 @@ function parseStripeBaseRenewal(v: unknown): HostedBillingStripeBaseRenewal | nu
           : [],
       )
     : [];
+  // The plan the banners name: a nameless one reads as none (the Brief reader's rule too).
+  const base = parsePlan(v.base);
   return {
     status: typeof v.status === 'string' ? v.status : '',
     renews: v.renews,
@@ -376,7 +378,7 @@ function parseStripeBaseRenewal(v: unknown): HostedBillingStripeBaseRenewal | nu
     cancelAt: date(v.cancelAt),
     currentPeriodEnd: date(v.currentPeriodEnd),
     endsAt: v.renews ? null : date(v.endsAt),
-    base: parsePlan(v.base),
+    base: base && base.name.trim() ? { ...base, quantity: base.quantity >= 1 ? base.quantity : 1 } : null,
     addOns,
     // Only add-ons we can name can be said to end.
     addOnsAlsoEnd: v.addOnsAlsoEnd === true && addOns.length > 0,

@@ -338,6 +338,11 @@ describe('billing summary parsing', () => {
     expect(r).toMatchObject({ renews: false, cancelAtPeriodEnd: false, currentPeriodEnd: null, endsAt: null, base: null });
     expect(r.addOns).toEqual([{ key: 'tokens', name: 'Tokens' }]);
     expect(r.addOnsAlsoEnd).toBe(true);
+    // A blank base name reads as no base; a quantity below 1 reads as 1 (the Brief reader's rules).
+    const base = (b: unknown) =>
+      read({ ...COEXIST, stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, base: b } })!.coexistence!.stripeBaseRenewal!.base;
+    expect(base({ key: 'base', name: '  ', quantity: 1, prices: [] })).toBeNull();
+    expect(base({ key: 'base', name: 'Base', quantity: 0, prices: [] })?.quantity).toBe(1);
     // addOnsAlsoEnd needs add-ons it can name; a renewing base has no end date.
     const noAddOns = read({ ...COEXIST, stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, addOns: 'Tokens' } })!;
     expect(noAddOns.coexistence!.stripeBaseRenewal!.addOnsAlsoEnd).toBe(false);
