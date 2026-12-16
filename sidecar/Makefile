@@ -14,8 +14,20 @@ LDFLAGS  := -s -w -X main.sidecarVersion=$(VERSION)
 # `clang -target <arch>-apple-macos11`) so APIs that newer SDKs mark obsoleted --
 # e.g. CGWindowListCreateImage, made unavailable in the macOS 15 SDK -- stay
 # compilable. Without this, `make build` on a macOS 15+ host fails to build.
+#
+# The Go toolchain has a floor of its own, and it has to agree with this one.
+# Go 1.25 (go.mod, and what CI and the release build with) takes the platform
+# of the cgo objects, so everything links as 11.0. Newer Go stamps its own
+# object with its own floor (Go 1.27: macOS 13), and the link then warns
+# "object file was built for newer 'macOS' version (13.0) than being linked
+# (11.0)": that binary really needs macOS 13 while Info.plist says 11. So on a
+# Mac the build uses the toolchain go.mod names, as CI does (the go command
+# fetches it once). GOTOOLCHAIN=local, or any other value set by the caller,
+# still wins.
 ifeq ($(shell uname),Darwin)
 export MACOSX_DEPLOYMENT_TARGET := 11.0
+GO_MOD_VERSION := $(shell sed -n 's/^go \([0-9.]*\)$$/\1/p' go.mod)
+export GOTOOLCHAIN ?= go$(GO_MOD_VERSION)
 endif
 
 # Windows ships as a GUI-subsystem app (no console window): the cross-compile
