@@ -140,7 +140,7 @@ func TestRequestRejectsUnknownNames(t *testing.T) {
 	// A name selects a TCC prompt and a System Settings deep link, and it
 	// arrives in an RPC params map. Anything outside the fixed set must be
 	// refused before it reaches setupOpenPane.
-	for _, name := range []string{"", "files", "automation", "../../etc", "SCREEN", "screen "} {
+	for _, name := range []string{"", "files", "Automation", "../../etc", "SCREEN", "screen "} {
 		if knownPermission(name) {
 			t.Errorf("knownPermission(%q) = true, want false", name)
 		}
@@ -249,5 +249,66 @@ func TestSampleTTLIsShortEnoughToWatch(t *testing.T) {
 	// or above the poll interval would make a grant take two polls to appear.
 	if permSampleTTL >= time.Second {
 		t.Errorf("permSampleTTL = %v; too long for a row to turn green as the user watches", permSampleTTL)
+	}
+}
+
+func TestAutomationRowStatusFromTheBrowsers(t *testing.T) {
+	app := func(status string) permissionApp { return permissionApp{Name: "x", Status: status} }
+	cases := []struct {
+		apps []permissionApp
+		want string
+	}{
+		{nil, "undetermined"},
+		{[]permissionApp{app("not_running"), app("not_running")}, "undetermined"},
+		{[]permissionApp{app("granted"), app("not_running")}, "granted"},
+		{[]permissionApp{app("granted"), app("undetermined")}, "undetermined"},
+		{[]permissionApp{app("granted"), app("denied")}, "denied"},
+		{[]permissionApp{app("unknown")}, "undetermined"},
+	}
+	for _, c := range cases {
+		if got := automationRowStatus(c.apps); got != c.want {
+			t.Errorf("%v: %q, want %q", c.apps, got, c.want)
+		}
+	}
+}
+
+// The automation row carries each browser's answer beside the three keys the
+// brain reads; the other rows carry no apps key at all.
+func TestAutomationRowCarriesItsApps(t *testing.T) {
+	stubStatuses(t, func() (string, string, string, string) { return "na", "na", "na", "na" })
+	prev := readAutomationStatus
+	readAutomationStatus = func() (string, []permissionApp) {
+		return "denied", []permissionApp{{Name: "Google Chrome", Status: "denied"}, {Name: "Safari", Status: "not_running"}}
+	}
+	t.Cleanup(func() { readAutomationStatus = prev })
+
+	blob, err := json.Marshal(buildPermissionsReport(time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Permissions []map[string]any `json:"permissions"`
+	}
+	if err := json.Unmarshal(blob, &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range got.Permissions {
+		_, hasApps := row["apps"]
+		if row["name"] != "automation" {
+			if hasApps {
+				t.Errorf("%v carries apps", row["name"])
+			}
+			continue
+		}
+		if row["status"] != "denied" || row["grant"] == nil || !hasApps {
+			t.Fatalf("automation row %v", row)
+		}
+		apps := row["apps"].([]any)
+		if len(apps) != 2 || apps[0].(map[string]any)["name"] != "Google Chrome" {
+			t.Fatalf("apps %v", apps)
+		}
+	}
+	if setupPlatform != "darwin" && setupPermissionGrant("automation") != grantNone {
+		t.Errorf("automation can only be asked for on a Mac")
 	}
 }

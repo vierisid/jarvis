@@ -32,7 +32,10 @@ type setupPermState struct {
 	Microphone    string `json:"microphone"`
 	Screen        string `json:"screen"`
 	Accessibility string `json:"accessibility"`
-	Autostart     bool   `json:"autostart"`
+	// Apple events to the browsers (setupAutomationStatus): optional, and
+	// asked only of a browser that is open.
+	Automation string `json:"automation"`
+	Autostart  bool   `json:"autostart"`
 }
 
 // runOnboarding blocks until the wizard window closes. Autostart is applied
@@ -52,8 +55,10 @@ func runOnboarding(cfg *SidecarConfig) {
 	permSnap.Autostart = cfg.Preferences.StartAtStartup
 	samplePermissions := func() {
 		n, m, s, a := setupPermissionStatuses()
+		auto, _ := setupAutomationStatus()
 		permMu.Lock()
 		permSnap.Notifications, permSnap.Microphone, permSnap.Screen, permSnap.Accessibility = n, m, s, a
+		permSnap.Automation = auto
 		permMu.Unlock()
 	}
 	samplePermissions()
@@ -211,6 +216,10 @@ const onboardingWindowHTML = `<!doctype html>
       <div class="sl7"><div class="a">Accessibility</div><div class="b">Global hotkeys. Without this they never fire. Grant Jarvis in the Accessibility list.</div></div>
       <div class="sv7"><span class="dot" data-dot="accessibility"></span><button class="sbtn" onclick="grantViaPane('accessibility')">Open Settings</button></div>
     </div>
+    <div class="srow" id="row-automation">
+      <div class="sl7"><div class="a">Browsers (optional)</div><div class="b">Lets the notch see which site your browser is on. macOS asks once for each browser that is open; one that is closed is asked the first time it is used.</div></div>
+      <div class="sv7"><span class="dot" data-dot="automation"></span><button class="sbtn" onclick="grant('automation')">Allow</button></div>
+    </div>
   </div>
 
   <div class="sec">Startup</div>
@@ -228,7 +237,9 @@ const onboardingWindowHTML = `<!doctype html>
 
 </div>` + brandTitlebarHTML + `
 <script>
-  var rows = ['notifications', 'microphone', 'screen', 'accessibility'];
+  var rows = ['notifications', 'microphone', 'screen', 'accessibility', 'automation'];
+  // Optional rows: the wizard is done without them.
+  var optional = { automation: true };
 
   function paint(st) {
     var anyVisible = false;
@@ -250,7 +261,7 @@ const onboardingWindowHTML = `<!doctype html>
         'One choice and you are done — Windows and Linux ask for permissions the first time Jarvis needs them.';
     }
     document.getElementById('pebble').className =
-      'bdrop' + (rows.every(function (n) { return st[n] === 'granted' || st[n] === 'na'; }) ? ' s-done' : '');
+      'bdrop' + (rows.every(function (n) { return optional[n] || st[n] === 'granted' || st[n] === 'na'; }) ? ' s-done' : '');
   }
 
   async function poll() {

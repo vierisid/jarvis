@@ -26,6 +26,8 @@ package main
 #import <CoreGraphics/CoreGraphics.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <UserNotifications/UserNotifications.h>
+#include <stdlib.h>
+#include <string.h>
 
 // Does this process have a bundle identity for TCC to hang grants on?
 // A bare binary has none: the grants attach to whatever launched it (the
@@ -100,6 +102,33 @@ static int setup_ax_status(void) {
     return AXIsProcessTrusted() ? 1 : 2;
 }
 
+// Automation: may Jarvis send Apple events to one app (a browser, by bundle
+// id)? Asked with the very event the notch sends it (core/getd, "get URL of
+// ..."), so the answer is for what is actually done. ask=1 puts macOS's own
+// "Jarvis wants to control ..." window up when the person has not answered
+// yet, and WAITS for the answer: never on the main thread. An app that is not
+// running cannot be asked at all, by macOS's rule.
+//   1 granted, 2 denied, 0 not asked yet, 3 not bundled, 4 not running,
+//   5 the system would not say.
+static int setup_automation(const char* bundleID, int ask) {
+    if (!setup_bundled()) return 3;
+    @autoreleasepool {
+        NSString* bid = [NSString stringWithUTF8String:bundleID];
+        if (bid == nil || [NSRunningApplication runningApplicationsWithBundleIdentifier:bid].count == 0) return 4;
+    }
+    AEAddressDesc target;
+    if (AECreateDesc(typeApplicationBundleID, bundleID, (Size)strlen(bundleID), &target) != noErr) return 5;
+    OSStatus st = AEDeterminePermissionToAutomateTarget(&target, kAECoreSuite, kAEGetData, ask ? true : false);
+    AEDisposeDesc(&target);
+    switch (st) {
+    case noErr: return 1;
+    case errAEEventNotPermitted: return 2;
+    case errAEEventWouldRequireUserConsent: return 0;
+    case procNotFound: return 4;
+    default: return 5;
+    }
+}
+
 static void setup_ax_request(void) {
     CFStringRef keys[] = { kAXTrustedCheckOptionPrompt };
     CFBooleanRef values[] = { kCFBooleanTrue };
@@ -114,7 +143,10 @@ import "C"
 
 import (
 	"fmt"
+	"log"
 	"os/exec"
+	"sync/atomic"
+	"unsafe"
 )
 
 func permStatusString(v C.int) string {
@@ -165,7 +197,87 @@ func setupRequestPermission(name string) {
 		C.setup_screen_request()
 	case "accessibility":
 		C.setup_ax_request()
+	case "automation":
+		setupRequestAutomation()
 	}
+}
+
+// setupAutomationTargets are the browsers the notch asks which page they are
+// on (darwinSiteScripts in notch_where_darwin.go), by bundle id.
+var setupAutomationTargets = []struct{ Name, Bundle string }{
+	{"Safari", "com.apple.Safari"},
+	{"Google Chrome", "com.google.Chrome"},
+	{"Microsoft Edge", "com.microsoft.edgemac"},
+	{"Brave Browser", "com.brave.Browser"},
+	{"Vivaldi", "com.vivaldi.Vivaldi"},
+	{"Chromium", "org.chromium.Chromium"},
+	{"Arc", "company.thebrowser.Browser"},
+}
+
+func setupAutomationOne(bundle string, ask bool) C.int {
+	cs := C.CString(bundle)
+	defer C.free(unsafe.Pointer(cs))
+	return C.setup_automation(cs, boolToCInt(ask))
+}
+
+func setupAutomationWord(code C.int) string {
+	switch code {
+	case 1:
+		return "granted"
+	case 2:
+		return "denied"
+	case 0:
+		return "undetermined"
+	case 4:
+		return "not_running"
+	}
+	return "unknown"
+}
+
+// setupAutomationStatus is the automation row: each supported browser's
+// answer, asked without prompting, and the one status they make
+// (automationRowStatus). "na" when there is no bundle to hold a grant.
+func setupAutomationStatus() (string, []permissionApp) {
+	if !setupProcessBundled() {
+		return "na", nil
+	}
+	apps := make([]permissionApp, 0, len(setupAutomationTargets))
+	for _, t := range setupAutomationTargets {
+		apps = append(apps, permissionApp{Name: t.Name, Status: setupAutomationWord(setupAutomationOne(t.Bundle, false))})
+	}
+	return automationRowStatus(apps), apps
+}
+
+// setupAutomationAsking: one round of questions at a time, so a second click
+// does not stack macOS's windows.
+var setupAutomationAsking atomic.Bool
+
+// setupRequestAutomation asks macOS, for each supported browser that is
+// running, whether Jarvis may send it Apple events: macOS shows its own
+// window for each the person has not answered. Each question waits for its
+// answer, so they are asked one after another on a goroutine of their own
+// and this returns at once, like every other request. A browser that is not
+// running cannot be asked (macOS's rule): it is asked the first time the
+// notch asks it which page it is on.
+func setupRequestAutomation() {
+	if !setupAutomationAsking.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer setupAutomationAsking.Store(false)
+		asked := 0
+		for _, t := range setupAutomationTargets {
+			code := setupAutomationOne(t.Bundle, true)
+			if code == 4 {
+				continue
+			}
+			asked++
+			log.Printf("[setup] Automation (Apple events) for %s: %s", t.Name, setupAutomationWord(code))
+		}
+		if asked == 0 {
+			log.Printf("[setup] Automation (Apple events): no supported browser is running, so none could be asked; open the browser and ask again")
+		}
+	}()
 }
 
 // setupPaneURLs maps wizard rows to System Settings deep links.
@@ -198,7 +310,7 @@ func setupOpenPane(name string) error {
 // or sends someone to a pane they didn't need.
 func setupPermissionGrant(name string) string {
 	switch name {
-	case "notifications", "microphone":
+	case "notifications", "microphone", "automation":
 		return grantPrompt
 	case "screen", "accessibility":
 		return grantPane

@@ -40,6 +40,39 @@ type permissionRow struct {
 	Name   string `json:"name"`
 	Status string `json:"status"` // granted | denied | undetermined | na
 	Grant  string `json:"grant"`  // prompt | pane | none
+	// Per app, for a permission that is given app by app (automation: one
+	// answer per browser). Absent for the others. The brain reads the three
+	// keys above and passes over this one.
+	Apps []permissionApp `json:"apps,omitempty"`
+}
+
+// permissionApp is one app's answer for a permission given app by app.
+type permissionApp struct {
+	Name   string `json:"name"`
+	Status string `json:"status"` // granted | denied | undetermined | not_running | unknown
+}
+
+// automationRowStatus is the automation row's one status, from the browsers'
+// own: a browser that is not running cannot be asked and counts for nothing.
+// One refusal is the row's answer (it is the one the person must act on);
+// all running browsers allowing it is granted; anything else is undetermined.
+func automationRowStatus(apps []permissionApp) string {
+	running, granted := 0, 0
+	for _, app := range apps {
+		switch app.Status {
+		case "not_running":
+			continue
+		case "denied":
+			return "denied"
+		case "granted":
+			granted++
+		}
+		running++
+	}
+	if running > 0 && granted == running {
+		return "granted"
+	}
+	return "undetermined"
 }
 
 // permissionsReport is the payload of system.permissions.
@@ -55,9 +88,12 @@ type permissionsReport struct {
 }
 
 // permissionNames is the full row set, in the order the report lists them.
-// Every platform answers for all four; the ones that mean nothing there come
-// back "na" and the dashboard drops them.
-var permissionNames = []string{"notifications", "microphone", "screen", "accessibility"}
+// Every platform answers for all of them; the ones that mean nothing there
+// come back "na" and the dashboard drops them. automation is macOS's
+// permission to send Apple events to an app, asked of each supported browser
+// so the notch can read which page it is on (notch_where_darwin.go); the
+// dashboard does not show it yet, and passes over a name it does not know.
+var permissionNames = []string{"notifications", "microphone", "screen", "accessibility", "automation"}
 
 var permissionNameSet = func() map[string]struct{} {
 	m := make(map[string]struct{}, len(permissionNames))
@@ -72,6 +108,10 @@ var permissionNameSet = func() map[string]struct{} {
 // which would otherwise leave the coalescing and freshness rules below
 // untestable on any dev box.
 var readPermissionStatuses = setupPermissionStatuses
+
+// readAutomationStatus is the automation row's reader, indirected for the
+// same reason.
+var readAutomationStatus = setupAutomationStatus
 
 // Sampling the four statuses is not free - the macOS notification-settings read
 // waits on a callback (up to 2s) - and the dashboard polls this while the
@@ -107,20 +147,26 @@ func samplePermissionRows(freshSince time.Time) []permissionRow {
 	}
 
 	notif, mic, screen, ax := readPermissionStatuses()
+	automation, apps := readAutomationStatus()
 	byName := map[string]string{
 		"notifications": notif,
 		"microphone":    mic,
 		"screen":        screen,
 		"accessibility": ax,
+		"automation":    automation,
 	}
 
 	rows := make([]permissionRow, 0, len(permissionNames))
 	for _, name := range permissionNames {
-		rows = append(rows, permissionRow{
+		row := permissionRow{
 			Name:   name,
 			Status: byName[name],
 			Grant:  setupPermissionGrant(name),
-		})
+		}
+		if name == "automation" && len(apps) > 0 {
+			row.Apps = append([]permissionApp(nil), apps...)
+		}
+		rows = append(rows, row)
 	}
 
 	permSampleAt = time.Now()
