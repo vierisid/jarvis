@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { CreditCard, ExternalLink, RefreshCw } from "lucide-react";
+import { AlertTriangle, CreditCard, ExternalLink, Info, RefreshCw } from "lucide-react";
 import type { SettingsHook } from "../useSettingsData";
 import { useBilling } from "../../../billing/useBilling";
 import {
@@ -8,11 +8,13 @@ import {
   brandLabel,
   cardExpiresBefore,
   chargedCard,
+  coexistBanner,
   endsAt,
   formatDate,
   formatExpiry,
   formatMoney,
   formatPrice,
+  heldLifetime,
   invoiceLinksOf,
   lifetimeView,
   stripeActionsShown,
@@ -147,6 +149,10 @@ function Live({
   // actions only when a Stripe subscription is live next to it.
   const lifetime = lifetimeView(summary);
   const stripe = stripeActionsShown(summary);
+  // A lifetime plan beside Stripe (which base is in use), and a lifetime plan
+  // on hold, which the plan card would otherwise not mention at all.
+  const coexist = coexistBanner(summary, now);
+  const held = heldLifetime(summary);
   const chip = lifetime ? lifetime.chip : STATE_CHIP[state];
   const total = lifetime ? null : recurringTotal(summary.plans);
   const next = summary.upcomingInvoice;
@@ -167,11 +173,10 @@ function Live({
             <button className="bl-btn" onClick={() => open(lifetime.changePlanUrl!)}>Change plan on AppSumo</button>
           )}
           {lifetime.note && <span className="bl-plan__note">{lifetime.note}</span>}
-          {lifetime.alsoStripe && (
-            <>
-              <span className="bl-plan__note">{lifetime.alsoStripe}</span>
-              <button className="bl-btn" onClick={() => open(links.manage)}>Manage Stripe subscription</button>
-            </>
+          {lifetime.addOns && <span className="bl-plan__note">{lifetime.addOns}</span>}
+          {lifetime.alsoStripe && <span className="bl-plan__note">{lifetime.alsoStripe}</span>}
+          {lifetime.manageStripe && (
+            <button className="bl-btn" onClick={() => open(links.manage)}>Manage Stripe subscription</button>
           )}
         </>
       );
@@ -236,6 +241,19 @@ function Live({
 
   return (
     <div className="bl-live">
+      {coexist && (
+        <div className={`bl-bnr bl-bnr--card ${coexist.tone}`} role="status">
+          <span className="bi" aria-hidden="true">
+            {coexist.tone === "neutral" ? <Info strokeWidth={1.6} /> : <AlertTriangle strokeWidth={1.6} />}
+          </span>
+          <span className="bm"><Bold text={coexist.message} /></span>
+          {coexist.action && (
+            <span className="ba">
+              <button className="bl-btn bl-btn--pri" onClick={() => open(links[coexist.action!.link])}>{coexist.action.label}</button>
+            </span>
+          )}
+        </div>
+      )}
       <div className="bl-sublabel" style={{ marginTop: 4 }}>Plan</div>
       <div className="bl-plan">
         <div className="bl-plan__head">
@@ -244,9 +262,11 @@ function Live({
           {total && <span className="bl-plan__price">{formatPrice(total)}</span>}
         </div>
         <div className="bl-plan__meta"><Bold text={planMeta(summary, now)} /></div>
+        {held && <div className="bl-plan__meta bl-plan__held">{held}</div>}
         {actions && <div className="bl-plan__act">{actions}</div>}
       </div>
-      {state === "active" && !stale && !needsAttention(summary) && (
+      {/* Not under a coexistence notice: paying for two bases, or add-ons with no base, is not "all good". */}
+      {state === "active" && !stale && !needsAttention(summary) && !coexist && (
         <div className="bl-allgood"><span className="dot" />All good. Nothing needs you.</div>
       )}
 

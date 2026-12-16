@@ -241,3 +241,135 @@ for (const [name, extra] of [
     expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Active");
     expect(planCard().querySelector(".bl-plan__price")?.textContent).toContain("9.99");
   });
+
+// ── A lifetime plan beside Stripe (coexistence, 2026-12-16) ──
+
+const ALSO_STRIPE =
+  "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both.";
+const LIFE = { active: true, tier: 2, changePlanUrl: "https://appsumo.com/account/products/" };
+const renewal = (over: Record<string, unknown> = {}) => ({
+  status: "active",
+  renews: true,
+  cancelAtPeriodEnd: false,
+  cancelAt: null,
+  currentPeriodEnd: "2099-10-01T00:00:00.000Z",
+  endsAt: null,
+  base: { key: "base", name: "Base", quantity: 1, prices: [{ interval: "month", unitAmount: 999, currency: "usd" }] },
+  addOns: [{ key: "tokens", name: "Tokens" }],
+  addOnsAlsoEnd: true,
+  ...over,
+});
+const coexist = (over: Record<string, unknown> = {}) => ({
+  base: "stripe",
+  lifetime: { tier: 2, state: "on_hold" },
+  stripeBaseRenewal: renewal(),
+  stripeAddOns: true,
+  stranded: false,
+  ...over,
+});
+const notice = () => host.querySelector<HTMLElement>(".bl-bnr--card");
+/** A card that outlives the next charge, so nothing else holds back "All good". */
+const LASTING_CARD = [{ brand: "visa", last4: "4242", expMonth: 8, expYear: 2100, isDefault: true }];
+
+test("lifetime + Stripe add-ons only: the lifetime card, add-ons billed monthly and Manage Stripe subscription, with no warning", async () => {
+  body.summary = {
+    ...lifetimeSummary(LIFE, true),
+    stripeBase: false,
+    coexistence: coexist({ base: "lifetime", lifetime: { tier: 2, state: "in_use" }, stripeBaseRenewal: null }),
+  };
+  await render();
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Lifetime");
+  expect(planCard().textContent).toContain("Plus add-ons, billed monthly through Stripe.");
+  expect(host.textContent).not.toContain("You also have a Stripe subscription");
+  expect(notice()).toBeNull();
+  await click("Manage Stripe subscription");
+  expect(opened).toEqual([LINKS.manage]);
+  expect(buttons()).toContain("Update");
+  expect(buttons()).not.toContain("Cancel");
+});
+
+test("a Stripe base renewing beside a lifetime plan on hold: an amber notice, the held plan in sight, the Stripe card as it was", async () => {
+  body.summary = summary({
+    lifetime: null,
+    stripeManageable: true,
+    stripeBase: true,
+    coexistence: coexist(),
+    paymentMethods: LASTING_CARD,
+  });
+  await render();
+  const n = notice()!;
+  expect(n.classList.contains("warn")).toBe(true);
+  expect(n.getAttribute("role")).toBe("status");
+  expect(n.textContent).toContain(
+    "You're paying for Base; your lifetime Tier 2 plan is on hold and takes over when it ends. Stopping its renewal also ends Tokens, on the same subscription.",
+  );
+  expect(planCard().querySelector(".bl-plan__held")!.textContent).toBe(
+    "Your lifetime Tier 2 plan from AppSumo is on hold while your Stripe plan is in use.",
+  );
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Active");
+  expect(host.querySelector(".bl-allgood")).toBeNull();
+  expect(host.textContent).not.toContain("You also have a Stripe subscription");
+  expect(buttons()).not.toContain("Manage Stripe subscription");
+  for (const a of ["Change plan", "Update card", "Cancel"]) expect(buttons()).toContain(a);
+  await click("Manage renewal");
+  expect(opened).toEqual([LINKS.page]);
+});
+
+test("a Stripe base set to end beside a lifetime plan on hold: a neutral notice with the takeover date and no action", async () => {
+  const ends = "2099-10-01T00:00:00.000Z";
+  body.summary = summary({
+    subscription: { ...summary().subscription, cancelAtPeriodEnd: true },
+    lifetime: null,
+    stripeManageable: true,
+    stripeBase: true,
+    coexistence: coexist({ stripeBaseRenewal: renewal({ renews: false, cancelAtPeriodEnd: true, endsAt: ends }) }),
+  });
+  await render();
+  const n = notice()!;
+  expect(n.classList.contains("neutral")).toBe(true);
+  expect(n.textContent).toBe(`Your lifetime Tier 2 plan takes over on ${formatDate(ends)}. Tokens ends with Base.`);
+  expect(n.querySelector("button")).toBeNull();
+  expect(planCard().querySelector(".bl-plan__held")).not.toBeNull();
+  expect(buttons()).toContain("Resume subscription");
+});
+
+test("stranded add-ons: a red notice that opens the billing page to add a hosting plan", async () => {
+  body.summary = summary({
+    lifetime: null,
+    stripeManageable: true,
+    stripeBase: false,
+    coexistence: coexist({ base: "none", lifetime: null, stripeBaseRenewal: null, stranded: true }),
+  });
+  await render();
+  const n = notice()!;
+  expect(n.classList.contains("danger")).toBe(true);
+  expect(n.textContent).toContain("Your add-ons need a hosting plan.");
+  await click("Add a hosting plan");
+  expect(opened).toEqual([LINKS.page]);
+});
+
+test("a Stripe base beside a lifetime plan the summary still shows: the line and its portal stay", async () => {
+  body.summary = { ...lifetimeSummary(LIFE, true), stripeBase: true, coexistence: coexist({ stripeBaseRenewal: null }) };
+  await render();
+  expect(planCard().textContent).toContain(ALSO_STRIPE);
+  await click("Manage Stripe subscription");
+  expect(opened).toEqual([LINKS.manage]);
+});
+
+test("an older control plane: a double base reads as a plain Stripe plan, with no notice and no held plan", async () => {
+  // What an older control plane sends for the same account: neither field.
+  body.summary = summary({ lifetime: null, stripeManageable: true, paymentMethods: LASTING_CARD });
+  await render();
+  expect(notice()).toBeNull();
+  expect(host.querySelector(".bl-plan__held")).toBeNull();
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Active");
+  expect(host.querySelector(".bl-allgood")).not.toBeNull();
+});
+
+test("an older control plane: a lifetime plan with any live Stripe subscription keeps the warning line", async () => {
+  body.summary = lifetimeSummary(LIFE, true);
+  await render();
+  expect(planCard().textContent).toContain(ALSO_STRIPE);
+  expect(planCard().textContent).not.toContain("Plus add-ons");
+  expect(buttons()).toContain("Manage Stripe subscription");
+});

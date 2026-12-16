@@ -97,6 +97,13 @@
 .bl-bnr.neutral { background: var(--panel2); border-bottom-color: var(--rule); }
 .bl-bnr.neutral .bi { background: var(--panel); color: var(--ink2); }
 
+/* The same banner inside the Billing tab (a lifetime plan beside Stripe): a
+   card of its own rather than a strip across the top of the app. */
+.bl-bnr--card { border: 1px solid var(--rule); border-radius: 13px 3px 13px 13px; margin: 4px 0 14px; }
+.bl-bnr--card.warn { border-color: color-mix(in srgb, var(--hold) 28%, var(--rule)); }
+.bl-bnr--card.danger { border-color: color-mix(in srgb, var(--listen) 26%, var(--rule)); }
+.bl-plan__held { margin-top: -8px; }
+
 /* ── live billing page (Settings → Billing) ── */
 .bl-soon__act { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
 .bl-receipt__empty { padding: 12px 14px; font-size: 12.5px; color: var(--ink3); }
