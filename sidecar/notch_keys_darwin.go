@@ -444,7 +444,7 @@ func notchKeysWatchdogStart(kb *notchKeyboard) (stop func()) {
 			C.jarvis_notch_keys_now(&mods, &downs, &esc)
 			// The letting go runs on the tap's own thread, in order with
 			// what the tap delivers.
-			kb.watchdogStep(&w, time.Now(), notchMods(mods), notchInput.Do)
+			kb.watchdogStep(&w, time.Now(), notchMods(mods), notchKeysHardware, notchInput.Do)
 		}
 	}()
 	beatDone := make(chan struct{})
@@ -526,7 +526,9 @@ func notchTapSeen(kind, mods int) bool {
 	if kb == nil {
 		return false
 	}
-	if kind != 0 {
+	// What the keyboard did (kind 0 counts itself in tapModifiers); not the
+	// system switching the tap off (4) nor a change a program posted (6).
+	if kind == 1 || kind == 2 || kind == 3 || kind == 5 {
 		kb.tapEvents.Add(1)
 	}
 	switch kind {

@@ -36,9 +36,12 @@ type notchKeyboard struct {
 	rejects notchRejectLog
 	// When the keys were put right from the keyboard's own state.
 	recovered notchEveryLog
-	// Events the tap delivered since the watchdog last let keys go, for its
-	// line: none at all says the tap, or its thread, is dead.
+	// Keyboard events the tap delivered since the watchdog last let keys go,
+	// for its line: none at all says the tap, or its thread, is dead. Not
+	// the system's notices, nor changes a program posted (dropped).
 	tapEvents atomic.Int64
+	// A correction is waiting for the tap's thread.
+	letGoPending atomic.Bool
 	// The watchdog has had to let keys go: the tap runs behind, and a late
 	// press it delivers is checked against the keyboard (tapModifiers).
 	lagging atomic.Bool
@@ -511,24 +514,38 @@ func (kb *notchKeyboard) believed() (mods, talk notchMods) {
 	return kb.engine.mods, kb.engine.pairs.Talk.mask()
 }
 
-// watchdogStep is one look of the watchdog at the keyboard's own state. When
-// keys are to be let go, run does it: on the Mac it puts the work on the
-// tap's own thread, so the correction and the tap's events reach the keys,
-// the talker and the look in one order. It reports whether a correction was
-// asked for.
-func (kb *notchKeyboard) watchdogStep(w *notchKeysWatchdog, now time.Time, keyboard notchMods, run func(func())) bool {
+// watchdogStep is one look of the watchdog at the keyboard's own state
+// (keyboard, read now; hardware reads it again later). When keys are to be
+// let go, run does it: on the Mac it puts the work on the tap's own thread,
+// so the correction and the tap's events reach the keys, the talker and the
+// look in one order. At most one correction waits at a time: a thread that
+// stands still does not collect a queue of them. It reports whether a
+// correction was asked for.
+func (kb *notchKeyboard) watchdogStep(w *notchKeysWatchdog, now time.Time, keyboard notchMods, hardware func() (notchMods, bool, bool), run func(func())) bool {
 	believed, _ := kb.believed()
 	if !w.step(now, keyboard, believed) {
 		return false
 	}
-	run(func() { kb.letGo(keyboard) })
+	if !kb.letGoPending.CompareAndSwap(false, true) {
+		return false
+	}
+	run(func() {
+		defer kb.letGoPending.Store(false)
+		kb.letGo(hardware)
+	})
 	return true
 }
 
 // letGo tells the keys that the modifiers the keyboard shows up are up, if
-// they still believe otherwise: only ever fewer keys down. On the tap's
-// thread on the Mac.
-func (kb *notchKeyboard) letGo(keyboard notchMods) {
+// they still believe otherwise: only ever fewer keys down. The keyboard is
+// read again here, when it runs, and not taken from when it was asked for:
+// on the tap's thread, which may have stood still meanwhile while the person
+// pressed the pair again.
+func (kb *notchKeyboard) letGo(hardware func() (notchMods, bool, bool)) {
+	keyboard, _, ok := hardware()
+	if !ok {
+		return
+	}
 	believed, talk := kb.believed()
 	if believed == keyboard || keyboard&^believed != 0 {
 		return // the tap caught up meanwhile, or something went down: not a release
@@ -538,11 +555,12 @@ func (kb *notchKeyboard) letGo(keyboard notchMods) {
 		what = "the talk pair coming up"
 	}
 	delivered := kb.tapEvents.Swap(0)
-	kb.recovered.say("watchdog", fmt.Sprintf("[notch] keys: the keyboard tap missed %s for %v (it delivered %d events since the last such correction); the keys were let go from the keyboard's own state",
+	written := kb.recovered.say("watchdog", fmt.Sprintf("[notch] keys: the keyboard tap missed %s for %v (it delivered %d events since the last such correction); the keys were let go from the keyboard's own state",
 		what, notchKeysWatchdogAfter, delivered), time.Now())
 	kb.lagging.Store(true)
 	kb.feed(notchKeyModifiers, keyboard, false)
-	if hook := kb.onCorrected; hook != nil {
+	// At the correction line's own rate.
+	if hook := kb.onCorrected; hook != nil && written {
 		hook()
 	}
 }

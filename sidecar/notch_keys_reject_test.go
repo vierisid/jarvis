@@ -225,6 +225,11 @@ func TestNotchKeyboardPostedReleaseIsWrittenAndPutRightFromTheKeyboard(t *testin
 // direct runs a correction at once, as the tap's thread would.
 func direct(job func()) { job() }
 
+// fixedKeys is a keyboard that shows m down, always.
+func fixedKeys(m notchMods) func() (notchMods, bool, bool) {
+	return func() (notchMods, bool, bool) { return m, false, true }
+}
+
 // talkRecorder counts what the keys said.
 type talkRecorder struct {
 	mu   sync.Mutex
@@ -279,10 +284,10 @@ func TestNotchKeysWatchdogRecoversALostRelease(t *testing.T) {
 	// The release never reaches the tap.
 	var w notchKeysWatchdog
 	at := time.Now()
-	if kb.watchdogStep(&w, at, 0, direct) || kb.watchdogStep(&w, at.Add(notchKeysWatchdogAfter/2), 0, direct) {
+	if kb.watchdogStep(&w, at, 0, fixedKeys(0), direct) || kb.watchdogStep(&w, at.Add(notchKeysWatchdogAfter/2), 0, fixedKeys(0), direct) {
 		t.Fatal("let go too soon")
 	}
-	if !kb.watchdogStep(&w, at.Add(notchKeysWatchdogAfter), 0, direct) {
+	if !kb.watchdogStep(&w, at.Add(notchKeysWatchdogAfter), 0, fixedKeys(0), direct) {
 		t.Fatal("not let go after the wait")
 	}
 	if got := rec.all(); len(got) != 2 || got[1] != notchKeyTalkEnd {
@@ -303,7 +308,7 @@ func TestNotchKeysWatchdogNeverCarriesAPress(t *testing.T) {
 	var w notchKeysWatchdog
 	at := time.Now()
 	for i := 0; i < 20; i++ {
-		if kb.watchdogStep(&w, at.Add(time.Duration(i)*notchKeysWatchdogEvery), tCtrl|tWin, direct) {
+		if kb.watchdogStep(&w, at.Add(time.Duration(i)*notchKeysWatchdogEvery), tCtrl|tWin, fixedKeys(tCtrl|tWin), direct) {
 			t.Fatal("a press was carried")
 		}
 	}
@@ -315,8 +320,8 @@ func TestNotchKeysWatchdogNeverCarriesAPress(t *testing.T) {
 	kb.tapModifiers(tCtrl|tWin, nil)
 	rec.waitFor(t, notchKeyTalkStart, 1)
 	w = notchKeysWatchdog{}
-	kb.watchdogStep(&w, at, tCtrl|tShift, direct)
-	if kb.watchdogStep(&w, at.Add(time.Second), tCtrl|tShift, direct) {
+	kb.watchdogStep(&w, at, tCtrl|tShift, fixedKeys(tCtrl|tShift), direct)
+	if kb.watchdogStep(&w, at.Add(time.Second), tCtrl|tShift, fixedKeys(tCtrl|tShift), direct) {
 		t.Fatal("a change with a key down the keys do not believe is not a release")
 	}
 }
@@ -336,8 +341,8 @@ func TestNotchKeysLateTapEventsAfterACorrectionStartNothing(t *testing.T) {
 	hardware = 0
 	var w notchKeysWatchdog
 	at := time.Now()
-	kb.watchdogStep(&w, at, hardware, direct)
-	kb.watchdogStep(&w, at.Add(notchKeysWatchdogAfter), hardware, direct)
+	kb.watchdogStep(&w, at, hardware, hw, direct)
+	kb.watchdogStep(&w, at.Add(notchKeysWatchdogAfter), hardware, hw, direct)
 	rec.waitFor(t, notchKeyTalkEnd, 1)
 	// The tap's late events land: the release, then (a stuttering filter) a
 	// replayed press and its release.
@@ -395,7 +400,7 @@ func TestNotchKeysSlowTapWithTheWatchdogMakesOneRecordingAHold(t *testing.T) {
 			case now := <-ticker.C:
 				m, _, _ := hw()
 				// Compressed clock: each 10 ms tick counts as a watchdog step 100 ms on.
-				kb.watchdogStep(&w, now, m, run)
+				kb.watchdogStep(&w, now, m, hw, run)
 			}
 		}
 	}()
@@ -447,4 +452,52 @@ func TestNotchKeysWatchdogClock(t *testing.T) {
 	if !w.step(at.Add(notchKeysWatchdogAfter), 0, tCtrl) {
 		t.Fatal("a steady release was not let go")
 	}
+}
+
+// T1: the tap's thread stands still while a lost release is being let go.
+// Only one correction waits, however long it stands still, and when it runs
+// it reads the keyboard again: the person who has pressed and holds the pair
+// by then keeps talking, and is not cut short by an old reading.
+func TestNotchKeysLetGoReadsTheKeyboardWhenItRuns(t *testing.T) {
+	kb, rec, _ := newWatchedKeyboard(t)
+	var hwMu sync.Mutex
+	hardware := tCtrl | tWin
+	hw := func() (notchMods, bool, bool) { hwMu.Lock(); defer hwMu.Unlock(); return hardware, false, true }
+	setHW := func(m notchMods) { hwMu.Lock(); hardware = m; hwMu.Unlock() }
+	kb.tapModifiers(tCtrl|tWin, hw)
+	rec.waitFor(t, notchKeyTalkStart, 1)
+
+	// The release is lost, and the tap's thread stands still: corrections
+	// are put on it and none runs.
+	setHW(0)
+	var parked []func()
+	stuck := func(job func()) { parked = append(parked, job) }
+	var w notchKeysWatchdog
+	at := time.Now()
+	asked := 0
+	for i := 0; i < 30; i++ {
+		if kb.watchdogStep(&w, at.Add(time.Duration(i)*notchKeysWatchdogEvery), 0, hw, stuck) {
+			asked++
+		}
+	}
+	if asked != 1 || len(parked) != 1 {
+		t.Fatalf("%d corrections asked, %d waiting: want one", asked, len(parked))
+	}
+	// Meanwhile the person presses the pair again and holds it; for the tap
+	// nothing changed (it believes the pair down), so it delivers nothing.
+	setHW(tCtrl | tWin)
+	// The thread runs again.
+	parked[0]()
+	time.Sleep(50 * time.Millisecond)
+	if n := rec.count(notchKeyTalkEnd); n != 0 {
+		t.Fatalf("an old reading cut the held pair short: %v", rec.all())
+	}
+	// A correction may be asked for again once that one ran.
+	setHW(0)
+	w = notchKeysWatchdog{}
+	kb.watchdogStep(&w, at, 0, hw, direct)
+	if !kb.watchdogStep(&w, at.Add(notchKeysWatchdogAfter), 0, hw, direct) {
+		t.Fatal("no correction after the waiting one ran")
+	}
+	rec.waitFor(t, notchKeyTalkEnd, 1)
 }

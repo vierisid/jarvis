@@ -181,7 +181,7 @@ type notchEveryLog struct {
 	out func(line string)
 }
 
-func (l *notchEveryLog) say(key, line string, now time.Time) {
+func (l *notchEveryLog) say(key, line string, now time.Time) (written bool) {
 	l.mu.Lock()
 	if l.last == nil {
 		l.last, l.hidden = map[string]time.Time{}, map[string]int{}
@@ -189,7 +189,7 @@ func (l *notchEveryLog) say(key, line string, now time.Time) {
 	if last, ok := l.last[key]; ok && now.Sub(last) < notchRejectLogEvery {
 		l.hidden[key]++
 		l.mu.Unlock()
-		return
+		return false
 	}
 	if hidden := l.hidden[key]; hidden > 0 {
 		line += fmt.Sprintf(" (%d more like it since the last such line)", hidden)
@@ -202,6 +202,7 @@ func (l *notchEveryLog) say(key, line string, now time.Time) {
 	} else {
 		log.Print(line)
 	}
+	return true
 }
 
 // refused writes why a hold of the talk keys opened no microphone.
