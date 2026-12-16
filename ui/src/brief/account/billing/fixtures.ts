@@ -26,6 +26,10 @@ export const BILLING_EXAMPLES = [
   "long-history",
   "lifetime",
   "lifetime-ended",
+  "lifetime-addons",
+  "double-base",
+  "double-base-ending",
+  "stranded",
 ] as const;
 export type BillingExample = (typeof BILLING_EXAMPLES)[number];
 export const BILLING_NOW = Date.parse("2026-10-13T12:00:00Z");
@@ -229,6 +233,77 @@ export function makeBillingFixture(
       summary.paymentMethods = [];
       break;
     }
+    case "lifetime-addons":
+      // A lifetime plan in use with Stripe add-ons stacked on it: no warning.
+      summary.subscription = {
+        ...summary.subscription!,
+        currentPeriodStart: null,
+        currentPeriodEnd: null,
+      };
+      summary.lifetime = {
+        active: true,
+        tier: 2,
+        changePlanUrl: "https://appsumo.example.test/account/products/",
+      };
+      summary.stripeManageable = true;
+      summary.stripeBase = false;
+      summary.coexistence = {
+        base: "lifetime",
+        lifetime: { tier: 2, state: "in_use" },
+        stripeBaseRenewal: null,
+        stripeAddOns: true,
+        stranded: false,
+      };
+      break;
+    case "double-base":
+    case "double-base-ending": {
+      // A Stripe base in use, the lifetime plan on hold: `lifetime` describes
+      // the plan in use, so it is null.
+      const ending = example === "double-base-ending";
+      if (ending) summary.subscription!.cancelAtPeriodEnd = true;
+      summary.lifetime = null;
+      summary.stripeManageable = true;
+      summary.stripeBase = true;
+      summary.coexistence = {
+        base: "stripe",
+        lifetime: { tier: 2, state: "on_hold" },
+        stripeBaseRenewal: {
+          status: "active",
+          renews: !ending,
+          cancelAtPeriodEnd: ending,
+          cancelAt: null,
+          currentPeriodEnd: summary.subscription!.currentPeriodEnd,
+          endsAt: ending ? summary.subscription!.currentPeriodEnd : null,
+          base: summary.plans[0]!,
+          addOns: [{ key: "tokens", name: "Extra tokens" }],
+          addOnsAlsoEnd: true,
+        },
+        stripeAddOns: true,
+        stranded: false,
+      };
+      break;
+    }
+    case "stranded":
+      // Stripe add-ons with no base left (the lifetime plan ended).
+      summary.plans = [
+        {
+          key: "tokens",
+          name: "Extra tokens",
+          quantity: 1,
+          prices: [{ unitAmount: 1500, currency: "EUR", interval: "month" }],
+        },
+      ];
+      summary.lifetime = null;
+      summary.stripeManageable = true;
+      summary.stripeBase = false;
+      summary.coexistence = {
+        base: "none",
+        lifetime: null,
+        stripeBaseRenewal: null,
+        stripeAddOns: true,
+        stranded: true,
+      };
+      break;
     case "undated-charge":
       summary.subscription!.currentPeriodEnd = null;
       summary.upcomingInvoice = {

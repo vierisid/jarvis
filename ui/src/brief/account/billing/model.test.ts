@@ -205,3 +205,77 @@ test("lifetime and stripeManageable are read when present, and absent reads as a
   summary.stripeManageable = "true" as unknown as boolean;
   expect(readableSummary(summary)!.stripeManageable).toBe(false);
 });
+
+test("stripeBase and coexistence are read when present, part by part, and absent reads as an older control plane", () => {
+  const plain = readableSummary(makeBillingFixture().billing.summary)!;
+  expect(plain.stripeBase).toBeNull();
+  expect(plain.coexistence).toBeNull();
+  const summary = makeBillingFixture("double-base-ending").billing.summary!;
+  expect(readableSummary(summary)).toMatchObject({
+    lifetime: null,
+    stripeBase: true,
+    coexistence: {
+      base: "stripe",
+      lifetime: { tier: 2, state: "on_hold" },
+      stripeBaseRenewal: {
+        renews: false,
+        endsAt: "2026-11-01T12:00:00Z",
+        base: { name: "Preview plan" },
+        addOns: [{ key: "tokens", name: "Extra tokens" }],
+        addOnsAlsoEnd: true,
+      },
+      stripeAddOns: true,
+      stranded: false,
+    },
+  });
+  // The real daemon parser and this reader agree on the wire shape.
+  const wire = {
+    ...summary,
+    coexistence: { ...summary.coexistence, base: "lifetime" },
+  };
+  const daemon = parseHostedBillingSummary(wire)!;
+  expect(readableSummary(daemon)!.coexistence).toEqual(
+    readableSummary(wire)!.coexistence,
+  );
+  const raw = summary as unknown as Record<string, unknown>;
+  const c = summary.coexistence as unknown as Record<string, unknown>;
+  const read = () => readableSummary(summary)!;
+  for (const bad of ["true", 1, null, undefined]) {
+    raw.stripeBase = bad;
+    expect(read().stripeBase).toBeNull();
+  }
+  raw.stripeBase = false;
+  expect(read().stripeBase).toBe(false);
+  // A malformed part drops alone; the summary never fails over it.
+  c.base = "appsumo";
+  c.lifetime = { tier: 1.5, state: "on_hold" };
+  c.stranded = "yes";
+  expect(read().coexistence).toMatchObject({
+    base: null,
+    lifetime: { tier: null, state: "on_hold" },
+    stranded: false,
+  });
+  c.lifetime = { tier: 2, state: "waiting" };
+  expect(read().coexistence!.lifetime).toBeNull();
+  c.stripeBaseRenewal = {
+    renews: true,
+    endsAt: "2026-11-01T12:00:00Z",
+    base: { key: "b" },
+    addOns: [{ key: "x" }, 7],
+    addOnsAlsoEnd: true,
+  };
+  expect(read().coexistence!.stripeBaseRenewal).toMatchObject({
+    renews: true,
+    endsAt: null,
+    base: null,
+    addOns: [],
+    addOnsAlsoEnd: false,
+  });
+  c.stripeBaseRenewal = { renews: "no" };
+  expect(read().coexistence!.stripeBaseRenewal).toBeNull();
+  for (const bad of ["x", 7, []]) {
+    raw.coexistence = bad;
+    expect(read().coexistence).toBeNull();
+  }
+  expect(read().plans.length).toBe(1);
+});

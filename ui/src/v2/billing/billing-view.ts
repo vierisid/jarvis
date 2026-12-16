@@ -64,6 +64,30 @@ export interface BillingLifetime {
   changePlanUrl: string | null;
 }
 
+/** A Stripe subscription holding a base, as `coexistence.stripeBaseRenewal` says. */
+export interface BillingStripeBaseRenewal {
+  status: string;
+  renews: boolean;
+  cancelAtPeriodEnd: boolean;
+  cancelAt: string | null;
+  currentPeriodEnd: string | null;
+  /** When it stops being the base: the date a lifetime plan on hold takes over. */
+  endsAt: string | null;
+  base: BillingPlan | null;
+  addOns: Array<{ key: string; name: string }>;
+  /** Stopping its renewal ends those add-ons too. */
+  addOnsAlsoEnd: boolean;
+}
+
+/** Which base is in use beside a lifetime plan (control plane: docs/BILLING.md "Wire contract"). */
+export interface BillingCoexistence {
+  base: "stripe" | "lifetime" | "none" | null;
+  lifetime: { tier: number | null; state: "in_use" | "on_hold" } | null;
+  stripeBaseRenewal: BillingStripeBaseRenewal | null;
+  stripeAddOns: boolean;
+  stranded: boolean;
+}
+
 export interface BillingSummary {
   account: { email: string };
   subscription: BillingSubscription | null;
@@ -72,6 +96,11 @@ export interface BillingSummary {
   lifetime?: BillingLifetime | null;
   /** A Stripe subscription the portal can act on exists. Absent reads false. */
   stripeManageable?: boolean;
+  /** A live Stripe subscription holds a BASE. Not a boolean (absent or null):
+   *  a control plane that predates it, whose rule `stripeManageable` decides. */
+  stripeBase?: boolean | null;
+  /** Which base is in use; null or absent from an older control plane. */
+  coexistence?: BillingCoexistence | null;
   plans: BillingPlan[];
   upcomingInvoice: { amountDueCents: number; currency: string; date: string | null } | null;
   paymentMethods: BillingPaymentMethod[] | null;
@@ -272,25 +301,124 @@ export interface LifetimeView {
   changePlanUrl: string | null;
   /** The line in place of that link, or null. */
   note: string | null;
-  /** A Stripe subscription is live next to the lifetime plan: say so, and offer its portal. */
+  /** A Stripe BASE is live next to the lifetime plan: warn about paying twice. */
   alsoStripe: string | null;
+  /** Stripe add-ons stack on the lifetime plan: say so, with no warning. */
+  addOns: string | null;
+  /** Offer "Manage Stripe subscription" (the portal home). */
+  manageStripe: boolean;
 }
+
+/** Whether the control plane sent the coexistence fields (2026-12-16 on). */
+export function knowsStripeBase(summary: BillingSummary): boolean {
+  return typeof summary.stripeBase === "boolean";
+}
+
+const ALSO_STRIPE =
+  "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both.";
 
 /** The plan card's lifetime state, or null for a Stripe plan (the hosting dashboard's PlanCard wording). */
 export function lifetimeView(summary: BillingSummary): LifetimeView | null {
   const l = summary.lifetime;
   if (!l) return null;
   const url = l.active && typeof l.changePlanUrl === "string" && /^https:\/\//.test(l.changePlanUrl) ? l.changePlanUrl : null;
+  const manageable = summary.stripeManageable === true;
+  // Paying twice needs a Stripe BASE beside the lifetime plan. A control plane
+  // that says which Stripe plans are live decides that (docs/BILLING.md: only
+  // when stripeBase AND coexistence.lifetime); an older one only knows that
+  // some Stripe subscription is live, and keeps the warning it always had.
+  const doubleBase = knowsStripeBase(summary)
+    ? summary.stripeBase === true && !!summary.coexistence?.lifetime
+    : manageable;
+  // Add-ons stack on the lifetime plan: the normal case, no warning.
+  const addOns =
+    knowsStripeBase(summary) && !doubleBase && manageable && summary.coexistence?.stripeAddOns === true
+      ? "Plus add-ons, billed monthly through Stripe."
+      : null;
   return {
     active: l.active,
     chip: l.active ? { tone: "ok", label: "Lifetime" } : { tone: "neutral", label: "Ended" },
     changePlanUrl: url,
     note: l.active && !url ? "Plan changes happen in your AppSumo account." : null,
-    alsoStripe:
-      summary.stripeManageable === true
-        ? "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both."
-        : null,
+    alsoStripe: doubleBase ? ALSO_STRIPE : null,
+    addOns,
+    manageStripe: doubleBase || (knowsStripeBase(summary) && manageable),
   };
+}
+
+/** "lifetime Tier 2 plan", or "lifetime plan" when the tier is not known. */
+function lifetimeName(tier: number | null | undefined): string {
+  return typeof tier === "number" && Number.isInteger(tier) ? `lifetime Tier ${tier} plan` : "lifetime plan";
+}
+
+/** "Tokens", "Disk and Tokens", "Disk, Seats and Tokens". */
+function listNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+export interface CoexistBanner {
+  tone: "warn" | "neutral" | "danger";
+  message: string;
+  /** Opens the account's billing page, where Stop renewal and adding a plan live. */
+  action: { label: string; link: keyof BillingLinks } | null;
+}
+
+/**
+ * The billing page's banner for a lifetime plan beside Stripe, or null
+ * (control plane: docs/APPSUMO.md "Lifetime plan beside Stripe"). Stripe wins
+ * the base, so a Stripe base renewing beside a lifetime plan is paid for while
+ * the lifetime plan waits (amber); one set to end hands over to the lifetime
+ * plan on a date (neutral); add-ons with no base at all need a hosting plan
+ * (red). Add-ons stacked on a lifetime plan are normal and get nothing here.
+ * Nothing changes from the brain: every action opens the account page.
+ * An older control plane sends no `coexistence`, and nothing shows.
+ */
+export function coexistBanner(summary: BillingSummary, now: number): CoexistBanner | null {
+  const c = summary.coexistence;
+  if (!c) return null;
+  if (c.stranded === true) {
+    return {
+      tone: "danger",
+      message: "**Your add-ons need a hosting plan.** Add one on your account's billing page to bring Pillow back.",
+      action: { label: "Add a hosting plan", link: "page" },
+    };
+  }
+  if (summary.stripeBase !== true || c.lifetime?.state !== "on_hold") return null;
+  const renewal = c.stripeBaseRenewal;
+  const life = lifetimeName(c.lifetime.tier);
+  const plan = renewal?.base?.name?.trim() || "a Stripe plan";
+  const addOns = renewal?.addOnsAlsoEnd ? listNames(renewal.addOns.map((a) => a.name)) : "";
+  // Without the renewal part, assume it renews: the warning is the safe side.
+  if (!renewal || renewal.renews) {
+    return {
+      tone: "warn",
+      message:
+        `You're paying for **${plan}**; your ${life} is on hold and takes over when it ends.` +
+        (addOns ? ` Stopping its renewal also ends ${addOns}, on the same subscription.` : ""),
+      action: { label: "Manage renewal", link: "page" },
+    };
+  }
+  const on = futureDate(renewal.endsAt, now);
+  return {
+    tone: "neutral",
+    message:
+      (on ? `Your ${life} takes over on **${on}**.` : `Your ${life} takes over when **${plan}** ends.`) +
+      (addOns ? ` ${addOns} end${renewal.addOns.length === 1 ? "s" : ""} with ${plan === "a Stripe plan" ? "it" : plan}.` : ""),
+    action: null,
+  };
+}
+
+/**
+ * A lifetime plan on hold while a Stripe base is in use: the summary's
+ * `lifetime` describes the plan IN USE, so it is null then, and the lifetime
+ * plan would vanish from the page. This line keeps it in sight. Null otherwise.
+ */
+export function heldLifetime(summary: BillingSummary): string | null {
+  const l = summary.coexistence?.lifetime;
+  if (summary.lifetime || l?.state !== "on_hold") return null;
+  const name = lifetimeName(l.tier);
+  return `Your ${name} from AppSumo is on hold while your Stripe plan is in use.`;
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
@@ -448,6 +576,9 @@ export function bannerFor(summary: BillingSummary, now: number): BannerView | nu
       };
     }
     case "canceling": {
+      // A Stripe base ending beside a lifetime plan on hold loses nothing:
+      // the lifetime plan takes over, and the Billing page says when.
+      if (summary.stripeBase === true && summary.coexistence?.lifetime?.state === "on_hold") return null;
       const end = futureDate(sub ? endsAt(sub) : null, now);
       return {
         tone: "neutral",
