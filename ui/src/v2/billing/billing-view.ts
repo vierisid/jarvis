@@ -341,6 +341,24 @@ function lifetimeWithAddOns(summary: BillingSummary): boolean {
   );
 }
 
+/**
+ * The Stripe base in use beside a lifetime plan on hold has its end scheduled
+ * (Stop renewal, or a cancel set for a date): the lifetime plan takes over then.
+ * Read from `stripeBaseRenewal`, or from the subscription when that part was
+ * unreadable. `at` is when, if known. Null when nothing is scheduled.
+ */
+export function heldTakeover(summary: BillingSummary): { at: string | null } | null {
+  if (!lifetimeOnHold(summary)) return null;
+  const renewal = summary.coexistence?.stripeBaseRenewal;
+  const sub = summary.subscription;
+  if (renewal) {
+    return renewal.cancelAtPeriodEnd || renewal.cancelAt || renewal.endsAt
+      ? { at: renewal.endsAt ?? renewal.cancelAt ?? (sub ? endsAt(sub) : null) }
+      : null;
+  }
+  return sub && (sub.cancelAtPeriodEnd || sub.cancelAt) ? { at: endsAt(sub) } : null;
+}
+
 /** The add-ons' next charge beside a lifetime plan, or null. */
 function addOnCharge(summary: BillingSummary): { amountDueCents: number; currency: string; date: string | null } | null {
   return lifetimeWithAddOns(summary) ? summary.upcomingInvoice ?? null : null;
@@ -367,7 +385,8 @@ export function lifetimeView(summary: BillingSummary): LifetimeView | null {
   // A Stripe subscription the portal can act on that is neither a live base
   // nor add-ons: a base past its grace that Stripe still retries. If a retry
   // succeeds it wins the base again and is charged, so say so.
-  const retrying = knows && manageable && !doubleBase && !withAddOns;
+  // Only when coexistence was read: an unreadable part says nothing about add-ons.
+  const retrying = knows && manageable && !doubleBase && !withAddOns && summary.coexistence != null;
   let addOns: string | null = null;
   if (withAddOns) {
     const next = summary.upcomingInvoice;
@@ -438,9 +457,9 @@ export function coexistBanner(summary: BillingSummary, now: number): CoexistBann
   const sameSub = addOns ? `the add-ons on the same Stripe subscription (${addOns})` : "";
   // Neutral only when an end is actually scheduled: a base that merely does
   // not renew right now (a failed payment) is still retried and may win again.
-  const scheduled = !!renewal && (renewal.cancelAtPeriodEnd || !!renewal.cancelAt || !!renewal.endsAt);
-  if (scheduled) {
-    const on = futureDate(renewal!.endsAt ?? renewal!.cancelAt, now);
+  const takeover = heldTakeover(summary);
+  if (takeover) {
+    const on = futureDate(takeover.at, now);
     return {
       tone: "neutral",
       message:
@@ -616,6 +635,14 @@ export function planMeta(summary: BillingSummary, now: number): string {
     case "past_due": {
       const grace = futureDate(sub.graceUntil, now);
       // Pillow keeps running either way: the lifetime plan takes over if it lapses.
+      const takeover = heldTakeover(summary);
+      if (takeover) {
+        // Stopped already: paying the failed charge is not the way out, so say what the notice says.
+        const end = futureDate(takeover.at, now);
+        return end
+          ? `Payment failed · ends **${end}** · your lifetime plan takes over then`
+          : "Payment failed · set to end · your lifetime plan takes over then";
+      }
       if (lifetimeOnHold(summary)) {
         return grace
           ? `Payment failed · your lifetime plan takes over if it stays unpaid after **${grace}**`
@@ -651,6 +678,8 @@ export function bannerFor(summary: BillingSummary, now: number): BannerView | nu
     case "past_due": {
       const grace = futureDate(sub?.graceUntil ?? null, now);
       // Beside a lifetime plan on hold Pillow keeps running: never say otherwise.
+      // Its end already scheduled, nothing needs the user (the page says when).
+      if (heldTakeover(summary)) return null;
       if (lifetimeOnHold(summary)) {
         return {
           tone: "warn",

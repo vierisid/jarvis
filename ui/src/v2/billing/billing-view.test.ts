@@ -5,6 +5,7 @@ import {
   coexistBanner,
   formatDate,
   heldLifetime,
+  heldTakeover,
   knowsStripeBase,
   lifetimeOnHold,
   billingState,
@@ -491,12 +492,17 @@ describe('a lifetime plan beside Stripe (coexistence)', () => {
     expect(coexistBanner(ending({ addOns: [{ key: 't', name: 'Tokens' }], addOnsAlsoEnd: true }), NOW)!.message).toBe(
       `Your lifetime Tier 2 plan takes over on **${formatDate(ENDS)}**. The add-ons on the same Stripe subscription (Tokens) end then too.`,
     );
-    expect(coexistBanner(ending({ endsAt: null }), NOW)!.message).toBe('Your lifetime Tier 2 plan takes over when **Base** ends.');
+    // No end date on the wire: the subscription's own end, the date the card shows.
+    expect(coexistBanner(ending({ endsAt: null }), NOW)!.message).toBe(`Your lifetime Tier 2 plan takes over on **${formatDate(ENDS)}**.`);
     expect(coexistBanner(ending({ endsAt: '2026-09-01T00:00:00.000Z' }), NOW)!.message).toBe(
       'Your lifetime Tier 2 plan takes over when **Base** ends.',
     );
+    // No date anywhere: the plan is named instead.
+    const undated = (rOver: Partial<BillingStripeBaseRenewal>) =>
+      coexistBanner({ ...ending(rOver), subscription: sub({ cancelAtPeriodEnd: true, currentPeriodEnd: null }) }, NOW)!.message;
+    expect(undated({ endsAt: null })).toBe('Your lifetime Tier 2 plan takes over when **Base** ends.');
     // A nameless base, add-ons ending: nothing points back at the lifetime plan.
-    expect(coexistBanner(ending({ base: null, endsAt: null, addOns: [{ key: 't', name: 'Tokens' }], addOnsAlsoEnd: true }), NOW)!.message).toBe(
+    expect(undated({ base: null, endsAt: null, addOns: [{ key: 't', name: 'Tokens' }], addOnsAlsoEnd: true })).toBe(
       'Your lifetime Tier 2 plan takes over when **your Stripe plan** ends. The add-ons on the same Stripe subscription (Tokens) end then too.',
     );
   });
@@ -529,6 +535,40 @@ describe('a lifetime plan beside Stripe (coexistence)', () => {
     // A plain past_due Stripe plan keeps its copy.
     const plain = { ...s, coexistence: null, stripeBase: false };
     expect(bannerFor(plain, NOW)!.message).toContain('to keep Pillow running');
+  });
+
+  test('past_due with its renewal already stopped: one message everywhere, the lifetime plan takes over on the date', () => {
+    const s = doubleBase(
+      { stripeBaseRenewal: renewal({ status: 'past_due', renews: false, cancelAtPeriodEnd: true, endsAt: ENDS }) },
+      { subscription: sub({ status: 'past_due', cancelAtPeriodEnd: true, graceUntil: GRACE }) },
+    );
+    expect(coexistBanner(s, NOW)!.tone).toBe('neutral');
+    expect(coexistBanner(s, NOW)!.message).toBe(`Your lifetime Tier 2 plan takes over on **${formatDate(ENDS)}**.`);
+    // No "update it to keep that plan" beside a plan the user stopped.
+    expect(bannerFor(s, NOW)).toBeNull();
+    expect(planMeta(s, NOW)).toBe(`Payment failed · ends **${formatDate(ENDS)}** · your lifetime plan takes over then`);
+    expect(heldTakeover(s)).toEqual({ at: ENDS });
+  });
+
+  test('an unreadable renewal part on a canceling subscription falls back to the subscription: neutral, like the card', () => {
+    const s = doubleBase({ stripeBaseRenewal: null }, { subscription: sub({ cancelAtPeriodEnd: true }) });
+    expect(heldTakeover(s)).toEqual({ at: ENDS });
+    expect(coexistBanner(s, NOW)).toEqual({
+      tone: 'neutral',
+      message: `Your lifetime Tier 2 plan takes over on **${formatDate(ENDS)}**.`,
+      actions: [],
+    });
+    expect(planMeta(s, NOW)).toBe(`Ends **${formatDate(ENDS)}** · your lifetime plan takes over then`);
+    // A cancel set for a date, read from the subscription.
+    const at = '2026-09-25T00:00:00.000Z';
+    expect(heldTakeover(doubleBase({ stripeBaseRenewal: null }, { subscription: sub({ cancelAt: at }) }))).toEqual({ at });
+    // Unreadable and renewing: still amber.
+    expect(coexistBanner(doubleBase({ stripeBaseRenewal: null }), NOW)!.tone).toBe('warn');
+  });
+
+  test('stripeBase false with coexistence unreadable: no "still trying to charge you" line', () => {
+    const s = lifetimeAddOns({ coexistence: null });
+    expect(lifetimeView(s)).toMatchObject({ alsoStripe: null, addOns: null, manageStripe: true });
   });
 
   test('stranded add-ons: red, a hosting plan is needed, opens the billing page', () => {

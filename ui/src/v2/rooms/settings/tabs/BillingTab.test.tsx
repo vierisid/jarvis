@@ -358,9 +358,9 @@ test("a past_due Stripe base beside a lifetime plan on hold: amber, a failed pay
   expect(host.textContent).not.toContain("stays online");
   expect(planCard().textContent).toContain(`Payment failed · your lifetime plan takes over if it stays unpaid after ${formatDate(grace)}`);
   expect(buttons(n)).toEqual(["Update card", "Manage renewal"]);
-  // The plan card's Update card is no longer the primary push.
-  const cardUpdate = [...planCard().querySelectorAll("button")].find((b) => b.textContent?.trim() === "Update card")!;
-  expect(cardUpdate.classList.contains("bl-btn--pri")).toBe(false);
+  // "Update card" once: on the notice, not again on the plan card.
+  expect(buttons().filter((b) => b === "Update card")).toHaveLength(1);
+  expect(buttons(planCard())).not.toContain("Update card");
   await click("Update card", n);
   await click("Manage renewal", n);
   expect(opened).toEqual([LINKS.paymentMethod, LINKS.page]);

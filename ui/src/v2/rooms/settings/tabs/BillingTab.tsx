@@ -203,7 +203,10 @@ function Live({
       case "past_due":
         return (
           <>
-            <button className={onHold ? "bl-btn" : "bl-btn bl-btn--pri"} onClick={() => open(links.paymentMethod)}>Update card</button>
+            {/* The coexistence notice above already offers it: once per page. */}
+            {!coexist?.actions.some((x) => x.link === "paymentMethod") && (
+              <button className={onHold ? "bl-btn" : "bl-btn bl-btn--pri"} onClick={() => open(links.paymentMethod)}>Update card</button>
+            )}
             <button className="bl-btn" onClick={() => open(links.manage)}>View invoices</button>
           </>
         );
