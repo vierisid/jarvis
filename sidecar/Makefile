@@ -40,7 +40,10 @@ ifneq ($(GO_MOD_VERSION),)
 ifeq ($(shell [ "$(GO_LOCAL_MINOR)" -ge 27 ] 2>/dev/null && echo newer),newer)
 GOTOOLCHAIN := go$(GO_MOD_VERSION)
 export GOTOOLCHAIN
+# Said only for goals that run go (not clean, nor packaging a built binary).
+ifneq ($(filter-out clean app-macos app-macos-installer dmg-installer manifest manifest-installer build-ocr-helper set-version,$(or $(MAKECMDGOALS),all)),)
 $(info Go 1.$(GO_LOCAL_MINOR) would stamp the binary macOS 13; building with go$(GO_MOD_VERSION) from go.mod. Set GOTOOLCHAIN to choose.)
+endif
 endif
 endif
 endif

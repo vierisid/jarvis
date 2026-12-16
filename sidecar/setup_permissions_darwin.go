@@ -198,7 +198,7 @@ func setupRequestPermission(name string) {
 	case "accessibility":
 		C.setup_ax_request()
 	case "automation":
-		setupRequestAutomation()
+		setupAskAutomation()
 	}
 }
 
@@ -252,16 +252,18 @@ func setupAutomationStatus() (string, []permissionApp) {
 // does not stack macOS's windows.
 var setupAutomationAsking atomic.Bool
 
-// setupRequestAutomation asks macOS, for each supported browser that is
+// setupAskAutomation asks macOS, for each supported browser that is
 // running, whether Jarvis may send it Apple events: macOS shows its own
 // window for each the person has not answered. Each question waits for its
 // answer, so they are asked one after another on a goroutine of their own
 // and this returns at once, like every other request. A browser that is not
 // running cannot be asked (macOS's rule): it is asked the first time the
 // notch asks it which page it is on.
-func setupRequestAutomation() {
+//
+// It reports whether a round started: false when one is already running.
+func setupAskAutomation() bool {
 	if !setupAutomationAsking.CompareAndSwap(false, true) {
-		return
+		return false
 	}
 	go func() {
 		defer setupAutomationAsking.Store(false)
@@ -278,6 +280,7 @@ func setupRequestAutomation() {
 			log.Printf("[setup] Automation (Apple events): no supported browser is running, so none could be asked; open the browser and ask again")
 		}
 	}()
+	return true
 }
 
 // setupPaneURLs maps wizard rows to System Settings deep links.

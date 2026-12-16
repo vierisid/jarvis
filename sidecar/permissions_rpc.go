@@ -66,16 +66,15 @@ func automationNoBrowser(apps []permissionApp) bool {
 	return true
 }
 
-// automationToAsk is the browsers that are open and not yet asked, and not
-// asked already by whoever keeps asked (which it marks): for asking by
-// default, once each.
+// automationToAsk is the browsers that are open, not answered, and not yet
+// in asked: for asking by default, once each. The caller marks them asked
+// only once a round of questions really started (setupAskAutomation).
 func automationToAsk(apps []permissionApp, asked map[string]bool) []string {
 	var fresh []string
 	for _, app := range apps {
 		if app.Status != "undetermined" || asked[app.Name] {
 			continue
 		}
-		asked[app.Name] = true
 		fresh = append(fresh, app.Name)
 	}
 	return fresh

@@ -68,10 +68,16 @@ func runOnboarding(cfg *SidecarConfig) {
 		// asked is asked by the wizard itself, once, and the person only
 		// answers macOS's own window. A closed one is asked the first time
 		// the notch looks at it.
-		ask := len(automationToAsk(apps, autoAsked)) > 0
+		fresh := automationToAsk(apps, autoAsked)
 		permMu.Unlock()
-		if ask {
-			setupRequestPermission("automation")
+		// Marked asked only when a round of questions really started: one
+		// already running (an unanswered window) skips this ask.
+		if len(fresh) > 0 && setupAskAutomation() {
+			permMu.Lock()
+			for _, name := range fresh {
+				autoAsked[name] = true
+			}
+			permMu.Unlock()
 			automationReads.forget()
 		}
 	}

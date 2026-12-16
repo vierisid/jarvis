@@ -366,6 +366,12 @@ func TestAutomationIsAskedByDefaultOnceForEachOpenBrowser(t *testing.T) {
 	if got := automationToAsk(apps, asked); len(got) != 1 || got[0] != "Google Chrome" {
 		t.Fatalf("first look: %v", got)
 	}
+	// A round that did not start (one already running) marks nothing, so
+	// the browser is asked on a later look.
+	if got := automationToAsk(apps, asked); len(got) != 1 {
+		t.Fatalf("not marked, so still to ask: %v", got)
+	}
+	asked["Google Chrome"] = true
 	if got := automationToAsk(apps, asked); len(got) != 0 {
 		t.Fatalf("asked again: %v", got)
 	}
