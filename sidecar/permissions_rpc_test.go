@@ -382,6 +382,18 @@ func TestAutomationIsAskedByDefaultOnceForEachOpenBrowser(t *testing.T) {
 	}
 }
 
+func TestAutomationNeedsPaneOnlyWhenNobodyIsLeftToAsk(t *testing.T) {
+	if !automationNeedsPane([]permissionApp{{Status: "denied"}, {Status: "not_running"}}) {
+		t.Fatal("a refusal and nobody to ask: the pane")
+	}
+	if automationNeedsPane([]permissionApp{{Status: "denied"}, {Status: "undetermined"}}) {
+		t.Fatal("one refused, one open and unasked: ask first")
+	}
+	if automationNeedsPane([]permissionApp{{Status: "granted"}}) || automationNeedsPane(nil) {
+		t.Fatal("nothing refused")
+	}
+}
+
 func TestAutomationNoBrowser(t *testing.T) {
 	if automationNoBrowser(nil) {
 		t.Fatal("nothing known is not \"no browser\"")

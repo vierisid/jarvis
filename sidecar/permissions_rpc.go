@@ -66,6 +66,22 @@ func automationNoBrowser(apps []permissionApp) bool {
 	return true
 }
 
+// automationNeedsPane: some browser was refused and none that is open is
+// waiting to be asked, so the only thing left to offer is the switch in
+// System Settings.
+func automationNeedsPane(apps []permissionApp) bool {
+	refused := false
+	for _, app := range apps {
+		switch app.Status {
+		case "undetermined":
+			return false
+		case "denied":
+			refused = true
+		}
+	}
+	return refused
+}
+
 // automationToAsk is the browsers that are open, not answered, and not yet
 // in asked: for asking by default, once each. The caller marks them asked
 // only once a round of questions really started (setupAskAutomation).
@@ -365,9 +381,11 @@ func handleSystemRequestPermission(params map[string]any) (*RPCResult, error) {
 
 	mode := setupPermissionGrant(name)
 	// A browser that was refused is never asked again by macOS: the only
-	// way left is its switch in System Settings, so that list is opened.
+	// way left is its switch in System Settings, so that list is opened. But
+	// only once no open browser is still waiting to be asked: those are
+	// asked first.
 	if name == "automation" && mode == grantPrompt {
-		if status, _ := automationReads.get(time.Now()); status == "denied" {
+		if _, apps := automationReads.get(time.Now()); automationNeedsPane(apps) {
 			mode = grantPane
 		}
 	}

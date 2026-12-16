@@ -318,7 +318,7 @@ describe("autoRequestable", () => {
   });
 
   test("never one already answered, off macOS, or unbundled", () => {
-    expect(autoRequestable(report("darwin", [{ ...AUTOMATION_ROW, status: "denied" }]))).toEqual([]);
+    expect(autoRequestable(report("darwin", [{ ...AUTOMATION_ROW, status: "denied", apps: [{ name: "Google Chrome", status: "denied" }] }]))).toEqual([]);
     expect(autoRequestable(report("darwin", [{ ...AUTOMATION_ROW, status: "granted" }]))).toEqual([]);
     expect(autoRequestable(report("linux", [AUTOMATION_ROW]))).toEqual([]);
     expect(autoRequestable(report("darwin", [AUTOMATION_ROW], false))).toEqual([]);
@@ -358,5 +358,22 @@ describe("the automation row's states", () => {
     expect(row.waitingFor).toBeUndefined();
     expect(row.grant).toBe("prompt");
     expect(allSettled(rows)).toBe(false);
+  });
+});
+
+describe("browsers in mixed states", () => {
+  const mixed: PermRow = { name: "automation", status: "denied", grant: "prompt",
+    apps: [{ name: "Google Chrome", status: "denied" }, { name: "Safari", status: "undetermined" }] };
+
+  test("one refused and one open and unasked: the open one is still asked by itself", () => {
+    expect(autoRequestable(report("darwin", [mixed]))).toEqual(["automation"]);
+  });
+
+  test("the row offers Allow while one is waiting to be asked, the switch once none is", () => {
+    const row = displayRows(report("darwin", [mixed])).find((r) => r.name === "automation")!;
+    expect(row.grant).toBe("prompt");
+    expect(row.actionable).toBe(true);
+    const settled = { ...mixed, apps: [{ name: "Google Chrome", status: "denied" as const }, { name: "Safari", status: "granted" as const }] };
+    expect(displayRows(report("darwin", [settled])).find((r) => r.name === "automation")!.grant).toBe("pane");
   });
 });

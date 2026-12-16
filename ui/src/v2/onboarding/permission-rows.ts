@@ -176,7 +176,10 @@ export function displayRows(report: PermReport): DisplayRow[] {
     // that list when asked for a refused row).
     const noBrowser = name === "automation" && row.status !== "granted" && row.status !== "denied"
       && (row.apps ?? []).length > 0 && (row.apps ?? []).every((a) => a.status === "not_running");
-    const grant: PermGrant = name === "automation" && row.status === "denied" && row.grant === "prompt" ? "pane" : row.grant;
+    // A browser refused, and none open still waiting to be asked: only the
+    // switch in System Settings is left. With one waiting, Allow asks it.
+    const waitingToAsk = (row.apps ?? []).some((a) => a.status === "undetermined");
+    const grant: PermGrant = name === "automation" && row.status === "denied" && row.grant === "prompt" && !waitingToAsk ? "pane" : row.grant;
     const actionable = grant !== "none" && !noBrowser;
     const hasState = row.status !== "na";
     // Nothing to show and nothing to do. This is every row on Linux, and three
@@ -237,13 +240,15 @@ export function requestFeedback(result: PermRequestResult | null, label: string)
  * own window and the person still answers it; this only spares the click
  * that would open it. Only while a browser is open and has not been asked
  * (an app that is not running cannot be asked), and only on a machine that
- * can hold a grant (bundled). Never one already answered: a refusal is not
- * asked again from here.
+ * can hold a grant (bundled). Never a browser already answered: macOS does
+ * not ask again after a refusal, and the asking skips those.
  */
 export function autoRequestable(report: PermReport | null): string[] {
   if (!report || !report.available || report.platform !== "darwin" || report.bundled === false) return [];
   const row = report.permissions.find((p) => p.name === "automation");
-  if (!row || row.grant !== "prompt" || row.status !== "undetermined") return [];
+  // By browser, not by the row: with one refused and another open and not
+  // yet asked, the row reads "denied" and the other is still asked.
+  if (!row || row.grant !== "prompt" || row.status === "granted" || row.status === "na") return [];
   return row.apps?.some((a) => a.status === "undetermined") ? ["automation"] : [];
 }
 
