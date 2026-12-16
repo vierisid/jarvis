@@ -111,7 +111,10 @@ static char *jarvis_where_title(int pid) {
 import "C"
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -133,8 +136,9 @@ var (
 // How each browser is asked which page its front window is on. The names are
 // written here, not taken from the system, so nothing that came from outside
 // is ever put into a script. Firefox has no such question to answer. The
-// first time a browser is asked, the Mac asks the person whether Jarvis may:
-// to be seen in pass 14.
+// first time a browser is asked, the Mac asks the person whether Jarvis may
+// (the Automation permission): that question is given notchSiteFirstAsk to be
+// answered, and the setup can ask it beforehand (setup_permissions_darwin.go).
 var darwinSiteScripts = map[string]string{
 	"safari":         `tell application "Safari" to get URL of front document`,
 	"google chrome":  `tell application "Google Chrome" to get URL of active tab of front window`,
@@ -145,16 +149,41 @@ var darwinSiteScripts = map[string]string{
 	"arc":            `tell application "Arc" to get URL of active tab of front window`,
 }
 
+// darwinSiteAsked is how each browser's questions have gone (notch_site_ask.go).
+var darwinSiteAsked notchSiteAsker
+
 // darwinBrowserSite is the site a browser's front window is on, or "". Only
-// the site is kept of what the browser answers (notch_site.go).
+// the site is kept of what the browser answers (notch_site.go). Why a browser
+// did not answer is written in the log once each time it changes. On a
+// goroutine of its own (darwinWhereSite): the first question can wait for
+// the person to answer macOS's consent window.
 func darwinBrowserSite(app string) string {
 	script, ok := darwinSiteScripts[notchAppKey(app)]
 	if !ok {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), darwinSiteAsked.timeout(app))
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "osascript", "-e", script).Output()
+	cmd := exec.CommandContext(ctx, "osascript", "-e", script)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	reason, detail := notchSiteOK, ""
+	if err != nil {
+		code := -1
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			code = exit.ExitCode()
+		}
+		reason, detail = notchSiteClassify(ctx.Err() == context.DeadlineExceeded, code, stderr.String())
+		if code == -1 && reason == notchSiteOther {
+			// It did not run at all: what Go says is about osascript, not a page.
+			detail = "osascript did not run: " + err.Error()
+		}
+	}
+	if line := darwinSiteAsked.record(app, reason, detail); line != "" {
+		log.Print(line)
+	}
 	if err != nil {
 		return ""
 	}
