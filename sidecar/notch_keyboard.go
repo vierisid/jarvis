@@ -427,3 +427,68 @@ func (kb *notchKeyboard) close() {
 	}
 	kb.reset()
 }
+
+// The keys' watchdog, for a platform that hears the keys from a tap (the
+// Mac). The tap is the only source the keys trust, but a tap can miss
+// changes: a filter in front of it swallows the keyboard's own events and
+// posts its own (which the tap drops), its queue overflows while its thread
+// is busy, or its thread stops serving it. Then the keys believe the pair is
+// still down after it came up (every later press changes nothing: "heard
+// once, then never again"), or hear nothing at all. The watchdog looks at the
+// keyboard's own state, which no program can post, a few times a second, and
+// when it has disagreed with what the keys believe for notchKeysWatchdogAfter
+// it puts the keys right from it, and says so.
+const (
+	notchKeysWatchdogEvery = 100 * time.Millisecond
+	notchKeysWatchdogAfter = 300 * time.Millisecond
+)
+
+// notchKeysWatchdog is the deciding half, with no platform in it.
+type notchKeysWatchdog struct {
+	since time.Time // when the disagreement began; zero while they agree
+}
+
+// step takes the keyboard's state and what the keys believe, and reports
+// whether to put the keys right now.
+func (w *notchKeysWatchdog) step(now time.Time, keyboard, believed notchMods) bool {
+	if keyboard == believed {
+		w.since = time.Time{}
+		return false
+	}
+	if w.since.IsZero() {
+		w.since = now
+		return false
+	}
+	if now.Sub(w.since) < notchKeysWatchdogAfter {
+		return false
+	}
+	w.since = time.Time{}
+	return true
+}
+
+// believed is which modifiers the keys believe are down.
+func (kb *notchKeyboard) believed() notchMods {
+	kb.mu.Lock()
+	defer kb.mu.Unlock()
+	return kb.engine.mods
+}
+
+// watchdogStep is one look of the watchdog: keyboard and esc are the
+// keyboard's own state. It reports whether the keys were put right.
+func (kb *notchKeyboard) watchdogStep(w *notchKeysWatchdog, now time.Time, keyboard notchMods, esc bool) bool {
+	believed := kb.believed()
+	if !w.step(now, keyboard, believed) {
+		return false
+	}
+	talk := kb.engine.pairs.Talk.mask()
+	what := "the modifiers"
+	switch {
+	case believed&talk == talk && keyboard&talk != talk:
+		what = "the talk pair coming up"
+	case believed&talk != talk && keyboard&talk == talk:
+		what = "the talk pair going down"
+	}
+	kb.recovered.say("watchdog", fmt.Sprintf("[notch] keys: the keyboard tap missed %s for %v; the keys were put right from the keyboard's own state", what, notchKeysWatchdogAfter), now)
+	kb.resync(keyboard, esc)
+	return true
+}

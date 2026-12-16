@@ -371,6 +371,46 @@ import (
 // The keyboard the tap feeds. One notch per process, so one of these.
 var notchTapKeyboard atomic.Pointer[notchKeyboard]
 
+// notchTapHeld: the tap is held off (notchKeysTapHold), and the watchdog
+// leaves the keys alone meanwhile: the hold puts them right when it ends.
+var notchTapHeld atomic.Bool
+
+// notchKeysWatchdogStart looks at the keyboard's own state beside the tap
+// and puts the keys right when the tap missed a change (notch_keyboard.go,
+// notchKeysWatchdog). The function it returns ends it and waits for it.
+func notchKeysWatchdogStart(kb *notchKeyboard) (stop func()) {
+	quit := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(notchKeysWatchdogEvery)
+		defer ticker.Stop()
+		var w notchKeysWatchdog
+		for {
+			select {
+			case <-quit:
+				return
+			case now := <-ticker.C:
+				if notchTapKeyboard.Load() != kb || notchTapHeld.Load() {
+					w = notchKeysWatchdog{}
+					continue
+				}
+				var mods, esc C.int
+				var downs C.uint
+				C.jarvis_notch_keys_now(&mods, &downs, &esc)
+				kb.watchdogStep(&w, now, notchMods(mods), esc != 0)
+			}
+		}
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			close(quit)
+			<-done
+		})
+	}
+}
+
 // notchTapMu is held while the tap is put in, taken out, or held off, so that
 // it is not taken out from under a goroutine that is holding it off. Put in
 // and taken out on the input thread, held off by the pulse's goroutine. The
@@ -425,6 +465,7 @@ func notchKeysHardware() (notchMods, bool, bool) {
 // is down now and only what differs is put right (notchKeyboard.resync): a
 // hold that was not needed does not end somebody's talking.
 func notchKeysTapHold(hold bool) {
+	notchTapHeld.Store(hold)
 	notchTapMu.Lock()
 	C.jarvis_notch_tap_hold(boolToCInt(hold))
 	notchTapMu.Unlock()
@@ -589,6 +630,10 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 	kb.escHook.Store(&ask)
 	notchTapEsc.Store(settle)
 	var look func() // the looking, when the tap was refused; input thread only
+	// The watchdog beside the tap, from the start: it does nothing while
+	// the tap and the keyboard agree, and nothing after the tap was refused
+	// (the keyboard is then looked at instead, and the tap feeds nothing).
+	watchdogStop := notchKeysWatchdogStart(kb)
 	notchInput.Do(func() {
 		if notchTapKeyboard.Load() != kb {
 			// Stopped before it was put in.
@@ -618,6 +663,8 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 			notchTapKeyboard.CompareAndSwap(kb, nil)
 			kb.escHook.Store(nil)
 			notchTapEsc.CompareAndSwap(settle, nil)
+			// Off the main thread's way: it only waits for its own goroutine.
+			go watchdogStop()
 			notchInput.Do(func() {
 				notchTapMu.Lock()
 				C.jarvis_notch_tap_stop()
