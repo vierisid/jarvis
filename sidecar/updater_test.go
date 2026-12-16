@@ -468,6 +468,7 @@ func TestUpdaterPackageManagerApply(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	f.waitSettled(t)
+	waitHandedOff(t, f)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.pmArgs) != 1 || strings.Join(f.pmArgs[0], " ") != "bun add -g @usejarvis/sidecar@0.10.0" {
