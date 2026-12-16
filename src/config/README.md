@@ -93,6 +93,15 @@ usejarvis_billing:
   `invoiceLink` in `daemon/hosted-billing.ts`), where the account page fetches
   a fresh link. The summary's stored `invoiceUrl` / `invoicePdfUrl` expire
   about 30 days after the charge, so they are no longer opened.
+- **A lifetime plan beside Stripe.** The summary's `stripeBase` and
+  `coexistence` say which base is in use (Stripe wins the base; add-ons
+  stack). The page warns about paying twice only when a Stripe BASE sits
+  beside a lifetime plan (amber while it renews, neutral once it is set to end
+  and the lifetime plan takes over, red for add-ons with no base), shows add-ons
+  on a lifetime plan with no warning, and keeps a lifetime plan on hold in
+  sight. Stop renewal needs the account session, so its action opens
+  `page_url`. A control plane without the fields keeps the older rule
+  (`stripeManageable` alone).
 - **File-authoritative** like `usejarvis_ai`: re-read on SIGHUP and
   `POST /api/config/reload` (`reloadUsejarvisBillingBlock`).
 - `GET /api/billing` serves the parsed summary and the links to the UI, and
