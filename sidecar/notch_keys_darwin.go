@@ -404,9 +404,19 @@ func notchTapSeen(kind, mods int) bool {
 		return kb.escRepeat()
 	case 6:
 		// Dropped by the tap: only written down (notchKeyboard.posted).
-		kb.posted(notchMods(mods))
+		kb.posted(notchMods(mods), notchKeysHardware)
 	}
 	return false
+}
+
+// notchKeysHardware is the keyboard's own state, which no program can post
+// (the HID state): for putting the keys right after a program posted the
+// pair's release (notchKeyboard.posted).
+func notchKeysHardware() (notchMods, bool, bool) {
+	var mods, esc C.int
+	var downs C.uint
+	C.jarvis_notch_keys_now(&mods, &downs, &esc)
+	return notchMods(mods), esc != 0, true
 }
 
 // notchKeysTapHold holds the keyboard tap off while the main thread stands

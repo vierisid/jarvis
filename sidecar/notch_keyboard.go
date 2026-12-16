@@ -33,6 +33,8 @@ type notchKeyboard struct {
 	escHook notchKeyboardEsc
 	// Why talk presses were not taken, said in the log at a bounded rate.
 	rejects notchRejectLog
+	// When the keys were put right from the keyboard's own state.
+	recovered notchEveryLog
 }
 
 // notchRejectLog writes why a press of the talk pair was not taken: the
@@ -212,6 +214,13 @@ func (kb *notchKeyboard) now() int64 { return time.Since(kb.start).Milliseconds(
 // before the key goes anywhere. It reports whether to keep the key from the
 // app in front.
 func (kb *notchKeyboard) key(kind notchKeyKind, mods notchMods) (swallow bool) {
+	return kb.feed(kind, mods, true)
+}
+
+// feed is key, and says whether a press not taken is written down: not for
+// the keys being put right after keys came and went unseen (resync), where
+// the "press" is only the correction.
+func (kb *notchKeyboard) feed(kind notchKeyKind, mods notchMods, sayRejects bool) (swallow bool) {
 	if kind == notchKeyEscDown || kind == notchKeyEscUp {
 		// An Esc taken, or let go, changes whether the next can be kept.
 		defer kb.escMayChange()
@@ -244,22 +253,47 @@ func (kb *notchKeyboard) key(kind notchKeyKind, mods notchMods) (swallow bool) {
 	if look != nil {
 		look.Keys(armed)
 	}
-	kb.rejects.note(v.Rejected, v.HeldMs, time.Now())
+	if sayRejects {
+		kb.rejects.note(v.Rejected, v.HeldMs, time.Now())
+	}
 	kb.act(v)
 	return v.Swallow || taken
 }
 
 // posted is the platform saying it dropped a change of the modifiers that a
 // program posted rather than the keyboard (the Mac's tap does: only a person
-// talks to the notch). It is not fed to the keys; when it held the talk pair,
-// it is written down as a press not taken, so that a program that re-posts
-// the modifiers it filters can be seen in the log.
-func (kb *notchKeyboard) posted(mods notchMods) {
+// talks to the notch). It is never fed to the keys. It is written down:
+//
+//   - when it held the talk pair: a program pressing the pair is not heard;
+//   - when the keys believe the pair is down and it lifts the pair: a filter
+//     swallowed the keyboard's own release and posted its own, so the keys
+//     would stay "held" for good, and every later press would change
+//     nothing. That is the shape of "heard once, then never again".
+//
+// In the second case the keyboard itself is asked (hardware: the state of
+// the keys as the keyboard has them, which no program can post; nil where
+// there is none). Only when it agrees that the pair is up are the keys put
+// right from it, exactly as after a held-off watch (resync): what a program
+// posted is never what decides.
+func (kb *notchKeyboard) posted(mods notchMods, hardware func() (mods notchMods, esc bool, ok bool)) {
 	kb.mu.Lock()
 	talk := kb.engine.pairs.Talk.mask()
+	believed := kb.engine.mods
 	kb.mu.Unlock()
-	if mods&talk == talk {
+	switch {
+	case mods&talk == talk:
 		kb.rejects.note(notchRejectPosted, 0, time.Now())
+	case believed&talk == talk:
+		kb.rejects.note(notchRejectPostedRelease, 0, time.Now())
+		if hardware == nil {
+			return
+		}
+		hw, esc, ok := hardware()
+		if !ok || hw&talk == talk {
+			return
+		}
+		kb.recovered.say("posted-release", "[notch] keys: the keyboard says the pair is up: the keys were put right from it", time.Now())
+		kb.resync(hw, esc)
 	}
 }
 
@@ -352,10 +386,10 @@ func (kb *notchKeyboard) resync(mods notchMods, escDown bool) {
 	// Mac's Esc tap would stay on.
 	escStale := !escDown && kb.escHeldAnywhere()
 	if !sameMods {
-		kb.key(notchKeyModifiers, mods)
+		kb.feed(notchKeyModifiers, mods, false)
 	}
 	if escStale {
-		kb.key(notchKeyEscUp, mods)
+		kb.feed(notchKeyEscUp, mods, false)
 	}
 }
 

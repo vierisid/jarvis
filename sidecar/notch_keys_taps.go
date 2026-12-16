@@ -32,8 +32,12 @@ type notchOtherTap struct {
 	AvgUsec, MaxUsec float64
 }
 
-// An average above this keeps a held pair from being seen as held: the hold
-// is notchTalkHoldMs.
+// An average above this is slow enough to be suspicious, and is warned of.
+// Latency alone does not lose a hold (a listen-only tap downstream sees the
+// key going down and coming up equally late); the risk is what a filter this
+// slow also does: swallow events, post its own, or get switched off by the
+// system. The average is the system's own and one stuck event can inflate
+// it, hence "may not be heard".
 const notchOtherTapSlowUsec = 50_000
 
 // notchParseOtherTaps reads the platform's listing: one tap a line,

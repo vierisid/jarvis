@@ -88,7 +88,7 @@ func (a notchKeyAction) String() string {
 }
 
 // notchTalkReject is why a press of the talk pair was not taken, for one
-// line in the log (notchKeyboard.noteReject). Only the reason: never which
+// line in the log (notchRejectLog.note). Only the reason: never which
 // key, and never a key that is not a modifier.
 type notchTalkReject uint8
 
@@ -106,6 +106,10 @@ const (
 	// The pair was in a modifier change that a program posted, not one from
 	// the keyboard (the Mac's tap drops those: only a person talks).
 	notchRejectPosted
+	// The keys believed the pair down, and a program posted its release:
+	// the keyboard's own release was never seen. Left there, the keys would
+	// stay "held" and the next press would change nothing.
+	notchRejectPostedRelease
 )
 
 func (r notchTalkReject) String() string {
@@ -120,6 +124,8 @@ func (r notchTalkReject) String() string {
 		return "the press was already spent (let every key up first)"
 	case notchRejectPosted:
 		return "the change came from another program, not the keyboard"
+	case notchRejectPostedRelease:
+		return "another program posted the pair's release; the keyboard's own release was not seen"
 	}
 	return ""
 }
@@ -293,7 +299,10 @@ func (k *notchKeys) wake(v *notchKeyVerdict) {
 
 // lose ends whatever this press of the modifiers was becoming.
 func (k *notchKeys) lose(v *notchKeyVerdict) {
-	if k.talking || (k.talkAt != 0 && !k.spent) {
+	// Only a press that had not become talking: talking ended by another
+	// key (a slip, or Esc throwing a line away) is a cancel, not a press
+	// that was not heard.
+	if !k.talking && k.talkAt != 0 && !k.spent {
 		v.Rejected = notchRejectOtherKey
 	}
 	if k.talking {
@@ -339,7 +348,6 @@ func (k *notchKeys) modifiers(ev notchKeyEvent, v *notchKeyVerdict) {
 			k.spent = true
 			if now&^talk != 0 {
 				v.Actions = append(v.Actions, notchKeyTalkCancel)
-				v.Rejected = notchRejectThirdMod
 			} else {
 				v.Actions = append(v.Actions, notchKeyTalkEnd)
 			}

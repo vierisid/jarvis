@@ -2,6 +2,7 @@ package main
 
 import (
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -89,11 +90,12 @@ func TestNotchTalkRejectAnotherKey(t *testing.T) {
 	r.down(tCtrl).down(tWin).wait(50).other().wait(300).up(tWin | tCtrl)
 	r.expect()
 	r.want(notchRejectOtherKey)
-	// While talking: a cancel, said the same way.
+	// While talking it is a cancel (a slip, or Esc throwing a line away),
+	// not a press that was not heard: nothing is written.
 	r = newNotchRejectPlay(t)
 	r.down(tCtrl).down(tWin).wait(300).other()
 	r.expect(notchKeyTalkStart, notchKeyTalkCancel)
-	r.want(notchRejectOtherKey)
+	r.want()
 	// A shortcut with one modifier is no talk press, and is not written down.
 	r = newNotchRejectPlay(t)
 	r.down(tCtrl).other().up(tCtrl)
@@ -109,11 +111,11 @@ func TestNotchTalkRejectThirdModifier(t *testing.T) {
 	r.down(tShift).down(tCtrl).down(tWin).wait(300)
 	r.expect()
 	r.want(notchRejectThirdMod)
-	// While talking: the slip.
+	// While talking: the slip, a cancel, not written.
 	r = newNotchRejectPlay(t)
 	r.down(tCtrl).down(tWin).wait(300).down(tShift)
 	r.expect(notchKeyTalkStart, notchKeyTalkCancel)
-	r.want(notchRejectThirdMod)
+	r.want()
 }
 
 func TestNotchTalkRejectSpent(t *testing.T) {
@@ -163,12 +165,12 @@ func TestNotchKeyboardWritesPostedTalkPairOnly(t *testing.T) {
 	kb := newNotchKeyboard(notchTestPairs, nil, nil)
 	var lines []string
 	kb.rejects.out = func(line string) { lines = append(lines, line) }
-	kb.posted(tCtrl)
-	kb.posted(tCtrl | tAlt)
+	kb.posted(tCtrl, nil)
+	kb.posted(tCtrl|tAlt, nil)
 	if len(lines) != 0 {
 		t.Fatalf("a posted change without the pair was written: %q", lines)
 	}
-	kb.posted(tCtrl | tWin)
+	kb.posted(tCtrl|tWin, nil)
 	if len(lines) != 1 || !strings.Contains(lines[0], "another program") {
 		t.Fatalf("lines %q", lines)
 	}
@@ -176,4 +178,46 @@ func TestNotchKeyboardWritesPostedTalkPairOnly(t *testing.T) {
 	if kb.engine.mods != 0 {
 		t.Fatal("a posted change reached the keys")
 	}
+}
+
+// A filter swallows the keyboard's release of the pair and posts its own:
+// the keys believe the pair is still down. The posted release is written
+// down, and the keys are put right only when the keyboard itself agrees.
+func TestNotchKeyboardPostedReleaseIsWrittenAndPutRightFromTheKeyboard(t *testing.T) {
+	var said []notchKeyAction
+	var mu sync.Mutex
+	kb := newNotchKeyboard(notchTestPairs, func(a notchKeyAction) { mu.Lock(); said = append(said, a); mu.Unlock() }, nil)
+	var lines []string
+	kb.rejects.out = func(line string) { lines = append(lines, line) }
+	kb.recovered.out = func(line string) { lines = append(lines, line) }
+	kb.key(notchKeyModifiers, tCtrl|tWin)
+
+	// The keyboard says the pair is still held (a real hold): written, not changed.
+	kb.posted(0, func() (notchMods, bool, bool) { return tCtrl | tWin, false, true })
+	if len(lines) != 1 || !strings.Contains(lines[0], "posted the pair's release") {
+		t.Fatalf("lines %q", lines)
+	}
+	if kb.engine.mods != tCtrl|tWin {
+		t.Fatal("the keys were changed though the keyboard says the pair is held")
+	}
+	// No keyboard to ask: written, not changed.
+	kb.rejects.last = nil
+	kb.posted(0, nil)
+	if kb.engine.mods != tCtrl|tWin {
+		t.Fatal("the keys were changed with no keyboard to ask")
+	}
+	// The keyboard says it is up: put right, and the next press is clean.
+	kb.rejects.last = nil
+	kb.posted(0, func() (notchMods, bool, bool) { return 0, false, true })
+	if kb.engine.mods != 0 {
+		t.Fatalf("the keys still believe %v is down", kb.engine.mods)
+	}
+	if !strings.Contains(lines[len(lines)-1], "put right") {
+		t.Fatalf("the putting right was not written: %q", lines)
+	}
+	kb.key(notchKeyModifiers, tCtrl|tWin)
+	if kb.engine.mods != tCtrl|tWin || kb.engine.spent || kb.engine.talkAt == 0 {
+		t.Fatal("the next press of the pair was not taken as a fresh one")
+	}
+	kb.close()
 }
