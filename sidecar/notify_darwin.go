@@ -38,8 +38,8 @@ extern void goNotifyAction(char* id, char* kind, char* action);
        willPresentNotification:(UNNotification*)notification
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completionHandler {
     (void)center; (void)notification;
-    // Banner only: the app's floor is macOS 11 (LSMinimumSystemVersion, the
-    // Makefile's MACOSX_DEPLOYMENT_TARGET), where Banner exists. The old
+    // Banner only: the app's floor is macOS 12 (LSMinimumSystemVersion, the
+    // Makefile's MACOSX_DEPLOYMENT_TARGET), and Banner exists from 11. The old
     // fallback to the deprecated Alert option could never run and only made
     // the build warn.
     completionHandler(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionSound);

@@ -46,7 +46,7 @@ case "$SETUP" in
 		fi
 		;;
 	darwin)
-		if [ "$GOARCH" = "amd64" ]; then TARGET=x86_64-apple-macos11; else TARGET=arm64-apple-macos11; fi
+		if [ "$GOARCH" = "amd64" ]; then TARGET=x86_64-apple-macos12; else TARGET=arm64-apple-macos12; fi
 		export CC="clang -target $TARGET" CXX="clang++ -target $TARGET"
 		"${HERE}/require-signing-pin.sh" APPLE_TEAM_ID ALLOW_UNPINNED_MACOS "the ${GOOS}/${GOARCH} sidecar"
 		PIN="${APPLE_TEAM_ID:-}"

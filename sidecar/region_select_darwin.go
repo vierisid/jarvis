@@ -27,8 +27,8 @@ package main
 // min (no linker version mismatch), and it overrides the -mmacos-version-min
 // Go's cgo injects from the SDK -- which is why the Makefile's
 // MACOSX_DEPLOYMENT_TARGET env alone doesn't suppress the error.
-#cgo CFLAGS: -x objective-c -fobjc-arc -mmacosx-version-min=11.0
-#cgo LDFLAGS: -framework Cocoa -framework AppKit -framework CoreGraphics -mmacosx-version-min=11.0
+#cgo CFLAGS: -x objective-c -fobjc-arc -mmacosx-version-min=12.0
+#cgo LDFLAGS: -framework Cocoa -framework AppKit -framework CoreGraphics -mmacosx-version-min=12.0
 
 #import <Cocoa/Cocoa.h>
 #import <CoreGraphics/CoreGraphics.h>

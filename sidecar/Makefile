@@ -10,24 +10,41 @@ INSTALLER_VERSION := $(shell cat installer/VERSION 2>/dev/null || echo dev)
 BIN_NAME := jarvis
 LDFLAGS  := -s -w -X main.sidecarVersion=$(VERSION)
 
-# macOS: build against the 11.0 deployment target (same as CI's
-# `clang -target <arch>-apple-macos11`) so APIs that newer SDKs mark obsoleted --
-# e.g. CGWindowListCreateImage, made unavailable in the macOS 15 SDK -- stay
-# compilable. Without this, `make build` on a macOS 15+ host fails to build.
+# macOS: build against the 12.0 deployment target, the app's floor (same as
+# LSMinimumSystemVersion in packaging/macos and CI's
+# `clang -target <arch>-apple-macos12`), so APIs that newer SDKs mark
+# obsoleted -- e.g. CGWindowListCreateImage, made unavailable in the macOS 15
+# SDK -- stay compilable. Without this, `make build` on a macOS 15+ host fails
+# to build.
 #
 # The Go toolchain has a floor of its own, and it has to agree with this one.
-# Go 1.25 (go.mod, and what CI and the release build with) takes the platform
-# of the cgo objects, so everything links as 11.0. Newer Go stamps its own
-# object with its own floor (Go 1.27: macOS 13), and the link then warns
-# "object file was built for newer 'macOS' version (13.0) than being linked
-# (11.0)": that binary really needs macOS 13 while Info.plist says 11. So on a
-# Mac the build uses the toolchain go.mod names, as CI does (the go command
-# fetches it once). GOTOOLCHAIN=local, or any other value set by the caller,
-# still wins.
+# Go 1.25 (go.mod, and what CI and the release build with) and 1.26 link as
+# the cgo objects say, 12.0. Go 1.27 and newer stamp their own object with
+# macOS 13, and the link warns "object file was built for newer 'macOS'
+# version (13.0) than being linked (12.0)": that binary really needs macOS 13.
+# So on a Mac with Go 1.27 or newer, the build uses the toolchain go.mod names,
+# as CI does (the go command fetches it once; offline, that fetch fails). A
+# local 1.25.x or 1.26.x is used as it is, patches and all. A GOTOOLCHAIN the
+# developer chose wins: one in the environment or on the make command line,
+# or one saved with `go env -w` (go env -changed). Plain assignments and a
+# separate export, for the make 3.81 macOS ships.
 ifeq ($(shell uname),Darwin)
-export MACOSX_DEPLOYMENT_TARGET := 11.0
-GO_MOD_VERSION := $(shell sed -n 's/^go \([0-9.]*\)$$/\1/p' go.mod)
-export GOTOOLCHAIN ?= go$(GO_MOD_VERSION)
+MACOSX_DEPLOYMENT_TARGET := 12.0
+export MACOSX_DEPLOYMENT_TARGET
+GO_MOD_VERSION := $(shell sed -n 's/^go \([0-9][0-9.]*\)$$/\1/p' go.mod)
+GO_LOCAL_MINOR := $(shell go env GOVERSION 2>/dev/null | sed -n 's/^go1\.\([0-9][0-9]*\).*/\1/p')
+GO_TOOLCHAIN_CHOSEN := $(shell go env -changed GOTOOLCHAIN 2>/dev/null)
+ifeq ($(origin GOTOOLCHAIN),undefined)
+ifeq ($(GO_TOOLCHAIN_CHOSEN),)
+ifneq ($(GO_MOD_VERSION),)
+ifeq ($(shell [ "$(GO_LOCAL_MINOR)" -ge 27 ] 2>/dev/null && echo newer),newer)
+GOTOOLCHAIN := go$(GO_MOD_VERSION)
+export GOTOOLCHAIN
+$(info Go 1.$(GO_LOCAL_MINOR) would stamp the binary macOS 13; building with go$(GO_MOD_VERSION) from go.mod. Set GOTOOLCHAIN to choose.)
+endif
+endif
+endif
+endif
 endif
 
 # Windows ships as a GUI-subsystem app (no console window): the cross-compile

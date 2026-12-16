@@ -19,7 +19,7 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>11.0</string>
+	<string>12.0</string>
 	<!-- Menu-bar agent: no Dock icon (mirrors the tray's NSApplicationActivationPolicyAccessory). -->
 	<key>LSUIElement</key>
 	<true/>

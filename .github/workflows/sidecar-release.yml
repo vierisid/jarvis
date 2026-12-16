@@ -336,8 +336,8 @@ jobs:
         working-directory: sidecar
         run: |
           set -euo pipefail
-          swiftc -O -target arm64-apple-macos11  -o /tmp/ocr-helper-arm64 helpers/ocr-helper.swift
-          swiftc -O -target x86_64-apple-macos11 -o /tmp/ocr-helper-amd64 helpers/ocr-helper.swift
+          swiftc -O -target arm64-apple-macos12  -o /tmp/ocr-helper-arm64 helpers/ocr-helper.swift
+          swiftc -O -target x86_64-apple-macos12 -o /tmp/ocr-helper-amd64 helpers/ocr-helper.swift
           mkdir -p helpers
           lipo -create -output helpers/ocr-helper /tmp/ocr-helper-arm64 /tmp/ocr-helper-amd64
           lipo -info helpers/ocr-helper

@@ -19,7 +19,7 @@ make dist           # all five target platforms into dist/
 ```
 
 Prefer `make` over a bare `go build`: the Makefile injects `-X
-main.sidecarVersion` from [`VERSION`](VERSION), and on macOS sets the 11.0
+main.sidecarVersion` from [`VERSION`](VERSION), and on macOS sets the 12.0
 deployment target that keeps APIs newer SDKs mark obsoleted compilable.
 
 ### Cross-compilation
@@ -37,7 +37,7 @@ CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ \
   go build -ldflags "-H windowsgui" -o pillow.exe .
 
 # macOS — must be built on a Mac; both arches via clang -target.
-CC="clang -target arm64-apple-macos11" GOOS=darwin GOARCH=arm64 go build -o jarvis .
+CC="clang -target arm64-apple-macos12" GOOS=darwin GOARCH=arm64 go build -o jarvis .
 ```
 
 ### Linux prerequisites

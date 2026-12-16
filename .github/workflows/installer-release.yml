@@ -528,9 +528,9 @@ jobs:
           ../.github/scripts/require-signing-pin.sh APPLE_TEAM_ID ALLOW_UNPINNED_MACOS "Install Jarvis.app"
           LDFLAGS="-s -w -X main.installerVersion=${INSTALLER_VERSION}"
           LDFLAGS="$LDFLAGS -X 'github.com/jarvis/sidecar/internal/update.expectedTeamID=${APPLE_TEAM_ID}'"
-          CC="clang -target arm64-apple-macos11"  CXX="clang++ -target arm64-apple-macos11" \
+          CC="clang -target arm64-apple-macos12"  CXX="clang++ -target arm64-apple-macos12" \
             GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o /tmp/installer-arm64 ./installer/
-          CC="clang -target x86_64-apple-macos11" CXX="clang++ -target x86_64-apple-macos11" \
+          CC="clang -target x86_64-apple-macos12" CXX="clang++ -target x86_64-apple-macos12" \
             GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o /tmp/installer-amd64 ./installer/
           for b in /tmp/installer-arm64 /tmp/installer-amd64; do
             strings "$b" > /tmp/installer-strings.txt

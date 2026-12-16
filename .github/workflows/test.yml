@@ -1006,8 +1006,8 @@ jobs:
           # both that and any amd64-only compile error.
           for arch in arm64 amd64; do
             case "$arch" in
-              arm64) target=arm64-apple-macos11 ;;
-              amd64) target=x86_64-apple-macos11 ;;
+              arm64) target=arm64-apple-macos12 ;;
+              amd64) target=x86_64-apple-macos12 ;;
             esac
             echo "== darwin/$arch =="
             CC="clang -target $target" CXX="clang++ -target $target" \
@@ -1098,8 +1098,8 @@ jobs:
         working-directory: sidecar
         run: |
           set -euo pipefail
-          swiftc -O -target arm64-apple-macos11  -o /tmp/ocr-helper-arm64 helpers/ocr-helper.swift
-          swiftc -O -target x86_64-apple-macos11 -o /tmp/ocr-helper-amd64 helpers/ocr-helper.swift
+          swiftc -O -target arm64-apple-macos12  -o /tmp/ocr-helper-arm64 helpers/ocr-helper.swift
+          swiftc -O -target x86_64-apple-macos12 -o /tmp/ocr-helper-amd64 helpers/ocr-helper.swift
           mkdir -p helpers
           lipo -create -output helpers/ocr-helper /tmp/ocr-helper-arm64 /tmp/ocr-helper-amd64
           file helpers/ocr-helper
