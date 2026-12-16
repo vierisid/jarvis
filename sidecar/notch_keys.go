@@ -87,6 +87,43 @@ func (a notchKeyAction) String() string {
 	return ""
 }
 
+// notchTalkReject is why a press of the talk pair was not taken, for one
+// line in the log (notchKeyboard.noteReject). Only the reason: never which
+// key, and never a key that is not a modifier.
+type notchTalkReject uint8
+
+const (
+	notchRejectNone notchTalkReject = iota
+	// Another key went down with the pair held: somebody's shortcut.
+	notchRejectOtherKey
+	// A modifier that is not one of the pair went down with it.
+	notchRejectThirdMod
+	// The pair was let go before it had been held for notchTalkHoldMs.
+	notchRejectTooShort
+	// The pair came down in a press that had already had its say, or lost it
+	// (the keys must all come up before the pair counts again).
+	notchRejectSpent
+	// The pair was in a modifier change that a program posted, not one from
+	// the keyboard (the Mac's tap drops those: only a person talks).
+	notchRejectPosted
+)
+
+func (r notchTalkReject) String() string {
+	switch r {
+	case notchRejectOtherKey:
+		return "another key went down with the pair"
+	case notchRejectThirdMod:
+		return "a third modifier went down with the pair"
+	case notchRejectTooShort:
+		return "the pair was let go before the hold"
+	case notchRejectSpent:
+		return "the press was already spent (let every key up first)"
+	case notchRejectPosted:
+		return "the change came from another program, not the keyboard"
+	}
+	return ""
+}
+
 // notchKeyVerdict is what the platform must do about the event it just fed in.
 type notchKeyVerdict struct {
 	Actions []notchKeyAction
@@ -98,6 +135,11 @@ type notchKeyVerdict struct {
 	// Call Tick at this time (same clock as At) unless something is fed first.
 	// 0 means no call is wanted.
 	WakeAt int64
+	// Why a press of the talk pair was just not taken, if one was not. For
+	// the log only: nothing acts on it.
+	Rejected notchTalkReject
+	// For notchRejectTooShort: how long the pair was held, in milliseconds.
+	HeldMs int64
 }
 
 const (
@@ -251,6 +293,9 @@ func (k *notchKeys) wake(v *notchKeyVerdict) {
 
 // lose ends whatever this press of the modifiers was becoming.
 func (k *notchKeys) lose(v *notchKeyVerdict) {
+	if k.talking || (k.talkAt != 0 && !k.spent) {
+		v.Rejected = notchRejectOtherKey
+	}
 	if k.talking {
 		// A key that is not one of the pair: this was somebody's shortcut, or
 		// a slip. Either way it was not the end of a sentence.
@@ -277,6 +322,8 @@ func (k *notchKeys) modifiers(ev notchKeyEvent, v *notchKeyVerdict) {
 		if k.talking {
 			k.talking = false
 			v.Actions = append(v.Actions, notchKeyTalkEnd)
+		} else if k.talkAt != 0 && !k.spent {
+			v.Rejected, v.HeldMs = notchRejectTooShort, ev.At-k.talkAt
 		} else if k.yesAt != 0 && !k.spent && ev.At-k.yesAt <= notchYesTapMs {
 			v.Actions = append(v.Actions, notchKeyYes)
 		}
@@ -292,6 +339,7 @@ func (k *notchKeys) modifiers(ev notchKeyEvent, v *notchKeyVerdict) {
 			k.spent = true
 			if now&^talk != 0 {
 				v.Actions = append(v.Actions, notchKeyTalkCancel)
+				v.Rejected = notchRejectThirdMod
 			} else {
 				v.Actions = append(v.Actions, notchKeyTalkEnd)
 			}
@@ -316,6 +364,15 @@ func (k *notchKeys) modifiers(ev notchKeyEvent, v *notchKeyVerdict) {
 		return
 	}
 	if k.spent {
+		// Written down only as the pair comes to be down, not for each
+		// change after.
+		if now&talk == talk && was&talk != talk {
+			if now == talk {
+				v.Rejected = notchRejectSpent
+			} else {
+				v.Rejected = notchRejectThirdMod
+			}
+		}
 		return
 	}
 	switch {
@@ -341,9 +398,16 @@ func (k *notchKeys) modifiers(ev notchKeyEvent, v *notchKeyVerdict) {
 		}
 	case now&^talk == 0 || now&^yes == 0:
 		// One key of a pair so far. Wait for the other.
+		if k.talkAt != 0 && now&^talk == 0 {
+			// It was the pair, and one of its keys came up before the hold.
+			v.Rejected, v.HeldMs = notchRejectTooShort, ev.At-k.talkAt
+		}
 		k.talkAt = 0
 	default:
 		// Some other set of modifiers: somebody's shortcut.
+		if k.talkAt != 0 || now&talk == talk {
+			v.Rejected = notchRejectThirdMod
+		}
 		k.talkAt = 0
 		k.spent = true
 	}

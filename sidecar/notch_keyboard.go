@@ -31,6 +31,58 @@ type notchKeyboard struct {
 	// notch_keys_esc.go). Hung by a platform that keeps Esc with a watch of
 	// its own (the Mac); nil elsewhere.
 	escHook notchKeyboardEsc
+	// Why talk presses were not taken, said in the log at a bounded rate.
+	rejects notchRejectLog
+}
+
+// notchRejectLog writes why a press of the talk pair was not taken: the
+// reason, and for a hold let go too soon how long it was. Never which key.
+// At most one line per reason per notchRejectLogEvery; the presses that were
+// not written are counted into the next line. The lines are for finding out
+// why the talk keys are "not heard" on one machine (the Mac audit of December
+// 2026: another app filtering the modifiers), so they are written at all
+// times, marked as debug.
+type notchRejectLog struct {
+	mu     sync.Mutex
+	last   map[notchTalkReject]time.Time
+	hidden map[notchTalkReject]int
+	// Where the lines go. Nil: the log.
+	out func(line string)
+}
+
+const notchRejectLogEvery = 10 * time.Second
+
+// note is one press not taken, at now. It reports the line it wrote, if any.
+func (l *notchRejectLog) note(reason notchTalkReject, heldMs int64, now time.Time) string {
+	if reason == notchRejectNone {
+		return ""
+	}
+	l.mu.Lock()
+	if l.last == nil {
+		l.last, l.hidden = map[notchTalkReject]time.Time{}, map[notchTalkReject]int{}
+	}
+	if last, ok := l.last[reason]; ok && now.Sub(last) < notchRejectLogEvery {
+		l.hidden[reason]++
+		l.mu.Unlock()
+		return ""
+	}
+	hidden := l.hidden[reason]
+	l.last[reason], l.hidden[reason] = now, 0
+	out := l.out
+	l.mu.Unlock()
+	line := "[notch] keys (debug): a talk press was not taken: " + reason.String()
+	if reason == notchRejectTooShort {
+		line += fmt.Sprintf(" (held %d ms of %d)", heldMs, notchTalkHoldMs)
+	}
+	if hidden > 0 {
+		line += fmt.Sprintf("; %d more like it since the last such line", hidden)
+	}
+	if out != nil {
+		out(line)
+	} else {
+		log.Print(line)
+	}
+	return line
 }
 
 // notchKeysLook is what the keyboard tells the look, and asks of it.
@@ -192,8 +244,23 @@ func (kb *notchKeyboard) key(kind notchKeyKind, mods notchMods) (swallow bool) {
 	if look != nil {
 		look.Keys(armed)
 	}
+	kb.rejects.note(v.Rejected, v.HeldMs, time.Now())
 	kb.act(v)
 	return v.Swallow || taken
+}
+
+// posted is the platform saying it dropped a change of the modifiers that a
+// program posted rather than the keyboard (the Mac's tap does: only a person
+// talks to the notch). It is not fed to the keys; when it held the talk pair,
+// it is written down as a press not taken, so that a program that re-posts
+// the modifiers it filters can be seen in the log.
+func (kb *notchKeyboard) posted(mods notchMods) {
+	kb.mu.Lock()
+	talk := kb.engine.pairs.Talk.mask()
+	kb.mu.Unlock()
+	if mods&talk == talk {
+		kb.rejects.note(notchRejectPosted, 0, time.Now())
+	}
 }
 
 // arm sets the one timer the keys need: the moment a hold becomes talking.

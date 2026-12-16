@@ -52,6 +52,7 @@ package main
 #import <ApplicationServices/ApplicationServices.h>
 #import <Security/Security.h>
 #include <stdio.h>
+#include <unistd.h>
 
 extern int goNotchKey(int kind, int mods);
 
@@ -74,7 +75,8 @@ static int jarvis_notch_mods(CGEventFlags flags) {
 
 // kind: 0 modifiers changed, 1 Esc down, 2 Esc up, 3 another key down,
 // 4 the tap was switched off by the system and is back (forget every key),
-// 5 Esc repeating while held (the Esc tap only).
+// 5 Esc repeating while held (the Esc tap only), 6 a change of modifiers
+// another program posted, dropped (for the log only; Go feeds it to nothing).
 static CGEventRef jarvis_notch_tap_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void* info) {
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         if (jarvis_notch_tap != NULL && !jarvis_notch_tap_held) CGEventTapEnable(jarvis_notch_tap, true);
@@ -84,7 +86,16 @@ static CGEventRef jarvis_notch_tap_callback(CGEventTapProxy proxy, CGEventType t
     // A key a program posted is not a key a person pressed, and only a person
     // talks to the notch: Jarvis itself presses keys in other apps. Events from
     // the keyboard carry no process id; posted ones carry the poster's.
-    if (CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) != 0) return event;
+    // This stays: no program may start talking. A posted change of the
+    // modifiers from a program other than Jarvis is only told to Go, which
+    // writes it in the log when it held the talk pair.
+    int64_t poster = CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID);
+    if (poster != 0) {
+        if (type == kCGEventFlagsChanged && poster != (int64_t)getpid()) {
+            goNotchKey(6, jarvis_notch_mods(CGEventGetFlags(event)));
+        }
+        return event;
+    }
     CGEventFlags flags = CGEventGetFlags(event);
     int mods = jarvis_notch_mods(flags);
     if (type == kCGEventFlagsChanged) {
@@ -341,6 +352,9 @@ func notchTapSeen(kind, mods int) bool {
 		kb.reset()
 	case 5:
 		return kb.escRepeat()
+	case 6:
+		// Dropped by the tap: only written down (notchKeyboard.posted).
+		kb.posted(notchMods(mods))
 	}
 	return false
 }
