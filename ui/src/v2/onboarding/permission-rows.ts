@@ -58,12 +58,16 @@ export interface PermCopy {
 /**
  * Row copy, by the name the sidecar reports.
  *
- * WHAT IS NOT HERE, deliberately: Automation and "Files & Folders", both of
- * which the old screen listed. Neither can be pre-granted at all - their TCC
- * panes are EMPTY until the app has already tried the thing they gate, so the
- * link showed the user a list Pillow was not in and could not be added to.
- * macOS prompts for both in the moment, which is the only time they can be
- * answered. (The old "Files & Folders" row also pointed at Privacy_AllFiles,
+ * Automation is here as an ordinary row with an Allow button: the desktop app
+ * asks macOS with its own dialog, once for each supported browser that is
+ * open, so it can be granted from this screen. It is never required: without
+ * it the notch shows the browser's name instead of the site.
+ *
+ * WHAT IS NOT HERE, deliberately: "Files & Folders", which the old screen
+ * listed. It cannot be pre-granted at all - its TCC pane is EMPTY until the
+ * app has already tried the thing it gates, so the link showed the user a
+ * list Pillow was not in and could not be added to. macOS prompts for it in
+ * the moment, which is the only time it can be answered. (The old "Files & Folders" row also pointed at Privacy_AllFiles,
  * which is Full Disk Access: a far broader grant than the row described.)
  *
  * REQUIRED means silent failure, not importance. Accessibility and Screen
@@ -91,6 +95,12 @@ export const PERM_COPY: Record<string, PermCopy> = {
     glyph: "mic",
     required: false,
     body: "Optional voice commands and the wake word. The onboarding interview uses written answers. Pillow will ask again when you use voice.",
+  },
+  automation: {
+    label: "Browsers",
+    glyph: "auto",
+    required: false,
+    body: "Lets the notch show which site you are on in your browser. macOS asks once for each browser that is open.",
   },
   notifications: {
     label: "Notifications",
@@ -134,7 +144,7 @@ export interface DisplayRow extends PermCopy {
  * order the sidecar reports them in - the report's order is a wire contract,
  * this one is an editorial judgement about attention.
  */
-const DISPLAY_ORDER = ["accessibility", "screen", "microphone", "notifications"];
+const DISPLAY_ORDER = ["accessibility", "screen", "microphone", "automation", "notifications"];
 
 export function displayRows(report: PermReport): DisplayRow[] {
   if (!report.available) return [];
@@ -201,6 +211,22 @@ export function requestFeedback(result: PermRequestResult | null, label: string)
       : `Pillow couldn't open ${where}. Open it yourself.`;
   }
   return null;
+}
+
+/**
+ * The rows the screen asks for by itself as soon as it can, with no click:
+ * Automation, which the owner wants working by default. macOS still shows its
+ * own window and the person still answers it; this only spares the click
+ * that would open it. Only while a browser is open and has not been asked
+ * (an app that is not running cannot be asked), and only on a machine that
+ * can hold a grant (bundled). Never one already answered: a refusal is not
+ * asked again from here.
+ */
+export function autoRequestable(report: PermReport | null): string[] {
+  if (!report || !report.available || report.platform !== "darwin" || report.bundled === false) return [];
+  const row = report.permissions.find((p) => p.name === "automation");
+  if (!row || row.grant !== "prompt" || row.status !== "undetermined") return [];
+  return row.apps?.some((a) => a.status === "undetermined") ? ["automation"] : [];
 }
 
 /** The required rows still not granted. Drives the summary line, not a block:

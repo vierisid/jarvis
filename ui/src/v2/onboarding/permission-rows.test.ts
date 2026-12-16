@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   allSettled,
+  autoRequestable,
   displayRows,
   needsRestartNote,
   outstandingRequired,
@@ -98,15 +99,16 @@ describe("displayRows", () => {
     expect(displayRows({ available: false, reason: "no_sidecar" })).toEqual([]);
   });
 
-  test("the screen offers exactly four permissions, and required is exactly two", () => {
-    // Automation and Files & Folders were on the old screen and could not
-    // work: their TCC panes are empty until the app has already asked, so the
-    // link showed a list Pillow was not in. "required" is narrower still --
+  test("the screen offers exactly five permissions, and required is exactly two", () => {
+    // Files & Folders was on the old screen and could not work: its TCC pane
+    // is empty until the app has already asked, so the link showed a list
+    // Pillow was not in. Automation is back, asked with macOS's own dialog,
+    // and is never required. "required" is narrower still --
     // it means the OS never asks and never will, so skipping it kills a
     // feature silently. Widening either set is a product decision, not a
     // refactor, and should have to come through this test.
     expect(Object.keys(PERM_COPY).sort()).toEqual([
-      "accessibility", "microphone", "notifications", "screen",
+      "accessibility", "automation", "microphone", "notifications", "screen",
     ]);
     expect(
       Object.entries(PERM_COPY).filter(([, c]) => c.required).map(([k]) => k).sort(),
@@ -264,5 +266,63 @@ describe("requestFeedback", () => {
 
   test("an unreadable body is reported rather than treated as success", () => {
     expect(requestFeedback(null, "Screen Recording")).toBeTruthy();
+  });
+});
+
+const AUTOMATION_ROW: PermRow = {
+  name: "automation", status: "undetermined", grant: "prompt",
+  apps: [{ name: "Google Chrome", status: "undetermined" }, { name: "Safari", status: "not_running" }],
+};
+
+describe("the automation row", () => {
+  test("is shown as an ordinary row, never required, with an Allow action", () => {
+    const rows = displayRows(report("darwin", [...MAC_ROWS, AUTOMATION_ROW]));
+    expect(rows.map((r) => r.name)).toEqual(["accessibility", "screen", "microphone", "automation", "notifications"]);
+    const row = rows.find((r) => r.name === "automation")!;
+    expect(row.required).toBe(false);
+    expect(row.actionable).toBe(true);
+    expect(row.grant).toBe("prompt");
+    expect(row.body).toContain("which site you are on in your browser");
+  });
+
+  test("never makes setup outstanding, granted or not", () => {
+    for (const status of ["undetermined", "denied"] as const) {
+      const rows = displayRows(report("darwin", [
+        ...MAC_ROWS.map((r) => (r.grant === "pane" ? { ...r, status: "granted" as const } : r)),
+        { ...AUTOMATION_ROW, status },
+      ]));
+      expect(outstandingRequired(rows)).toEqual([]);
+    }
+  });
+
+  test("the existing four are shown as before", () => {
+    const rows = displayRows(report("darwin", [...MAC_ROWS, AUTOMATION_ROW])).filter((r) => r.name !== "automation");
+    expect(rows).toEqual(displayRows(report("darwin", MAC_ROWS)));
+  });
+
+  test("off macOS the sidecar's na row is hidden", () => {
+    const rows = displayRows(report("linux", [{ name: "automation", status: "na", grant: "none" }]));
+    expect(rows).toEqual([]);
+  });
+});
+
+describe("autoRequestable", () => {
+  test("asks for automation by itself while an open browser has not been asked", () => {
+    expect(autoRequestable(report("darwin", [...MAC_ROWS, AUTOMATION_ROW]))).toEqual(["automation"]);
+  });
+
+  test("not when no open browser is waiting to be asked", () => {
+    const closed = { ...AUTOMATION_ROW, apps: [{ name: "Safari", status: "not_running" as const }] };
+    expect(autoRequestable(report("darwin", [closed]))).toEqual([]);
+    expect(autoRequestable(report("darwin", [{ ...AUTOMATION_ROW, apps: undefined }]))).toEqual([]);
+  });
+
+  test("never one already answered, off macOS, or unbundled", () => {
+    expect(autoRequestable(report("darwin", [{ ...AUTOMATION_ROW, status: "denied" }]))).toEqual([]);
+    expect(autoRequestable(report("darwin", [{ ...AUTOMATION_ROW, status: "granted" }]))).toEqual([]);
+    expect(autoRequestable(report("linux", [AUTOMATION_ROW]))).toEqual([]);
+    expect(autoRequestable(report("darwin", [AUTOMATION_ROW], false))).toEqual([]);
+    expect(autoRequestable(null)).toEqual([]);
+    expect(autoRequestable({ available: false, reason: "no_sidecar" })).toEqual([]);
   });
 });

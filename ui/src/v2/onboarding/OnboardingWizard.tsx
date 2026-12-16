@@ -38,7 +38,7 @@ import { modKey } from "../ui/platform";
 import { ProviderSetupGuideButton } from "../ui/ProviderSetupGuide";
 import { useSystemPermissions } from "./useSystemPermissions";
 import {
-  allSettled, displayRows, needsRestartNote, outstandingRequired, unavailableCopy,
+  allSettled, autoRequestable, displayRows, needsRestartNote, outstandingRequired, PERM_COPY, unavailableCopy,
 } from "./permission-rows";
 import { PillowSymbol, PillowWord, type PillowFace } from "../../components/brand/Pillow";
 
@@ -295,6 +295,22 @@ export function OnboardingWizard({
   // green while they watch is the only feedback the OS makes possible. A user
   // parked on a later step for ten minutes should not be paying for that.
   const perms = useSystemPermissions(key === "perms");
+  // Automation works by default: the screen asks for it by itself as soon as
+  // an open browser has not been asked (autoRequestable), so the person only
+  // answers macOS's own window. Once per browser per visit: a browser opened
+  // later is asked when it shows up, and an unanswered window is not stacked.
+  const autoAsked = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (key !== "perms" || perms.pending) return;
+    for (const name of autoRequestable(perms.report)) {
+      const row = perms.report?.available ? perms.report.permissions.find((p) => p.name === name) : undefined;
+      const waiting = (row?.apps ?? []).filter((a) => a.status === "undetermined").map((a) => `${name}:${a.name}`);
+      const fresh = waiting.filter((k) => !autoAsked.current.has(k));
+      if (fresh.length === 0) continue;
+      for (const k of fresh) autoAsked.current.add(k);
+      void perms.request(name, PERM_COPY[name]?.label ?? name);
+    }
+  }, [key, perms.report, perms.pending, perms.request]);
   // Whether the user has been sent to the Screen Recording pane in this
   // session, which is the only moment the "macOS keeps handing a running app
   // its old answer" note is useful rather than noise.
@@ -1174,9 +1190,10 @@ export function OnboardingWizard({
                 )}
                 {mac && (
                   <div className="obw-hint" style={{ marginTop: 10 }}>
-                    macOS asks about your files and about controlling other apps in the
-                    moment, the first time Pillow needs them. Review or revoke any of this
-                    later in System Settings, Privacy &amp; Security.
+                    macOS asks about your files in the moment, the first time Pillow needs
+                    them, and about a browser that was closed the first time the notch looks
+                    at it. Review or revoke any of this later in System Settings, Privacy
+                    &amp; Security.
                   </div>
                 )}
               </>
