@@ -301,9 +301,13 @@ export interface LifetimeView {
   changePlanUrl: string | null;
   /** The line in place of that link, or null. */
   note: string | null;
-  /** A Stripe BASE is live next to the lifetime plan: warn about paying twice. */
+  /**
+   * A warning about a Stripe subscription next to the lifetime plan: a Stripe
+   * BASE (paying twice), or one Stripe still retries a charge for. Null for
+   * add-ons stacked on the plan, which are normal.
+   */
   alsoStripe: string | null;
-  /** Stripe add-ons stack on the lifetime plan: say so, with no warning. */
+  /** Stripe add-ons stack on the lifetime plan: say so (with their next charge when known), no warning. `**bold**` markers. */
   addOns: string | null;
   /** Offer "Manage Stripe subscription" (the portal home). */
   manageStripe: boolean;
@@ -314,8 +318,38 @@ export function knowsStripeBase(summary: BillingSummary): boolean {
   return typeof summary.stripeBase === "boolean";
 }
 
+/**
+ * A Stripe base is in use and the lifetime plan waits for it (Stripe wins the
+ * base). The one predicate behind the coexistence banner, the held line, and
+ * the plan card and top-of-app banner copy that must not contradict them.
+ */
+export function lifetimeOnHold(summary: BillingSummary): boolean {
+  return summary.stripeBase === true && summary.coexistence?.lifetime?.state === "on_hold";
+}
+
+/**
+ * Stripe add-ons stacked on the lifetime plan in use (a current control plane
+ * says so). The summary's `upcomingInvoice` is then the add-ons' renewal.
+ */
+function lifetimeWithAddOns(summary: BillingSummary): boolean {
+  return (
+    !!summary.lifetime &&
+    knowsStripeBase(summary) &&
+    summary.stripeBase === false &&
+    summary.stripeManageable === true &&
+    summary.coexistence?.stripeAddOns === true
+  );
+}
+
+/** The add-ons' next charge beside a lifetime plan, or null. */
+function addOnCharge(summary: BillingSummary): { amountDueCents: number; currency: string; date: string | null } | null {
+  return lifetimeWithAddOns(summary) ? summary.upcomingInvoice ?? null : null;
+}
+
 const ALSO_STRIPE =
   "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both.";
+const STRIPE_RETRYING =
+  "Stripe is still trying to charge you for a subscription. Cancel it if you don't need it.";
 
 /** The plan card's lifetime state, or null for a Stripe plan (the hosting dashboard's PlanCard wording). */
 export function lifetimeView(summary: BillingSummary): LifetimeView | null {
@@ -323,26 +357,34 @@ export function lifetimeView(summary: BillingSummary): LifetimeView | null {
   if (!l) return null;
   const url = l.active && typeof l.changePlanUrl === "string" && /^https:\/\//.test(l.changePlanUrl) ? l.changePlanUrl : null;
   const manageable = summary.stripeManageable === true;
+  const knows = knowsStripeBase(summary);
   // Paying twice needs a Stripe BASE beside the lifetime plan. A control plane
   // that says which Stripe plans are live decides that (docs/BILLING.md: only
   // when stripeBase AND coexistence.lifetime); an older one only knows that
   // some Stripe subscription is live, and keeps the warning it always had.
-  const doubleBase = knowsStripeBase(summary)
-    ? summary.stripeBase === true && !!summary.coexistence?.lifetime
-    : manageable;
-  // Add-ons stack on the lifetime plan: the normal case, no warning.
-  const addOns =
-    knowsStripeBase(summary) && !doubleBase && manageable && summary.coexistence?.stripeAddOns === true
-      ? "Plus add-ons, billed monthly through Stripe."
-      : null;
+  const doubleBase = knows ? summary.stripeBase === true && !!summary.coexistence?.lifetime : manageable;
+  const withAddOns = lifetimeWithAddOns(summary);
+  // A Stripe subscription the portal can act on that is neither a live base
+  // nor add-ons: a base past its grace that Stripe still retries. If a retry
+  // succeeds it wins the base again and is charged, so say so.
+  const retrying = knows && manageable && !doubleBase && !withAddOns;
+  let addOns: string | null = null;
+  if (withAddOns) {
+    const next = summary.upcomingInvoice;
+    const on = next ? formatDate(next.date) : null;
+    addOns =
+      next && on
+        ? `Plus add-ons billed through Stripe · next charge **${formatMoney(next.amountDueCents, next.currency)}** on **${on}**`
+        : "Plus add-ons, billed through Stripe.";
+  }
   return {
     active: l.active,
     chip: l.active ? { tone: "ok", label: "Lifetime" } : { tone: "neutral", label: "Ended" },
     changePlanUrl: url,
     note: l.active && !url ? "Plan changes happen in your AppSumo account." : null,
-    alsoStripe: doubleBase ? ALSO_STRIPE : null,
+    alsoStripe: doubleBase ? ALSO_STRIPE : retrying ? STRIPE_RETRYING : null,
     addOns,
-    manageStripe: doubleBase || (knowsStripeBase(summary) && manageable),
+    manageStripe: doubleBase || (knows && manageable),
   };
 }
 
@@ -360,19 +402,23 @@ function listNames(names: string[]): string {
 export interface CoexistBanner {
   tone: "warn" | "neutral" | "danger";
   message: string;
-  /** Opens the account's billing page, where Stop renewal and adding a plan live. */
-  action: { label: string; link: keyof BillingLinks } | null;
+  /** Each opens the account's billing page (Stop renewal, adding a plan) or a portal deep link. */
+  actions: Array<{ label: string; link: keyof BillingLinks }>;
 }
+
+const PAST_DUE = new Set(["past_due", "unpaid"]);
 
 /**
  * The billing page's banner for a lifetime plan beside Stripe, or null
  * (control plane: docs/APPSUMO.md "Lifetime plan beside Stripe"). Stripe wins
  * the base, so a Stripe base renewing beside a lifetime plan is paid for while
- * the lifetime plan waits (amber); one set to end hands over to the lifetime
- * plan on a date (neutral); add-ons with no base at all need a hosting plan
- * (red). Add-ons stacked on a lifetime plan are normal and get nothing here.
- * Nothing changes from the brain: every action opens the account page.
- * An older control plane sends no `coexistence`, and nothing shows.
+ * the lifetime plan waits (amber); one whose payment failed is retried, and the
+ * lifetime plan takes over only if it lapses (amber, with both ways out); one
+ * whose end is scheduled hands over to the lifetime plan then (neutral); add-ons
+ * with no base at all need a hosting plan (red). Add-ons stacked on a lifetime
+ * plan are normal and get nothing here. Nothing changes from the brain: every
+ * action opens the account page. An older control plane sends no
+ * `coexistence`, and nothing shows.
  */
 export function coexistBanner(summary: BillingSummary, now: number): CoexistBanner | null {
   const c = summary.coexistence;
@@ -381,44 +427,65 @@ export function coexistBanner(summary: BillingSummary, now: number): CoexistBann
     return {
       tone: "danger",
       message: "**Your add-ons need a hosting plan.** Add one on your account's billing page to bring Pillow back.",
-      action: { label: "Add a hosting plan", link: "page" },
+      actions: [{ label: "Add a hosting plan", link: "page" }],
     };
   }
-  if (summary.stripeBase !== true || c.lifetime?.state !== "on_hold") return null;
+  if (!lifetimeOnHold(summary)) return null;
   const renewal = c.stripeBaseRenewal;
-  const life = lifetimeName(c.lifetime.tier);
-  const plan = renewal?.base?.name?.trim() || "a Stripe plan";
+  const life = lifetimeName(c.lifetime?.tier);
+  const plan = renewal?.base?.name?.trim() || "your Stripe plan";
   const addOns = renewal?.addOnsAlsoEnd ? listNames(renewal.addOns.map((a) => a.name)) : "";
-  // Without the renewal part, assume it renews: the warning is the safe side.
-  if (!renewal || renewal.renews) {
+  const sameSub = addOns ? `the add-ons on the same Stripe subscription (${addOns})` : "";
+  // Neutral only when an end is actually scheduled: a base that merely does
+  // not renew right now (a failed payment) is still retried and may win again.
+  const scheduled = !!renewal && (renewal.cancelAtPeriodEnd || !!renewal.cancelAt || !!renewal.endsAt);
+  if (scheduled) {
+    const on = futureDate(renewal!.endsAt ?? renewal!.cancelAt, now);
+    return {
+      tone: "neutral",
+      message:
+        (on ? `Your ${life} takes over on **${on}**.` : `Your ${life} takes over when **${plan}** ends.`) +
+        (sameSub ? ` ${sameSub.charAt(0).toUpperCase()}${sameSub.slice(1)} end then too.` : ""),
+      actions: [],
+    };
+  }
+  const status = renewal?.status ?? summary.subscription?.status ?? "";
+  if (PAST_DUE.has(status)) {
+    const grace = futureDate(summary.subscription?.graceUntil ?? null, now);
     return {
       tone: "warn",
       message:
-        `You're paying for **${plan}**; your ${life} is on hold and takes over when it ends.` +
-        (addOns ? ` Stopping its renewal also ends ${addOns}, on the same subscription.` : ""),
-      action: { label: "Manage renewal", link: "page" },
+        `**A payment for ${plan} failed.** Your ${life} is on hold; if the payment stays unpaid, ` +
+        `it takes over when the grace period ends${grace ? ` on ${grace}` : ""}. ` +
+        `Update your card to keep ${plan}, or stop its renewal if you don't need it.` +
+        (sameSub ? ` Stopping it also ends ${sameSub}.` : ""),
+      actions: [
+        { label: "Update card", link: "paymentMethod" },
+        { label: "Manage renewal", link: "page" },
+      ],
     };
   }
-  const on = futureDate(renewal.endsAt, now);
+  // Renewing (or the renewal part was unreadable: the warning is the safe side).
   return {
-    tone: "neutral",
+    tone: "warn",
     message:
-      (on ? `Your ${life} takes over on **${on}**.` : `Your ${life} takes over when **${plan}** ends.`) +
-      (addOns ? ` ${addOns} end${renewal.addOns.length === 1 ? "s" : ""} with ${plan === "a Stripe plan" ? "it" : plan}.` : ""),
-    action: null,
+      `You're paying for **${plan}**, so your ${life} is on hold. ` +
+      `To use the lifetime plan instead, stop the renewal of ${plan}; the lifetime plan takes over when the current period ends.` +
+      (sameSub ? ` Stopping it also ends ${sameSub}.` : ""),
+    actions: [{ label: "Manage renewal", link: "page" }],
   };
 }
 
 /**
  * A lifetime plan on hold while a Stripe base is in use: the summary's
  * `lifetime` describes the plan IN USE, so it is null then, and the lifetime
- * plan would vanish from the page. This line keeps it in sight. Null otherwise.
+ * plan would vanish from the plan card. This short line keeps it in sight; the
+ * coexistence banner says why. Null otherwise.
  */
 export function heldLifetime(summary: BillingSummary): string | null {
-  const l = summary.coexistence?.lifetime;
-  if (summary.lifetime || l?.state !== "on_hold") return null;
-  const name = lifetimeName(l.tier);
-  return `Your ${name} from AppSumo is on hold while your Stripe plan is in use.`;
+  if (summary.lifetime || !lifetimeOnHold(summary)) return null;
+  const name = lifetimeName(summary.coexistence?.lifetime?.tier);
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} from AppSumo: on hold.`;
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
@@ -464,8 +531,8 @@ export function endsAt(sub: BillingSubscription): string | null {
 
 /** When the next charge is due: Stripe's preview, else the renewal date of an active plan. */
 export function nextChargeDate(summary: BillingSummary): string | null {
-  // A lifetime plan never renews: nothing is charged next.
-  if (summary.lifetime) return null;
+  // A lifetime plan never renews; Stripe add-ons stacked on it do.
+  if (summary.lifetime) return addOnCharge(summary)?.date ?? null;
   if (billingState(summary.subscription) !== "active") return null;
   return summary.upcomingInvoice?.date ?? summary.subscription?.currentPeriodEnd ?? null;
 }
@@ -476,7 +543,12 @@ export function nextChargeDate(summary: BillingSummary): string | null {
  * quiet "All good" line must never sit above any of these.
  */
 export function needsAttention(summary: BillingSummary): boolean {
-  if (summary.lifetime) return false;
+  if (summary.lifetime) {
+    // Only Stripe add-ons are charged: a card expiring before their renewal.
+    const next = nextChargeDate(summary);
+    const card = chargedCard(summary);
+    return !!next && !!card && cardExpiresBefore(card, next);
+  }
   if (billingState(summary.subscription) !== "active") return false;
   if (summary.paymentMethods === null || summary.paymentMethods.length === 0) return true;
   const card = chargedCard(summary);
@@ -531,12 +603,24 @@ export function planMeta(summary: BillingSummary, now: number): string {
     }
     case "canceling": {
       const end = futureDate(endsAt(sub), now);
+      // Nothing is lost when it ends: the lifetime plan on hold takes over.
+      if (lifetimeOnHold(summary)) {
+        return end
+          ? `Ends **${end}** · your lifetime plan takes over then`
+          : "Set to end at the close of this period · your lifetime plan takes over then";
+      }
       return end
         ? `Ends **${end}** · you keep everything until then, and can resume any time before`
         : "Set to end at the close of this period · you can resume any time before it does";
     }
     case "past_due": {
       const grace = futureDate(sub.graceUntil, now);
+      // Pillow keeps running either way: the lifetime plan takes over if it lapses.
+      if (lifetimeOnHold(summary)) {
+        return grace
+          ? `Payment failed · your lifetime plan takes over if it stays unpaid after **${grace}**`
+          : "Payment failed · your lifetime plan takes over if it stays unpaid";
+      }
       return grace
         ? `Payment failed · your brain stays online until **${grace}**`
         : "Payment failed · update your card to keep Pillow running";
@@ -566,6 +650,17 @@ export function bannerFor(summary: BillingSummary, now: number): BannerView | nu
   switch (billingState(sub)) {
     case "past_due": {
       const grace = futureDate(sub?.graceUntil ?? null, now);
+      // Beside a lifetime plan on hold Pillow keeps running: never say otherwise.
+      if (lifetimeOnHold(summary)) {
+        return {
+          tone: "warn",
+          icon: "alert",
+          message: grace
+            ? `**We couldn't charge your card for your Stripe plan.** Update it to keep that plan; if it stays unpaid after ${grace}, your lifetime plan takes over.`
+            : "**We couldn't charge your card for your Stripe plan.** Update it to keep that plan; if it stays unpaid, your lifetime plan takes over.",
+          action: { label: "Update card", link: "paymentMethod" },
+        };
+      }
       return {
         tone: "warn",
         icon: "alert",
@@ -578,7 +673,7 @@ export function bannerFor(summary: BillingSummary, now: number): BannerView | nu
     case "canceling": {
       // A Stripe base ending beside a lifetime plan on hold loses nothing:
       // the lifetime plan takes over, and the Billing page says when.
-      if (summary.stripeBase === true && summary.coexistence?.lifetime?.state === "on_hold") return null;
+      if (lifetimeOnHold(summary)) return null;
       const end = futureDate(sub ? endsAt(sub) : null, now);
       return {
         tone: "neutral",

@@ -177,6 +177,11 @@
   margin: 0;
   color: var(--brief-ink);
 }
+.brief-root .brief-billing .brief-billing-coexist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .brief-root .brief-billing .brief-billing-coexist[data-tone="warn"] {
   border-color: var(--brief-attention-text);
   border-left-width: 4px;

@@ -5,6 +5,7 @@ import { useBilling } from "../../../billing/useBilling";
 import {
   billingState,
   boldSegments,
+  lifetimeOnHold,
   brandLabel,
   cardExpiresBefore,
   chargedCard,
@@ -153,6 +154,7 @@ function Live({
   // on hold, which the plan card would otherwise not mention at all.
   const coexist = coexistBanner(summary, now);
   const held = heldLifetime(summary);
+  const onHold = lifetimeOnHold(summary);
   const chip = lifetime ? lifetime.chip : STATE_CHIP[state];
   const total = lifetime ? null : recurringTotal(summary.plans);
   const next = summary.upcomingInvoice;
@@ -173,7 +175,7 @@ function Live({
             <button className="bl-btn" onClick={() => open(lifetime.changePlanUrl!)}>Change plan on AppSumo</button>
           )}
           {lifetime.note && <span className="bl-plan__note">{lifetime.note}</span>}
-          {lifetime.addOns && <span className="bl-plan__note">{lifetime.addOns}</span>}
+          {lifetime.addOns && <span className="bl-plan__note"><Bold text={lifetime.addOns} /></span>}
           {lifetime.alsoStripe && <span className="bl-plan__note">{lifetime.alsoStripe}</span>}
           {lifetime.manageStripe && (
             <button className="bl-btn" onClick={() => open(links.manage)}>Manage Stripe subscription</button>
@@ -191,16 +193,17 @@ function Live({
           </>
         );
       case "canceling":
+        // Beside a lifetime plan on hold, ending loses nothing: resuming is the side road.
         return (
           <>
-            <button className="bl-btn bl-btn--pri" onClick={() => open(links.manage)}>Resume subscription</button>
+            <button className={onHold ? "bl-btn" : "bl-btn bl-btn--pri"} onClick={() => open(links.manage)}>Resume subscription</button>
             <button className="bl-btn" onClick={() => open(links.paymentMethod)}>Update card</button>
           </>
         );
       case "past_due":
         return (
           <>
-            <button className="bl-btn bl-btn--pri" onClick={() => open(links.paymentMethod)}>Update card</button>
+            <button className={onHold ? "bl-btn" : "bl-btn bl-btn--pri"} onClick={() => open(links.paymentMethod)}>Update card</button>
             <button className="bl-btn" onClick={() => open(links.manage)}>View invoices</button>
           </>
         );
@@ -247,9 +250,11 @@ function Live({
             {coexist.tone === "neutral" ? <Info strokeWidth={1.6} /> : <AlertTriangle strokeWidth={1.6} />}
           </span>
           <span className="bm"><Bold text={coexist.message} /></span>
-          {coexist.action && (
+          {coexist.actions.length > 0 && (
             <span className="ba">
-              <button className="bl-btn bl-btn--pri" onClick={() => open(links[coexist.action!.link])}>{coexist.action.label}</button>
+              {coexist.actions.map((a, i) => (
+                <button key={a.label} className={i === 0 ? "bl-btn bl-btn--pri" : "bl-btn"} onClick={() => open(links[a.link])}>{a.label}</button>
+              ))}
             </span>
           )}
         </div>

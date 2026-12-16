@@ -29,6 +29,7 @@ export const BILLING_EXAMPLES = [
   "lifetime-addons",
   "double-base",
   "double-base-ending",
+  "double-base-past-due",
   "stranded",
 ] as const;
 export type BillingExample = (typeof BILLING_EXAMPLES)[number];
@@ -247,6 +248,12 @@ export function makeBillingFixture(
       };
       summary.stripeManageable = true;
       summary.stripeBase = false;
+      // The add-ons' own renewal: the only thing this account is charged.
+      summary.upcomingInvoice = {
+        amountDueCents: 1500,
+        currency: "EUR",
+        date: "2026-11-01T12:00:00Z",
+      };
       summary.coexistence = {
         base: "lifetime",
         lifetime: { tier: 2, state: "in_use" },
@@ -256,11 +263,17 @@ export function makeBillingFixture(
       };
       break;
     case "double-base":
-    case "double-base-ending": {
+    case "double-base-ending":
+    case "double-base-past-due": {
       // A Stripe base in use, the lifetime plan on hold: `lifetime` describes
       // the plan in use, so it is null.
       const ending = example === "double-base-ending";
+      const pastDue = example === "double-base-past-due";
       if (ending) summary.subscription!.cancelAtPeriodEnd = true;
+      if (pastDue) {
+        summary.subscription!.status = "past_due";
+        summary.subscription!.graceUntil = "2026-10-20T12:00:00Z";
+      }
       summary.lifetime = null;
       summary.stripeManageable = true;
       summary.stripeBase = true;
@@ -268,8 +281,8 @@ export function makeBillingFixture(
         base: "stripe",
         lifetime: { tier: 2, state: "on_hold" },
         stripeBaseRenewal: {
-          status: "active",
-          renews: !ending,
+          status: pastDue ? "past_due" : "active",
+          renews: !ending && !pastDue,
           cancelAtPeriodEnd: ending,
           cancelAt: null,
           currentPeriodEnd: summary.subscription!.currentPeriodEnd,

@@ -474,6 +474,7 @@ function lifetimeFixture(
     | "lifetime-addons"
     | "double-base"
     | "double-base-ending"
+    | "double-base-past-due"
     | "stranded",
 ) {
   return makeBillingFixture(example, (url) => {
@@ -577,7 +578,7 @@ const ALSO_STRIPE =
 const coexistNotice = () =>
   host.querySelector<HTMLElement>(".brief-billing-coexist");
 
-test("lifetime + Stripe add-ons only: the lifetime card, add-ons billed monthly and Manage Stripe subscription, with no warning", async () => {
+test("lifetime + Stripe add-ons only: the lifetime card, the add-ons and their next charge, Manage Stripe subscription, with no warning", async () => {
   fixture = lifetimeFixture("lifetime-addons");
   await render();
   const plan = host.querySelector(".brief-billing-plan")!;
@@ -588,8 +589,9 @@ test("lifetime + Stripe add-ons only: the lifetime card, add-ons billed monthly 
     "Lifetime plan from AppSumo · never renews",
   );
   expect(plan.textContent).toContain(
-    "Plus add-ons, billed monthly through Stripe.",
+    `Plus add-ons billed through Stripe · next charge €15.00 on ${formatDate("2026-11-01T12:00:00Z")}`,
   );
+  expect(plan.textContent).not.toContain("monthly");
   expect(host.textContent).not.toContain("You also have a Stripe subscription");
   expect(coexistNotice()).toBeNull();
   await click("Manage Stripe subscription");
@@ -600,6 +602,15 @@ test("lifetime + Stripe add-ons only: the lifetime card, add-ons billed monthly 
   expect(buttonLabels()).not.toContain("Cancel subscription");
 });
 
+test("lifetime + Stripe add-ons: a card expiring before the add-ons renew is flagged", async () => {
+  fixture = lifetimeFixture("lifetime-addons");
+  fixture.billing.summary!.paymentMethods = [
+    { brand: "visa", last4: "4242", expMonth: 10, expYear: 2026, isDefault: true },
+  ];
+  await render();
+  expect(host.textContent).toContain("Expires before the next charge");
+});
+
 test("a Stripe base renewing beside a lifetime plan on hold: amber notice, the held plan in sight, the Stripe card as it was", async () => {
   fixture = lifetimeFixture("double-base");
   await render();
@@ -607,15 +618,15 @@ test("a Stripe base renewing beside a lifetime plan on hold: amber notice, the h
   expect(notice.dataset.tone).toBe("warn");
   expect(notice.getAttribute("role")).toBe("status");
   expect(notice.textContent).toContain(
-    "You're paying for Preview plan; your lifetime Tier 2 plan is on hold and takes over when it ends.",
+    "You're paying for Preview plan, so your lifetime Tier 2 plan is on hold. To use the lifetime plan instead, stop the renewal of Preview plan; the lifetime plan takes over when the current period ends.",
   );
   expect(notice.textContent).toContain(
-    "Stopping its renewal also ends Extra tokens, on the same subscription.",
+    "Stopping it also ends the add-ons on the same Stripe subscription (Extra tokens).",
   );
   expect(notice.querySelector("strong")!.textContent).toBe("Preview plan");
   const plan = host.querySelector(".brief-billing-plan")!;
   expect(plan.querySelector(".brief-billing-held")!.textContent).toBe(
-    "Your lifetime Tier 2 plan from AppSumo is on hold while your Stripe plan is in use.",
+    "Lifetime Tier 2 plan from AppSumo: on hold.",
   );
   expect(plan.querySelector(".brief-billing-chip")!.textContent).toBe("Active");
   expect(host.textContent).not.toContain("You also have a Stripe subscription");
@@ -626,18 +637,46 @@ test("a Stripe base renewing beside a lifetime plan on hold: amber notice, the h
   expect(opened).toEqual([BILLING_LINKS.page]);
 });
 
-test("a Stripe base set to end beside a lifetime plan on hold: a neutral notice with the takeover date and no action", async () => {
+test("a Stripe base set to end beside a lifetime plan on hold: a neutral notice, no action, and a card that agrees", async () => {
   fixture = lifetimeFixture("double-base-ending");
   await render();
   const notice = coexistNotice()!;
   expect(notice.dataset.tone).toBe("neutral");
+  const on = formatDate("2026-11-01T12:00:00Z");
   expect(notice.textContent).toBe(
-    `Your lifetime Tier 2 plan takes over on ${formatDate("2026-11-01T12:00:00Z")}. Extra tokens ends with Preview plan.`,
+    `Your lifetime Tier 2 plan takes over on ${on}. The add-ons on the same Stripe subscription (Extra tokens) end then too.`,
   );
   expect(notice.querySelector("button")).toBeNull();
-  expect(host.querySelector(".brief-billing-held")).not.toBeNull();
-  // The Stripe plan's own resume stays where it was.
+  const plan = host.querySelector(".brief-billing-plan")!;
+  expect(plan.querySelector(".brief-billing-held")).not.toBeNull();
+  // Deliberately changed: the card no longer promises "you keep everything until then".
+  expect(plan.textContent).toContain(`Ends ${on} · your lifetime plan takes over then`);
+  expect(plan.textContent).not.toContain("you keep everything");
+  // Resuming the Stripe plan stays possible.
   expect(buttonLabels()).toContain("Resume subscription");
+});
+
+test("a past_due Stripe base beside a lifetime plan on hold: amber, a failed payment, Update card and the billing page, and nothing says Pillow stops", async () => {
+  fixture = lifetimeFixture("double-base-past-due");
+  await render();
+  const notice = coexistNotice()!;
+  expect(notice.dataset.tone).toBe("warn");
+  expect(notice.textContent).toContain("A payment for Preview plan failed.");
+  expect(notice.textContent).toContain(
+    `takes over when the grace period ends on ${formatDate("2026-10-20T12:00:00Z")}`,
+  );
+  expect(notice.textContent).not.toContain("takes over on");
+  expect(host.textContent).not.toContain("keep Pillow running");
+  expect(host.textContent).not.toContain("stays online");
+  expect(host.querySelector(".brief-billing-plan")!.textContent).toContain(
+    "Payment failed · your lifetime plan takes over if it stays unpaid after",
+  );
+  const labels = [...notice.querySelectorAll("button")].map((b) =>
+    (b.querySelector(".brief-button__label")?.textContent ?? b.textContent)?.trim(),
+  );
+  expect(labels).toEqual(["Update card", "Manage renewal"]);
+  for (const b of notice.querySelectorAll("button")) await React.act(async () => b.click());
+  expect(opened).toEqual([BILLING_LINKS.paymentMethod, BILLING_LINKS.page]);
 });
 
 test("stranded add-ons: a red notice that opens the billing page to add a hosting plan", async () => {
@@ -651,22 +690,15 @@ test("stranded add-ons: a red notice that opens the billing page to add a hostin
   expect(host.querySelector(".brief-billing-held")).toBeNull();
 });
 
-test("a Stripe base beside a lifetime plan the summary still shows: the line and its portal stay", async () => {
-  fixture = lifetimeFixture("lifetime");
-  const summary = fixture.billing.summary!;
-  summary.stripeManageable = true;
-  summary.stripeBase = true;
-  summary.coexistence = {
-    base: "stripe",
-    lifetime: { tier: 2, state: "on_hold" },
-    stripeBaseRenewal: null,
-    stripeAddOns: false,
-    stranded: false,
-  };
+test("a Stripe subscription Stripe still retries beside a lifetime plan (no base, no add-ons): a warning and its portal", async () => {
+  fixture = lifetimeFixture("lifetime-addons");
+  fixture.billing.summary!.coexistence!.stripeAddOns = false;
+  fixture.billing.summary!.upcomingInvoice = null;
   await render();
   expect(host.querySelector(".brief-billing-plan")!.textContent).toContain(
-    ALSO_STRIPE,
+    "Stripe is still trying to charge you for a subscription. Cancel it if you don't need it.",
   );
+  expect(host.textContent).not.toContain("Plus add-ons");
   await click("Manage Stripe subscription");
   expect(opened).toEqual([BILLING_LINKS.manage]);
 });
@@ -689,5 +721,6 @@ test("an older control plane without stripeBase or coexistence keeps today's beh
     ALSO_STRIPE,
   );
   expect(host.textContent).not.toContain("Plus add-ons");
+  expect(host.textContent).not.toContain("Expires before the next charge");
   expect(buttonLabels()).toContain("Manage Stripe subscription");
 });

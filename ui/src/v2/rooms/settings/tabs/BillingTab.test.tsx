@@ -271,15 +271,17 @@ const notice = () => host.querySelector<HTMLElement>(".bl-bnr--card");
 /** A card that outlives the next charge, so nothing else holds back "All good". */
 const LASTING_CARD = [{ brand: "visa", last4: "4242", expMonth: 8, expYear: 2100, isDefault: true }];
 
-test("lifetime + Stripe add-ons only: the lifetime card, add-ons billed monthly and Manage Stripe subscription, with no warning", async () => {
+test("lifetime + Stripe add-ons only: the lifetime card, the add-ons and their next charge, Manage Stripe subscription, with no warning", async () => {
+  const next = "2099-09-01T00:00:00.000Z";
   body.summary = {
     ...lifetimeSummary(LIFE, true),
+    upcomingInvoice: { amountDueCents: 1500, currency: "usd", date: next },
     stripeBase: false,
     coexistence: coexist({ base: "lifetime", lifetime: { tier: 2, state: "in_use" }, stripeBaseRenewal: null }),
   };
   await render();
   expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Lifetime");
-  expect(planCard().textContent).toContain("Plus add-ons, billed monthly through Stripe.");
+  expect(planCard().textContent).toContain(`Plus add-ons billed through Stripe · next charge $15.00 on ${formatDate(next)}`);
   expect(host.textContent).not.toContain("You also have a Stripe subscription");
   expect(notice()).toBeNull();
   await click("Manage Stripe subscription");
@@ -301,11 +303,9 @@ test("a Stripe base renewing beside a lifetime plan on hold: an amber notice, th
   expect(n.classList.contains("warn")).toBe(true);
   expect(n.getAttribute("role")).toBe("status");
   expect(n.textContent).toContain(
-    "You're paying for Base; your lifetime Tier 2 plan is on hold and takes over when it ends. Stopping its renewal also ends Tokens, on the same subscription.",
+    "You're paying for Base, so your lifetime Tier 2 plan is on hold. To use the lifetime plan instead, stop the renewal of Base; the lifetime plan takes over when the current period ends. Stopping it also ends the add-ons on the same Stripe subscription (Tokens).",
   );
-  expect(planCard().querySelector(".bl-plan__held")!.textContent).toBe(
-    "Your lifetime Tier 2 plan from AppSumo is on hold while your Stripe plan is in use.",
-  );
+  expect(planCard().querySelector(".bl-plan__held")!.textContent).toBe("Lifetime Tier 2 plan from AppSumo: on hold.");
   expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Active");
   expect(host.querySelector(".bl-allgood")).toBeNull();
   expect(host.textContent).not.toContain("You also have a Stripe subscription");
@@ -315,7 +315,7 @@ test("a Stripe base renewing beside a lifetime plan on hold: an amber notice, th
   expect(opened).toEqual([LINKS.page]);
 });
 
-test("a Stripe base set to end beside a lifetime plan on hold: a neutral notice with the takeover date and no action", async () => {
+test("a Stripe base set to end beside a lifetime plan on hold: a neutral notice, no action, and a card that agrees", async () => {
   const ends = "2099-10-01T00:00:00.000Z";
   body.summary = summary({
     subscription: { ...summary().subscription, cancelAtPeriodEnd: true },
@@ -327,10 +327,43 @@ test("a Stripe base set to end beside a lifetime plan on hold: a neutral notice 
   await render();
   const n = notice()!;
   expect(n.classList.contains("neutral")).toBe(true);
-  expect(n.textContent).toBe(`Your lifetime Tier 2 plan takes over on ${formatDate(ends)}. Tokens ends with Base.`);
+  expect(n.textContent).toBe(
+    `Your lifetime Tier 2 plan takes over on ${formatDate(ends)}. The add-ons on the same Stripe subscription (Tokens) end then too.`,
+  );
   expect(n.querySelector("button")).toBeNull();
   expect(planCard().querySelector(".bl-plan__held")).not.toBeNull();
-  expect(buttons()).toContain("Resume subscription");
+  // Deliberately changed: no "you keep everything until then", and Resume is a secondary action.
+  expect(planCard().textContent).toContain(`Ends ${formatDate(ends)} · your lifetime plan takes over then`);
+  expect(planCard().textContent).not.toContain("you keep everything");
+  const resume = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Resume subscription")!;
+  expect(resume.classList.contains("bl-btn--pri")).toBe(false);
+});
+
+test("a past_due Stripe base beside a lifetime plan on hold: amber, a failed payment, Update card and the billing page, and nothing says Pillow stops", async () => {
+  const grace = "2099-09-20T00:00:00.000Z";
+  body.summary = summary({
+    subscription: { ...summary().subscription, status: "past_due", graceUntil: grace },
+    lifetime: null,
+    stripeManageable: true,
+    stripeBase: true,
+    coexistence: coexist({ stripeBaseRenewal: renewal({ status: "past_due", renews: false }) }),
+  });
+  await render();
+  const n = notice()!;
+  expect(n.classList.contains("warn")).toBe(true);
+  expect(n.textContent).toContain("A payment for Base failed.");
+  expect(n.textContent).toContain(`takes over when the grace period ends on ${formatDate(grace)}`);
+  expect(n.textContent).not.toContain("takes over on");
+  expect(host.textContent).not.toContain("keep Pillow running");
+  expect(host.textContent).not.toContain("stays online");
+  expect(planCard().textContent).toContain(`Payment failed · your lifetime plan takes over if it stays unpaid after ${formatDate(grace)}`);
+  expect(buttons(n)).toEqual(["Update card", "Manage renewal"]);
+  // The plan card's Update card is no longer the primary push.
+  const cardUpdate = [...planCard().querySelectorAll("button")].find((b) => b.textContent?.trim() === "Update card")!;
+  expect(cardUpdate.classList.contains("bl-btn--pri")).toBe(false);
+  await click("Update card", n);
+  await click("Manage renewal", n);
+  expect(opened).toEqual([LINKS.paymentMethod, LINKS.page]);
 });
 
 test("stranded add-ons: a red notice that opens the billing page to add a hosting plan", async () => {
@@ -348,10 +381,15 @@ test("stranded add-ons: a red notice that opens the billing page to add a hostin
   expect(opened).toEqual([LINKS.page]);
 });
 
-test("a Stripe base beside a lifetime plan the summary still shows: the line and its portal stay", async () => {
-  body.summary = { ...lifetimeSummary(LIFE, true), stripeBase: true, coexistence: coexist({ stripeBaseRenewal: null }) };
+test("a Stripe subscription Stripe still retries beside a lifetime plan (no base, no add-ons): a warning and its portal", async () => {
+  body.summary = {
+    ...lifetimeSummary(LIFE, true),
+    stripeBase: false,
+    coexistence: coexist({ base: "lifetime", lifetime: { tier: 2, state: "in_use" }, stripeBaseRenewal: null, stripeAddOns: false }),
+  };
   await render();
-  expect(planCard().textContent).toContain(ALSO_STRIPE);
+  expect(planCard().textContent).toContain("Stripe is still trying to charge you for a subscription. Cancel it if you don't need it.");
+  expect(planCard().textContent).not.toContain(ALSO_STRIPE);
   await click("Manage Stripe subscription");
   expect(opened).toEqual([LINKS.manage]);
 });

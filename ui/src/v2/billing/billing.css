@@ -99,7 +99,8 @@
 
 /* The same banner inside the Billing tab (a lifetime plan beside Stripe): a
    card of its own rather than a strip across the top of the app. */
-.bl-bnr--card { border: 1px solid var(--rule); border-radius: 13px 3px 13px 13px; margin: 4px 0 14px; }
+.bl-bnr--card { border: 1px solid var(--rule); border-radius: 13px 3px 13px 13px; margin: 4px 0 14px; flex-wrap: wrap; }
+.bl-bnr--card .ba { display: flex; flex-wrap: wrap; gap: 8px; }
 .bl-bnr--card.warn { border-color: color-mix(in srgb, var(--hold) 28%, var(--rule)); }
 .bl-bnr--card.danger { border-color: color-mix(in srgb, var(--listen) 26%, var(--rule)); }
 .bl-plan__held { margin-top: -8px; }

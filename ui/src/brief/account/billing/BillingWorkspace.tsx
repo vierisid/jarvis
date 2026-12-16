@@ -215,8 +215,15 @@ function BillingContent({
               <p>
                 <StrongCopy text={coexist.message} />
               </p>
-              {coexist.action &&
-                action(coexist.action.label, coexist.action.link)}
+              {coexist.actions.length > 0 && (
+                <div className="brief-billing-coexist-actions">
+                  {coexist.actions.map((a) => (
+                    <React.Fragment key={a.label}>
+                      {action(a.label, a.link)}
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
             </div>
           )}
           <section
@@ -278,7 +285,11 @@ function BillingContent({
                   {lifetime.changePlanUrl &&
                     linkButton("Change plan on AppSumo", lifetime.changePlanUrl)}
                   {lifetime.note && <p>{lifetime.note}</p>}
-                  {lifetime.addOns && <p>{lifetime.addOns}</p>}
+                  {lifetime.addOns && (
+                    <p>
+                      <StrongCopy text={lifetime.addOns} />
+                    </p>
+                  )}
                   {lifetime.alsoStripe && <p>{lifetime.alsoStripe}</p>}
                   {lifetime.manageStripe &&
                     action("Manage Stripe subscription", "manage")}
