@@ -2,6 +2,6 @@
 
 package main
 
-// platformDefaultInputName: off the Mac, miniaudio's own device list says
-// which input is the default (audioInputName).
-func platformDefaultInputName() string { return "" }
+// platformDefaultInputKind: only the Mac is asked what kind of input its
+// default is (audioInputName).
+func platformDefaultInputKind() string { return "" }

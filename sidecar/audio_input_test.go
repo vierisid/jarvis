@@ -2,14 +2,14 @@ package main
 
 import "testing"
 
-func TestAudioDefaultInputOfNamesOnlyAnUnambiguousDefault(t *testing.T) {
-	if got := audioDefaultInputOf([]audioInputDevice{{Name: "MacBook Air Microphone"}, {Name: "USB Headset", Default: true}}); got != "USB Headset" {
-		t.Fatalf("got %q", got)
+func TestAudioTransportKindNamesTheKindNeverTheDevice(t *testing.T) {
+	code := func(s string) uint32 { return uint32(s[0])<<24 | uint32(s[1])<<16 | uint32(s[2])<<8 | uint32(s[3]) }
+	for in, want := range map[string]string{"bltn": "built-in", "usb ": "USB", "blue": "Bluetooth", "blea": "Bluetooth", "grup": "aggregate", "virt": "virtual", "zzzz": "other"} {
+		if got := audioTransportKind(code(in)); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
-	if got := audioDefaultInputOf([]audioInputDevice{{Name: "A", Default: true}, {Name: "B", Default: true}}); got != "" {
-		t.Fatalf("two defaults cannot be told apart, got %q", got)
-	}
-	if got := audioDefaultInputOf(nil); got != "" {
-		t.Fatalf("got %q", got)
+	if got := audioTransportKind(0); got != "other" {
+		t.Errorf("0: %q", got)
 	}
 }

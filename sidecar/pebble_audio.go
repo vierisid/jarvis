@@ -200,61 +200,12 @@ func (s *AudioCaptureService) start(sessionID string, accumulate bool) error {
 		return fmt.Errorf("device.Start: %w", err)
 	}
 	s.device = device
-	// Named off this path: listing the devices can take a moment, and the
-	// talk keys wait on this start. The context lives as long as the process.
-	go func(ctx malgo.Context) {
-		log.Printf("[audio] capture session %q started on %s (PCM s16 mono %d Hz)", sessionID, audioInputName(ctx), rate)
-	}(s.ctx.Context)
+	// Said off this path: asking the system can take a moment, and the talk
+	// keys wait on this start.
+	go func() {
+		log.Printf("[audio] capture session %q started on %s (PCM s16 mono %d Hz)", sessionID, audioInputName(), rate)
+	}()
 	return nil
-}
-
-// audioInputName names the input a capture opened, for the log. Every
-// capture opens the system's default input (no device is named in the
-// config, and the app has no setting that names one), which miniaudio looks
-// up afresh each time it opens: so the input the system calls default is the
-// one recorded from. Only the name is written.
-func audioInputName(ctx malgo.Context) string {
-	name := platformDefaultInputName()
-	if name == "" {
-		var devices []audioInputDevice
-		// Where COM lives on Windows (audio_context.go).
-		onAudioContextThread(func() {
-			infos, err := ctx.Devices(malgo.Capture)
-			if err != nil {
-				return
-			}
-			for i := range infos {
-				devices = append(devices, audioInputDevice{Name: infos[i].Name(), Default: infos[i].IsDefault != 0})
-			}
-		})
-		name = audioDefaultInputOf(devices)
-	}
-	if name == "" {
-		return "the system's default input (its name is not known)"
-	}
-	return fmt.Sprintf("the system's default input, %q", name)
-}
-
-// audioInputDevice is one input as miniaudio lists it.
-type audioInputDevice struct {
-	Name    string
-	Default bool
-}
-
-// audioDefaultInputOf is the name of the one input marked default, or "" when
-// none is, or more than one is and which was opened cannot be told.
-func audioDefaultInputOf(devices []audioInputDevice) string {
-	name, found := "", 0
-	for _, d := range devices {
-		if d.Default {
-			name = d.Name
-			found++
-		}
-	}
-	if found != 1 {
-		return ""
-	}
-	return name
 }
 
 // Stop ends the active capture session and returns the accumulated PCM
