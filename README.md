@@ -8,7 +8,7 @@
 
 Pillow sees the work you need to do, offers to do it, and starts when you say yes.
 
-<a href="https://pllow.ai"><img src="docs/assets/readme/hero.webp" alt="The Pillow notch at the top of a Mac screen: the person circles the sales numbers and says &quot;Email these numbers to Vieri&quot;" width="800"></a>
+<a href="https://pllow.ai"><img src="docs/assets/readme/hero-loop.webp" alt="The Pillow notch at the top of a Mac screen: the person circles the sales numbers and says &quot;Email these numbers to Vieri&quot;" width="800"></a>
 
 [![CI](https://github.com/vierisid/jarvis/actions/workflows/test.yml/badge.svg)](https://github.com/vierisid/jarvis/actions/workflows/test.yml)
 [![npm](https://img.shields.io/npm/v/@usejarvis/brain?label=brain)](https://www.npmjs.com/package/@usejarvis/brain)
