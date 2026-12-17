@@ -414,9 +414,13 @@ func TestNotchSiteIconsSayWhyThereIsNoIconOnceAndNeverTheSite(t *testing.T) {
 		t.Fatalf("the same reason was written twice: %q", again)
 	case <-time.After(300 * time.Millisecond):
 	}
-	// No answer at all is another reason, written once too.
-	icons.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: "127.0.0.1:1"}}
-	icons.Ask("third.example.com", nil)
+	// No answer at all is another reason. A cache of its own: the fetch
+	// above may still be running, and reads its own cache's client.
+	quiet := newNotchSiteIcons(t.TempDir())
+	quiet.scheme = "http"
+	quiet.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: "127.0.0.1:1"}}
+	quiet.out = func(line string) { lines <- line }
+	quiet.Ask("third.example.com", nil)
 	select {
 	case line = <-lines:
 	case <-time.After(5 * time.Second):
