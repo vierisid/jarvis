@@ -794,6 +794,9 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 	// pointing). Pebble itself is purely visual.
 	if c.pebble != nil {
 		audioSvc := NewAudioCaptureService()
+		// The capture context is the process's, made now and not at the
+		// first press of the talk keys (audioCaptureContext). No device opens.
+		audioCaptureWarm()
 
 		// Sidecar-native wake-word listener (T16). Always on whenever the
 		// pebble is — no separate config gate, since the pebble is the
