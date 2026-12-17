@@ -526,10 +526,6 @@ var (
 // program.
 var notchPermWatchOnce sync.Once
 
-// How often the answer is looked for. The screen's answer costs a small
-// program of its own each time (notchScreenAllowedFresh).
-const notchPermLookEvery = 3 * time.Second
-
 // notchAskForPermissions asks macOS for the two permissions the notch cannot
 // do without, once each in the life of the program and only as the app it
 // is, and then watches for the answer (notch_perms.go). The microphone is
@@ -574,20 +570,40 @@ func notchAskForPermissions() {
 
 // notchWatchPermissions watches for what macOS allows since the start, and
 // starts the app again when it is time (notch_perms.go says when). What was
-// given takes effect only in a program that starts with it.
+// given takes effect only in a program that starts with it, and on newer
+// macOS a running program is not even told that it was given: each look asks
+// a program of this app's own that has only just started
+// (notchPermsAllowedFresh). Looked for often for notchPermWatchFor, then
+// seldom, for the life of the program.
 func notchWatchPermissions() {
 	w := newNotchPermWatcher(notchPermState{Accessibility: setupAXTrusted(), Screen: setupScreenAllowed()})
 	if !w.needed() {
 		return
 	}
+	log.Printf("[notch] permissions: watching for Accessibility (now %v) and Screen Recording (now %v) to be given; Jarvis starts again by itself once they are",
+		w.start.Accessibility, w.start.Screen)
 	go func() {
-		until := time.Now().Add(notchPermWatchFor)
-		for time.Now().Before(until) {
-			time.Sleep(notchPermLookEvery)
-			// The screen's answer is fixed for the life of a program, so it is
-			// asked of a new one each time, until it is yes.
-			now := notchPermState{Accessibility: setupAXTrusted(), Screen: w.last.Screen || notchScreenAllowedFresh()}
-			if !w.seen(now, time.Now()) {
+		started := time.Now()
+		seldomSaid := false
+		for {
+			since := time.Since(started)
+			if since >= notchPermWatchFor && !seldomSaid {
+				seldomSaid = true
+				log.Printf("[notch] permissions: still not given after %v; looking every %v from now on", notchPermWatchFor, notchPermLookSeldom)
+			}
+			time.Sleep(notchPermLookAfter(since))
+			fresh := notchPermsAllowedFresh()
+			now := notchPermState{
+				Accessibility: setupAXTrusted() || fresh.Accessibility,
+				Screen:        w.last.Screen || fresh.Screen,
+			}
+			before := w.last
+			restart := w.seen(now, time.Now())
+			if w.last != before && !restart {
+				log.Printf("[notch] permissions: macOS now allows Accessibility: %v, Screen Recording: %v; starting again once the other is given, or in %v without it",
+					w.last.Accessibility, w.last.Screen, notchPermSettle)
+			}
+			if !restart {
 				continue
 			}
 			log.Printf("[notch] macOS now allows Jarvis more than when it started (Accessibility: %v, Screen Recording: %v): "+
@@ -609,33 +625,40 @@ func notchWatchPermissions() {
 // about a permission and end (platformPermissionProbe).
 const notchProbeEnv = "JARVIS_PERMISSION_PROBE"
 
-// notchScreenAllowedFresh asks whether macOS lets Jarvis see the screen, of a
-// program that has only just started: this one's answer does not change while
-// it runs. The program is this app's own, started for the one question, and
-// macOS counts it as Jarvis.
-func notchScreenAllowedFresh() bool {
+// notchPermsAllowedFresh asks what macOS lets Jarvis do, of a program that
+// has only just started: a running one's answers do not change. The program
+// is this app's own, started for the one question, and macOS counts it as
+// Jarvis.
+func notchPermsAllowedFresh() notchPermState {
 	exe, err := os.Executable()
 	if err != nil {
-		return false
+		return notchPermState{}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe)
-	cmd.Env = append(os.Environ(), notchProbeEnv+"=screen")
+	cmd.Env = append(os.Environ(), notchProbeEnv+"=all")
 	out, err := cmd.Output()
-	return err == nil && strings.TrimSpace(string(out)) == "yes"
+	if err != nil {
+		return notchPermState{}
+	}
+	return notchPermProbeRead(string(out))
 }
 
 // platformPermissionProbe answers the one question and says the program is
 // done, when it was started for that. Called first thing in main.
 func platformPermissionProbe() bool {
-	if os.Getenv(notchProbeEnv) != "screen" {
+	switch os.Getenv(notchProbeEnv) {
+	case "all":
+		os.Stdout.WriteString(notchPermProbeAnswer(notchPermState{Accessibility: setupAXTrusted(), Screen: setupScreenAllowed()}))
+	case "screen":
+		if setupScreenAllowed() {
+			os.Stdout.WriteString("yes")
+		} else {
+			os.Stdout.WriteString("no")
+		}
+	default:
 		return false
-	}
-	if setupScreenAllowed() {
-		os.Stdout.WriteString("yes")
-	} else {
-		os.Stdout.WriteString("no")
 	}
 	return true
 }

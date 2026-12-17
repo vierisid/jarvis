@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -72,5 +74,53 @@ func TestPermsAReadingThatFailsIsNotAPermissionTakenBack(t *testing.T) {
 	}
 	if !w.seen(notchPermState{Accessibility: true}, at.Add(4*time.Second)) {
 		t.Fatal("the one given before was forgotten: both are given now")
+	}
+}
+
+// The probe says both permissions as a new program sees them, and anything
+// not said as yes is no.
+func TestPermsProbeSaysBothAndReadsBack(t *testing.T) {
+	for _, s := range []notchPermState{{}, {Accessibility: true}, {Screen: true}, {Accessibility: true, Screen: true}} {
+		if got := notchPermProbeRead(notchPermProbeAnswer(s)); got != s {
+			t.Errorf("%+v came back as %+v", s, got)
+		}
+	}
+	if got := notchPermProbeRead(""); got.Accessibility || got.Screen {
+		t.Errorf("a probe that said nothing gave %+v", got)
+	}
+	if got := notchPermProbeRead("yes"); !got.Screen || got.Accessibility {
+		t.Errorf("the older screen-only answer read as %+v", got)
+	}
+}
+
+// Looked for often at first, then seldom, but never given up on: a
+// permission given an hour after the start still starts the app again.
+func TestPermsLookedForForTheLifeOfTheProgram(t *testing.T) {
+	if notchPermLookAfter(0) != notchPermLookOften || notchPermLookAfter(notchPermWatchFor-time.Second) != notchPermLookOften {
+		t.Error("not looked for often at first")
+	}
+	if notchPermLookAfter(notchPermWatchFor) != notchPermLookSeldom || notchPermLookAfter(5*time.Hour) != notchPermLookSeldom {
+		t.Error("not looked for seldom later on")
+	}
+}
+
+// The Mac's part cannot be built here. A running program on newer macOS is
+// not told that Accessibility was given, so the watch must ask a new program
+// for it as it does for the screen, and the probe must answer both.
+func TestPermsMacWatchAsksANewProgramForAccessibility(t *testing.T) {
+	raw, err := os.ReadFile("notch_keys_darwin.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	for _, want := range []string{
+		"Accessibility: setupAXTrusted() || fresh.Accessibility,",
+		`cmd.Env = append(os.Environ(), notchProbeEnv+"=all")`,
+		`case "all":` + "\n\t\tos.Stdout.WriteString(notchPermProbeAnswer(",
+		"time.Sleep(notchPermLookAfter(since))",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("notch_keys_darwin.go lacks %q", want)
+		}
 	}
 }

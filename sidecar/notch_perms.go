@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // When the desktop app starts itself again for a permission, on macOS.
 //
@@ -25,10 +28,56 @@ const (
 	// Settings, short enough that a person who only gives one is not left
 	// with a Jarvis that cannot use it.
 	notchPermSettle = 40 * time.Second
-	// How long the answer is watched for after a start. After that the person
-	// has gone on to other things, and the next start looks again.
-	notchPermWatchFor = 20 * time.Minute
+	// How long the answer is looked for often after a start. After that the
+	// person has gone on to other things, and it is looked for seldom: a
+	// permission given an hour later still starts the app again (until
+	// December 2026 the watch ended here, and one given later did nothing).
+	notchPermWatchFor   = 20 * time.Minute
+	notchPermLookOften  = 3 * time.Second
+	notchPermLookSeldom = 30 * time.Second
 )
+
+// notchPermLookAfter is how long to wait before the next look, this long
+// after the start.
+func notchPermLookAfter(sinceStart time.Duration) time.Duration {
+	if sinceStart < notchPermWatchFor {
+		return notchPermLookOften
+	}
+	return notchPermLookSeldom
+}
+
+// What a program started only to answer (platformPermissionProbe) says:
+// "accessibility=yes screen=no". A program that is already running is not
+// told of a permission given since it started: on newer macOS neither
+// answer changes in a running program (the screen's never did; the
+// Accessibility one stopped changing, and the app then never started again
+// after the person switched Jarvis on: the Mac run of 17 December 2026). So
+// both are asked of a new one each time.
+func notchPermProbeAnswer(s notchPermState) string {
+	word := func(b bool) string {
+		if b {
+			return "yes"
+		}
+		return "no"
+	}
+	return "accessibility=" + word(s.Accessibility) + " screen=" + word(s.Screen)
+}
+
+// notchPermProbeRead reads what the probe said. Anything not said as "yes"
+// is no: a probe that failed is not a permission given.
+func notchPermProbeRead(out string) notchPermState {
+	var s notchPermState
+	for _, field := range strings.Fields(out) {
+		switch field {
+		case "accessibility=yes":
+			s.Accessibility = true
+		case "screen=yes", "yes":
+			// "yes" alone: what the probe said before it answered both.
+			s.Screen = true
+		}
+	}
+	return s
+}
 
 // notchPermState is what macOS allows this program now.
 type notchPermState struct {
