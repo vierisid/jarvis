@@ -516,8 +516,11 @@ func platformNotchKeysAvailable() string {
 }
 
 // notchAXAsked is set once this process has asked macOS for the Accessibility
-// permission.
-var notchAXAsked atomic.Bool
+// permission; notchMicAsked, the microphone.
+var (
+	notchAXAsked  atomic.Bool
+	notchMicAsked atomic.Bool
+)
 
 // notchPermWatchOnce starts the watch for the answer once in the life of the
 // program.
@@ -529,7 +532,8 @@ const notchPermLookEvery = 3 * time.Second
 
 // notchAskForPermissions asks macOS for the two permissions the notch cannot
 // do without, once each in the life of the program and only as the app it
-// is, and then watches for the answer (notch_perms.go).
+// is, and then watches for the answer (notch_perms.go). The microphone is
+// asked for too when macOS has never asked the person about it.
 //
 // Asking is how an app gets into the list where a permission is given. The
 // notch never asked: it left that to the first-launch screen
@@ -554,6 +558,16 @@ func notchAskForPermissions() {
 		setupRequestPermission("screen")
 		log.Printf("[notch] macOS was asked for the Screen Recording permission, so that Jarvis is in its list " +
 			"(System Settings, Privacy & Security, Screen & System Audio Recording)")
+	}
+	// The microphone, asked now and not at the first press of the talk keys:
+	// asked then, its window comes up while the keys are held and the device
+	// gives no sound until it is answered, so the first recording is lost
+	// (the first press after a new build on a real Mac, 17 December 2026: 0
+	// pieces in 1.57 s, every later press had sound within 80 ms). Asking
+	// opens no device: the microphone's light stays off.
+	if setupMicStatus() == "undetermined" && notchMicAsked.CompareAndSwap(false, true) {
+		setupRequestPermission("microphone")
+		log.Printf("[notch] macOS was asked for the Microphone permission now, so that its window does not come up during the first talk")
 	}
 	notchPermWatchOnce.Do(notchWatchPermissions)
 }
@@ -815,6 +829,6 @@ func notchLogMacPermissions() {
 		holds = "does NOT hold (the system's code " + parts[3] + ")"
 	}
 	log.Printf("[notch] to macOS this program is %q, signed as %q (flags %s); its signature %s as it runs. "+
-		"Accessibility: %s. Hearing keys: %s. Pressing keys: %s. Screen recording: %s.",
-		parts[0], parts[1], parts[2], holds, yes(ax), yes(listen), yes(post), yes(screen))
+		"Accessibility: %s. Hearing keys: %s. Pressing keys: %s. Screen recording: %s. Microphone: %s.",
+		parts[0], parts[1], parts[2], holds, yes(ax), yes(listen), yes(post), yes(screen), setupMicStatus())
 }

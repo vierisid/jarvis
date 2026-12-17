@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -464,5 +466,45 @@ func TestNotchTalkMeasureHearsAShortWordAndSpeechOverAFan(t *testing.T) {
 	fan = append(fan, repeatLevels(9, 430, 480, 560, 450, 230, 210)...)
 	if heard := notchTalkMeasure(talkPieces(fan...), 16000); heard.VoicedMs < 400 {
 		t.Fatalf("speech over a fan: heard %d ms at level %.0f: %+v", heard.VoicedMs, heard.Level, heard)
+	}
+}
+
+// A recording the device gave nothing for says so, with the microphone
+// permission where the platform can say it without asking.
+func TestNotchTalkNoPiecesSaysTheMicrophonePermission(t *testing.T) {
+	if said := notchTalkNoPiecesSaid(3, func() string { return "undetermined" }); said != "" {
+		t.Fatalf("a recording with pieces adds nothing: %q", said)
+	}
+	if said := notchTalkNoPiecesSaid(0, func() string { return "undetermined" }); said != "; the device gave nothing, microphone permission undetermined" {
+		t.Fatalf("said %q", said)
+	}
+	if said := notchTalkNoPiecesSaid(0, nil); said != "; the device gave nothing" {
+		t.Fatalf("where the platform cannot say: %q", said)
+	}
+}
+
+// The Mac's part cannot be built here: the microphone is asked for with the
+// other permissions when the keys start, never by opening a device, and the
+// permissions line says it.
+func TestNotchMacAsksForTheMicrophoneAtTheStart(t *testing.T) {
+	raw, err := os.ReadFile("notch_keys_darwin.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	for _, want := range []string{
+		`if setupMicStatus() == "undetermined" && notchMicAsked.CompareAndSwap(false, true) {` + "\n\t\tsetupRequestPermission(\"microphone\")",
+		"Microphone: %s.",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("notch_keys_darwin.go lacks %q", want)
+		}
+	}
+	perms, err := os.ReadFile("setup_permissions_darwin.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(perms), "func init() { notchMicAccess = setupMicStatus }") {
+		t.Error("the talk line is not given the Mac's microphone permission")
 	}
 }

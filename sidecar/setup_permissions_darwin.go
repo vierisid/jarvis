@@ -180,6 +180,13 @@ func setupPermissionStatuses() (notif, mic, screen, ax string) {
 // instead of as "registered" (#563, hotkeyAccessibilityCaveat).
 func setupAXTrusted() bool { return C.setup_ax_status() == 1 }
 
+// setupMicStatus is the microphone permission, without prompting for it.
+func setupMicStatus() string { return permStatusString(C.setup_mic_status()) }
+
+// The talk line says the microphone permission when a recording got no sound
+// at all (notchTalkNoPiecesSaid).
+func init() { notchMicAccess = setupMicStatus }
+
 // setupScreenAllowed reports whether this process may take a picture of the
 // screen, without prompting for it.
 func setupScreenAllowed() bool { return C.setup_screen_status() == 1 }

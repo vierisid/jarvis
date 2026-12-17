@@ -375,6 +375,29 @@ func (t *notchTalker) begin() {
 	})
 }
 
+// notchMicAccess is the microphone permission as the system has it now
+// ("granted", "denied", "undetermined"), where the platform can say without
+// asking; nil where it cannot. Set by the Mac's permissions file.
+var notchMicAccess func() string
+
+// notchTalkNoPiecesSaid is what a recording the device gave nothing at all
+// for adds to its line. The first press after a start on a real Mac (17
+// December 2026) recorded 0 pieces in 1.57 s, and every later one had sound
+// within 80 ms. A microphone the system has not yet asked the person about
+// gives nothing while its window is up, so the permission is said with it.
+func notchTalkNoPiecesSaid(pieces int, access func() string) string {
+	if pieces > 0 {
+		return ""
+	}
+	said := "; the device gave nothing"
+	if access != nil {
+		if a := access(); a != "" {
+			said += ", microphone permission " + a
+		}
+	}
+	return said
+}
+
 // close stops the open recording and comes back with it.
 func (t *notchTalker) close() (id string, pcm []byte, dur time.Duration, mic *notchTalkMic, send func(string, map[string]any, []byte)) {
 	id = t.cur
@@ -400,6 +423,7 @@ func (t *notchTalker) measure(id string, dur time.Duration, outcome func(notchTa
 	if f := t.firstSound.Load(); f != 0 && !t.beganAt.IsZero() {
 		first = fmt.Sprintf("first sound after %d ms", time.Unix(0, f).Sub(t.beganAt).Milliseconds())
 	}
+	first += notchTalkNoPiecesSaid(heard.Pieces, notchMicAccess)
 	log.Printf("[notch] talk %s: %.2fs, %d ms of voice at level %.0f (quiet %.0f, middle %.0f, loud %.0f, loudest %.0f, %d pieces, %s): %s",
 		id, dur.Seconds(), heard.VoicedMs, heard.Level, heard.Quiet, heard.Middle, heard.Loud, heard.Loudest, heard.Pieces, first, outcome(heard))
 	return heard
