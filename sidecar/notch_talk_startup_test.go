@@ -1,6 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"fmt"
+	"log"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -16,113 +21,56 @@ func (m *fakeTalkMic) feed(n int, amp int16) {
 	}
 }
 
-func (h *talkHarness) waitPhase(phase string, within time.Duration) bool {
-	deadline := time.Now().Add(within)
-	for time.Now().Before(deadline) {
-		for _, p := range h.phases() {
-			if p == phase {
-				return true
-			}
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	return false
+// captureLog collects the log while a test runs.
+func captureLog(t *testing.T) func() string {
+	var mu sync.Mutex
+	var buf bytes.Buffer
+	prev, flags := log.Writer(), log.Flags()
+	log.SetOutput(writerFunc(func(p []byte) (int, error) { mu.Lock(); defer mu.Unlock(); return buf.Write(p) }))
+	t.Cleanup(func() { log.SetOutput(prev); log.SetFlags(flags) })
+	return func() string { mu.Lock(); defer mu.Unlock(); return buf.String() }
 }
 
-// A device that gives only silence (zeros) for its first moments has eaten
-// into the hold: the recording runs on past the letting go for that long.
-func TestNotchTalkRunsOnForTheDevicesStartUp(t *testing.T) {
+// A device that gives only silence (zeros) for its first moments: the
+// recording still ends at the letting go (nothing is recorded after the
+// person stopped), and the log says when the first sound came.
+func TestNotchTalkEndsAtTheLettingGoAndSaysWhenTheFirstSoundCame(t *testing.T) {
+	logged := captureLog(t)
 	h := newTalkHarness(t)
 	h.key(notchKeyTalkStart)
-	start := time.Now()
-	// The device starts: all zeros, then the person.
 	h.mic.feed(5, 0)
-	time.Sleep(400 * time.Millisecond)
+	time.Sleep(300 * time.Millisecond)
 	h.mic.feed(10, 4000)
 	h.key(notchKeyTalkEnd)
-	released := time.Now()
-	if got := h.phases(); len(got) != 1 || got[0] != "start" {
-		t.Fatalf("the recording ended at the letting go although the device took %v to give sound: %v", time.Since(start), got)
+	if got := h.phases(); len(got) != 2 || got[1] != "end" {
+		t.Fatalf("the recording did not end at the letting go: %v", got)
 	}
 	h.mic.mu.Lock()
 	closed := h.mic.closed
 	h.mic.mu.Unlock()
-	if closed != 0 {
-		t.Fatal("the microphone was closed at the letting go")
+	if closed != 1 {
+		t.Fatal("the microphone was not closed at the letting go")
 	}
-	if !h.waitPhase("end", 2*time.Second) {
-		t.Fatalf("no end after the start-up time: %v", h.phases())
+	line := logged()
+	i := strings.Index(line, "first sound after ")
+	if i < 0 {
+		t.Fatalf("no first sound in the log: %q", line)
 	}
-	if ran := time.Since(released); ran < 300*time.Millisecond {
-		t.Fatalf("ran on only %v past the letting go for a start-up of about 400 ms", ran)
-	}
-	if got := h.phases(); len(got) != 2 {
-		t.Fatalf("phases %v", got)
+	var ms int
+	if _, err := fmt.Sscan(line[i+len("first sound after "):], &ms); err != nil || ms < 250 {
+		t.Fatalf("first sound after %d ms (%v), want about 300: %q", ms, err, line)
 	}
 }
 
-// A device that gives sound at once: the recording ends at the letting go,
-// as always.
-func TestNotchTalkEndsAtTheLettingGoWhenTheDeviceIsQuick(t *testing.T) {
+// No sound at all: said so.
+func TestNotchTalkSaysWhenThereWasNoSoundAtAll(t *testing.T) {
+	logged := captureLog(t)
 	h := newTalkHarness(t)
 	h.key(notchKeyTalkStart)
-	h.mic.speak(400)
+	h.mic.feed(5, 0)
 	h.key(notchKeyTalkEnd)
-	if got := h.phases(); len(got) != 2 || got[1] != "end" {
-		t.Fatalf("phases %v", got)
+	if !strings.Contains(logged(), "no sound at all") {
+		t.Fatalf("log %q", logged())
 	}
 }
 
-// A new hold while the last one runs on: the last ends there, and the new
-// one opens.
-func TestNotchTalkANewHoldEndsTheOneRunningOn(t *testing.T) {
-	h := newTalkHarness(t)
-	h.key(notchKeyTalkStart)
-	time.Sleep(400 * time.Millisecond)
-	h.key(notchKeyTalkEnd)
-	h.key(notchKeyTalkStart)
-	got := h.phases()
-	if len(got) != 3 || got[0] != "start" || got[1] != "end" || got[2] != "start" {
-		t.Fatalf("phases %v", got)
-	}
-	h.mic.mu.Lock()
-	opened := len(h.mic.opened)
-	h.mic.mu.Unlock()
-	if opened != 2 {
-		t.Fatalf("opened %d times", opened)
-	}
-	// The running-on's own end, when it comes, ends nothing of the new one.
-	time.Sleep(600 * time.Millisecond)
-	h.settle()
-	if got := h.phases(); len(got) != 3 {
-		t.Fatalf("the late end touched the new recording: %v", got)
-	}
-}
-
-// How long it runs on: nothing under the grace, the start-up above it, and
-// never more than the limit.
-func TestNotchTalkStartupOwed(t *testing.T) {
-	now := time.Now()
-	tk := newNotchTalker()
-	if tk.startupOwed(now) != 0 {
-		t.Fatal("no recording owes anything")
-	}
-	tk.cur = "x"
-	tk.beganAt = now.Add(-100 * time.Millisecond)
-	if got := tk.startupOwed(now); got != 0 {
-		t.Fatalf("under the grace: %v", got)
-	}
-	tk.beganAt = now.Add(-time.Second)
-	if got := tk.startupOwed(now); got != time.Second {
-		t.Fatalf("no sound for a second: %v", got)
-	}
-	tk.firstSound.Store(now.Add(-800 * time.Millisecond).UnixNano())
-	if got := tk.startupOwed(now); got != 0 {
-		t.Fatalf("sound 200 ms in: %v", got)
-	}
-	tk.firstSound.Store(0)
-	tk.beganAt = now.Add(-5 * time.Second)
-	if got := tk.startupOwed(now); got != notchTalkStartupMax {
-		t.Fatalf("five seconds without sound: %v, want the limit", got)
-	}
-}

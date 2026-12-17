@@ -1,8 +1,6 @@
 package main
 
-// Talking to the notch: the microphone is open while the talk keys are held
-// (and, when the device was slow to give sound, on past the letting go for
-// that long, never more than notchTalkStartupMax: see notchTalkStartupGrace).
+// Talking to the notch: the microphone is open while the talk keys are held.
 //
 // The keys say three things (notch_keys.go): talking started, talking ended
 // by letting go, talking ended by a slip. This file turns them into one
@@ -63,17 +61,6 @@ const (
 	// Never higher than this, however loud the room: what the fixed level
 	// passed, this passes too.
 	notchTalkVoiceCapRMS = 500.0
-
-	// A microphone that took longer than this from the start of the talking
-	// to its first sound has eaten into the hold: on a real Mac (17 December
-	// 2026) the first press after a new connection spent 2.0 s opening the
-	// device, and a 1.94 s hold was recorded as nothing. Such a recording
-	// runs on past the letting go for as long as the device took, so the
-	// person gets the length they held, at most notchTalkStartupMax more.
-	// Digital silence (pieces that are all zero) is a device still starting,
-	// not the room, and counts as no sound yet.
-	notchTalkStartupGrace = 250 * time.Millisecond
-	notchTalkStartupMax   = 2 * time.Second
 )
 
 // notchTalkPiece is one piece of sound as the device handed it over: how loud
@@ -172,12 +159,13 @@ type notchTalker struct {
 	pieces   []notchTalkPiece
 	// When the open recording's talking began (owned by the run loop), and
 	// when its first sound came (UnixNano; 0: none yet; written on the audio
-	// thread).
+	// thread): for the log. A device slow to give sound (all-zero pieces are
+	// a device still starting) loses the start of what was said, and the line
+	// says how much. Nothing runs on past the letting go: what was said
+	// before the first sound cannot be recovered after it, and the room after
+	// the person stopped is not theirs to send.
 	beganAt    time.Time
 	firstSound atomic.Int64
-	// The keys were let go, and the recording runs on for the device's
-	// start-up (notchTalkStartupGrace). Owned by the run loop.
-	ending bool
 
 	// Why a hold of the talk keys did not open the microphone, written at a
 	// bounded rate (notchEveryLog).
@@ -287,20 +275,6 @@ func (t *notchTalker) run() {
 		case 1:
 			t.begin()
 		case 2:
-			if cmd.id == "" && t.ending {
-				// Already let go; its end is on its way.
-				break
-			}
-			if cmd.id == "" && cmd.reason == "released" {
-				if extra := t.startupOwed(time.Now()); extra > 0 {
-					t.ending = true
-					id := t.cur
-					log.Printf("[notch] talk %s: the microphone gave its first sound only %.1fs after the talking began; recording %.1fs past the letting go so the hold is not cut short",
-						id, t.startup(time.Now()).Seconds(), extra.Seconds())
-					time.AfterFunc(extra, func() { t.cmds <- notchTalkCmd{kind: 2, reason: "released", id: id} })
-					break
-				}
-			}
 			if cmd.id == "" || cmd.id == t.cur {
 				t.end(cmd.reason)
 			}
@@ -332,37 +306,7 @@ func newNotchTalkID() string {
 	return "t" + hex.EncodeToString(b[:])
 }
 
-// startup is how long the open recording's device took from the start of
-// the talking to its first sound, or has taken so far without one.
-func (t *notchTalker) startup(now time.Time) time.Duration {
-	if first := t.firstSound.Load(); first != 0 {
-		return time.Unix(0, first).Sub(t.beganAt)
-	}
-	return now.Sub(t.beganAt)
-}
-
-// startupOwed is how much longer the open recording runs after the keys are
-// let go, for the time its device took to start (notchTalkStartupGrace).
-func (t *notchTalker) startupOwed(now time.Time) time.Duration {
-	if t.cur == "" || t.beganAt.IsZero() {
-		return 0
-	}
-	took := t.startup(now)
-	if took <= notchTalkStartupGrace {
-		return 0
-	}
-	if took > notchTalkStartupMax {
-		took = notchTalkStartupMax
-	}
-	return took
-}
-
 func (t *notchTalker) begin() {
-	if t.cur != "" && t.ending {
-		// Let go, and running on for its device's start-up: a new hold is
-		// the person speaking again, so that one ends here.
-		t.end("released")
-	}
 	if t.cur != "" {
 		t.refused("open", "a recording is already open ("+t.cur+")")
 		return
@@ -435,7 +379,6 @@ func (t *notchTalker) begin() {
 func (t *notchTalker) close() (id string, pcm []byte, dur time.Duration, mic *notchTalkMic, send func(string, map[string]any, []byte)) {
 	id = t.cur
 	t.cur = ""
-	t.ending = false
 	if t.capTimer != nil {
 		t.capTimer.Stop()
 		t.capTimer = nil
