@@ -32,7 +32,7 @@ func activeUpdater() *Updater { return activeUpdaterV.Load() }
 // initUpdater builds the updater and connects it to this client.
 func (c *SidecarClient) initUpdater() {
 	u := newUpdater(sidecarVersion)
-	u.handOff = c.handOff
+	u.handOff = func(exe string) error { return c.handOff(exe) }
 	u.emit = c.emitUpdateProgress
 	u.onChange = func(o UpdateOffer) { updateOfferChanged(o) }
 	u.onFirstOffer = c.onFirstUpdateOffer

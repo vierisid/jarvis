@@ -18,6 +18,8 @@ import (
 type notchKeyboard struct {
 	mu     sync.Mutex
 	engine *notchKeys
+	// Takes this keyboard out of what a restart waits for (busy).
+	unbusy func()
 	start  time.Time
 	timer  *time.Timer
 	// say delivers one action to the page. mask sends the harmless key.
@@ -374,18 +376,43 @@ func (kb *notchKeyboard) watch() error {
 	if err != nil {
 		return err
 	}
+	unbusy := sidecarBusy.watch(kb.busy)
 	kb.mu.Lock()
 	kb.stop = stop
+	if kb.unbusy != nil {
+		kb.unbusy()
+	}
+	kb.unbusy = unbusy
 	kb.mu.Unlock()
 	log.Printf("[notch] keys: watching for %s to talk and %s for yes", kb.engine.pairs.Talk, kb.engine.pairs.Yes)
 	return nil
+}
+
+// busy is why starting the program again now would cut the person off, or
+// "": keys held (a talk about to start or going on), or something on the
+// notch that waits for an answer (it claims Esc).
+func (kb *notchKeyboard) busy() string {
+	kb.mu.Lock()
+	defer kb.mu.Unlock()
+	switch {
+	case kb.engine.talking || kb.engine.mods != 0:
+		return "keys are held on the keyboard"
+	case kb.engine.wantEsc:
+		return "the notch shows something waiting for an answer"
+	}
+	return ""
 }
 
 func (kb *notchKeyboard) close() {
 	kb.mu.Lock()
 	stop := kb.stop
 	kb.stop = nil
+	unbusy := kb.unbusy
+	kb.unbusy = nil
 	kb.mu.Unlock()
+	if unbusy != nil {
+		unbusy()
+	}
 	if stop != nil {
 		stop()
 	}

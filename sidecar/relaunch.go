@@ -35,9 +35,12 @@ const (
 // JARVIS_RELAUNCH marker makes the new process wait restartRelaunchWait on
 // startup so the old one releases devices first. The child keeps running after
 // this process exits (neither Windows nor Unix kills it on parent exit).
-func relaunchSidecar(exe string) (*exec.Cmd, error) {
+//
+// env is added to what the new process is given (later entries win), e.g.
+// what a restart for a permission was for (notch_perms.go).
+func relaunchSidecar(exe string, env ...string) (*exec.Cmd, error) {
 	cmd := exec.Command(exe)
-	cmd.Env = append(os.Environ(), "JARVIS_RELAUNCH=1")
+	cmd.Env = append(append(os.Environ(), "JARVIS_RELAUNCH=1"), env...)
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

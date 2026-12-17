@@ -32,18 +32,58 @@ const (
 	// person has gone on to other things, and it is looked for seldom: a
 	// permission given an hour later still starts the app again (until
 	// December 2026 the watch ended here, and one given later did nothing).
+	// Each look may start a small program (the probe), so the looks thin
+	// out: often while the person is likely still in System Settings,
+	// seldom for the rest of the first hour, rarely after that.
 	notchPermWatchFor   = 20 * time.Minute
 	notchPermLookOften  = 3 * time.Second
 	notchPermLookSeldom = 30 * time.Second
+	notchPermSeldomFor  = time.Hour
+	notchPermLookRarely = 5 * time.Minute
 )
 
 // notchPermLookAfter is how long to wait before the next look, this long
 // after the start.
 func notchPermLookAfter(sinceStart time.Duration) time.Duration {
-	if sinceStart < notchPermWatchFor {
+	switch {
+	case sinceStart < notchPermWatchFor:
 		return notchPermLookOften
+	case sinceStart < notchPermSeldomFor:
+		return notchPermLookSeldom
 	}
-	return notchPermLookSeldom
+	return notchPermLookRarely
+}
+
+// The environment variable that tells a program started again for a
+// permission which ones it was for: "accessibility,screen". It is handed on
+// to every restart after it, so it holds for the whole line of programs.
+const notchRestartedForEnv = "JARVIS_RESTARTED_FOR"
+
+// notchPermWords is a state's given permissions as the variable holds them.
+func notchPermWords(s notchPermState) string {
+	var words []string
+	if s.Accessibility {
+		words = append(words, "accessibility")
+	}
+	if s.Screen {
+		words = append(words, "screen")
+	}
+	return strings.Join(words, ",")
+}
+
+// notchPermFromWords reads the variable (or a probe's question). Unknown
+// words are passed over.
+func notchPermFromWords(v string) notchPermState {
+	var s notchPermState
+	for _, word := range strings.Split(v, ",") {
+		switch strings.TrimSpace(word) {
+		case "accessibility":
+			s.Accessibility = true
+		case "screen":
+			s.Screen = true
+		}
+	}
+	return s
 }
 
 // What a program started only to answer (platformPermissionProbe) says:
@@ -71,8 +111,7 @@ func notchPermProbeRead(out string) notchPermState {
 		switch field {
 		case "accessibility=yes":
 			s.Accessibility = true
-		case "screen=yes", "yes":
-			// "yes" alone: what the probe said before it answered both.
+		case "screen=yes":
 			s.Screen = true
 		}
 	}
@@ -95,14 +134,53 @@ type notchPermWatcher struct {
 	last  notchPermState
 	// When something was last given. Zero while nothing has been.
 	changedAt time.Time
+	// What the programs before this one were started again for
+	// (notchRestartedForEnv), and of that, what this one still does not
+	// have: no restart is ever made for those again. A program started
+	// again for a permission that it still reads as not given would
+	// otherwise be started again, and again, for ever.
+	restartedFor notchPermState
+	stuck        notchPermState
 }
 
-func newNotchPermWatcher(start notchPermState) *notchPermWatcher {
-	return &notchPermWatcher{start: start, last: start}
+// newNotchPermWatcher takes what this program has at its start, and what
+// the programs before it were started again for (the variable's words).
+func newNotchPermWatcher(start notchPermState, restartedFor string) *notchPermWatcher {
+	before := notchPermFromWords(restartedFor)
+	return &notchPermWatcher{
+		start: start, last: start, restartedFor: before,
+		stuck: notchPermState{
+			Accessibility: before.Accessibility && !start.Accessibility,
+			Screen:        before.Screen && !start.Screen,
+		},
+	}
+}
+
+// done says whether there is nothing left to wait for: each is given, or
+// stuck (no restart is made for it).
+func (w *notchPermWatcher) done(s notchPermState) bool {
+	return (s.Accessibility || w.stuck.Accessibility) && (s.Screen || w.stuck.Screen)
 }
 
 // needed says whether there is anything to watch for at all.
-func (w *notchPermWatcher) needed() bool { return !w.start.all() }
+func (w *notchPermWatcher) needed() bool { return !w.done(w.start) }
+
+// missing is what is still to be looked for: not given and not stuck.
+func (w *notchPermWatcher) missing() notchPermState {
+	return notchPermState{
+		Accessibility: !w.last.Accessibility && !w.stuck.Accessibility,
+		Screen:        !w.last.Screen && !w.stuck.Screen,
+	}
+}
+
+// restartEnv is what the next program is told it was started for: what the
+// programs before it were, and what was given since this one started.
+func (w *notchPermWatcher) restartEnv() string {
+	return notchRestartedForEnv + "=" + notchPermWords(notchPermState{
+		Accessibility: w.restartedFor.Accessibility || (w.last.Accessibility && !w.start.Accessibility),
+		Screen:        w.restartedFor.Screen || (w.last.Screen && !w.start.Screen),
+	})
+}
 
 // seen takes the newest answer and says whether to start again now.
 //
@@ -110,9 +188,11 @@ func (w *notchPermWatcher) needed() bool { return !w.start.all() }
 // read "yes" is a reading that failed, not a person who changed their mind in
 // the last seconds, and starting again for it would be for nothing.
 func (w *notchPermWatcher) seen(now notchPermState, at time.Time) (restart bool) {
+	// A stuck one is not looked at: it read as given before the last
+	// restart, and not after it.
 	merged := notchPermState{
-		Accessibility: w.last.Accessibility || now.Accessibility,
-		Screen:        w.last.Screen || now.Screen,
+		Accessibility: w.last.Accessibility || (now.Accessibility && !w.stuck.Accessibility),
+		Screen:        w.last.Screen || (now.Screen && !w.stuck.Screen),
 	}
 	if merged != w.last {
 		w.last = merged
@@ -121,10 +201,32 @@ func (w *notchPermWatcher) seen(now notchPermState, at time.Time) (restart bool)
 	if w.changedAt.IsZero() {
 		return false
 	}
-	// Everything is given: nothing more to wait for.
-	if w.last.all() {
+	// Everything is given (or stuck): nothing more to wait for.
+	if w.done(w.last) {
 		return true
 	}
 	// One is given and the other has not followed.
 	return at.Sub(w.changedAt) >= notchPermSettle
+}
+
+// notchPermStuckLines is what the log is told, loudly, about a permission
+// this program was started again for and still does not have: macOS lists
+// it as on and does not honour it for this program (the third run on a real
+// Mac, 19 November 2026, was such a case). No restart is made for it again.
+func notchPermStuckLines(w *notchPermWatcher) []string {
+	var lines []string
+	for _, p := range []struct {
+		name  string
+		stuck bool
+	}{{"Accessibility", w.stuck.Accessibility}, {"Screen Recording", w.stuck.Screen}} {
+		if !p.stuck {
+			continue
+		}
+		lines = append(lines, "[notch] permissions: WARNING: Jarvis was started again because macOS allowed "+p.name+
+			", and it still reads as not allowed. macOS lists it as on and does not honour it for this program "+
+			"(often a rebuild with another signature): switch Jarvis off and on again under "+p.name+
+			" in System Settings, Privacy & Security, or remove it there and start Jarvis again. "+
+			"Jarvis will not start itself again for it.")
+	}
+	return lines
 }

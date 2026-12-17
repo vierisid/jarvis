@@ -424,19 +424,25 @@ func (c *SidecarClient) SetShutdown(fn func()) { c.shutdown = fn }
 // (e.g. a broken build), the current process is kept alive and the error is
 // reported instead of leaving the user with no sidecar.
 func (c *SidecarClient) Restart() error {
+	return c.RestartWith()
+}
+
+// RestartWith is Restart with variables added to the new process's
+// environment (later entries win).
+func (c *SidecarClient) RestartWith(env ...string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("could not launch a new instance: %v", err)
 	}
-	return c.handOff(exe)
+	return c.handOff(exe, env...)
 }
 
 // handOff is Restart with an explicit executable: a self-update relaunches
 // the binary it just installed, which after a swap is no longer what
 // os.Executable() resolves to (on Linux /proc/self/exe follows the renamed-
 // aside old file).
-func (c *SidecarClient) handOff(exe string) error {
-	cmd, err := relaunchSidecar(exe)
+func (c *SidecarClient) handOff(exe string, env ...string) error {
+	cmd, err := relaunchSidecar(exe, env...)
 	if err != nil {
 		return fmt.Errorf("could not launch a new instance: %v", err)
 	}
@@ -839,6 +845,14 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 		// path (when the daemon dispatches `pebble.start_listening` after
 		// matching a wake phrase that had no trailing command).
 		var sessionInFlight atomic.Bool
+		// A restart for a permission waits while the microphone records
+		// (sidecar_busy.go).
+		defer sidecarBusy.watch(func() string {
+			if sessionInFlight.Load() {
+				return "the microphone is recording"
+			}
+			return ""
+		})()
 		// Who holds sessionInFlight, for the line that says the notch's talk
 		// keys found the microphone busy. Set after a successful CAS, cleared
 		// before the Store(false).
@@ -1794,6 +1808,9 @@ func (c *SidecarClient) readLoop(ctx context.Context) error {
 						method, id, r, debug.Stack())
 				}
 			}()
+			// A restart for a permission waits while one runs (sidecar_busy.go).
+			done := sidecarBusy.rpc(method)
+			defer done()
 			result, rpcErr := runRPCHandler(method, h, params)
 			c.sendResult(ctx, id, result, rpcErr)
 		}(req.ID, req.Method, handler, req.Params)

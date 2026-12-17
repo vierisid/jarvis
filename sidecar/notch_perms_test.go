@@ -12,17 +12,17 @@ import (
 // did anything.
 
 func TestPermsNothingToWatchWhenAllIsGivenAtTheStart(t *testing.T) {
-	w := newNotchPermWatcher(notchPermState{Accessibility: true, Screen: true})
+	w := newNotchPermWatcher(notchPermState{Accessibility: true, Screen: true}, "")
 	if w.needed() {
 		t.Fatal("a watch was wanted with everything given")
 	}
-	if !newNotchPermWatcher(notchPermState{Accessibility: true}).needed() || !newNotchPermWatcher(notchPermState{}).needed() {
+	if !newNotchPermWatcher(notchPermState{Accessibility: true}, "").needed() || !newNotchPermWatcher(notchPermState{}, "").needed() {
 		t.Fatal("no watch was wanted with something missing")
 	}
 }
 
 func TestPermsNoRestartWhileNothingWasGiven(t *testing.T) {
-	w := newNotchPermWatcher(notchPermState{})
+	w := newNotchPermWatcher(notchPermState{}, "")
 	at := time.Unix(1000, 0)
 	for i := 0; i < 600; i++ {
 		if w.seen(notchPermState{}, at.Add(time.Duration(i)*2*time.Second)) {
@@ -30,14 +30,14 @@ func TestPermsNoRestartWhileNothingWasGiven(t *testing.T) {
 		}
 	}
 	// What it already had at the start is no news either.
-	had := newNotchPermWatcher(notchPermState{Accessibility: true})
+	had := newNotchPermWatcher(notchPermState{Accessibility: true}, "")
 	if had.seen(notchPermState{Accessibility: true}, at.Add(time.Hour)) {
 		t.Fatal("started again for a permission it had from the start")
 	}
 }
 
 func TestPermsRestartAtOnceWhenBothAreGiven(t *testing.T) {
-	w := newNotchPermWatcher(notchPermState{})
+	w := newNotchPermWatcher(notchPermState{}, "")
 	at := time.Unix(1000, 0)
 	if w.seen(notchPermState{Accessibility: true}, at) {
 		t.Fatal("started again for the first of two, at once")
@@ -46,14 +46,14 @@ func TestPermsRestartAtOnceWhenBothAreGiven(t *testing.T) {
 		t.Fatal("did not start again when the second was given")
 	}
 	// The one that was missing at the start, given: the same.
-	one := newNotchPermWatcher(notchPermState{Accessibility: true})
+	one := newNotchPermWatcher(notchPermState{Accessibility: true}, "")
 	if !one.seen(notchPermState{Accessibility: true, Screen: true}, at) {
 		t.Fatal("did not start again when the only missing one was given")
 	}
 }
 
 func TestPermsRestartForOneWhenTheOtherDoesNotFollow(t *testing.T) {
-	w := newNotchPermWatcher(notchPermState{})
+	w := newNotchPermWatcher(notchPermState{}, "")
 	at := time.Unix(1000, 0)
 	w.seen(notchPermState{Accessibility: true}, at)
 	if w.seen(notchPermState{Accessibility: true}, at.Add(notchPermSettle-time.Second)) {
@@ -65,7 +65,7 @@ func TestPermsRestartForOneWhenTheOtherDoesNotFollow(t *testing.T) {
 }
 
 func TestPermsAReadingThatFailsIsNotAPermissionTakenBack(t *testing.T) {
-	w := newNotchPermWatcher(notchPermState{})
+	w := newNotchPermWatcher(notchPermState{}, "")
 	at := time.Unix(1000, 0)
 	w.seen(notchPermState{Screen: true}, at)
 	// The next look could not read the screen's answer.
@@ -88,8 +88,8 @@ func TestPermsProbeSaysBothAndReadsBack(t *testing.T) {
 	if got := notchPermProbeRead(""); got.Accessibility || got.Screen {
 		t.Errorf("a probe that said nothing gave %+v", got)
 	}
-	if got := notchPermProbeRead("yes"); !got.Screen || got.Accessibility {
-		t.Errorf("the older screen-only answer read as %+v", got)
+	if got := notchPermProbeRead("yes"); got.Screen || got.Accessibility {
+		t.Errorf("a bare yes is no answer: %+v", got)
 	}
 }
 
@@ -99,8 +99,11 @@ func TestPermsLookedForForTheLifeOfTheProgram(t *testing.T) {
 	if notchPermLookAfter(0) != notchPermLookOften || notchPermLookAfter(notchPermWatchFor-time.Second) != notchPermLookOften {
 		t.Error("not looked for often at first")
 	}
-	if notchPermLookAfter(notchPermWatchFor) != notchPermLookSeldom || notchPermLookAfter(5*time.Hour) != notchPermLookSeldom {
+	if notchPermLookAfter(notchPermWatchFor) != notchPermLookSeldom || notchPermLookAfter(notchPermSeldomFor-time.Second) != notchPermLookSeldom {
 		t.Error("not looked for seldom later on")
+	}
+	if notchPermLookAfter(notchPermSeldomFor) != notchPermLookRarely || notchPermLookAfter(50*time.Hour) != notchPermLookRarely {
+		t.Error("not looked for rarely after the first hour")
 	}
 }
 
@@ -114,13 +117,71 @@ func TestPermsMacWatchAsksANewProgramForAccessibility(t *testing.T) {
 	}
 	src := string(raw)
 	for _, want := range []string{
-		"Accessibility: setupAXTrusted() || fresh.Accessibility,",
-		`cmd.Env = append(os.Environ(), notchProbeEnv+"=all")`,
-		`case "all":` + "\n\t\tos.Stdout.WriteString(notchPermProbeAnswer(",
-		"time.Sleep(notchPermLookAfter(since))",
+		"Accessibility: missing.Accessibility && (setupAXTrusted() || fresh.Accessibility),",
+		`cmd.Env = append(os.Environ(), notchProbeEnv+"="+words)`,
+		"Accessibility: ask.Accessibility && setupAXTrusted(),",
+		"os.Getenv(notchRestartedForEnv))",
+		"waitQuiet(sidecarBusy.why, time.Sleep,",
+		"client.RestartWith(w.restartEnv())",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("notch_keys_darwin.go lacks %q", want)
 		}
+	}
+}
+
+// A program started again for a permission that it still reads as not
+// given says so loudly and is never started again for it: no endless loop.
+func TestPermsNoRestartLoopForAPermissionThatDidNotTake(t *testing.T) {
+	w := newNotchPermWatcher(notchPermState{Screen: true}, "accessibility")
+	if lines := notchPermStuckLines(w); len(lines) != 1 || !strings.Contains(lines[0], "WARNING") || !strings.Contains(lines[0], "Accessibility") {
+		t.Fatalf("lines %q", lines)
+	}
+	if w.needed() {
+		t.Fatal("nothing left to watch for: the one missing is the one that did not take")
+	}
+	at := time.Unix(100, 0)
+	for i := 0; i < 5; i++ {
+		if w.seen(notchPermState{Accessibility: true, Screen: true}, at.Add(time.Duration(i)*time.Minute)) {
+			t.Fatal("restarted again for the permission that did not take")
+		}
+	}
+	if m := w.missing(); m.Accessibility || m.Screen {
+		t.Fatalf("still looked for: %+v", m)
+	}
+}
+
+// One that did take is no reason to stop: the other is still watched for,
+// and its restart is said to have been for both.
+func TestPermsRestartForTheOtherCarriesTheLine(t *testing.T) {
+	w := newNotchPermWatcher(notchPermState{Accessibility: true}, "accessibility")
+	if len(notchPermStuckLines(w)) != 0 {
+		t.Fatal("a permission that took is not stuck")
+	}
+	if !w.needed() || w.missing() != (notchPermState{Screen: true}) {
+		t.Fatalf("the screen is still to be looked for, only it: %+v", w.missing())
+	}
+	if !w.seen(notchPermState{Screen: true}, time.Unix(100, 0)) {
+		t.Fatal("given: start again")
+	}
+	if env := w.restartEnv(); env != notchRestartedForEnv+"=accessibility,screen" {
+		t.Fatalf("env %q", env)
+	}
+	if notchPermFromWords("screen, accessibility,bogus") != (notchPermState{Accessibility: true, Screen: true}) {
+		t.Fatal("words not read back")
+	}
+}
+
+// Only what is missing is looked for; with all given nothing is.
+func TestPermsLooksOnlyForWhatIsMissing(t *testing.T) {
+	w := newNotchPermWatcher(notchPermState{Screen: true}, "")
+	if w.missing() != (notchPermState{Accessibility: true}) {
+		t.Fatalf("missing %+v", w.missing())
+	}
+	if !w.seen(notchPermState{Accessibility: true}, time.Unix(1, 0)) {
+		t.Fatal("both given: start again")
+	}
+	if w.missing() != (notchPermState{}) {
+		t.Fatalf("nothing is missing, and %+v is looked for", w.missing())
 	}
 }
