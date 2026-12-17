@@ -62,7 +62,7 @@ func TestWaitQuietWaitsAndSaysEachReasonOnce(t *testing.T) {
 // The keyboard is busy while keys are held, while talking, and while the
 // notch shows something waiting for an answer (it claims Esc).
 func TestNotchKeyboardBusy(t *testing.T) {
-	kb := &notchKeyboard{engine: newNotchKeys(notchKeyPairs{})}
+	kb := newNotchKeyboard(notchKeyPairs{}, func(notchKeyAction) {}, func() {})
 	if why := kb.busy(); why != "" {
 		t.Fatalf("idle keyboard: %q", why)
 	}
@@ -74,9 +74,50 @@ func TestNotchKeyboardBusy(t *testing.T) {
 	if why := kb.busy(); !strings.Contains(why, "keys are held") {
 		t.Fatalf("talking: %q", why)
 	}
-	kb.engine.talking, kb.engine.wantEsc = false, true
+	kb.engine.talking = false
+	kb.wantEscUntil(true, time.Time{})
 	if why := kb.busy(); !strings.Contains(why, "waiting for an answer") {
 		t.Fatalf("a question on the notch: %q", why)
+	}
+	// Hidden or stalled, the service gives the keys no claim at all.
+	kb.wantEscUntil(false, time.Time{})
+	if why := kb.busy(); why != "" {
+		t.Fatalf("no claim: %q", why)
+	}
+}
+
+// A claim whose lease ran out (the page stopped saying it) holds nothing.
+func TestNotchKeyboardBusyHonoursTheLease(t *testing.T) {
+	kb := newNotchKeyboard(notchKeyPairs{}, func(notchKeyAction) {}, func() {})
+	now := kb.start.Add(time.Minute)
+	kb.wantEscUntil(true, now.Add(6*time.Second))
+	if why := kb.busyAt(now); !strings.Contains(why, "waiting for an answer") {
+		t.Fatalf("within the lease: %q", why)
+	}
+	if why := kb.busyAt(now.Add(7 * time.Second)); why != "" {
+		t.Fatalf("the lease ran out, and %q", why)
+	}
+}
+
+// Something left on the notch holds a restart for notchBusySheetMax at most,
+// and the count starts again once it is gone.
+func TestNotchKeyboardBusySheetHasACeiling(t *testing.T) {
+	kb := newNotchKeyboard(notchKeyPairs{}, func(notchKeyAction) {}, func() {})
+	kb.wantEscUntil(true, time.Time{})
+	at := kb.start.Add(time.Second)
+	if kb.busyAt(at) == "" || kb.busyAt(at.Add(notchBusySheetMax-time.Second)) == "" {
+		t.Fatal("not held within the ceiling")
+	}
+	if why := kb.busyAt(at.Add(notchBusySheetMax)); why != "" {
+		t.Fatalf("held past the ceiling: %q", why)
+	}
+	kb.wantEscUntil(false, time.Time{})
+	if kb.busyAt(at.Add(notchBusySheetMax+time.Second)) != "" {
+		t.Fatal("gone, and held")
+	}
+	kb.wantEscUntil(true, time.Time{})
+	if kb.busyAt(at.Add(notchBusySheetMax+2*time.Second)) == "" {
+		t.Fatal("a new one is not held")
 	}
 }
 

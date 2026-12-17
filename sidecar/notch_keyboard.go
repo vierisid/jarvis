@@ -20,8 +20,11 @@ type notchKeyboard struct {
 	engine *notchKeys
 	// Takes this keyboard out of what a restart waits for (busy).
 	unbusy func()
-	start  time.Time
-	timer  *time.Timer
+	// Since when busy has seen something on the notch waiting for an
+	// answer, without a break; zero while it has not.
+	sheetSince time.Time
+	start      time.Time
+	timer      *time.Timer
 	// say delivers one action to the page. mask sends the harmless key.
 	say  func(notchKeyAction)
 	mask func()
@@ -388,19 +391,37 @@ func (kb *notchKeyboard) watch() error {
 	return nil
 }
 
+// How long something left waiting on the notch holds a restart. After that
+// the restart goes ahead: all it costs then is a question nobody answered.
+const notchBusySheetMax = 10 * time.Minute
+
 // busy is why starting the program again now would cut the person off, or
 // "": keys held (a talk about to start or going on), or something on the
 // notch that waits for an answer (it claims Esc).
-func (kb *notchKeyboard) busy() string {
+func (kb *notchKeyboard) busy() string { return kb.busyAt(time.Now()) }
+
+// busyAt is busy at a given moment. The claim is judged as it stands then:
+// its lease honoured, and none while the notch is out of sight or its page
+// has stopped answering (the engine is only ever given the claim as
+// NotchService.takesEsc has it). A claim that has stood for
+// notchBusySheetMax of the looks no longer counts.
+func (kb *notchKeyboard) busyAt(now time.Time) string {
 	kb.mu.Lock()
 	defer kb.mu.Unlock()
-	switch {
-	case kb.engine.talking || kb.engine.mods != 0:
+	if kb.engine.talking || kb.engine.mods != 0 {
 		return "keys are held on the keyboard"
-	case kb.engine.wantEsc:
-		return "the notch shows something waiting for an answer"
 	}
-	return ""
+	if !kb.engine.escClaimed(kb.at(now)) {
+		kb.sheetSince = time.Time{}
+		return ""
+	}
+	if kb.sheetSince.IsZero() {
+		kb.sheetSince = now
+	}
+	if now.Sub(kb.sheetSince) >= notchBusySheetMax {
+		return ""
+	}
+	return "the notch shows something waiting for an answer (at most " + notchBusySheetMax.String() + ")"
 }
 
 func (kb *notchKeyboard) close() {

@@ -11,6 +11,12 @@ package main
 // answer, and no request from the brain running.
 //
 // This file keeps the question; each part that can be busy says so here.
+//
+// By design a restart can still land between two steps of a workflow the
+// brain is running: between steps no request is out, so nothing here knows
+// that more are coming. The brain's next request then fails while the new
+// program connects, as it would for any disconnect. A restart for a
+// permission is rare and the person's own doing, so that is accepted.
 
 import (
 	"sort"
