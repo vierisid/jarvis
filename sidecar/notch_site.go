@@ -32,6 +32,7 @@ import (
 	_ "image/jpeg"
 	"image/png"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -363,6 +364,10 @@ type notchSiteIcons struct {
 	none    map[string]time.Time // asked, and it has none: not asked again for a while
 	asking  map[string]bool
 	onceDir sync.Once
+	// Why a fetch found no icon, each reason written once a run
+	// (notchSiteIconFailLine). Where the lines go: nil, the log.
+	failSaid map[string]bool
+	out      func(line string)
 }
 
 func newNotchSiteIcons(dir string) *notchSiteIcons {
@@ -417,12 +422,28 @@ func (s *notchSiteIcons) Ask(site string, done func()) {
 	s.asking[site] = true
 	s.mu.Unlock()
 	go func() {
-		icon := s.fetch(site)
+		icon, why := s.fetch(site)
 		s.mu.Lock()
 		delete(s.asking, site)
 		if icon == nil {
 			s.none[site] = time.Now()
+			line := ""
+			if s.failSaid == nil {
+				s.failSaid = map[string]bool{}
+			}
+			if !s.failSaid[why] {
+				s.failSaid[why] = true
+				line = notchSiteIconFailLine(why)
+			}
+			out := s.out
 			s.mu.Unlock()
+			if line != "" {
+				if out != nil {
+					out(line)
+				} else {
+					log.Print(line)
+				}
+			}
 			return
 		}
 		if len(s.have) > 400 {
@@ -458,18 +479,41 @@ func (s *notchSiteIcons) get(address string) ([]byte, *url.URL, error) {
 	return data, res.Request.URL, err
 }
 
+// Why a site's icon was not had, for the log. Never the site or an address:
+// what Go says of a failed request names the address, so it is not kept.
+const (
+	notchSiteIconNoAnswer = "the site did not answer"
+	notchSiteIconRefused  = "the site answered with an error"
+	notchSiteIconNoIcon   = "the site has no icon in a form that is read"
+)
+
+// notchSiteIconFailLine is the line for a fetch that found no icon.
+func notchSiteIconFailLine(why string) string {
+	return "[notch] where: a site's own icon could not be had (" + why + "); the browser's icon is shown for it. Said once a run for each reason, never which site"
+}
+
+// notchSiteIconWhy sorts a failed request: no answer at all, or an answer
+// that was an error.
+func notchSiteIconWhy(err error) string {
+	if err != nil && strings.HasPrefix(err.Error(), "status ") {
+		return notchSiteIconRefused
+	}
+	return notchSiteIconNoAnswer
+}
+
 // fetch asks the site: first where every site keeps its icon, then the page
-// itself for where it says its icon is.
-func (s *notchSiteIcons) fetch(site string) []byte {
+// itself for where it says its icon is. Without one, why (notchSiteIcon*).
+func (s *notchSiteIcons) fetch(site string) (icon []byte, why string) {
 	root := s.scheme + "://" + site
+	why = notchSiteIconNoIcon
 	if data, _, err := s.get(root + "/favicon.ico"); err == nil {
 		if icon, err := notchSiteIconPNG(data); err == nil {
-			return icon
+			return icon, ""
 		}
 	}
 	page, at, err := s.get(root + "/")
 	if err != nil {
-		return nil
+		return nil, notchSiteIconWhy(err)
 	}
 	for i, link := range notchIconLinks(page, at) {
 		if i >= 4 {
@@ -477,9 +521,9 @@ func (s *notchSiteIcons) fetch(site string) []byte {
 		}
 		if data, _, err := s.get(link); err == nil {
 			if icon, err := notchSiteIconPNG(data); err == nil {
-				return icon
+				return icon, ""
 			}
 		}
 	}
-	return nil
+	return nil, why
 }

@@ -146,7 +146,7 @@ func (a *notchSiteAsker) timeout(app string) time.Duration {
 
 // record takes how a question went and gives the line to log, or "" when it
 // went as the one before it did for this browser. A first answer that works
-// writes nothing; an answer after a failure says it answers again.
+// is written once; an answer after a failure says it answers again.
 func (a *notchSiteAsker) record(app string, reason notchSiteFail, detail string) string {
 	key := notchAppKey(app)
 	a.mu.Lock()
@@ -167,8 +167,14 @@ func (a *notchSiteAsker) record(app string, reason notchSiteFail, detail string)
 	state := reason.String()
 	prev, seen := a.last[key]
 	a.last[key] = state
-	if prev == state || (!seen && reason == notchSiteOK) {
+	if prev == state {
 		return ""
+	}
+	// The first answer is written too, once: without it a log in which a
+	// browser never failed could not tell "it answers" from "it was never
+	// asked" (the Mac run of 17 December 2026, Chrome showing its own icon).
+	if reason == notchSiteOK && !seen {
+		return fmt.Sprintf("[notch] where: %s says which page it is on (Automation is allowed); its site's own icon is shown when the site has one", app)
 	}
 	if reason == notchSiteOK {
 		return fmt.Sprintf("[notch] where: %s says which page it is on again", app)

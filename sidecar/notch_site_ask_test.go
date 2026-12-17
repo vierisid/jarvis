@@ -65,8 +65,11 @@ func TestNotchSiteAskerTimeoutIsLongUntilTheFirstAnswer(t *testing.T) {
 
 func TestNotchSiteAskerWritesOncePerChange(t *testing.T) {
 	var a notchSiteAsker
+	if line := a.record("Safari", notchSiteOK, ""); !strings.Contains(line, "Safari says which page it is on (Automation is allowed)") {
+		t.Fatalf("a first answer that works is written once: %q", line)
+	}
 	if line := a.record("Safari", notchSiteOK, ""); line != "" {
-		t.Fatalf("a first answer that works writes nothing: %q", line)
+		t.Fatalf("a second answer that works writes nothing: %q", line)
 	}
 	line := a.record("Google Chrome", notchSiteDenied, "")
 	if !strings.Contains(line, "Google Chrome did not say") || !strings.Contains(line, "-1743") {

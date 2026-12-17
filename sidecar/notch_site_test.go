@@ -379,6 +379,54 @@ func TestNotchSiteIconsDoesNotKeepAskingASiteThatHasNone(t *testing.T) {
 	}
 }
 
+// A fetch that found no icon says why in the log, once a run for each
+// reason, and never which site. Without it, a site's icon that never came
+// looked the same as a site that was never known (Chrome's own icon on the
+// Mac run of 17 December 2026).
+func TestNotchSiteIconsSayWhyThereIsNoIconOnceAndNeverTheSite(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/" {
+			http.Error(res, "nope", http.StatusForbidden)
+			return
+		}
+		http.NotFound(res, req)
+	}))
+	defer server.Close()
+	icons := newNotchSiteIcons(t.TempDir())
+	icons.scheme = "http"
+	serverURL, _ := url.Parse(server.URL)
+	icons.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: serverURL.Host}}
+	lines := make(chan string, 8)
+	icons.out = func(line string) { lines <- line }
+	icons.Ask("secret-clinic.example.com", nil)
+	var line string
+	select {
+	case line = <-lines:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no line for a site that has no icon")
+	}
+	if !strings.Contains(line, notchSiteIconRefused) || strings.Contains(line, "secret-clinic") || strings.Contains(line, serverURL.Host) {
+		t.Fatalf("line %q", line)
+	}
+	icons.Ask("another-secret.example.com", nil)
+	select {
+	case again := <-lines:
+		t.Fatalf("the same reason was written twice: %q", again)
+	case <-time.After(300 * time.Millisecond):
+	}
+	// No answer at all is another reason, written once too.
+	icons.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: "127.0.0.1:1"}}
+	icons.Ask("third.example.com", nil)
+	select {
+	case line = <-lines:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no line for a site that did not answer")
+	}
+	if !strings.Contains(line, notchSiteIconNoAnswer) || strings.Contains(line, "third.example") || strings.Contains(line, "127.0.0.1") {
+		t.Fatalf("line %q", line)
+	}
+}
+
 // rewriteHost sends every request to the test's server, whatever site it names.
 type rewriteHost struct{ to string }
 
@@ -448,5 +496,28 @@ func TestNotchTabsOfANeverWatchedBrowserAreNoNews(t *testing.T) {
 	}
 	if len(told) != before {
 		t.Errorf("a change of tab in a never-watched browser was told to the brain: %d events after it", len(told)-before)
+	}
+}
+
+// The Mac's where cannot be built here. Its poll hands the notch an icon each
+// time a password field or the title changes: that must be the site's own
+// icon while the site it was read for is still in front, not the browser's
+// (which replaced it at the first such change), and a new page or app must
+// let it go.
+func TestNotchMacWhereKeepsTheSiteIconAcrossThePoll(t *testing.T) {
+	raw, err := os.ReadFile("notch_where_darwin.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	for _, want := range []string{
+		"if darwinWhereSiteIcon != nil {\n\t\t\t\ticon = darwinWhereSiteIcon",
+		"darwinWhereFront, darwinWherePid, darwinWhereIcon = front, pid, icon\n\tdarwinWhereSiteIcon = nil",
+		"// Another page: the site's icon was for the one before.\n\t\t\t\t\tdarwinWhereSiteIcon = nil",
+		"if darwinWhereFront.App == app && darwinWhereFront.Title == asked {\n\t\t\tdarwinWhereSiteIcon = siteIcon",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("notch_where_darwin.go lacks %q", want)
+		}
 	}
 }

@@ -131,6 +131,13 @@ var (
 	darwinWhereFront notchFront
 	darwinWherePid   int
 	darwinWhereIcon  []byte
+	// The site's own icon, while the site it was read for is still the one
+	// in front (same app, same title). The poll hands the notch an icon each
+	// time anything changes (a password field, the title): it used to be the
+	// app's icon every time, so the site's icon was replaced by the
+	// browser's at the first such change and not put back until the next
+	// title change.
+	darwinWhereSiteIcon []byte
 )
 
 // How each browser is asked which page its front window is on. The names are
@@ -196,6 +203,9 @@ const darwinSiteAgainAfter = time.Second
 var (
 	darwinSiteIcons     *notchSiteIcons
 	darwinSiteIconsOnce sync.Once
+	// Said once a run: a site's icon was shown (the log's proof that the
+	// whole way, Automation to the icon, works).
+	darwinSiteIconShown sync.Once
 	// Which browsers are being asked now: per browser, so a first question
 	// that waits on a consent window never holds up another browser.
 	darwinSiteAsking notchSiteInFlight
@@ -248,14 +258,24 @@ func darwinWhereSite(w *NotchWhere, app string) {
 		front, icon := darwinWhereFront, darwinWhereIcon
 		front.Site, front.SiteOld = site, false
 		darwinWhereFront = front
+		darwinWhereSiteIcon = nil
 		darwinWhereMu.Unlock()
+		var siteIcon []byte
 		if site != "" && notchLookFor(front, w.Never()) == notchLooking {
-			if siteIcon := darwinSiteIcons.Have(site); siteIcon != nil {
+			if siteIcon = darwinSiteIcons.Have(site); siteIcon != nil {
 				icon = siteIcon
+				darwinSiteIconShown.Do(func() {
+					log.Printf("[notch] where: a site's own icon is shown in place of the browser's")
+				})
 			} else {
 				darwinSiteIcons.Ask(site, func() { darwinWhereSite(w, app) })
 			}
 		}
+		darwinWhereMu.Lock()
+		if darwinWhereFront.App == app && darwinWhereFront.Title == asked {
+			darwinWhereSiteIcon = siteIcon
+		}
+		darwinWhereMu.Unlock()
 		w.SetFront(front, icon)
 	}()
 }
@@ -274,6 +294,7 @@ func notchWhereFrontChanged(name, bundle string, pid int, icon []byte) {
 	darwinWhereMu.Lock()
 	front.Password = darwinWhereFront.Password
 	darwinWhereFront, darwinWherePid, darwinWhereIcon = front, pid, icon
+	darwinWhereSiteIcon = nil
 	darwinWhereMu.Unlock()
 	w.SetFront(front, icon)
 	darwinWhereSite(w, front.App)
@@ -312,6 +333,8 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 				}
 				if title != front.Title {
 					front.Title = title
+					// Another page: the site's icon was for the one before.
+					darwinWhereSiteIcon = nil
 					// The site was read for the page before: until it is read
 					// for this one, the title is judged as well.
 					front.SiteOld = front.Site != ""
@@ -320,6 +343,9 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 				}
 			}
 			darwinWhereFront = front
+			if darwinWhereSiteIcon != nil {
+				icon = darwinWhereSiteIcon
+			}
 			darwinWhereMu.Unlock()
 			if changed && front.App != "" {
 				w.SetFront(front, icon)
@@ -344,7 +370,7 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 			// Nothing heard before the stop is said after the next start:
 			// the start reports the app in front again.
 			darwinWhereMu.Lock()
-			darwinWhereFront, darwinWherePid, darwinWhereIcon = notchFront{}, 0, nil
+			darwinWhereFront, darwinWherePid, darwinWhereIcon, darwinWhereSiteIcon = notchFront{}, 0, nil, nil
 			darwinWhereMu.Unlock()
 		})
 	}
