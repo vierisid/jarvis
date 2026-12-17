@@ -1,10 +1,14 @@
 <div align="center">
 
+<img src="docs/assets/readme/pillow-symbol.svg" alt="" width="72">
+
 # Pillow
 
 **The AI assistant that lives at the top of your screen.**
 
 Pillow sees the work you need to do, offers to do it, and starts when you say yes.
+
+<a href="https://pllow.ai"><img src="docs/assets/readme/hero.webp" alt="The Pillow notch at the top of a Mac screen: the person circles the sales numbers and says &quot;Email these numbers to Vieri&quot;" width="800"></a>
 
 [![CI](https://github.com/vierisid/jarvis/actions/workflows/test.yml/badge.svg)](https://github.com/vierisid/jarvis/actions/workflows/test.yml)
 [![npm](https://img.shields.io/npm/v/@usejarvis/brain?label=brain)](https://www.npmjs.com/package/@usejarvis/brain)
@@ -25,6 +29,17 @@ Pillow has two parts. The **brain** keeps your memory, conversations and workflo
 ## What you can do
 
 Use the notch at the top of your screen. It is the main way to use Pillow. The dashboard is for settings and the occasional change.
+
+<table>
+<tr>
+<td width="50%"><a href="https://pllow.ai"><img src="docs/assets/readme/ask.webp" alt="The notch shows a spreadsheet it found, with Open it, Chart Q3 and Summarise it"></a><br><sub><b>Hold the keys and ask.</b> It finds what you mean and offers what to do next.</sub></td>
+<td width="50%"><a href="https://pllow.ai"><img src="docs/assets/readme/circle.webp" alt="Circling numbers on screen and asking Pillow to email them"></a><br><sub><b>Circle anything</b> and say what you want done with it.</sub></td>
+</tr>
+<tr>
+<td width="50%"><a href="https://pllow.ai"><img src="docs/assets/readme/reply.webp" alt="The notch shows a drafted reply to an email, with Enter to send and Esc"></a><br><sub><b>It notices what you missed</b> and drafts the reply. Enter sends it.</sub></td>
+<td width="50%"><a href="https://pllow.ai"><img src="docs/assets/readme/undo.webp" alt="The notch shows Sending the deck to the whole team, with Esc to undo"></a><br><sub><b>It does the work and shows it.</b> Esc takes it back.</sub></td>
+</tr>
+</table>
 
 - **Hold the talk keys and speak.** Hold Ctrl + Win (Mac: Ctrl + Option), speak, and let go. Or tap the yes keys and type. Pillow uses the same agent, tools and approvals as everywhere else, shows what it is doing one line at a time, and answers in one line or a short sheet. It answers in writing; nothing is spoken back. Esc stops it.
 - **It sees what you are on.** The notch shows the app in front of you. Its eyes turn away at password fields and banks, and close for apps on your "never watch" list or when you tell it to sleep. That is decided on your computer, before anything is captured.
