@@ -7,16 +7,15 @@ package main
 // The two pairs (talk, yes) are read from the keyboard's own state, many
 // times a second, with the Accessibility permission and without it
 // (notch_keys_poll.go has how, and why). Until December 2026 a tap heard them
-// when the permission was given; on a real Mac on 17 December another app's
-// filter on the modifier keys (Wispr Flow Companion) held events for 2 to 53
-// seconds, and the tap behind it heard the talk pair once and then not in
-// time again, while the keyboard's state was right all along. Reading the
-// state needs no permission, cannot be posted by a program, and no filter
-// stands in front of it.
+// when the permission was given; on a real Mac on 17 December that tap heard
+// the talk pair once and then not again, with a slow foreign filter on the
+// modifier keys and also with none, while the keyboard's state was right all
+// along. Why the tap stopped is not established. Reading the state needs no
+// permission and no filter stands in front of it.
 //
 // A tap is kept for what only a tap can do, with the permission: keeping Esc
-// from the app in front while the notch has something on, and let through while the notch is
-// out of sight (NotchService.setHidden) or its page has stopped answering
+// from the app in front while the notch has something on, and letting it
+// through while the notch is out of sight (NotchService.setHidden) or its page has stopped answering
 // (notch_pulse.go). The pointer, for drawing round a thing while the talk
 // pair is held, is the look's own tap (notch_look_darwin.go). A global key
 // monitor (hotkeys_darwin.go) cannot keep a key; docs/PEBBLE_HOTKEYS.md weighs

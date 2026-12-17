@@ -139,8 +139,9 @@ func TestNotchKeysStateATapDeliveringThePairStartsNothingMore(t *testing.T) {
 	}
 }
 
-// A program pressing the pair reaches only a tap (it cannot post the
-// keyboard's own state), and a tap feeds no modifiers: no talk.
+// A program pressing the pair reaches the keys only through a tap (an
+// ordinary program cannot change the keyboard's own state), and a tap feeds
+// no modifiers: no talk.
 func TestNotchKeysStateAPostedPairNeverTalks(t *testing.T) {
 	kb, _, said := startStatePoll(t)
 	for i := 0; i < 3; i++ {

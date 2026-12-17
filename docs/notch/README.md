@@ -4565,12 +4565,20 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   permission. `blocked` is kept for a system with no such way.
   With the permission (`watch`) the two pairs are read the same way, from
   the keyboard's state, and the taps are kept only for Esc and the pointer.
-  On a real Mac on 17 December 2026 a tap that heard the pairs sat behind
-  another app's filter on the modifier keys (Wispr Flow Companion, which
-  keeps running after Wispr Flow is quit) that held events for 2 to 53
-  seconds, and heard the talk pair once and then not in time again; the same
-  pair read from the keyboard's state worked every time. A program cannot
-  post the keyboard's own state, so no program can start talking.
+  On a real Mac on 17 December 2026 a tap that heard the pairs heard the
+  talk pair once and then not again; the same pair read from the
+  keyboard's state worked every time. That Mac had another app's slow
+  filter on the modifier keys (Wispr Flow Companion, which keeps running
+  after Wispr Flow is quit, holding events for 2 to 53 seconds), but the
+  tap failed the same way with every Wispr process quit, so why it stopped
+  is not established. The log now writes each time the system switches a
+  tap off, and when Secure Event Input goes on and which app holds it.
+  An ordinary program cannot change the keyboard's state. A program
+  allowed to post events at the HID level (Accessibility, or the
+  permission to post events) may be able to press the pair that way; it
+  can already type and click anywhere, so that is no new power. Jarvis
+  posts its own key presses from a private event source so that they stay
+  out of the state the notch reads (not yet seen on a Mac).
 
 ## What it does not protect, and what is missing
 

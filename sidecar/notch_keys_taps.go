@@ -6,8 +6,9 @@ package main
 // and may hold them, drop them, or post them again: the Mac audit of December
 // 2026 found Wispr Flow (and its Companion, which keeps running after Wispr
 // Flow is quit) with such a tap and average latencies of seconds to 107
-// seconds, and a tap that heard the talk keys heard them once and then not in
-// time again. The talk and yes keys are now read from the keyboard's own
+// seconds, and a tap that heard the talk keys heard them once and then not
+// again (also, later, with every Wispr process quit: the cause is not
+// established). The talk and yes keys are now read from the keyboard's own
 // state (notch_keys_poll.go), which no filter stands in front of; the taps
 // that are left, for keeping Esc from the app in front and for the pointer
 // while drawing, are still behind such a filter. The system lists every tap

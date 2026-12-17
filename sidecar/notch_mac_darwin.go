@@ -774,9 +774,18 @@ static CGEventFlags jarvis_mac_flags(int ctrl, int alt, int cmd, int shift) {
 	return flags;
 }
 
+// Jarvis's own keys come from a private event source, not the HID system
+// state's: the notch reads the talk and yes pairs from the HID system state
+// (notch_keys_poll.go), and the keys Jarvis presses in other apps are meant
+// to stay out of the table it reads, so they neither press a pair nor count
+// as "another key" that cancels the person's talking. The flags of each
+// event are set on it explicitly, so what the app in front receives is the
+// same. Whether a private source does keep a post at kCGHIDEventTap out of
+// that table has not been seen on a Mac yet (docs/notch/README.md).
+//
 // Presses one key with others held.
 static void jarvis_mac_press(int code, int ctrl, int alt, int cmd, int shift) {
-	CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+	CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStatePrivate);
 	CGEventFlags flags = jarvis_mac_flags(ctrl, alt, cmd, shift);
 	CGEventRef down = CGEventCreateKeyboardEvent(source, (CGKeyCode)code, true);
 	CGEventRef up = CGEventCreateKeyboardEvent(source, (CGKeyCode)code, false);
@@ -797,7 +806,8 @@ static void jarvis_mac_type(const char *utf8) {
 	@autoreleasepool {
 		NSString *text = utf8 != NULL ? [NSString stringWithUTF8String:utf8] : nil;
 		if (text == nil) return;
-		CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+		// Private, as for jarvis_mac_press.
+		CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStatePrivate);
 		NSUInteger length = text.length;
 		for (NSUInteger at = 0; at < length;) {
 			NSRange piece = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(at, MIN((NSUInteger)16, length - at))];

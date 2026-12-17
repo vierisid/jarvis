@@ -23,13 +23,21 @@ package main
 //
 // With the permission the two pairs are read the same way, and the taps are
 // kept only for what needs them: keeping Esc from the app in front, and the
-// pointer for drawing. On a real Mac (17 December 2026) another app's filter
-// on the modifier keys (Wispr Flow Companion, which keeps running after Wispr
-// Flow is quit) held events for 2 to 53 seconds; a tap behind it heard the
-// talk pair once, and then not in time again, while the keyboard's own state
-// was right all along. Only the keyboard reads into it: a key a program posts
-// does not change the keyboard's own state (the HID state), so no program can
-// start talking either way.
+// pointer for drawing. On a real Mac (17 December 2026) a tap that heard the
+// pairs heard the talk pair once and then not again, while the keyboard's
+// own state was right all along. That Mac had another app's slow filter on
+// the modifier keys (Wispr Flow Companion, events held for 2 to 53 seconds),
+// but the tap failed the same way with every Wispr process quit: why it
+// stopped is not established (a tap switched off by the system, or Secure
+// Event Input in another app, are the leads the log now looks for).
+//
+// What a program can do: an ordinary program cannot change the keyboard's
+// own state (the HID state). One allowed to post events at the HID level (it
+// needs the Accessibility permission or its own to post events) may be able
+// to, and so to press the pair; such a program can already type and click
+// anywhere, so that is no new power. A tap could tell those apart by the
+// poster; the state cannot. Jarvis's own presses are posted from a private
+// event source (notch_mac_darwin.go) to stay out of it.
 //
 // This file is the turning of looks into the events the keys' engine takes
 // (notch_keys.go), and the loop that looks (notchKeysPollRun). It has no
