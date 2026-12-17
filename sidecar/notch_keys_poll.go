@@ -36,8 +36,11 @@ package main
 // needs the Accessibility permission or its own to post events) may be able
 // to, and so to press the pair; such a program can already type and click
 // anywhere, so that is no new power. A tap could tell those apart by the
-// poster; the state cannot. Jarvis's own presses are posted from a private
-// event source (notch_mac_darwin.go) to stay out of it.
+// poster; the state cannot. The notch's own presses (jarvis_mac_press and
+// jarvis_mac_type, notch_mac_darwin.go) are posted from a private event
+// source to stay out of it; the desktop tools' typing goes through System
+// Events (desktop_darwin.go), which posts ordinary events, and can still
+// count as another key during a hold.
 //
 // This file is the turning of looks into the events the keys' engine takes
 // (notch_keys.go), and the loop that looks (notchKeysPollRun). It has no
@@ -121,6 +124,15 @@ func (p *notchKeyPoll) step(now notchKeyLook) []notchPolled {
 		} else {
 			out = append(out, notchPolled{Kind: notchKeyEscUp, Mods: now.Mods})
 		}
+	}
+	// On the look where the modifiers first appear, the keys counted since
+	// the look before cannot be told apart from typing that ended just
+	// before the modifiers went down (the last letter of a word, then the
+	// talk pair at once); with looks up to notchKeysPollIdle apart that is
+	// common. They are not counted: a key pressed with the pair held is
+	// still seen on the next look, notchKeysPollHeld later.
+	if was.Mods == 0 && now.Mods != 0 {
+		downs = 0
 	}
 	// Any other key matters only while Ctrl, Option or Cmd is held, as with
 	// the tap: plain typing is never told to the engine.

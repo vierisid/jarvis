@@ -209,3 +209,24 @@ func TestPollHoldingTheTalkPairIsTalkingUntilItIsLetGo(t *testing.T) {
 		t.Fatalf("said %v, want talk-start then talk-end", said)
 	}
 }
+
+// A key typed just before the pair went down (the last letter of a word)
+// shows in the count on the look where the pair first appears: with looks
+// up to notchKeysPollIdle apart that is not a key pressed with the pair, and
+// the talking still starts. A key pressed on the next look is still caught.
+func TestPollKeysCountedAsThePairAppearsAreTypingBeforeIt(t *testing.T) {
+	said := pollSaid(t,
+		[]int64{1, 40, 400, 900},
+		[]notchKeyLook{{Downs: 3}, {Mods: pollTalk, Downs: 4}, {Mods: pollTalk, Downs: 4}, {Downs: 4}},
+	)
+	if !reflect.DeepEqual(said, []notchKeyAction{notchKeyTalkStart, notchKeyTalkEnd}) {
+		t.Fatalf("said %v, want talk-start then talk-end", said)
+	}
+	said = pollSaid(t,
+		[]int64{1, 40, 48, 400, 900},
+		[]notchKeyLook{{Downs: 3}, {Mods: pollTalk, Downs: 4}, {Mods: pollTalk, Downs: 5}, {Mods: pollTalk, Downs: 5}, {Downs: 5}},
+	)
+	if len(said) != 0 {
+		t.Fatalf("a key pressed with the pair held: said %v, want nothing", said)
+	}
+}
