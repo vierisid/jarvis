@@ -21,9 +21,21 @@ package main
 // acted on, and the app in front gets it too. And the mouse is not seen, so
 // drawing round a thing while the pair is held still needs the permission.
 //
+// With the permission the two pairs are read the same way, and the taps are
+// kept only for what needs them: keeping Esc from the app in front, and the
+// pointer for drawing. On a real Mac (17 December 2026) another app's filter
+// on the modifier keys (Wispr Flow Companion, which keeps running after Wispr
+// Flow is quit) held events for 2 to 53 seconds; a tap behind it heard the
+// talk pair once, and then not in time again, while the keyboard's own state
+// was right all along. Only the keyboard reads into it: a key a program posts
+// does not change the keyboard's own state (the HID state), so no program can
+// start talking either way.
+//
 // This file is the turning of looks into the events the keys' engine takes
-// (notch_keys.go). It has no platform in it; the looking itself is in
-// notch_keys_darwin.go.
+// (notch_keys.go), and the loop that looks (notchKeysPollRun). It has no
+// platform in it; the looking itself is in notch_keys_darwin.go.
+
+import "time"
 
 // notchKeyLook is the keyboard at one instant.
 type notchKeyLook struct {
@@ -50,6 +62,11 @@ const notchShortcutMods = notchModCtrl | notchModAlt | notchModMeta
 type notchKeyPoll struct {
 	seen bool
 	last notchKeyLook
+	// Esc is the Esc tap's (the Mac with the Accessibility permission): it
+	// is never told as Esc from here, only, like any key, as "another key"
+	// while Ctrl, Option or Cmd is held, which is what the tap that heard
+	// the pairs before told too.
+	escByTap bool
 }
 
 // step takes the newest look and gives the events since the one before, in
@@ -58,6 +75,9 @@ type notchKeyPoll struct {
 // The first look says nothing: a key that was already down when the watching
 // began was not pressed for the notch.
 func (p *notchKeyPoll) step(now notchKeyLook) []notchPolled {
+	if p.escByTap {
+		now.Esc = false
+	}
 	if !p.seen {
 		p.seen, p.last = true, now
 		return nil
@@ -102,3 +122,40 @@ func (p *notchKeyPoll) step(now notchKeyLook) []notchPolled {
 // reset forgets the look before, so the next one says nothing. For a watch
 // that was interrupted: what happened meanwhile was not seen.
 func (p *notchKeyPoll) reset() { p.seen = false }
+
+// How often the keyboard is looked at. A tap of a pair lasts a tenth of a
+// second or so; this sees each key of it go down and come up. Each look is
+// two or three reads of the keyboard's state, and no allocation.
+const notchKeysPollEvery = 8 * time.Millisecond
+
+// A gap longer than this between two looks (the machine slept, or the
+// process was held up): what the keyboard did meanwhile was not seen, so no
+// key can be taken as still down.
+const notchKeysPollGap = time.Second
+
+// notchKeysPollRun feeds the keyboard from looks at the keyboard's state
+// (read) every so often until quit is closed. It is the only thing that
+// tells the keys about the modifiers and about other keys, with the
+// permission and without it: one source, so a press is never told twice.
+// escByTap: Esc is the Esc tap's (notchKeyPoll.escByTap).
+func notchKeysPollRun(kb *notchKeyboard, read func() notchKeyLook, every time.Duration, escByTap bool, quit <-chan struct{}) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	poll := notchKeyPoll{escByTap: escByTap}
+	last := time.Now()
+	for {
+		select {
+		case <-quit:
+			return
+		case now := <-ticker.C:
+			if now.Sub(last) > notchKeysPollGap {
+				poll.reset()
+				kb.reset()
+			}
+			last = now
+			for _, e := range poll.step(read()) {
+				kb.key(e.Kind, e.Mods)
+			}
+		}
+	}
+}

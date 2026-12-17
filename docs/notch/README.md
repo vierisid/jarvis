@@ -4563,6 +4563,14 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   do: keep Esc from the app in front (Esc is acted on, and the app gets it
   too), and see the pointer, so drawing round a thing still needs the
   permission. `blocked` is kept for a system with no such way.
+  With the permission (`watch`) the two pairs are read the same way, from
+  the keyboard's state, and the taps are kept only for Esc and the pointer.
+  On a real Mac on 17 December 2026 a tap that heard the pairs sat behind
+  another app's filter on the modifier keys (Wispr Flow Companion, which
+  keeps running after Wispr Flow is quit) that held events for 2 to 53
+  seconds, and heard the talk pair once and then not in time again; the same
+  pair read from the keyboard's state worked every time. A program cannot
+  post the keyboard's own state, so no program can start talking.
 
 ## What it does not protect, and what is missing
 

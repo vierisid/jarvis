@@ -103,13 +103,6 @@ const (
 	// The pair came down in a press that had already had its say, or lost it
 	// (the keys must all come up before the pair counts again).
 	notchRejectSpent
-	// The pair was in a modifier change that a program posted, not one from
-	// the keyboard (the Mac's tap drops those: only a person talks).
-	notchRejectPosted
-	// The keys believed the pair down, and a program posted its release:
-	// the keyboard's own release was never seen. Left there, the keys would
-	// stay "held" and the next press would change nothing.
-	notchRejectPostedRelease
 )
 
 func (r notchTalkReject) String() string {
@@ -122,10 +115,6 @@ func (r notchTalkReject) String() string {
 		return "the pair was let go before the hold"
 	case notchRejectSpent:
 		return "the press was already spent (let every key up first)"
-	case notchRejectPosted:
-		return "the change came from another program, not the keyboard"
-	case notchRejectPostedRelease:
-		return "another program posted the pair's release; the keyboard's own release was not seen"
 	}
 	return ""
 }

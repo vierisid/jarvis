@@ -104,7 +104,7 @@ func TestNotchKeyboardResyncLetsGoOfTheLooksEscToo(t *testing.T) {
 	look.Up(100, 70)
 	look.Keys(false)
 	// The hold: Esc came up unseen.
-	kb.resync(0, false)
+	kb.escResync(false)
 	if look.EscHeld() {
 		t.Fatal("the look still believes its Esc is down")
 	}
@@ -119,7 +119,7 @@ func TestNotchKeyboardResyncLetsGoOfTheLooksEscToo(t *testing.T) {
 	}
 	kb.key(notchKeyEscDown, 0)
 	look.Up(100, 70)
-	kb.resync(0, true)
+	kb.escResync(true)
 	if !look.EscHeld() {
 		t.Fatal("an Esc still down was let go")
 	}
@@ -191,8 +191,10 @@ func TestNotchKeyboardEscTapFollowsTheClaimTheTwiceWindowAndTheLook(t *testing.T
 }
 
 // The Mac's taps cannot be built here, so their kinds are held in the text:
-// the keys and the watch listen first, and the one active key tap is switched
-// only by the rule above, on the input thread.
+// the pairs are read from the keyboard's state with the permission and
+// without it, no tap of the keys hears the modifiers, the watch listens
+// first, and the one active key tap is switched only by the rule above, on
+// the input thread.
 func TestNotchMacKeyTapsListenAndKeepEscOnlyByTheRule(t *testing.T) {
 	read := func(name string) string {
 		raw, err := os.ReadFile(name)
@@ -202,10 +204,13 @@ func TestNotchMacKeyTapsListenAndKeepEscOnlyByTheRule(t *testing.T) {
 		return string(raw)
 	}
 	keys := read("notch_keys_darwin.go")
-	start := keys[strings.Index(keys, "static int jarvis_notch_tap_start(void)"):]
+	if strings.Contains(keys, "mask = CGEventMaskBit(kCGEventFlagsChanged)") {
+		t.Error("a tap of the keys hears the modifiers again: the pairs are the keyboard state's alone")
+	}
+	start := keys[strings.Index(keys, "func platformNotchKeysStart"):]
 	start = start[:strings.Index(start, "\n}\n")]
-	if !strings.Contains(start, "kCGEventTapOptionListenOnly") || strings.Contains(start, "CGEventMaskBit(kCGEventKeyUp)") {
-		t.Error("the keys' first tap does not only listen first, or hears keys coming up")
+	if !strings.Contains(start, "notchKeysLookStart(kb, false)") || !strings.Contains(start, "notchKeysLookStart(kb, true)") {
+		t.Error("the pairs are not read from the keyboard's state both with the permission and without it")
 	}
 	if strings.Count(keys, "C.jarvis_notch_esc_set(") != 1 || !strings.Contains(keys, "on, again := kb.escTap()") {
 		t.Error("the Esc tap is switched other than by the keyboard's rule")
@@ -216,7 +221,7 @@ func TestNotchMacKeyTapsListenAndKeepEscOnlyByTheRule(t *testing.T) {
 	esc := keys[strings.Index(keys, "static CGEventRef jarvis_notch_esc_callback"):]
 	esc = esc[:strings.Index(esc, "\n}\n")]
 	if !strings.Contains(esc, "kCGKeyboardEventAutorepeat) != 0) {\n        return goNotchKey(5, mods)") ||
-		!strings.Contains(keys, "case 5:\n\t\treturn kb.escRepeat()") {
+		!strings.Contains(read("notch_keyboard.go"), "case notchTapEscRepeat:\n\t\treturn kb.escRepeat()") {
 		t.Error("an Esc repeating is taken for a fresh one")
 	}
 	if !strings.Contains(read("notch_watch_darwin.go"), "kCGEventTapOptionListenOnly") {

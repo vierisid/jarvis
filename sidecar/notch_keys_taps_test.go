@@ -38,7 +38,7 @@ func TestNotchOtherTapLinesWarnOnlyWhenSlow(t *testing.T) {
 		{Pid: 1, Name: "Wispr Flow", AvgUsec: 107_000_000, MaxUsec: 300_000_000},
 		{Pid: 2, Name: "Quick", AvgUsec: 300, MaxUsec: 2000},
 	})
-	want := "[notch] keys: WARNING: another app (Wispr Flow) filters modifier keys with 107 s average latency; the talk keys may not be heard"
+	want := "[notch] keys: WARNING: another app (Wispr Flow) filters modifier keys with 107 s average latency; Esc and drawing may lag (the talk and yes keys are read from the keyboard and are not affected)"
 	if lines[0] != want {
 		t.Fatalf("got  %q\nwant %q", lines[0], want)
 	}

@@ -552,7 +552,7 @@ func TestNotchPulseEndingLetsTheTapsGoAndGivesNoEscBack(t *testing.T) {
 // After the watch on the keyboard was held off, only what went stale is put
 // right. Somebody who was talking through it, with the pair still down, is
 // still talking; a pair let go meanwhile ends the talking as letting go does.
-func TestNotchKeyboardResyncEndsNoTalkingThatIsStillHeld(t *testing.T) {
+func TestNotchKeyboardEscResyncEndsNoTalking(t *testing.T) {
 	var h notchHeard
 	kb := newNotchKeyboard(notchTestPairs, h.say, h.mask)
 	talk := notchTestPairs.Talk[0] | notchTestPairs.Talk[1]
@@ -567,20 +567,20 @@ func TestNotchKeyboardResyncEndsNoTalkingThatIsStillHeld(t *testing.T) {
 	if len(said) != 1 || said[0] != notchKeyTalkStart {
 		t.Fatalf("talking did not begin: %v", said)
 	}
-	kb.resync(talk, false)
+	// The Esc tap was held off and is back: the modifiers are the
+	// keyboard's state's, and the talking goes on.
+	kb.escResync(false)
+	kb.escResync(true)
 	if said, _ := h.got(); len(said) != 1 {
-		t.Fatalf("the pair is still down, and the talking was ended: %v", said)
+		t.Fatalf("an Esc tap held off ended the talking: %v", said)
 	}
-	kb.resync(0, false)
-	if said, _ := h.got(); len(said) != 2 || said[1] != notchKeyTalkEnd {
-		t.Fatalf("the pair was let go meanwhile: the talking ends as it does when it is let go, got %v", said)
-	}
+	kb.key(notchKeyModifiers, 0)
 	// An Esc that was kept going down, and came up unseen, is not still down.
 	kb.wantEsc(true)
 	if !kb.key(notchKeyEscDown, 0) {
 		t.Fatal("Esc is wanted and was not kept")
 	}
-	kb.resync(0, false)
+	kb.escResync(false)
 	kb.mu.Lock()
 	stillHeld := kb.engine.escHeld
 	kb.mu.Unlock()

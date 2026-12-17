@@ -2,14 +2,18 @@ package main
 
 // Other programs that filter the modifier keys.
 //
-// On the Mac the talk keys are heard by a tap that only listens
-// (notch_keys_darwin.go). Another program's ACTIVE tap on the modifiers sees
-// them first and may hold them, drop them, or post them again: the Mac audit
-// of December 2026 found Wispr Flow with such a tap and an average latency of
-// 107 seconds, and the talk keys were heard once and then not again. The
-// system lists every tap with its latency (CGGetEventTapList), so the notch
-// says in its log which apps filter the modifiers, and warns when one is slow
-// enough to keep the keys from being heard. Only the app's name and its
+// Another program's ACTIVE tap on the keys sees them before the notch's taps
+// and may hold them, drop them, or post them again: the Mac audit of December
+// 2026 found Wispr Flow (and its Companion, which keeps running after Wispr
+// Flow is quit) with such a tap and average latencies of seconds to 107
+// seconds, and a tap that heard the talk keys heard them once and then not in
+// time again. The talk and yes keys are now read from the keyboard's own
+// state (notch_keys_poll.go), which no filter stands in front of; the taps
+// that are left, for keeping Esc from the app in front and for the pointer
+// while drawing, are still behind such a filter. The system lists every tap
+// with its latency (CGGetEventTapList), so the notch says in its log which
+// apps filter the modifiers, and warns when one is slow enough that Esc and
+// drawing may lag. Only the app's name and its
 // latency are written: never a path, and nothing of what it filters.
 //
 // The listing is the platform's; what is said about it is here, with no
@@ -37,7 +41,7 @@ type notchOtherTap struct {
 // key going down and coming up equally late); the risk is what a filter this
 // slow also does: swallow events, post its own, or get switched off by the
 // system. The average is the system's own and one stuck event can inflate
-// it, hence "may not be heard".
+// it, hence "may".
 const notchOtherTapSlowUsec = 50_000
 
 // notchParseOtherTaps reads the platform's listing: one tap a line,
@@ -128,7 +132,7 @@ func notchOtherTapLines(taps []notchOtherTap) []string {
 	var lines []string
 	for _, tap := range taps {
 		if tap.AvgUsec >= notchOtherTapSlowUsec {
-			lines = append(lines, fmt.Sprintf("[notch] keys: WARNING: another app (%s) filters modifier keys with %s average latency; the talk keys may not be heard",
+			lines = append(lines, fmt.Sprintf("[notch] keys: WARNING: another app (%s) filters modifier keys with %s average latency; Esc and drawing may lag (the talk and yes keys are read from the keyboard and are not affected)",
 				tap.Name, notchTapLatency(tap.AvgUsec)))
 			continue
 		}

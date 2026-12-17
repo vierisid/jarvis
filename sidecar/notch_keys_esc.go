@@ -2,7 +2,7 @@ package main
 
 // When the keys need a watch that can keep a key from the app in front.
 //
-// On a Mac the keys are heard by a tap that only listens (notch_keys_darwin.go):
+// On a Mac the pairs are read from the keyboard's state (notch_keys_poll.go):
 // a key never waits on Jarvis. Only Esc is ever kept from the app in front,
 // and only while the notch has something Esc would close, so a second tap
 // that can keep Esc is put on just for then. This file says when "then" is.
