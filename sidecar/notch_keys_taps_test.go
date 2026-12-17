@@ -73,6 +73,59 @@ func TestNotchOtherTapsGate(t *testing.T) {
 	}
 }
 
+// The listing is written the first time and then only when it changed: a
+// filter came or went, or became slow or stopped being slow. Its numbers
+// moving within that is no change (the Mac run of 17 December 2026 wrote
+// "no other app filters the modifier keys" every minute for hours).
+func TestNotchOtherTapsSaidOnlyOnAChange(t *testing.T) {
+	var s notchOtherTapsSaid
+	if lines := s.lines(nil); len(lines) != 1 || !strings.Contains(lines[0], "no other app filters") {
+		t.Fatalf("the first listing is written: %q", lines)
+	}
+	if lines := s.lines(nil); lines != nil {
+		t.Fatalf("the same listing again: %q", lines)
+	}
+	wispr := notchOtherTap{Pid: 10, Name: "Wispr Flow", AvgUsec: 900, MaxUsec: 4000}
+	if lines := s.lines([]notchOtherTap{wispr}); len(lines) != 1 || !strings.Contains(lines[0], "Wispr Flow") {
+		t.Fatalf("a filter that appeared: %q", lines)
+	}
+	wispr.AvgUsec, wispr.MaxUsec, wispr.Pid = 1200, 9000, 11
+	if lines := s.lines([]notchOtherTap{wispr}); lines != nil {
+		t.Fatalf("the same filter with other numbers (and a new pid) is no change: %q", lines)
+	}
+	wispr.AvgUsec = 2 * notchOtherTapSlowUsec
+	if lines := s.lines([]notchOtherTap{wispr}); len(lines) != 1 || !strings.Contains(lines[0], "WARNING") {
+		t.Fatalf("a filter that became slow: %q", lines)
+	}
+	if lines := s.lines([]notchOtherTap{wispr}); lines != nil {
+		t.Fatalf("still slow: %q", lines)
+	}
+	if lines := s.lines(nil); len(lines) != 1 || !strings.Contains(lines[0], "no other app filters") {
+		t.Fatalf("the filter went: %q", lines)
+	}
+}
+
+// A tap that reads Secure Input at its notices says how many found it on;
+// one that does not says nothing about it.
+func TestNotchTapOffsSaysSecureInputAtTheNotice(t *testing.T) {
+	var o notchTapOffs
+	at := time.Unix(100, 0)
+	line := o.note("esc", 0, 3, 2, at)
+	if !strings.Contains(line, "3 by user input, 2 of those with Secure Event Input on at the notice") {
+		t.Fatalf("line %q", line)
+	}
+	line = o.note("esc", 0, 2, 0, at.Add(11*time.Second))
+	if !strings.Contains(line, "2 by user input, 0 of those with Secure Event Input on") {
+		t.Fatalf("none of them with Secure Input is said too: %q", line)
+	}
+	if line := o.note("pointer", 0, 2, -1, at); strings.Contains(line, "Secure Event Input on at") {
+		t.Fatalf("a tap that does not look says nothing of it: %q", line)
+	}
+	if line := o.note("esc", 1, 0, 0, at.Add(30*time.Second)); strings.Contains(line, "of those") {
+		t.Fatalf("no switch-off by user input, nothing to say of them: %q", line)
+	}
+}
+
 func TestNotchOwnTapsLineNamesEachTap(t *testing.T) {
 	text := "1\t1\t" + strconv.Itoa(notchMaskFlagsChanged|notchMaskKeyDown) + "\t120\n" +
 		"0\t0\t" + strconv.Itoa(notchMaskKeyDown|notchMaskKeyUp) + "\t9000\n" +
@@ -118,20 +171,20 @@ func TestNotchBeatSaysOnceWhenTheThreadStandsStill(t *testing.T) {
 func TestNotchTapOffsSaysWhichAndHowOftenAtABoundedRate(t *testing.T) {
 	var o notchTapOffs
 	at := time.Unix(100, 0)
-	if line := o.note("esc", 0, 0, at); line != "" {
+	if line := o.note("esc", 0, 0, -1, at); line != "" {
 		t.Fatalf("nothing happened and a line was written: %q", line)
 	}
-	line := o.note("esc", 1, 2, at)
+	line := o.note("esc", 1, 2, -1, at)
 	if !strings.Contains(line, "esc tap off 3 times (1 by timeout, 2 by user input") {
 		t.Fatalf("line %q", line)
 	}
-	if line := o.note("esc", 1, 0, at.Add(time.Second)); line != "" {
+	if line := o.note("esc", 1, 0, -1, at.Add(time.Second)); line != "" {
 		t.Fatalf("a second line within the limit: %q", line)
 	}
-	if line := o.note("pointer", 1, 0, at.Add(time.Second)); line == "" {
+	if line := o.note("pointer", 1, 0, -1, at.Add(time.Second)); line == "" {
 		t.Fatal("another tap's first notice was held back")
 	}
-	line = o.note("esc", 0, 4, at.Add(11*time.Second))
+	line = o.note("esc", 0, 4, -1, at.Add(11*time.Second))
 	if !strings.Contains(line, "off 5 times (1 by timeout, 4 by user input") {
 		t.Fatalf("the held-back notice was not counted in: %q", line)
 	}
@@ -161,7 +214,7 @@ func TestNotchSecureInputSaysChangesOnly(t *testing.T) {
 // that it was switched off, and the heartbeat writes them and Secure Input.
 func TestNotchMacTapsCountTheirSwitchOffs(t *testing.T) {
 	for file, counter := range map[string]string{
-		"notch_keys_darwin.go":  "atomic_fetch_add(&jarvis_notch_esc_off[",
+		"notch_keys_darwin.go":  "atomic_fetch_add(&jarvis_notch_esc_off[2], 1)",
 		"notch_look_darwin.go":  "atomic_fetch_add(&jarvis_look_tap_off[",
 		"notch_watch_darwin.go": "atomic_fetch_add(&jarvis_watch_tap_off[",
 	} {
@@ -188,18 +241,18 @@ func TestNotchMacTapsCountTheirSwitchOffs(t *testing.T) {
 func TestNotchTapOffsFlushesWhatWasHeldBack(t *testing.T) {
 	var o notchTapOffs
 	at := time.Unix(100, 0)
-	o.note("esc", 1, 0, at)
-	if line := o.note("esc", 0, 2, at.Add(2*time.Second)); line != "" {
+	o.note("esc", 1, 0, -1, at)
+	if line := o.note("esc", 0, 2, -1, at.Add(2*time.Second)); line != "" {
 		t.Fatalf("within the window: %q", line)
 	}
-	if line := o.note("esc", 0, 0, at.Add(5*time.Second)); line != "" {
+	if line := o.note("esc", 0, 0, -1, at.Add(5*time.Second)); line != "" {
 		t.Fatalf("still within the window: %q", line)
 	}
-	line := o.note("esc", 0, 0, at.Add(11*time.Second))
+	line := o.note("esc", 0, 0, -1, at.Add(11*time.Second))
 	if !strings.Contains(line, "off 2 times (0 by timeout, 2 by user input") {
 		t.Fatalf("the held-back notices were not written once the window passed: %q", line)
 	}
-	if line := o.note("esc", 0, 0, at.Add(30*time.Second)); line != "" {
+	if line := o.note("esc", 0, 0, -1, at.Add(30*time.Second)); line != "" {
 		t.Fatalf("nothing new and a line: %q", line)
 	}
 }

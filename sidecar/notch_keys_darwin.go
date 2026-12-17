@@ -81,17 +81,22 @@ static CFRunLoopSourceRef jarvis_notch_esc_source = NULL;
 static _Atomic int jarvis_notch_esc_wanted = 0;
 
 // The system's notices that the Esc tap was switched off, by timeout [0] and
-// by user input [1], since Go last asked (jarvis_notch_esc_offs).
-static _Atomic int jarvis_notch_esc_off[2];
+// by user input [1], and how many of [1] found Secure Event Input on at the
+// notice [2], since Go last asked (jarvis_notch_esc_offs). Secure Input is
+// read right there because the once-a-second look misses an app that turns
+// it on and off again within the second.
+static _Atomic int jarvis_notch_esc_off[3];
 
-static void jarvis_notch_esc_offs(int* timeout, int* user) {
+static void jarvis_notch_esc_offs(int* timeout, int* user, int* secure) {
     *timeout = atomic_exchange(&jarvis_notch_esc_off[0], 0);
     *user = atomic_exchange(&jarvis_notch_esc_off[1], 0);
+    *secure = atomic_exchange(&jarvis_notch_esc_off[2], 0);
 }
 
 static CGEventRef jarvis_notch_esc_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void* info) {
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         atomic_fetch_add(&jarvis_notch_esc_off[type == kCGEventTapDisabledByTimeout ? 0 : 1], 1);
+        if (type == kCGEventTapDisabledByUserInput && IsSecureEventInputEnabled()) atomic_fetch_add(&jarvis_notch_esc_off[2], 1);
         if (jarvis_notch_esc_tap != NULL && jarvis_notch_esc_wanted && !jarvis_notch_tap_held) CGEventTapEnable(jarvis_notch_esc_tap, true);
         goNotchKey(4, 0);
         return event;
@@ -420,15 +425,16 @@ var notchTapOffsSeen notchTapOffs
 // or that Secure Input silences, is the lead for the tap that stopped
 // hearing the talk keys.
 func notchLogTapsAndSecureInput(now time.Time, secure *notchSecureInput) {
-	var t, u C.int
-	C.jarvis_notch_esc_offs(&t, &u)
+	var t, u, sec C.int
+	C.jarvis_notch_esc_offs(&t, &u, &sec)
 	lt, lu := lookMacTapOffs()
 	wt, wu := watchMacTapOffs()
+	// Only the Esc tap reads Secure Input at its notices (-1: the others do not).
 	for _, tap := range []struct {
-		name          string
-		timeout, user int
-	}{{"esc", int(t), int(u)}, {"pointer", lt, lu}, {"watch", wt, wu}} {
-		if line := notchTapOffsSeen.note(tap.name, tap.timeout, tap.user, now); line != "" {
+		name                  string
+		timeout, user, secure int
+	}{{"esc", int(t), int(u), int(sec)}, {"pointer", lt, lu, -1}, {"watch", wt, wu, -1}} {
+		if line := notchTapOffsSeen.note(tap.name, tap.timeout, tap.user, tap.secure, now); line != "" {
 			log.Print(line)
 		}
 	}
@@ -766,8 +772,12 @@ func notchKeysLookStart(kb *notchKeyboard, escByTap *atomic.Bool) (stop func()) 
 }
 
 // notchOtherTapsLooked keeps the listing of other programs' taps to the
-// start of each watch, and once a minute at most otherwise.
-var notchOtherTapsLooked notchOtherTapsGate
+// start of each watch, and once a minute at most otherwise; what it says is
+// written only when it changed (notchOtherTapsWritten).
+var (
+	notchOtherTapsLooked  notchOtherTapsGate
+	notchOtherTapsWritten notchOtherTapsSaid
+)
 
 // notchLogOtherTaps writes which other apps filter the modifier keys, and
 // warns of one slow enough that Esc and drawing may lag
@@ -778,7 +788,7 @@ func notchLogOtherTaps(start bool) {
 	}
 	buf := make([]byte, 16384)
 	C.jarvis_notch_other_taps((*C.char)(unsafe.Pointer(&buf[0])), C.int(len(buf)))
-	for _, line := range notchOtherTapLines(notchParseOtherTaps(C.GoString((*C.char)(unsafe.Pointer(&buf[0]))))) {
+	for _, line := range notchOtherTapsWritten.lines(notchParseOtherTaps(C.GoString((*C.char)(unsafe.Pointer(&buf[0]))))) {
 		log.Print(line)
 	}
 }

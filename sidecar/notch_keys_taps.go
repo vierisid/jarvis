@@ -163,6 +163,47 @@ func (g *notchOtherTapsGate) due(now time.Time, start bool) bool {
 	return true
 }
 
+// notchOtherTapsSaid writes the listing only when what it says changed: the
+// first time, and when a filter appears or goes, or crosses the line between
+// slow and not (notchOtherTapSlowUsec). The listing is looked at once a
+// minute while the system keeps switching our tap off, and the same "no
+// other app filters the modifier keys" every minute for the life of the
+// program said nothing (the Mac run of 17 December 2026). A filter's numbers
+// moving within its class is not a change.
+type notchOtherTapsSaid struct {
+	mu   sync.Mutex
+	said bool
+	last string
+}
+
+// notchOtherTapsState is what counts as the listing's state: each app by
+// name, and whether it is slow.
+func notchOtherTapsState(taps []notchOtherTap) string {
+	parts := make([]string, 0, len(taps))
+	for _, tap := range taps {
+		class := "ok"
+		if tap.AvgUsec >= notchOtherTapSlowUsec {
+			class = "slow"
+		}
+		parts = append(parts, tap.Name+"\x00"+class)
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, "\x01")
+}
+
+// lines gives the lines to write for this listing, or none when it says what
+// the last one written said.
+func (s *notchOtherTapsSaid) lines(taps []notchOtherTap) []string {
+	state := notchOtherTapsState(taps)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.said && state == s.last {
+		return nil
+	}
+	s.said, s.last = true, state
+	return notchOtherTapLines(taps)
+}
+
 // notchOwnTap is one of this program's own taps, as the system lists it.
 type notchOwnTap struct {
 	Enabled bool
@@ -273,23 +314,37 @@ func (b *notchBeat) ran() (wasLate bool) {
 // hears little, and the next Mac run is to show which and how often. At most
 // one line per tap per notchRejectLogEvery, with the counts since its last
 // line.
+//
+// For a tap that can say so, a switch-off by user input also says whether
+// Secure Event Input was on at that very notice. The once-a-second look at
+// Secure Input (notchSecureInput) misses an app that turns it on and off
+// again within the second, which is what a run with Wispr Flow Companion
+// looked like (17 December 2026): switch-offs by user input every few
+// seconds and no Secure Input line at all.
 type notchTapOffs struct {
 	mu      sync.Mutex
 	last    map[string]time.Time
-	pending map[string][2]int
+	pending map[string][3]int
+	// Taps whose callback reads Secure Input at the notice.
+	readsSecure map[string]bool
 }
 
 // note adds counts for tap (seen since the last call) and gives the line to
-// write now, if any.
-func (o *notchTapOffs) note(tap string, timeouts, userInput int, now time.Time) string {
+// write now, if any. secure is how many of the userInput notices found
+// Secure Event Input on, or -1 when the tap does not look.
+func (o *notchTapOffs) note(tap string, timeouts, userInput, secure int, now time.Time) string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.last == nil {
-		o.last, o.pending = map[string]time.Time{}, map[string][2]int{}
+		o.last, o.pending, o.readsSecure = map[string]time.Time{}, map[string][3]int{}, map[string]bool{}
 	}
 	p := o.pending[tap]
 	p[0] += timeouts
 	p[1] += userInput
+	if secure >= 0 {
+		p[2] += secure
+		o.readsSecure[tap] = true
+	}
 	o.pending[tap] = p
 	// Called once a second with or without new notices, so counts held
 	// back within the window are written once it has passed.
@@ -301,8 +356,12 @@ func (o *notchTapOffs) note(tap string, timeouts, userInput int, now time.Time) 
 	}
 	o.last[tap] = now
 	delete(o.pending, tap)
-	return fmt.Sprintf("[notch] keys: the system switched our %s tap off %d times (%d by timeout, %d by user input, e.g. Secure Event Input) since the last such line; it was switched back on",
-		tap, p[0]+p[1], p[0], p[1])
+	secureSaid := ""
+	if o.readsSecure[tap] && p[1] > 0 {
+		secureSaid = fmt.Sprintf(", %d of those with Secure Event Input on at the notice", p[2])
+	}
+	return fmt.Sprintf("[notch] keys: the system switched our %s tap off %d times (%d by timeout, %d by user input%s) since the last such line; it was switched back on",
+		tap, p[0]+p[1], p[0], p[1], secureSaid)
 }
 
 // notchSecureInput follows Secure Event Input: while it is on, no tap hears
