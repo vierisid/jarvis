@@ -36,11 +36,13 @@ package main
 
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc
-#cgo LDFLAGS: -framework Cocoa -framework ApplicationServices -framework Security
+#cgo LDFLAGS: -framework Cocoa -framework ApplicationServices -framework Security -framework Carbon
 
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <Carbon/Carbon.h>
 #import <Security/Security.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -78,8 +80,18 @@ static CFRunLoopSourceRef jarvis_notch_esc_source = NULL;
 // Wanted, as the input thread last made it. Read by the tap.
 static _Atomic int jarvis_notch_esc_wanted = 0;
 
+// The system's notices that the Esc tap was switched off, by timeout [0] and
+// by user input [1], since Go last asked (jarvis_notch_esc_offs).
+static _Atomic int jarvis_notch_esc_off[2];
+
+static void jarvis_notch_esc_offs(int* timeout, int* user) {
+    *timeout = atomic_exchange(&jarvis_notch_esc_off[0], 0);
+    *user = atomic_exchange(&jarvis_notch_esc_off[1], 0);
+}
+
 static CGEventRef jarvis_notch_esc_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void* info) {
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+        atomic_fetch_add(&jarvis_notch_esc_off[type == kCGEventTapDisabledByTimeout ? 0 : 1], 1);
         if (jarvis_notch_esc_tap != NULL && jarvis_notch_esc_wanted && !jarvis_notch_tap_held) CGEventTapEnable(jarvis_notch_esc_tap, true);
         goNotchKey(4, 0);
         return event;
@@ -274,6 +286,35 @@ static void jarvis_notch_own_taps(char* out, int n) {
     free(taps);
 }
 
+// Whether Secure Event Input is on (1) and, if the system says, the pid of
+// the process holding it and its app's name (never a path). Any thread.
+static int jarvis_notch_secure_input(int* pid, char* name, int n) {
+    *pid = 0;
+    if (n > 0) name[0] = 0;
+    if (!IsSecureEventInputEnabled()) return 0;
+    @autoreleasepool {
+        CFDictionaryRef d = CGSessionCopyCurrentDictionary();
+        if (d != NULL) {
+            CFTypeRef v = CFDictionaryGetValue(d, CFSTR("kCGSSessionSecureInputPID"));
+            if (v != NULL && CFGetTypeID(v) == CFNumberGetTypeID()) {
+                int p = 0;
+                if (CFNumberGetValue((CFNumberRef)v, kCFNumberIntType, &p)) *pid = p;
+            }
+            CFRelease(d);
+        }
+        if (*pid > 0 && n > 0) {
+            NSRunningApplication* app = [NSRunningApplication runningApplicationWithProcessIdentifier:(pid_t)*pid];
+            NSString* localized = app != nil ? app.localizedName : nil;
+            if (localized != nil && localized.UTF8String != NULL) {
+                snprintf(name, (size_t)n, "%s", localized.UTF8String);
+            } else if (proc_name(*pid, name, (uint32_t)n) <= 0) {
+                name[0] = 0;
+            }
+        }
+    }
+    return 1;
+}
+
 // Takes the Esc tap out. On the input thread only.
 static void jarvis_notch_tap_stop(void) {
     CFMachPortRef esc = jarvis_notch_esc_tap;
@@ -336,6 +377,7 @@ const (
 // on a goroutine of their own, and are still heard.
 func notchInputHeartbeat(quit <-chan struct{}, ours func() bool) {
 	var beat notchBeat
+	var secure notchSecureInput
 	ticker := time.NewTicker(notchInputBeatEvery)
 	defer ticker.Stop()
 	for {
@@ -346,6 +388,7 @@ func notchInputHeartbeat(quit <-chan struct{}, ours func() bool) {
 			if !ours() {
 				return
 			}
+			notchLogTapsAndSecureInput(now, &secure)
 			post, late := beat.tick(now, notchInputBeatLimit)
 			if post {
 				notchInput.Do(func() {
@@ -363,6 +406,37 @@ func notchInputHeartbeat(quit <-chan struct{}, ours func() bool) {
 				notchLogOwnTaps("the taps' thread stands still")
 			}
 		}
+	}
+}
+
+// notchTapOffsSeen counts the system's notices that our taps were switched
+// off, for the log (notchTapOffs).
+var notchTapOffsSeen notchTapOffs
+
+// notchLogTapsAndSecureInput writes, once a second at most and only on a
+// change or within notchTapOffs' limit: how often the system switched each of
+// our taps off and why, and Secure Event Input going on (and who holds it)
+// or off. For the next run on a Mac: a tap the system keeps switching off,
+// or that Secure Input silences, is the lead for the tap that stopped
+// hearing the talk keys.
+func notchLogTapsAndSecureInput(now time.Time, secure *notchSecureInput) {
+	var t, u C.int
+	C.jarvis_notch_esc_offs(&t, &u)
+	lt, lu := lookMacTapOffs()
+	wt, wu := watchMacTapOffs()
+	for _, tap := range []struct {
+		name          string
+		timeout, user int
+	}{{"esc", int(t), int(u)}, {"pointer", lt, lu}, {"watch", wt, wu}} {
+		if line := notchTapOffsSeen.note(tap.name, tap.timeout, tap.user, now); line != "" {
+			log.Print(line)
+		}
+	}
+	var pid C.int
+	buf := make([]byte, 128)
+	on := C.jarvis_notch_secure_input(&pid, (*C.char)(unsafe.Pointer(&buf[0])), C.int(len(buf))) != 0
+	if line := secure.step(on, int(pid), C.GoString((*C.char)(unsafe.Pointer(&buf[0])))); line != "" {
+		log.Print(line)
 	}
 }
 

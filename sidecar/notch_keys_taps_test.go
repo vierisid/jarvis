@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -111,5 +112,73 @@ func TestNotchBeatSaysOnceWhenTheThreadStandsStill(t *testing.T) {
 	}
 	if post, _ := b.tick(at.Add(10*time.Second), 3*time.Second); !post {
 		t.Fatal("posts again")
+	}
+}
+
+func TestNotchTapOffsSaysWhichAndHowOftenAtABoundedRate(t *testing.T) {
+	var o notchTapOffs
+	at := time.Unix(100, 0)
+	if line := o.note("esc", 0, 0, at); line != "" {
+		t.Fatalf("nothing happened and a line was written: %q", line)
+	}
+	line := o.note("esc", 1, 2, at)
+	if !strings.Contains(line, "esc tap off 3 times (1 by timeout, 2 by user input") {
+		t.Fatalf("line %q", line)
+	}
+	if line := o.note("esc", 1, 0, at.Add(time.Second)); line != "" {
+		t.Fatalf("a second line within the limit: %q", line)
+	}
+	if line := o.note("pointer", 1, 0, at.Add(time.Second)); line == "" {
+		t.Fatal("another tap's first notice was held back")
+	}
+	line = o.note("esc", 0, 4, at.Add(11*time.Second))
+	if !strings.Contains(line, "off 5 times (1 by timeout, 4 by user input") {
+		t.Fatalf("the held-back notice was not counted in: %q", line)
+	}
+}
+
+func TestNotchSecureInputSaysChangesOnly(t *testing.T) {
+	var s notchSecureInput
+	if s.step(false, 0, "") != "" {
+		t.Fatal("off, and off before: a line")
+	}
+	line := s.step(true, 412, "/Applications/Terminal.app/Contents/MacOS/Terminal")
+	if !strings.Contains(line, "held by Terminal, pid 412") {
+		t.Fatalf("line %q", line)
+	}
+	if s.step(true, 412, "Terminal") != "" {
+		t.Fatal("no change, and a line")
+	}
+	if line := s.step(true, 9, ""); !strings.Contains(line, "held by pid 9") {
+		t.Fatalf("another holder: %q", line)
+	}
+	if line := s.step(false, 0, ""); !strings.Contains(line, "off again") {
+		t.Fatalf("line %q", line)
+	}
+}
+
+// The Mac's taps cannot be built here: each one counts the system's notices
+// that it was switched off, and the heartbeat writes them and Secure Input.
+func TestNotchMacTapsCountTheirSwitchOffs(t *testing.T) {
+	for file, counter := range map[string]string{
+		"notch_keys_darwin.go":  "atomic_fetch_add(&jarvis_notch_esc_off[",
+		"notch_look_darwin.go":  "atomic_fetch_add(&jarvis_look_tap_off[",
+		"notch_watch_darwin.go": "atomic_fetch_add(&jarvis_watch_tap_off[",
+	} {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), counter) {
+			t.Errorf("%s does not count its tap's switch-off notices", file)
+		}
+	}
+	raw, err := os.ReadFile("notch_keys_darwin.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := string(raw)
+	if !strings.Contains(keys, "notchLogTapsAndSecureInput(now, &secure)") || !strings.Contains(keys, `CFSTR("kCGSSessionSecureInputPID")`) {
+		t.Error("the heartbeat does not write the switch-offs and who holds Secure Input")
 	}
 }

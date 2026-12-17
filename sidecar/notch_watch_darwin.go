@@ -33,6 +33,7 @@ package main
 
 #import <Cocoa/Cocoa.h>
 #import <ApplicationServices/ApplicationServices.h>
+#include <stdatomic.h>
 #include <unistd.h>
 
 extern void goNotchWatchMouse(int kind, int x, int y, int mods);
@@ -73,8 +74,18 @@ static int jarvis_watch_named(int64_t code) {
 	return 0;
 }
 
+// The system's notices that this tap was switched off, by timeout [0] and by
+// user input [1], since Go last asked (jarvis_watch_tap_offs).
+static _Atomic int jarvis_watch_tap_off[2];
+
+static void jarvis_watch_tap_offs(int* timeout, int* user) {
+	*timeout = atomic_exchange(&jarvis_watch_tap_off[0], 0);
+	*user = atomic_exchange(&jarvis_watch_tap_off[1], 0);
+}
+
 static CGEventRef jarvis_watch_tap_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *info) {
 	if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+		atomic_fetch_add(&jarvis_watch_tap_off[type == kCGEventTapDisabledByTimeout ? 0 : 1], 1);
 		if (jarvis_watch_tap != NULL && !jarvis_watch_tap_held) CGEventTapEnable(jarvis_watch_tap, true);
 		return event;
 	}
@@ -953,4 +964,12 @@ func notchActMac(act notchAct) (*RPCResult, error) {
 		return result, err
 	}
 	return nil, fmt.Errorf("notch.act: do must be click, keys, type, copy, paste, hand, home, front, find, count or pitch")
+}
+
+// watchMacTapOffs is how many times the system switched this tap off, by
+// timeout and by user input, since the last ask (notchLogTapsAndSecureInput).
+func watchMacTapOffs() (timeout, user int) {
+	var t, u C.int
+	C.jarvis_watch_tap_offs(&t, &u)
+	return int(t), int(u)
 }

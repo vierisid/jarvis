@@ -37,6 +37,7 @@ package main
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #import <ApplicationServices/ApplicationServices.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 
 extern int goNotchLookMouse(int kind, int x, int y);
@@ -57,8 +58,18 @@ static _Atomic int jarvis_look_tap_held = 0;
 
 // kind: 1 the left button went down, 2 it came up, 3 the pointer moved, 4 it
 // moved with the button held, 5 the right button came up.
+// The system's notices that this tap was switched off, by timeout [0] and by
+// user input [1], since Go last asked (jarvis_look_tap_offs).
+static _Atomic int jarvis_look_tap_off[2];
+
+static void jarvis_look_tap_offs(int* timeout, int* user) {
+	*timeout = atomic_exchange(&jarvis_look_tap_off[0], 0);
+	*user = atomic_exchange(&jarvis_look_tap_off[1], 0);
+}
+
 static CGEventRef jarvis_look_tap_callback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *info) {
 	if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+		atomic_fetch_add(&jarvis_look_tap_off[type == kCGEventTapDisabledByTimeout ? 0 : 1], 1);
 		if (jarvis_look_tap != NULL && jarvis_look_tap_wanted && !jarvis_look_tap_held) CGEventTapEnable(jarvis_look_tap, true);
 		return event;
 	}
@@ -1128,4 +1139,12 @@ func platformNotchWindowRead() (map[string]any, error) {
 		result["screen"] = map[string]any{"x": screen.X, "y": screen.Y, "w": screen.W, "h": screen.H}
 	}
 	return result, nil
+}
+
+// lookMacTapOffs is how many times the system switched this tap off, by
+// timeout and by user input, since the last ask (notchLogTapsAndSecureInput).
+func lookMacTapOffs() (timeout, user int) {
+	var t, u C.int
+	C.jarvis_look_tap_offs(&t, &u)
+	return int(t), int(u)
 }

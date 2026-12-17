@@ -265,3 +265,67 @@ func (b *notchBeat) ran() (wasLate bool) {
 	b.pending, b.reported = false, false
 	return wasLate
 }
+
+// notchTapOffs counts the system's notices that one of the notch's taps was
+// switched off: by timeout (a callback, ours or a filter's ahead of it, took
+// too long) or by user input (Secure Event Input went on, among others). The
+// tap is switched back on each time, but a tap the system keeps switching off
+// hears little, and the next Mac run is to show which and how often. At most
+// one line per tap per notchRejectLogEvery, with the counts since its last
+// line.
+type notchTapOffs struct {
+	mu      sync.Mutex
+	last    map[string]time.Time
+	pending map[string][2]int
+}
+
+// note adds counts for tap (seen since the last call) and gives the line to
+// write now, if any.
+func (o *notchTapOffs) note(tap string, timeouts, userInput int, now time.Time) string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.last == nil {
+		o.last, o.pending = map[string]time.Time{}, map[string][2]int{}
+	}
+	p := o.pending[tap]
+	p[0] += timeouts
+	p[1] += userInput
+	o.pending[tap] = p
+	if p[0]+p[1] == 0 {
+		return ""
+	}
+	if last, ok := o.last[tap]; ok && now.Sub(last) < notchRejectLogEvery {
+		return ""
+	}
+	o.last[tap] = now
+	delete(o.pending, tap)
+	return fmt.Sprintf("[notch] keys: the system switched our %s tap off %d times (%d by timeout, %d by user input, e.g. Secure Event Input) since the last such line; it was switched back on",
+		tap, p[0]+p[1], p[0], p[1])
+}
+
+// notchSecureInput follows Secure Event Input: while it is on, no tap hears
+// keys (the talk and yes keys, read from the keyboard's state, still work).
+type notchSecureInput struct {
+	on  bool
+	pid int
+}
+
+// step takes a look (on, and the pid and app name holding it) and gives the
+// line to write, if it changed. Only the app's name and pid: nothing typed.
+func (s *notchSecureInput) step(on bool, pid int, name string) string {
+	if on == s.on && (!on || pid == s.pid) {
+		return ""
+	}
+	s.on, s.pid = on, pid
+	if !on {
+		return "[notch] keys: Secure Event Input is off again"
+	}
+	who := "an app the system does not name"
+	if pid > 0 {
+		who = fmt.Sprintf("pid %d", pid)
+		if n := notchTapAppName(name); n != "" {
+			who = fmt.Sprintf("%s, pid %d", n, pid)
+		}
+	}
+	return "[notch] keys: Secure Event Input is on (held by " + who + "): taps hear no keys meanwhile, so Esc is not kept; the talk and yes keys are read from the keyboard"
+}
