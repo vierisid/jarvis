@@ -173,12 +173,18 @@ func (w *notchPermWatcher) missing() notchPermState {
 	}
 }
 
-// restartEnv is what the next program is told it was started for: what the
-// programs before it were, and what was given since this one started.
+// restartEnv is what the next program is told it was started for: what was
+// given since this one started, and what is stuck here. Not what the
+// programs before it were started for and did take: one step of memory is
+// all the loop needs, and a permission that took and is lost later (an
+// update re-signs the app) must count as never given, not as stuck, or it
+// would never start the app again. The caller takes the variable out of its
+// own environment once read (notchWatchPermissions), so a restart of
+// another kind (an update, the settings) carries nothing.
 func (w *notchPermWatcher) restartEnv() string {
 	return notchRestartedForEnv + "=" + notchPermWords(notchPermState{
-		Accessibility: w.restartedFor.Accessibility || (w.last.Accessibility && !w.start.Accessibility),
-		Screen:        w.restartedFor.Screen || (w.last.Screen && !w.start.Screen),
+		Accessibility: w.stuck.Accessibility || (w.last.Accessibility && !w.start.Accessibility),
+		Screen:        w.stuck.Screen || (w.last.Screen && !w.start.Screen),
 	})
 }
 

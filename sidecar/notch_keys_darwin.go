@@ -566,8 +566,11 @@ func notchAskForPermissions() {
 // waits for a quiet moment (sidecar_busy.go), and a permission this line of
 // programs was already started again for is never a reason again.
 func notchWatchPermissions() {
-	w := newNotchPermWatcher(notchPermState{Accessibility: setupAXTrusted(), Screen: setupScreenAllowed()},
-		os.Getenv(notchRestartedForEnv))
+	// Read once and taken out: only a restart for a permission hands it on
+	// (restartEnv), never an update's or the settings' restart.
+	restartedFor := os.Getenv(notchRestartedForEnv)
+	_ = os.Unsetenv(notchRestartedForEnv)
+	w := newNotchPermWatcher(notchPermState{Accessibility: setupAXTrusted(), Screen: setupScreenAllowed()}, restartedFor)
 	for _, line := range notchPermStuckLines(w) {
 		log.Print(line)
 	}

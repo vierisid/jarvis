@@ -120,7 +120,6 @@ func TestPermsMacWatchAsksANewProgramForAccessibility(t *testing.T) {
 		"Accessibility: missing.Accessibility && (setupAXTrusted() || fresh.Accessibility),",
 		`cmd.Env = append(os.Environ(), notchProbeEnv+"="+words)`,
 		"Accessibility: ask.Accessibility && setupAXTrusted(),",
-		"os.Getenv(notchRestartedForEnv))",
 		"waitQuiet(sidecarBusy.why, time.Sleep,",
 		"client.RestartWith(w.restartEnv())",
 	} {
@@ -164,7 +163,9 @@ func TestPermsRestartForTheOtherCarriesTheLine(t *testing.T) {
 	if !w.seen(notchPermState{Screen: true}, time.Unix(100, 0)) {
 		t.Fatal("given: start again")
 	}
-	if env := w.restartEnv(); env != notchRestartedForEnv+"=accessibility,screen" {
+	// Accessibility took after the last restart: it is not carried on, so a
+	// later real loss of it is never taken for a stuck one.
+	if env := w.restartEnv(); env != notchRestartedForEnv+"=screen" {
 		t.Fatalf("env %q", env)
 	}
 	if notchPermFromWords("screen, accessibility,bogus") != (notchPermState{Accessibility: true, Screen: true}) {
@@ -183,5 +184,27 @@ func TestPermsLooksOnlyForWhatIsMissing(t *testing.T) {
 	}
 	if w.missing() != (notchPermState{}) {
 		t.Fatalf("nothing is missing, and %+v is looked for", w.missing())
+	}
+}
+
+// What is stuck is carried on with what was newly given; the variable is
+// taken out of the program's environment once read, so other restarts
+// carry nothing.
+func TestPermsLineCarriesOnlyStuckAndNew(t *testing.T) {
+	w := newNotchPermWatcher(notchPermState{}, "accessibility,screen")
+	if w.restartEnv() != notchRestartedForEnv+"=accessibility,screen" {
+		t.Fatalf("both stuck: %q", w.restartEnv())
+	}
+	w = newNotchPermWatcher(notchPermState{Accessibility: true}, "")
+	w.seen(notchPermState{Screen: true}, time.Unix(1, 0))
+	if w.restartEnv() != notchRestartedForEnv+"=screen" {
+		t.Fatalf("newly given only: %q", w.restartEnv())
+	}
+	raw, err := os.ReadFile("notch_keys_darwin.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "restartedFor := os.Getenv(notchRestartedForEnv)\n\t_ = os.Unsetenv(notchRestartedForEnv)") {
+		t.Error("the variable is not taken out of the environment once read")
 	}
 }
