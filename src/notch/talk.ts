@@ -182,6 +182,8 @@ const REFUSALS: Record<string, string> = {
   muted: 'The microphone is muted. Unmute it from the tray icon, then hold the keys again.',
   busy: `The microphone is already in use by ${NOTCH_NAME}. Try again in a moment.`,
   none: 'This desktop app has no microphone path. Type instead.',
+  permission: 'Allow the microphone in the window that just opened, then hold the keys again.',
+  denied: `The microphone is switched off for ${NOTCH_NAME}. Switch it on in System Settings, Privacy & Security, Microphone, then hold the keys again.`,
 };
 
 export function attachNotchTalk(port: NotchTalkPort, deps: NotchTalkDeps): NotchTalk {

@@ -184,8 +184,21 @@ func setupAXTrusted() bool { return C.setup_ax_status() == 1 }
 func setupMicStatus() string { return permStatusString(C.setup_mic_status()) }
 
 // The talk line says the microphone permission when a recording got no sound
-// at all (notchTalkNoPiecesSaid).
-func init() { notchMicAccess = setupMicStatus }
+// at all (notchTalkNoPiecesSaid), and a talk with the permission not yet
+// asked for asks for it instead of recording nothing (notchMicRefusal).
+//
+// Only for the app: a program started from a terminal has the terminal's
+// permission, which is not Jarvis's to ask for, so it says nothing and is
+// never held back.
+func init() {
+	notchMicAccess = func() string {
+		if !setupProcessBundled() {
+			return ""
+		}
+		return setupMicStatus()
+	}
+	notchMicAsk = func() { setupRequestPermission("microphone") }
+}
 
 // setupScreenAllowed reports whether this process may take a picture of the
 // screen, without prompting for it.

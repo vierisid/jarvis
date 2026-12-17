@@ -354,6 +354,10 @@ func (t *notchTalker) begin() {
 			t.refused("busy", "the microphone is held by another capture")
 		case "error":
 			t.refused("error", "the microphone could not be opened")
+		case "permission":
+			t.refused("permission", "the microphone permission was not asked for yet: the system was asked now, and the person told to hold the keys again")
+		case "denied":
+			t.refused("denied", "the microphone permission is refused in the system's settings")
 		default:
 			t.refused("other", "the microphone was refused ("+refused+")")
 		}
@@ -379,6 +383,34 @@ func (t *notchTalker) begin() {
 // ("granted", "denied", "undetermined"), where the platform can say without
 // asking; nil where it cannot. Set by the Mac's permissions file.
 var notchMicAccess func() string
+
+// notchMicAsk puts up the system's window that asks the person for the
+// microphone; nil where there is none. Asking opens no device.
+var notchMicAsk func()
+
+// notchMicRefusal is why the microphone must not be opened for a talk now,
+// or "". The first press after a new build on a real Mac (17 December 2026)
+// opened the microphone before macOS had asked the person about it: its
+// window came up while the keys were held, and the device gave nothing (0
+// pieces in 1.57 s). So with the permission not yet asked for, the press
+// asks for it and records nothing, and the person is told to allow it and
+// hold the keys again ("permission"). Refused for good, the person is told
+// where to switch it on ("denied"): macOS does not ask twice.
+func notchMicRefusal(access func() string, ask func()) string {
+	if access == nil {
+		return ""
+	}
+	switch access() {
+	case "undetermined":
+		if ask != nil {
+			ask()
+		}
+		return "permission"
+	case "denied":
+		return "denied"
+	}
+	return ""
+}
 
 // notchTalkNoPiecesSaid is what a recording the device gave nothing at all
 // for adds to its line. The first press after a start on a real Mac (17

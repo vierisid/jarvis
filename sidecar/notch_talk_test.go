@@ -483,28 +483,55 @@ func TestNotchTalkNoPiecesSaysTheMicrophonePermission(t *testing.T) {
 	}
 }
 
-// The Mac's part cannot be built here: the microphone is asked for with the
-// other permissions when the keys start, never by opening a device, and the
-// permissions line says it.
-func TestNotchMacAsksForTheMicrophoneAtTheStart(t *testing.T) {
+// With the permission not yet asked for, a talk asks for it and does not
+// open the device; refused for good, it says so; given, nothing stands in
+// the way. Where the platform cannot say, nothing does either.
+func TestNotchMicRefusalAsksInsteadOfRecordingNothing(t *testing.T) {
+	asked := 0
+	ask := func() { asked++ }
+	if why := notchMicRefusal(func() string { return "undetermined" }, ask); why != "permission" || asked != 1 {
+		t.Fatalf("undetermined: %q, asked %d", why, asked)
+	}
+	if why := notchMicRefusal(func() string { return "denied" }, ask); why != "denied" || asked != 1 {
+		t.Fatalf("denied: %q, asked %d", why, asked)
+	}
+	if why := notchMicRefusal(func() string { return "granted" }, ask); why != "" {
+		t.Fatalf("granted: %q", why)
+	}
+	if why := notchMicRefusal(nil, ask); why != "" {
+		t.Fatalf("no platform word: %q", why)
+	}
+}
+
+// The Mac's part cannot be built here: the microphone is not asked for when
+// the keys start (the onboarding says it is asked at the first use of the
+// voice), the talk's Open asks first, and the permissions line says it.
+func TestNotchMacAsksForTheMicrophoneAtTheFirstTalk(t *testing.T) {
 	raw, err := os.ReadFile("notch_keys_darwin.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	src := string(raw)
-	for _, want := range []string{
-		`if setupMicStatus() == "undetermined" && notchMicAsked.CompareAndSwap(false, true) {` + "\n\t\tsetupRequestPermission(\"microphone\")",
-		"Microphone: %s.",
-	} {
-		if !strings.Contains(src, want) {
-			t.Errorf("notch_keys_darwin.go lacks %q", want)
-		}
+	if strings.Contains(src, `setupRequestPermission("microphone")`) {
+		t.Error("the keys' start asks for the microphone")
+	}
+	if !strings.Contains(src, "Microphone: %s.") {
+		t.Error("the permissions line does not say the microphone")
 	}
 	perms, err := os.ReadFile("setup_permissions_darwin.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(perms), "func init() { notchMicAccess = setupMicStatus }") {
-		t.Error("the talk line is not given the Mac's microphone permission")
+	for _, want := range []string{"notchMicAccess = func() string {\n\t\tif !setupProcessBundled() {", "notchMicAsk = func() { setupRequestPermission(\"microphone\") }"} {
+		if !strings.Contains(string(perms), want) {
+			t.Errorf("setup_permissions_darwin.go lacks %q", want)
+		}
+	}
+	client, err := os.ReadFile("client.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(client), "if why := notchMicRefusal(notchMicAccess, notchMicAsk); why != \"\" {") {
+		t.Error("the talk's Open does not ask before opening the device")
 	}
 }

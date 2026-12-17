@@ -218,6 +218,14 @@ describe('a recording from the desktop app', () => {
     ]);
   });
 
+  test('a microphone not yet allowed asks the person to allow it and hold the keys again', () => {
+    const h = harness();
+    h.event({ phase: 'refused', reason: 'permission' });
+    h.event({ phase: 'refused', reason: 'denied' });
+    expect(h.calls[0]).toBe('tell Allow the microphone in the window that just opened, then hold the keys again.');
+    expect(h.calls[1]).toContain('Privacy & Security, Microphone, then hold the keys again.');
+  });
+
   test('two desktop apps keep their recordings apart', async () => {
     const h = harness();
     h.event({ phase: 'start', talk_id: 'a1' }, false, 'pc');

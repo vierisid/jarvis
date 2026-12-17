@@ -981,6 +981,10 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 				if micMuted() {
 					return "muted"
 				}
+				// Not opened before the person was asked (notchMicRefusal).
+				if why := notchMicRefusal(notchMicAccess, notchMicAsk); why != "" {
+					return why
+				}
 				if !sessionInFlight.CompareAndSwap(false, true) {
 					who := "something that did not say"
 					if h := sessionHolder.Load(); h != nil {
