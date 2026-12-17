@@ -291,6 +291,8 @@ func (o *notchTapOffs) note(tap string, timeouts, userInput int, now time.Time) 
 	p[0] += timeouts
 	p[1] += userInput
 	o.pending[tap] = p
+	// Called once a second with or without new notices, so counts held
+	// back within the window are written once it has passed.
 	if p[0]+p[1] == 0 {
 		return ""
 	}

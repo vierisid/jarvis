@@ -4576,9 +4576,13 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   An ordinary program cannot change the keyboard's state. A program
   allowed to post events at the HID level (Accessibility, or the
   permission to post events) may be able to press the pair that way; it
-  can already type and click anywhere, so that is no new power. Jarvis
-  posts its own key presses from a private event source so that they stay
-  out of the state the notch reads (not yet seen on a Mac).
+  can already type and click anywhere, so that is no new power. The
+  notch's own key presses (`notch.act`: `jarvis_mac_press`,
+  `jarvis_mac_type`) are posted from a private event source so that they
+  stay out of the state the notch reads (not yet seen on a Mac). The
+  desktop tools' typing (`type_text`, `press_keys`) goes through System
+  Events, which posts ordinary events: a key typed that way while the talk
+  pair is held can still count as another key and cancel the talking.
 
 ## What it does not protect, and what is missing
 

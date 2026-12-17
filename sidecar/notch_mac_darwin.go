@@ -774,10 +774,11 @@ static CGEventFlags jarvis_mac_flags(int ctrl, int alt, int cmd, int shift) {
 	return flags;
 }
 
-// Jarvis's own keys come from a private event source, not the HID system
-// state's: the notch reads the talk and yes pairs from the HID system state
-// (notch_keys_poll.go), and the keys Jarvis presses in other apps are meant
-// to stay out of the table it reads, so they neither press a pair nor count
+// The notch's own keys (notch.act) come from a private event source, not the
+// HID system state's (the desktop tools' typing goes through System Events,
+// and is not covered): the notch reads the talk and yes pairs from the HID
+// system state (notch_keys_poll.go), and the keys the notch presses in other
+// apps are meant to stay out of the table it reads, so they neither press a pair nor count
 // as "another key" that cancels the person's talking. The flags of each
 // event are set on it explicitly, so what the app in front receives is the
 // same. Whether a private source does keep a post at kCGHIDEventTap out of

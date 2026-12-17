@@ -182,3 +182,24 @@ func TestNotchMacTapsCountTheirSwitchOffs(t *testing.T) {
 		t.Error("the heartbeat does not write the switch-offs and who holds Secure Input")
 	}
 }
+
+// Notices held back within the window are written once it has passed, with
+// no newer notice needed (the heartbeat asks once a second).
+func TestNotchTapOffsFlushesWhatWasHeldBack(t *testing.T) {
+	var o notchTapOffs
+	at := time.Unix(100, 0)
+	o.note("esc", 1, 0, at)
+	if line := o.note("esc", 0, 2, at.Add(2*time.Second)); line != "" {
+		t.Fatalf("within the window: %q", line)
+	}
+	if line := o.note("esc", 0, 0, at.Add(5*time.Second)); line != "" {
+		t.Fatalf("still within the window: %q", line)
+	}
+	line := o.note("esc", 0, 0, at.Add(11*time.Second))
+	if !strings.Contains(line, "off 2 times (0 by timeout, 2 by user input") {
+		t.Fatalf("the held-back notices were not written once the window passed: %q", line)
+	}
+	if line := o.note("esc", 0, 0, at.Add(30*time.Second)); line != "" {
+		t.Fatalf("nothing new and a line: %q", line)
+	}
+}
