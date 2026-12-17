@@ -556,11 +556,14 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 	notchAskForPermissions()
 	if !setupAXTrusted() {
 		notchKeysWithoutTapSaid()
-		return notchKeysLookStart(kb, false), nil
+		return notchKeysLookStart(kb, nil), nil
 	}
 	// The pairs: from the keyboard's state, as without the permission. Esc
-	// is the tap's, and is not read there.
-	look := notchKeysLookStart(kb, true)
+	// is the tap's, and is not read there, until the system refuses the tap
+	// (notchKeysEscSettle): then it is read there, heard and not kept.
+	escByTap := &atomic.Bool{}
+	escByTap.Store(true)
+	look := notchKeysLookStart(kb, escByTap)
 	log.Printf("[notch] keys: the two pairs are read from the keyboard's state; a tap keeps Esc from the app in front, and the pointer is seen for drawing")
 	// The Esc tap is put in on the input thread, and this comes back at once:
 	// it is called on the main thread, which must never wait for the input
@@ -569,7 +572,7 @@ func platformNotchKeysStart(kb *notchKeyboard) (stop func(), err error) {
 	// The Esc tap follows the keyboard's word on whether an Esc could be kept
 	// (notch_keys_esc.go): each time that may change, the input thread looks.
 	settle := &notchInputSettle{q: notchInput}
-	settle.settle = func() { notchKeysEscSettle(kb, settle) }
+	settle.settle = func() { notchKeysEscSettle(kb, settle, escByTap) }
 	ask := settle.Ask
 	kb.escHook.Store(&ask)
 	notchTapEsc.Store(settle)
@@ -621,18 +624,31 @@ var notchEscRefusedSaid atomic.Bool
 // out of use otherwise, on the input thread. When the answer can change by
 // itself (a lease running out, the window for a second Esc closing), it asks
 // again then.
-func notchKeysEscSettle(kb *notchKeyboard, settle *notchInputSettle) {
+//
+// Should the system refuse the tap (the permission is listed and not
+// honoured, as on 19 November 2026), Esc is read from the keyboard's state
+// from then on (escByTap cleared), as without the permission: heard, and not
+// kept from the app in front. The tap is not tried again, so Esc never has
+// two sources.
+func notchKeysEscSettle(kb *notchKeyboard, settle *notchInputSettle, escByTap *atomic.Bool) {
 	if notchTapKeyboard.Load() != kb {
 		// Stopped: its stop takes the tap out. A later keyboard's tap is not
 		// this one's to switch.
+		return
+	}
+	if !escByTap.Load() {
 		return
 	}
 	on, again := kb.escTap()
 	notchTapMu.Lock()
 	set := C.jarvis_notch_esc_set(boolToCInt(on)) != 0
 	notchTapMu.Unlock()
-	if !set && on && notchEscRefusedSaid.CompareAndSwap(false, true) {
-		log.Printf("[notch] keys: the system refused the tap that keeps Esc from the app in front; Esc goes to the app, and the notch does not hear it")
+	if !set && on {
+		escByTap.Store(false)
+		if notchEscRefusedSaid.CompareAndSwap(false, true) {
+			log.Printf("[notch] keys: the system refused the tap that keeps Esc from the app in front; Esc is read from the keyboard's state instead: heard, and not kept from the app in front")
+		}
+		return
 	}
 	if again > 0 {
 		time.AfterFunc(again, settle.Ask)
@@ -647,16 +663,17 @@ func notchKeysWithoutTapSaid() {
 }
 
 // notchKeysLookStart feeds the keyboard from looks at its state, on a
-// goroutine of its own (notchKeysPollRun). escByTap: Esc is the Esc tap's
-// and is not read. The function it returns ends it and waits for it.
-func notchKeysLookStart(kb *notchKeyboard, escByTap bool) (stop func()) {
-	wantEsc := C.int(1)
-	if escByTap {
-		wantEsc = 0
-	}
+// goroutine of its own (notchKeysPollRun). escByTap: while it holds, Esc is
+// the Esc tap's and is not read; nil: Esc is always read. The function it
+// returns ends it and waits for it.
+func notchKeysLookStart(kb *notchKeyboard, escByTap *atomic.Bool) (stop func()) {
 	read := func() notchKeyLook {
 		var mods, esc C.int
 		var downs C.uint
+		wantEsc := C.int(1)
+		if escByTap != nil && escByTap.Load() {
+			wantEsc = 0
+		}
 		C.jarvis_notch_keys_now(&mods, &downs, &esc, wantEsc)
 		return notchKeyLook{Mods: notchMods(mods), Downs: uint32(downs), Esc: esc != 0}
 	}
@@ -664,7 +681,7 @@ func notchKeysLookStart(kb *notchKeyboard, escByTap bool) (stop func()) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		notchKeysPollRun(kb, read, notchKeysPollEvery, escByTap, quit)
+		notchKeysPollRun(kb, read, notchKeysPollDefault, escByTap, quit)
 	}()
 	var once sync.Once
 	return func() {

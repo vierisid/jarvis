@@ -209,7 +209,8 @@ func TestNotchMacKeyTapsListenAndKeepEscOnlyByTheRule(t *testing.T) {
 	}
 	start := keys[strings.Index(keys, "func platformNotchKeysStart"):]
 	start = start[:strings.Index(start, "\n}\n")]
-	if !strings.Contains(start, "notchKeysLookStart(kb, false)") || !strings.Contains(start, "notchKeysLookStart(kb, true)") {
+	if !strings.Contains(start, "notchKeysLookStart(kb, nil)") || !strings.Contains(start, "notchKeysLookStart(kb, escByTap)") ||
+		!strings.Contains(keys, "escByTap.Store(false)") {
 		t.Error("the pairs are not read from the keyboard's state both with the permission and without it")
 	}
 	if strings.Count(keys, "C.jarvis_notch_esc_set(") != 1 || !strings.Contains(keys, "on, again := kb.escTap()") {

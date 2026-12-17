@@ -35,7 +35,10 @@ package main
 // (notch_keys.go), and the loop that looks (notchKeysPollRun). It has no
 // platform in it; the looking itself is in notch_keys_darwin.go.
 
-import "time"
+import (
+	"sync/atomic"
+	"time"
+)
 
 // notchKeyLook is the keyboard at one instant.
 type notchKeyLook struct {
@@ -123,10 +126,34 @@ func (p *notchKeyPoll) step(now notchKeyLook) []notchPolled {
 // that was interrupted: what happened meanwhile was not seen.
 func (p *notchKeyPoll) reset() { p.seen = false }
 
-// How often the keyboard is looked at. A tap of a pair lasts a tenth of a
-// second or so; this sees each key of it go down and come up. Each look is
-// two or three reads of the keyboard's state, and no allocation.
-const notchKeysPollEvery = 8 * time.Millisecond
+// How often the keyboard is looked at: every notchKeysPollHeld while any
+// modifier is down, and every notchKeysPollIdle while none is. A pair always
+// begins with a modifier going down, so the slow looks only decide how soon
+// that is seen: up to notchKeysPollIdle late, which delays the start of the
+// talking (and of the hold, measured from when the pair is seen) by as much.
+// From then on the looks are quick, so the hold time and a tap of the yes
+// pair (a tenth of a second or so) are seen as before. A whole tap of a pair
+// shorter than notchKeysPollIdle, both keys down and up between two looks,
+// is missed. Each look is two or three reads of the keyboard's state, and no
+// allocation; the slow looks keep an idle machine from waking this process
+// 125 times a second.
+const (
+	notchKeysPollHeld = 8 * time.Millisecond
+	notchKeysPollIdle = 40 * time.Millisecond
+)
+
+// notchKeysPollTiming is the two intervals (tests make them short).
+type notchKeysPollTiming struct{ held, idle time.Duration }
+
+var notchKeysPollDefault = notchKeysPollTiming{held: notchKeysPollHeld, idle: notchKeysPollIdle}
+
+// next is how long until the next look, after the one just taken.
+func (p *notchKeyPoll) next(timing notchKeysPollTiming) time.Duration {
+	if p.seen && p.last.Mods != 0 {
+		return timing.held
+	}
+	return timing.idle
+}
 
 // A gap longer than this between two looks (the machine slept, or the
 // process was held up): what the keyboard did meanwhile was not seen, so no
@@ -134,28 +161,31 @@ const notchKeysPollEvery = 8 * time.Millisecond
 const notchKeysPollGap = time.Second
 
 // notchKeysPollRun feeds the keyboard from looks at the keyboard's state
-// (read) every so often until quit is closed. It is the only thing that
-// tells the keys about the modifiers and about other keys, with the
-// permission and without it: one source, so a press is never told twice.
-// escByTap: Esc is the Esc tap's (notchKeyPoll.escByTap).
-func notchKeysPollRun(kb *notchKeyboard, read func() notchKeyLook, every time.Duration, escByTap bool, quit <-chan struct{}) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	poll := notchKeyPoll{escByTap: escByTap}
+// (read) until quit is closed. It is the only thing that tells the keys
+// about the modifiers and about other keys, with the permission and without
+// it: one source, so a press is never told twice. escByTap: while it holds,
+// Esc is the Esc tap's (notchKeyPoll.escByTap); nil, or once it is cleared
+// (the system refused the Esc tap), Esc is read here too.
+func notchKeysPollRun(kb *notchKeyboard, read func() notchKeyLook, timing notchKeysPollTiming, escByTap *atomic.Bool, quit <-chan struct{}) {
+	var poll notchKeyPoll
+	timer := time.NewTimer(poll.next(timing))
+	defer timer.Stop()
 	last := time.Now()
 	for {
 		select {
 		case <-quit:
 			return
-		case now := <-ticker.C:
+		case now := <-timer.C:
 			if now.Sub(last) > notchKeysPollGap {
 				poll.reset()
 				kb.reset()
 			}
 			last = now
+			poll.escByTap = escByTap != nil && escByTap.Load()
 			for _, e := range poll.step(read()) {
 				kb.key(e.Kind, e.Mods)
 			}
+			timer.Reset(poll.next(timing))
 		}
 	}
 }

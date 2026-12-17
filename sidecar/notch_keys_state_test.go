@@ -2,6 +2,7 @@ package main
 
 import (
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -61,6 +62,13 @@ func (s *stateSaid) waitFor(t *testing.T, a notchKeyAction, n int) {
 // the permission.
 func startStatePoll(t *testing.T) (*notchKeyboard, *stateKeyboard, *stateSaid) {
 	t.Helper()
+	escByTap := &atomic.Bool{}
+	escByTap.Store(true)
+	return startStatePollWith(t, notchKeysPollTiming{held: time.Millisecond, idle: time.Millisecond}, escByTap)
+}
+
+func startStatePollWith(t *testing.T, timing notchKeysPollTiming, escByTap *atomic.Bool) (*notchKeyboard, *stateKeyboard, *stateSaid) {
+	t.Helper()
 	said := &stateSaid{}
 	kb := newNotchKeyboard(notchTestPairs, said.say, nil)
 	kb.rejects.out = func(string) {}
@@ -69,7 +77,7 @@ func startStatePoll(t *testing.T) (*notchKeyboard, *stateKeyboard, *stateSaid) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		notchKeysPollRun(kb, hw.read, time.Millisecond, true, quit)
+		notchKeysPollRun(kb, hw.read, timing, escByTap, quit)
 	}()
 	t.Cleanup(func() {
 		close(quit)
@@ -189,5 +197,76 @@ func TestNotchKeysStateLeavesEscToTheTap(t *testing.T) {
 	got = append(got, p.step(notchKeyLook{Mods: notchModCtrl, Esc: true, Downs: 2})...)
 	if len(got) != 2 || got[1].Kind != notchKeyOther {
 		t.Fatalf("Esc with Ctrl held: %v", got)
+	}
+}
+
+// The Esc tap refused (Accessibility listed and not honoured): Esc is read
+// from the keyboard's state from then on, as without the permission.
+func TestNotchKeysStateReadsEscOnceTheEscTapIsRefused(t *testing.T) {
+	escByTap := &atomic.Bool{}
+	escByTap.Store(true)
+	kb, hw, said := startStatePollWith(t, notchKeysPollTiming{held: time.Millisecond, idle: time.Millisecond}, escByTap)
+	kb.wantEsc(true)
+	setEsc := func(down bool) { hw.mu.Lock(); hw.esc = down; hw.mu.Unlock() }
+	setEsc(true)
+	time.Sleep(30 * time.Millisecond)
+	setEsc(false)
+	time.Sleep(30 * time.Millisecond)
+	if n := said.count(notchKeyEsc); n != 0 {
+		t.Fatalf("Esc was read from the state while it is the tap's (%d)", n)
+	}
+	escByTap.Store(false)
+	time.Sleep(20 * time.Millisecond)
+	setEsc(true)
+	said.waitFor(t, notchKeyEsc, 1)
+	setEsc(false)
+}
+
+// The looks are slow while nothing is down and quick while a modifier is.
+func TestNotchKeysPollIsSlowWhileNothingIsDown(t *testing.T) {
+	timing := notchKeysPollTiming{held: 8 * time.Millisecond, idle: 40 * time.Millisecond}
+	var p notchKeyPoll
+	if p.next(timing) != timing.idle {
+		t.Fatal("before any look: not the slow interval")
+	}
+	p.step(notchKeyLook{})
+	if p.next(timing) != timing.idle {
+		t.Fatal("nothing down: not the slow interval")
+	}
+	p.step(notchKeyLook{Mods: notchModCtrl})
+	if p.next(timing) != timing.held {
+		t.Fatal("a modifier down: not the quick interval")
+	}
+	p.step(notchKeyLook{})
+	if p.next(timing) != timing.idle {
+		t.Fatal("all up again: not the slow interval")
+	}
+
+	// And the loop keeps to it.
+	var reads atomic.Int64
+	hw := &stateKeyboard{}
+	kb := newNotchKeyboard(notchTestPairs, nil, nil)
+	kb.rejects.out = func(string) {}
+	quit := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		notchKeysPollRun(kb, func() notchKeyLook { reads.Add(1); return hw.read() },
+			notchKeysPollTiming{held: 2 * time.Millisecond, idle: 50 * time.Millisecond}, nil, quit)
+	}()
+	defer func() { close(quit); <-done; kb.close() }()
+	time.Sleep(500 * time.Millisecond)
+	idle := reads.Swap(0)
+	if idle < 5 || idle > 14 {
+		t.Fatalf("%d looks in 500 ms with nothing down, want about 10", idle)
+	}
+	hw.set(notchModCtrl)
+	time.Sleep(100 * time.Millisecond) // the first quick look comes after one slow one
+	reads.Store(0)
+	time.Sleep(300 * time.Millisecond)
+	held := reads.Load()
+	hw.set(0)
+	if held < 40 {
+		t.Fatalf("%d looks in 300 ms with a modifier down, want about 150", held)
 	}
 }
