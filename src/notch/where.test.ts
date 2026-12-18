@@ -3,13 +3,13 @@ import { captureMayBeKept, setCaptureGuard } from '../awareness/capture-guard.ts
 import { NotchInbox } from './inbox.ts';
 import type { NotchLine, NotchToPage } from './protocol.ts';
 import { NOTCH_MESSAGE_EVENT, NotchSurface, type NotchSurfacePort } from './surface.ts';
-import { NOTCH_NEVER_WATCH_RPC, NOTCH_WHERE_EVENT, attachNotchWhere, notchAppKey, parseNotchWhere } from './where.ts';
+import { NOTCH_ICONS_KEPT, NOTCH_NEVER_WATCH_RPC, NOTCH_WHERE_EVENT, attachNotchWhere, notchAppKey, parseNotchWhere } from './where.ts';
 
 const settle = async (): Promise<void> => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 // A 1 by 1 PNG, as base64.
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
-function harness(options: { watching?: boolean; openEyes?: 'works' | 'desktop off' | 'no switch' } = {}) {
+function harness(options: { watching?: boolean; openEyes?: 'works' | 'desktop off' | 'no switch'; now?: () => number } = {}) {
   const pushed: NotchToPage[] = [];
   const rpcs: { id: string; method: string; params: Record<string, unknown> }[] = [];
   let pageEvent: (sidecarId: string, event: { event_type: string; payload: unknown }) => void = () => {};
@@ -46,6 +46,7 @@ function harness(options: { watching?: boolean; openEyes?: 'works' | 'desktop of
     },
   }, {
     asleep: () => asleep, sleep: () => { asleep = true; }, watching: () => watching, log: (line) => logs.push(line),
+    ...(options.now ? { now: options.now } : {}),
     ...(options.openEyes ? {
       openEyes: async () => {
         if (options.openEyes === 'no switch') return null;
@@ -557,5 +558,46 @@ describe('pass 12: whether the person is on the bare desktop', () => {
     expect(h.where.mayKeep('pc', 'chrome')).toBe(false);
     h.tell({ app: 'chrome', name: 'Google Chrome', title: '', site: 'paypal.com', look: 'bank' });
     expect(h.logs.slice(before).filter((line) => line.includes('watching again') || line.includes('looking away'))).toEqual([]);
+  });
+});
+
+describe('the icons are kept as long as the desktop app takes them to be (December 2026)', () => {
+  test('an icon named again and again outlives many that came once', () => {
+    const h = harness();
+    h.tell(notepad, true);
+    for (let i = 0; i < NOTCH_ICONS_KEPT * 2; i++) {
+      h.tell({ ...notepad, app: `app${i}`, name: `App ${i}`, title: '', icon: `other-${i}` }, true);
+      // Notepad is named every so often, its picture not sent again.
+      if (i % 20 === 0) h.tell(notepad);
+    }
+    h.tell(notepad);
+    expect(h.last('where')?.app).toEqual({ name: 'Notepad', icon: `data:image/png;base64,${PNG}` });
+  });
+
+  test('what the page is shown is written when it changes, a few times at most, and never where', () => {
+    let at = 0;
+    const h = harness({ now: () => at });
+    const github = { app: 'chrome', name: 'Google Chrome', site: 'github.com', title: 'vierisid/jarvis', look: '', still: false, never: [], icon: 'site-1' };
+    h.tell(github, true);
+    h.tell({ ...github, icon: 'chrome-1' });
+    h.tell(github);
+    const lines = (): string[] => h.logs.filter((l) => l.includes('the notch page is shown'));
+    expect(lines()).toEqual([
+      '[notch] where: the notch page is shown an icon (with this event)',
+      '[notch] where: the notch page is shown no icon (the one named was never sent here, or was let go)',
+      '[notch] where: the notch page is shown an icon (kept from before)',
+    ]);
+    // The same again within the moment: held back, and counted.
+    h.tell({ ...github, icon: 'chrome-1' });
+    h.tell(github);
+    expect(lines()).toHaveLength(3);
+    at += 6000;
+    h.tell({ ...github, icon: 'chrome-1' });
+    expect(lines().at(-1)).toBe('[notch] where: the notch page is shown no icon (the one named was never sent here, or was let go) (1 more like it since the last one)');
+    h.tell({ ...github, icon: '' });
+    expect(lines().at(-1)).toBe('[notch] where: the notch page is shown no icon (the desktop app named none)');
+    h.tell({ ...github, look: 'bank', site: '' });
+    expect(lines().at(-1)).toBe('[notch] where: the notch page is shown no app (looking away)');
+    for (const line of lines()) expect(line).not.toMatch(/github|chrome|jarvis|site-1/i);
   });
 });

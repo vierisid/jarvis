@@ -195,9 +195,10 @@ type NotchWhere struct {
 	front notchFront
 	still bool
 	never []string
-	// The connection's sender, and which icons have gone out on it.
+	// The connection's sender, and which icons have gone out on it, the one
+	// told last at the end (sentIcon).
 	send func(payload map[string]any, icon []byte)
-	sent map[string]bool
+	sent []string
 	// Icons by key, for a brain that connects later. The newest few.
 	icons map[string][]byte
 	// What was last said, so that nothing is said twice.
@@ -221,7 +222,7 @@ func (w *NotchWhere) Use(send func(payload map[string]any, icon []byte)) {
 	w.mu.Lock()
 	w.on = true
 	w.send = send
-	w.sent = map[string]bool{}
+	w.sent = nil
 	w.last = ""
 	w.mu.Unlock()
 	w.tell()
@@ -468,6 +469,29 @@ func notchWherePayload(front notchFront, look notchLook, still bool, never []str
 	}
 }
 
+// How many of the icons told last are taken as kept by the brain. It keeps
+// more (ICONS_KEPT in src/notch/where.ts), and drops the one told longest
+// ago first, so any of these is still there. One told longer ago than these
+// is sent again. Until December 2026 each icon went once per connection
+// whatever the brain kept: after 64 others had come, an app or a site was
+// named by a key the brain had let go, and showed no icon at all.
+const notchIconsSentKept = 32
+
+// sentIcon says whether key went out among the last notchIconsSentKept
+// icons told, and makes it the one told last. Under mu.
+func (w *NotchWhere) sentIcon(key string) bool {
+	for i, have := range w.sent {
+		if have == key {
+			w.sent = append(append(w.sent[:i:i], w.sent[i+1:]...), key)
+			return true
+		}
+	}
+	if len(w.sent) >= notchIconsSentKept {
+		w.sent = append(w.sent[:0:0], w.sent[len(w.sent)-notchIconsSentKept+1:]...)
+	}
+	return false
+}
+
 // tell says the state to the brain, if it is connected and anything changed.
 // One tell at a time, from deciding what is said to handing it over: two at
 // once could hand the newer state over first, and the older one after it
@@ -515,12 +539,14 @@ func (w *NotchWhere) tell() {
 		}
 	}
 	var icon []byte
-	// The picture goes once per connection, and never while looking away:
-	// then no app is shown at all.
-	if w.front.Icon != "" && look == notchLooking && !paused && !w.sent[w.front.Icon] {
-		if png, ok := w.icons[w.front.Icon]; ok {
-			icon = png
-			w.sent[w.front.Icon] = true
+	// The picture goes once per connection while the brain still keeps it,
+	// and never while looking away: then no app is shown at all.
+	if w.front.Icon != "" && look == notchLooking && !paused {
+		if !w.sentIcon(w.front.Icon) {
+			if png, ok := w.icons[w.front.Icon]; ok {
+				icon = png
+				w.sent = append(w.sent, w.front.Icon)
+			}
 		}
 	}
 	send := w.send

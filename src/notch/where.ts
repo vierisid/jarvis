@@ -39,8 +39,17 @@ export const NOTCH_NEVER_WATCH_RPC = 'notch.never_watch';
 /** Why the desktop app is not looking: nothing, a password field in focus, a bank, or an app on the list. */
 export type NotchLook = '' | 'password' | 'bank' | 'never';
 
-/** How many icons are kept: one per app seen, the oldest dropped first. */
-const ICONS_KEPT = 64;
+/**
+ * How many icons are kept: one per app or site seen, the one named longest ago dropped first. A desktop app
+ * sends an icon's picture again once it has named 32 others since (notchIconsSentKept in
+ * sidecar/notch_where.go), so this keeps well over that: room for what it named while looking away, and for
+ * a second machine. Until December 2026 the oldest to arrive was dropped, however often it was named, and
+ * the desktop app never sent it again: after 64 others an app showed no icon at all.
+ */
+export const NOTCH_ICONS_KEPT = 128;
+
+/** How often each kind of line about the icon handed to the notch page may be written. */
+const ICON_LINE_EVERY_MS = 5000;
 
 export interface NotchWherePort {
   onEvent(listener: (sidecarId: string, event: { event_type: string; payload: unknown; binary?: unknown }) => void): void;
@@ -77,6 +86,8 @@ export interface NotchWhereDeps {
    */
   hands?(still: boolean): void;
   log?: (line: string) => void;
+  /** The clock the icon lines are spaced by. */
+  now?: () => number;
 }
 
 /** What one desktop app last said. */
@@ -227,6 +238,30 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
   /** Said once since the brain started, so the first time is explained and the rest is the eyes. */
   const said = new Set<NotchLook>();
   let stopped = false;
+  const now = deps.now ?? Date.now;
+
+  /**
+   * What the notch page was last handed: an icon or none, and why. Written when it changes, at most once per
+   * ICON_LINE_EVERY_MS for each kind, with how many were held back meanwhile. Never a site, a title, an app or
+   * the icon's key: the Mac's "Chrome's icon came back" had to be told apart from "the site's icon never
+   * came here" (December 2026).
+   */
+  const iconLines = { last: '', at: new Map<string, number>(), held: new Map<string, number>() };
+  function iconLine(kind: string): void {
+    if (kind === iconLines.last) return;
+    iconLines.last = kind;
+    const at = now();
+    const before = iconLines.at.get(kind);
+    if (before !== undefined && at - before < ICON_LINE_EVERY_MS) {
+      iconLines.held.set(kind, (iconLines.held.get(kind) ?? 0) + 1);
+      return;
+    }
+    const held = iconLines.held.get(kind) ?? 0;
+    iconLines.at.set(kind, at);
+    iconLines.held.delete(kind);
+    if (iconLines.at.size > 32) iconLines.at.delete(iconLines.at.keys().next().value!);
+    log(`[notch] where: the notch page is shown ${kind}${held ? ` (${held} more like it since the last one)` : ''}`);
+  }
 
   const here = (): Seen | null => (front ? seen.get(front) ?? null : null);
   const watchingOn = (): boolean => deps.watching?.() !== false;
@@ -285,13 +320,22 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
     // what it says is taken as held back, whatever it carries: no title, no site, no look is kept.
     const told = read.paused || deps.asleep() || !watchingOn() ? { ...read, title: '', site: '', look: '' as NotchLook, paused: true } : read;
     const binary = event.binary as { type?: string; mime_type?: string; data?: unknown } | undefined;
+    let came: 'with this event' | 'kept from before' | 'refused (not a PNG, or too large)' | null = null;
     if (told.iconKey && binary?.type === 'inline' && typeof binary.data === 'string') {
       const url = notchIconUrl(`data:image/png;base64,${binary.data}`);
+      came = url ? 'with this event' : 'refused (not a PNG, or too large)';
       if (url) {
         icons.delete(told.iconKey);
         icons.set(told.iconKey, url);
-        while (icons.size > ICONS_KEPT) icons.delete(icons.keys().next().value!);
+        while (icons.size > NOTCH_ICONS_KEPT) icons.delete(icons.keys().next().value!);
       }
+    } else if (told.iconKey && icons.has(told.iconKey)) {
+      // Named again: kept the longest, as the desktop app counts it (it sends the picture again only for one
+      // it has not named for a while).
+      const url = icons.get(told.iconKey)!;
+      icons.delete(told.iconKey);
+      icons.set(told.iconKey, url);
+      came = 'kept from before';
     }
     const before = looks.get(sidecarId) ?? '';
     // A site held back while paused is not a site left: the one before the pause is what a site is compared with.
@@ -301,6 +345,17 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
     seen.set(sidecarId, { ...rest, icon: iconKey ? icons.get(iconKey) ?? null : null });
     front = sidecarId;
     refresh();
+    const shown = here();
+    const mood = face();
+    iconLine(deps.asleep() ? 'no app (asleep)'
+      : mood === 'closed' ? 'no app (not watching it)'
+        : mood === 'away' ? 'no app (looking away)'
+          : !shown?.app ? 'no app (none in front)'
+            : shown.icon ? `an icon (${came ?? 'kept from before'})`
+              : told.paused ? 'no icon (held back while paused or not watching)'
+                : !iconKey ? 'no icon (the desktop app named none)'
+                  : came === 'refused (not a PNG, or too large)' ? 'no icon (the picture sent was refused: not a PNG, or too large)'
+                    : 'no icon (the one named was never sent here, or was let go)');
     if (!told.paused) {
       sites.set(sidecarId, told.site);
       if (told.site !== siteBefore && !deps.asleep()) {

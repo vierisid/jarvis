@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -347,5 +348,51 @@ func TestNotchWhereTellsInTheOrderTheStatesWereDecided(t *testing.T) {
 	defer mu.Unlock()
 	if len(titles) == 0 || titles[len(titles)-1] != "Second" {
 		t.Fatalf("the brain was last told %q, not the newer state", titles)
+	}
+}
+
+// An icon goes once while the brain still keeps it, and again once it may
+// have let it go: the brain keeps a few dozen, dropping the one told longest
+// ago. Until December 2026 an icon went once per connection, and after 64
+// others an app came with a key the brain no longer had: no icon at all.
+func TestNotchWhereSendsAnIconAgainOnceTheBrainMayHaveDroppedIt(t *testing.T) {
+	w := &NotchWhere{icons: map[string][]byte{}}
+	bodies := map[string]int{}
+	w.Use(func(p map[string]any, icon []byte) {
+		if icon != nil {
+			bodies[p["icon"].(string)]++
+		}
+	})
+	show := func(i int) string {
+		png := []byte(fmt.Sprintf("icon %d", i))
+		w.SetFront(notchFront{App: fmt.Sprintf("app%d", i), Name: "App"}, png)
+		return notchIconKey(png)
+	}
+	first := show(0)
+	show(1)
+	show(0)
+	if bodies[first] != 1 {
+		t.Fatalf("an icon told a moment ago went again: %d", bodies[first])
+	}
+	// Told again and again, it stays among those kept.
+	for i := 1; i <= 3*notchIconsSentKept; i++ {
+		show(i)
+		if i%(notchIconsSentKept/2) == 0 {
+			show(0)
+		}
+	}
+	if bodies[first] != 1 {
+		t.Errorf("an icon told often went again: %d", bodies[first])
+	}
+	// Not told for longer than the brain keeps: it goes again.
+	for i := 1000; i < 1000+notchIconsSentKept; i++ {
+		show(i)
+	}
+	show(0)
+	if bodies[first] != 2 {
+		t.Errorf("an icon the brain may have dropped was only named: %d", bodies[first])
+	}
+	if len(w.sent) > notchIconsSentKept {
+		t.Errorf("%d icons remembered", len(w.sent))
 	}
 }
