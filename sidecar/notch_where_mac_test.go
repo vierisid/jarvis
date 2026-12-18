@@ -145,3 +145,30 @@ func TestNotchMacTitleSkipsUnnamedWindows(t *testing.T) {
 		}
 	}
 }
+
+// A browser left and come back to shows its site's icon again at once,
+// until its site is read; another app shows none.
+func TestNotchMacAwayKeepsTheLeftBrowsersIcon(t *testing.T) {
+	var a notchMacAway
+	own := []byte("own icon")
+	// Chrome (pid 10, its site's icon up) left for Terminal (pid 20).
+	if got := a.swap(10, own, 20); got != nil {
+		t.Errorf("Terminal shows a site icon: %q", got)
+	}
+	// Back to Chrome.
+	if got := a.swap(20, nil, 10); string(got) != "own icon" {
+		t.Errorf("Chrome came back without its site icon: %q", got)
+	}
+	// Chrome activated again with nothing between.
+	if got := a.swap(10, own, 10); string(got) != "own icon" {
+		t.Errorf("Chrome said again lost its icon: %q", got)
+	}
+	// Chrome left with no site icon up (a page of its own): none kept.
+	a.swap(10, nil, 20)
+	if got := a.swap(20, nil, 30); got != nil {
+		t.Errorf("another app shows Chrome's icon: %q", got)
+	}
+	if got := a.swap(30, nil, 0); got != nil {
+		t.Errorf("no app: %q", got)
+	}
+}

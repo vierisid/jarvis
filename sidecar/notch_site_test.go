@@ -551,7 +551,8 @@ func TestNotchMacWhereKeepsTheSiteIconAcrossThePoll(t *testing.T) {
 	src := string(raw)
 	for _, want := range []string{
 		"if darwinWhereSiteIcon != nil {\n\t\t\t\ticon = darwinWhereSiteIcon",
-		"darwinWhereFront, darwinWherePid, darwinWhereIcon = front, pid, icon\n\tdarwinWhereSiteIcon = nil",
+		"siteIcon := darwinWhereAway.swap(darwinWherePid, darwinWhereSiteIcon, pid)\n\tif !notchIsBrowser(front.App) {",
+		"darwinWhereFront, darwinWherePid, darwinWhereIcon = front, pid, icon\n\tdarwinWhereSiteIcon = siteIcon",
 		"keep := reason == notchSiteTimeout && site == \"\" && again",
 		"settled := notchMacSiteSettle(front, darwinWhereSiteIcon, said, had, site, keep, reason, never)",
 		"darwinWhereFront = front\n\t\tdarwinWhereSiteIcon = siteIcon\n\t\tdarwinWhereMu.Unlock()",

@@ -222,6 +222,9 @@ var (
 	darwinSiteKept notchSiteKeep
 	// The page-change lines, a few at most (notch_where_mac.go).
 	darwinPageLines notchPageLines
+	// The site icon of the browser last left, for when it comes back. Under
+	// darwinWhereMu.
+	darwinWhereAway notchMacAway
 )
 
 // darwinWhereSite asks the browser in front for its site, in the background,
@@ -349,10 +352,22 @@ func notchWhereFrontChanged(name, bundle string, pid int, icon []byte) {
 	}
 	darwinWhereMu.Lock()
 	front.Password = darwinWhereFront.Password
+	// A browser back in front keeps its site's icon up until its site is
+	// read again, as a new title does (notchMacAway): until December 2026
+	// the browser's icon came up each time the person came back to it, and
+	// stayed while the browser was slow to say its page.
+	siteIcon := darwinWhereAway.swap(darwinWherePid, darwinWhereSiteIcon, pid)
+	if !notchIsBrowser(front.App) {
+		siteIcon = nil // a number used again by another program
+	}
 	darwinWhereFront, darwinWherePid, darwinWhereIcon = front, pid, icon
-	darwinWhereSiteIcon = nil
+	darwinWhereSiteIcon = siteIcon
 	darwinWhereMu.Unlock()
-	w.SetFront(front, icon)
+	if siteIcon != nil {
+		w.SetFront(front, siteIcon)
+	} else {
+		w.SetFront(front, icon)
+	}
 	darwinWhereSite(w, front.App)
 }
 
@@ -429,6 +444,7 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 			// the start reports the app in front again.
 			darwinWhereMu.Lock()
 			darwinWhereFront, darwinWherePid, darwinWhereIcon, darwinWhereSiteIcon = notchFront{}, 0, nil, nil
+			darwinWhereAway = notchMacAway{}
 			darwinWhereMu.Unlock()
 		})
 	}

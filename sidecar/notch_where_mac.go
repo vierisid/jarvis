@@ -144,3 +144,35 @@ func notchAnsweredIn(app string, took time.Duration, fail notchSiteFail) string 
 	}
 	return fmt.Sprintf("%s answered in %.1f s", app, took.Seconds())
 }
+
+// notchMacAway is the site icon of the browser the person last left, kept
+// for when that browser (the same process) comes back to the front. Its
+// site is not kept: until the browser says its page again the site is not
+// known, and nothing that judges by the site (the list, a bank, the brain's
+// "arrived") is told an old one. Only the picture stays up meanwhile, as it
+// does through a new title; an answer then sets it or takes it down
+// (notchMacSiteSettle).
+type notchMacAway struct {
+	pid  int
+	icon []byte
+}
+
+// swap is an app coming to the front (toPid) in place of fromPid, which
+// showed fromIcon (nil: no site icon). It gives the site icon to show for
+// the app now in front until its site is read.
+func (a *notchMacAway) swap(fromPid int, fromIcon []byte, toPid int) []byte {
+	if toPid == 0 {
+		return nil
+	}
+	if fromPid == toPid {
+		// The same app said again (it was activated anew): nothing changed.
+		return fromIcon
+	}
+	if fromIcon != nil {
+		a.pid, a.icon = fromPid, fromIcon
+	}
+	if a.pid == toPid {
+		return a.icon
+	}
+	return nil
+}
