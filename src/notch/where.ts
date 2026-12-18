@@ -241,15 +241,17 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
   const now = deps.now ?? Date.now;
 
   /**
-   * What the notch page was last handed: an icon or none, and why. Written when it changes, at most once per
+   * What the notch page was last handed: an icon or none, and why. Written when it changes (another icon is
+   * another change, though its kind is the same), at most once per
    * ICON_LINE_EVERY_MS for each kind, with how many were held back meanwhile. Never a site, a title, an app or
    * the icon's key: the Mac's "Chrome's icon came back" had to be told apart from "the site's icon never
    * came here" (December 2026).
    */
   const iconLines = { last: '', at: new Map<string, number>(), held: new Map<string, number>() };
-  function iconLine(kind: string): void {
-    if (kind === iconLines.last) return;
-    iconLines.last = kind;
+  function iconLine(kind: string, icon: string | null): void {
+    const handed = `${kind}\u0000${icon ?? ''}`;
+    if (handed === iconLines.last) return;
+    iconLines.last = handed;
     const at = now();
     const before = iconLines.at.get(kind);
     if (before !== undefined && at - before < ICON_LINE_EVERY_MS) {
@@ -355,7 +357,7 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
               : told.paused ? 'no icon (held back while paused or not watching)'
                 : !iconKey ? 'no icon (the desktop app named none)'
                   : came === 'refused (not a PNG, or too large)' ? 'no icon (the picture sent was refused: not a PNG, or too large)'
-                    : 'no icon (the one named was never sent here, or was let go)');
+                    : 'no icon (the one named was never sent here, or was let go)', shown?.icon ?? null);
     if (!told.paused) {
       sites.set(sidecarId, told.site);
       if (told.site !== siteBefore && !deps.asleep()) {

@@ -598,6 +598,14 @@ describe('the icons are kept as long as the desktop app takes them to be (Decemb
     expect(lines().at(-1)).toBe('[notch] where: the notch page is shown no icon (the desktop app named none)');
     h.tell({ ...github, look: 'bank', site: '' });
     expect(lines().at(-1)).toBe('[notch] where: the notch page is shown no app (looking away)');
-    for (const line of lines()) expect(line).not.toMatch(/github|chrome|jarvis|site-1/i);
+    // Another site's icon, kept as well: another change, of the same kind.
+    at += 6000;
+    h.tell({ ...github, site: 'gitlab.com', icon: 'site-2' }, true);
+    h.tell({ ...github, site: 'gitlab.com', icon: 'site-1' });
+    expect(lines().slice(-2)).toEqual([
+      '[notch] where: the notch page is shown an icon (with this event)',
+      '[notch] where: the notch page is shown an icon (kept from before) (1 more like it since the last one)',
+    ]);
+    for (const line of lines()) expect(line).not.toMatch(/github|gitlab|chrome|jarvis|site-\d/i);
   });
 });
