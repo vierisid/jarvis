@@ -166,7 +166,20 @@ const (
 	notchSiteIconSize  = 32
 	notchSiteReadLimit = 400 << 10
 	notchSitePageLimit = 64 << 10
+	// The most pixels a side of an icon may claim. Checked from the header,
+	// before anything is decoded: Go's decoders make the whole canvas the
+	// header claims first, so a few hundred bytes saying 16000x16000 cost
+	// gigabytes and the sidecar its life.
+	notchSiteIconMaxSide = 1024
 )
+
+// notchSiteIconFits says whether a picture of w by h may be decoded.
+func notchSiteIconFits(w, h int) error {
+	if w <= 0 || h <= 0 || w > notchSiteIconMaxSide || h > notchSiteIconMaxSide {
+		return fmt.Errorf("an icon that says it is %dx%d", w, h)
+	}
+	return nil
+}
 
 // How long a site that gave no icon is left alone. One that answered and has
 // none in a form that is read, or answered with an error, for a day, kept on
@@ -258,7 +271,12 @@ func decodeICO(data []byte) (image.Image, error) {
 	for _, picture := range pictures {
 		var img image.Image
 		if bytes.HasPrefix(picture, []byte("\x89PNG\r\n\x1a\n")) {
-			img, err = png.Decode(bytes.NewReader(picture))
+			var cfg image.Config
+			if cfg, err = png.DecodeConfig(bytes.NewReader(picture)); err == nil {
+				if err = notchSiteIconFits(cfg.Width, cfg.Height); err == nil {
+					img, err = png.Decode(bytes.NewReader(picture))
+				}
+			}
 		} else {
 			img, err = decodeIconBitmap(picture)
 		}
@@ -372,6 +390,15 @@ func notchSiteIconImage(data []byte) (image.Image, string, error) {
 		img, err := decodeICO(data)
 		return img, "ico", err
 	}
+	// Its size from the header first, then the picture (notchSiteIconMaxSide).
+	// A GIF is decoded to its first frame only.
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, "", err
+	}
+	if err := notchSiteIconFits(cfg.Width, cfg.Height); err != nil {
+		return nil, "", err
+	}
 	return image.Decode(bytes.NewReader(data))
 }
 
@@ -389,7 +416,7 @@ func notchSiteIconPNGKind(data []byte) ([]byte, string, error) {
 		return nil, "", err
 	}
 	bounds := img.Bounds()
-	if bounds.Dx() < 8 || bounds.Dy() < 8 || bounds.Dx() > 2048 || bounds.Dy() > 2048 {
+	if bounds.Dx() < 8 || bounds.Dy() < 8 || bounds.Dx() > notchSiteIconMaxSide || bounds.Dy() > notchSiteIconMaxSide {
 		return nil, "", fmt.Errorf("an icon of %dx%d", bounds.Dx(), bounds.Dy())
 	}
 	out := image.NewNRGBA(image.Rect(0, 0, notchSiteIconSize, notchSiteIconSize))
