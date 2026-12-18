@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -343,8 +342,18 @@ func TestNotchSiteIconsAsksTheSiteOnceAndKeepsWhatItGets(t *testing.T) {
 		t.Errorf("the request says who is asking: %q", agent)
 	}
 	// Kept in the folder, and found there by a fresh start, with nobody asked.
-	if _, err := os.Stat(filepath.Join(dir, "example.com.png")); err != nil {
+	if _, err := os.Stat(icons.file("example.com")); err != nil {
 		t.Errorf("not kept on disk: %v", err)
+	}
+	// By a name that does not say the site.
+	if names, _ := os.ReadDir(dir); len(names) != 2 {
+		t.Errorf("the folder holds %d files, want the key and the icon", len(names))
+	} else {
+		for _, n := range names {
+			if strings.Contains(n.Name(), "example") {
+				t.Errorf("a file is named by its site: %q", n.Name())
+			}
+		}
 	}
 	again := newNotchSiteIcons(dir)
 	if again.Have("example.com") == nil {

@@ -327,7 +327,7 @@ func TestNotchSiteIconsNoneIsKeptForADay(t *testing.T) {
 	if first != 3 {
 		t.Fatalf("asked %v", site.list())
 	}
-	if _, err := os.Stat(filepath.Join(dir, "none.example.com.none")); err != nil {
+	if _, err := os.Stat(icons.noneFile("none.example.com")); err != nil {
 		t.Fatalf("no mark on disk: %v", err)
 	}
 	advance(23 * time.Hour)
@@ -360,7 +360,7 @@ func TestNotchSiteIconsNoneIsKeptForADay(t *testing.T) {
 	if d := until.Sub(now()); d != notchSiteIconQuietFor {
 		t.Errorf("a site that did not answer is left alone for %v", d)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "quiet.example.com.none")); err == nil {
+	if _, err := os.Stat(quiet.noneFile("quiet.example.com")); err == nil {
 		t.Error("a site that did not answer is marked on disk")
 	}
 }
@@ -370,12 +370,13 @@ func TestNotchSiteIconsAnIconClearsTheMark(t *testing.T) {
 	dir := t.TempDir()
 	red := color.NRGBA{R: 220, G: 30, B: 30, A: 255}
 	site := &iconServer{give: map[string]func() []byte{"/favicon.ico": func() []byte { return icoOf(pngOf(t, 32, red)) }}}
-	if err := os.WriteFile(filepath.Join(dir, "back.example.com.none"), nil, 0o600); err != nil {
+	icons := testIcons(t, site, dir)
+	icons.tidy()
+	if err := os.WriteFile(icons.noneFile("back.example.com"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	old := time.Now().Add(-2 * notchSiteIconNoneFor)
-	_ = os.Chtimes(filepath.Join(dir, "back.example.com.none"), old, old)
-	icons := testIcons(t, site, dir)
+	_ = os.Chtimes(icons.noneFile("back.example.com"), old, old)
 	done := make(chan struct{}, 1)
 	icons.Ask("back.example.com", func() { done <- struct{}{} })
 	select {
@@ -383,7 +384,7 @@ func TestNotchSiteIconsAnIconClearsTheMark(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no icon")
 	}
-	if _, err := os.Stat(filepath.Join(dir, "back.example.com.none")); err == nil {
+	if _, err := os.Stat(icons.noneFile("back.example.com")); err == nil {
 		t.Error("the old mark stayed")
 	}
 }
@@ -480,5 +481,56 @@ func TestNotchSiteIconsClientNeverDialsThisMachine(t *testing.T) {
 	defer mu.Unlock()
 	if hits != 0 {
 		t.Errorf("this machine was asked %d times", hits)
+	}
+}
+
+// The folder of an older Jarvis named its files by the site. At the first
+// look they are renamed by the hash (an icon) or removed (a mark of none),
+// and anything a month old goes.
+func TestNotchSiteIconsTidyTheFolder(t *testing.T) {
+	dir := t.TempDir()
+	red := color.NRGBA{R: 220, G: 30, B: 30, A: 255}
+	icon, err := notchSiteIconPNG(pngOf(t, 32, red))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, data []byte, age time.Duration) {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(-age)
+		_ = os.Chtimes(path, at, at)
+	}
+	write("old-clinic.example.com.png", icon, time.Hour)
+	write("stale.example.com.png", icon, 40*24*time.Hour)
+	write("gone.example.com.none", nil, time.Hour)
+	write("notes.txt", []byte("x"), time.Hour)
+	icons := newNotchSiteIcons(dir)
+	icons.tidy()
+	write(icons.name("month.example.com")+".png", icon, 31*24*time.Hour)
+	write(icons.name("fresh.example.com")+".none", nil, time.Hour)
+	// A second instance on the same folder: the same key, and it tidies.
+	again := newNotchSiteIcons(dir)
+	if again.Have("old-clinic.example.com") == nil {
+		t.Error("an icon kept by its site's name was lost")
+	}
+	if again.name("x.example.com") != icons.name("x.example.com") {
+		t.Error("the key changed between starts")
+	}
+	names := map[string]bool{}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		names[e.Name()] = true
+		if strings.Contains(e.Name(), "example") {
+			t.Errorf("still named by its site: %q", e.Name())
+		}
+	}
+	want := map[string]bool{"key": true, "notes.txt": true, icons.name("old-clinic.example.com") + ".png": true, icons.name("fresh.example.com") + ".none": true}
+	if !reflect.DeepEqual(names, want) {
+		t.Errorf("the folder holds %v\nwant %v", names, want)
+	}
+	if info, err := os.Stat(filepath.Join(dir, "key")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("the key: %v %v", info, err)
 	}
 }

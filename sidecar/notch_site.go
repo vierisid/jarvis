@@ -26,7 +26,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
@@ -515,6 +519,10 @@ type notchSiteIcons struct {
 	none    map[string]time.Time // asked, and it has none: not asked again until then
 	asking  map[string]bool
 	onceDir sync.Once
+	// The folder is tidied once, before it is first read (tidy); key names
+	// the files in it (name).
+	onceTidy sync.Once
+	key      []byte
 	// Why a fetch found no icon, and where and in what kind one was found,
 	// each written once a run (notchSiteIconFailLine, notchSiteIconHadLine).
 	// Where the lines go: nil, the log.
@@ -617,12 +625,13 @@ func (s *notchSiteIcons) Have(site string) []byte {
 	if site == "" {
 		return nil
 	}
+	s.tidy()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if icon, ok := s.have[site]; ok {
 		return icon
 	}
-	if info, err := os.Stat(s.file(site)); err == nil && s.now().Sub(info.ModTime()) < 30*24*time.Hour {
+	if info, err := os.Stat(s.file(site)); err == nil && s.now().Sub(info.ModTime()) < notchSiteIconKeptFor {
 		if icon, err := os.ReadFile(s.file(site)); err == nil && len(icon) > 0 && len(icon) <= notchIconMaxBytes {
 			s.have[site] = icon
 			return icon
@@ -631,10 +640,79 @@ func (s *notchSiteIcons) Have(site string) []byte {
 	return nil
 }
 
-func (s *notchSiteIcons) file(site string) string { return filepath.Join(s.dir, site+".png") }
+// How long a kept icon, or a mark of none, stays in the folder at all.
+const notchSiteIconKeptFor = 30 * 24 * time.Hour
+
+// The folder's files are named by a keyed hash of the site, not the site:
+// a list of the folder is not a list of where the person has been. The key
+// is this machine's own (the "key" file in the folder), so the names cannot
+// be looked up against a list of well-known sites either.
+var notchSiteIconName = regexp.MustCompile(`^[0-9a-f]{32}\.(png|none)$`)
+
+func (s *notchSiteIcons) name(site string) string {
+	mac := hmac.New(sha256.New, s.key)
+	mac.Write([]byte(site))
+	return hex.EncodeToString(mac.Sum(nil)[:16])
+}
+
+func (s *notchSiteIcons) file(site string) string {
+	return filepath.Join(s.dir, s.name(site)+".png")
+}
 
 // noneFile marks, by its time, a site that was asked and had no icon.
-func (s *notchSiteIcons) noneFile(site string) string { return filepath.Join(s.dir, site+".none") }
+func (s *notchSiteIcons) noneFile(site string) string {
+	return filepath.Join(s.dir, s.name(site)+".none")
+}
+
+// tidy readies the folder, once, before it is first read: the key that names
+// its files, made when there is none; files named by their site (as an
+// older Jarvis kept them) renamed by the hash, a mark of none among them
+// simply removed; and anything older than notchSiteIconKeptFor removed.
+func (s *notchSiteIcons) tidy() {
+	s.onceTidy.Do(func() {
+		keyFile := filepath.Join(s.dir, "key")
+		if key, err := os.ReadFile(keyFile); err == nil && len(key) == 32 {
+			s.key = key
+		} else {
+			key = make([]byte, 32)
+			_, _ = rand.Read(key)
+			s.key = key
+			// When it cannot be written, the names hold for this run only.
+			if os.MkdirAll(s.dir, 0o700) == nil {
+				_ = os.WriteFile(keyFile, key, 0o600)
+			}
+		}
+		entries, err := os.ReadDir(s.dir)
+		if err != nil {
+			return
+		}
+		now := s.now()
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || name == "key" {
+				continue
+			}
+			path := filepath.Join(s.dir, name)
+			if !notchSiteIconName.MatchString(name) {
+				site, ok := strings.CutSuffix(name, ".png")
+				if ok && notchHostShape.MatchString(site) {
+					if info, err := entry.Info(); err == nil && now.Sub(info.ModTime()) < notchSiteIconKeptFor {
+						if os.Rename(path, s.file(site)) == nil {
+							continue
+						}
+					}
+				}
+				if strings.HasSuffix(name, ".png") || strings.HasSuffix(name, ".none") {
+					_ = os.Remove(path)
+				}
+				continue
+			}
+			if info, err := entry.Info(); err == nil && now.Sub(info.ModTime()) >= notchSiteIconKeptFor {
+				_ = os.Remove(path)
+			}
+		}
+	})
+}
 
 // leftAlone says whether a site that had no icon is still not to be asked.
 // Under s.mu.
@@ -662,6 +740,7 @@ func (s *notchSiteIcons) Ask(site string, done func()) {
 	if site == "" || !notchHostShape.MatchString(site) {
 		return
 	}
+	s.tidy()
 	s.mu.Lock()
 	if _, ok := s.have[site]; ok || s.asking[site] || s.leftAlone(site) {
 		s.mu.Unlock()
