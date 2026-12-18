@@ -257,21 +257,44 @@ func TestNotchSiteIconPNGDrawsWhateverASiteSendsAtOneSize(t *testing.T) {
 }
 
 func TestNotchIconLinks(t *testing.T) {
-	base, _ := url.Parse("https://example.com/app/")
+	base, _ := url.Parse("https://www.example.com/app/")
 	html := []byte(`<head>
 <link rel="stylesheet" href="/a.css">
 <link rel="apple-touch-icon" href="/touch.png">
 <link rel="mask-icon" href="/mask.svg">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="icon" type="image/svg+xml" href="/drawn">
 <LINK REL='shortcut icon' HREF='fav.ico?v=2&amp;x=1'>
 <link href=//cdn.example.net/i.png rel=icon>
+<link href=//static.example.com/i.png rel=icon>
+<link rel="icon" href="https://tracker.example.org/i.png">
+<link rel="icon" href="https://example.com.evil.test/i.png">
 <link rel="icon" href="http://insecure.example.com/i.png">
 <link rel="icon" href="/fav.ico?v=2&x=1">
 </head>`)
-	got := notchIconLinks(html, base)
-	want := []string{"https://example.com/app/fav.ico?v=2&x=1", "https://cdn.example.net/i.png", "https://example.com/fav.ico?v=2&x=1", "https://example.com/touch.png"}
+	// Raster first, a touch icon last, on the site and its subdomains only:
+	// a CDN or another site named by the page is never asked.
+	got := notchIconLinks(html, base, "example.com", false)
+	want := []string{"https://www.example.com/app/fav.ico?v=2&x=1", "https://static.example.com/i.png", "https://www.example.com/fav.ico?v=2&x=1", "https://www.example.com/touch.png"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %v\nwant %v", got, want)
+	}
+	// Where something draws vector drawings, they come after the raster icons
+	// and before the touch icon; known by the address or by the type.
+	got = notchIconLinks(html, base, "example.com", true)
+	want = []string{"https://www.example.com/app/fav.ico?v=2&x=1", "https://static.example.com/i.png", "https://www.example.com/fav.ico?v=2&x=1",
+		"https://www.example.com/icon.svg", "https://www.example.com/drawn", "https://www.example.com/touch.png"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("with vector drawings\ngot  %v\nwant %v", got, want)
+	}
+	// A page past many other links still has its icon found.
+	var many strings.Builder
+	for i := 0; i < 80; i++ {
+		many.WriteString(`<link rel="preload" href="/x.js">`)
+	}
+	many.WriteString(`<link rel=icon href=/late.png>`)
+	if got := notchIconLinks([]byte(many.String()), base, "example.com", false); !reflect.DeepEqual(got, []string{"https://www.example.com/late.png"}) {
+		t.Errorf("an icon after 80 other links: %v", got)
 	}
 }
 
@@ -318,8 +341,8 @@ func TestNotchSiteIconsAsksTheSiteOnceAndKeepsWhatItGets(t *testing.T) {
 	if icon == nil || decoded(t, icon).Bounds().Dx() != notchSiteIconSize {
 		t.Fatalf("no icon kept: %d bytes", len(icon))
 	}
-	if n := hits.Load(); n != 3 {
-		t.Errorf("the site was asked %d times, want 3 (its usual place, its page, the icon it names)", n)
+	if n := hits.Load(); n != 4 {
+		t.Errorf("the site was asked %d times, want 4 (its two usual places, its page, the icon it names)", n)
 	}
 	if cookie, _ := sawCookie.Load().(string); cookie != "" {
 		t.Errorf("a cookie was sent: %q", cookie)
@@ -364,7 +387,7 @@ func TestNotchSiteIconsDoesNotKeepAskingASiteThatHasNone(t *testing.T) {
 	icons.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: serverURL.Host}}
 	icons.Ask("none.example.com", func() { t.Error("it has no icon: nothing is done") })
 	deadline := time.Now().Add(3 * time.Second)
-	for hits.Load() < 2 && time.Now().Before(deadline) {
+	for hits.Load() < 3 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	time.Sleep(50 * time.Millisecond)
@@ -438,7 +461,13 @@ func (r rewriteHost) RoundTrip(req *http.Request) (*http.Response, error) {
 	clone := req.Clone(req.Context())
 	clone.URL.Scheme = "http"
 	clone.URL.Host = r.to
-	return http.DefaultTransport.RoundTrip(clone)
+	res, err := http.DefaultTransport.RoundTrip(clone)
+	if res != nil {
+		// As a real transport answers: for the request it was given, so a
+		// page's own address is the site's, not the test server's.
+		res.Request = req
+	}
+	return res, err
 }
 
 // A browser on the "never watch" list: "it sees nothing here" is also where
