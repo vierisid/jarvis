@@ -1,15 +1,14 @@
 /* Shared by Settings, Profile and Billing: form controls sized for the rows in styles/page.css. */
 .brief-root .brief-account { min-width:0; }
 .brief-root .brief-account .brief-row-sub { overflow:visible; white-space:normal; overflow-wrap:anywhere; margin:0; }
-.brief-root .brief-account .brief-group-label { font-weight:400; }
 .brief-root .brief-account :is(h3,strong).brief-row-title { margin:0; }
 .brief-root .brief-account .brief-button.brief-act { flex:none; width:auto; min-width:0; min-height:28px; height:28px; padding:0 10px; border:0; border-radius:8px; box-shadow:none; background:color-mix(in srgb,var(--brief-ink) 6%,transparent); color:var(--brief-ink); font:500 13px/18px var(--brief-sans); }
-.brief-root .brief-account .brief-button.brief-act[data-kind="primary"] { background:var(--brief-ink); color:var(--brief-canvas); }
+.brief-root .brief-account .brief-button.brief-act[data-kind="primary"] { background:var(--brief-page-primary); color:var(--brief-page-primary-ink); box-shadow:inset 0 0 0 1px var(--brief-page-primary-edge); }
 .brief-root .brief-account .brief-button.brief-act[data-kind="plain"] { background:transparent; color:var(--brief-secondary); }
 .brief-root .brief-account .brief-button.brief-act[data-kind="danger"] { background:transparent; color:var(--brief-error-text); }
 @media (hover:hover) {
   .brief-root .brief-account .brief-button.brief-act:not(:disabled):hover { background:color-mix(in srgb,var(--brief-ink) 10%,transparent); }
-  .brief-root .brief-account .brief-button.brief-act[data-kind="primary"]:not(:disabled):hover { background:color-mix(in srgb,var(--brief-ink) 88%,var(--brief-canvas)); }
+  .brief-root .brief-account .brief-button.brief-act[data-kind="primary"]:not(:disabled):hover { background:var(--brief-page-primary-over); }
 }
 .brief-root .brief-account-dialog { margin:auto; max-width:min(440px,calc(100vw - 40px)); padding:16px; border:0; border-radius:12px; background:var(--brief-card); color:var(--brief-ink); font:400 13px/18px var(--brief-sans); }
 .brief-root .brief-account-dialog::backdrop { background:rgb(0 0 0 / .4); }
