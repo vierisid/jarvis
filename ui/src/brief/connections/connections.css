@@ -1,4 +1,4 @@
-/* Connected workspace: grouped rows from styles/page.css, plus the setup and device panels. */
+/* Connected workspace: side-nav split pages (Apps, Phone, AI, Computers) and categorized app grid. */
 .brief-root .brief-page.brief-connections { container:connections / inline-size; min-width:0; }
 .brief-root .brief-connections [hidden] { display:none !important; }
 /* Buttons keep their states from components/controls and take the page size. */
@@ -14,7 +14,11 @@
 .brief-root .brief-connections-heading h1 { overflow-wrap:anywhere; }
 .brief-root .brief-connections-heading h1:focus { outline:none; }
 .brief-root .brief-connections h2 { margin:0; font:inherit; color:inherit; }
-.brief-root .brief-connection-icon { display:inline-flex; flex:none; color:var(--brief-tertiary); }
+.brief-root .brief-connection-icon { display:inline-flex; align-items:center; justify-content:center; flex:none; width:34px; height:34px; border-radius:8px; border:1px solid var(--brief-page-line); color:var(--brief-tertiary); box-sizing:border-box; }
+.brief-root .brief-connection-icon[data-size="lg"] { width:40px; height:40px; border-radius:10px; }
+.brief-root .brief-app-icon { display:inline-flex; align-items:center; justify-content:center; flex:none; width:34px; height:34px; padding:5px; border-radius:8px; border:1px solid var(--brief-page-line); background:#fff; box-sizing:border-box; overflow:hidden; }
+.brief-root .brief-app-icon[data-size="lg"] { width:40px; height:40px; padding:6px; border-radius:10px; }
+.brief-root .brief-app-icon img { display:block; width:100%; height:100%; object-fit:contain; }
 .brief-root .brief-connection-label small { color:var(--brief-secondary); font:400 12px/16px var(--brief-sans); }
 .brief-root .brief-connection-actions { display:flex; justify-content:flex-end; flex:none; }
 .brief-root .brief-connection-actions:empty { display:none; }
@@ -24,20 +28,34 @@
 .brief-root .brief-connections-empty h2 { margin:0 0 4px; color:var(--brief-ink); font:500 14px/20px var(--brief-sans); }
 .brief-root .brief-connections-empty p { margin:0 0 12px; }
 .brief-root .brief-group > .brief-connections-empty { border:1px solid var(--brief-page-line); border-radius:10px; }
-.brief-root .brief-connections-refresh { display:flex; justify-content:flex-end; }
+.brief-root .brief-connections-refresh { display:flex; justify-content:flex-end; margin-top:12px; }
 .brief-root .brief-connections-notice { margin:0 0 16px; padding:0 2px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
-.brief-root .brief-connections-search { margin:0 0 16px; }
+.brief-root .brief-connections-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.brief-root .brief-connections-search { margin:0 0 20px; }
 .brief-root .brief-connections-catalog-row > svg { color:var(--brief-tertiary); }
 .brief-root .brief-connections-catalog-row:disabled { opacity:.55; cursor:default; }
+.brief-root .brief-apps-categories { display:grid; gap:24px; }
+.brief-root .brief-apps-category-head { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:28px; margin:0 0 10px; padding:0 2px; }
+.brief-root .brief-apps-category-title { display:inline-flex; align-items:baseline; gap:8px; margin:0; color:var(--brief-ink); font:600 14px/20px var(--brief-sans); }
+.brief-root .brief-apps-count { color:var(--brief-tertiary); font:400 13px/18px var(--brief-sans); font-variant-numeric:tabular-nums; }
+.brief-root .brief-apps-see-all { display:inline-flex; align-items:center; gap:2px; height:26px; padding:0 6px; border:0; border-radius:6px; background:transparent; color:var(--brief-secondary); font:500 13px/18px var(--brief-sans); cursor:pointer; transition:color 120ms ease, background-color 120ms ease; }
+.brief-root .brief-apps-see-all:hover { color:var(--brief-ink); background:color-mix(in srgb,var(--brief-ink) 5%,transparent); }
+.brief-root .brief-apps-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0; padding:0; list-style:none; }
+@container connections (max-width:580px) { .brief-root .brief-apps-grid { grid-template-columns:minmax(0,1fr); } }
+.brief-root .brief-app-card { display:flex; align-items:center; gap:12px; min-height:62px; padding:10px 12px; box-sizing:border-box; border:1px solid var(--brief-page-line); border-radius:10px; background:transparent; transition:background-color 120ms ease, border-color 120ms ease; }
+.brief-root .brief-app-card:hover { background:color-mix(in srgb,var(--brief-ink) 2.5%,transparent); }
+.brief-root .brief-app-card-action { flex:none; }
+.brief-root .brief-apps-back { display:inline-flex; align-items:center; gap:6px; margin-bottom:14px; }
 .brief-root .brief-connections-library { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin-top:16px; padding:0 2px; }
 .brief-root .brief-connections-library p { flex:1; min-width:200px; margin:0; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
 .brief-root .brief-connections-setup { padding:16px; border:1px solid var(--brief-page-line); border-radius:10px; }
 .brief-root .brief-connections-service { display:flex; align-items:flex-start; gap:12px; margin-bottom:16px; padding-bottom:16px; border-bottom:1px solid var(--brief-page-line); }
-.brief-root .brief-connections-service .brief-connection-icon { padding-top:2px; }
 .brief-root .brief-connections-setup :is(h2,h3) { margin:0; color:var(--brief-ink); font:500 14px/20px var(--brief-sans); }
 .brief-root .brief-connections-setup h3 { margin-bottom:4px; }
 .brief-root .brief-connections-setup p { margin:0 0 12px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); overflow-wrap:anywhere; }
 .brief-root .brief-connections-service p { margin:0; }
+.brief-root .brief-connections-meta { display:flex; flex-wrap:wrap; gap:8px 14px; margin:0 0 12px; color:var(--brief-tertiary); font:400 12px/18px var(--brief-sans); }
+.brief-root .brief-connections-meta a { display:inline-flex; align-items:center; gap:4px; color:var(--brief-secondary); text-decoration:underline; text-underline-offset:2px; }
 .brief-root .brief-connections-account { display:grid; gap:8px; margin:12px 0; }
 .brief-root .brief-connections-buttons { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
 .brief-root .brief-connections-device { margin:0 0 12px; }

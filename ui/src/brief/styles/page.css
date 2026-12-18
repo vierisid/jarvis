@@ -6,9 +6,9 @@
 .brief-root .brief-page-head:has(> :not(h1)), .brief-root .brief-page-head[data-titled="true"] { min-height:32px; margin:0 0 16px; }
 .brief-root .brief-page-head h1 { position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .brief-root .brief-page-head[data-titled="true"] h1 { position:static; flex:1; width:auto; height:auto; min-width:0; overflow:visible; clip-path:none; white-space:normal; font:500 20px/28px var(--brief-sans); letter-spacing:-.01em; color:var(--brief-ink); }
-/* Beside the settings menu the frame names no page, so the heading does. */
-.brief-root .brief-workspace[data-settings="true"] .brief-page-head { min-height:32px; margin:0 0 16px; }
-.brief-root .brief-workspace[data-settings="true"] .brief-page-head h1 { position:static; flex:1; width:auto; height:auto; min-width:0; overflow:visible; clip-path:none; font:500 20px/28px var(--brief-sans); letter-spacing:-.01em; color:var(--brief-ink); }
+/* Beside the second menu the frame names no page, so the heading does. */
+.brief-root .brief-workspace:is([data-settings="true"],[data-side-nav="true"]) .brief-page-head { min-height:32px; margin:0 0 16px; }
+.brief-root .brief-workspace:is([data-settings="true"],[data-side-nav="true"]) .brief-page-head h1 { position:static; flex:1; width:auto; height:auto; min-width:0; overflow:visible; clip-path:none; font:500 20px/28px var(--brief-sans); letter-spacing:-.01em; color:var(--brief-ink); }
 .brief-root .brief-page-head > .brief-page-actions { margin-left:auto; }
 .brief-root .brief-page-sub { margin:0 0 20px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
 .brief-root .brief-page-actions { display:flex; align-items:center; gap:8px; flex:none; }

@@ -45,3 +45,24 @@ test("selected ingredients without F08 cannot submit; explicit removal restores 
  await render();await click('[aria-label="Send"]');expect(requests).toHaveLength(0);expect(host.textContent).toContain('Selected ingredients are unavailable');
  await click('[aria-label="Remove Gmail"]');await click('[aria-label="Send"]');expect(requests).toHaveLength(1);expect(requests[0]!.ingredients).toBeUndefined();
 });
+test("flattened workflows page embeds management list above composer with no duplicate heading or See all",async()=>{
+ const { WorkflowManagementController } = await import("../manage-list/controller");
+ const mgmtCaps={contractVersion:1,capabilities:{...capabilities.capabilities,workflowRemoval:{supported:true,ready:true,enabled:true,state:"ready",reason:null}}};
+ const controller=new WorkflowManagementController("scope","fixture",{read:async()=>({status:"ready",data:{scopeId:"scope",items:[
+  {flowId:"flow-1",versionId:"v-1",revision:"r1",name:"Weekly brief",description:"",trigger:"Every Monday at 9:00",activation:"ENABLED",publication:"published",readiness:{state:"ready",reason:null,fix:null},latestRun:null},
+  {flowId:"flow-2",versionId:"v-2",revision:"r2",name:"Draft triage",description:"",trigger:"Manual",activation:"DISABLED",publication:"unpublished",readiness:{state:"ready",reason:null,fix:null},latestRun:null},
+ ]}})});
+ binding={...binding,capabilities:mgmtCaps,recent:{source:"fixture",state:{status:"empty"}},workflows:{source:"fixture",scopeId:"scope",capabilities:mgmtCaps,controller}};
+ await render();await React.act(async()=>new Promise(r=>setTimeout(r,10)));
+ expect(host.textContent).toContain("Weekly brief");
+ expect(host.textContent).toContain("Draft triage");
+ expect(host.textContent).not.toContain("Your recent runs will appear");
+ expect(host.textContent).not.toContain("See all");
+ expect(host.querySelectorAll("h1")).toHaveLength(1);
+ const main=host.querySelector('.brief-workflow-main')!;
+ const composer=host.querySelector('.brief-workflow-create-group')!;
+ expect(Boolean(main.compareDocumentPosition(composer)&Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+ await click('[data-flow="flow-1"] .brief-management-open');
+ expect(routes.at(-1)).toEqual({room:"workflow",selection:{flowId:"flow-1",versionId:"v-1"}});
+ controller.retire();
+});

@@ -1,8 +1,7 @@
 import React from 'react';
-import { Activity, ArrowUpRight, Briefcase, CalendarClock, ChevronLeft, ChevronRight, CircleDot, GitBranch, Laptop, ShieldCheck, UserRound, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowUpRight, Briefcase, CalendarClock, ChevronRight, CircleDot, GitBranch, ShieldCheck, X, type LucideIcon } from 'lucide-react';
 import type { BriefNamedAgent } from '../../../../src/brief/contracts';
 import { PanelEdge, usePanelWidth } from '../components/panel-edge/PanelEdge';
-import { PANEL_ROOMS, type PanelRoom } from './agent-rooms';
 import { AgentAvatar } from './AgentList';
 
 const STATUS = { on: 'On', paused: 'Paused', resting: 'Resting', unavailable: 'Unavailable' } as const;
@@ -21,47 +20,34 @@ function Row({ icon: Icon, label, value, onOpen, leaves = false, children }: {
 }
 
 const PANEL = { initial: 320, min: 280, max: 560 };
-/** A page inside the panel needs a little more room than a list of rows. */
-const ROOM_MIN = 380;
 
-/** What is known about the open agent, and the pages that change it. Those open right here, with a way back. */
-export function AgentPanel({ agent, room, page, openRoom, leaveRoom, openWorkflow, close }: {
-  agent: BriefNamedAgent | null; room: PanelRoom | null; page: React.ReactNode;
-  openRoom(room: PanelRoom): void; leaveRoom(): void; openWorkflow(flowId: string): void; close(): void;
+/** Agent-specific details for a named workflow agent (job, schedule, status, runs, workflow link). */
+export function AgentPanel({ agent, openWorkflow, close }: {
+  agent: BriefNamedAgent; openWorkflow(flowId: string): void; close(): void;
 }) {
-  const [width, setWidth] = usePanelWidth('settings', PANEL), min = room ? ROOM_MIN : PANEL.min;
+  const [width, setWidth] = usePanelWidth('settings', PANEL);
   // Runs arrive newest first; the dots read left to right, oldest first.
-  const runs = agent ? agent.runs.slice(0, 6).reverse() : [];
-  const name = agent?.name ?? 'Pillow';
-  return <aside className="brief-agent-panel" aria-label={room ? PANEL_ROOMS[room] : `${name} settings`} style={{ width: Math.max(min, width) }}>
-    <PanelEdge label="Settings width" side="left" width={Math.max(min, width)} initial={PANEL.initial} min={min} max={PANEL.max} onResize={setWidth} />
+  const runs = agent.runs.slice(0, 6).reverse();
+  return <aside className="brief-agent-panel" aria-label={`${agent.name} details`} style={{ width }}>
+    <PanelEdge label="Agent details width" side="left" width={width} {...PANEL} onResize={setWidth} />
     <header>
-      {room && <button type="button" className="brief-agent-panel-back" aria-label="Back to settings" autoFocus onClick={leaveRoom}><ChevronLeft size={16} strokeWidth={1.65} aria-hidden="true" /></button>}
-      <h2>{room ? PANEL_ROOMS[room] : 'Settings'}</h2>
-      <button type="button" className="brief-agent-panel-close" aria-label="Close settings" onClick={close}><X size={16} strokeWidth={1.65} aria-hidden="true" /></button></header>
-    {room ? <div key={room} className="brief-agent-panel-body brief-agent-panel-page">{page}</div> : <div className="brief-agent-panel-body">
-      <div className="brief-agent-panel-who"><AgentAvatar agentId={agent?.agentId ?? null} /><strong>{name}</strong></div>
-      {agent ? <>
-        <h3>About</h3>
-        <ul>
-          <Row icon={Briefcase} label="Job" value={agent.job} />
-          <Row icon={CalendarClock} label="Runs" value={agent.schedule ?? 'When something happens'} />
-          <Row icon={CircleDot} label="Status" value={STATUS[agent.status]} />
-          <Row icon={ShieldCheck} label="How freely it acts" value={TRUST[agent.trust]} />
-          {!!runs.length && <Row icon={Activity} label="Last runs">
-            <span className="brief-agent-runs" role="img" aria-label={`Oldest first: ${runs.map(run => END[run.end]).join(', ')}`}>
-              {runs.map((run, index) => <i key={index} data-end={run.end} />)}</span></Row>}
-        </ul>
-        <h3>Workflow</h3>
-        <ul><Row icon={GitBranch} label="Open workflow" leaves onOpen={() => openWorkflow(agent.agentId)} /></ul>
-      </> : <>
-        <h3>Set up</h3>
-        <ul>
-          <Row icon={ShieldCheck} label={PANEL_ROOMS.authority} onOpen={() => openRoom('authority')} />
-          <Row icon={Laptop} label={PANEL_ROOMS['connected-workspace']} onOpen={() => openRoom('connected-workspace')} />
-          <Row icon={UserRound} label={PANEL_ROOMS.profile} onOpen={() => openRoom('profile')} />
-        </ul>
-      </>}
-    </div>}
+      <h2>Details</h2>
+      <button type="button" className="brief-agent-panel-close" aria-label="Close details" onClick={close}><X size={16} strokeWidth={1.65} aria-hidden="true" /></button>
+    </header>
+    <div className="brief-agent-panel-body">
+      <div className="brief-agent-panel-who"><AgentAvatar agentId={agent.agentId} /><strong>{agent.name}</strong></div>
+      <h3>About</h3>
+      <ul>
+        <Row icon={Briefcase} label="Job" value={agent.job} />
+        <Row icon={CalendarClock} label="Runs" value={agent.schedule ?? 'When something happens'} />
+        <Row icon={CircleDot} label="Status" value={STATUS[agent.status]} />
+        <Row icon={ShieldCheck} label="How freely it acts" value={TRUST[agent.trust]} />
+        {!!runs.length && <Row icon={Activity} label="Last runs">
+          <span className="brief-agent-runs" role="img" aria-label={`Oldest first: ${runs.map(run => END[run.end]).join(', ')}`}>
+            {runs.map((run, index) => <i key={index} data-end={run.end} />)}</span></Row>}
+      </ul>
+      <h3>Workflow</h3>
+      <ul><Row icon={GitBranch} label="Open workflow" leaves onOpen={() => openWorkflow(agent.agentId)} /></ul>
+    </div>
   </aside>;
 }

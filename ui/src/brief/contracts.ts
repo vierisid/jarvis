@@ -11,6 +11,8 @@ export const BRIEF_ROOM_IDS = [
 ] as const;
 export type BriefRoomId = typeof BRIEF_ROOM_IDS[number];
 
+export type ConnectionsSection = "apps" | "phone" | "ai" | "computers";
+
 /** These are existing source IDs carried through the URL, never UI array indexes. */
 export interface BriefSelection {
   flowId?: string;
@@ -23,6 +25,8 @@ export interface BriefSelection {
   opportunityId?: string;
   /** A workflow input or approval request to bring into view in Needs you. */
   inputId?: string;
+  /** Active page inside Connections: apps (default), phone, ai, computers. */
+  section?: ConnectionsSection;
 }
 export interface BriefRoute { room: BriefRoomId; selection: Readonly<BriefSelection> }
 

@@ -174,25 +174,19 @@ test("each page belongs to one menu row, and only pages that share a row get tab
   expect((["today", "needs-you", "opportunities", "workflows", "workflow-runs", "memory", "memory-detail", "goals", "completed-goals",
     "connected-workspace", "settings", "authority", "profile", "billing"] as const).map(menuRoom)).toEqual(["today", "needs-you", "needs-you", "workflows", "workflows",
     "memory", "memory", "memory", "memory", "connected-workspace", "settings", "settings", "settings", "settings"]);
-  expect(pageTabs("opportunities")).toEqual(["needs-you", "opportunities"]);
   expect(pageTabs("billing")).toEqual(["settings", "authority", "profile", "billing"]);
   // A page that stands alone, and a detail page behind a tabbed one, show no tabs.
-  expect([pageTabs("workflows"), pageTabs("connected-workspace"), pageTabs("completed-goals"), pageTabs("memory-detail"), pageTabs("today")]).toEqual([null, null, null, null, null]);
+  expect([pageTabs("workflows"), pageTabs("needs-you"), pageTabs("opportunities"), pageTabs("connected-workspace"), pageTabs("completed-goals"), pageTabs("memory-detail"), pageTabs("today")]).toEqual([null, null, null, null, null, null, null]);
 });
 
-test("Inbox opens what needs you, its tabs reach the suggestions, and the row stays marked on both", async () => {
+test("Inbox opens flattened without top tabs, and opportunities still keeps Inbox marked", async () => {
   await render(); expect(tabs()).toHaveLength(0);
   await click(row("Inbox")); await render();
   expect(shell.route.room).toBe("needs-you"); expect(row("Inbox").getAttribute("aria-current")).toBe("page");
-  expect(tabs().map(tab => [tab.textContent, tab.getAttribute("aria-current")])).toEqual([["Needs you1", "page"], ["Opportunities", null]]);
-  await click(tabs()[1]!); await render();
-  expect(shell.route.room).toBe("opportunities"); expect(row("Inbox").getAttribute("aria-current")).toBe("page");
-  expect(tabs()[1]!.getAttribute("aria-current")).toBe("page");
-  // A tab is not a child page, so its breadcrumb offers no way "back" to the first tab.
-  expect(host.querySelector(".brief-breadcrumb button")).toBeNull();
-  // The current tab and the current row do nothing when pressed again.
-  await click(tabs()[1]!); await click(row("Inbox")); await render();
-  expect(destinations).toEqual(["needs-you", "opportunities", "needs-you"]);
+  expect(tabs()).toHaveLength(0);
+  shell = { ...shell, route: { room: "opportunities", selection: {} } }; await render();
+  expect(row("Inbox").getAttribute("aria-current")).toBe("page");
+  expect(tabs()).toHaveLength(0);
 });
 
 test("Settings at the foot of the rail opens a second menu that holds permissions, profile and billing", async () => {
@@ -210,6 +204,21 @@ test("Settings at the foot of the rail opens a second menu that holds permission
   }
   // The rail no longer carries a separate account menu.
   expect(host.querySelector(".brief-account-origin")).toBeNull(); expect(document.querySelector('[role="menu"]')).toBeNull();
+});
+
+test("Connections opens a second menu with Apps, Phone, AI, and Computers", async () => {
+  shell = { ...shell, route: { room: "today", selection: {} } }; await render();
+  await click(row("Connections")); await render();
+  expect(shell.route).toEqual({ room: "connected-workspace", selection: {} });
+  expect(pages().map(page => page.textContent)).toEqual(["Apps", "Phone", "AI", "Computers"]);
+  expect(pages()[0]!.getAttribute("aria-current")).toBe("page");
+  expect(tabs()).toHaveLength(0);
+  for (const [index, section] of (["apps", "phone", "ai", "computers"] as const).entries()) {
+    await click(pages()[index]!); await render();
+    expect(pages().map(page => page.getAttribute("aria-current") === "page").indexOf(true)).toBe(index);
+    expect(shell.route).toEqual({ room: "connected-workspace", selection: section === "apps" ? {} : { section } });
+    expect(row("Connections").getAttribute("aria-current")).toBe("page");
+  }
 });
 
 test("the appearance menu is on every page and offers light, dark and the computer's own", async () => {

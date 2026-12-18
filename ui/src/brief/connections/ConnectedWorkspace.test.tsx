@@ -116,27 +116,36 @@ async function search(value: string) {
 }
 async function choose(name: string) {
   await React.act(async () => {
-    [
-      ...host.querySelectorAll<HTMLButtonElement>(
-        ".brief-connections-catalog-row",
-      ),
-    ]
-      .find((n) => n.querySelector("strong")?.textContent === name)!
-      .click();
+    const cards = [
+      ...host.querySelectorAll<HTMLLIElement>(".brief-app-card"),
+    ];
+    const card = cards.find((n) => n.querySelector("strong")?.textContent === name);
+    const btn = card?.querySelector<HTMLButtonElement>("button");
+    if (btn) {
+      btn.click();
+    } else {
+      [
+        ...host.querySelectorAll<HTMLButtonElement>(
+          ".brief-connections-catalog-row",
+        ),
+      ]
+        .find((n) => n.querySelector("strong")?.textContent === name)!
+        .click();
+    }
     await wait();
   });
 }
 test("workspace keeps real device status visible without a brain card, old tabs or offline footer", async () => {
   await render();
-  expect(visibleText()).toContain("Travel laptop");
-  expect(visibleText()).toContain("Offline");
   expect(visibleText()).toContain("alex.morgan@northwind.example");
   expect(host.querySelector('[role="tablist"]')).toBeNull();
   expect(visibleText()).not.toMatch(/hosted brain|brain offline/i);
+  await render({ route: { room: "connected-workspace", selection: { section: "computers" } } });
+  expect(visibleText()).toContain("Travel laptop");
+  expect(visibleText()).toContain("Offline");
 });
 test("catalog search, selected identity, scroll and focus survive setup cancellation", async () => {
   await render();
-  await click("Connect an app");
   await search("gmail");
   host.scrollTop = 85;
   await choose("Gmail");
@@ -146,7 +155,7 @@ test("catalog search, selected identity, scroll and focus survive setup cancella
   await click("Continue in browser");
   expect(fixture.handoffs).toEqual(["gmail"]);
   await click("Cancel setup");
-  await click("All apps");
+  await click("Apps");
   expect(
     (host.querySelector('input[type="search"]') as HTMLInputElement).value,
   ).toBe("gmail");
@@ -169,14 +178,12 @@ test("restored setup with a missing catalog service still exposes cancellation a
   await click("Cancel setup");
   expect(visibleText()).toContain("Setup canceled");
   expect(button("Start again").disabled).toBe(true);
-  await click("All apps");
-  expect(visibleText()).toContain(
-    "No app can be set up here yet",
-  );
+  await click("Apps");
+  expect(visibleText()).toContain("Your apps");
+  expect(host.querySelector(".brief-app-card")).toBeNull();
 });
 test("browser focus cannot claim connection success before a verified backend read", async () => {
   await render();
-  await click("Connect an app");
   await choose("Gmail");
   await click("Start setup");
   await click("Continue in browser");
@@ -195,12 +202,11 @@ test("browser focus cannot claim connection success before a verified backend re
     "Gmail is connected to preview.account.1@northwind.example",
   );
   await click("Done");
-  expect(host.querySelector("h1")?.textContent).toBe("Connections");
+  expect(host.querySelector("h1")?.textContent).toBe("Apps");
   expect(visibleText()).toContain("preview.account.1@northwind.example");
 });
 test("pending setup and search survive room remount and all eight shell layouts", async () => {
   await render();
-  await click("Connect an app");
   await search("gmail");
   await choose("Gmail");
   await click("Start setup");
@@ -238,20 +244,19 @@ test("reconnecting a workflow connection says its workflows pause; a new service
   expect(visibleText()).toContain(
     "Workflows that use this connection pause after it changes.",
   );
-  await click("Connections");
-  await click("Connect an app");
+  await click("Apps");
   await choose("Gmail");
   expect(visibleText()).not.toContain("Workflows that use this connection");
 });
 test("revoking a device says workflows pinned to it pause", async () => {
-  await render();
+  await render({ route: { room: "connected-workspace", selection: { section: "computers" } } });
   await click("Manage Travel laptop");
   expect(visibleText()).toContain(
     "Workflows set to run on this computer pause if its access is revoked",
   );
 });
 test("device controls remain reachable and hand off the selected offline device", async () => {
-  await render();
+  await render({ route: { room: "connected-workspace", selection: { section: "computers" } } });
   await click("Manage Travel laptop");
   expect(visibleText()).toContain("Offline");
   await click("Update device");
@@ -312,9 +317,9 @@ test("live adapter needs both connections and navigation compatibility gates", a
       },
     },
   );
-  expect(visibleText()).toContain("Travel laptop");
+  expect(visibleText()).toContain("alex.morgan@northwind.example");
   await render({ mode: "live" }, live);
-  expect(visibleText()).not.toContain("Travel laptop");
+  expect(visibleText()).not.toContain("alex.morgan@northwind.example");
   expect(fixture.controller.snapshot().read.state).toBe("unavailable");
 });
 test("missing and empty providers render distinct states; setup remains disabled for stale data", async () => {
@@ -325,7 +330,7 @@ test("missing and empty providers render distinct states; setup remains disabled
   await React.act(async () => fixture.controller.retire());
   fixture = makeConnectionsFixture("stale");
   await render({}, binding(), "stale");
-  expect(button("Connect an app").disabled).toBe(true);
+  expect(host.querySelector<HTMLButtonElement>('[data-service-id="gmail"]')?.disabled).toBe(true);
   expect(visibleText()).toContain("Status needs refresh");
 });
 
@@ -338,7 +343,6 @@ test("saved credentials, explicit account selection and partial-source warnings 
   expect(visibleText()).toContain(
     "Some sources could not be refreshed: google",
   );
-  await click("Connect an app");
   await choose("Notion");
   await click("Start setup");
   await click("Check connection");
@@ -376,55 +380,86 @@ test("manual repair stays available on its account but is absent from the new-se
 });
 
 
-test("Library discovery keeps the service query and returns to newly installed setup without connecting automatically", async () => {
-  const { LibraryPanel } = await import('../../v2/rooms/workflows/LibraryPanel');
-  const { WorkflowEditorEnvironment: Env } = await import('../../v2/rooms/workflows/WorkflowEditorEnvironment');
-  let installed=false, refuse=true;
-  const writes: string[]=[];
-  const request=(async (url: RequestInfo | URL, init?: RequestInit) => {
-    if (init?.method === 'POST') {
-      writes.push(String(url));
-      if(refuse) return Response.json({error:'Installation is not permitted by Authority'}, {status:403});
-      installed=true;
-      fixture.data.catalog.push({id:'hubspot', name:'HubSpot', icon:'service', description:'Connect HubSpot', kind:'workflow_connection', setup:'settings'});
-      return Response.json({installed:true});
-    }
-    return Response.json({managed:false,entries:[{id:'hubspot', npmPackage:'@activepieces/piece-hubspot',displayName:'HubSpot',description:'CRM',tier:'community',versionRange:'1.0.0',vettedVersion:'1.0.0',installed:installed?{resolvedVersion:'1.0.0',installedAt:1,source:'user'}:null}]});
-  }) as typeof fetch;
-  await render({}, {...binding(), renderLibrary: (query,onReturn) => <Env.Provider value={{request,portalHost:null,workspace:true}}>
-    <button onClick={onReturn}>Back to service setup</button><LibraryPanel initialQuery={query}/>
-  </Env.Provider>});
-  await click('Connect an app');await search('HubSpot');
-  expect(visibleText()).toContain('Nothing matches');
-  await click('Find more apps in Library');
-  expect(host.querySelector<HTMLInputElement>('input[aria-label="Search pieces"]')?.value).toBe('HubSpot');
-  expect(host.textContent).toContain('HubSpot');expect(writes).toHaveLength(0);
-  await click('Install');expect(host.textContent).toContain('Installation is not permitted by Authority');expect(installed).toBe(false);
-  refuse=false;await click('Install');expect(installed).toBe(true);
-  await click('Back to service setup');
-  expect(host.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe('HubSpot');
-  expect(visibleText()).toContain('HubSpot');expect(fixture.starts()).toBe(0);expect(fixture.handoffs).toHaveLength(0);
-  await choose('HubSpot');expect(fixture.starts()).toBe(0);
-  expect(writes).toEqual(['/api/workflows/pieces/library/hubspot/install','/api/workflows/pieces/library/hubspot/install']);
+test("Apps directory merges the library catalog with icons, handles Authority install refusals, and transitions to setup without auto-connecting", async () => {
+  let installed = false, refuse = true;
+  const writes: string[] = [];
+  await render({}, {
+    ...binding(),
+    library: {
+      read: async () => ({
+        managed: false,
+        entries: [
+          {
+            id: "hubspot",
+            npmPackage: "@activepieces/piece-hubspot",
+            displayName: "HubSpot",
+            description: "CRM platform",
+            iconUrl: "https://cdn.activepieces.com/pieces/hubspot.png",
+            categories: ["SALES_AND_CRM"],
+            tier: "community",
+            versionRange: "1.0.0",
+            vettedVersion: "1.0.0",
+            sourceUrl: "https://github.com/activepieces/activepieces",
+            licenseSpdx: "MIT",
+            installed: installed ? { resolvedVersion: "1.0.0", installedAt: 1, source: "user" } : null,
+          },
+        ],
+      }),
+      install: async (id) => {
+        writes.push(id);
+        if (refuse) return { ok: false, message: "Installation is not permitted by Authority" };
+        installed = true;
+        fixture.data.catalog.push({
+          id: "hubspot",
+          name: "HubSpot",
+          icon: "service",
+          description: "Connect HubSpot",
+          kind: "workflow_connection",
+          setup: "settings",
+        });
+        return { ok: true, message: "Installed" };
+      },
+    },
+  });
+  await search("HubSpot");
+  const icon = host.querySelector<HTMLImageElement>(".brief-app-card img");
+  expect(icon?.getAttribute("src")).toBe("https://cdn.activepieces.com/pieces/hubspot.png");
+  expect(writes).toHaveLength(0);
+  await choose("HubSpot");
+  expect(host.querySelector("h1")?.textContent).toBe("HubSpot");
+  expect(visibleText()).toContain("Community integration");
+  await click("Install integration");
+  expect(visibleText()).toContain("Installation is not permitted by Authority");
+  expect(installed).toBe(false);
+  refuse = false;
+  await click("Install integration");
+  expect(installed).toBe(true);
+  expect(host.querySelector("h1")?.textContent).toBe("HubSpot");
+  expect(button("Start setup").disabled).toBe(false);
+  expect(fixture.starts()).toBe(0);
+  expect(fixture.handoffs).toHaveLength(0);
+  expect(writes).toEqual(["hubspot", "hubspot"]);
 });
 
-test("the page reads Apps, Phone, AI, Computers, and each picker lists only its own kind", async () => {
+test("Connections splits into Apps, Phone, AI, and Computers pages", async () => {
   const opened: string[] = [];
   await render({ navigate: (route) => { opened.push(route.room); } });
-  expect(host.querySelector("h1")?.textContent).toBe("Connections");
-  expect([...host.querySelectorAll(".brief-group-label h2")].map((h) => h.textContent)).toEqual(["Apps", "Phone", "AI", "Computers"]);
-  const names = () => [...host.querySelectorAll(".brief-connections-catalog-row strong")].map((n) => n.textContent);
-  await click("Connect an app");
-  expect(host.querySelector("h1")?.textContent).toBe("Connect an app");
-  expect(names()).toEqual(["Gmail", "Google Calendar", "Notion"]);
-  await click("Connections");
-  await click("Connect a chat app");
-  expect(host.querySelector("h1")?.textContent).toBe("Connect a chat app");
-  expect(names()).toEqual(["Slack"]);
-  // A chat app has no connector in Library, so that offer stays with apps.
-  expect(visibleText()).not.toContain("Find it in Library");
-  await click("Connections");
-  // The AI row is a way to the one place the provider is chosen, not a second form.
+  expect(host.querySelector("h1")?.textContent).toBe("Apps");
+  expect([...host.querySelectorAll(".brief-apps-category-title")].map((h) => h.textContent?.replace(/\s+\d+$/, ""))).toEqual(["Productivity", "Communication"]);
+
+  await render({ route: { room: "connected-workspace", selection: { section: "phone" } } });
+  expect(host.querySelector("h1")?.textContent).toBe("Phone");
+  expect(visibleText()).toContain("Slack");
+  await choose("Slack");
+  expect(host.querySelector("h1")?.textContent).toBe("Slack");
+
+  await render({ route: { room: "connected-workspace", selection: { section: "ai" } }, navigate: (route) => { opened.push(route.room); } });
+  expect(host.querySelector("h1")?.textContent).toBe("AI");
   await click("Open AI provider in Settings");
   expect(opened).toEqual(["settings"]);
+
+  await render({ route: { room: "connected-workspace", selection: { section: "computers" } } });
+  expect(host.querySelector("h1")?.textContent).toBe("Computers");
+  expect(visibleText()).toContain("Pillow desktop");
+  expect(visibleText()).toContain("Travel laptop");
 });

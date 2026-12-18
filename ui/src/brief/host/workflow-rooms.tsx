@@ -141,7 +141,7 @@ export function createWorkflowRooms(host: WorkflowHost) {
       }, () => { if (!abort.signal.aborted) setIngredients({ source: 'live', scopeId, state: 'unavailable', choices: [] }); });
       return () => abort.abort();
     }, []);
-    return <WorkflowCreationRoom shell={shell} binding={{ controller: creation, capabilities: host.capabilities(), recent, ingredients }} />;
+    return <WorkflowCreationRoom shell={shell} binding={{ controller: creation, capabilities: host.capabilities(), recent, workflows: { source: 'live', scopeId, capabilities: host.capabilities(), controller: management }, ingredients }} />;
   }
   function Management({ shell }: { shell: BriefShellPort }) {
     return <WorkflowManagementRoom shell={shell} binding={{ source: 'live', scopeId, capabilities: host.capabilities(), controller: management }} />;

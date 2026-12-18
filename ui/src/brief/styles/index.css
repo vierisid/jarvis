@@ -5,6 +5,7 @@
   --brief-card-edge: #E3E3E6;
   --brief-recessed: #E8E8EB;
   --brief-soft: #F5F5F6;
+  --brief-workspace-bg: #FFFFFF;
   --brief-ink: #141414;
   --brief-secondary: #55555A;
   --brief-tertiary: #6B6B70;
@@ -42,6 +43,7 @@
   --brief-card-edge: #2A2A2A;
   --brief-recessed: #0D0D0D;
   --brief-soft: #141414;
+  --brief-workspace-bg: #141414;
   --brief-ink: #F5F5F6;
   --brief-secondary: #B4B4B8;
   --brief-tertiary: #979797;
@@ -79,6 +81,7 @@
   --brief-card-edge: #E3E3E6;
   --brief-recessed: #E8E8EB;
   --brief-soft: #F5F5F6;
+  --brief-workspace-bg: #FFFFFF;
   --brief-ink: #141414;
   --brief-secondary: #55555A;
   --brief-tertiary: #6B6B70;
@@ -116,6 +119,7 @@
   --brief-card-edge: #2A2A2A;
   --brief-recessed: #0D0D0D;
   --brief-soft: #141414;
+  --brief-workspace-bg: #141414;
   --brief-ink: #F5F5F6;
   --brief-secondary: #B4B4B8;
   --brief-tertiary: #979797;

@@ -51,6 +51,7 @@ export interface CatalogEntry {
   displayName: string;
   description: string;
   iconUrl?: string;
+  categories?: string[];
   /**
    * Exact version Jarvis last tested end-to-end. For verified pieces this
    * is set by the human reviewer; for community pieces it tracks the latest
@@ -123,6 +124,8 @@ function mergeEntry(g: GeneratedCatalogEntry): CatalogEntry {
     vettedVersion,
     displayName: g.displayName,
     description: DESCRIPTION_OVERRIDE[g.id] ?? g.description,
+    ...(g.iconUrl ? { iconUrl: g.iconUrl } : {}),
+    ...(g.categories?.length ? { categories: [...g.categories] } : {}),
     sourceUrl: g.sourceUrl,
     licenseSpdx: g.licenseSpdx,
     tier,

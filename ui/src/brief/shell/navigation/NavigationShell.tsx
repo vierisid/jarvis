@@ -8,8 +8,9 @@ import { badgeLabel, breadcrumbs, canMountNavigation, connectionLabel, connectio
 } from "./model";
 import { PanelEdge, usePanelOpen, usePanelWidth } from "../../components/panel-edge/PanelEdge";
 import { BackForwardButtons } from "./BackForward";
-import { ConversationHeaderSlot, ConversationShell, PageActionsSlot, PageNameSlot } from "./header-slot";
+import { ConversationHeaderSlot, ConversationShell, ConversationTrailingSlot, PageActionsSlot, PageNameSlot } from "./header-slot";
 import { RailIcon } from "./icons";
+import { ConnectionsNav } from "./ConnectionsNav";
 import { SettingsNav } from "./SettingsNav";
 import { ThemeMenu } from "./ThemeMenu";
 import "./navigation.css";
@@ -35,20 +36,23 @@ export function NavigationShell({ shell, rooms, binding, conversation, reducedMo
   const active = canMountNavigation(shell.mode, binding);
   const data = active && binding ? navigationData(binding.view) : UNKNOWN_NAVIGATION;
   const home = conversationHome && shell.route.room === AGENT_ROOM;
-  // Settings has a menu of its own beside the page. The other pages that share a row are tabs above it.
+  // Settings and Connections each have a second menu beside the page. Other grouped pages use tabs above it.
   const settings = active && menuRoom(shell.route.room) === "settings";
-  const tabs = home || settings ? null : pageTabs(shell.route.room);
+  const connections = active && menuRoom(shell.route.room) === "connected-workspace";
+  const sideNav = settings || connections;
+  const tabs = home || sideNav ? null : pageTabs(shell.route.room);
   // A page on the menu carries the menu's name. Where pages share a row, the tab says which of them is open.
-  const row = menuRoom(shell.route.room), named = home ? AGENT_ROOM : tabs || settings || row === shell.route.room ? row : null;
+  const row = menuRoom(shell.route.room), named = home ? AGENT_ROOM : tabs || sideNav || row === shell.route.room ? row : null;
   const crumbs = breadcrumbs(shell.route, named ? NAV_LABELS[named] : rooms[shell.route.room]?.title ?? NAV_LABELS.today, data.objectTitle);
   const statusLabel = connectionLabel(data);
-  const [slot, setSlot] = useState<HTMLElement | null>(null), [nameSlot, setNameSlot] = useState<HTMLElement | null>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null), [trailingSlot, setTrailingSlot] = useState<HTMLElement | null>(null);
+  const [nameSlot, setNameSlot] = useState<HTMLElement | null>(null);
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   // A new destination starts at its heading. Local selection, theme, chat and
   // sidebar changes keep their current offset; they are not room navigation.
   useLayoutEffect(() => {
     if (content.current) { content.current.scrollTop = 0; content.current.scrollLeft = 0; }
-  }, [shell.route.room]);
+  }, [shell.route.room, shell.route.selection.section]);
   // Keep the content's entire ancestor chain mounted as readiness changes.
   // Only navigation chrome is gated, so an outage cannot discard local edits.
   return <div className="brief-navigation" data-navigation-active={active} data-chat-open={shell.chatOpen}>
@@ -58,7 +62,7 @@ export function NavigationShell({ shell, rooms, binding, conversation, reducedMo
     {active && <Rail shell={shell} data={data} id={id} illustrative={illustrative} reduced={reducedMotion} />}
     <div className="brief-frame-body">
     {/* Beside the menu, over the page: back, forward and where you are, in the same place on every page. */}
-    {active && <header className="brief-frame-bar" data-home={home} data-settings={settings || undefined} inert={illustrative}>
+    {active && <header className="brief-frame-bar" data-home={home} data-settings={settings || undefined} data-side-nav={sideNav || undefined} inert={illustrative}>
       <div className="brief-strip"><BackForwardButtons /></div>
       {home && <div className="brief-header-slot" ref={setSlot} />}
       <div className="brief-frame-name">
@@ -76,10 +80,14 @@ export function NavigationShell({ shell, rooms, binding, conversation, reducedMo
           <span className="brief-connection-text" data-state={data.connection}>{connectionWord(data.connection)}</span>
         </button>
       </BriefTooltip>}
-      <ThemeMenu />
+      <div className="brief-frame-end">
+        <ThemeMenu />
+        {home && <div className="brief-header-trailing-slot" ref={setTrailingSlot} />}
+      </div>
     </header>}
-    <div className="brief-workspace" data-settings={settings || undefined}>
+    <div className="brief-workspace" data-settings={settings || undefined} data-side-nav={sideNav || undefined}>
       {settings && <SettingsNav shell={shell} rooms={rooms} inert={illustrative} />}
+      {connections && <ConnectionsNav shell={shell} inert={illustrative} />}
       {active && tabs && <header className="brief-workspace-header" inert={illustrative}>
         <nav className="brief-page-tabs" aria-label={`${NAV_LABELS[menuRoom(shell.route.room)!]} pages`}>
           {tabs.map(room => {
@@ -93,7 +101,7 @@ export function NavigationShell({ shell, rooms, binding, conversation, reducedMo
         </nav>
         <div className="brief-page-actions-slot" ref={setActionsSlot} />
       </header>}
-      <ConversationShell.Provider value={shell}><ConversationHeaderSlot.Provider value={home && active ? slot : null}>
+      <ConversationShell.Provider value={shell}><ConversationHeaderSlot.Provider value={home && active ? slot : null}><ConversationTrailingSlot.Provider value={home && active ? trailingSlot : null}>
       <PageNameSlot.Provider value={active ? nameSlot : null}><PageActionsSlot.Provider value={active && tabs ? actionsSlot : null}>
       <PebbleLayout shell={shell} enabled={active} conversation={conversation} reducedMotion={reducedMotion} home={home} floating={!conversationHome}>
       <main ref={content} className="brief-workspace-content" id={`${id}-content`} tabIndex={-1} data-brief-room={shell.route.room}>
@@ -101,7 +109,7 @@ export function NavigationShell({ shell, rooms, binding, conversation, reducedMo
       </main>
       </PebbleLayout>
       </PageActionsSlot.Provider></PageNameSlot.Provider>
-      </ConversationHeaderSlot.Provider></ConversationShell.Provider>
+      </ConversationTrailingSlot.Provider></ConversationHeaderSlot.Provider></ConversationShell.Provider>
     </div>
     </div>
   </div>;

@@ -12,7 +12,6 @@ export function SettingsNav({ shell, rooms, inert }: { shell: BriefShellPort; ro
   const [width, setWidth] = usePanelWidth("settings", WIDTH);
   return <aside className="brief-side-nav" style={{ width }} inert={inert}>
     <nav aria-label="Settings pages">
-      <p className="brief-side-nav-title" aria-hidden="true">Settings</p>
       {SETTINGS_GROUPS.map(group => <div className="brief-side-nav-group" key={group.label ?? "first"} role={group.label ? "group" : undefined} aria-label={group.label}>
         {group.label && <p className="brief-side-nav-label" aria-hidden="true">{group.label}</p>}
         {group.pages.map(room => {

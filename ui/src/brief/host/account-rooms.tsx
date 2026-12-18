@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
+import type { LibraryEntry } from '../../v2/rooms/workflows/useLibrary';
 import { LibraryPanel } from '../../v2/rooms/workflows/LibraryPanel';
 import { WorkflowEditorEnvironment } from '../../v2/rooms/workflows/WorkflowEditorEnvironment';
 import { BriefButton } from '../components/controls';
@@ -17,7 +18,7 @@ import { AuthorityController } from '../authority/controller';
 import { AuthorityWorkspace } from '../authority/AuthorityWorkspace';
 import { createAuthorityPort } from '../authority/adapter';
 import { ConnectionsController } from '../connections/controller';
-import { ConnectedWorkspace } from '../connections/ConnectedWorkspace';
+import { ConnectedWorkspace, type ConnectionsAiSummary, type ConnectionsLibraryPort } from '../connections/ConnectedWorkspace';
 import { createF22ConnectionsPort, type F22Action } from '../connections/f22-adapter';
 import { ConnectionSetup } from '../connections/setup';
 import type { DestinationId } from '../navigation/destinations';
@@ -50,17 +51,70 @@ export function createAccountRooms(host: AccountHost) {
     manageDevice: host.manageDevice, addDevice: signal => host.navigate('devices', signal), deviceDetails: host.deviceDetails,
   }));
   const base = () => ({ source: 'live' as const, scopeId, capabilities: host.capabilities() });
+  const library: ConnectionsLibraryPort = {
+    read: async () => {
+      const response = await transport.request('/api/workflows/pieces/library');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return (await response.json()) as { managed: boolean; entries: LibraryEntry[] };
+    },
+    install: async (id) => {
+      const response = await transport.request(`/api/workflows/pieces/library/${encodeURIComponent(id)}/install`, { method: 'POST' });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        return { ok: false, message: body.error ?? `HTTP ${response.status}` };
+      }
+      const body = (await response.json().catch(() => ({}))) as { catalogRefreshFailed?: boolean; catalogRefreshError?: string };
+      if (body.catalogRefreshFailed) {
+        return { ok: true, partial: true, message: `Installed; restart daemon to complete setup (${body.catalogRefreshError ?? 'metadata extract failed'})` };
+      }
+      return { ok: true, message: 'Installed' };
+    },
+  };
+  const ConnectedRoomBody = ({ shell }: { shell: BriefShellPort }) => {
+    const settingsState = useSyncExternalStore(settings.subscribe, settings.snapshot, settings.snapshot);
+    const aiState = settingsState.ai;
+    const ai: ConnectionsAiSummary | null =
+      aiState === null || aiState === 'error'
+        ? null
+        : aiState.state === 'managed'
+          ? {
+              title: 'Pillow AI',
+              detail: aiState.model ? `Included with your plan. Model: ${aiState.model}.` : 'Included with your plan. Nothing to set up.',
+            }
+          : aiState.state === 'missing'
+            ? {
+                title: aiState.provider ?? 'No AI provider',
+                detail: 'Pillow can’t reach your AI provider. Update your key in Settings.',
+                warn: true,
+              }
+            : {
+                title: aiState.provider,
+                detail: `Model: ${aiState.model}`,
+              };
+    return (
+      <ConnectedWorkspace
+        shell={shell}
+        binding={{
+          ...base(),
+          controller: connections,
+          library,
+          ai,
+          renderLibrary: (query, onReturn) => (
+            <WorkflowEditorEnvironment.Provider value={{ request: transport.request, portalHost: null, workspace: true }}>
+              <BriefButton variant="text" onClick={onReturn}>Back to service setup</BriefButton>
+              <p>Installing a connector makes it available to Pillow. Account access is configured separately after installation.</p>
+              <LibraryPanel initialQuery={query} />
+            </WorkflowEditorEnvironment.Provider>
+          ),
+        }}
+      />
+    );
+  };
   const rooms: BriefRoomRegistry = {
     profile: { ...BRIEF_ROOMS.profile, Body: ({ shell }) => <ProfileWorkspace shell={shell} binding={{ ...base(), controller: profile }} /> },
     settings: { ...BRIEF_ROOMS.settings, Body: ({ shell }) => <SettingsWorkspace shell={shell} binding={{ ...base(), controller: settings }} /> },
     authority: { ...BRIEF_ROOMS.authority, Body: ({ shell }) => <AuthorityWorkspace shell={shell} binding={{ ...base(), controller: authority }} /> },
-    'connected-workspace': { ...BRIEF_ROOMS['connected-workspace'], Body: ({ shell }) => <ConnectedWorkspace shell={shell} binding={{ ...base(), controller: connections,
-      renderLibrary: (query, onReturn) => <WorkflowEditorEnvironment.Provider value={{ request: transport.request, portalHost: null, workspace: true }}>
-        <BriefButton variant="text" onClick={onReturn}>Back to service setup</BriefButton>
-        <p>Installing a connector makes it available to Pillow. Account access is configured separately after installation.</p>
-        <LibraryPanel initialQuery={query} />
-      </WorkflowEditorEnvironment.Provider>,
-    }} /> },
+    'connected-workspace': { ...BRIEF_ROOMS['connected-workspace'], Body: ConnectedRoomBody },
     billing: BRIEF_ROOMS.billing,
   };
   return { rooms, profile, settings, authority, connections, guardShell: (shell: BriefShellPort) => guardProfileNavigation(shell, profile),

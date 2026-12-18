@@ -1098,6 +1098,7 @@ export function createWorkflowRoutes(opts: CreateWorkflowRoutesOptions = {}): Wo
                 displayName: entry.displayName,
                 description: entry.description,
                 iconUrl: entry.iconUrl ?? null,
+                categories: entry.categories ?? [],
                 tier: entry.tier,
               })),
             });
@@ -1120,6 +1121,7 @@ export function createWorkflowRoutes(opts: CreateWorkflowRoutesOptions = {}): Wo
               displayName: entry.displayName,
               description: entry.description,
               iconUrl: entry.iconUrl ?? null,
+              categories: entry.categories ?? [],
               vettedVersion: entry.vettedVersion,
               vettedAt: entry.vettedAt ?? null,
               sourceUrl: entry.sourceUrl as string | null,
@@ -1151,6 +1153,7 @@ export function createWorkflowRoutes(opts: CreateWorkflowRoutesOptions = {}): Wo
               displayName: gone.displayName,
               description: gone.description,
               iconUrl: null,
+              categories: [],
               vettedVersion: piece.resolvedVersion,
               vettedAt: null,
               sourceUrl: gone.sourceUrl,

@@ -44,9 +44,11 @@ export function opportunitiesAvailable(
 export function OpportunitiesRoom({
   shell,
   binding,
+  embedded = false,
 }: {
   shell: BriefShellPort;
   binding?: OpportunitiesBinding;
+  embedded?: boolean;
 }) {
   const available = opportunitiesAvailable(shell, binding);
   const write =
@@ -56,7 +58,30 @@ export function OpportunitiesRoom({
   useLayoutEffect(() => {
     binding?.controller.setAccess(available, write);
   }, [binding?.controller, available, write]);
-  if (!available || !binding)
+  if (!available || !binding) {
+    const notice =
+      shell.mode !== "preview" && opportunitiesOff(binding?.capabilities)
+        ? OPPORTUNITIES_OFF_REASON
+        : "Prepared opportunities are unavailable.";
+    if (embedded) {
+      return (
+        <section className="brief-page brief-opportunities-embedded" aria-label="Opportunities">
+          <div className="brief-group">
+            <div className="brief-group-label">
+              <h2>Opportunities</h2>
+            </div>
+            <div className="brief-list">
+              <div className="brief-row">
+                <Lightbulb aria-hidden="true" />
+                <span className="brief-row-copy">
+                  <span className="brief-row-sub" role="status">{notice}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+      );
+    }
     return (
       <section className="brief-opportunities">
         <div className="brief-page">
@@ -65,16 +90,18 @@ export function OpportunitiesRoom({
           </header>
           <div className="brief-page-empty" role="status">
             <Lightbulb aria-hidden="true" />
-            <p>{shell.mode !== "preview" && opportunitiesOff(binding?.capabilities) ? OPPORTUNITIES_OFF_REASON : "Prepared opportunities are unavailable."}</p>
+            <p>{notice}</p>
           </div>
         </div>
       </section>
     );
+  }
   return (
     <ConnectedOpportunities
       shell={shell}
       controller={binding.controller}
       write={write}
+      embedded={embedded}
     />
   );
 }
@@ -124,10 +151,12 @@ function ConnectedOpportunities({
   shell,
   controller,
   write,
+  embedded = false,
 }: {
   shell: BriefShellPort;
   controller: OpportunitiesController;
   write: boolean;
+  embedded?: boolean;
 }) {
   const state = useSyncExternalStore(
     controller.subscribe,
@@ -214,6 +243,200 @@ function ConnectedOpportunities({
     void controller.act(item.proposal.proposalId, decision);
   };
   const reason = "reason" in state.read ? state.read.reason : null;
+  const refreshButton = (
+    <button
+      type="button"
+      className="brief-act"
+      data-kind="plain"
+      aria-label="Refresh opportunities"
+      title="Refresh opportunities"
+      disabled={state.refreshing}
+      onClick={() => void controller.refresh()}
+    >
+      <RefreshCw aria-hidden="true" />
+    </button>
+  );
+  const emptyTitle =
+    state.read.status === "loading"
+      ? "Loading opportunities…"
+      : unavailable
+        ? "Opportunities are unavailable"
+        : "No ideas to review";
+  const emptyDetail =
+    state.read.status !== "loading"
+      ? ((unavailable || state.read.status === "stale" ? reason : null) ||
+          state.message ||
+          (unavailable
+            ? ""
+            : "When Pillow finds something it could do for you, it appears here."))
+      : "";
+  const body = (
+    <>
+      {item && (state.read.status === "stale" || unavailable) && (
+        <p className="brief-page-note brief-ideas-notice" role="status">
+          {reason || "Opportunities are unavailable."}
+        </p>
+      )}
+      {!item ? (
+        embedded ? (
+          <div className="brief-list" role="status">
+            <div className="brief-row">
+              <Lightbulb aria-hidden="true" />
+              <div className="brief-row-copy">
+                <strong className="brief-row-title">{emptyTitle}</strong>
+                {emptyDetail && <span className="brief-row-sub">{emptyDetail}</span>}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="brief-page-empty" role="status">
+            <Lightbulb aria-hidden="true" />
+            <strong>{emptyTitle}</strong>
+            {emptyDetail && <span>{emptyDetail}</span>}
+          </div>
+        )
+      ) : (
+        <ul className="brief-list" aria-label="Available proposals">
+          {state.rows.map((row) => {
+            const id = row.proposal.proposalId;
+            const selected = id === state.selectedId;
+            const open = selected && closedId !== id;
+            const status = rowStatus(row, state);
+            const said = [row.title];
+            const why =
+              unsaid(said, row.listObservation) ??
+              unsaid(said, row.observation) ??
+              unsaid(said, row.proposal.goal?.rationale);
+            const rowHeading = (
+              <button
+                type="button"
+                className="brief-row brief-idea-row"
+                aria-expanded={open}
+                aria-controls={open ? "opportunity-details" : undefined}
+                aria-label={row.title}
+                aria-describedby={`opportunity-state-${id}`}
+                onClick={() => {
+                  moveFocus.current = false;
+                  if (open) {
+                    setClosedId(id);
+                    return;
+                  }
+                  setClosedId(null);
+                  controller.select(id);
+                  shell.navigate({
+                    room: embedded ? shell.route.room : "opportunities",
+                    selection: { opportunityId: id },
+                  });
+                }}
+              >
+                <Lightbulb aria-hidden="true" />
+                <span className="brief-row-copy">
+                        <span className="brief-row-title">{row.title}</span>
+                        {why && <span className="brief-row-sub">{why}</span>}
+                      </span>
+                      <span
+                        id={`opportunity-state-${id}`}
+                        className={
+                          selected
+                            ? "brief-state brief-finished-status"
+                            : "brief-state"
+                        }
+                        data-tone={status.tone}
+                      >
+                        {status.label}
+                      </span>
+                <ChevronDown
+                  className="brief-idea-chevron"
+                  aria-hidden="true"
+                />
+              </button>
+            );
+            return (
+              <li key={id}>
+                {embedded ? (
+                  <h3 className="brief-idea-heading">{rowHeading}</h3>
+                ) : (
+                  <h2 className="brief-idea-heading">{rowHeading}</h2>
+                )}
+                {open && (
+                  <article
+                    id="opportunity-details"
+                    className="brief-finished"
+                    data-proposal={id}
+                    data-revision={row.proposal.revision}
+                    data-phase={state.phase}
+                    aria-label={row.title}
+                  >
+                    <IdeaDetails item={row} said={said} />
+                    <div className="brief-finished-footer">
+                      <div
+                        className="brief-finished-feedback"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        {feedback}
+                      </div>
+                      <div className="brief-page-actions" ref={actions}>
+                        {attempt &&
+                          attempt.state !== "sending" &&
+                          attempt.state !== "refused" &&
+                          (!receipt || !resolvedReceipt(receipt)) && (
+                            <button
+                              type="button"
+                              className="brief-act"
+                              aria-busy={attempt.checking || undefined}
+                              aria-disabled={attempt.checking || undefined}
+                              onClick={() => void controller.recover(id)}
+                            >
+                              Check result
+                            </button>
+                          )}
+                        <button
+                          type="button"
+                          className="brief-act"
+                          data-kind="plain"
+                          disabled={!controller.canAct(id, "dismiss")}
+                          onClick={() => act("dismiss")}
+                        >
+                          Dismiss
+                        </button>
+                        <button
+                          type="button"
+                          className="brief-act"
+                          data-kind="primary"
+                          disabled={!controller.canAct(id, "approve")}
+                          onClick={() => act("approve")}
+                        >
+                          {APPROVE_LABEL}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+  if (embedded) {
+    return (
+      <section
+        className="brief-page brief-opportunities-embedded"
+        aria-labelledby="inbox-opportunities-heading"
+        data-reduced={reduced}
+      >
+        <div className="brief-group">
+          <div className="brief-group-label">
+            <h2 id="inbox-opportunities-heading">Opportunities</h2>
+            {refreshButton}
+          </div>
+          {body}
+        </div>
+      </section>
+    );
+  }
   return (
     <section
       ref={scroll}
@@ -229,165 +452,9 @@ function ConnectedOpportunities({
       <div className="brief-page">
         <header className="brief-page-head">
           <h1>Opportunities</h1>
-          <PageActions>
-            <button
-              type="button"
-              className="brief-act"
-              data-kind="plain"
-              aria-label="Refresh opportunities"
-              title="Refresh opportunities"
-              disabled={state.refreshing}
-              onClick={() => void controller.refresh()}
-            >
-              <RefreshCw aria-hidden="true" />
-            </button>
-          </PageActions>
+          <PageActions>{refreshButton}</PageActions>
         </header>
-        {item && (state.read.status === "stale" || unavailable) && (
-          <p className="brief-page-note brief-ideas-notice" role="status">
-            {reason || "Opportunities are unavailable."}
-          </p>
-        )}
-        {!item ? (
-          <div className="brief-page-empty" role="status">
-            <Lightbulb aria-hidden="true" />
-            <strong>
-              {state.read.status === "loading"
-                ? "Loading opportunities…"
-                : unavailable
-                  ? "Opportunities are unavailable"
-                  : "No ideas to review"}
-            </strong>
-            {state.read.status !== "loading" && (
-              <span>
-                {(unavailable || state.read.status === "stale"
-                  ? reason
-                  : null) ||
-                  state.message ||
-                  (unavailable
-                    ? ""
-                    : "When Pillow finds something it could do for you, it appears here.")}
-              </span>
-            )}
-          </div>
-        ) : (
-          <ul className="brief-list" aria-label="Available proposals">
-            {state.rows.map((row) => {
-              const id = row.proposal.proposalId;
-              const selected = id === state.selectedId;
-              const open = selected && closedId !== id;
-              const status = rowStatus(row, state);
-              const said = [row.title];
-              const why =
-                unsaid(said, row.listObservation) ??
-                unsaid(said, row.observation) ??
-                unsaid(said, row.proposal.goal?.rationale);
-              return (
-                <li key={id}>
-                  <h2 className="brief-idea-heading">
-                    <button
-                      type="button"
-                      className="brief-row brief-idea-row"
-                      aria-expanded={open}
-                      aria-controls={open ? "opportunity-details" : undefined}
-                      aria-label={row.title}
-                      aria-describedby={`opportunity-state-${id}`}
-                      onClick={() => {
-                        moveFocus.current = false;
-                        if (open) {
-                          setClosedId(id);
-                          return;
-                        }
-                        setClosedId(null);
-                        controller.select(id);
-                        shell.navigate({
-                          room: "opportunities",
-                          selection: { opportunityId: id },
-                        });
-                      }}
-                    >
-                      <Lightbulb aria-hidden="true" />
-                      <span className="brief-row-copy">
-                        <span className="brief-row-title">{row.title}</span>
-                        {why && <span className="brief-row-sub">{why}</span>}
-                      </span>
-                      <span
-                        id={`opportunity-state-${id}`}
-                        className={
-                          selected
-                            ? "brief-state brief-finished-status"
-                            : "brief-state"
-                        }
-                        data-tone={status.tone}
-                      >
-                        {status.label}
-                      </span>
-                      <ChevronDown
-                        className="brief-idea-chevron"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </h2>
-                  {open && (
-                    <article
-                      id="opportunity-details"
-                      className="brief-finished"
-                      data-proposal={id}
-                      data-revision={row.proposal.revision}
-                      data-phase={state.phase}
-                      aria-label={row.title}
-                    >
-                      <IdeaDetails item={row} said={said} />
-                      <div className="brief-finished-footer">
-                        <div
-                          className="brief-finished-feedback"
-                          role="status"
-                          aria-live="polite"
-                        >
-                          {feedback}
-                        </div>
-                        <div className="brief-page-actions" ref={actions}>
-                          {attempt &&
-                            attempt.state !== "sending" &&
-                            attempt.state !== "refused" &&
-                            (!receipt || !resolvedReceipt(receipt)) && (
-                              <button
-                                type="button"
-                                className="brief-act"
-                                aria-busy={attempt.checking || undefined}
-                                aria-disabled={attempt.checking || undefined}
-                                onClick={() => void controller.recover(id)}
-                              >
-                                Check result
-                              </button>
-                            )}
-                          <button
-                            type="button"
-                            className="brief-act"
-                            data-kind="plain"
-                            disabled={!controller.canAct(id, "dismiss")}
-                            onClick={() => act("dismiss")}
-                          >
-                            Dismiss
-                          </button>
-                          <button
-                            type="button"
-                            className="brief-act"
-                            data-kind="primary"
-                            disabled={!controller.canAct(id, "approve")}
-                            onClick={() => act("approve")}
-                          >
-                            {APPROVE_LABEL}
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {body}
       </div>
     </section>
   );

@@ -27,6 +27,7 @@ export interface LibraryEntry {
   displayName: string;
   description: string;
   iconUrl: string | null;
+  categories?: string[];
   /**
    * Trust tier:
    *   "verified"  -- hand-reviewed + smoke-tested by a Pillow maintainer.

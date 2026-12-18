@@ -1,5 +1,7 @@
-/* The room scrolls itself so its position survives a visit to another room. */
+/* The standalone room scrolls itself so its position survives a visit to another room. */
 .brief-root .brief-opportunities { height:100%; min-height:0; overflow:auto; overscroll-behavior:contain; outline:0; }
+.brief-root .brief-opportunities-embedded { padding-top:0; padding-bottom:0; }
+.brief-root .brief-opportunities-embedded .brief-act[aria-disabled="true"] { opacity:.5; cursor:default; }
 .brief-root .brief-ideas-notice { margin:0 0 12px; }
 .brief-root .brief-page-empty p { margin:0; }
 .brief-root .brief-idea-heading { margin:0; font:inherit; }

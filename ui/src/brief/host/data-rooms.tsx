@@ -205,12 +205,13 @@ export function createDataRooms(host: { scopeId: string; transport: HostTranspor
     return <>{onlyOther ? <><header className="brief-page-head"><h1>Needs you</h1></header>{stored.list}</> : <DecisionsRoom shell={shell} binding={{ ...base(), controller: decisions }} />}
       {shared && count > 0 && <p className="brief-needs-count" role="status">{count} waiting for you.</p>}
       {shared?.inbox}
-      <PendingDecisions onCount={setOtherCount} elsewhere={elsewhere} selection={shell.route.selection.approvalId} navigate={shell.navigate} http={transport} read={ports.otherDecisions} enabled={isBriefCapabilityEnabled(host.capabilities(), 'decisions')} changed={() => { decisionRead.refresh(); void decisions.refresh(); }} /></>;
+      <PendingDecisions onCount={setOtherCount} elsewhere={elsewhere} selection={shell.route.selection.approvalId} navigate={shell.navigate} http={transport} read={ports.otherDecisions} enabled={isBriefCapabilityEnabled(host.capabilities(), 'decisions')} changed={() => { decisionRead.refresh(); void decisions.refresh(); }} />
+      <OpportunitiesRoom shell={shell} binding={{ ...base(), controller: opportunities }} embedded /></>;
   }
   const rooms: BriefRoomRegistry = {
     today: { ...BRIEF_ROOMS.today, Body: Today }, goals: { ...BRIEF_ROOMS.goals, Body: Goal }, 'completed-goals': { ...BRIEF_ROOMS['completed-goals'], Body: Goal },
     'needs-you': { ...BRIEF_ROOMS['needs-you'], Body: NeedsYou },
-    opportunities: { ...BRIEF_ROOMS.opportunities, Body: ({ shell }) => <OpportunitiesRoom shell={shell} binding={{ ...base(), controller: opportunities }} /> },
+    opportunities: { ...BRIEF_ROOMS.opportunities, Body: NeedsYou },
     memory: { ...BRIEF_ROOMS.memory, Body: Memory }, 'memory-detail': { ...BRIEF_ROOMS['memory-detail'], Body: Memory },
   };
   return { rooms, setup, goals, decisions, opportunities, memory, detail, ports, decisionRead,

@@ -16,6 +16,7 @@ import {
 export interface ConnectionsState {
   read: WorkspaceRead | { state: "loading" };
   panel: "workspace" | "catalog" | "setup" | "device";
+  returnPanel: "workspace" | "catalog";
   search: string;
   service: CatalogService | null;
   reconnectKey: string | null;
@@ -39,6 +40,7 @@ export interface ConnectionsState {
 const empty = (): ConnectionsState => ({
   read: { state: "loading" },
   panel: "workspace",
+  returnPanel: "workspace",
   search: "",
   service: null,
   reconnectKey: null,
@@ -191,6 +193,7 @@ export class ConnectionsController {
       return;
     this.publish({
       panel: "setup",
+      returnPanel: this.state.panel === "catalog" ? "catalog" : "workspace",
       service,
       reconnectKey,
       attemptId: null,
@@ -206,10 +209,12 @@ export class ConnectionsController {
     this.publish({
       panel:
         this.state.panel === "setup" &&
+        this.state.returnPanel === "catalog" &&
         !this.state.reconnectKey &&
         !["confirmed", "configured"].includes(this.state.setupState)
           ? "catalog"
           : "workspace",
+      returnPanel: "workspace",
       service: null,
       deviceKey: null,
       attemptId: null,
