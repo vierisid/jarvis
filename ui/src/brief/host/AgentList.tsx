@@ -10,11 +10,17 @@ type Owner = Pick<ReturnType<typeof useBriefConversation>, 'state' | 'status' | 
 type Named = ReturnType<typeof useNamedAgents>;
 const millis = (at: number) => at < 1e12 ? at * 1000 : at;
 
-/** A named agent's own face: one flat color out of six, chosen by its id, with two upright eyes. Pillow keeps its mark. */
+/** A named agent's own face: Pillow's exact shape in one of six colors, with two upright eyes. Pillow keeps its mark. */
 export function AgentAvatar({ agentId, muted = false }: { agentId: string | null; muted?: boolean }) {
   if (!agentId) return <span className="brief-mark brief-agent-avatar" aria-hidden="true"><BriefBrand /></span>;
   let tone = 0; for (const letter of agentId) tone = (tone + letter.charCodeAt(0)) % 6;
-  return <span className="brief-agent-avatar brief-agent-face" data-tone={tone} data-muted={muted} aria-hidden="true"><i /><i /></span>;
+  return <span className="brief-agent-avatar brief-agent-face" data-tone={tone} data-muted={muted} aria-hidden="true">
+    <svg viewBox="0 0 100 76" aria-hidden="true">
+      <path d="M38 0H87A13 13 0 0 1 100 13V38A38 38 0 0 1 62 76H38A38 38 0 0 1 0 38A38 38 0 0 1 38 0Z" fill="currentColor" />
+      <rect x="35.2" y="25.68" width="12.6" height="24.64" rx="6.3" fill="#FFFFFF" />
+      <rect x="52.2" y="25.68" width="12.6" height="24.64" rx="6.3" fill="#FFFFFF" />
+    </svg>
+  </span>;
 }
 
 /** Pillow first, then the agents it made. One agent is one chat: a row opens it. */

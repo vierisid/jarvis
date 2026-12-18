@@ -9,6 +9,13 @@
   padding-bottom: 72px;
   container-type: inline-size;
 }
+.brief-root .brief-management.brief-management--embedded {
+  height: auto;
+  padding: 0;
+}
+.brief-root .brief-management-bar-actions {
+  margin-left: auto;
+}
 .brief-root .brief-management > * {
   flex: none;
 }
@@ -17,6 +24,10 @@
   min-height: 120px;
   overflow: auto;
   border-radius: 12px;
+}
+.brief-root .brief-management.brief-management--embedded > .brief-management-scroll {
+  min-height: 0;
+  overflow: visible;
 }
 .brief-root .brief-management-scroll:focus-visible {
   outline: 2px solid var(--brief-focus);

@@ -12,6 +12,7 @@ import { targetHref } from "../../navigation/destinations";
 import type { BriefShellPort } from "../../contracts";
 import { RecentWorkflows } from "../recent-rows/RecentWorkflows";
 import type { RecentWorkflowBinding } from "../recent-rows/model";
+import { WorkflowManagementRoom, managementAvailable, type WorkflowManagementBinding } from "../manage-list/WorkflowManagementRoom";
 import { WorkflowCreationController } from "./controller";
 import { pendingJob, PROMPT_BYTES, WORKFLOW_SUGGESTIONS } from "./model";
 import "./creation.css";
@@ -20,6 +21,7 @@ export interface WorkflowCreationBinding {
   controller: WorkflowCreationController;
   capabilities: unknown;
   recent?: RecentWorkflowBinding;
+  workflows?: WorkflowManagementBinding;
   ingredients?: IngredientCatalog;
   /** Optional host entry; never interpreted as a chat attachment. */
   ingredientControl?: React.ReactNode;
@@ -35,6 +37,7 @@ export function WorkflowCreationRoom({ shell, binding, reducedMotion }: {
 function BoundCreation({ shell, binding, reducedMotion }: { shell: BriefShellPort; binding: WorkflowCreationBinding; reducedMotion?: boolean }) {
   const controller = binding.controller;
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const workflowsAvailable = managementAvailable(shell, binding.workflows);
   const element = useRef<HTMLDivElement>(null);
   const restore = useRef({ done:false, top:controller.getSnapshot().scrollTop });
   const recentReady = binding.recent?.source === controller.source && ["ready","empty","stale"].includes(binding.recent.state.status);
@@ -65,30 +68,29 @@ function BoundCreation({ shell, binding, reducedMotion }: { shell: BriefShellPor
   }, [controller]);
   useLayoutEffect(() => {
     const scroll = element.current?.closest<HTMLElement>(".brief-workspace-content");
-    if (!scroll || restore.current.done || !recentReady) return;
+    if (!scroll || restore.current.done || (!workflowsAvailable && !recentReady)) return;
     // Wait for actual rows, then restore after the shell's room reset. Loading
     // or failed reads cannot overwrite a saved position with a temporary zero.
     const frame = requestAnimationFrame(() => { scroll.scrollTop = restore.current.top; restore.current.done = true; });
     return () => cancelAnimationFrame(frame);
-  }, [controller, recentReady]);
+  }, [controller, recentReady, workflowsAvailable]);
   function navigate(route: Parameters<BriefShellPort["navigate"]>[0], runId = state.selectedRunId) {
     controller.savePosition(restore.current.done ? element.current?.closest<HTMLElement>(".brief-workspace-content")?.scrollTop ?? 0 : restore.current.top, runId);
     shell.navigate(route);
   }
-  const notice = state.error ?? (ingredientBlocked ? "Selected ingredients are unavailable. Your selection is kept; remove them to create without them." : !enabled ? "Workflow creation is unavailable. Your prompt is kept." : state.busy ? "Preparing your workflow…"
-    : unresolved ? job?.state === "running" ? "Building and checking your workflow…" : "Waiting to prepare your workflow…"
-    : job?.state === "draft_ready" ? "Your draft is ready. It has not been enabled or run."
-    : job?.blocker?.message ?? (job?.state === "cancelled" ? "Creation cancelled. Your prompt is kept." : job?.state === "failed" || job?.state === "blocked" ? "Could not prepare this workflow. Your prompt is kept; revise it or send again." : ""));
+  const notice = state.error ?? (ingredientBlocked ? "Selected ingredients are unavailable. Remove them to create without them." : !enabled ? "Workflow creation is unavailable." : state.busy ? "Creating workflow…"
+    : unresolved ? job?.state === "running" ? "Building workflow…" : "Waiting…"
+    : job?.state === "draft_ready" ? "Draft ready."
+    : job?.blocker?.message ?? (job?.state === "cancelled" ? "Creation cancelled." : job?.state === "failed" || job?.state === "blocked" ? "Could not prepare this workflow. Revise and send again." : ""));
   return <div ref={element} className="brief-page brief-workflow-creation">
+    <header className="brief-page-head"><h1 id="brief-workflow-create-title">Create your workflow</h1></header>
+    <div className="brief-workflow-main">
+      {workflowsAvailable ? <WorkflowManagementRoom shell={shell} binding={binding.workflows} embedded />
+        : <RecentWorkflows mode={shell.mode} binding={binding.recent} selectedRunId={state.selectedRunId}
+            onOpen={row => navigate({room:"workflow",selection:{flowId:row.flowId,versionId:row.versionId,runId:row.runId}}, row.runId)}
+            onAll={() => navigate({room:"all-workflows",selection:{}})} />}
+    </div>
     <section className="brief-workflow-create-group" aria-labelledby="brief-workflow-create-title">
-      <header className="brief-page-head"><h1 id="brief-workflow-create-title">Create your workflow</h1></header>
-      <ConversationComposer mode={shell.mode} reducedMotion={reducedMotion} label="Workflow prompt" placeholder="Describe the work you want to automate…"
-        suggestions={WORKFLOW_SUGGESTIONS} sendingLabel="Preparing your workflow…" suggestionsLabel="Workflow suggestions"
-        ingredients={ingredients.length ? <IngredientChips selected={ingredients} onChange={controller.setIngredients}/> : undefined}
-        attachmentControl={catalog ? <IngredientPicker catalog={catalog} selected={ingredients} onChange={controller.setIngredients} enabled={ingredientEnabled && !state.storageFailed} reducedMotion={reducedMotion}/> : binding.ingredientControl ?? <BriefTooltip label="Connection and library selection unavailable"><button type="button" aria-label="Add connection or library node" aria-disabled="true"><Plus size={18} aria-hidden="true" /></button></BriefTooltip>}
-        binding={{ source:controller.source, scopeId:controller.scopeId, conversationId:"workflow-creation", mode:"scoped", connected:true,
-          draft:state.draft, metadataPending:locked, turn:null, pendingAcceptance:false, error:null, maxBytes:PROMPT_BYTES,
-          actions:{ setDraft:controller.setDraft, send:controller.submit, cancel:()=>{} } }} />
       <div className="brief-workflow-create-feedback" aria-live="polite">
         <p>{notice}</p>
         {job?.blocker?.code === AI_PROVIDER_NEEDED_CODE && <AiSettingsLink />}
@@ -98,9 +100,13 @@ function BoundCreation({ shell, binding, reducedMotion }: { shell: BriefShellPor
         {state.error && unresolved && !state.storageFailed && enabled && <BriefButton size="sm" disabled={state.busy} onClick={() => void controller.recover()}>Check request</BriefButton>}
         {!unresolved && job?.state === "draft_ready" && job.workflow && <BriefButton size="sm" variant="text" onClick={() => navigate({room:"workflow-draft",selection:{flowId:job.workflow!.flowId,versionId:job.workflow!.versionId}})}>Open draft</BriefButton>}
       </div>
+      <ConversationComposer mode={shell.mode} reducedMotion={reducedMotion} label="Workflow prompt" placeholder="Describe a workflow…"
+        suggestions={WORKFLOW_SUGGESTIONS} sendingLabel="Creating workflow…" suggestionsLabel="Workflow suggestions"
+        ingredients={ingredients.length ? <IngredientChips selected={ingredients} onChange={controller.setIngredients}/> : undefined}
+        attachmentControl={catalog ? <IngredientPicker catalog={catalog} selected={ingredients} onChange={controller.setIngredients} enabled={ingredientEnabled && !state.storageFailed} reducedMotion={reducedMotion}/> : binding.ingredientControl ?? <BriefTooltip label="Connection and library selection unavailable"><button type="button" aria-label="Add connection or library node" aria-disabled="true"><Plus size={18} aria-hidden="true" /></button></BriefTooltip>}
+        binding={{ source:controller.source, scopeId:controller.scopeId, conversationId:"workflow-creation", mode:"scoped", connected:true,
+          draft:state.draft, metadataPending:locked, turn:null, pendingAcceptance:false, error:null, maxBytes:PROMPT_BYTES,
+          actions:{ setDraft:controller.setDraft, send:controller.submit, cancel:()=>{} } }} />
     </section>
-    <RecentWorkflows mode={shell.mode} binding={binding.recent} selectedRunId={state.selectedRunId}
-      onOpen={row => navigate({room:"workflow",selection:{flowId:row.flowId,versionId:row.versionId,runId:row.runId}}, row.runId)}
-      onAll={() => navigate({room:"all-workflows",selection:{}})} />
   </div>;
 }

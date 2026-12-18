@@ -7,6 +7,10 @@ import type { BriefShellPort } from "../../contracts";
 export const ConversationHeaderSlot = createContext<HTMLElement | null>(null);
 export const useConversationHeaderSlot = () => useContext(ConversationHeaderSlot);
 
+/** Far-right control on the window frame, after the theme button (e.g. the agent side-panel toggle). */
+export const ConversationTrailingSlot = createContext<HTMLElement | null>(null);
+export const useConversationTrailingSlot = () => useContext(ConversationTrailingSlot);
+
 /** The shell around the conversation, for the pages that open inside its settings panel. Null in previews without one. */
 export const ConversationShell = createContext<BriefShellPort | null>(null);
 export const useConversationShell = () => useContext(ConversationShell);

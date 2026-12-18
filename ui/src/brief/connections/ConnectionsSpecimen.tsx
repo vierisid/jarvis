@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useTheme } from "../../v2/shell/useTheme";
-import type { BriefShellPort } from "../contracts";
+import type { BriefRoute, BriefShellPort } from "../contracts";
 import { NavigationShell } from "../shell/navigation/NavigationShell";
 import { UNKNOWN_NAVIGATION } from "../shell/navigation/model";
 import { ConversationComposer } from "../chat/composer/ConversationComposer";
@@ -19,7 +19,8 @@ export function ConnectionsSpecimen() {
     [chatOpen, setChatOpen] = useState(false),
     [draft, setDraft] = useState("");
   const [example, setExample] = useState<ConnectionExample>("ready"),
-    [mount, setMount] = useState(0);
+    [mount, setMount] = useState(0),
+    [route, setRoute] = useState<BriefRoute>({ room: "connected-workspace", selection: {} });
   const fixture = useMemo(
     () => makeConnectionsFixture(example, 140),
     [example],
@@ -34,10 +35,12 @@ export function ConnectionsSpecimen() {
       setSidebar,
       chatOpen,
       setChatOpen,
-      route: { room: "connected-workspace", selection: {} },
-      navigate() {},
+      route,
+      navigate(next) {
+        if (next.room === "connected-workspace") setRoute(next);
+      },
     }),
-    [theme, setTheme, sidebar, chatOpen],
+    [theme, setTheme, sidebar, chatOpen, route],
   );
   return (
     <div className="brief-root brief-today-specimen" data-brief-theme={theme}>

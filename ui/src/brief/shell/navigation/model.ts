@@ -88,7 +88,6 @@ export const SETTINGS_GROUPS: readonly { label?: string; pages: readonly BriefRo
 ];
 /** Pages that share one row of the menu, in tab order. The row opens the first. */
 export const PAGE_GROUPS: Partial<Record<MenuRoom, readonly BriefRoomId[]>> = {
-  "needs-you": ["needs-you", "opportunities"],
   memory: ["memory", "goals"],
   settings: SETTINGS_GROUPS.flatMap(group => group.pages),
 };
@@ -123,6 +122,7 @@ export const NAV_LABELS: Record<MenuRoom, string> = {
 };
 const PAGES_WITH_CHILDREN: readonly string[] = ["today", "workflows", "opportunities", "needs-you", "goals", "memory", "connected-workspace", "authority"];
 export function parentRoom(room: BriefRoomId): NavRoom | null {
+  if (room === "opportunities") return "needs-you";
   if (room === "workflow" || room.startsWith("workflow-") || room === "all-workflows") return "workflows";
   if (room === "completed-goals") return "goals";
   if (room === "memory-detail") return "memory";

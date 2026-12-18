@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useConversationHeaderSlot, useConversationShell } from '../shell/navigation/header-slot';
+import { useConversationHeaderSlot, useConversationTrailingSlot } from '../shell/navigation/header-slot';
 import { usePebbleWorkspace } from '../shell/pebble-layout/PebbleLayout';
 import { PanelEdge, usePanelOpen, usePanelWidth } from '../components/panel-edge/PanelEdge';
 import { useBriefConversation } from '../chat/provider';
@@ -11,7 +11,6 @@ import { bindConversationMessages } from '../chat/message/model';
 import { AttachButton } from '../chat/attachment-fan/AttachButton';
 import { bindAttachmentPicker } from '../chat/attachment-fan/model';
 import { DraftFiles } from './DraftFiles';
-import type { PanelRoom } from './agent-rooms';
 import { useNamedAgents } from '../chat/agents';
 import { useTurnMemories } from '../chat/memories';
 import { AgentAvatar, AgentList } from './AgentList';
@@ -45,9 +44,9 @@ function useNarrow() {
   return narrow;
 }
 export function HostConversation({ host }: { host: DashboardOwner }) {
-  const owner = useBriefConversation(), id = useId(), shell = useConversationShell();
-  const slot = useConversationHeaderSlot(), named = useNamedAgents(), memories = useTurnMemories();
-  const [settings, setSettings] = useState(false), [room, setRoom] = useState<PanelRoom | null>(null), toggle = useRef<HTMLButtonElement>(null);
+  const owner = useBriefConversation(), id = useId();
+  const slot = useConversationHeaderSlot(), trailingSlot = useConversationTrailingSlot(), named = useNamedAgents(), memories = useTurnMemories();
+  const [detailsOpen, setDetailsOpen] = useState(false), toggle = useRef<HTMLButtonElement>(null);
   // The list of agents keeps its width and whether it is open. In a narrow window it lies over the chat, and only while asked for.
   const [listWidth, setListWidth] = usePanelWidth('agents', LIST), [listOpen, setListOpen] = usePanelOpen('agents', true);
   const narrow = useNarrow(), [peek, setPeek] = useState(false);
@@ -65,29 +64,25 @@ export function HostConversation({ host }: { host: DashboardOwner }) {
   const orphan = !!current?.agentId && current.agentId !== 'pillow' && !activeAgent && opened.current;
   useEffect(() => { if (orphan) void openPillow().catch(() => {}); }, [orphan, current?.agentId, openPillow]);
   useEffect(() => { setPeek(false); }, [current?.conversationId, narrow]);
-  /** Unsaved answers in About you are asked about before the page that holds them goes away. */
-  const leaveRoom = async () => {
-    if (room === 'profile' && !await host.account.profile.requestLeave()) return false;
-    setRoom(null); return true;
-  };
-  const closeSettings = async () => { if (await leaveRoom()) { setSettings(false); toggle.current?.focus(); } };
-  const escape = useRef(() => {}); escape.current = () => { void (room ? leaveRoom() : closeSettings()); };
+  useEffect(() => { if (!activeAgent) setDetailsOpen(false); }, [activeAgent]);
+  const closeDetails = () => { setDetailsOpen(false); toggle.current?.focus(); };
   useEffect(() => {
-    if (!settings) return;
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) escape.current(); };
+    if (!detailsOpen) return;
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) closeDetails(); };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
-  }, [settings]);
+  }, [detailsOpen]);
   const name = activeAgent?.name ?? 'Pillow', waiting = owner.status.mode === 'scoped' && !owner.state.activeId;
-  const Page = room ? host.rooms[room]?.Body : undefined;
-  // One agent is one chat, so the header only says whose it is.
+  // One agent is one chat, so the header only says whose it is. App settings live in Settings, not inside the chat.
+  const panelToggle = activeAgent ? <BriefTooltip label="Agent details" disabled={detailsOpen}>
+    <button type="button" ref={toggle} className="brief-agent-settings-toggle" aria-label="Agent details" aria-expanded={detailsOpen}
+      onClick={() => { if (detailsOpen) closeDetails(); else setDetailsOpen(true); }}>
+      <PanelRight size={16} strokeWidth={1.65} aria-hidden="true" /></button>
+  </BriefTooltip> : null;
+  const title = <><AgentAvatar agentId={activeAgent?.agentId ?? null} /><h1 id={`${id}-agent`}>{name}</h1></>;
   const bar = <header className="brief-agent-header" data-small={!slot}>
-    <AgentAvatar agentId={activeAgent?.agentId ?? null} /><h1 id={`${id}-agent`}>{name}</h1>
-    {slot && <BriefTooltip label="Settings" disabled={settings}>
-      <button type="button" ref={toggle} className="brief-agent-settings-toggle" aria-label="Settings" aria-expanded={settings}
-        onClick={() => { if (settings) void closeSettings(); else setSettings(true); }}>
-        <PanelRight size={16} strokeWidth={1.65} aria-hidden="true" /></button>
-    </BriefTooltip>}
+    {slot ? <div className="brief-agent-tab">{title}</div> : title}
+    {slot && !trailingSlot && panelToggle}
   </header>;
   return <div className="brief-agents-layout">{slot && <>
     {/* On the frame: the list's button ends where the list does, and the open chat's name starts where the chat does. */}
@@ -96,6 +91,7 @@ export function HostConversation({ host }: { host: DashboardOwner }) {
         <button type="button" className="brief-strip-button" aria-label={listed ? 'Hide agents' : 'Show agents'} aria-expanded={listed} aria-controls={`${id}-list`} onClick={() => showList(!listed)}>
           <PanelLeft size={16} strokeWidth={1.65} aria-hidden="true" /></button>
       </BriefTooltip></div>{bar}</>, slot)}
+    {trailingSlot && panelToggle && createPortal(panelToggle, trailingSlot)}
     <div className="brief-agent-side" id={`${id}-list`} data-open={listed} data-over={narrow} style={{ width: listed ? listWidth : 0 }}>
       <div className="brief-agent-side-clip" inert={!listed}><div style={{ width: listWidth }}><AgentList owner={owner} named={named} /></div></div>
       <PanelEdge label="Agents width" side="right" width={listWidth} {...LIST} onResize={setListWidth} closing={{ open: listed, closed: 0, onOpen: showList }} />
@@ -115,8 +111,7 @@ export function HostConversation({ host }: { host: DashboardOwner }) {
         empty={{ avatar: <AgentAvatar agentId={activeAgent?.agentId ?? null} />, name, line: activeAgent ? activeAgent.job : 'Your main agent' }} />
       <ConversationDraft owner={owner} agentName={activeAgent?.name} />
     </>}
-  </div>{slot && settings && <AgentPanel agent={activeAgent} room={room} page={Page && shell ? <Page shell={shell} /> : null} openRoom={setRoom}
-    leaveRoom={() => void leaveRoom()} close={() => void closeSettings()}
+  </div>{slot && detailsOpen && activeAgent && <AgentPanel agent={activeAgent} close={closeDetails}
     openWorkflow={flowId => { void host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'workflow', selection: { flowId } } }, message: null })); }} />}</div>;
 }
 

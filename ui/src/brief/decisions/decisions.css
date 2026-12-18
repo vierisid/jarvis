@@ -42,9 +42,10 @@
 
 /* Requests that are not drafts (host/canonical-commands.tsx) continue the same page. */
 .brief-root .brief-decisions { padding-bottom:0; }
+.brief-root .brief-decisions:has(~ .brief-opportunities-embedded) .brief-decisions-empty { padding:28px 24px; }
 .brief-root :is(p.brief-needs-count,.brief-decision-inbox) { max-width:1200px; margin-inline:0; }
 .brief-root p.brief-needs-count { margin-block:0 16px; font:400 13px/18px var(--brief-sans); }
-.brief-root .brief-decision-inbox { padding-bottom:48px; }
+.brief-root .brief-decision-inbox { padding-bottom:24px; }
 .brief-root .brief-decision-document .brief-decision-options { margin-bottom:12px; }
 .brief-root .brief-decision-inbox .brief-decision-options > div { grid-template-columns:120px minmax(0,1fr); }
 .brief-root .brief-decision-text { white-space:pre-wrap; }
