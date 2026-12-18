@@ -648,10 +648,13 @@ func (s *notchSiteIcons) Have(site string) []byte {
 // How long a kept icon, or a mark of none, stays in the folder at all.
 const notchSiteIconKeptFor = 30 * 24 * time.Hour
 
-// The folder's files are named by a keyed hash of the site, not the site:
-// a list of the folder is not a list of where the person has been. The key
-// is this machine's own (the "key" file in the folder), so the names cannot
-// be looked up against a list of well-known sites either.
+// The folder's files are named by a keyed hash of the site, not the site, so
+// a plain listing of the folder does not read as a list of where the person
+// has been. That is all it does. The key is the "key" file beside them,
+// readable by whoever can read the folder, so a guess can still be tested;
+// and the icons kept are the sites' own logos, which a thumbnail view of the
+// folder shows as they are. It is no protection against someone who can read
+// this folder.
 var notchSiteIconName = regexp.MustCompile(`^[0-9a-f]{32}\.(png|none)$`)
 
 func (s *notchSiteIcons) name(site string) string {
