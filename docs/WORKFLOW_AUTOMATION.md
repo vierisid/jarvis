@@ -1484,7 +1484,11 @@ inherits them. The proxy applies the same rule as the per-step guards
 (`destinationAllowed`: the install's policy, and never loopback, link-local,
 the metadata addresses or the machine's own addresses), for `CONNECT` (https)
 and plain http alike. It resolves a name once, refuses it if any address it
-resolves to is refused, and connects to the address it checked. A refusal is a
+resolves to is refused, and connects to the address it checked. A plain http
+connection carries one request: the proxy closes it after the answer and says
+so with `Connection: close` in place of the destination's own connection
+headers, since a pooling client (Bun's fetch) that kept it sent its next
+request into the close and failed the step with `ECONNRESET`. A refusal is a
 `403` with `X-Jarvis-Egress: refused` and the reason, logged by the daemon
 once a minute per destination; nothing is sent to the destination. The one
 local destination it forwards to is the daemon's sandbox API, which the engine

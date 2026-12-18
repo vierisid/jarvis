@@ -152,6 +152,54 @@ export function rewriteHead(method: string, path: string, version: string, heade
   return [`${method} ${path || "/"} ${version}`, ...kept, "Connection: close", "", ""].join("\r\n");
 }
 
+/**
+ * A response head as the client gets it from this proxy: the destination's
+ * own `Connection` and `Keep-Alive` headers replaced by `Connection: close`.
+ * The proxy forwards one request per client connection and closes it after
+ * the answer, and a server that does not keep a connection open must say so
+ * (RFC 9112 9.6). Bun.serve does not echo the close it was sent, so without
+ * this a pooling client (Bun's fetch) kept the connection and sent its next
+ * request into one the proxy was closing: ECONNRESET, a failed step.
+ */
+export function rewriteResponseHead(head: string): string {
+  const [statusLine = "", ...headerLines] = head.split("\r\n");
+  const dropped = new Set(["connection", "keep-alive", "proxy-connection"]);
+  const kept = headerLines.filter((line) => !dropped.has(line.slice(0, line.indexOf(":")).trim().toLowerCase()));
+  return [statusLine, ...kept, "Connection: close", "", ""].join("\r\n");
+}
+
+/**
+ * Pipes a plain http answer to the client with its final head rewritten by
+ * `rewriteResponseHead`. An interim 1xx head (100 Continue) passes as it is
+ * and the next head is read; a head past MAX_HEAD_BYTES closes both sides.
+ */
+function pipeClosingResponse(upstream: Socket, client: Socket): void {
+  let buffered = Buffer.alloc(0);
+  const onData = (chunk: Buffer): void => {
+    buffered = Buffer.concat([buffered, chunk]);
+    for (;;) {
+      const end = buffered.indexOf("\r\n\r\n");
+      if (end === -1) {
+        if (buffered.length > MAX_HEAD_BYTES) upstream.destroy();
+        return;
+      }
+      const head = buffered.subarray(0, end).toString("latin1");
+      buffered = buffered.subarray(end + 4);
+      const status = Number(/^HTTP\/1\.[01] (\d{3})/.exec(head)?.[1]);
+      if (status >= 100 && status < 200 && status !== 101) {
+        client.write(`${head}\r\n\r\n`, "latin1");
+        continue;
+      }
+      upstream.off("data", onData);
+      client.write(status === 101 ? `${head}\r\n\r\n` : rewriteResponseHead(head), "latin1");
+      if (buffered.length > 0) client.write(buffered);
+      upstream.pipe(client);
+      return;
+    }
+  };
+  upstream.on("data", onData);
+}
+
 export async function startEgressProxy(opts: EgressProxyOptions): Promise<EgressProxy> {
   const sockets = new Set<Socket>();
   const log = opts.log ?? ((m: string) => console.warn(m));
@@ -242,7 +290,8 @@ export async function startEgressProxy(opts: EgressProxyOptions): Promise<Egress
       }
       if (rest.length > 0) upstream.write(rest);
       client.pipe(upstream);
-      upstream.pipe(client);
+      if (method === "CONNECT") upstream.pipe(client);
+      else pipeClosingResponse(upstream, client);
       client.on("close", () => upstream.destroy());
       upstream.on("close", () => client.destroy());
       client.resume();
