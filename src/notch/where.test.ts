@@ -574,6 +574,18 @@ describe('the icons are kept as long as the desktop app takes them to be (Decemb
     expect(h.last('where')?.app).toEqual({ name: 'Notepad', icon: `data:image/png;base64,${PNG}` });
   });
 
+  test('each desktop app keeps its own: another one browsing all day pushes none of them out', () => {
+    const h = harness();
+    h.tell(notepad, true, 'pc');
+    for (let i = 0; i < NOTCH_ICONS_KEPT * 2; i++) h.tell({ ...notepad, app: `app${i}`, name: `App ${i}`, title: '', icon: `mac-${i}` }, true, 'mac');
+    h.tell(notepad, false, 'pc');
+    expect(h.last('where')?.app).toEqual({ name: 'Notepad', icon: `data:image/png;base64,${PNG}` });
+    // Gone and back: it sends every picture again, and nothing of before is held for it.
+    h.gone('pc');
+    h.tell(notepad, false, 'pc');
+    expect(h.last('where')?.app).toEqual({ name: 'Notepad' });
+  });
+
   test('what the page is shown is written when it changes, a few times at most, and never where', () => {
     let at = 0;
     const h = harness({ now: () => at });

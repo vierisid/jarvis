@@ -40,11 +40,12 @@ export const NOTCH_NEVER_WATCH_RPC = 'notch.never_watch';
 export type NotchLook = '' | 'password' | 'bank' | 'never';
 
 /**
- * How many icons are kept: one per app or site seen, the one named longest ago dropped first. A desktop app
- * sends an icon's picture again once it has named 32 others since (notchIconsSentKept in
- * sidecar/notch_where.go), so this keeps well over that: room for what it named while looking away, and for
- * a second machine. Until December 2026 the oldest to arrive was dropped, however often it was named, and
- * the desktop app never sent it again: after 64 others an app showed no icon at all.
+ * How many icons are kept for each desktop app: one per app or site it named, the one named longest ago
+ * dropped first. A desktop app sends an icon's picture again once it has named 32 others since
+ * (notchIconsSentKept in sidecar/notch_where.go), so this keeps well over that. Each desktop app has its own:
+ * kept together, one machine browsing all day could push out what another still counts as kept, and that one
+ * would show no icon (review of December 2026). Until December 2026 the oldest to arrive was dropped,
+ * however often it was named, and the desktop app never sent it again: after 64 others an app showed no icon.
  */
 export const NOTCH_ICONS_KEPT = 128;
 
@@ -231,8 +232,8 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
   const sites = new Map<string, string>();
   /** The look each machine last told while not paused: a paused tell says none (S6), which is not looking again. */
   const looks = new Map<string, NotchLook>();
-  /** Icons by the key the desktop app gave them, as data URLs. */
-  const icons = new Map<string, string>();
+  /** Icons by the key each desktop app gave them, as data URLs: a map of its own for each (NOTCH_ICONS_KEPT). */
+  const iconsOf = new Map<string, Map<string, string>>();
   /** The machine that spoke last: the one the person is at. */
   let front: string | null = null;
   /** Said once since the brain started, so the first time is explained and the rest is the eyes. */
@@ -323,6 +324,8 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
     const told = read.paused || deps.asleep() || !watchingOn() ? { ...read, title: '', site: '', look: '' as NotchLook, paused: true } : read;
     const binary = event.binary as { type?: string; mime_type?: string; data?: unknown } | undefined;
     let came: 'with this event' | 'kept from before' | 'refused (not a PNG, or too large)' | null = null;
+    let icons = iconsOf.get(sidecarId);
+    if (!icons) { icons = new Map(); iconsOf.set(sidecarId, icons); }
     if (told.iconKey && binary?.type === 'inline' && typeof binary.data === 'string') {
       const url = notchIconUrl(`data:image/png;base64,${binary.data}`);
       came = url ? 'with this event' : 'refused (not a PNG, or too large)';
@@ -381,6 +384,8 @@ export function attachNotchWhere(surface: Pick<NotchSurface, 'act' | 'setFace' |
     seen.delete(sidecarId);
     sites.delete(sidecarId);
     looks.delete(sidecarId);
+    // It sends every picture again when it comes back (a new connection).
+    iconsOf.delete(sidecarId);
     if (front === sidecarId) front = seen.keys().next().value ?? null;
     refresh();
     // The machine the person was at is gone: nobody is at it.
