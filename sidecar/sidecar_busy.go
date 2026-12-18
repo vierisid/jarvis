@@ -33,17 +33,23 @@ type sidecarBusyState struct {
 }
 
 // The reasons that end by themselves: a recording is cut at its cap, and a
-// person holding the talk keys lets go. A restart never cuts these off, also
-// past sidecarQuietWaitMost (waitQuiet): a sentence thrown away is the
+// person talking lets go of the talk keys. A restart never cuts these off,
+// also past sidecarQuietWaitMost (waitQuiet): a sentence thrown away is the
 // thing the wait is for.
 const (
 	sidecarBusyRecording = "the microphone is recording"
-	sidecarBusyKeys      = "keys are held on the keyboard"
+	sidecarBusyTalking   = "a talk is going on (the talk keys are held)"
 )
 
-// sidecarBusyEndsByItself says whether why is one of those.
+// sidecarBusyKeys is other keys held: a modifier while typing, or one the
+// keyboard's state reads as down for good (after a key remapper, say). It
+// is waited for like any other reason, and past sidecarQuietWaitMost no
+// longer holds the restart.
+const sidecarBusyKeys = "keys are held on the keyboard"
+
+// sidecarBusyEndsByItself says whether why is a recording or a talk.
 func sidecarBusyEndsByItself(why string) bool {
-	return why == sidecarBusyRecording || why == sidecarBusyKeys
+	return why == sidecarBusyRecording || why == sidecarBusyTalking
 }
 
 // sidecarBusy is the process's.
@@ -132,8 +138,8 @@ const (
 )
 
 // waitQuiet comes back once nothing is going on, or once it has waited
-// sidecarQuietWaitMost and what still stands is not a recording or held
-// talk keys (sidecarBusyEndsByItself): those are waited for whatever the
+// sidecarQuietWaitMost and what still stands is not a recording or a talk
+// going on (sidecarBusyEndsByItself): those are waited for whatever the
 // time. Each new reason to wait is said once (say), and a
 // long wait again every sidecarQuietSayStill, with how long it has waited,
 // so a long recording is a few lines. It gives how long it waited, and the

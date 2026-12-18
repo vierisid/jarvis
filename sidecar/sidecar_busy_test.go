@@ -126,7 +126,7 @@ func TestNotchKeyboardBusySheetHasACeiling(t *testing.T) {
 func TestSidecarBusyIsToldByItsParts(t *testing.T) {
 	for file, want := range map[string][]string{
 		"client.go":         {"done := sidecarBusy.rpc(method)", "return sidecarBusyRecording"},
-		"notch_keyboard.go": {"unbusy := sidecarBusy.watch(kb.busy)", "return sidecarBusyKeys"},
+		"notch_keyboard.go": {"unbusy := sidecarBusy.watch(kb.busy)", "return sidecarBusyTalking", "return sidecarBusyKeys"},
 	} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
@@ -140,7 +140,7 @@ func TestSidecarBusyIsToldByItsParts(t *testing.T) {
 	}
 }
 
-// Past the most it waits, a recording or held talk keys are still waited
+// Past the most it waits, a recording or a talk going on is still waited
 // for: the restart never throws a sentence away. Another reason then still
 // ends the wait.
 func TestWaitQuietNeverCutsATalkPastTheCap(t *testing.T) {
@@ -152,7 +152,7 @@ func TestWaitQuietNeverCutsATalkPastTheCap(t *testing.T) {
 		case looks <= steps:
 			return sidecarBusyRecording
 		case looks <= steps+5:
-			return sidecarBusyKeys
+			return sidecarBusyTalking
 		}
 		return "a request from the brain is running (desktop_watch)"
 	}
@@ -173,5 +173,32 @@ func TestWaitQuietNeverCutsATalkPastTheCap(t *testing.T) {
 		return ""
 	}, func(time.Duration) {}, func(string) {}); still != "" {
 		t.Errorf("still %q", still)
+	}
+}
+
+// A talk is told apart from other keys held. Only the talk outlasts the
+// cap: a modifier held while typing, or one read as down for good, ends the
+// wait at sidecarQuietWaitMost like any other reason.
+func TestWaitQuietAHeldModifierExpiresAtTheCap(t *testing.T) {
+	kb := newNotchKeyboard(notchKeyPairs{}, func(notchKeyAction) {}, func() {})
+	now := kb.start.Add(time.Minute)
+	kb.mu.Lock()
+	kb.engine.mods = 1
+	kb.mu.Unlock()
+	if why := kb.busyAt(now); why != sidecarBusyKeys {
+		t.Fatalf("a held modifier: %q", why)
+	}
+	kb.mu.Lock()
+	kb.engine.talking = true
+	kb.mu.Unlock()
+	if why := kb.busyAt(now); why != sidecarBusyTalking {
+		t.Fatalf("a talk: %q", why)
+	}
+	if sidecarBusyEndsByItself(sidecarBusyKeys) || !sidecarBusyEndsByItself(sidecarBusyTalking) || !sidecarBusyEndsByItself(sidecarBusyRecording) {
+		t.Fatal("which reasons outlast the cap")
+	}
+	waited, still := waitQuiet(func() string { return sidecarBusyKeys }, func(time.Duration) {}, func(string) {})
+	if still != sidecarBusyKeys || waited != sidecarQuietWaitMost {
+		t.Errorf("a modifier held for good: waited %v, still %q", waited, still)
 	}
 }

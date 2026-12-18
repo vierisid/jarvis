@@ -408,7 +408,10 @@ func (kb *notchKeyboard) busy() string { return kb.busyAt(time.Now()) }
 func (kb *notchKeyboard) busyAt(now time.Time) string {
 	kb.mu.Lock()
 	defer kb.mu.Unlock()
-	if kb.engine.talking || kb.engine.mods != 0 {
+	if kb.engine.talking {
+		return sidecarBusyTalking
+	}
+	if kb.engine.mods != 0 {
 		return sidecarBusyKeys
 	}
 	if !kb.engine.escClaimed(kb.at(now)) {
