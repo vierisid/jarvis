@@ -74,8 +74,12 @@ func TestHotkeyDispatchDoesNotFireAfterInvalidate(t *testing.T) {
 // TestHotkeyDispatchClaimedBeforeInvalidateIsCountedAndRuns below; this stress
 // test checks the real guarantee under whatever interleavings the scheduler
 // produces.
+//
+// With the entry deleted under the same mutex claim takes, this cannot fail by
+// construction; it is a guard against a regression to an unlocked flag, and the
+// seam tests are the ones that pin the interleavings. So 200 rounds, not 2000.
 func TestHotkeyDispatchNoCallbackBeginsAfterInvalidateReturns(t *testing.T) {
-	const rounds = 2000
+	const rounds = 200
 	var uncounted atomic.Int64
 
 	// Each round gets its own dispatcher and its own state, so a straggler from
@@ -103,7 +107,7 @@ func TestHotkeyDispatchNoCallbackBeginsAfterInvalidateReturns(t *testing.T) {
 
 	// Let every goroutine spawned above get its turn. A correct implementation
 	// has nothing to report here whatever the timing.
-	time.Sleep(500 * time.Millisecond)
+	time.Sleep(200 * time.Millisecond)
 
 	if n := uncounted.Load(); n != 0 {
 		t.Errorf("a callback ran after invalidate() returned without being counted as in flight in %d of %d rounds; a claim succeeded after the hotkey was gone, which is the #587 defect", n, rounds)
