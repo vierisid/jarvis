@@ -46,12 +46,13 @@ func uiSync(wv webview.WebView, fn func()) {
 // panelImpl wraps a single webview window and the channel used to control it.
 type panelImpl struct {
 	spec       PanelSpec
-	wvVal      atomic.Value  // webview.WebView; set once by the runner goroutine, read by close-watcher / hotkey / service methods
-	ready      chan struct{} // closed once wv is set + flags applied
-	done       chan struct{} // closed when Run() returns
-	following  atomic.Bool   // when true, cursor-tracker actively moves window
-	followStop chan struct{} // closed by Close()/Stop() to halt the tracker
-	hotkeyStop func()        // unregister + stop the hotkey listener
+	wvMu       sync.RWMutex    // guards wv; see setWV/loadWV/clearWV/fireSummon
+	wv         webview.WebView // set once by the runner goroutine, cleared at teardown
+	ready      chan struct{}   // closed once wv is set + flags applied
+	done       chan struct{}   // closed when Run() returns
+	following  atomic.Bool     // when true, cursor-tracker actively moves window
+	followStop chan struct{}   // closed by Close()/Stop() to halt the tracker
+	hotkeyStop func()          // unregister + stop the hotkey listener
 	// createFailed is set, before ready is closed, when the webview could not
 	// be created, so Spawn can report the failure instead of an id for a window
 	// that will never exist. Read only after <-ready.
@@ -66,12 +67,31 @@ type panelImpl struct {
 // setWV / loadWV guard the webview handle, which is written once by the runner
 // goroutine and read concurrently by the close-watcher, the hotkey listener, and
 // the service methods (Close/Focus/SetInteractiveRegions/...). loadWV returns
-// nil until the runner has assigned it. Callers must snapshot once and reuse the
-// local, not call loadWV twice in a nil-check + use.
-func (p *panelImpl) setWV(wv webview.WebView) { p.wvVal.Store(wv) }
+// nil until the runner has assigned it and again once teardown has cleared it.
+// Callers must snapshot once and reuse the local, not call loadWV twice in a
+// nil-check + use.
+func (p *panelImpl) setWV(wv webview.WebView) {
+	p.wvMu.Lock()
+	p.wv = wv
+	p.wvMu.Unlock()
+}
+
 func (p *panelImpl) loadWV() webview.WebView {
-	wv, _ := p.wvVal.Load().(webview.WebView)
-	return wv
+	p.wvMu.RLock()
+	defer p.wvMu.RUnlock()
+	return p.wv
+}
+
+// clearWV drops the handle at teardown, before the hotkey is stopped and the
+// engine destroyed. It takes the write lock, so from the moment it returns
+// a summon callback that was claimed before the hotkey was invalidated (#587:
+// such a callback may still start after stop() returns) finds nothing to
+// dispatch to, and none is between loading the handle and queuing work on it
+// (fireSummon holds the read lock across both).
+func (p *panelImpl) clearWV() {
+	p.wvMu.Lock()
+	p.wv = nil
+	p.wvMu.Unlock()
 }
 
 // panelService is the cross-platform PanelService implementation. The actual
@@ -228,6 +248,14 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 				impl.hotkeyStop()
 			}
 		}()
+		// Declared after the hotkey stop so it runs BEFORE it: a summon
+		// callback claimed before the invalidation can still start after
+		// hotkeyStop returns (#587), and by then it must find no webview to
+		// dispatch to. The registry entry is deliberately NOT removed here:
+		// Spawn treats a live entry as "this id is taken", and freeing it before
+		// hotkeyStop would let a same-id respawn register the summon key while
+		// this panel still holds the grab.
+		defer impl.clearWV()
 
 		// The loop this window will live under has to be there first. On macOS
 		// it is not, for a moment at every start: the client connects before
@@ -552,29 +580,7 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 		// callback in the page so the user can summon/dismiss from any app.
 		if spec.SummonHotkey != "" {
 			panelID := spec.ID
-			onFire := func() {
-				e, ok := s.reg.get(panelID)
-				if !ok {
-					return
-				}
-				p, ok := e.handle.(*panelImpl)
-				if !ok {
-					return
-				}
-				wv := p.loadWV()
-				if wv == nil {
-					return
-				}
-				wasFollowing := p.following.Load()
-				p.following.Store(!wasFollowing)
-				wv.Dispatch(func() {
-					if wasFollowing {
-						wv.Eval("if (window.__pebble_summon) window.__pebble_summon();")
-					} else {
-						wv.Eval("if (window.__pebble_dismiss) window.__pebble_dismiss();")
-					}
-				})
-			}
+			onFire := func() { s.fireSummon(panelID) }
 			stop, err := startHotkeyListener(spec.SummonHotkey, onFire)
 			if err != nil {
 				log.Printf("[panels] spawn(%s): hotkey %q not registered: %v", spec.ID, spec.SummonHotkey, err)
@@ -810,6 +816,47 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 	}
 
 	return spec.ID, nil
+}
+
+// fireSummon is a panel's summon-hotkey callback: toggle cursor-follow and tell
+// the page. It tolerates every stage of teardown, because a callback claimed
+// before the hotkey was stopped may run after it (#587): no registry entry, no
+// webview (cleared before hotkeyStop), or a queued closure that only reaches
+// the loop while the engine is being destroyed (impl.done is closed before
+// Destroy, so it returns).
+func (s *panelService) fireSummon(panelID PanelID) {
+	e, ok := s.reg.get(panelID)
+	if !ok {
+		return
+	}
+	p, ok := e.handle.(*panelImpl)
+	if !ok {
+		return
+	}
+	// The read lock is held across Dispatch on purpose: Dispatch only queues
+	// (PostMessage / g_idle_add / dispatch_async), so it is short, and holding
+	// it is what orders this whole call before clearWV returns.
+	p.wvMu.RLock()
+	defer p.wvMu.RUnlock()
+	wv := p.wv
+	if wv == nil {
+		return
+	}
+	wasFollowing := p.following.Load()
+	p.following.Store(!wasFollowing)
+	done := p.done
+	wv.Dispatch(func() {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		if wasFollowing {
+			wv.Eval("if (window.__pebble_summon) window.__pebble_summon();")
+		} else {
+			wv.Eval("if (window.__pebble_dismiss) window.__pebble_dismiss();")
+		}
+	})
 }
 
 func (s *panelService) Close(id PanelID) error {
