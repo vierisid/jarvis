@@ -29,6 +29,8 @@ export interface ScopedChatInput extends BriefTurnRef {
   history: LLMMessage[];
   contextKey: string;
   signal: AbortSignal;
+  /** Whose chat this is, when it belongs to a named agent (./agents.ts). Added by the runner's owner, never by a client. */
+  agentNote?: string;
 }
 export interface ScopedChatRunner {
   ready(): boolean;
@@ -84,6 +86,8 @@ export class BriefChatTransport implements BriefProvider {
      * it every Telegram or Discord thread is treated as a guest's.
      */
     isGuestConversation?: (conversationId: string) => boolean;
+    /** Whether a finished turn left something new in memory. Its open chats are then told to read it. */
+    remembered?: (conversationId: string, turnId: string) => boolean;
   }) {
     this.repository = new ChatTurnRepository(deps.db, deps.workspaceId);
     this.repository.recover();
@@ -243,6 +247,17 @@ export class BriefChatTransport implements BriefProvider {
       try { listener(event); } catch (error) { console.error('[BriefChat] An event listener failed:', error instanceof Error ? error.name : 'unknown'); }
     }
   }
+  /** Saving to memory ends after the turn does, so it is told apart from the turn's own events. */
+  private remembered(turn: ChatTurn): void {
+    const { conversationId, turnId } = turn;
+    if (!this.deps.remembered?.(conversationId, turnId)) return;
+    for (const [client, subscriptions] of this.clients) if (subscriptions.has(conversationId)) this.send(client, 'brief_chat_memory', { conversationId, turnId });
+  }
+  /** Writes into a conversation outside any turn (a fact told on the notch). Open dashboards read it again. */
+  write(conversationId: string, messages: readonly { role: 'user' | 'assistant'; content: string }[]): void {
+    this.repository.write(conversationId, messages);
+    for (const [client, subscriptions] of this.clients) if (subscriptions.has(conversationId)) this.send(client, 'brief_chat_refresh', { conversationId });
+  }
   private cancel(turn: ChatTurn): void {
     for (const event of this.repository.finishEvents(turn, 'cancelled')) this.emit(event);
     this.controllers.get(turn.turnId)?.abort(new DOMException('Turn cancelled', 'AbortError'));
@@ -336,7 +351,7 @@ export class BriefChatTransport implements BriefProvider {
         signal.throwIfAborted();
         for (const event of this.repository.finishEvents(turn, 'completed')) this.emit(event);
         // Existing knowledge/personality processing stays outside stream completion.
-        void onComplete(fullText).catch(error => console.error('[BriefChat] Post-processing failed:', error instanceof Error ? error.name : 'unknown'));
+        void onComplete(fullText).then(() => this.remembered(turn)).catch(error => console.error('[BriefChat] Post-processing failed:', error instanceof Error ? error.name : 'unknown'));
       }, signal))));
     } catch (error) {
       for (const event of this.repository.finishEvents(turn, signal.aborted ? 'cancelled' : 'failed', signal.aborted ? undefined : error instanceof ConversationRequestError ? { code: 'attachment_unavailable', message: error.message } : briefChatFailure(error, toolsRan))) this.emit(event);

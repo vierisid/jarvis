@@ -121,7 +121,7 @@ export function GettingStarted({ journey, navigate, goalId, compact = false, wai
     </div>}
   </div>;
 }
-const pageNames: Record<GettingStartedId, string> = { goal: 'Goals', authority: 'Authority', 'governed-actions': 'Authority', connections: 'Connected workspace', profile: 'Profile', memory: 'Memory', workflow: 'Workflows', approvals: 'Needs you', opportunities: 'Opportunities', preferences: 'Settings' };
+const pageNames: Record<GettingStartedId, string> = { goal: 'Goals', authority: 'Authority', 'governed-actions': 'Authority', connections: 'Connections', profile: 'Profile', memory: 'Memory', workflow: 'Workflows', approvals: 'Needs you', opportunities: 'Opportunities', preferences: 'Settings' };
 const guidance: Record<GettingStartedId, string> = {
   goal: 'Open your objective, read its key results and follow the milestones that lead to it.',
   authority: 'Review the default level and what it permits. Choose the amount of control that feels right for you.',

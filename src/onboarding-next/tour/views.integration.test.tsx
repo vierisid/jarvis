@@ -62,9 +62,9 @@ describe.skipIf(!available)('real U05/U06 views, D06 shell and B01/B06 progress'
       await f.click('Live action trap'); expect(f.effects()).toBe(0);
       await f.click('Next');
     }
-    expect(host.querySelector('.on-pebble-tour')).not.toBeNull(); await f.click('Open Pebble');
+    expect(host.querySelector('.on-pebble-tour')).not.toBeNull(); await f.click('Open Agents');
     const draft = host.querySelector('textarea'); expect(draft?.value).toBe('Kept sample draft');
-    for (let i = 0; i < 3; i++) { await f.click('Close conversation'); await f.click('Open Pebble'); expect(host.querySelector('textarea')).toBe(draft); }
+    for (let i = 0; i < 3; i++) { await f.click('Close conversation'); await f.click('Open Agents'); expect(host.querySelector('textarea')).toBe(draft); }
     await f.click('Let’s build your first workflow'); expect(host.querySelector('[data-activation]')).not.toBeNull();
     expect((await f.journey.read()).snapshot).toMatchObject({ stepId: 'activation', completion: 'active', tourState: 'done' });
     expect(f.workspace).toEqual(f.original); expect(f.effects()).toBe(0);

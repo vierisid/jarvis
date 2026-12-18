@@ -1,16 +1,25 @@
-import React, { useId, useLayoutEffect, useSyncExternalStore } from "react";
-import { ArrowRight } from "lucide-react";
+import React, {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  Brain,
+  ChevronRight,
+  CircleAlert,
+  ListFilter,
+  Search,
+} from "lucide-react";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
 import type { BriefRoomModule, BriefShellPort } from "../../contracts";
-import {
-  BriefButton,
-  BriefInput,
-  BriefSelect,
-} from "../../components/controls";
+import { BriefSelect } from "../../components/controls";
 import { MemoryController } from "./controller";
 import {
   dateGroup,
-  usageLabel,
+  usedWords,
+  validityWords,
   sourceWords,
   basisWords,
   type MemoryFilters,
@@ -58,9 +67,15 @@ export function MemoryStreamRoom({
   }, [available, binding?.controller]);
   if (!available || !binding)
     return (
-      <section className="brief-memory-room">
-        <h1 className="brief-type-room-title">Memory</h1>
-        <p role="status">Memory search is unavailable here.</p>
+      <section className="brief-page brief-memory-room">
+        <header className="brief-page-head">
+          <h1>Memory</h1>
+        </header>
+        <div className="brief-page-empty" role="status">
+          <Brain aria-hidden="true" />
+          <strong>Memory is not available</strong>
+          <span>Memory search is unavailable here.</span>
+        </div>
       </section>
     );
   return (
@@ -87,19 +102,25 @@ function ConnectedMemory({ binding }: { binding: MemoryBinding }) {
     );
     groups.set(group, [...(groups.get(group) ?? []), row]);
   }
-  const changed = Boolean(
-    filters.search ||
-    filters.source ||
-    filters.usedIn ||
+  const activeFilters = [
+    filters.source,
+    filters.usedIn,
     filters.updated !== "any",
-  );
+  ].filter(Boolean).length;
+  const changed = Boolean(filters.search || activeFilters);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
+  const searchField = useRef<HTMLInputElement>(null),
+    filterButton = useRef<HTMLButtonElement>(null);
   return (
-    <section className="brief-memory-room" aria-labelledby="brief-memory-title">
-      <h1 id="brief-memory-title" className="brief-type-room-title">
-        Memory
-      </h1>
+    <section
+      className="brief-page brief-memory-room"
+      aria-labelledby="brief-memory-title"
+    >
+      <header className="brief-page-head">
+        <h1 id="brief-memory-title">Memory</h1>
+      </header>
       <form
-        className="brief-memory-filters"
         role="search"
         aria-label="Search memory"
         onSubmit={(event) => {
@@ -107,75 +128,122 @@ function ConnectedMemory({ binding }: { binding: MemoryBinding }) {
           void controller.refresh();
         }}
       >
-        <BriefInput
-          label="Search"
-          type="search"
-          placeholder="Search memory…"
-          maxLength={256}
-          value={filters.search}
-          onChange={(event) =>
-            controller.setFilters({ search: event.target.value })
-          }
-          aria-controls={resultsId}
-        />
-        <FilterField
-          label="Source"
-          anyLabel="Any source"
-          placeholder="Exact source label"
-          maxLength={4000}
-          multiline
-          value={filters.source}
-          options={(binding.sourceOptions ?? []).map((value) => ({
-            value,
-            label: JSON.stringify(value).slice(1, -1),
-          }))}
-          onChange={(source) => controller.setFilters({ source }, 0)}
-        />
-        <FilterField
-          label="Used in"
-          anyLabel="Any conversation or run"
-          placeholder="conversation:<id> or run:<id>"
-          maxLength={220}
-          value={filters.usedIn}
-          options={binding.useOptions ?? []}
-          onChange={(usedIn) => controller.setFilters({ usedIn }, 0)}
-        />
-        <BriefSelect
-          label="Updated"
-          value={filters.updated}
-          onChange={(event) =>
-            controller.setFilters(
-              { updated: event.target.value as MemoryFilters["updated"] },
-              0,
+        <div className="brief-page-bar">
+          <label className="brief-page-search">
+            <Search size={16} strokeWidth={1.65} aria-hidden="true" />
+            <span className="brief-memory-hidden">Search</span>
+            <input
+              ref={searchField}
+              type="search"
+              placeholder="Search memory"
+              maxLength={256}
+              value={filters.search}
+              onChange={(event) =>
+                controller.setFilters({ search: event.target.value })
+              }
+              aria-controls={resultsId}
+            />
+          </label>
+          <button
+            type="button"
+            ref={filterButton}
+            className="brief-act"
+            data-kind={filtersOpen || activeFilters ? undefined : "plain"}
+            aria-expanded={filtersOpen}
+            aria-controls={filtersId}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <ListFilter aria-hidden="true" />
+            Filter
+            {activeFilters > 0 && (
+              <span className="brief-memory-filter-count">
+                {activeFilters}
+                <span className="brief-memory-hidden"> active</span>
+              </span>
+            )}
+          </button>
+        </div>
+        <div
+          id={filtersId}
+          className="brief-memory-filters"
+          hidden={!filtersOpen}
+          onKeyDown={(event) => {
+            if (
+              event.key !== "Escape" ||
+              event.nativeEvent.isComposing ||
+              event.nativeEvent.keyCode === 229
             )
-          }
+              return;
+            setFiltersOpen(false);
+            filterButton.current?.focus();
+          }}
         >
-          <option value="any">Any time</option>
-          <option value="day">Past 24 hours</option>
-          <option value="week">Past 7 days</option>
-          <option value="month">Past 30 days</option>
-        </BriefSelect>
+          <FilterField
+            label="Source"
+            anyLabel="Any source"
+            placeholder="Exact source label"
+            maxLength={4000}
+            multiline
+            value={filters.source}
+            options={(binding.sourceOptions ?? []).map((value) => ({
+              value,
+              label: sourceWords(JSON.stringify(value).slice(1, -1)),
+            }))}
+            onChange={(source) => controller.setFilters({ source }, 0)}
+          />
+          <FilterField
+            label="Used in"
+            anyLabel="Any conversation or run"
+            placeholder="conversation:<id> or run:<id>"
+            maxLength={220}
+            value={filters.usedIn}
+            options={binding.useOptions ?? []}
+            onChange={(usedIn) => controller.setFilters({ usedIn }, 0)}
+          />
+          <BriefSelect
+            label="Updated"
+            value={filters.updated}
+            onChange={(event) =>
+              controller.setFilters(
+                { updated: event.target.value as MemoryFilters["updated"] },
+                0,
+              )
+            }
+          >
+            <option value="any">Any time</option>
+            <option value="day">Past 24 hours</option>
+            <option value="week">Past 7 days</option>
+            <option value="month">Past 30 days</option>
+          </BriefSelect>
+          <p className="brief-memory-filters-note">
+            {page?.usedIn.state === "unavailable"
+              ? "The Used in filter is not available right now."
+              : "Used in shows where a memory was sent to the AI. Older use may be missing, and it does not mean the AI relied on it."}
+          </p>
+        </div>
       </form>
       <div className="brief-memory-results-line">
         <span role="status" aria-live="polite" aria-atomic="true">
-          Results{" "}
-          <strong>{page ? page.count.matched.toLocaleString() : "—"}</strong>
-          {page && (
-            <span className="brief-memory-count-detail">
-              {page.items.length} shown of {page.count.total.toLocaleString()}{" "}
-              memories
-            </span>
-          )}
+          {page &&
+            `${
+              page.count.matched === page.count.total
+                ? page.count.total.toLocaleString()
+                : `${page.count.matched.toLocaleString()} of ${page.count.total.toLocaleString()}`
+            } ${page.count.total === 1 ? "memory" : "memories"}, newest first`}
         </span>
-        <span className="brief-memory-sort">Recently updated</span>
-        <BriefButton
-          size="sm"
-          variant="secondary"
-          disabled={!changed}
-          onClick={() => controller.clear()}
-        >
-          Clear
-        </BriefButton>
+        {changed && (
+          <button
+            type="button"
+            className="brief-act"
+            data-kind="plain"
+            onClick={() => {
+              controller.clear();
+              searchField.current?.focus();
+            }}
+          >
+            Clear
+          </button>
+        )}
       </div>
       <div
         id={resultsId}
@@ -183,125 +251,119 @@ function ConnectedMemory({ binding }: { binding: MemoryBinding }) {
         aria-busy={read.state === "loading" || loadingMore}
       >
         {read.state === "loading" && (
-          <div className="brief-memory-message" role="status">
+          <div className="brief-page-empty" role="status">
             Searching memory…
-            <div className="brief-memory-skeleton" aria-hidden="true" />
           </div>
         )}
         {read.state === "empty" && (
-          <div className="brief-memory-message">
-            <h2>
+          <div className="brief-page-empty">
+            <Brain aria-hidden="true" />
+            <strong>
               {read.data.count.total
                 ? "No matching memories"
                 : "No memories yet"}
-            </h2>
-            <p>
+            </strong>
+            <span>
               {read.data.count.total
                 ? "Try another search or clear your filters."
-                : "Facts will appear here when memory is available."}
-            </p>
+                : "Facts Pillow learns about you will appear here."}
+            </span>
           </div>
         )}
         {"reason" in read && (
           <div
-            className="brief-memory-message"
+            className="brief-page-empty"
             role={read.state === "error" ? "alert" : "status"}
           >
-            <h2>
+            <CircleAlert aria-hidden="true" />
+            <strong>
               {read.state === "stale"
                 ? "Memory has changed"
                 : read.state === "error"
                   ? "Could not load memory"
                   : "Memory is unavailable"}
-            </h2>
-            <p>{read.reason}</p>
-            <BriefButton onClick={() => void controller.refresh()}>
+            </strong>
+            <span>{read.reason}</span>
+            <button
+              type="button"
+              className="brief-act"
+              onClick={() => void controller.refresh()}
+            >
               Refresh memory
-            </BriefButton>
+            </button>
           </div>
         )}
         {[...groups].map(([label, rows]) => (
           <section
-            className="brief-memory-group"
+            className="brief-group brief-memory-group"
             key={label}
             aria-label={label}
           >
-            <h2>{label}</h2>
-            <ul>
-              {rows.map((row) => (
-                <li key={row.factId}>
-                  <button
-                    type="button"
-                    className="brief-memory-row"
-                    data-fact-id={row.factId}
-                    aria-disabled={!binding.onOpen}
-                    title={
-                      binding.onOpen
-                        ? undefined
-                        : "Memory detail is not connected yet"
-                    }
-                    onClick={() => binding.onOpen?.(row.factId)}
-                  >
-                    <span className="brief-memory-row-body">
-                      <span className="brief-memory-sentence">
+            <h2 className="brief-group-label">{label}</h2>
+            <ul className="brief-list">
+              {rows.map((row) => {
+                const meta = [
+                  row.sourceSummary.labels.map(sourceWords).join(", "),
+                  usedWords(row),
+                  row.scope && `For ${row.scope}`,
+                  row.basis === "inferred" && basisWords(row.basis),
+                  validityWords(row.validity),
+                  row.private && "Private",
+                  label === "Earlier" &&
+                    new Date(row.updatedAt).toLocaleDateString(undefined, {
+                      day: "numeric",
+                      month: "short",
+                    }),
+                ].filter(Boolean);
+                return (
+                  <li key={row.factId}>
+                    <button
+                      type="button"
+                      className="brief-row brief-memory-row"
+                      data-fact-id={row.factId}
+                      aria-disabled={!binding.onOpen}
+                      title={
+                        binding.onOpen
+                          ? undefined
+                          : "Memory detail is not connected yet"
+                      }
+                      onClick={() => binding.onOpen?.(row.factId)}
+                    >
+                      <span className="brief-row-title brief-memory-sentence">
                         {row.sentence}
                       </span>
-                      <span className="brief-memory-meta">
-                        <span>
-                          {row.sourceSummary.labels.map(sourceWords).join(" · ") ||
-                            "Source not recorded"}
+                      {row.status === "contested" && (
+                        <span className="brief-state" data-tone="wait">
+                          Contested
                         </span>
-                        <span>{usageLabel(row)}</span>
+                      )}
+                      <span className="brief-row-meta brief-memory-meta">
+                        {meta.join(" · ")}
                       </span>
-                      <span className="brief-memory-qualification">
-                        {row.scope && <span>Scope: {row.scope}</span>}
-                        <span>{basisWords(row.basis)}</span>
-                        {row.private && <span>Private</span>}
-                        {row.status === "contested" && <span>Contested</span>}
-                        {(row.validity.from !== null ||
-                          row.validity.to !== null) && (
-                          <span>
-                            Valid{" "}
-                            {row.validity.from === null
-                              ? "from an unspecified date"
-                              : new Date(
-                                  row.validity.from,
-                                ).toLocaleDateString()}{" "}
-                            –{" "}
-                            {row.validity.to === null
-                              ? "no end recorded"
-                              : new Date(row.validity.to).toLocaleDateString()}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                    <ArrowRight size={16} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
+                      <ChevronRight aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </section>
         ))}
         {page?.nextCursor && (
           <div className="brief-memory-more">
-            <BriefButton
-              state={loadingMore ? "pending" : "idle"}
-              onClick={() => void controller.loadMore()}
+            <button
+              type="button"
+              className="brief-act"
+              aria-disabled={loadingMore}
+              aria-busy={loadingMore}
+              onClick={() => {
+                if (!loadingMore) void controller.loadMore();
+              }}
             >
               Load more memories
-            </BriefButton>
+            </button>
           </div>
         )}
       </div>
-      {page && (
-        <p className="brief-memory-coverage">
-          {page.usedIn.state === "unavailable"
-            ? "Used in filtering is unavailable without retained supplied evidence. "
-            : ""}
-          Recorded use covers retained provider handoffs, not model reliance or
-          verified outcomes. Older and uninstrumented use may be missing.
-        </p>
-      )}
     </section>
   );
 }

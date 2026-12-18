@@ -1,5 +1,5 @@
 /** Dimensions describe the workspace below its header, not the browser/reading column. */
-export const PEBBLE_SIZE = 58;
+export const PEBBLE_SIZE = 44;
 export const PEBBLE_SPLIT_MIN = 960;
 export function pebbleGeometry(width: number, height: number) {
   const single = width < PEBBLE_SPLIT_MIN;

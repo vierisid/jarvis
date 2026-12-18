@@ -170,6 +170,8 @@ export type ApiContext = {
   /** Optional for old callers; F-01 defaults to no installed or enabled features. */
   briefCapabilities?: BriefCapabilities;
   briefConversations?: BriefConversationProvider;
+  briefAgents?: import('../brief/agents').BriefAgents;
+  briefTurnMemories?: import('../brief/turn-memories').TurnMemories;
   briefAttachments?: import('../brief/attachments').BriefAttachmentProvider;
   briefOpportunityActivation?: import('../brief/opportunity-activation').OpportunityActivation;
   briefGoalMeasurements?: import('../brief/goal-measurements').GoalMeasurements;
@@ -539,7 +541,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
 
   return {
     ...createOpportunityRoutes(json),
-    ...createBriefRoutes(ctx.briefCapabilities ?? createBriefCapabilities(), json, ctx.briefConversations, ctx.briefAttachments, ctx.briefWorkflowComposition, ctx.briefPreparedOpportunities, ctx.briefOpportunityActivation, ctx.briefDecisions, ctx.briefRecommendations, ctx.briefDecisionDocuments, ctx.briefGoalMeasurements, ctx.briefOutcomes, ctx.briefMemoryStream, ctx.briefMemoryUsage, ctx.briefMemoryForget, ctx.briefWorkflowRemoval, ctx.briefWorkflowContext, ctx.briefConnections, ctx.briefProfileSettings, { generation, workspaceId: ctx.workspaceId ?? generation, installMode: () => isHostedInstall(ctx.config) ? 'hosted' : 'self', dashboard: () => hostedDashboardDefault(ctx.config) }),
+    ...createBriefRoutes(ctx.briefCapabilities ?? createBriefCapabilities(), json, ctx.briefConversations, ctx.briefAttachments, ctx.briefWorkflowComposition, ctx.briefPreparedOpportunities, ctx.briefOpportunityActivation, ctx.briefDecisions, ctx.briefRecommendations, ctx.briefDecisionDocuments, ctx.briefGoalMeasurements, ctx.briefOutcomes, ctx.briefMemoryStream, ctx.briefMemoryUsage, ctx.briefMemoryForget, ctx.briefWorkflowRemoval, ctx.briefWorkflowContext, ctx.briefConnections, ctx.briefProfileSettings, { generation, workspaceId: ctx.workspaceId ?? generation, installMode: () => isHostedInstall(ctx.config) ? 'hosted' : 'self', dashboard: () => hostedDashboardDefault(ctx.config) }, ctx.briefAgents, ctx.briefTurnMemories),
     // --- Health ---
     '/api/health': {
       GET: () => json(ctx.healthMonitor.getHealth()),

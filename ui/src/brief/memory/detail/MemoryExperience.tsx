@@ -13,7 +13,6 @@ import {
 } from "../stream/MemoryStreamRoom";
 import { MemoryDetailController } from "./controller";
 import { MemoryDetailRoom } from "./MemoryDetailRoom";
-import { BriefButton } from "../../components/controls";
 export interface MemoryExperienceBinding {
   stream: MemoryBinding;
   detail: MemoryDetailController;
@@ -266,16 +265,22 @@ function ConnectedExperience({
             }
           />
         ) : (
-          <section className="brief-memory-detail">
-            <h1 className="brief-type-room-title">Memory</h1>
-            <p role="status">Memory detail is unavailable here.</p>
-            <BriefButton
-              variant="text"
-              size="sm"
-              onClick={() => shell.navigate({ room: "memory", selection: {} })}
-            >
-              All memories
-            </BriefButton>
+          <section className="brief-page brief-memory-detail">
+            <header className="brief-page-head">
+              <h1>Memory</h1>
+            </header>
+            <div className="brief-page-empty">
+              <strong role="status">Memory detail is unavailable here.</strong>
+              <button
+                type="button"
+                className="brief-act"
+                onClick={() =>
+                  shell.navigate({ room: "memory", selection: {} })
+                }
+              >
+                All memories
+              </button>
+            </div>
           </section>
         ))}
     </div>

@@ -1,0 +1,71 @@
+/* One design for every page beside Agents: one column from the left edge, a small title, and rounded groups of rows.
+ * Pages use these classes and add only what is their own. */
+.brief-root .brief-page { width:100%; max-width:1200px; margin:0; padding:8px 0 48px; box-sizing:border-box; color:var(--brief-ink); font:400 14px/20px var(--brief-sans); }
+/* The bar on the frame names the page, so its own heading is for screen readers. A step inside a page still shows one. */
+.brief-root .brief-page-head { display:flex; align-items:center; gap:12px; margin:0; }
+.brief-root .brief-page-head:has(> :not(h1)), .brief-root .brief-page-head[data-titled="true"] { min-height:32px; margin:0 0 16px; }
+.brief-root .brief-page-head h1 { position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.brief-root .brief-page-head[data-titled="true"] h1 { position:static; flex:1; width:auto; height:auto; min-width:0; overflow:visible; clip-path:none; white-space:normal; font:500 20px/28px var(--brief-sans); letter-spacing:-.01em; color:var(--brief-ink); }
+/* Beside the settings menu the frame names no page, so the heading does. */
+.brief-root .brief-workspace[data-settings="true"] .brief-page-head { min-height:32px; margin:0 0 16px; }
+.brief-root .brief-workspace[data-settings="true"] .brief-page-head h1 { position:static; flex:1; width:auto; height:auto; min-width:0; overflow:visible; clip-path:none; font:500 20px/28px var(--brief-sans); letter-spacing:-.01em; color:var(--brief-ink); }
+.brief-root .brief-page-head > .brief-page-actions { margin-left:auto; }
+.brief-root .brief-page-sub { margin:0 0 20px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-page-actions { display:flex; align-items:center; gap:8px; flex:none; }
+/* On the dark panel a card is lighter than its ground, as on paper it is whiter. */
+.brief-root { --brief-page-card:var(--brief-card); --brief-page-field:color-mix(in srgb,var(--brief-ink) 4%,transparent); }
+:root[data-theme="dark"] .brief-root,:root .brief-root[data-brief-theme="dark"] { --brief-page-card:color-mix(in srgb,var(--brief-ink) 4%,transparent); --brief-page-field:color-mix(in srgb,var(--brief-ink) 6%,transparent); }
+:root .brief-root[data-brief-theme="light"] { --brief-page-card:var(--brief-card); --brief-page-field:color-mix(in srgb,var(--brief-ink) 4%,transparent); }
+/* A field inside a card needs its own ground, or it cannot be seen. */
+.brief-root .brief-page .brief-list .brief-field__surface :is(input,textarea):not(:disabled) { background:var(--brief-page-field); }
+/* Toolbar: 32px search and filters in one line. */
+.brief-root .brief-page-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
+.brief-root .brief-page-search { display:flex; align-items:center; gap:8px; flex:1; min-width:180px; height:32px; padding:0 10px; box-sizing:border-box; border-radius:8px; background:var(--brief-page-card); color:var(--brief-tertiary); }
+.brief-root .brief-page-search input { flex:1; min-width:0; height:100%; padding:0; border:0; outline:0; background:transparent; color:var(--brief-ink); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-page-search:focus-within { box-shadow:0 0 0 2px var(--brief-focus); }
+/* Segments: All / Open / Done. */
+.brief-root .brief-page-tabs { display:inline-flex; gap:2px; margin:0; padding:0; }
+.brief-root .brief-page-tabs button { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; border:0; border-radius:8px; background:transparent; color:var(--brief-secondary); cursor:pointer; font:400 13px/18px var(--brief-sans); transition:background-color 120ms ease,color 120ms ease; }
+.brief-root .brief-page-tabs button:is([aria-pressed="true"],[aria-selected="true"],[aria-current="page"],[aria-current="true"]) { background:color-mix(in srgb,var(--brief-ink) 8%,transparent); color:var(--brief-ink); }
+/* A group: quiet label above one rounded card of rows with hairlines between them. */
+.brief-root .brief-group { margin:0 0 24px; }
+.brief-root .brief-group-label { display:flex; align-items:center; gap:8px; margin:0 0 6px; padding:0 12px; color:var(--brief-secondary); font:400 12px/18px var(--brief-sans); }
+.brief-root .brief-group-label > :last-child:not(:first-child) { margin-left:auto; }
+.brief-root .brief-list { margin:0; padding:0; overflow:hidden; list-style:none; border-radius:12px; background:var(--brief-page-card); }
+.brief-root .brief-list > * + * { border-top:1px solid color-mix(in srgb,var(--brief-ink) 7%,transparent); }
+.brief-root .brief-row { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:8px 12px; box-sizing:border-box; border:0; background:transparent; color:var(--brief-ink); text-align:left; font:400 14px/20px var(--brief-sans); }
+.brief-root :is(button,a).brief-row { cursor:pointer; text-decoration:none; transition:background-color 120ms ease; }
+.brief-root .brief-row > svg { flex:none; width:16px; height:16px; color:var(--brief-tertiary); stroke-width:1.65; }
+.brief-root .brief-row-copy { display:grid; gap:1px; flex:1; min-width:0; }
+.brief-root .brief-row-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:500 14px/20px var(--brief-sans); }
+.brief-root .brief-row-sub { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-row-meta { flex:none; color:var(--brief-tertiary); font:400 12px/16px var(--brief-sans); font-variant-numeric:tabular-nums; }
+/* State: a 6px dot and a word. Never a filled badge. */
+.brief-root .brief-state { display:inline-flex; align-items:center; gap:6px; flex:none; color:var(--brief-secondary); font:400 12px/16px var(--brief-sans); }
+.brief-root .brief-state::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--brief-tertiary); }
+.brief-root .brief-state[data-tone="good"]::before { background:var(--brief-success-text); }
+.brief-root .brief-state[data-tone="busy"]::before { background:var(--brief-running-text); }
+.brief-root .brief-state[data-tone="wait"]::before { background:var(--brief-progress-early); }
+.brief-root .brief-state[data-tone="bad"]::before { background:var(--brief-error-text); }
+/* Buttons: 28px. One primary at most per view; the rest are quiet. */
+.brief-root .brief-act { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:28px; padding:0 10px; border:0; border-radius:8px; background:color-mix(in srgb,var(--brief-ink) 6%,transparent); color:var(--brief-ink); cursor:pointer; white-space:nowrap; font:500 13px/18px var(--brief-sans); transition:background-color 120ms ease; }
+.brief-root .brief-act[data-kind="primary"] { background:var(--brief-ink); color:var(--brief-canvas); }
+.brief-root .brief-act[data-kind="plain"] { background:transparent; color:var(--brief-secondary); }
+.brief-root .brief-act[data-kind="danger"] { background:transparent; color:var(--brief-error-text); }
+.brief-root .brief-act:disabled { opacity:.5; cursor:default; }
+.brief-root .brief-act svg { width:16px; height:16px; stroke-width:1.65; }
+/* Nothing here yet: centred, two lines, at most one button. */
+.brief-root .brief-page-empty { display:grid; justify-items:center; gap:4px; padding:72px 24px; text-align:center; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-page-empty svg { width:20px; height:20px; margin-bottom:8px; color:var(--brief-tertiary); stroke-width:1.65; }
+.brief-root .brief-page-empty strong { color:var(--brief-ink); font:500 14px/20px var(--brief-sans); }
+.brief-root .brief-page-empty .brief-act { margin-top:12px; }
+.brief-root .brief-page-note { margin:0; padding:0 12px; color:var(--brief-tertiary); font:400 12px/18px var(--brief-sans); }
+.brief-root :is(.brief-row,.brief-act,.brief-page-tabs button):focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; }
+@media (hover:hover) {
+  .brief-root :is(button,a).brief-row:hover { background:color-mix(in srgb,var(--brief-ink) 3%,transparent); }
+  .brief-root .brief-act:not(:disabled):hover { background:color-mix(in srgb,var(--brief-ink) 10%,transparent); }
+  .brief-root .brief-act[data-kind="primary"]:not(:disabled):hover { background:color-mix(in srgb,var(--brief-ink) 88%,var(--brief-canvas)); }
+  .brief-root .brief-page-tabs button:hover { color:var(--brief-ink); }
+}
+@media (max-width:699px) { .brief-root .brief-row { flex-wrap:wrap; } }
+@media (prefers-reduced-motion:reduce) { .brief-root :is(.brief-row,.brief-act,.brief-page-tabs button) { transition:none; } }

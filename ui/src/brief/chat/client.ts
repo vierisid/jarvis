@@ -155,6 +155,11 @@ export class BriefConversationClient {
           if (!signal.aborted) for (const conversation of tabs.tabs) this.store.putConversation(conversation);
         }).catch(() => {});
       }
+    } else if (frame.type === 'brief_chat_memory') {
+      for (const listener of this.memoryListeners) listener(id);
+    } else if (frame.type === 'brief_chat_refresh') {
+      // Written outside a turn, such as a fact told on the notch. A sync already on its way brings it too.
+      if (this.subscriptions.has(id) && !this.syncRequests.has(id)) this.sync(id, this.checkpoints.get(id) ?? 0);
     } else if (frame.type === 'brief_chat_sync') {
       const pending = this.syncRequests.get(id);
       if (!pending || frame.id !== pending.id) return true;
@@ -241,6 +246,20 @@ export class BriefConversationClient {
     await this.api.select(id, signal); if (signal.aborted) return;
     this.store.putConversation(conversation, true); this.sync(id, 0);
     await this.attachments.restore(id, signal);
+  });
+  private memoryListeners = new Set<(conversationId: string) => void>();
+  /** Told when a finished turn left something new in memory. */
+  onMemory = (listener: (conversationId: string) => void) => { this.memoryListeners.add(listener); return () => { this.memoryListeners.delete(listener); }; };
+  listMemories = async (id: string) => this.state.mode === 'scoped' && this.api.memories ? this.api.memories(id, this.lifetime.signal) : [];
+  listAgents = async () => this.state.mode === 'scoped' && this.api.agents ? this.api.agents(this.lifetime.signal) : [];
+  /** Selects a named agent's own conversation. The backend makes it the first time and reopens it after that. */
+  openAgent = (agentId: string) => this.mutate(async signal => {
+    if (!this.api.openAgent) throw new Error('Agent chats are not available on this backend.');
+    const conversation = await this.api.openAgent(agentId, signal), id = conversation.conversationId;
+    if (signal.aborted) throw new Error('Conversation opening interrupted.');
+    this.store.putConversation(conversation, true);
+    if (!this.subscriptions.has(id)) { this.sync(id, this.checkpoints.get(id) ?? 0); await this.attachments.restore(id, signal); }
+    return id;
   });
   async loadOlder(id: string) {
     const chat = this.store.getSnapshot().conversations[id];

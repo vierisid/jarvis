@@ -1,21 +1,21 @@
 /* Approved native Figma UI-01/02/03/06. Scoped to Brief; v2 tokens stay intact. */
 .brief-root {
-  --brief-canvas: #FAFBFC;
+  --brief-canvas: #F5F5F6;
   --brief-card: #FFFFFF;
-  --brief-card-edge: #E2E7EC;
-  --brief-recessed: #EFF2F5;
-  --brief-soft: #F6F8FA;
-  --brief-ink: #13161A;
-  --brief-secondary: #535B63;
-  --brief-tertiary: #677077;
-  --brief-selected: #EDF1F5;
-  --brief-field-edge: #CBD3DB;
+  --brief-card-edge: #E3E3E6;
+  --brief-recessed: #E8E8EB;
+  --brief-soft: #F5F5F6;
+  --brief-ink: #141414;
+  --brief-secondary: #55555A;
+  --brief-tertiary: #6B6B70;
+  --brief-selected: #E8E8EB;
+  --brief-field-edge: #CFCFD4;
   --brief-focus: #1E5FD8;
   --brief-progress-near: #B84A48;
   --brief-progress-early: #EAA40E;
   --brief-progress-middle: #2D78FF;
   --brief-progress-complete: #2FA45E;
-  --brief-progress-remaining: #DEE5EB;
+  --brief-progress-remaining: #E0E0E4;
   --brief-positive: #1F7A43;
   --brief-attention-text: #8A6206;
   --brief-attention-surface: #FFF8E7;
@@ -26,33 +26,33 @@
   --brief-error-text: #B84A48;
   --brief-error-surface: #FFF5F3;
   --brief-paper: #FFFFFF;
-  --brief-paper-edge: #C4CDD6;
-  --brief-paper-backing: #EDF1F5;
-  --brief-paper-shadow: #2635451A;
+  --brief-paper-edge: #CFCFD4;
+  --brief-paper-backing: #E8E8EB;
+  --brief-paper-shadow: #1414141A;
   --brief-menu: #FFFFFF;
-  --brief-menu-edge: #D7DEE5;
-  --brief-menu-shadow: #2635451F;
-  --brief-stack-near: #F6F8FA;
-  --brief-stack-far: #EDF1F5;
+  --brief-menu-edge: #E0E0E4;
+  --brief-menu-shadow: #1414141F;
+  --brief-stack-near: #F5F5F6;
+  --brief-stack-far: #E8E8EB;
 }
 
 :root[data-theme="dark"] .brief-root {
-  --brief-canvas: #121417;
-  --brief-card: #1A1D22;
-  --brief-card-edge: #272C33;
-  --brief-recessed: #16191E;
-  --brief-soft: #1E2128;
-  --brief-ink: #EEF1F4;
-  --brief-secondary: #A4ABB3;
-  --brief-tertiary: #8A919A;
-  --brief-selected: #222831;
-  --brief-field-edge: #3A424D;
+  --brief-canvas: #141414;
+  --brief-card: #212121;
+  --brief-card-edge: #2A2A2A;
+  --brief-recessed: #0D0D0D;
+  --brief-soft: #141414;
+  --brief-ink: #F5F5F6;
+  --brief-secondary: #B4B4B8;
+  --brief-tertiary: #979797;
+  --brief-selected: #2A2A2A;
+  --brief-field-edge: #3D3D40;
   --brief-focus: #6FA4FF;
   --brief-progress-near: #FF6A5C;
   --brief-progress-early: #EAA40E;
   --brief-progress-middle: #6FA4FF;
   --brief-progress-complete: #52C97F;
-  --brief-progress-remaining: #2A3038;
+  --brief-progress-remaining: #333335;
   --brief-positive: #52C97F;
   --brief-attention-text: #F0B53C;
   --brief-attention-surface: #2B2418;
@@ -62,34 +62,34 @@
   --brief-running-surface: #1A263B;
   --brief-error-text: #FF6A5C;
   --brief-error-surface: #321F20;
-  --brief-paper: #272C34;
-  --brief-paper-edge: #424B58;
-  --brief-paper-backing: #20252C;
-  --brief-paper-shadow: #080B1047;
-  --brief-menu: #272C34;
-  --brief-menu-edge: #424B58;
-  --brief-menu-shadow: #080B1052;
-  --brief-stack-near: #171B21;
-  --brief-stack-far: #14181E;
+  --brief-paper: #242424;
+  --brief-paper-edge: #3D3D40;
+  --brief-paper-backing: #1C1C1C;
+  --brief-paper-shadow: #00000047;
+  --brief-menu: #242424;
+  --brief-menu-edge: #333335;
+  --brief-menu-shadow: #00000073;
+  --brief-stack-near: #1A1A1A;
+  --brief-stack-far: #101010;
 }
 
 :root .brief-root[data-brief-theme="light"] {
-  --brief-canvas: #FAFBFC;
+  --brief-canvas: #F5F5F6;
   --brief-card: #FFFFFF;
-  --brief-card-edge: #E2E7EC;
-  --brief-recessed: #EFF2F5;
-  --brief-soft: #F6F8FA;
-  --brief-ink: #13161A;
-  --brief-secondary: #535B63;
-  --brief-tertiary: #677077;
-  --brief-selected: #EDF1F5;
-  --brief-field-edge: #CBD3DB;
+  --brief-card-edge: #E3E3E6;
+  --brief-recessed: #E8E8EB;
+  --brief-soft: #F5F5F6;
+  --brief-ink: #141414;
+  --brief-secondary: #55555A;
+  --brief-tertiary: #6B6B70;
+  --brief-selected: #E8E8EB;
+  --brief-field-edge: #CFCFD4;
   --brief-focus: #1E5FD8;
   --brief-progress-near: #B84A48;
   --brief-progress-early: #EAA40E;
   --brief-progress-middle: #2D78FF;
   --brief-progress-complete: #2FA45E;
-  --brief-progress-remaining: #DEE5EB;
+  --brief-progress-remaining: #E0E0E4;
   --brief-positive: #1F7A43;
   --brief-attention-text: #8A6206;
   --brief-attention-surface: #FFF8E7;
@@ -100,33 +100,33 @@
   --brief-error-text: #B84A48;
   --brief-error-surface: #FFF5F3;
   --brief-paper: #FFFFFF;
-  --brief-paper-edge: #C4CDD6;
-  --brief-paper-backing: #EDF1F5;
-  --brief-paper-shadow: #2635451A;
+  --brief-paper-edge: #CFCFD4;
+  --brief-paper-backing: #E8E8EB;
+  --brief-paper-shadow: #1414141A;
   --brief-menu: #FFFFFF;
-  --brief-menu-edge: #D7DEE5;
-  --brief-menu-shadow: #2635451F;
-  --brief-stack-near: #F6F8FA;
-  --brief-stack-far: #EDF1F5;
+  --brief-menu-edge: #E0E0E4;
+  --brief-menu-shadow: #1414141F;
+  --brief-stack-near: #F5F5F6;
+  --brief-stack-far: #E8E8EB;
 }
 
 :root .brief-root[data-brief-theme="dark"] {
-  --brief-canvas: #121417;
-  --brief-card: #1A1D22;
-  --brief-card-edge: #272C33;
-  --brief-recessed: #16191E;
-  --brief-soft: #1E2128;
-  --brief-ink: #EEF1F4;
-  --brief-secondary: #A4ABB3;
-  --brief-tertiary: #8A919A;
-  --brief-selected: #222831;
-  --brief-field-edge: #3A424D;
+  --brief-canvas: #141414;
+  --brief-card: #212121;
+  --brief-card-edge: #2A2A2A;
+  --brief-recessed: #0D0D0D;
+  --brief-soft: #141414;
+  --brief-ink: #F5F5F6;
+  --brief-secondary: #B4B4B8;
+  --brief-tertiary: #979797;
+  --brief-selected: #2A2A2A;
+  --brief-field-edge: #3D3D40;
   --brief-focus: #6FA4FF;
   --brief-progress-near: #FF6A5C;
   --brief-progress-early: #EAA40E;
   --brief-progress-middle: #6FA4FF;
   --brief-progress-complete: #52C97F;
-  --brief-progress-remaining: #2A3038;
+  --brief-progress-remaining: #333335;
   --brief-positive: #52C97F;
   --brief-attention-text: #F0B53C;
   --brief-attention-surface: #2B2418;
@@ -136,26 +136,26 @@
   --brief-running-surface: #1A263B;
   --brief-error-text: #FF6A5C;
   --brief-error-surface: #321F20;
-  --brief-paper: #272C34;
-  --brief-paper-edge: #424B58;
-  --brief-paper-backing: #20252C;
-  --brief-paper-shadow: #080B1047;
-  --brief-menu: #272C34;
-  --brief-menu-edge: #424B58;
-  --brief-menu-shadow: #080B1052;
-  --brief-stack-near: #171B21;
-  --brief-stack-far: #14181E;
+  --brief-paper: #242424;
+  --brief-paper-edge: #3D3D40;
+  --brief-paper-backing: #1C1C1C;
+  --brief-paper-shadow: #00000047;
+  --brief-menu: #242424;
+  --brief-menu-edge: #333335;
+  --brief-menu-shadow: #00000073;
+  --brief-stack-near: #1A1A1A;
+  --brief-stack-far: #101010;
 }
 
 .brief-root {
   --brief-sans: var(--sans);
   --brief-mono: var(--mono);
-  --brief-corner-card: 14px 0 14px 14px;
-  --brief-corner-outcome: 16px 0 16px 16px;
-  --brief-corner-paper: 12px 0 12px 12px;
-  --brief-corner-menu: 10px 0 10px 10px;
-  --brief-corner-control: 9px 0 9px 9px;
-  --brief-corner-segment: 2px 0 2px 2px;
+  --brief-corner-card: 14px;
+  --brief-corner-outcome: 16px;
+  --brief-corner-paper: 12px;
+  --brief-corner-menu: 10px;
+  --brief-corner-control: 9px;
+  --brief-corner-segment: 2px;
   /* Compatibility for D-01's wrappers only, inherited inside this root. */
   --bg: var(--brief-canvas); --raise: var(--brief-card);
   --panel: var(--brief-recessed); --panel2: var(--brief-soft);
@@ -256,6 +256,10 @@
 .brief-root .brief-brand { display:inline-grid; width:148.55px; max-width:100%; vertical-align:middle; }
 .brief-root .brief-brand img { grid-area:1/1; display:block; width:100%; height:auto; }
 .brief-root .brief-brand__dark { visibility:hidden; }
+/* The mark alone, cropped from the lockup at any size: set --mark on the element. */
+.brief-root .brief-mark { --mark:30px; position:relative; display:block; flex:none; width:var(--mark); height:var(--mark); overflow:hidden; }
+.brief-root .brief-mark .brief-brand { position:absolute; display:grid; width:calc(var(--mark) * 4.6873); height:calc(var(--mark) * 1.268); max-width:none; left:calc(var(--mark) * -0.134); top:calc(var(--mark) * -0.134); }
+.brief-root .brief-mark .brief-brand img { width:100%; height:100%; max-width:none; }
 :root[data-theme="dark"] .brief-root .brief-brand__light { visibility:hidden; }
 :root[data-theme="dark"] .brief-root .brief-brand__dark { visibility:visible; }
 :root .brief-root[data-brief-theme="light"] .brief-brand__light { visibility:visible; }

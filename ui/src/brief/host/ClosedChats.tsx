@@ -1,3 +1,5 @@
+import { History } from 'lucide-react';
+import { BriefTooltip } from '../components/controls';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { BriefConversation } from '../../../../src/brief/contracts';
 import type { BriefConversationClient } from '../chat/client';
@@ -43,7 +45,11 @@ export function ClosedChats({ client, openIds, busy }: {
     finally { lock.current = false; if (mounted.current) setPending(null); }
   }
   return <div className="brief-closed-chats">
-    <button type="button" ref={trigger} aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>Reopen a closed chat</button>
+    <BriefTooltip label="Reopen a closed chat" disabled={expanded}>
+      <button type="button" className="brief-closed-chats-trigger" ref={trigger} aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
+        <History size={16} strokeWidth={1.6} aria-hidden="true" /><span className="brief-sr-only">Reopen a closed chat</span>
+      </button>
+    </BriefTooltip>
     {expanded && <section id={id} aria-label="Closed chats" aria-busy={loading}>
       <p>Reopen a chat to continue where you left off.</p>
       <ul>{rows.map(row => <li key={row.conversationId}><button type="button" disabled={busy || pending !== null}

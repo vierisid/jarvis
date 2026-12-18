@@ -41,6 +41,11 @@ export function createDashboardOwner(initial: HostDescriptor, ports: {
 }) {
   let descriptor = initial, retired = false, devices: SidecarInfo[] | null = null;
   const dirty = new Set<string>();
+  /** The last edit saved or discarded also takes down the message that asked for it. */
+  const setWorkflowDirty = (key: string, value: boolean) => {
+    if (value) { dirty.add(key); return; }
+    if (dirty.delete(key) && !dirty.size) ports.explain('');
+  };
   // A session that ends while there are unsaved edits must not take the page, and the edits, with it:
   // the owner stays up so they stay on screen, and the page says to sign in again. Retiring
   // (the reconnect page) waits until nothing unsaved is left.
@@ -77,7 +82,7 @@ export function createDashboardOwner(initial: HostDescriptor, ports: {
   } });
   const chat = new BriefConversationClient(conversationApi(transport.request), ports.storage, attachmentApi(transport.request));
   const workflow = createWorkflowRooms({ scopeId: initial.scopeId, transport, capabilities, storage: ports.storage,
-    dirty: (key, value) => { if (value) dirty.add(key); else dirty.delete(key); }, runInput: ports.runInput, confirm: ports.confirm });
+    dirty: (key, value) => setWorkflowDirty(key, value), runInput: ports.runInput, confirm: ports.confirm });
   account = createAccountRooms({ scopeId: initial.scopeId, transport, capabilities, storage: ports.storage,
     navigate: destinationPort(navigation).navigate, replayTutorial: ports.replayTutorial, ...device,
     openSetup(action, rowId) {
@@ -120,7 +125,7 @@ export function createDashboardOwner(initial: HostDescriptor, ports: {
     hasUnsaved,
     /** The session ended while edits were unsaved; see `unauthorized`. */
     sessionEnded: () => ended && !retired,
-    setWorkflowDirty: (key: string, value: boolean) => { if (value) dirty.add(key); else { const existed = dirty.delete(key); if (existed && !dirty.size) ports.explain(''); } },
+    setWorkflowDirty,
     active: () => !retired,
     devices: () => devices?.filter(device => device.connected) ?? [],
   };

@@ -14,7 +14,7 @@ const settings = (settingsTab: SettingsTab) => ({ ...room("settings"), settingsT
 /** Explicit compatibility inventory. Opening a destination never performs its action. */
 export const DESTINATIONS = {
   authority: { label: "Authority", owner: "D-28 / AuthorityRoom", room: "authority", legacy: room("authority") },
-  connections: { label: "Connected workspace", owner: "D-27 / F-22", room: "connected-workspace", legacy: room("tools") },
+  connections: { label: "Connections", owner: "D-27 / F-22", room: "connected-workspace", legacy: room("tools") },
   profile: { label: "Profile", owner: "D-29 / ProfileTab", room: "profile", legacy: settings("profile") },
   // The subscription page. LEGACY_ROOMS billing -> usage (release-route.ts) only reverses the usage alias for rollback.
   billing: { label: "Billing", owner: "D-31 / BillingTab", room: "billing", legacy: settings("billing") },

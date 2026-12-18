@@ -302,7 +302,7 @@ test("the list says before any switch that pausing stops queued and waiting runs
 });
 const field = (label: string) =>
   Array.from(
-    host.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select"),
+    host.querySelectorAll<HTMLInputElement>("input"),
   ).find(
     (e) => host.querySelector(`label[for="${e.id}"]`)?.textContent === label,
   )!;
@@ -318,11 +318,12 @@ async function type(label: string, value: string) {
   });
 }
 async function pick(label: string, value: string) {
-  const el = field(label) as HTMLSelectElement;
-  await React.act(async () => {
-    el.value = value;
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  const group = host.querySelector(`[role="group"][aria-label="${label}"]`)!;
+  const option = Array.from(group.querySelectorAll("button")).find(
+    (b) => b.textContent?.toLowerCase() === value,
+  )!;
+  await React.act(async () => option.click());
+  expect(option.getAttribute("aria-pressed")).toBe("true");
 }
 const rowNames = () =>
   Array.from(host.querySelectorAll(".brief-management-open")).map(

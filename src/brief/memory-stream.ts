@@ -300,6 +300,13 @@ export class MemoryStream {
       return { state: 'unavailable', reason: e instanceof CapacityError ? 'capacity_exceeded' : 'provider_unavailable' };
     }
   }
+  /** The sentence of each fact this page would show now, by id. A hidden, forgotten or superseded fact has none. */
+  sentences(ids: readonly string[]): Map<string, string> {
+    if (!ids.length || this.readiness() !== 'ready') return new Map();
+    const hidden = new Set(this.hiddenIds(Number.MAX_SAFE_INTEGER));
+    return new Map(this.items(ids.filter(id => !hidden.has(id)), { byFact: null, usedIn: { state: 'unavailable', reason: 'no_supplied_evidence' }, fingerprint: '' })
+      .filter(item => item.status !== 'superseded').map(item => [item.factId, item.sentence]));
+  }
   detail(id: string, history = false) {
     memoryFactId(id);
     if (this.readiness() !== 'ready') return { state: 'unavailable' as const };

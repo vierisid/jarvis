@@ -1,6 +1,7 @@
 import { confirmDialog } from '../../v2/ui/ConfirmDialog';
 import { inputDialog } from './InputDialog';
 import React, { useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { AppWindow, Bell, ChevronDown, Globe, ListChecks, Mail, RotateCcw, ShieldCheck } from 'lucide-react';
 import { NeedsYouContext, askedAt, isHeldNote, isInProgress, pendingByWorkflow, plainDecisionTitle, relativeTime, siblingNote, useOtherDecisions, workflowLabel } from './needs-you';
 import type { QueuedDecision, DecisionAction } from '../../../../src/brief/decision-contracts';
 import { isBriefCapabilityEnabled } from '../../../../src/brief/capabilities';
@@ -44,6 +45,26 @@ export function browserCardTitle(r: Pick<QueuedDecision, 'review'>): { heading: 
 
 /** Only a card that can still be allowed asks for permission; an allowed, expired or unknown one shows its state. */
 const asksPermission = (row: QueuedDecision) => row.kind === 'permission' && row.supportedActions.includes('approve_permission');
+/** One plain word or two for where a request stands. An unlisted state keeps its own name, never a guess. */
+const STATE_WORDS: Record<string, string> = { proposed: 'Suggested', pending: 'Waiting', deferred: 'Set aside', dispatching: 'Being carried out',
+  running: 'In progress', failed: 'Failed', blocked: 'Blocked', expired: 'Expired', verified: 'Done', committed: 'Done', unknown: 'Result not known' };
+function decisionState(row: QueuedDecision): { word: string; tone?: string } {
+  if (row.supportedActions.includes('mark_done')) return { word: 'Accepted', tone: 'busy' };
+  if (row.supportedActions.some(a => a !== 'inspect')) return { word: 'Needs your answer', tone: 'wait' };
+  if (isInProgress(row)) return { word: 'In progress', tone: 'busy' };
+  const word = STATE_WORDS[row.state] ?? row.state.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
+  return { word, tone: word === 'Failed' || word === 'Blocked' ? 'bad' : word === 'Done' ? 'good' : undefined };
+}
+function decisionIcon(row: QueuedDecision) {
+  const tool = row.review?.toolName ?? '';
+  if (tool.startsWith('browser_')) return Globe;
+  if (tool.startsWith('desktop_')) return AppWindow;
+  if (tool === 'workflow_notify') return Bell;
+  if (/mail/i.test(tool)) return Mail;
+  return row.kind === 'intent' ? ListChecks : row.kind === 'recovery' ? RotateCcw : ShieldCheck;
+}
+/** A reason that only says "approval required" tells the reader nothing the row does not. */
+const addsReason = (row: QueuedDecision) => !!row.review?.reason && row.review.reason !== row.title && !/^(approval|permission) required\.?$/i.test(row.review.reason);
 /** Non-document F12 decisions retain their own action and result contract. */
 /** What a link names that is not in the list: never another request's Grant/Deny. */
 export const REQUEST_GONE = 'This request was already answered or no longer exists.';
@@ -57,11 +78,12 @@ export function PendingDecisions({ http, read, enabled, changed, selection, else
   const source = shared ? { rows: shared.others, failed: shared.failed, reload: shared.reload, clear: shared.clear } : own;
   const rows = source.rows;
   const [message, setMessage] = useState(''), [pending, setPending] = useState(false);
+  const [folded, setFolded] = useState<string | null>(null);
   const [selected, select] = useState<string | null>(null), [chosenFor, setChosenFor] = useState<string>();
   // A link names its request until the founder picks one on purpose.
   const named = selection && chosenFor !== selection ? 'approval:' + selection : null;
   // Once the route drops the id, a later link to the same request names it again.
-  useEffect(() => { if (!selection) setChosenFor(undefined); }, [selection]);
+  useEffect(() => { if (!selection) setChosenFor(undefined); else setFolded(null); }, [selection]);
   // null while loading or failed: an unknown permission list is not an empty one.
   // Held runs (a workflow's runs waiting behind its card limit) are a note, not decisions: never counted.
   useEffect(() => { onCount?.(enabled ? rows ? rows.filter(r => !isHeldNote(r)).length : null : 0); }, [rows, enabled, onCount]);
@@ -97,73 +119,79 @@ export function PendingDecisions({ http, read, enabled, changed, selection, else
     ?? asking.find(r => r.supportedActions.some(a => a !== 'inspect')) ?? asking[0] ?? running[0];
   const gone = !!named && !!rows && !row && !elsewhere;
   const release = () => { if (selection) { setChosenFor(selection); navigate?.({ room: 'needs-you', selection: {} }); } };
-  const choose = (id: string) => { select(id); release(); };
+  const choose = (id: string) => { setFolded(null); select(id); release(); };
   const title = (r: QueuedDecision) => browserCardTitle(r)?.heading ?? plainDecisionTitle(r);
   const actions = row?.supportedActions.filter(a => a !== 'inspect') ?? [];
   const primary = actions.find(a => ['approve_permission', 'accept_intent', 'execute_once', 'mark_done'].includes(a));
   const repeats = pendingByWorkflow(asking);
-  const choice = (item: QueuedDecision) => {
-    const at = askedAt(item), note = isInProgress(item) ? null : siblingNote(item.review?.workflowName ? repeats.get(item.review.workflowName) : undefined);
-    return <button key={item.decisionId} className="brief-decision-choice" type="button"
-      aria-pressed={item.decisionId === row?.decisionId} disabled={pending} onClick={() => choose(item.decisionId)}>
-      <span><strong>{title(item)}</strong></span>
-      <span className="brief-decision-recipient">{workflowLabel(item)}{at ? <> · <time dateTime={new Date(at).toISOString()}>{relativeTime(at)}</time></> : null}</span>
-      <span className="brief-decision-hint">{item.awarenessHeld ? 'Held while screen awareness is off.' : browserCardTitle(item)?.kind ?? (isInProgress(item) ? 'Approved. Waiting for the workflow to run it.' : asksPermission(item) ? 'Your permission is needed to continue.' : item.state.replaceAll('_', ' '))}</span>
-      {note && <span className="brief-decision-recipient">{note}</span>}
-      <small>{item.decisionId === row?.decisionId ? 'Selected' : 'Review request'}</small>
-    </button>;
-  };
-  return <section className="brief-host-pending" aria-label="Other decisions">
-    {gone && <p role="status">{REQUEST_GONE}</p>}
-    {!!asks.length && <div className="brief-decisions-grid">
-      <div ref={list as React.RefObject<HTMLDivElement>} className="brief-decision-groups">
-        {!!asking.length && <nav className="brief-decision-list" aria-label="Requests to review">{asking.map(choice)}</nav>}
-        {!!running.length && <section className="brief-decision-inprogress">
-          <h3 className="brief-decision-group-title">In progress ({running.length})</h3>
-          <nav className="brief-decision-list" aria-label="In progress">{running.map(choice)}</nav></section>}
+  const details = (item: QueuedDecision) => {
+    const review = item.review, card = browserCardTitle(item);
+    return <article className="brief-decision-detail" aria-label={title(item)}>
+      <div className="brief-decision-document">
+        {card && card.kind !== card.heading && <p className="brief-decision-subtitle">{card.kind}</p>}
+        {item.awarenessHeld && <p role="note">{item.awarenessHeld}</p>}
+        {card && item.title !== card.heading && <p>{item.title}</p>}
+        {isInProgress(item) ? <p>Approved. Waiting for the workflow to run it.</p>
+          : !actions.length && <p>There is nothing to answer here.</p>}
+        {review && <dl className="brief-decision-options">
+          {review.message !== undefined && <div><dt>Message</dt><dd className="brief-decision-text">{review.message}</dd></div>}
+          {review.message !== undefined && <div><dt>Destination</dt><dd>{review.channels?.join(', ')}
+            {review.fallback === 'desktop' && <><br />If no dashboard is open: desktop notification</>}</dd></div>}
+          {review.origin && <div><dt>Website</dt><dd>{review.origin}</dd></div>}
+          {review.element && <div><dt>Element</dt><dd>{review.element}</dd></div>}
+          {(review.computer || review.target) && <div><dt>Computer</dt><dd>{review.computer || review.target}</dd></div>}
+          {review.window && <div><dt>Window</dt><dd>{review.window}</dd></div>}
+          {review.requestedAt != null && <div><dt>Run started</dt><dd><time dateTime={new Date(review.requestedAt).toISOString()}>{new Date(review.requestedAt).toLocaleString()}</time></dd></div>}
+        </dl>}
+        {review?.values && review.values.length > 0 && <><h3>Values</h3>
+          <dl className="brief-decision-options">{review.values.map(v => <div key={v.name}>
+            <dt>{v.name}{v.source === 'run_data' ? ' (from run data)' : v.source === 'agent' ? ' (chosen by the agent)' : ''}</dt>
+            <dd className="brief-decision-text">{v.value}</dd></div>)}</dl></>}
+        {review?.action && review.action.fields.length > 0 && <><h3>What will happen</h3>
+          {/* Values are the run's text: each in its own field, a body framed as quoted text, so none can read as the card's own words. */}
+          <dl className="brief-decision-options brief-decision-action">{review.action.fields.map((f, i) => <div key={`${f.label}-${i}`}>
+            <dt>{f.label}{f.cut ? (f.text ? ' (beginning only)' : ' (shortened)') : ''}</dt>
+            <dd className={f.text ? 'brief-decision-quoted' : undefined}>{f.value}</dd></div>)}</dl>
+          {review.action.more > 0 && <p>{review.action.more} more {review.action.more === 1 ? 'field is' : 'fields are'} not shown.</p>}</>}
+        {review?.toolName.startsWith('browser_') && <p>The browser uses a separate Pillow profile. If the site asks you to sign in, complete sign-in in that browser before starting a new run.</p>}
+        {asksPermission(item) && <p>Allowing this request does not change your Authority settings or confirm that the workflow has completed.</p>}
+        {addsReason(item) && <details className="brief-decision-more"><summary>Request details</summary><p>{review!.reason}</p></details>}
       </div>
-      {row && <article className="brief-decision-paper" aria-label="Selected request">
-        <header className="brief-decision-title"><h2 className="brief-type-hero-heading">{title(row)}</h2>
-          {browserCardTitle(row) && <p className="brief-decision-subtitle">{browserCardTitle(row)!.kind}</p>}
-          <span className="brief-decision-badge">{actions.includes('mark_done') ? 'Accepted' : actions.length ? 'Needs your review' : isInProgress(row) ? 'In progress' : row.state.replaceAll('_', ' ')}</span></header>
-        <div className="brief-decision-context"><span>{workflowLabel(row)}{askedAt(row) ? <> · <time dateTime={new Date(askedAt(row)!).toISOString()}>{relativeTime(askedAt(row)!)}</time></> : null}</span>
-          {row.run && navigate && <BriefButton size="sm" onClick={() => navigate({ room: 'workflow-runs', selection: { flowId: row.run!.flowId, versionId: row.run!.versionId, runId: row.run!.runId } })}>Open workflow</BriefButton>}</div>
-        <div className="brief-decision-document">
-          {row.review?.requestedAt != null && <p><strong>Run started</strong><br /><time dateTime={new Date(row.review.requestedAt).toISOString()}>{new Date(row.review.requestedAt).toLocaleString()}</time></p>}
-          {row.review?.message !== undefined && <><p><strong>Message</strong></p><p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{row.review.message}</p>
-            <p><strong>Destination</strong><br />{row.review.channels?.join(', ')}
-              {row.review.fallback === 'desktop' && <><br />If no dashboard is open: desktop notification</>}</p></>}
-          {row.review?.origin && <p><strong>Website</strong><br />{row.review.origin}</p>}
-          {row.review?.element && <p><strong>Element</strong><br />{row.review.element}</p>}
-          {row.review?.computer ? <p><strong>Computer</strong><br />{row.review.computer}</p>
-            : row.review?.target && <p><strong>Computer</strong><br />{row.review.target}</p>}
-          {row.review?.window && <p><strong>Window</strong><br />{row.review.window}</p>}
-          {row.review?.values && row.review.values.length > 0 && <><p><strong>Values</strong></p>
-            <dl className="brief-decision-values">{row.review.values.map(v => <React.Fragment key={v.name}>
-              <dt>{v.name}{v.source === 'run_data' ? ' (from run data)' : v.source === 'agent' ? ' (chosen by the agent)' : ''}</dt>
-              <dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{v.value}</dd></React.Fragment>)}</dl></>}
-          {row.review?.action && row.review.action.fields.length > 0 && <><p><strong>What will happen</strong></p>
-            {/* Values are the run's text: each in its own field, a body framed as quoted text, so none can read as the card's own words. */}
-            <dl className="brief-decision-values brief-decision-action">{row.review.action.fields.map((f, i) => <React.Fragment key={`${f.label}-${i}`}>
-              <dt>{f.label}{f.cut ? (f.text ? ' (beginning only)' : ' (shortened)') : ''}</dt>
-              <dd className={f.text ? 'brief-decision-quoted' : undefined} style={{ whiteSpace: f.text ? 'pre-wrap' : undefined, overflowWrap: 'anywhere' }}>{f.value}</dd></React.Fragment>)}</dl>
-            {row.review.action.more > 0 && <p>{row.review.action.more} more {row.review.action.more === 1 ? 'field is' : 'fields are'} not shown.</p>}</>}
-          {row.awarenessHeld && <p role="note"><strong>{row.awarenessHeld}</strong></p>}
-          <p>{asksPermission(row) ? 'Pillow needs your permission for this action before it can continue.' : plainDecisionTitle(row)}</p>
-          {browserCardTitle(row) && <p>{row.title}</p>}
-          {row.review?.toolName.startsWith('browser_') && <p>The browser uses a separate Pillow profile. If the site asks you to sign in, complete sign-in in that browser before starting a new run.</p>}
-          {asksPermission(row) && <p>Allowing this request does not change your Authority settings or confirm that the workflow has completed.</p>}
-          <details className="brief-host-request-details"><summary>Request details</summary>{!browserCardTitle(row) && <p>{plainDecisionTitle(row)}</p>}
-            {row.review?.reason && row.review.reason !== row.title && <p>{row.review.reason}</p>}</details>
-        </div>
-        <footer className="brief-decision-bottom"><div className="brief-decision-actions">
-          {[...actions.filter(a => a !== primary), ...(primary ? [primary] : [])].map(action => <BriefButton key={action}
-            variant={action === primary ? 'primary' : 'ghost'} disabled={pending} onClick={() => void act(row, action)}>{labels[action]}</BriefButton>)}
-        </div></footer>
-      </article>}
-    </div>}
-    {held.map(item => <p key={item.decisionId} className="brief-decision-hint">{item.title}</p>)}
-    {message && <p role="status">{message}</p>}{rows === null && <BriefButton disabled={pending} onClick={source.reload}>Recheck decisions</BriefButton>}
+      {(actions.length > 0 || (item.run && navigate)) && <div className="brief-decision-actions">
+        {[...(primary ? [primary] : []), ...actions.filter(a => a !== primary)].map(action => <button key={action} type="button" className="brief-act"
+          data-kind={action === primary ? 'primary' : undefined} disabled={pending} onClick={() => void act(item, action)}>{labels[action]}</button>)}
+        <span className="brief-decision-gap" />
+        {item.run && navigate && <button type="button" className="brief-act" data-kind="plain" onClick={() => navigate({ room: 'workflow-runs', selection: { flowId: item.run!.flowId, versionId: item.run!.versionId, runId: item.run!.runId } })}>Open workflow</button>}
+      </div>}
+    </article>;
+  };
+  const line = (item: QueuedDecision) => {
+    const at = askedAt(item), note = isInProgress(item) ? null : siblingNote(item.review?.workflowName ? repeats.get(item.review.workflowName) : undefined);
+    const open = item.decisionId === row?.decisionId && item.decisionId !== folded, state = decisionState(item), Icon = decisionIcon(item);
+    return <li key={item.decisionId}>
+      <button className="brief-row brief-decision-choice" type="button" aria-pressed={open} aria-expanded={open} disabled={pending}
+        onClick={() => open ? setFolded(item.decisionId) : choose(item.decisionId)}>
+        <Icon aria-hidden="true" />
+        <span className="brief-row-copy">
+          <span className="brief-row-title">{title(item)}</span>
+          <span className="brief-row-sub">{workflowLabel(item)}{at ? <> · <time dateTime={new Date(at).toISOString()}>{relativeTime(at)}</time></> : null}</span>
+          {item.awarenessHeld && <span className="brief-row-sub brief-decision-hint">Held while screen awareness is off.</span>}
+          {note && <span className="brief-row-sub">{note}</span>}
+        </span>
+        <span className="brief-state" data-tone={state.tone}>{state.word}</span>
+        <ChevronDown className="brief-decision-chevron" aria-hidden="true" />
+      </button>
+      {open && details(item)}
+    </li>;
+  };
+  return <section ref={list} className="brief-decision-inbox" aria-label="Other decisions">
+    {gone && <p className="brief-decision-notice" role="status">{REQUEST_GONE}</p>}
+    {!!asking.length && <div className="brief-group"><ul className="brief-list" aria-label="Requests to review">{asking.map(line)}</ul></div>}
+    {!!running.length && <div className="brief-group"><h2 className="brief-group-label">In progress</h2>
+      <ul className="brief-list" aria-label="In progress">{running.map(line)}</ul></div>}
+    {held.map(item => <p key={item.decisionId} className="brief-page-note">{item.title}</p>)}
+    {message && <p className="brief-decision-notice" role="status">{message}</p>}
+    {rows === null && <button type="button" className="brief-act" disabled={pending} onClick={source.reload}>Recheck decisions</button>}
   </section>;
 }
 /** F19 deletes only after a fresh scoped revision and explicit local confirmation. */
@@ -188,5 +216,5 @@ export function ForgetMemory({ detail, http, capabilities, storage, scopeId, cha
     } catch { setMessage('Could not confirm forgetting. Reload the fact to check its current state.'); }
     finally { setPending(false); }
   };
-  return <div>{item?.permissions.canForget && isBriefCapabilityEnabled(capabilities, 'memoryForget') && !state.panel && <BriefButton disabled={pending} onClick={() => void forget()}>Forget this memory</BriefButton>}{message && <p role="status">{message}</p>}</div>;
+  return <div className="brief-memory-forget">{item?.permissions.canForget && isBriefCapabilityEnabled(capabilities, 'memoryForget') && !state.panel && <BriefButton className="brief-act" data-kind="danger" disabled={pending} onClick={() => void forget()}>Forget this memory</BriefButton>}{message && <p role="status">{message}</p>}</div>;
 }

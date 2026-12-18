@@ -1,9 +1,10 @@
-.brief-closed-chats { flex: 0 0 auto; min-width: 0; font-size: 13px; }
+.brief-closed-chats { position: relative; flex: 0 0 auto; min-width: 0; font-size: 13px; }
+.brief-closed-chats .brief-closed-chats-trigger { display: grid; place-items: center; width: 32px; height: 32px; min-height: 32px; padding: 0; color: var(--brief-secondary); }
 .brief-closed-chats button { min-height: 44px; padding: 8px 12px; color: inherit; background: transparent; border: 1px solid transparent; border-radius: var(--brief-corner-control); cursor: pointer; font: inherit; }
 .brief-closed-chats button:hover { background: var(--brief-soft); }
 .brief-closed-chats button:focus-visible { outline: 2px solid var(--brief-focus); outline-offset: -2px; }
 .brief-closed-chats button:disabled { opacity: .5; cursor: default; }
-.brief-closed-chats section { max-height: min(28vh, 260px); overflow: auto; padding: 0 8px 8px; border-bottom: 1px solid var(--brief-rule); }
+.brief-closed-chats section { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: min(320px, 80vw); max-height: min(50vh, 360px); overflow: auto; padding: 8px; border: 1px solid var(--brief-menu-edge); border-radius: var(--brief-corner-menu); background: var(--brief-menu); box-shadow: 0 8px 24px var(--brief-menu-shadow); }
 .brief-closed-chats p { margin: 4px; }
 .brief-closed-chats p:empty { display: none; }
 .brief-closed-chats ul { margin: 0; padding: 0; list-style: none; }

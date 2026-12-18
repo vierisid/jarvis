@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { BriefButton, BriefInput, BriefSelect } from "../components/controls";
+import { BriefInput, BriefSelect } from "../components/controls";
 import { formatNumber } from "../today/outcomes/model";
 import type { GoalsController } from "./controller";
 import { measureKind, type GoalDatum, type GoalWrite } from "./model";
@@ -24,14 +24,14 @@ export function LogProgress({ goal, mode, controller, onDone, onCancel }: {
 }) {
   const kind = measureKind(goal);
   const panel = useRef<HTMLElement>(null);
-  // The form can open far below the card that asked for it: bring it into view and start typing.
+  // The form opens under the row that asked for it: keep it in view and start typing.
   useEffect(() => {
-    panel.current?.scrollIntoView?.({ block: "center" });
+    panel.current?.scrollIntoView?.({ block: "nearest" });
     panel.current?.querySelector<HTMLElement>("input, select")?.focus({ preventScroll: true });
   }, []);
   return (
-    <section ref={panel} className="brief-goal-log brief-surface" aria-label={mode === "define" ? "Set how to measure this" : "Log progress"} data-goal-id={goal.goalId}>
-      <h3 className="brief-type-body-emphasis">
+    <section ref={panel} className="brief-goal-log" aria-label={mode === "define" ? "Set how to measure this" : "Log progress"} data-goal-id={goal.goalId}>
+      <h3>
         {mode === "define" ? "Set how to measure this" : "Log progress"}: {goal.pathLabel || goal.title}
       </h3>
       {mode === "define" || kind === "none"
@@ -63,13 +63,13 @@ function useAttempt() {
 function Actions({ busy, label, onCancel }: { busy: boolean; label: string; onCancel: () => void }) {
   return (
     <div className="brief-goal-log-actions">
-      <BriefButton type="submit" variant="primary" disabled={busy}>{busy ? "Saving..." : label}</BriefButton>
-      <BriefButton type="button" variant="secondary" disabled={busy} onClick={onCancel}>Cancel</BriefButton>
+      <button type="submit" className="brief-act" data-kind="primary" disabled={busy}>{busy ? "Saving..." : label}</button>
+      <button type="button" className="brief-act" data-kind="plain" disabled={busy} onClick={onCancel}>Cancel</button>
     </div>
   );
 }
 function Failure({ message }: { message: string }) {
-  return <p role="alert" className="brief-goal-log-error brief-type-utility">{message}</p>;
+  return <p role="alert" className="brief-goal-log-error">{message}</p>;
 }
 
 function ValueForm({ goal, controller, onDone, onCancel }: FormProps) {

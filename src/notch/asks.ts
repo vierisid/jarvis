@@ -1415,7 +1415,7 @@ export function attachNotchAsks(inbox: NotchInbox, deps: NotchAsksDeps): NotchAs
             await stage.say([shape.text], ms);
           } else {
             const blocks: NotchBlock[] = [{ kind: 'paper', lines: shape.lines.map((line): NotchPart[] => [line]) }];
-            if (shape.cut) blocks.push({ kind: 'note', say: ['The rest is in the dashboard, in the chat called Notch.'] });
+            if (shape.cut) blocks.push({ kind: 'note', say: ['The rest is in the dashboard, in my chat.'] });
             if (deps.openDashboard) blocks.push({ kind: 'buttons', buttons: [{ id: 'dashboard', label: 'Open the dashboard', quiet: true }] });
             const id = stage.id();
             // It stays until it is closed on purpose: a click meant for another app does not close it.

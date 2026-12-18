@@ -17,7 +17,7 @@ export interface ConversationTabs {
 type Row = {
   id: string; workspace_id: string; title: string; revision: number;
   is_open: number; tab_order: number; started_at: number; last_message_at: number; message_count: number; first_message?: string;
-  channel: string | null;
+  channel: string | null; agent_id: string | null;
 };
 /** The stored default title of a conversation adopted from the legacy store (conversation-schema.ts). */
 const LEGACY_DEFAULT_TITLE = 'Chat history';
@@ -44,10 +44,14 @@ function project(row: Row): BriefConversation {
     conversationId: row.id, workspaceId: row.workspace_id, title: shownTitle(row), revision: String(row.revision),
     tab: { open: row.is_open === 1, order: row.tab_order },
     lastMessageAt: row.message_count > 0 ? row.last_message_at : null,
+    ...(row.agent_id ? { agentId: row.agent_id } : {}),
   };
 }
 
 /** Workspace is supplied by the authenticated daemon, never taken from a request body. */
+/** Marks Pillow's own conversation. A named agent's id is its workflow's, never this word. */
+export const PILLOW_AGENT = 'pillow';
+
 export class ConversationRepository {
   readonly workspaceId: string;
   private readonly rootWorkspace: string;
@@ -59,7 +63,7 @@ export class ConversationRepository {
   }
 
   private select = `SELECT c.id, COALESCE(c.workspace_id, ?) AS workspace_id,
-    c.started_at, c.last_message_at, c.message_count, c.channel,
+    c.started_at, c.last_message_at, c.message_count, c.channel, c.agent_id,
     (SELECT content FROM conversation_messages m WHERE m.conversation_id = c.id AND m.role = 'user' AND trim(m.content) <> '' ORDER BY m.created_at, m.id LIMIT 1) AS first_message, t.title, t.revision, t.is_open, t.tab_order
     FROM conversations c JOIN conversation_tabs t ON t.conversation_id = c.id
     WHERE COALESCE(c.workspace_id, ?) = ?
@@ -116,6 +120,55 @@ export class ConversationRepository {
       ensureConversationTab(this.db, id, title);
       this.db.run('UPDATE conversation_tabs SET is_open = 1 WHERE conversation_id = ?', [id]);
       this.db.run('UPDATE conversation_workspace_state SET active_conversation_id = ?, revision = revision + 1 WHERE workspace_id = ?', [id, this.workspaceId]);
+      return this.get(id);
+    })();
+  }
+
+  /** The conversation of one named agent, or null when it has none yet. */
+  agentConversation(agentId: string): string | null {
+    const row = this.db.query(this.select + ' AND c.agent_id = ? ORDER BY c.started_at DESC, c.id DESC LIMIT 1')
+      .get(...this.scopeArgs(), agentId) as Row | null;
+    return row?.id ?? null;
+  }
+
+  /**
+   * The id of Pillow's own one conversation, which the dashboard and the notch share. Chats from before it had one
+   * are kept: the latest becomes Pillow's, the others, and those the notch had of its own, are closed, where the
+   * owner can still read them. Chats of other channels are left as they are. What the dashboard shows is not
+   * changed, unless there was no chat at all.
+   */
+  pillowConversation(): string {
+    return this.db.transaction(() => {
+      const own = this.agentConversation(PILLOW_AGENT);
+      if (own) return own;
+      for (const row of this.db.query(this.select + " AND c.agent_id IS NULL AND c.channel = 'notch' AND t.is_open = 1").all(...this.scopeArgs()) as Row[]) this.setOpen(row.id, false);
+      const [latest, ...older] = this.db.query(this.select + ' AND c.agent_id IS NULL AND c.channel IS NULL AND t.is_open = 1 ORDER BY c.last_message_at DESC, c.started_at DESC, c.id DESC')
+        .all(...this.scopeArgs()) as Row[];
+      for (const row of older) this.setOpen(row.id, false);
+      const id = latest?.id ?? this.create({ title: 'Pillow' }).conversationId;
+      this.db.run('UPDATE conversations SET agent_id = ? WHERE id = ?', [PILLOW_AGENT, id]);
+      if (latest) this.rename(id, 'Pillow');
+      return id;
+    })();
+  }
+
+  /** Opens and selects Pillow's own one conversation. */
+  openForPillow(): BriefConversation {
+    return this.db.transaction(() => { this.pillowConversation(); return this.openForAgent(PILLOW_AGENT, 'Pillow'); })();
+  }
+
+  /** Opens and selects a named agent's one conversation. Atomic, so two windows cannot make two. */
+  openForAgent(agentId: string, name: string): BriefConversation {
+    return this.db.transaction(() => {
+      let id = this.agentConversation(agentId);
+      if (!id) {
+        id = this.create({ title: name }).conversationId;
+        this.db.run('UPDATE conversations SET agent_id = ? WHERE id = ?', [agentId, id]);
+      } else {
+        this.setOpen(id, true);
+        this.rename(id, name); // The owner may have given the agent another name since.
+        this.activate(id);
+      }
       return this.get(id);
     })();
   }

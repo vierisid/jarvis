@@ -95,24 +95,21 @@ async function click(name: string) {
   });
   await render();
 }
+const openRow = () =>
+  host.querySelector<HTMLElement>('.brief-goal-selector[aria-expanded="true"]')!;
 async function scenario(example: GoalExample) {
   f.controller.retire();
   f = makeGoalsFixture(example);
   await render();
 }
-test("approved path, shared segments, and absence of removed headings", async () => {
+test("approved path, slim progress line, and absence of removed headings", async () => {
   await render();
   expect(host.querySelector("h1")?.textContent).toBe("Goals");
-  expect(host.querySelectorAll(".brief-goal-stage")).toHaveLength(4);
+  // The goal's own value is in its row; its three other steps are listed under it.
+  expect(host.querySelectorAll(".brief-goal-stage")).toHaveLength(3);
   expect(
-    host.querySelectorAll(
-      '.brief-goal-stage[data-current="true"] .brief-outcome-segment',
-    ),
-  ).toHaveLength(10);
-  expect(
-    host.querySelector('.brief-goal-stage[data-current="true"] .brief-progress')
-      ?.className,
-  ).toContain("middle");
+    openRow().querySelector(".brief-goal-line")?.getAttribute("aria-label"),
+  ).toContain("60% progress");
   for (const removed of [
     "Archive",
     "Wednesday",
@@ -133,9 +130,9 @@ test("selection remains across all eight layouts and returns from completed", as
           host.querySelector(".brief-goal-path")?.getAttribute("data-goal-id"),
         ).toBe("fixture-story");
       }
-  await click("Completed · 2");
-  expect(host.textContent).toContain("Get the first 4 pilots ready");
-  await click("Active · 3");
+  await click("Get the first 4 pilots ready");
+  expect(host.querySelector(".brief-goal-completed")).toBeTruthy();
+  await click("Sharpen the product story");
   expect(
     host.querySelector(".brief-goal-path")?.getAttribute("data-goal-id"),
   ).toBe("fixture-story");
@@ -153,21 +150,17 @@ test("next action opens exactly the shared Today work and approval", async () =>
 });
 test("score-only and unknown goals never invent measured counts", async () => {
   await scenario("score-only");
-  const card = host.querySelector(".brief-goal-stage")!;
-  expect(card.textContent).toContain("60%Score");
+  const card = host.querySelector(".brief-goal-item")!;
+  expect(card.querySelector(".brief-goal-value")?.textContent).toMatch(/^Score .*60%$/);
   expect(card.textContent).not.toContain("/ 10");
   expect(card.querySelector("details")).toBeNull();
   await scenario("unknown");
-  expect(host.querySelector(".brief-goal-stage")!.textContent).toContain(
-    "Not measured",
-  );
-  expect(host.querySelector(".brief-goal-stage .brief-progress")).toBeNull();
+  expect(openRow().textContent).toContain("Not measured");
+  expect(openRow().querySelector(".brief-goal-line")).toBeNull();
 });
 test("decreasing targets retain units, baseline, source and canonical progress", async () => {
   await scenario("decreasing");
-  expect(host.querySelector(".brief-goal-stage")!.textContent).toContain(
-    "400Target 100",
-  );
+  expect(openRow().textContent).toContain("400, target 100");
   expect(host.textContent).toContain("milliseconds");
   expect(host.textContent).toContain("User reported");
   expect(host.textContent).toContain("1,000");
@@ -191,7 +184,9 @@ test("selecting under All non-completed preserves the list through route synchro
     await click(title);
     expect(f.controller.snapshot().filter).toBe("all");
     expect(host.querySelector("select")?.value).toBe("all");
-    expect(host.querySelectorAll(".brief-goal-selector")).toHaveLength(7);
+    expect(
+      host.querySelectorAll('[aria-label="Current goals"] .brief-goal-selector'),
+    ).toHaveLength(7);
     expect(shell.route.selection.goalId).toBe(
       f.controller.snapshot().selectedId!,
     );
@@ -213,9 +208,7 @@ test("route-driven return restores Active and its retained filter with or withou
     expect(f.controller.snapshot().tab).toBe("completed");
     shell = { ...shell, route: activeRoute };
     await draw();
-    expect(
-      host.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
-    ).toBe("Active · 3");
+    expect(f.controller.snapshot().tab).toBe("active");
     expect(f.controller.snapshot().filter).toBe("all");
     expect(
       host.querySelector(".brief-goal-path")?.getAttribute("data-goal-id"),
@@ -231,7 +224,6 @@ test("child status remains explicit beside a descriptive caption in both chat st
       "Paused",
       "Failed",
       "Completed",
-      "Active",
     ].entries()) {
       const stage = host.querySelectorAll(".brief-goal-stage")[index]!;
       expect(stage.querySelector(".brief-goal-stage-status")?.textContent).toBe(
@@ -240,33 +232,31 @@ test("child status remains explicit beside a descriptive caption in both chat st
       expect(
         stage.querySelector(".brief-goal-stage-caption")?.textContent,
       ).toBeTruthy();
-      expect(stage.querySelector(".brief-progress")).toBeTruthy();
+      expect(stage.querySelector(".brief-goal-line")).toBeTruthy();
     }
   }
 });
 test("refresh changes only the existing value nodes, without replacing unrelated stages", async () => {
   await render();
   const unchanged = host.querySelector(".brief-goal-stage")!;
-  const main = host.querySelector('.brief-goal-stage[data-current="true"]')!;
+  const main = openRow();
   await React.act(async () => {
     f.update();
     await f.controller.refresh();
   });
   expect(host.querySelector(".brief-goal-stage")).toBe(unchanged);
-  expect(host.querySelector('.brief-goal-stage[data-current="true"]')).toBe(
-    main,
-  );
-  expect(main.textContent).toContain("7/ 10");
+  expect(openRow()).toBe(main);
+  expect(main.textContent).toContain("7 / 10");
 });
 test("stale evidence leaves the path readable but blocks next-step navigation", async () => {
   await scenario("stale");
   expect(button("Review follow-up").disabled).toBe(true);
   expect(host.textContent).toContain("Connection interrupted");
-  expect(host.querySelectorAll(".brief-goal-stage")).toHaveLength(4);
+  expect(host.querySelectorAll(".brief-goal-stage")).toHaveLength(3);
 });
 test("source, scope and capability mismatches fail closed", async () => {
   await render({ ...binding(), scopeId: "different" });
-  expect(host.querySelector(".brief-goal-stage")).toBeNull();
+  expect(host.querySelector(".brief-goal-item")).toBeNull();
   shell = { ...shell, mode: "live" };
   await render();
   expect(host.textContent).toContain("unavailable");
@@ -281,26 +271,45 @@ test("direct completed route selects the canonical goal and keeps long facts rea
   };
   await render();
   expect(
-    host.querySelector('article[data-goal-id="fixture-onboarding"]')
+    host.querySelector('.brief-goal-item[data-goal-id="fixture-onboarding"]')
       ?.textContent,
   ).toContain("Follow up after every call");
   expect(
-    host.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
-  ).toBe("Completed · 2");
+    host.querySelector(".brief-goal-path")?.getAttribute("data-goal-id"),
+  ).toBe("fixture-onboarding");
+  expect(host.querySelector(".brief-goals-finished h2")?.textContent).toBe(
+    "Completed · 2",
+  );
 });
 test("completed visits remain settled and show real milestones", async () => {
   await render();
+  const finished = [
+    ...host.querySelectorAll(".brief-goals-finished .brief-goal-selector"),
+  ].map((row) => row.getAttribute("aria-label")!);
+  expect(finished).toHaveLength(2);
   for (let i = 0; i < 3; i++) {
-    await click("Completed · 2");
-    expect(host.querySelectorAll(".brief-goal-completed")).toHaveLength(2);
+    let milestones = 0;
+    for (const title of finished) {
+      await click(title);
+      milestones += host.querySelectorAll(
+        '.brief-goal-milestones [data-complete="true"]',
+      ).length;
+    }
+    expect(milestones).toBe(7);
     expect(
-      host.querySelectorAll('.brief-goal-milestones [data-complete="true"]'),
-    ).toHaveLength(7);
-    expect(
-      animated.filter((node) => node.closest(".brief-goal-completed")),
+      animated.filter((node) => node.closest(".brief-goals-finished")),
     ).toHaveLength(0);
-    await click("Active · 3");
+    await click("Sharpen the product story");
   }
+});
+test("the open goal folds away and opens again from its own row", async () => {
+  await render();
+  await click("Sharpen the product story");
+  await click("Sharpen the product story");
+  expect(host.querySelector(".brief-goal-path")).toBeNull();
+  expect(button("Sharpen the product story").getAttribute("aria-expanded")).toBe("false");
+  await click("Sharpen the product story");
+  expect(host.querySelector(".brief-goal-path")?.getAttribute("data-goal-id")).toBe("fixture-story");
 });
 test("a value change animates only the changed glyph, never the entire goal path", async () => {
   await render();

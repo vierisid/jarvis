@@ -138,7 +138,7 @@ export class ConnectionsController {
         this.publish({
           read: { state: "error" },
           busy: false,
-          message: "Could not refresh Connected workspace.",
+          message: "Could not refresh Connections.",
         });
     }
   }
@@ -244,7 +244,7 @@ export class ConnectionsController {
     ) {
       this.publish({
         message:
-          "This setup is no longer available. Return to Connected workspace and refresh.",
+          "This setup is no longer available. Return to Connections and refresh.",
       });
       return;
     }

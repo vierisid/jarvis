@@ -37,7 +37,9 @@ test("the real F-04 store's activity, approval and answer state render through t
   const render = () => React.act(async () => root.render(<div className="brief-root"><ConversationMessages mode="live" binding={bindConversationMessages(owner(), "live")} panelId="thread" reducedMotion/></div>));
   await render();
   expect(host.querySelector(".brief-user-message")?.textContent).toBe("Prepare my call with Jordan.");
-  expect(host.textContent).toContain("Looking up saved context.");
+  // The step stays named while the turn waits for the person, and it does not move.
+  expect(host.querySelector(".brief-working-text")?.textContent).toBe("Looking up saved context");
+  expect(host.querySelector('.brief-working-text[data-current="true"]')).toBeNull();
   expect(host.textContent).toContain("Waiting for your approval");
   store.applyEvent(event(3, { kind: "approval", approvalId: "approval-1", status: "approved" }), 10);
   await render();

@@ -274,11 +274,11 @@ test("query limits and invalid identities fail before network access", () => {
 test("date groups use calendar boundaries and usage never claims reliance", () => {
   expect(dateGroup(FIXTURE_NOW, FIXTURE_NOW)).toBe("Today");
   expect(dateGroup(FIXTURE_NOW - 86400000, FIXTURE_NOW)).toBe("Yesterday");
-  expect(usageLabel(memoryRows()[4]!)).toBe("Selected only · not supplied");
+  expect(usageLabel(memoryRows()[4]!)).toBe("Considered, but not sent to the AI");
   expect(usageLabel({ ...memoryRows()[0]!, uses: [] })).toBe(
-    "No retained use recorded",
+    "No use recorded yet",
   );
   expect(usageLabel({ ...memoryRows()[0]!, uses: null })).toBe(
-    "Usage unavailable",
+    "Use is not available right now",
   );
 });

@@ -136,7 +136,7 @@ test("workspace keeps real device status visible without a brain card, old tabs 
 });
 test("catalog search, selected identity, scroll and focus survive setup cancellation", async () => {
   await render();
-  await click("Connect a service");
+  await click("Connect an app");
   await search("gmail");
   host.scrollTop = 85;
   await choose("Gmail");
@@ -146,7 +146,7 @@ test("catalog search, selected identity, scroll and focus survive setup cancella
   await click("Continue in browser");
   expect(fixture.handoffs).toEqual(["gmail"]);
   await click("Cancel setup");
-  await click("All services");
+  await click("All apps");
   expect(
     (host.querySelector('input[type="search"]') as HTMLInputElement).value,
   ).toBe("gmail");
@@ -169,14 +169,14 @@ test("restored setup with a missing catalog service still exposes cancellation a
   await click("Cancel setup");
   expect(visibleText()).toContain("Setup canceled");
   expect(button("Start again").disabled).toBe(true);
-  await click("All services");
+  await click("All apps");
   expect(visibleText()).toContain(
-    "No supported service setup is available here yet",
+    "No app can be set up here yet",
   );
 });
 test("browser focus cannot claim connection success before a verified backend read", async () => {
   await render();
-  await click("Connect a service");
+  await click("Connect an app");
   await choose("Gmail");
   await click("Start setup");
   await click("Continue in browser");
@@ -195,12 +195,12 @@ test("browser focus cannot claim connection success before a verified backend re
     "Gmail is connected to preview.account.1@northwind.example",
   );
   await click("Done");
-  expect(host.querySelector("h1")?.textContent).toBe("Connected workspace");
+  expect(host.querySelector("h1")?.textContent).toBe("Connections");
   expect(visibleText()).toContain("preview.account.1@northwind.example");
 });
 test("pending setup and search survive room remount and all eight shell layouts", async () => {
   await render();
-  await click("Connect a service");
+  await click("Connect an app");
   await search("gmail");
   await choose("Gmail");
   await click("Start setup");
@@ -238,8 +238,8 @@ test("reconnecting a workflow connection says its workflows pause; a new service
   expect(visibleText()).toContain(
     "Workflows that use this connection pause after it changes.",
   );
-  await click("Connected workspace");
-  await click("Connect a service");
+  await click("Connections");
+  await click("Connect an app");
   await choose("Gmail");
   expect(visibleText()).not.toContain("Workflows that use this connection");
 });
@@ -321,11 +321,11 @@ test("missing and empty providers render distinct states; setup remains disabled
   fixture.controller.retire();
   fixture = makeConnectionsFixture("empty");
   await render();
-  expect(visibleText()).toContain("No connected services yet");
+  expect(visibleText()).toContain("No apps connected yet");
   await React.act(async () => fixture.controller.retire());
   fixture = makeConnectionsFixture("stale");
   await render({}, binding(), "stale");
-  expect(button("Connect a service").disabled).toBe(true);
+  expect(button("Connect an app").disabled).toBe(true);
   expect(visibleText()).toContain("Status needs refresh");
 });
 
@@ -338,7 +338,7 @@ test("saved credentials, explicit account selection and partial-source warnings 
   expect(visibleText()).toContain(
     "Some sources could not be refreshed: google",
   );
-  await click("Connect a service");
+  await click("Connect an app");
   await choose("Notion");
   await click("Start setup");
   await click("Check connection");
@@ -394,9 +394,9 @@ test("Library discovery keeps the service query and returns to newly installed s
   await render({}, {...binding(), renderLibrary: (query,onReturn) => <Env.Provider value={{request,portalHost:null,workspace:true}}>
     <button onClick={onReturn}>Back to service setup</button><LibraryPanel initialQuery={query}/>
   </Env.Provider>});
-  await click('Connect a service');await search('HubSpot');
-  expect(visibleText()).toContain('No services match');
-  await click('Find more services in Library');
+  await click('Connect an app');await search('HubSpot');
+  expect(visibleText()).toContain('Nothing matches');
+  await click('Find more apps in Library');
   expect(host.querySelector<HTMLInputElement>('input[aria-label="Search pieces"]')?.value).toBe('HubSpot');
   expect(host.textContent).toContain('HubSpot');expect(writes).toHaveLength(0);
   await click('Install');expect(host.textContent).toContain('Installation is not permitted by Authority');expect(installed).toBe(false);
@@ -406,4 +406,25 @@ test("Library discovery keeps the service query and returns to newly installed s
   expect(visibleText()).toContain('HubSpot');expect(fixture.starts()).toBe(0);expect(fixture.handoffs).toHaveLength(0);
   await choose('HubSpot');expect(fixture.starts()).toBe(0);
   expect(writes).toEqual(['/api/workflows/pieces/library/hubspot/install','/api/workflows/pieces/library/hubspot/install']);
+});
+
+test("the page reads Apps, Phone, AI, Computers, and each picker lists only its own kind", async () => {
+  const opened: string[] = [];
+  await render({ navigate: (route) => { opened.push(route.room); } });
+  expect(host.querySelector("h1")?.textContent).toBe("Connections");
+  expect([...host.querySelectorAll(".brief-group-label h2")].map((h) => h.textContent)).toEqual(["Apps", "Phone", "AI", "Computers"]);
+  const names = () => [...host.querySelectorAll(".brief-connections-catalog-row strong")].map((n) => n.textContent);
+  await click("Connect an app");
+  expect(host.querySelector("h1")?.textContent).toBe("Connect an app");
+  expect(names()).toEqual(["Gmail", "Google Calendar", "Notion"]);
+  await click("Connections");
+  await click("Connect a chat app");
+  expect(host.querySelector("h1")?.textContent).toBe("Connect a chat app");
+  expect(names()).toEqual(["Slack"]);
+  // A chat app has no connector in Library, so that offer stays with apps.
+  expect(visibleText()).not.toContain("Find it in Library");
+  await click("Connections");
+  // The AI row is a way to the one place the provider is chosen, not a second form.
+  await click("Open AI provider in Settings");
+  expect(opened).toEqual(["settings"]);
 });

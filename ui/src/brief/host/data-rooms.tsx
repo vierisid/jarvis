@@ -202,7 +202,7 @@ export function createDataRooms(host: { scopeId: string; transport: HostTranspor
     const count = shared?.count ?? 0;
     // A link's request may sit in either list; only when neither has it is it gone.
     const elsewhere = namedInDocuments(all, shell.route.selection.approvalId);
-    return <>{onlyOther ? <><header className="brief-decisions-heading"><h1 className="brief-type-room-title">Needs you</h1></header>{stored.list}</> : <DecisionsRoom shell={shell} binding={{ ...base(), controller: decisions }} />}
+    return <>{onlyOther ? <><header className="brief-page-head"><h1>Needs you</h1></header>{stored.list}</> : <DecisionsRoom shell={shell} binding={{ ...base(), controller: decisions }} />}
       {shared && count > 0 && <p className="brief-needs-count" role="status">{count} waiting for you.</p>}
       {shared?.inbox}
       <PendingDecisions onCount={setOtherCount} elsewhere={elsewhere} selection={shell.route.selection.approvalId} navigate={shell.navigate} http={transport} read={ports.otherDecisions} enabled={isBriefCapabilityEnabled(host.capabilities(), 'decisions')} changed={() => { decisionRead.refresh(); void decisions.refresh(); }} /></>;

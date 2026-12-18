@@ -1,21 +1,18 @@
+import { PageActions } from "../shell/navigation/header-slot";
 import React, {
   useEffect,
+  useId,
   useState,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
 } from "react";
-import { ArrowRight, Check, RefreshCw } from "lucide-react";
+import { Check, ChevronRight, RefreshCw, Target } from "lucide-react";
 import { isBriefCapabilityEnabled } from "../../../../src/brief/capabilities";
 import type { BriefRoomModule, BriefShellPort } from "../contracts";
-import {
-  BriefButton,
-  BriefIconButton,
-  BriefSelect,
-  BriefTabs,
-} from "../components/controls";
+import { BriefIconButton } from "../components/controls";
 import { BRIEF_EASE_OUT, BRIEF_MOTION, useBriefReducedMotion } from "../motion";
-import { GoalSegments, OutcomeNumber } from "../today/outcomes/Values";
+import { OutcomeNumber } from "../today/outcomes/Values";
 import { formatNumber, qualified } from "../today/outcomes/model";
 import { GoalsController } from "./controller";
 import { LogProgress, type LogMode } from "./LogProgress";
@@ -23,6 +20,7 @@ import {
   goalValue,
   measureKind,
   nextGoalRoute,
+  visibleGoals,
   type GoalDatum,
   type GoalFilter,
   type GoalPath,
@@ -62,9 +60,11 @@ export function GoalsRoom({
   }, [available, binding?.controller]);
   if (!available || !binding)
     return (
-      <section>
-        <h1 className="brief-type-room-title">Goals</h1>
-        <p role="status">Your goals are unavailable here.</p>
+      <section className="brief-page">
+        <header className="brief-page-head">
+          <h1>Goals</h1>
+        </header>
+        <p role="status" className="brief-page-note">Your goals are unavailable here.</p>
       </section>
     );
   return (
@@ -90,16 +90,19 @@ function ConnectedGoals({
   );
   const reduced = useBriefReducedMotion();
   const routeKey = useRef("");
-  const selectors = useRef<HTMLDivElement>(null);
-  const pathElement = useRef<HTMLElement>(null);
+  const pathElement = useRef<HTMLDivElement>(null);
+  // The goal the user folded away. Choosing a goal, or arriving at one, opens it again.
+  const [closedId, setClosedId] = useState<string | null>(null);
   const [logging, setLogging] = useState<{ goalId: string; mode: LogMode } | null>(null);
   const [saved, setSaved] = useState("");
   const [activateError, setActivateError] = useState("");
   const [activating, setActivating] = useState(false);
-  const all = controller.rows(),
-    rows = controller.visible();
-  const path = rows.find((row) => row.goal.goalId === state.selectedId);
-  const positionKey = `${state.tab}:${state.filter}`;
+  const all = controller.rows();
+  const open = visibleGoals(all, "active", state.filter);
+  const finished = visibleGoals(all, "completed", state.filter);
+  const path = [...open, ...finished].find(
+    (row) => row.goal.goalId === state.selectedId && row.goal.goalId !== closedId,
+  );
   useEffect(() => {
     const key = `${shell.route.room}:${shell.route.selection.goalId ?? ""}`;
     if (routeKey.current === key) return;
@@ -109,27 +112,8 @@ function ConnectedGoals({
       controller.setTab("completed");
     else if (shell.route.room === "goals") controller.setTab("active");
     routeKey.current = key;
+    setClosedId(null);
   }, [shell.route, controller, state.read]);
-  useLayoutEffect(() => {
-    const node = selectors.current;
-    if (node) node.scrollLeft = controller.positions.get(positionKey) ?? 0;
-  }, [controller, positionKey]);
-  useLayoutEffect(() => {
-    const node = selectors.current;
-    const selected = node?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!node || !selected) return;
-    const reveal = () => {
-      const a = selected.getBoundingClientRect(),
-        b = node.getBoundingClientRect();
-      if (a.left < b.left) node.scrollLeft += a.left - b.left - 3;
-      else if (a.right > b.right) node.scrollLeft += a.right - b.right + 3;
-    };
-    reveal();
-    const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reveal);
-    observer?.observe(node);
-    return () => observer?.disconnect();
-  }, [state.selectedId, controller]);
   useEffect(() => {
     setLogging(null);
     setSaved("");
@@ -141,24 +125,30 @@ function ConnectedGoals({
     const changed =
       previous.current !== null && previous.current !== state.selectedId;
     previous.current = state.selectedId;
-    if (!changed || reduced) return;
+    if (!changed || reduced || controller.snapshot().tab === "completed") return;
     const animation = pathElement.current?.animate?.(
       [{ opacity: 0.65 }, { opacity: 1 }],
       { duration: BRIEF_MOTION.selection.enter, easing: BRIEF_EASE_OUT },
     );
     void animation?.finished?.catch(() => {});
     return () => animation?.cancel();
-  }, [state.selectedId, reduced]);
-  const pick = (id: string) => {
-    if (controller.select(id))
-      shell.navigate({
-        room: state.tab === "completed" ? "completed-goals" : "goals",
-        selection: { goalId: id },
-      });
+  }, [state.selectedId, reduced, controller]);
+  const toggle = ({ goal }: GoalPath) => {
+    if (path?.goal.goalId === goal.goalId) {
+      setLogging(null);
+      setClosedId(goal.goalId);
+      return;
+    }
+    if (!controller.open(goal.goalId)) return;
+    setClosedId(null);
+    shell.navigate({
+      room: goal.status === "completed" ? "completed-goals" : "goals",
+      selection: { goalId: goal.goalId },
+    });
   };
   const canWrite = controller.canWrite;
   const drafts = all.filter((p) => p.goal.status === "draft");
-  const draftsHidden = state.tab === "active" && state.filter === "active" && drafts.length > 0;
+  const draftsHidden = state.filter === "active" && drafts.length > 0;
   const activate = async (goal: GoalDatum) => {
     setActivating(true);
     setActivateError("");
@@ -167,528 +157,407 @@ function ConnectedGoals({
     if (result.ok) setSaved(`"${goal.title}" is active.`);
     else setActivateError(result.message);
   };
-  const stageActions = (goal: GoalDatum) => {
+  const startLog = (goalId: string, mode: LogMode) => {
+    setSaved("");
+    setLogging({ goalId, mode });
+  };
+  /** The buttons of one goal or key result, replaced in place by its form. */
+  const measureControls = (goal: GoalDatum, main: boolean) => {
+    if (logging?.goalId === goal.goalId)
+      return (
+        <LogProgress
+          key={`${logging.goalId}:${logging.mode}`}
+          goal={goal}
+          mode={logging.mode}
+          controller={controller}
+          onCancel={() => setLogging(null)}
+          onDone={(message) => {
+            setLogging(null);
+            setSaved(message);
+          }}
+        />
+      );
     if (!canWrite || goal.status === "completed") return null;
     const kind = measureKind(goal);
     return (
       <div className="brief-goal-stage-actions">
-        {goal.status === "draft" && (
-          <BriefButton variant="secondary" size="sm" disabled={activating} onClick={() => void activate(goal)}>
+        {goal.status === "draft" && !main && (
+          <button type="button" className="brief-act" disabled={activating} onClick={() => void activate(goal)}>
             Activate
-          </BriefButton>
+          </button>
         )}
-        <BriefButton
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            setSaved("");
-            setLogging({ goalId: goal.goalId, mode: kind === "none" ? "define" : "log" });
-          }}
-        >
+        <button type="button" className="brief-act" onClick={() => startLog(goal.goalId, kind === "none" ? "define" : "log")}>
           {kind === "none" ? "Set how to measure this" : "Log progress"}
-        </BriefButton>
+        </button>
         {/* A typed measure with logged values cannot be redefined without a new value; counted ones keep their entries. */}
         {(kind === "count" || (kind === "number" && !goal.measurement)) && (
-          <BriefButton
-            variant="text"
-            size="sm"
-            onClick={() => {
-              setSaved("");
-              setLogging({ goalId: goal.goalId, mode: "define" });
-            }}
-          >
+          <button type="button" className="brief-act" data-kind="plain" onClick={() => startLog(goal.goalId, "define")}>
             Change how it is measured
-          </BriefButton>
+          </button>
         )}
       </div>
     );
   };
-  const loggingGoal = logging
-    ? path && [path.goal, ...path.stages].find((g) => g.goalId === logging.goalId)
-    : undefined;
   const fresh = state.read.status === "ready";
   const canReview =
     shell.mode === "preview" ||
     (isBriefCapabilityEnabled(binding.capabilities, "recommendations") &&
       isBriefCapabilityEnabled(binding.capabilities, "decisions"));
   const countsKnown = "data" in state.read || state.read.status === "empty";
-  const tabLabel = (label: string, count: number) =>
-    countsKnown ? `${label} · ${count}` : label;
-  const content = (
-    <>
-      <div className="brief-goals-filter">
-        {state.tab === "active" && (
-          <BriefSelect
-            label="Status"
-            density="sm"
-            value={state.filter}
-            onChange={(e) => controller.setFilter(e.target.value as GoalFilter)}
-          >
-            <option value="active">Active</option>
-            <option value="all">All non-completed</option>
-            <option value="paused">Paused</option>
-            <option value="failed">Failed</option>
-            <option value="draft">Draft</option>
-            <option value="killed">Killed</option>
-          </BriefSelect>
-        )}
-      </div>
-      <div
-        role="status"
-        className="brief-goals-read-status brief-type-body"
-        aria-live="polite"
+  const count = (label: string, rows: readonly GoalPath[]) =>
+    countsKnown ? `${label} · ${rows.length}` : label;
+  const row = (item: GoalPath) => {
+    const expanded = path?.goal.goalId === item.goal.goalId;
+    return (
+      <GoalRow
+        key={item.goal.goalId}
+        path={item}
+        expanded={expanded}
+        reduced={reduced}
+        onToggle={() => toggle(item)}
       >
-        {state.read.status === "loading"
-          ? "Loading your goals…"
-          : "reason" in state.read
-            ? state.read.reason
-            : null}
-      </div>
-      {draftsHidden && (
-        <p className="brief-goals-drafts brief-surface brief-type-body" role="status">
-          <span>
-            {drafts.length === 1 ? "1 draft goal is not shown here." : `${drafts.length} draft goals are not shown here.`}{" "}
-            Draft: review and activate.
-          </span>
-          <BriefButton variant="secondary" size="sm" onClick={() => controller.setFilter("draft")}>
-            Review drafts
-          </BriefButton>
-        </p>
-      )}
-      {rows.length > 0 && state.tab === "completed" ? (
-        <div className="brief-goals-completed" aria-label="Completed goals">
-          {rows.map((row) => (
-            <CompletedGoal key={row.goal.goalId} path={row} reduced={reduced} />
-          ))}
-        </div>
-      ) : rows.length > 0 ? (
-        <>
-          <div
-            ref={selectors}
-            className="brief-goal-selectors"
-            role="group"
-            aria-label={
-              state.tab === "completed" ? "Completed goals" : "Choose a goal"
-            }
-            onScroll={(e) =>
-              controller.positions.set(positionKey, e.currentTarget.scrollLeft)
-            }
-          >
-            {rows.map(({ goal }) => (
-              <button
-                key={goal.goalId}
-                className="brief-goal-selector"
-                aria-label={goal.title}
-                aria-pressed={goal.goalId === state.selectedId}
-                onClick={() => pick(goal.goalId)}
-              >
-                <strong className="brief-type-body-emphasis">
-                  <span className="brief-goal-full-title">{goal.title}</span>
-                  <span className="brief-goal-compact-title">
-                    {goal.compactTitle || goal.title}
-                  </span>
-                </strong>
-                <span className="brief-type-utility brief-secondary">
-                  {goalValue(goal).label}
-                </span>
-                {goal.status !== "active" && (
-                  <span className="brief-goal-status brief-type-utility">
-                    {goal.status === "completed" && (
-                      <Check size={13} aria-hidden="true" />
-                    )}
-                    {statusLabel(goal.status)}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-          {path && (
-            <section
-              ref={pathElement}
-              className="brief-goal-path"
-              data-goal-id={path.goal.goalId}
-              aria-labelledby="brief-goal-path-title"
-            >
-              <div className="brief-goal-path-heading">
-                <h2
-                  id="brief-goal-path-title"
-                  className="brief-type-section-heading"
-                >
-                  {path.pathTitle || path.goal.title}
-                </h2>
-                {path.change && qualified(path.change.measurement) && (
-                  <span
-                    data-positive={path.change.measurement.value > 0}
-                    className={`brief-goal-change brief-type-utility${path.change.measurement.value > 0 ? " brief-positive" : " brief-secondary"}`}
-                  >
-                    {path.change.measurement.value > 0 ? "+" : ""}
-                    {formatNumber(path.change.measurement.value)}{" "}
-                    {path.change.label}
-                  </span>
-                )}
-              </div>
-              {path.goal.status === "draft" && (
-                <div className="brief-goal-draft brief-surface" role="status">
-                  <div>
-                    <p className="brief-type-body-emphasis">Draft: review and activate</p>
-                    <p className="brief-type-utility brief-secondary">
-                      A draft is not an active goal yet, so it does not count on Today until you activate it.
-                    </p>
-                    {activateError && (
-                      <p role="alert" className="brief-goal-log-error brief-type-utility">
-                        {activateError}
-                      </p>
+        {expanded && (
+          <div ref={pathElement} className="brief-goal-path" data-goal-id={item.goal.goalId}>
+            {item.goal.status === "completed" ? (
+              <FinishedDetail path={item} />
+            ) : (
+              <>
+                {item.goal.status === "draft" && (
+                  <div className="brief-goal-draft" role="status">
+                    <div>
+                      <p className="brief-goal-strong">Draft: review and activate</p>
+                      <p>It does not count on Today until you activate it.</p>
+                    </div>
+                    {canWrite && (
+                      <button type="button" className="brief-act" data-kind="primary" disabled={activating} onClick={() => void activate(item.goal)}>
+                        {activating ? "Activating..." : "Activate goal"}
+                      </button>
                     )}
                   </div>
-                  {canWrite && (
-                    <BriefButton variant="primary" disabled={activating} onClick={() => void activate(path.goal)}>
-                      {activating ? "Activating..." : "Activate goal"}
-                    </BriefButton>
-                  )}
-                </div>
-              )}
-              <ol
-                className="brief-goal-stages"
-                aria-label="Path to the goal"
-                data-long-path={path.stages.length > 4}
-              >
-                {(path.stages.length ? path.stages : [path.goal]).map(
-                  (stage, index, stages) => (
-                    <li key={`${path.goal.goalId}:${stage.goalId}`}>
-                      <PathCard
-                        goal={stage}
-                        current={stage.goalId === path.goal.goalId}
-                        reduced={reduced}
-                        actions={stageActions(stage)}
-                      />
-                      {index < stages.length - 1 && (
-                        <ArrowRight
-                          className="brief-goal-connector"
-                          size={22}
-                          aria-hidden="true"
-                        />
-                      )}
-                    </li>
-                  ),
                 )}
-              </ol>
-              {saved && (
-                <p role="status" className="brief-goal-saved brief-type-body">
-                  {saved}
-                </p>
-              )}
-              {logging && loggingGoal && (
-                <LogProgress
-                  key={`${logging.goalId}:${logging.mode}`}
-                  goal={loggingGoal}
-                  mode={logging.mode}
-                  controller={controller}
-                  onCancel={() => setLogging(null)}
-                  onDone={(message) => {
-                    setLogging(null);
-                    setSaved(message);
-                  }}
-                />
-              )}
-              {path.goal.status === "active" && (
-                <NextStep
-                  path={path}
-                  fresh={fresh && canReview}
-                  shell={shell}
-                />
-              )}
-            </section>
-          )}
-        </>
-      ) : (
-        (countsKnown || state.read.status === "ready") && (
-          <p className="brief-goals-empty brief-type-body">
-            {state.tab === "completed"
-              ? "No completed goals yet."
-              : state.filter === "active"
-                ? "No active goals."
-                : state.filter === "all"
-                  ? "No matching goals."
-                  : `No ${state.filter} goals.`}
-          </p>
-        )
-      )}
-    </>
-  );
+                {activateError && (
+                  <p role="alert" className="brief-goal-log-error">{activateError}</p>
+                )}
+                {item.goal.caption && item.goal.caption !== statusLabel(item.goal.status) && (
+                  <p className="brief-goal-stage-caption">{item.goal.caption}</p>
+                )}
+                {measureControls(item.goal, true)}
+                <KeyResults path={item} reduced={reduced} controls={(stage) => measureControls(stage, false)} />
+                {saved && <p role="status" className="brief-goal-saved">{saved}</p>}
+                {item.goal.status === "active" && (
+                  <NextStep path={item} fresh={fresh && canReview} shell={shell} />
+                )}
+                <DataBasis goal={item.goal} />
+              </>
+            )}
+          </div>
+        )}
+      </GoalRow>
+    );
+  };
   return (
     <section
-      className="brief-goals-room"
+      className="brief-page brief-goals-room"
       data-chat-open={shell.chatOpen}
       data-reduced={reduced}
       aria-label="Goals"
       aria-busy={state.read.status === "loading" || undefined}
     >
-      <header className="brief-goals-heading">
-        <h1 className="brief-type-room-title">Goals</h1>
-        <div>
+      <header className="brief-page-head">
+        <h1>Goals</h1>
+        <PageActions>
           <BriefIconButton
             label="Refresh goals"
             icon={<RefreshCw size={16} />}
             onClick={() => void controller.refresh()}
           />
           {binding.onCreate && (
-            <BriefButton variant="secondary" onClick={binding.onCreate}>
+            <button type="button" className="brief-act" onClick={binding.onCreate}>
               Add a goal
-            </BriefButton>
+            </button>
           )}
-        </div>
+        </PageActions>
       </header>
-      <BriefTabs
-        label="Goal views"
-        value={state.tab}
-        onValueChange={(value) => {
-          controller.setTab(value as "active" | "completed");
-          shell.navigate({
-            room: value === "completed" ? "completed-goals" : "goals",
-            selection: {},
-          });
-        }}
-        items={[
-          {
-            value: "active",
-            label: tabLabel(
-              "Active",
-              all.filter((p) => p.goal.status === "active").length,
-            ),
-            content: state.tab === "active" ? content : null,
-          },
-          {
-            value: "completed",
-            label: tabLabel(
-              "Completed",
-              all.filter((p) => p.goal.status === "completed").length,
-            ),
-            content: state.tab === "completed" ? content : null,
-          },
-        ]}
-      />
+      <div role="status" className="brief-goals-read-status brief-page-note" aria-live="polite">
+        {state.read.status === "loading"
+          ? "Loading your goals…"
+          : "reason" in state.read
+            ? state.read.reason
+            : null}
+      </div>
+      {saved && !path && (
+        <p role="status" className="brief-goal-saved brief-page-note">{saved}</p>
+      )}
+      {countsKnown && (
+        <section className="brief-group" aria-label="Current goals">
+          <div className="brief-group-label">
+            <h2>{count(FILTER_LABELS[state.filter], open)}</h2>
+            <select
+              className="brief-goals-filter"
+              aria-label="Show goals by status"
+              value={state.filter}
+              onChange={(e) => controller.setFilter(e.target.value as GoalFilter)}
+            >
+              <option value="active">Active</option>
+              <option value="all">All unfinished</option>
+              <option value="paused">Paused</option>
+              <option value="failed">Failed</option>
+              <option value="draft">Draft</option>
+              <option value="killed">Killed</option>
+            </select>
+          </div>
+          {open.length > 0 ? (
+            <ul className="brief-list">{open.map(row)}</ul>
+          ) : (
+            <div className="brief-page-empty brief-goals-empty">
+              <Target aria-hidden="true" />
+              <strong>
+                {state.filter === "all"
+                  ? "No unfinished goals."
+                  : `No ${state.filter} goals.`}
+              </strong>
+            </div>
+          )}
+          {draftsHidden && (
+            <p className="brief-goals-drafts" role="status">
+              <span>
+                {drafts.length === 1 ? "1 draft goal is not shown here." : `${drafts.length} draft goals are not shown here.`}{" "}
+                Draft: review and activate.
+              </span>
+              <button type="button" className="brief-act" data-kind="plain" onClick={() => controller.setFilter("draft")}>
+                Review drafts
+              </button>
+            </p>
+          )}
+        </section>
+      )}
+      {(finished.length > 0 || (countsKnown && state.tab === "completed")) && (
+        <section className="brief-group brief-goals-finished" aria-label="Completed goals">
+          <div className="brief-group-label">
+            <h2>{count("Completed", finished)}</h2>
+          </div>
+          {finished.length > 0 ? (
+            <ul className="brief-list">{finished.map(row)}</ul>
+          ) : (
+            <p className="brief-page-note">No completed goals yet.</p>
+          )}
+        </section>
+      )}
     </section>
   );
 }
+const FILTER_LABELS: Record<GoalFilter, string> = {
+  active: "Active",
+  all: "All unfinished",
+  paused: "Paused",
+  failed: "Failed",
+  draft: "Draft",
+  killed: "Killed",
+};
+const STATUS_TONE: Partial<Record<GoalDatum["status"], string>> = {
+  active: "busy",
+  completed: "good",
+  paused: "wait",
+  draft: "wait",
+  failed: "bad",
+};
 function statusLabel(status: GoalDatum["status"]) {
   return status[0]!.toUpperCase() + status.slice(1);
 }
-function CompletedGoal({
+/** The measured value in words, with only the changing figure animated. */
+function GoalFigure({ goal, reduced }: { goal: GoalDatum; reduced: boolean }) {
+  const value = goalValue(goal);
+  if (value.kind === "unknown") return <>Not measured yet</>;
+  if (value.kind === "score")
+    return (
+      <>
+        Score{" "}
+        <OutcomeNumber value={Math.round(value.fraction * 1000) / 10} reducedMotion={reduced} />%
+      </>
+    );
+  const { measurement } = value;
+  return (
+    <>
+      <OutcomeNumber value={measurement.value} reducedMotion={reduced} />
+      {value.ordinaryCount ? " / " : ", target "}
+      {formatNumber(measurement.target!)} {measurement.unit}
+    </>
+  );
+}
+function GoalLine({ goal, id }: { goal: GoalDatum; id?: string }) {
+  const value = goalValue(goal);
+  if (value.fraction === null) return null;
+  return (
+    <span
+      id={id}
+      className="brief-goal-line"
+      role="img"
+      aria-label={`${goal.title}: ${formatNumber(Math.round(value.fraction * 1000) / 10)}% ${value.kind === "score" ? "score" : "progress"}`}
+    >
+      <i style={{ transform: `scaleX(${value.fraction})` }} />
+    </span>
+  );
+}
+function GoalRow({
+  path,
+  expanded,
+  reduced,
+  onToggle,
+  children,
+}: {
+  path: GoalPath;
+  expanded: boolean;
+  reduced: boolean;
+  onToggle: () => void;
+  children?: React.ReactNode;
+}) {
+  const { goal, change, completion } = path;
+  const id = useId();
+  const done = goal.status === "completed";
+  const at = completion?.at;
+  const dated = at !== null && at !== undefined && Number.isFinite(new Date(at).getTime());
+  return (
+    <li className="brief-goal-item" data-goal-id={goal.goalId} data-status={goal.status}>
+      <button
+        type="button"
+        className="brief-row brief-goal-selector"
+        aria-label={goal.title}
+        aria-expanded={expanded}
+        aria-controls={expanded ? `${id}-detail` : undefined}
+        aria-describedby={`${id}-value ${id}-line ${id}-meta`}
+        onClick={onToggle}
+      >
+        {done ? <Check aria-hidden="true" /> : <Target aria-hidden="true" />}
+        <span className="brief-row-copy">
+          <span className="brief-row-title">{goal.title}</span>
+          <span id={`${id}-value`} className="brief-row-sub brief-goal-value">
+            <GoalFigure goal={goal} reduced={reduced} />
+          </span>
+        </span>
+        <span id={`${id}-meta`} className="brief-goal-meta">
+          {change && qualified(change.measurement) && (
+            <span className="brief-row-meta brief-goal-change" data-positive={change.measurement.value > 0}>
+              {change.measurement.value > 0 ? "+" : ""}
+              {formatNumber(change.measurement.value)} {change.label}
+            </span>
+          )}
+          {done && dated && (
+            <time className="brief-row-meta" dateTime={new Date(at!).toISOString()}>
+              {new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(at!)}
+            </time>
+          )}
+          {goal.status !== "active" && !done && (
+            <span className="brief-state" data-tone={STATUS_TONE[goal.status]}>{statusLabel(goal.status)}</span>
+          )}
+        </span>
+        {!done && <GoalLine goal={goal} id={`${id}-line`} />}
+        <ChevronRight className="brief-goal-chevron" aria-hidden="true" />
+      </button>
+      {expanded && (
+        <div id={`${id}-detail`} role="region" aria-label={path.pathTitle || goal.title}>
+          {children}
+        </div>
+      )}
+    </li>
+  );
+}
+function KeyResults({
   path,
   reduced,
+  controls,
 }: {
   path: GoalPath;
   reduced: boolean;
+  controls: (goal: GoalDatum) => React.ReactNode;
 }) {
-  const value = goalValue(path.goal);
-  const at = path.completion?.at;
+  // The goal's own value is already in its row.
+  const stages = path.stages.filter((stage) => stage.goalId !== path.goal.goalId);
+  if (!stages.length) return null;
   return (
-    <article
-      className="brief-goal-completed brief-surface"
-      data-goal-id={path.goal.goalId}
-      aria-label={path.goal.title}
-    >
-      <div className="brief-goal-completed-heading">
-        <span className="brief-goal-completed-badge brief-type-utility">
-          <Check size={14} aria-hidden="true" />
-          Completed
-        </span>
-        {at !== null &&
-          at !== undefined &&
-          Number.isFinite(new Date(at).getTime()) && (
-            <time
-              className="brief-type-utility brief-secondary"
-              dateTime={new Date(at).toISOString()}
-            >
-              {new Intl.DateTimeFormat("en-GB", {
-                day: "numeric",
-                month: "long",
-                timeZone: "UTC",
-              }).format(at)}
-            </time>
-          )}
-      </div>
-      <h2 className="brief-type-section-heading">{path.goal.title}</h2>
-      <div className="brief-goal-completed-value">
-        <strong>
-          {value.kind === "measurement" ? (
-            <OutcomeNumber
-              value={value.measurement.value}
-              reducedMotion={reduced}
-            />
-          ) : value.kind === "score" ? (
-            <>
-              <OutcomeNumber
-                value={Math.round(value.fraction * 1000) / 10}
-                reducedMotion={reduced}
-              />
-              %
-            </>
-          ) : (
-            "—"
-          )}
-        </strong>
-        <span className="brief-secondary">
-          {value.kind === "measurement"
-            ? `${value.ordinaryCount ? "/ " : "Target "}${formatNumber(value.measurement.target!)} ${value.measurement.unit}`
-            : value.kind === "score"
-              ? "Score"
-              : "Not measured"}
-        </span>
-      </div>
-      <ol className="brief-goal-milestones" aria-label="Milestones">
-        {path.stages.map((stage) => (
-          <li key={stage.goalId} data-complete={stage.status === "completed"}>
-            <span className="brief-goal-milestone-mark" aria-hidden="true">
-              {stage.status === "completed" ? <Check size={14} /> : "·"}
-            </span>
-            <span>
-              {stage.title}
-              <span className="brief-sr-only">
-                {" "}
-                · {statusLabel(stage.status)}
+    <ol className="brief-goal-stages" aria-label="Path to the goal">
+      {stages.map((stage) => (
+        <li key={stage.goalId} className="brief-goal-stage" data-goal-id={stage.goalId} data-status={stage.status} aria-label={stage.title}>
+          <div className="brief-goal-stage-row">
+            <span className="brief-row-copy">
+              <span className="brief-goal-stage-title">{stage.pathLabel || stage.title}</span>
+              <span className="brief-row-sub brief-goal-value">
+                <GoalFigure goal={stage} reduced={reduced} />
               </span>
+              {stage.caption && stage.caption !== statusLabel(stage.status) && (
+                <span className="brief-goal-stage-caption">{stage.caption}</span>
+              )}
             </span>
-          </li>
-        ))}
-      </ol>
-      {path.completion && (
-        <div className="brief-goal-completion-context brief-secondary">
-          <p className="brief-type-body">{path.completion.summary}</p>
-          {path.completion.supportedBy && (
-            <p className="brief-type-utility">
-              Supported by {path.completion.supportedBy}
-            </p>
-          )}
-        </div>
-      )}
-      {value.kind === "measurement" && (
-        <details className="brief-goal-basis brief-type-utility brief-secondary">
-          <summary>Data basis</summary>
-          <p>
-            {value.measurement.qualification === "user_reported"
-              ? "User reported"
-              : "Measured"}{" "}
-            · Baseline {formatNumber(value.measurement.baseline!)} ·{" "}
-            {new Date(value.measurement.asOf).toISOString()}
-          </p>
-          {value.measurement.provenance.map((ref, i) => (
-            <p key={i}>
-              {ref.id}
-              {ref.revision ? ` · ${ref.revision}` : ""}
-            </p>
-          ))}
-        </details>
-      )}
-    </article>
+            <span className="brief-state brief-goal-stage-status" data-tone={STATUS_TONE[stage.status]}>
+              {statusLabel(stage.status)}
+            </span>
+            <GoalLine goal={stage} />
+          </div>
+          {controls(stage)}
+          <DataBasis goal={stage} />
+        </li>
+      ))}
+    </ol>
   );
 }
-function PathCard({
-  goal,
-  current,
-  reduced,
-  actions,
-}: {
-  goal: GoalDatum;
-  current: boolean;
-  reduced: boolean;
-  actions?: React.ReactNode;
-}) {
-  const value = goalValue(goal);
+function FinishedDetail({ path }: { path: GoalPath }) {
   return (
-    <article
-      className="brief-goal-stage brief-surface"
-      data-current={current}
-      data-status={goal.status}
-      aria-label={goal.title}
-    >
-      <h3 className="brief-type-body-emphasis">
-        {goal.pathLabel || goal.title}
-      </h3>
-      {value.kind === "measurement" ? (
-        <>
-          <div className="brief-goal-stage-value">
-            <strong>
-              <OutcomeNumber
-                value={value.measurement.value}
-                reducedMotion={reduced}
-              />
-            </strong>
-            <span>
-              {value.ordinaryCount ? "/ " : "Target "}
-              {formatNumber(value.measurement.target!)}
-            </span>
-          </div>
-          <span className="brief-goal-unit brief-type-utility brief-secondary">
-            {value.measurement.unit}
-          </span>
-        </>
-      ) : (
-        <div
-          className="brief-goal-stage-value"
-          data-score={value.kind === "score"}
-        >
-          <strong>
-            {value.kind === "score" ? (
-              <>
-                <OutcomeNumber
-                  value={Math.round(value.fraction * 1000) / 10}
-                  reducedMotion={reduced}
-                />
-                %
-              </>
-            ) : (
-              "—"
-            )}
-          </strong>
-          <span>{value.kind === "score" ? "Score" : "Not measured"}</span>
+    <div className="brief-goal-completed">
+      {path.completion && (
+        <div className="brief-goal-completion-context">
+          <p>{path.completion.summary}</p>
+          {path.completion.supportedBy && <p>Supported by {path.completion.supportedBy}</p>}
         </div>
       )}
-      {value.fraction !== null && (
-        <GoalSegments
-          value={value.fraction}
-          target={1}
-          label={`${goal.title}: ${formatNumber(Math.round(value.fraction * 1000) / 10)}% ${value.kind === "score" ? "score" : "progress"}`}
-          reducedMotion={reduced}
-        />
+      {path.stages.length > 0 && (
+        <ol className="brief-goal-milestones" aria-label="Milestones">
+          {path.stages.map((stage) => (
+            <li key={stage.goalId} data-complete={stage.status === "completed"}>
+              <span className="brief-goal-milestone-mark" aria-hidden="true">
+                {stage.status === "completed" ? <Check size={14} /> : "·"}
+              </span>
+              <span>
+                {stage.title}
+                <span className="brief-sr-only"> · {statusLabel(stage.status)}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
       )}
-      <p className="brief-goal-stage-status brief-type-utility brief-secondary">
-        {statusLabel(goal.status)}
-      </p>
-      {goal.caption && goal.caption !== statusLabel(goal.status) && (
-        <p className="brief-goal-stage-caption brief-type-utility brief-secondary">
-          {goal.caption}
-        </p>
-      )}
-      {actions}
-      {value.kind === "measurement" && (
-        <details className="brief-goal-basis brief-type-utility brief-secondary">
-          <summary>Data basis</summary>
-          <dl>
-            <dt>Basis</dt>
-            <dd>
-              {value.measurement.qualification === "user_reported"
-                ? "User reported"
-                : "Measured"}
-            </dd>
-            <dt>Baseline</dt>
-            <dd>{formatNumber(value.measurement.baseline!)}</dd>
-            <dt>As of</dt>
-            <dd>{new Date(value.measurement.asOf).toISOString()}</dd>
-            <dt>Source</dt>
-            <dd>
-              {value.measurement.provenance.map((ref, i) => (
-                <span key={i}>
-                  {ref.id}
-                  {ref.revision ? ` · ${ref.revision}` : ""}
-                  <br />
-                </span>
-              ))}
-            </dd>
-          </dl>
-        </details>
-      )}
-    </article>
+      <DataBasis goal={path.goal} />
+    </div>
+  );
+}
+function DataBasis({ goal }: { goal: GoalDatum }) {
+  const value = goalValue(goal);
+  if (value.kind !== "measurement") return null;
+  const { measurement } = value;
+  const asOf = new Date(measurement.asOf);
+  return (
+    <details className="brief-goal-basis">
+      <summary>Where this number comes from</summary>
+      <dl>
+        <dt>Basis</dt>
+        <dd>{measurement.qualification === "user_reported" ? "User reported" : "Measured"}</dd>
+        <dt>Started at</dt>
+        <dd>{formatNumber(measurement.baseline!)}</dd>
+        <dt>As of</dt>
+        <dd>
+          <time dateTime={asOf.toISOString()}>
+            {new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" }).format(asOf)}
+          </time>
+        </dd>
+        <dt>Source</dt>
+        <dd>
+          {measurement.provenance.map((ref, i) => (
+            <span key={i}>
+              {ref.id}
+              {ref.revision ? ` · ${ref.revision}` : ""}
+              <br />
+            </span>
+          ))}
+        </dd>
+      </dl>
+    </details>
   );
 }
 function NextStep({
@@ -701,42 +570,30 @@ function NextStep({
   shell: BriefShellPort;
 }) {
   const route = nextGoalRoute(path, fresh);
+  if (!path.next)
+    return <p className="brief-goal-next" aria-label="Next step">No next step is ready yet.</p>;
   return (
     <section
-      className="brief-goal-next-action brief-surface"
+      className="brief-goal-next"
       aria-label="Next step"
-      data-decision-id={path.next?.decisionId}
-      data-work-item-id={path.next?.workItemId}
+      data-decision-id={path.next.decisionId}
+      data-work-item-id={path.next.workItemId}
     >
-      <div>
-        <p className="brief-type-body-emphasis">
-          {path.next ? "Move the next step forward" : "What’s next?"}
-        </p>
-        <h3 className="brief-type-section-heading">
-          {path.next?.title || "No next step is ready yet."}
-        </h3>
-        {path.next?.context && (
-          <p className="brief-type-body brief-secondary">{path.next.context}</p>
-        )}
-      </div>
-      {path.next && (
-        <div>
-          <BriefButton
-            variant="primary"
-            disabled={!route}
-            onClick={() => {
-              if (route) shell.navigate(route);
-            }}
-          >
-            {path.next.label || "Review next step"}
-          </BriefButton>
-          {!route && (
-            <p role="status" className="brief-type-utility brief-secondary">
-              Refresh to review the current step.
-            </p>
-          )}
-        </div>
-      )}
+      <p>
+        Next: <span className="brief-goal-strong">{path.next.title}</span>
+        {path.next.context && <span className="brief-goal-next-context">{path.next.context}</span>}
+        {!route && <span role="status" className="brief-goal-next-context">Refresh to review the current step.</span>}
+      </p>
+      <button
+        type="button"
+        className="brief-act"
+        disabled={!route}
+        onClick={() => {
+          if (route) shell.navigate(route);
+        }}
+      >
+        {path.next.label || "Review next step"}
+      </button>
     </section>
   );
 }

@@ -1,0 +1,99 @@
+/* Agents page: list, conversation and settings share one panel, with thin dividers between them. */
+.brief-root .brief-agents-layout { position:relative; display:flex; height:100%; min-width:0; min-height:0; }
+.brief-root .brief-agents-layout > .brief-host-conversation { flex:1; min-width:0; }
+.brief-root .brief-agent-list { flex:none; display:flex; flex-direction:column; gap:8px; height:100%; box-sizing:border-box; padding:8px; overflow:auto; scrollbar-width:thin; }
+/* The list opens, closes and is sized at its edge; the chat takes what is left. */
+.brief-root .brief-agent-side { position:relative; flex:none; min-height:0; transition:width 180ms cubic-bezier(.2,.8,.2,1); }
+.brief-root .brief-agent-side-clip { height:100%; overflow:hidden; }
+.brief-root .brief-agent-side-clip > div { height:100%; box-sizing:border-box; border-right:1px solid var(--brief-card-edge); }
+.brief-root .brief-agent-side[data-open="false"] > .brief-panel-edge:not(:active) { visibility:hidden; }
+.brief-root .brief-agent-side[data-over="true"] { position:absolute; left:0; top:0; bottom:0; z-index:3; background:var(--brief-soft); }
+.brief-root .brief-agent-side[data-over="true"][data-open="true"] { box-shadow:12px 0 28px -12px var(--brief-menu-shadow); }
+.brief-root .brief-agent-search { display:flex; align-items:center; gap:6px; flex:none; height:28px; padding:0 8px; border-radius:14px; background:var(--brief-card); color:var(--brief-tertiary); }
+.brief-root .brief-agent-search:focus-within { box-shadow:0 0 0 2px var(--brief-field-edge); }
+.brief-root .brief-agent-search input { flex:1; min-width:0; padding:0; border:0; outline:none; background:transparent; color:var(--brief-ink); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-agent-search input::placeholder { color:var(--brief-tertiary); opacity:1; }
+.brief-root .brief-agent-list ul { display:grid; gap:2px; margin:0; padding:0; list-style:none; }
+.brief-root .brief-agent-row { display:flex; align-items:center; gap:8px; width:100%; height:62px; box-sizing:border-box; padding:8px; border:0; border-radius:8px; background:transparent; color:var(--brief-ink); text-align:left; cursor:pointer; font-family:var(--brief-sans); transition:background-color 120ms ease; }
+.brief-root .brief-agent-row[aria-pressed="true"] { background:color-mix(in srgb, var(--brief-ink) 8%, transparent); }
+.brief-root .brief-agent-row:focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; }
+.brief-root .brief-agent-avatar { --mark:46px; flex:none; }
+.brief-root .brief-agent-face { display:flex; align-items:center; justify-content:center; gap:7px; width:var(--mark); height:var(--mark); border-radius:12px; background:#2D78FF; }
+.brief-root .brief-agent-face i { width:5px; height:12px; border-radius:3px; background:#FFFFFF; }
+.brief-root .brief-agent-face[data-tone="1"] { background:#E5484D; }
+.brief-root .brief-agent-face[data-tone="2"] { background:#E38A0B; }
+.brief-root .brief-agent-face[data-tone="3"] { background:#2FA45E; }
+.brief-root .brief-agent-face[data-tone="4"] { background:#7C5CDB; }
+.brief-root .brief-agent-face[data-tone="5"] { background:#D6409F; }
+.brief-root .brief-agent-face[data-muted="true"] { filter:grayscale(1); opacity:.45; }
+.brief-root .brief-agent-copy { display:grid; gap:2px; flex:1; min-width:0; }
+.brief-root .brief-agent-line { display:flex; align-items:center; gap:8px; min-width:0; }
+.brief-root .brief-agent-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:500 14px/20px var(--brief-sans); }
+.brief-root .brief-agent-time { flex:none; color:var(--brief-tertiary); font:400 12px/16px var(--brief-sans); font-variant-numeric:tabular-nums; }
+.brief-root .brief-agent-preview { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-agent-none { display:flex; align-items:center; gap:8px; margin:4px 8px; color:var(--brief-tertiary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-agent-none button { padding:0; border:0; background:transparent; color:var(--brief-secondary); cursor:pointer; font:inherit; text-decoration:underline; text-underline-offset:3px; }
+/* Conversation header: whose chat this is, and the way into its settings. */
+.brief-root .brief-agents-bar { display:flex; justify-content:flex-end; flex:none; box-sizing:border-box; padding-right:6px; }
+.brief-root .brief-agents-bar .brief-tooltip-anchor { display:flex; }
+.brief-root .brief-agent-header { display:flex; align-items:center; gap:8px; flex:1; min-width:0; height:40px; padding:0 0 0 12px; }
+.brief-root .brief-agent-header[data-small="true"] { flex:none; height:28px; margin:-4px 0 8px; padding:0 36px 0 0; }
+.brief-root .brief-agent-header .brief-agent-avatar { --mark:20px; border-radius:6px; gap:3px; }
+.brief-root :is(.brief-agent-header, .brief-working-avatar) .brief-agent-face i { width:2px; height:6px; border-radius:1px; }
+.brief-root .brief-working-avatar .brief-agent-avatar { --mark:20px; border-radius:6px; gap:3px; }
+.brief-root .brief-agent-header h1 { flex:1; min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--brief-ink); font:500 13px/18px var(--brief-sans); }
+.brief-root :is(.brief-agent-settings-toggle, .brief-agent-panel-close, .brief-agent-panel-back) { display:grid; place-items:center; flex:none; width:28px; height:28px; padding:0; border:0; border-radius:8px; background:transparent; color:var(--brief-tertiary); cursor:pointer; transition:color 120ms ease, background-color 120ms ease; }
+.brief-root .brief-agent-settings-toggle[aria-expanded="true"] { background:color-mix(in srgb, var(--brief-ink) 8%, transparent); color:var(--brief-ink); }
+.brief-root :is(.brief-agent-settings-toggle, .brief-agent-panel-close, .brief-agent-panel-back, .brief-agent-none button):focus-visible { outline:2px solid var(--brief-focus); outline-offset:2px; }
+.brief-root .brief-message-empty .brief-agent-avatar { margin-bottom:2px; }
+.brief-root .brief-message-unavailable { margin:12px; color:var(--brief-tertiary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-message-unavailable button { padding:0; border:0; background:transparent; color:var(--brief-secondary); cursor:pointer; font:inherit; text-decoration:underline; text-underline-offset:3px; }
+.brief-root .brief-agents-layout .brief-messages:empty, .brief-root .brief-agents-layout .brief-messages[aria-busy] { flex:1; min-height:0; }
+/* Settings panel: closed until the header button opens it. One row component, grouped in rounded boxes. */
+.brief-root .brief-agent-panel { position:relative; flex:none; display:flex; flex-direction:column; max-width:100%; transition:width 180ms cubic-bezier(.2,.8,.2,1); box-sizing:border-box; border-left:1px solid var(--brief-card-edge); color:var(--brief-ink); font:400 13px/18px var(--brief-sans); animation:brief-agent-panel-in 160ms ease-out; }
+@keyframes brief-agent-panel-in { from { opacity:0; transform:translateX(12px); } }
+.brief-root .brief-agent-panel > header { position:relative; display:flex; align-items:center; justify-content:center; flex:none; height:39px; }
+.brief-root .brief-agent-panel > header h2 { margin:0; font:500 13px/18px var(--brief-sans); }
+.brief-root .brief-agent-panel-close { position:absolute; right:6px; top:5px; }
+.brief-root .brief-agent-panel-back { position:absolute; left:6px; top:5px; }
+/* A page inside the panel: the panel's header already names it, and its rows may wrap. */
+.brief-root .brief-agent-panel .brief-agent-panel-page { padding:8px 12px 0; animation:brief-agent-page-in 180ms ease-out; }
+@keyframes brief-agent-page-in { from { opacity:0; transform:translateX(16px); } }
+.brief-root .brief-agent-panel-page .brief-page { padding:0 0 16px; }
+.brief-root .brief-agent-panel-page .brief-page-head { min-height:0; margin:0 0 12px; flex-wrap:wrap; }
+.brief-root .brief-agent-panel-page .brief-page-head h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.brief-root .brief-agent-panel-page .brief-page-sub { margin:0 0 16px; padding:0 12px; }
+.brief-root .brief-agent-panel-page :is(.brief-row-title,.brief-row-sub) { white-space:normal; overflow-wrap:anywhere; }
+.brief-root .brief-agent-panel-page .brief-profile :is(.brief-profile-fields,.brief-profile-context) > .brief-field { grid-template-columns:minmax(0,1fr); gap:4px; }
+.brief-root .brief-agent-panel-page .brief-profile .brief-field > :not(.brief-field__label) { grid-column:1; }
+.brief-root .brief-agent-panel-page .brief-profile-interview .brief-row { flex-wrap:wrap; gap:4px; }
+.brief-root .brief-agent-panel-page .brief-profile-interview dt { width:100%; }
+.brief-root .brief-agent-panel-body { flex:1; min-height:0; padding:24px 15px 15px; overflow:auto; scrollbar-width:thin; }
+.brief-root .brief-agent-panel-who { display:grid; justify-items:center; gap:10px; margin-bottom:8px; }
+.brief-root .brief-agent-panel-who .brief-agent-avatar { --mark:62px; }
+.brief-root .brief-agent-panel-who .brief-agent-face { gap:10px; border-radius:16px; }
+.brief-root .brief-agent-panel-who .brief-agent-face i { width:7px; height:16px; border-radius:4px; }
+.brief-root .brief-agent-panel-who strong { font:500 14px/20px var(--brief-sans); }
+.brief-root .brief-agent-panel-body:not(.brief-agent-panel-page) h3 { margin:17px 0 6px 4px; color:var(--brief-tertiary); font:400 12px/16px var(--brief-sans); }
+.brief-root .brief-agent-panel-body:not(.brief-agent-panel-page) ul { margin:0; padding:0; overflow:hidden; border-radius:12px; background:var(--brief-card); list-style:none; }
+.brief-root .brief-agent-panel-body:not(.brief-agent-panel-page) li + li { border-top:1px solid var(--brief-card-edge); }
+.brief-root .brief-agent-panel-body:not(.brief-agent-panel-page) li > :is(div, button) { display:flex; align-items:center; gap:8px; width:100%; min-height:40px; box-sizing:border-box; padding:0 10px; border:0; background:transparent; color:var(--brief-ink); font:inherit; text-align:left; }
+.brief-root .brief-agent-panel-body:not(.brief-agent-panel-page) li > button { cursor:pointer; transition:background-color 120ms ease; }
+.brief-root .brief-agent-panel-body:not(.brief-agent-panel-page) li svg { flex:none; color:var(--brief-tertiary); }
+.brief-root .brief-agent-panel-label { flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.brief-root .brief-agent-panel-value { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--brief-secondary); text-align:right; }
+.brief-root .brief-agent-panel-chevron { margin-left:auto; }
+.brief-root .brief-agent-panel-value + .brief-agent-panel-chevron { margin-left:0; }
+.brief-root .brief-agent-panel-body:not(.brief-agent-panel-page) li > button:focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; }
+.brief-root .brief-agent-runs { display:flex; gap:6px; margin-left:auto; }
+.brief-root .brief-agent-runs i { width:8px; height:8px; border-radius:50%; background:var(--brief-tertiary); }
+.brief-root .brief-agent-runs i[data-end="ok"] { background:var(--brief-success-text); }
+.brief-root .brief-agent-runs i[data-end="bad"] { background:var(--brief-error-text); }
+@media (prefers-reduced-motion:reduce) { .brief-root .brief-agent-panel, .brief-root .brief-agent-panel-page { animation:none; } .brief-root :is(.brief-agent-side, .brief-agent-panel, .brief-agent-header) { transition:none; } .brief-root :is(.brief-agent-row, .brief-agent-settings-toggle, .brief-agent-panel-close, .brief-agent-panel li > button) { transition:none; } }
+@media (hover:hover) {
+  .brief-root .brief-agent-row[aria-pressed="false"]:hover { background:color-mix(in srgb, var(--brief-ink) 4%, transparent); }
+  .brief-root :is(.brief-agent-settings-toggle, .brief-agent-panel-close, .brief-agent-panel-back):hover { color:var(--brief-ink); }
+  .brief-root .brief-agent-panel-body:not(.brief-agent-panel-page) li > button:hover { background:color-mix(in srgb, var(--brief-ink) 4%, transparent); }
+  .brief-root .brief-agent-none button:hover { color:var(--brief-ink); }
+}
+@media (max-width:1099px) { .brief-root .brief-agent-panel { position:absolute; right:0; top:0; bottom:0; z-index:4; background:var(--brief-soft); } }

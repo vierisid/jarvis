@@ -16,6 +16,7 @@ import {
   ArrowUpRight,
   Plus,
   ChevronRight,
+  Sparkles,
 } from "lucide-react";
 import { isBriefCapabilityEnabled } from "../../../../src/brief/capabilities";
 import type { BriefRoomModule, BriefShellPort } from "../contracts";
@@ -71,7 +72,7 @@ export function ConnectionIcon({ icon }: { icon: ServiceIcon }) {
   const Icon = icons[icon];
   return (
     <span className="brief-connection-icon">
-      <Icon size={21} aria-hidden="true" />
+      <Icon size={16} strokeWidth={1.65} aria-hidden="true" />
     </span>
   );
 }
@@ -88,9 +89,11 @@ export function ConnectedWorkspace({
   }, [binding?.controller, allowed]);
   if (!binding || !allowed)
     return (
-      <section className="brief-connections">
-        <h1 className="brief-type-room-title">Connected workspace</h1>
-        <p role="status">Connected workspace is unavailable here.</p>
+      <section className="brief-page brief-connections">
+        <header className="brief-page-head">
+          <h1>Connections</h1>
+        </header>
+        <p role="status" className="brief-connections-empty">Connections are unavailable here.</p>
       </section>
     );
   return (
@@ -98,14 +101,18 @@ export function ConnectedWorkspace({
       key={`${binding.source}:${binding.scopeId}`}
       controller={binding.controller}
       renderLibrary={binding.renderLibrary}
+      openSettings={() => shell.navigate({ room: "settings", selection: {} })}
     />
   );
 }
-function ConnectedBody({ controller, renderLibrary }: {
+function ConnectedBody({ controller, renderLibrary, openSettings }: {
   controller: ConnectionsController;
   renderLibrary?: ConnectionsBinding["renderLibrary"];
+  openSettings: () => void;
 }) {
   const [libraryOpen, setLibraryOpen] = useState(false);
+  // The one picker lists apps or chat apps, depending on the section it was opened from.
+  const [picking, setPicking] = useState<"app" | "chat">("app");
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.snapshot,
@@ -165,8 +172,16 @@ function ConnectedBody({ controller, renderLibrary }: {
       ));
   const devices =
     data?.connections.filter((row) => row.identity.kind === "device") ?? [];
-  const services =
-    data?.connections.filter((row) => row.identity.kind !== "device") ?? [];
+  const chats =
+    data?.connections.filter((row) => row.identity.kind === "channel") ?? [];
+  const apps =
+    data?.connections.filter((row) => row.identity.kind !== "device" && row.identity.kind !== "channel") ?? [];
+  const offered = (data?.catalog ?? []).filter((service) => !service.existingOnly &&
+    (service.kind === "channel") === (picking === "chat"));
+  const found = offered.filter((service) => `${service.name} ${service.description}`
+    .toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));
+  const chatSetup = !!data?.catalog.some((service) => service.kind === "channel" && !service.existingOnly);
+  const pick = (kind: "app" | "chat") => { setPicking(kind); controller.catalog(); };
   const selectedDevice = devices.find(
     (row) => connectionKey(row.identity) === state.deviceKey,
   );
@@ -178,19 +193,21 @@ function ConnectedBody({ controller, renderLibrary }: {
       status = connectionStatus(item, stale),
       device = item.identity.kind === "device";
     return (
-      <li className="brief-connection-row" key={key} data-connection-key={key}>
+      <li className="brief-row brief-connection-row" key={key} data-connection-key={key}>
         <ConnectionIcon icon={item.icon} />
-        <div className="brief-connection-label">
-          <strong>{item.name}</strong>
-          <span>
+        <div className="brief-row-copy brief-connection-label">
+          <strong className="brief-row-title">{item.name}</strong>
+          <span className="brief-row-sub">
             {item.accountLabel ??
               item.detail ??
-              (device ? "Device details unavailable" : "Account not reported")}
+              (device ? "No details from this device yet" : "Account name unknown")}
           </span>
           {item.device?.updateLabel && <small>{item.device.updateLabel}</small>}
         </div>
-        <span className="brief-connection-status" data-tone={status.tone}>
-          <i aria-hidden="true" />
+        <span
+          className="brief-state brief-connection-status"
+          data-tone={status.tone === "warn" ? "wait" : status.tone}
+        >
           {status.text}
         </span>
         <div className="brief-connection-actions">
@@ -232,12 +249,12 @@ function ConnectedBody({ controller, renderLibrary }: {
       </li>
     );
   };
-  if (libraryOpen && renderLibrary) return <section className="brief-connections">
+  if (libraryOpen && renderLibrary) return <section className="brief-page brief-connections">
     {renderLibrary(state.search, () => { setLibraryOpen(false); void controller.refresh(); })}
   </section>;
   return (
     <section
-      className="brief-connections"
+      className="brief-page brief-connections"
       ref={root}
       onClickCapture={(event) => {
         positions.current.set(state.panel, scroller()?.scrollTop ?? 0);
@@ -247,7 +264,7 @@ function ConnectedBody({ controller, renderLibrary }: {
         if (target) focus.current.set(state.panel, target);
       }}
     >
-      <header className="brief-connections-heading">
+      <header className="brief-page-head brief-connections-heading" data-titled={state.panel !== "workspace"}>
         {state.panel !== "workspace" && (
           <BriefButton
             variant="text"
@@ -259,31 +276,31 @@ function ConnectedBody({ controller, renderLibrary }: {
             {state.panel === "setup" &&
             !state.reconnectKey &&
             !["confirmed", "configured"].includes(state.setupState)
-              ? "All services"
-              : "Connected workspace"}
+              ? picking === "chat" ? "All chat apps" : "All apps"
+              : "Connections"}
           </BriefButton>
         )}
-        <h1 className="brief-type-room-title" tabIndex={-1} ref={title}>
+        <h1 tabIndex={-1} ref={title}>
           {state.panel === "catalog"
-            ? "Connect a service"
+            ? picking === "chat" ? "Connect a chat app" : "Connect an app"
             : state.panel === "setup"
               ? (state.service?.name ?? "Service setup")
               : state.panel === "device"
                 ? (selectedDevice?.name ?? "Device")
-                : "Connected workspace"}
+                : "Connections"}
         </h1>
       </header>
       {state.read.state === "loading" ? (
         <p role="status" className="brief-connections-empty">
-          Loading devices and services…
+          Loading connections…
         </p>
       ) : !data ? (
         <div className="brief-connections-empty">
           <h2>Connections aren’t available</h2>
           <p role="status">
             {state.read.state === "unsupported"
-              ? "This workspace does not provide Connected workspace yet."
-              : "Could not verify devices or connected accounts. Try refreshing."}
+              ? "This workspace does not provide Connections yet."
+              : "Could not check your computers or connected accounts. Try refreshing."}
           </p>
           <BriefButton
             variant="secondary"
@@ -302,45 +319,83 @@ function ConnectedBody({ controller, renderLibrary }: {
             </p>
           )}
           <div hidden={state.panel !== "workspace"}>
-            <section aria-labelledby="connected-devices-heading">
-              <div className="brief-connections-section-heading">
-                <h2 id="connected-devices-heading">Devices</h2>
+            <section className="brief-group" aria-labelledby="connected-apps-heading">
+              <div className="brief-group-label">
+                <h2 id="connected-apps-heading">Apps</h2>
+                <BriefButton
+                  variant="primary"
+                  size="sm"
+                  disabled={!usable || active}
+                  onClick={() => pick("app")}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  Connect an app
+                </BriefButton>
+              </div>
+              {apps.length ? (
+                <ul className="brief-list">{apps.map(row)}</ul>
+              ) : (
+                <p className="brief-connections-empty">
+                  No apps connected yet. Connect one so Pillow can work in it.
+                </p>
+              )}
+            </section>
+            <section className="brief-group" aria-labelledby="connected-phone-heading">
+              <div className="brief-group-label">
+                <h2 id="connected-phone-heading">Phone</h2>
+                {chatSetup && <BriefButton
+                  variant="text"
+                  size="sm"
+                  disabled={!usable || active}
+                  onClick={() => pick("chat")}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  Connect a chat app
+                </BriefButton>}
+              </div>
+              {chats.length ? (
+                <ul className="brief-list">{chats.map(row)}</ul>
+              ) : (
+                <p className="brief-connections-empty">
+                  No chat app connected yet. Connect one to message Pillow when you are away from your computer.
+                </p>
+              )}
+            </section>
+            <section className="brief-group" aria-labelledby="connected-ai-heading">
+              <div className="brief-group-label">
+                <h2 id="connected-ai-heading">AI</h2>
+              </div>
+              <ul className="brief-list">
+                <li className="brief-row brief-connection-row">
+                  <span className="brief-connection-icon"><Sparkles size={16} strokeWidth={1.65} aria-hidden="true" /></span>
+                  <div className="brief-row-copy brief-connection-label">
+                    <strong className="brief-row-title">AI provider</strong>
+                    <span className="brief-row-sub">The AI Pillow thinks with. It is chosen in Settings.</span>
+                  </div>
+                  <div className="brief-connection-actions">
+                    <BriefIconButton size="sm" label="Open AI provider in Settings" icon={<ChevronRight size={16} />} onClick={openSettings} />
+                  </div>
+                </li>
+              </ul>
+            </section>
+            <section className="brief-group" aria-labelledby="connected-devices-heading">
+              <div className="brief-group-label">
+                <h2 id="connected-devices-heading">Computers</h2>
                 <BriefButton
                   variant="text"
                   size="sm"
                   disabled={!usable}
                   onClick={() => void controller.addDevice()}
                 >
-                  Add a device
+                  Add a computer
                   <ArrowUpRight size={14} aria-hidden="true" />
                 </BriefButton>
               </div>
               {devices.length ? (
-                <ul className="brief-connections-list">{devices.map(row)}</ul>
+                <ul className="brief-list">{devices.map(row)}</ul>
               ) : (
                 <p className="brief-connections-empty">
-                  No devices have been reported. Add a device to connect this
-                  workspace to your computer.
-                </p>
-              )}
-            </section>
-            <section aria-labelledby="connected-services-heading">
-              <div className="brief-connections-section-heading">
-                <h2 id="connected-services-heading">Services</h2>
-                <BriefButton
-                  variant="primary"
-                  disabled={!usable || active}
-                  onClick={() => controller.catalog()}
-                >
-                  <Plus size={15} aria-hidden="true" />
-                  Connect a service
-                </BriefButton>
-              </div>
-              {services.length ? (
-                <ul className="brief-connections-list">{services.map(row)}</ul>
-              ) : (
-                <p className="brief-connections-empty">
-                  No connected services yet. Choose a service to set it up.
+                  No computers yet. Add one so Pillow can work on it.
                 </p>
               )}
             </section>
@@ -360,69 +415,56 @@ function ConnectedBody({ controller, renderLibrary }: {
             </div>
           </div>
           {!!data.unavailableSources?.length && (
-            <p role="status">
+            <p role="status" className="brief-connections-notice">
               Some sources could not be refreshed:{" "}
               {data.unavailableSources.join(", ")}. Their missing rows do not
               mean they are disconnected.
             </p>
           )}
           <div hidden={state.panel !== "catalog"}>
-            <p className="brief-connections-intro">
-              Choose a service to connect to your workspace.
-            </p>
             <div className="brief-connections-search">
               <BriefInput
                 type="search"
-                label="Search services"
-                placeholder="Search services"
+                label={picking === "chat" ? "Search chat apps" : "Search apps"}
+                placeholder={picking === "chat" ? "Search chat apps" : "Search apps"}
                 value={state.search}
                 onChange={(e) => controller.setSearch(e.target.value)}
               />
             </div>
-            <ul className="brief-connections-catalog">
-              {data.catalog
-                .filter((service) => !service.existingOnly &&
-                  `${service.name} ${service.description}`
-                    .toLocaleLowerCase()
-                    .includes(state.search.toLocaleLowerCase()),
-                )
-                .map((service) => (
+            <ul className="brief-list">
+              {found.map((service) => (
                   <li key={service.id}>
                     <button
-                      className="brief-connections-catalog-row"
+                      className="brief-row brief-connections-catalog-row"
                       disabled={!usable}
                       onClick={() => controller.select(service.id)}
                       data-service-id={service.id}
                     >
                       <ConnectionIcon icon={service.icon} />
-                      <span>
-                        <strong>{service.name}</strong>
-                        <small>{service.description}</small>
+                      <span className="brief-row-copy">
+                        <strong className="brief-row-title">{service.name}</strong>
+                        <small className="brief-row-sub">{service.description}</small>
                       </span>
                       <ArrowUpRight size={16} aria-hidden="true" />
                     </button>
                   </li>
                 ))}
             </ul>
-            {!data.catalog.some(service => !service.existingOnly) ? (
+            {!offered.length ? (
               <p className="brief-connections-empty">
-                No supported service setup is available here yet.
+                {picking === "chat" ? "No chat app can be set up here yet." : "No app can be set up here yet."}
               </p>
             ) : (
-              !data.catalog.some((service) => !service.existingOnly &&
-                `${service.name} ${service.description}`
-                  .toLocaleLowerCase()
-                  .includes(state.search.toLocaleLowerCase()),
-              ) && (
+              !found.length && (
                 <p className="brief-connections-empty" role="status">
-                  No services match this search.
+                  Nothing matches this search.
                 </p>
               )
             )}
-            {renderLibrary && <div className="brief-connections-library">
-              <p>Looking for another service? Find its connector in Library, then return here to connect an account.</p>
+            {renderLibrary && picking === "app" && <div className="brief-connections-library">
+              <p>Looking for another app? Find it in Library, then return here to connect an account.</p>
               <BriefButton variant="secondary" disabled={!usable || active} onClick={() => setLibraryOpen(true)}>
-                Find more services in Library
+                Find more apps in Library
               </BriefButton>
             </div>}
           </div>
@@ -434,7 +476,7 @@ function ConnectedBody({ controller, renderLibrary }: {
                   <h2>{state.service?.name ?? "Service unavailable"}</h2>
                   <p>
                     {state.service?.description ??
-                      "This service is no longer available. You can cancel this setup and return to Connected workspace."}
+                      "This app is no longer available. You can cancel this setup and return to Connections."}
                   </p>
                   {reconnectAccount && (
                     <p>
@@ -482,7 +524,7 @@ function ConnectedBody({ controller, renderLibrary }: {
                   <p>
                     {state.setupState === "configured"
                       ? "The credentials are configured. This does not verify authentication with the service."
-                      : "Your account was verified. It is now available in Connected workspace."}
+                      : "Your account was verified. It is now listed in Connections."}
                   </p>
                   <BriefButton
                     variant="primary"
@@ -681,7 +723,7 @@ export function connectionsRegistration(
 ): BriefRoomModule {
   return {
     id: "connected-workspace",
-    title: "Connected workspace",
+    title: "Connections",
     legacyRoom: "settings",
     Body: ({ shell }) => (
       <ConnectedWorkspace shell={shell} binding={useBinding()} />

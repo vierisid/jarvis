@@ -1,7 +1,7 @@
 import React, { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { HTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { BriefButton } from "./Buttons";
 import { BRIEF_MOTION, useBriefMotion, useBriefReducedMotion } from "../../motion";
 
@@ -127,6 +127,8 @@ export interface BriefMenuItem {
   destructive?: boolean;
   /** Marks the item that names the current page (aria-current="page"). */
   current?: boolean;
+  /** One of several choices: set on every item of the group, true on the one in use. */
+  checked?: boolean;
   onSelect: () => void;
 }
 /** Props a custom trigger must spread onto its single native button. */
@@ -171,7 +173,7 @@ export function BriefMenu({ label, items, trigger, placement, className, dismiss
   const reduced = useBriefReducedMotion();
   const triggerButton = () => anchor.current?.querySelector<HTMLButtonElement>("button");
   const close = (restore: boolean) => { setOpen(false); if (restore) triggerButton()?.focus(); };
-  const options = () => [...menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []];
+  const options = () => [...menu.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)') ?? []];
   const focusInitial = () => { const rows = options(); (initial.current === "last" ? rows.at(-1) : rows[0])?.focus(); };
   const show = (which: "first" | "last") => {
     initial.current = which; typeahead.current = { text: "", at: 0 };
@@ -213,10 +215,11 @@ export function BriefMenu({ label, items, trigger, placement, className, dismiss
   };
   const list = (
     <div role="menu" id={id} aria-label={label} className="brief-menu__body">
-      {items.map(item => <button type="button" role="menuitem" key={item.id} tabIndex={-1} disabled={item.disabled}
+      {items.map(item => <button type="button" role={item.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={item.checked} key={item.id} tabIndex={-1} disabled={item.disabled}
         aria-current={item.current ? "page" : undefined}
         data-intent={item.destructive ? "destructive" : undefined} onClick={() => { close(true); item.onSelect(); }}>
         <span className="brief-menu__icon" aria-hidden="true">{item.icon}</span><span>{item.label}</span>
+        {item.checked && <Check className="brief-menu__check" size={16} aria-hidden="true" />}
       </button>)}
     </div>
   );

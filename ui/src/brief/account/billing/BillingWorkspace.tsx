@@ -1,3 +1,4 @@
+import { PageActions } from "../../shell/navigation/header-slot";
 import React, { useState } from "react";
 import { ArrowUpRight, CreditCard } from "lucide-react";
 import type { BriefShellPort } from "../../contracts";
@@ -44,6 +45,7 @@ import {
   openedOrHandedOff,
 } from "../../../v2/onboarding/external-open";
 import { externalUrl, readableMeter, readableSummary } from "./model";
+import "../account.css";
 import "./billing.css";
 
 export interface BillingFixture {
@@ -67,9 +69,11 @@ export function BillingWorkspace({
     return <BillingContent {...fixture} />;
   if (shell.mode === "live" && !fixture) return <LiveBilling />;
   return (
-    <section className="brief-billing">
-      <h1 className="brief-type-room-title">Billing</h1>
-      <p role="status">Billing is unavailable in this view.</p>
+    <section className="brief-page brief-account brief-billing">
+      <header className="brief-page-head">
+        <h1>Billing</h1>
+      </header>
+      <p role="status" className="brief-page-empty">Billing is unavailable in this view.</p>
     </section>
   );
 }
@@ -126,7 +130,7 @@ function BillingContent({
   const linkButton = (label: string, target: unknown, quiet = false) => {
     const url = externalUrl(target);
     return url ? (
-      <BriefButton
+      <BriefButton className="brief-act" data-kind={quiet ? "plain" : undefined}
         variant={quiet ? "text" : "secondary"}
         size="sm"
         icon={<ArrowUpRight size={14} />}
@@ -161,15 +165,15 @@ function BillingContent({
       : STATE_CHIP[state].label;
   const usageBanner = bannerFor(meter);
   return (
-    <section className="brief-billing" aria-label="Billing">
-      <header>
-        <h1 className="brief-type-room-title">Billing</h1>
-        <div>
-          {source && <small>Illustrative data</small>}
-          <BriefButton size="sm" onClick={refresh}>
+    <section className="brief-page brief-account brief-billing" aria-label="Billing">
+      <header className="brief-page-head">
+        <h1>Billing</h1>
+        <PageActions>
+          {source && <small className="brief-row-meta">Illustrative data</small>}
+          <BriefButton className="brief-act" data-kind="plain" size="sm" onClick={refresh}>
             Refresh billing
           </BriefButton>
-        </div>
+        </PageActions>
       </header>
       <div role="status" className="brief-billing-feedback">
         {openError
@@ -182,12 +186,13 @@ function BillingContent({
           manage here.
         </p>
       ) : !summary ? (
-        <div className="brief-billing-notice" role="status">
-          <h2>
+        <div className="brief-page-empty" role="status">
+          <CreditCard aria-hidden="true" />
+          <strong>
             {billing.state === "unknown"
               ? "Loading billing…"
               : "Billing is unavailable"}
-          </h2>
+          </strong>
           <p>
             {billing.state === "unknown"
               ? "Waiting for your billing information. You can retry with Refresh billing."
@@ -227,15 +232,17 @@ function BillingContent({
             </div>
           )}
           <section
-            className="brief-billing-plan"
+            className="brief-group brief-billing-plan"
             aria-labelledby="billing-plan-title"
           >
-            <div>
-              <h2 id="billing-plan-title">Your plan</h2>
+            <h2 className="brief-group-label" id="billing-plan-title">Your plan</h2>
+            <div className="brief-list">
+            <div className="brief-row">
+            <div className="brief-row-copy">
               <div className="brief-billing-plan-name">
                 <h3>{planTitle(summary.plans)}</h3>
                 <span
-                  className="brief-billing-chip"
+                  className="brief-state brief-billing-chip"
                   data-tone={lifetime ? lifetime.chip.tone : STATE_CHIP[state].tone}
                 >
                   {status}
@@ -250,21 +257,21 @@ function BillingContent({
                 </p>
               )}
               {trial && (
-                <p>
+                <p className="brief-row-sub">
                   {formatDate(summary.subscription?.currentPeriodEnd ?? null)
                     ? `Trial ends ${formatDate(summary.subscription!.currentPeriodEnd)}`
                     : "Trial end date unavailable"}
                 </p>
               )}
-              <p>
+              <p className="brief-row-sub">
                 <StrongCopy text={planMeta(summary, now)} />
               </p>
-              {held && <p className="brief-billing-held">{held}</p>}
+              {held && <p className="brief-row-sub brief-billing-held">{held}</p>}
               {state === "active" &&
                 !lifetime &&
                 summary.upcomingInvoice &&
                 !summary.upcomingInvoice.date && (
-                  <p>
+                  <p className="brief-row-sub">
                     Next charge{" "}
                     <strong>
                       {formatMoney(
@@ -305,6 +312,7 @@ function BillingContent({
                       state === "none" ? "page" : "manage",
                     )}
             </div>
+            </div>
             {(lifetime
               ? summary.plans.length > 1
               : summary.plans.length > 1 ||
@@ -329,31 +337,33 @@ function BillingContent({
                 ))}
               </ul>
             )}
+            </div>
           </section>
           <section
-            className="brief-billing-section"
+            className="brief-group"
             aria-labelledby="billing-usage-title"
           >
-            <div className="brief-billing-section-heading">
-              <h2 id="billing-usage-title">AI usage</h2>
+            <div className="brief-group-label">
+              <h2 className="brief-billing-heading" id="billing-usage-title">AI usage</h2>
               <small>Last reported usage</small>
             </div>
+            <div className="brief-list">
             {usageBanner && (
               <p className="brief-billing-notice" role="status">
                 {usageBanner.text}
               </p>
             )}
             {!meter ? (
-              <p>
+              <p className="brief-row brief-row-sub">
                 {budget.state === "self"
                   ? "Hosted AI usage is not enabled for this workspace."
                   : "Usage is unavailable. Refresh to try again."}
               </p>
             ) : !meter.entitled ? (
-              <p>No included AI usage is reported for this account.</p>
+              <p className="brief-row brief-row-sub">No included AI usage is reported for this account.</p>
             ) : (
               !meter.restricted && (
-                <div className="brief-billing-meters">
+                <>
                   {(
                     [
                       [
@@ -392,40 +402,41 @@ function BillingContent({
                       </small>
                     </div>
                   ))}
-                </div>
+                </>
               )
             )}
-            <p className="brief-billing-caption">
+            </div>
+            <p className="brief-page-note brief-billing-caption">
               Usage is reported as a percentage of each window. Availability can
               also depend on account restrictions.
             </p>
           </section>
           <section
-            className="brief-billing-section"
+            className="brief-group"
             aria-labelledby="billing-payment-title"
           >
-            <div className="brief-billing-section-heading">
-              <h2 id="billing-payment-title">Payment method</h2>
+            <div className="brief-group-label">
+              <h2 className="brief-billing-heading" id="billing-payment-title">Payment method</h2>
               {stripe && action("Update card", "paymentMethod")}
             </div>
+            <div className="brief-list">
             {summary.paymentMethods === null ? (
-              <p>Payment methods are unavailable.</p>
+              <p className="brief-row brief-row-sub">Payment methods are unavailable.</p>
             ) : summary.paymentMethods.length === 0 ? (
-              <p>No saved payment method.</p>
+              <p className="brief-row brief-row-sub">No saved payment method.</p>
             ) : (
               summary.paymentMethods.map((method, i) => (
                 <div
-                  className="brief-billing-method"
+                  className="brief-row"
                   key={`${method.brand}:${method.last4}:${i}`}
                 >
-                  <CreditCard size={24} aria-hidden="true" />
-                  <div>
-                    <strong>
+                  <CreditCard aria-hidden="true" />
+                  <div className="brief-row-copy">
+                    <strong className="brief-row-title">
                       {brandLabel(method.brand)}
                       {method.last4 ? ` •••• ${method.last4}` : ""}
                     </strong>
-                    {method.isDefault && <small>Default</small>}
-                    <p>
+                    <p className="brief-row-sub">
                       {formatExpiry(method)
                         ? `Expires ${formatExpiry(method)}`
                         : "Expiry unavailable"}
@@ -433,17 +444,22 @@ function BillingContent({
                         " · Expires before the next charge"}
                     </p>
                   </div>
+                  {method.isDefault && (
+                    <small className="brief-row-meta">Default</small>
+                  )}
                 </div>
               ))
             )}
+            </div>
           </section>
           <section
-            className="brief-billing-section"
+            className="brief-group"
             aria-labelledby="billing-history-title"
           >
-            <h2 id="billing-history-title">Billing history</h2>
+            <h2 className="brief-group-label" id="billing-history-title">Billing history</h2>
+            <div className="brief-list">
             {summary.payments.length === 0 ? (
-              <p>No payments reported.</p>
+              <p className="brief-row brief-row-sub">No payments reported.</p>
             ) : (
               <>
                 <table className="brief-billing-history">
@@ -484,7 +500,7 @@ function BillingContent({
                               <div>
                                 {invoice ? (
                                   <>
-                                    <BriefButton
+                                    <BriefButton className="brief-act" data-kind="plain"
                                       size="sm"
                                       variant="text"
                                       aria-label={`View ${row.label}, ${formatDate(payment.paidAt)}`}
@@ -492,7 +508,7 @@ function BillingContent({
                                     >
                                       View
                                     </BriefButton>
-                                    <BriefButton
+                                    <BriefButton className="brief-act" data-kind="plain"
                                       size="sm"
                                       variant="text"
                                       aria-label={`PDF for ${row.label}, ${formatDate(payment.paidAt)}`}
@@ -512,7 +528,7 @@ function BillingContent({
                   </tbody>
                 </table>
                 {summary.payments.length > 12 && (
-                  <BriefButton
+                  <BriefButton className="brief-act brief-billing-more"
                     size="sm"
                     aria-expanded={expanded}
                     onClick={() => setExpanded((v) => !v)}
@@ -524,9 +540,10 @@ function BillingContent({
                 )}
               </>
             )}
+            </div>
           </section>
-          <footer>
-            <div>
+          <footer className="brief-billing-foot">
+            <div className="brief-page-note">
               <p>Billing changes open in your browser.</p>
               {summary.account.email && <p>{summary.account.email}</p>}
             </div>
