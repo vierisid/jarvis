@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -530,7 +531,12 @@ func TestNotchSiteIconsTidyTheFolder(t *testing.T) {
 	if !reflect.DeepEqual(names, want) {
 		t.Errorf("the folder holds %v\nwant %v", names, want)
 	}
-	if info, err := os.Stat(filepath.Join(dir, "key")); err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("the key: %v %v", info, err)
+	info, err := os.Stat(filepath.Join(dir, "key"))
+	if err != nil || info.Size() != 32 {
+		t.Fatalf("the key: %v %v", info, err)
+	}
+	// Windows has no POSIX modes: Go says 0666 for any file there.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("the key's mode: %v", info.Mode().Perm())
 	}
 }
