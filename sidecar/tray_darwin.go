@@ -42,6 +42,7 @@ extern void goTrayMute(void);
 extern void goTrayWaiting(void);
 extern void goTrayReopen(void);
 extern void goTrayUpdate(void);
+extern void goTrayWillTerminate(void);
 
 // Menu action target: forwards clicks back into Go. Also acts as the
 // NSApplication delegate (set in jarvisTraySetup) so that webview_go's panel
@@ -60,6 +61,7 @@ extern void goTrayUpdate(void);
 - (void)onWaiting:(id)sender;
 - (void)onUpdate:(id)sender;
 - (BOOL)applicationShouldHandleReopen:(NSApplication*)sender hasVisibleWindows:(BOOL)flag;
+- (void)applicationWillTerminate:(NSNotification*)note;
 @end
 @implementation JarvisTrayTarget
 - (void)onClose:(id)sender    { (void)sender; goTrayClose(); }
@@ -87,6 +89,15 @@ extern void goTrayUpdate(void);
     [NSApp activateIgnoringOtherApps:YES];
     goTrayReopen();
     return NO;
+}
+// macOS itself ends the app (its "Quit & Reopen" after a permission, Quit
+// from the Dock or Activity Monitor, a log out): written to the log, which is
+// all that is left of it, so a "Quit & Reopen" that did not bring Jarvis back
+// can be told from one that never reached it. The tray's own Quit stops the
+// run loop instead and does not come here.
+- (void)applicationWillTerminate:(NSNotification*)note {
+    (void)note;
+    goTrayWillTerminate();
 }
 @end
 
