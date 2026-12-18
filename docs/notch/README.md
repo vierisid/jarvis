@@ -1109,13 +1109,19 @@ again), and one to sleep.
     the person opens. A site may keep its icon on another domain, though:
     Gmail's `/favicon.ico` redirects to `gstatic.com`, and many pages name an
     icon on a CDN. That domain is asked too, over https only, so its server
-    learns that the site was opened. Decided by the owner on 18 December
-    2026, for the icon of sites like Gmail and Docs. The request sends no
-    cookie and does not say who asks. Nothing is asked of a site while the
-    notch looks away, of a site on the list, or of a machine on this
-    computer or the local network, whatever a name or a redirect points to;
-    and nothing at all while a proxy is set. A site that has no icon to give
-    is not asked again for a day, and the browser's own icon is shown.
+    learns that the site was opened. It can be any host the site redirects
+    to or its front page names as an icon, not only a CDN: an analytics or
+    tracking host could be one. Each such host sees the person's IP address
+    about once per site per cache period: a day when no icon came, up to 30
+    days when one did. Decided by the owner on 18 December 2026, for the
+    icon of sites like Gmail and Docs. The request sends no cookie, no
+    `Referer` and does not say who asks. Nothing is asked of a site while
+    the notch looks away, of a site on the list, or of a machine on this
+    computer or the local network, whatever a name or a redirect points to.
+    Nothing is asked of any place, the site or another domain, that the
+    environment would send through a proxy (`HTTPS_PROXY`, `NO_PROXY`): it
+    is never asked directly around one. A site that has no icon to give is
+    not asked again for a day, and the browser's own icon is shown.
 
 What "never watch" does not do: it stops Jarvis watching by itself. If the
 person asks Jarvis to read that app, it reads it: saying it is the approval
