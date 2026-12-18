@@ -25,6 +25,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -43,6 +44,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/image/draw"
@@ -527,22 +529,86 @@ func newNotchSiteIcons(dir string) *notchSiteIcons {
 		client: &http.Client{
 			Timeout:       5 * time.Second,
 			CheckRedirect: notchSiteRedirect,
+			Transport:     notchSiteTransport(),
 		},
 		have: map[string][]byte{}, none: map[string]time.Time{}, asking: map[string]bool{},
 	}
 }
 
-// notchSiteRedirect is which redirects an icon's request follows: a few,
-// and never from https to anything else, so nothing asked over https is sent
-// on in the clear.
+// notchSiteFor is carried on each icon request: the site it is for, for the
+// redirect rule.
+type notchSiteFor struct{}
+
+// notchSiteRedirect is which redirects an icon's request follows: a few, on
+// the site and its subdomains only (as its links, notchSiteOwnHost), and
+// never from https to anything else, so nothing asked over https is sent on
+// in the clear and no third party learns which site is open.
 func notchSiteRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 4 {
 		return errors.New("too many redirects")
 	}
-	if len(via) > 0 && via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+	if len(via) == 0 {
+		return nil
+	}
+	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
 		return errors.New("a redirect off https")
 	}
+	site, _ := via[0].Context().Value(notchSiteFor{}).(string)
+	if site == "" {
+		site = strings.TrimPrefix(strings.ToLower(via[0].URL.Hostname()), "www.")
+	}
+	if !notchSiteOwnHost(site, req.URL.Hostname()) {
+		return errors.New("a redirect off the site")
+	}
 	return nil
+}
+
+// notchSiteBlockedIP says whether an address is one an icon is never asked
+// of: this machine, the local network, link-local, carrier-grade NAT, and the
+// unspecified and multicast ones. A site's name may resolve to any of these
+// (a hostile domain, or rebinding after the browser's own visit).
+func notchSiteBlockedIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+		if v4[0] == 0 || (v4[0] == 100 && v4[1]&0xc0 == 64) || (v4[0] == 192 && v4[1] == 0 && v4[2] == 0) {
+			return true // 0.0.0.0/8, 100.64.0.0/10, 192.0.0.0/24
+		}
+	}
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsInterfaceLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
+}
+
+// notchSiteDialControl refuses a connection to a blocked address. It runs
+// at connect time on the address actually dialled, after the name was
+// resolved, so a name that resolves elsewhere the second time is caught too.
+func notchSiteDialControl(network, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	if notchSiteBlockedIP(net.ParseIP(host)) {
+		return errors.New("an address on this machine or the local network")
+	}
+	return nil
+}
+
+// notchSiteTransport is how icons are fetched: no proxy (a proxy's address
+// is usually local, and would be refused), every connection checked by
+// notchSiteDialControl, and no cookies (none are ever set on the client).
+func notchSiteTransport() *http.Transport {
+	dialer := &net.Dialer{Timeout: 5 * time.Second, Control: notchSiteDialControl}
+	return &http.Transport{
+		Proxy:                 nil,
+		DialContext:           dialer.DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          8,
+		IdleConnTimeout:       30 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ResponseHeaderTimeout: 5 * time.Second,
+	}
 }
 
 // Have is the icon of a site if it is known already: from this run, or from
@@ -682,8 +748,8 @@ var errNotchSiteTooBig = errors.New("more than an icon is ever")
 // get asks for one address. limit is the most that is read: for a page the
 // top of it is enough, so whole is false and the rest is left; an icon must
 // come whole (whole true), and one larger than limit is refused.
-func (s *notchSiteIcons) get(address string, limit int64, whole bool) ([]byte, *url.URL, error) {
-	req, err := http.NewRequest(http.MethodGet, address, nil)
+func (s *notchSiteIcons) get(site, address string, limit int64, whole bool) ([]byte, *url.URL, error) {
+	req, err := http.NewRequestWithContext(context.WithValue(context.Background(), notchSiteFor{}, site), http.MethodGet, address, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -750,7 +816,7 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 	root := s.scheme + "://" + site
 	answered, quiet := false, false
 	try := func(address, place string) []byte {
-		data, _, err := s.get(address, notchSiteReadLimit, true)
+		data, _, err := s.get(site, address, notchSiteReadLimit, true)
 		if err != nil {
 			// No answer at all (not an error status): the site is not
 			// reached, and asking it more only waits longer.
@@ -774,7 +840,7 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 			return nil, notchSiteIconNoAnswer, ""
 		}
 	}
-	page, at, err := s.get(root+"/", notchSitePageLimit, false)
+	page, at, err := s.get(site, root+"/", notchSitePageLimit, false)
 	if err != nil {
 		if answered {
 			return nil, notchSiteIconNoIcon, ""

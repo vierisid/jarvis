@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"image"
 	"image/color"
 	"image/png"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -290,6 +292,17 @@ func TestNotchSiteRedirectStaysOnHTTPS(t *testing.T) {
 	if notchSiteRedirect(req("http://example.com/favicon.ico"), start) == nil {
 		t.Error("https to http was followed")
 	}
+	// Off the site: a tracker, an address, this machine. Never followed.
+	for _, off := range []string{"https://tracker.example.org/i.png", "https://example.com.evil.test/i.png", "https://127.0.0.1/i.png", "https://localhost/i.png"} {
+		if notchSiteRedirect(req(off), start) == nil {
+			t.Errorf("a redirect to %s was followed", off)
+		}
+	}
+	// A link on a subdomain is held to the site it is for, carried on the request.
+	link, _ := http.NewRequestWithContext(context.WithValue(context.Background(), notchSiteFor{}, "example.com"), http.MethodGet, "https://static.example.com/i.png", nil)
+	if notchSiteRedirect(req("https://cdn.example.com/i.png"), []*http.Request{link}) != nil {
+		t.Error("a redirect from one part of the site to another was refused")
+	}
 	many := []*http.Request{start[0], start[0], start[0], start[0]}
 	if notchSiteRedirect(req("https://example.com/x"), many) == nil {
 		t.Error("a fifth redirect was followed")
@@ -421,5 +434,51 @@ func TestNotchSiteIconFormatsAreRegistered(t *testing.T) {
 	}
 	if _, err := notchSiteIconPNG(webp); err == nil || !strings.Contains(err.Error(), "1x1") {
 		t.Errorf("a 1x1 WebP: %v", err)
+	}
+}
+
+func TestNotchSiteBlockedIP(t *testing.T) {
+	for _, ip := range []string{"127.0.0.1", "127.8.9.1", "::1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254",
+		"100.64.0.1", "100.127.255.255", "0.0.0.0", "0.1.2.3", "::", "fc00::1", "fd12:3456::1", "fe80::1", "224.0.0.1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "192.0.0.8"} {
+		if !notchSiteBlockedIP(net.ParseIP(ip)) {
+			t.Errorf("%s is asked", ip)
+		}
+	}
+	for _, ip := range []string{"93.184.215.14", "1.1.1.1", "100.128.0.1", "172.32.0.1", "2606:4700::1111"} {
+		if notchSiteBlockedIP(net.ParseIP(ip)) {
+			t.Errorf("%s is refused", ip)
+		}
+	}
+	if notchSiteDialControl("tcp4", "127.0.0.1:443", nil) == nil || notchSiteDialControl("tcp6", "[fd00::1]:443", nil) == nil {
+		t.Error("the dial check lets a local address through")
+	}
+	if notchSiteDialControl("tcp4", "93.184.215.14:443", nil) != nil {
+		t.Error("the dial check refuses a public address")
+	}
+}
+
+// The client an icon is fetched with never reaches this machine, whatever a
+// name resolves to: the check is on the address dialled.
+func TestNotchSiteIconsClientNeverDialsThisMachine(t *testing.T) {
+	var hits int
+	var mu sync.Mutex
+	server := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+	}))
+	defer server.Close()
+	icons := newNotchSiteIcons(t.TempDir())
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
+	// "localhost" resolves to this machine as a hostile name would.
+	for _, address := range []string{server.URL + "/favicon.ico", "http://localhost:" + port + "/favicon.ico"} {
+		if _, _, err := icons.get("example.com", address, notchSiteReadLimit, true); err == nil {
+			t.Errorf("%s was fetched", address)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if hits != 0 {
+		t.Errorf("this machine was asked %d times", hits)
 	}
 }
