@@ -16,8 +16,12 @@ package main
 //
 // Where the icon comes from: the site itself, asked once and kept on this
 // machine (~/.jarvis/site-icons). Never a lookup service: that would tell a
-// third party every site the person opens. Nothing is asked while the notch
-// looks away, and nothing of a site on the "never watch" list.
+// third party every site the person opens. A site may keep its icon on
+// another domain, by a redirect (mail.google.com sends /favicon.ico to
+// gstatic.com) or by a <link> on its front page (a CDN). That domain is
+// asked too, so its server learns that the site was opened: decided by the
+// owner on 18 December 2026. Nothing is asked while the notch looks away,
+// and nothing of a site on the "never watch" list.
 //
 // This file has no platform calls in it: reading an address, the rules, and
 // fetching and drawing an icon. It is tested on every platform. What a site
@@ -452,23 +456,18 @@ var (
 	notchLinkType = regexp.MustCompile(`(?is)\btype\s*=\s*["']?image/svg`)
 )
 
-// notchSiteOwnHost says whether host is the site itself or a part of it:
-// "example.com", "www.example.com", "static.example.com" for "example.com".
-// An icon is only ever asked of the site: a page that names an icon on
-// another site (a CDN, a tracker) is not followed, so no third party learns
-// which site is open.
-func notchSiteOwnHost(site, host string) bool {
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	return site != "" && (host == site || strings.HasSuffix(host, "."+site))
-}
-
 // notchIconLinks finds where a page says its icon is: the addresses in its
 // <link rel="icon">, "shortcut icon" and "apple-touch-icon" tags, in the
-// order to try them, on the site itself only (notchSiteOwnHost). A touch
-// icon comes last: it is large and made for another purpose. Vector drawings
-// are left out (they are not read, errNotchSiteIconVector), and a
-// "mask-icon" is one colour and never taken.
-func notchIconLinks(html []byte, base *url.URL, site string) []string {
+// order to try them. A touch icon comes last: it is large and made for
+// another purpose. Vector drawings are left out (they are not read,
+// errNotchSiteIconVector), and a "mask-icon" is one colour and never taken.
+//
+// A link may name any host over https: the site's own, or another domain it
+// keeps its icon on (a CDN), whose server then learns the site was opened.
+// "//cdn.example.net/i.png" is read on the page's own scheme, https. A link
+// in the clear (http) is never asked, and whatever host is asked passes the
+// address check at connect time (notchSiteDialControl).
+func notchIconLinks(html []byte, base *url.URL) []string {
 	var first, last []string
 	seen := map[string]bool{}
 	for _, tag := range notchLinkTag.FindAll(html, -1) {
@@ -487,10 +486,8 @@ func notchIconLinks(html []byte, base *url.URL, site string) []string {
 			continue
 		}
 		full := base.ResolveReference(ref)
-		if full.Scheme != "https" && full.Scheme != base.Scheme {
-			continue
-		}
-		if !notchSiteOwnHost(site, full.Hostname()) || seen[full.String()] {
+		// https, or a test's page in the clear naming its own kind of link.
+		if (full.Scheme != "https" && full.Scheme != base.Scheme) || full.Hostname() == "" || seen[full.String()] {
 			continue
 		}
 		if strings.HasSuffix(strings.ToLower(full.Path), ".svg") || notchLinkType.Match(tag) {
@@ -548,30 +545,19 @@ func newNotchSiteIcons(dir string) *notchSiteIcons {
 	}
 }
 
-// notchSiteFor is carried on each icon request: the site it is for, for the
-// redirect rule.
-type notchSiteFor struct{}
-
-// notchSiteRedirect is which redirects an icon's request follows: a few, on
-// the site and its subdomains only (as its links, notchSiteOwnHost), and
-// never from https to anything else, so nothing asked over https is sent on
-// in the clear and no third party learns which site is open.
+// notchSiteRedirect is which redirects an icon's request follows: at most
+// 4, to any host, and never from https to anything else, so nothing asked
+// over https is sent on in the clear. A redirect to another domain is
+// followed (mail.google.com keeps its icon on gstatic.com), and that
+// domain's server learns the site was opened. Every hop is still checked at
+// connect time (notchSiteDialControl): a redirect never reaches this
+// machine or the local network.
 func notchSiteRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 4 {
-		return errors.New("too many redirects")
+		return errNotchSiteTooManyHops
 	}
-	if len(via) == 0 {
-		return nil
-	}
-	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+	if len(via) > 0 && via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
 		return errNotchSiteOffHTTPS
-	}
-	site, _ := via[0].Context().Value(notchSiteFor{}).(string)
-	if site == "" {
-		site = strings.TrimPrefix(strings.ToLower(via[0].URL.Hostname()), "www.")
-	}
-	if !notchSiteOwnHost(site, req.URL.Hostname()) {
-		return errNotchSiteOffSite
 	}
 	return nil
 }
@@ -579,9 +565,13 @@ func notchSiteRedirect(req *http.Request, via []*http.Request) error {
 // A redirect that is not followed: the site answered, and sent the icon's
 // request somewhere it is not asked (notchSiteRedirect).
 var (
-	errNotchSiteOffHTTPS = errors.New("a redirect off https")
-	errNotchSiteOffSite  = errors.New("a redirect off the site")
+	errNotchSiteOffHTTPS    = errors.New("a redirect off https")
+	errNotchSiteTooManyHops = errors.New("too many redirects")
 )
+
+// errNotchSiteOnwardQuiet is a request the site answered with a redirect,
+// whose next place did not answer (or is an address never asked).
+var errNotchSiteOnwardQuiet = errors.New("a redirect to a place that did not answer")
 
 // notchSiteBlockedIP says whether an address is one an icon is never asked
 // of: this machine, the local network, link-local, carrier-grade NAT, and the
@@ -620,10 +610,43 @@ func notchSiteDialControl(network, address string, _ syscall.RawConn) error {
 // connection checked by notchSiteDialControl, and no cookies (none are ever
 // set on the client).
 func notchSiteTransport() *http.Transport {
-	dialer := &net.Dialer{Timeout: 5 * time.Second, Control: notchSiteDialControl}
+	return notchSiteTransportWith(notchSiteDialSeam{})
+}
+
+// notchSiteDialSeam is what a test changes in how icons are dialled; the
+// zero value is the real one. resolve stands in for DNS: it turns a name
+// into the address to dial, as a hostile name would. allow is the one
+// address (host:port, a test's own server) the address check lets through.
+// The check itself is never replaced.
+type notchSiteDialSeam struct {
+	resolve func(host string) string
+	allow   string
+}
+
+func notchSiteTransportWith(seam notchSiteDialSeam) *http.Transport {
+	control := notchSiteDialControl
+	if seam.allow != "" {
+		control = func(network, address string, conn syscall.RawConn) error {
+			if address == seam.allow {
+				return nil
+			}
+			return notchSiteDialControl(network, address, conn)
+		}
+	}
+	dialer := &net.Dialer{Timeout: 5 * time.Second, Control: control}
+	dial := dialer.DialContext
+	if seam.resolve != nil {
+		dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(address)
+			if err != nil {
+				return nil, err
+			}
+			return dialer.DialContext(ctx, network, net.JoinHostPort(seam.resolve(host), port))
+		}
+	}
 	return &http.Transport{
 		Proxy:                 nil,
-		DialContext:           dialer.DialContext,
+		DialContext:           dial,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          8,
 		IdleConnTimeout:       30 * time.Second,
@@ -906,8 +929,8 @@ var errNotchSiteTooBig = errors.New("more than an icon is ever")
 // get asks for one address. limit is the most that is read: for a page the
 // top of it is enough, so whole is false and the rest is left; an icon must
 // come whole (whole true), and one larger than limit is refused.
-func (s *notchSiteIcons) get(site, address string, limit int64, whole bool) ([]byte, *url.URL, error) {
-	req, err := http.NewRequestWithContext(context.WithValue(context.Background(), notchSiteFor{}, site), http.MethodGet, address, nil)
+func (s *notchSiteIcons) get(address string, limit int64, whole bool) ([]byte, *url.URL, error) {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, address, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -916,6 +939,14 @@ func (s *notchSiteIcons) get(site, address string, limit int64, whole bool) ([]b
 	req.Header.Set("Accept", "image/png,image/x-icon,image/svg+xml,image/*;q=0.8,text/html;q=0.5")
 	res, err := s.client.Do(req)
 	if err != nil {
+		// The site answered with a redirect, and the next place did not
+		// answer: the site was heard. A refused redirect (off https, too
+		// many) says so itself.
+		var hop *url.Error
+		if errors.As(err, &hop) && hop.URL != req.URL.String() &&
+			!errors.Is(err, errNotchSiteOffHTTPS) && !errors.Is(err, errNotchSiteTooManyHops) {
+			return nil, nil, fmt.Errorf("%w: %w", errNotchSiteOnwardQuiet, err)
+		}
 		return nil, nil, err
 	}
 	defer res.Body.Close()
@@ -939,11 +970,10 @@ const (
 	notchSiteIconNoAnswer = "the site did not answer"
 	notchSiteIconRefused  = "the site answered with an error"
 	notchSiteIconNoIcon   = "the site has no icon in a form that is read"
-	// It answered by sending the icon's request to another site (a CDN, a
-	// sign-in page), which is not asked. Until December 2026 this was told
-	// as "did not answer", and the fetch gave up after its first place:
-	// mail.google.com and docs.google.com send /favicon.ico to gstatic.com.
-	notchSiteIconElsewhere = "the site keeps its icon on another site, which is not asked"
+	// It answered by sending the icon's request on (a redirect), and where
+	// it was sent did not answer, or is on this machine or the local
+	// network, which is never asked. The site itself was heard.
+	notchSiteIconOnwardQuiet = "the site sent the icon's request on, and there it had no answer"
 )
 
 // notchSiteIconFailLine is the line for a fetch that found no icon.
@@ -958,16 +988,18 @@ func notchSiteIconHadLine(where string) string {
 }
 
 // notchSiteIconWhy sorts a failed request: no answer at all, an answer that
-// was an error, or a redirect to where an icon is not asked for.
+// was an error (an error status, too large, a redirect that is not followed:
+// in the clear or one too many), or a redirect whose next place did not
+// answer.
 func notchSiteIconWhy(err error) string {
 	switch {
 	case err == nil:
 		return notchSiteIconNoAnswer
-	case errors.Is(err, errNotchSiteOffSite), errors.Is(err, errNotchSiteOffHTTPS):
-		return notchSiteIconElsewhere
-	case strings.HasPrefix(err.Error(), "status "), errors.Is(err, errNotchSiteTooBig),
-		strings.HasSuffix(err.Error(), "too many redirects"):
+	case errors.Is(err, errNotchSiteOffHTTPS), errors.Is(err, errNotchSiteTooManyHops),
+		strings.HasPrefix(err.Error(), "status "), errors.Is(err, errNotchSiteTooBig):
 		return notchSiteIconRefused
+	case errors.Is(err, errNotchSiteOnwardQuiet):
+		return notchSiteIconOnwardQuiet
 	}
 	return notchSiteIconNoAnswer
 }
@@ -978,27 +1010,28 @@ var notchSiteIconPlaces = []string{"/favicon.ico", "/apple-touch-icon.png"}
 
 // fetch asks the site for its icon: first where sites keep one
 // (notchSiteIconPlaces), then its front page, the site's root and never the
-// page the person is on, for the icons it names. Only the site's own host
-// and its subdomains are asked. Without an icon, why (notchSiteIcon*); with
-// one, where it was had, for the log.
+// page the person is on, for the icons it names. Another domain the site
+// points to (a redirect, a link) is asked too (notchSiteRedirect,
+// notchIconLinks). Without an icon, why (notchSiteIcon*); with one, where
+// it was had, for the log.
 func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 	root := s.scheme + "://" + site
 	// answered: something came that was not an icon that is read. heard: the
-	// site answered at all (an error status, a redirect elsewhere). quiet: a
-	// request had no answer. elsewhere: a redirect to another site.
-	answered, heard, quiet, elsewhere := false, false, false, false
+	// site answered at all (an error status, a redirect). quiet: a request
+	// had no answer. onward: a redirect whose next place had no answer.
+	answered, heard, quiet, onward := false, false, false, false
 	failed := func(err error) {
 		switch notchSiteIconWhy(err) {
 		case notchSiteIconNoAnswer:
 			quiet = true
-		case notchSiteIconElsewhere:
-			heard, elsewhere = true, true
+		case notchSiteIconOnwardQuiet:
+			heard, onward = true, true
 		default:
 			heard = true
 		}
 	}
 	try := func(address, place string) []byte {
-		data, _, err := s.get(site, address, notchSiteReadLimit, true)
+		data, _, err := s.get(address, notchSiteReadLimit, true)
 		if err != nil {
 			failed(err)
 			return nil
@@ -1017,8 +1050,8 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 		switch {
 		case answered:
 			return notchSiteIconNoIcon
-		case elsewhere:
-			return notchSiteIconElsewhere
+		case onward:
+			return notchSiteIconOnwardQuiet
 		case heard:
 			return notchSiteIconRefused
 		}
@@ -1034,12 +1067,12 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 			return nil, notchSiteIconNoAnswer, ""
 		}
 	}
-	page, at, err := s.get(site, root+"/", notchSitePageLimit, false)
+	page, at, err := s.get(root+"/", notchSitePageLimit, false)
 	if err != nil {
 		failed(err)
 		return nil, none(), ""
 	}
-	for i, link := range notchIconLinks(page, at, site) {
+	for i, link := range notchIconLinks(page, at) {
 		if i >= 4 {
 			break
 		}

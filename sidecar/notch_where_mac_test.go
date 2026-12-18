@@ -108,12 +108,12 @@ func TestNotchSiteIconsAskSaysWhatCameOfIt(t *testing.T) {
 	icons.have["kept.example.com"] = []byte("x")
 	icons.asking["busy.example.com"] = true
 	icons.none["none.example.com"] = time.Now().Add(time.Hour)
-	icons.noneWhy["none.example.com"] = notchSiteIconElsewhere
+	icons.noneWhy["none.example.com"] = notchSiteIconOnwardQuiet
 	icons.mu.Unlock()
 	for site, want := range map[string]string{
 		"kept.example.com": notchSiteAskHave,
 		"busy.example.com": notchSiteAskAlready,
-		"none.example.com": "no icon (" + notchSiteIconElsewhere + ")",
+		"none.example.com": "no icon (" + notchSiteIconOnwardQuiet + ")",
 	} {
 		if got := icons.Ask(site, nil); got != want {
 			t.Errorf("%s: %q, want %q", site, got, want)

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/binary"
 	"errors"
 	"image"
@@ -216,8 +215,8 @@ func waitAsked(t *testing.T, icons *notchSiteIcons, site string) {
 }
 
 // The order: /favicon.ico, /apple-touch-icon.png, then the site's front page
-// (its root, never the page the person is on) for the icons it names, on the
-// site itself and its subdomains only.
+// (its root, never the page the person is on) for the icons it names, in
+// the order it names them, on any host over https (here a CDN, first).
 func TestNotchSiteIconsLookupOrder(t *testing.T) {
 	red := color.NRGBA{R: 220, G: 30, B: 30, A: 255}
 	site := &iconServer{give: map[string]func() []byte{
@@ -233,7 +232,7 @@ func TestNotchSiteIconsLookupOrder(t *testing.T) {
 	icons := testIcons(t, site, t.TempDir())
 	icons.Ask("example.com", nil)
 	waitAsked(t, icons, "example.com")
-	want := []string{"example.com/favicon.ico", "example.com/apple-touch-icon.png", "example.com/", "static.example.com/icon.png"}
+	want := []string{"example.com/favicon.ico", "example.com/apple-touch-icon.png", "example.com/", "cdn.other.test/icon.png"}
 	if got := site.list(); !reflect.DeepEqual(got, want) {
 		t.Errorf("asked\n got  %v\n want %v", got, want)
 	}
@@ -265,48 +264,35 @@ func TestNotchSiteIconsLookupOrder(t *testing.T) {
 	}
 }
 
-func TestNotchSiteOwnHost(t *testing.T) {
-	for _, host := range []string{"example.com", "www.example.com", "a.b.example.com", "EXAMPLE.com."} {
-		if !notchSiteOwnHost("example.com", host) {
-			t.Errorf("%q is the site's own", host)
-		}
-	}
-	for _, host := range []string{"example.com.evil.test", "notexample.com", "cdn.other.test", "com", ""} {
-		if notchSiteOwnHost("example.com", host) {
-			t.Errorf("%q is not the site's own", host)
-		}
-	}
-	if notchSiteOwnHost("", "") {
-		t.Error("no site has no host")
-	}
-}
-
-// A redirect from https to anything else is not followed.
+// A redirect from https to anything else is not followed; one to another
+// host over https is (mail.google.com sends its icon to gstatic.com), and
+// a fifth is not.
 func TestNotchSiteRedirectStaysOnHTTPS(t *testing.T) {
 	req := func(raw string) *http.Request {
 		r, _ := http.NewRequest(http.MethodGet, raw, nil)
 		return r
 	}
 	start := []*http.Request{req("https://example.com/favicon.ico")}
-	if notchSiteRedirect(req("https://www.example.com/favicon.ico"), start) != nil {
-		t.Error("https to https is followed")
-	}
-	if notchSiteRedirect(req("http://example.com/favicon.ico"), start) == nil {
-		t.Error("https to http was followed")
-	}
-	// Off the site: a tracker, an address, this machine. Never followed.
-	for _, off := range []string{"https://tracker.example.org/i.png", "https://example.com.evil.test/i.png", "https://127.0.0.1/i.png", "https://localhost/i.png"} {
-		if notchSiteRedirect(req(off), start) == nil {
-			t.Errorf("a redirect to %s was followed", off)
+	for _, to := range []string{"https://www.example.com/favicon.ico", "https://ssl.gstatic.com/ui/v1/icons/mail/favicon.ico", "https://cdn.other.test/i.png"} {
+		if err := notchSiteRedirect(req(to), start); err != nil {
+			t.Errorf("a redirect to %s was refused: %v", to, err)
 		}
 	}
-	// A link on a subdomain is held to the site it is for, carried on the request.
-	link, _ := http.NewRequestWithContext(context.WithValue(context.Background(), notchSiteFor{}, "example.com"), http.MethodGet, "https://static.example.com/i.png", nil)
-	if notchSiteRedirect(req("https://cdn.example.com/i.png"), []*http.Request{link}) != nil {
-		t.Error("a redirect from one part of the site to another was refused")
+	for _, to := range []string{"http://example.com/favicon.ico", "http://cdn.other.test/i.png", "ftp://cdn.other.test/i.png"} {
+		if !errors.Is(notchSiteRedirect(req(to), start), errNotchSiteOffHTTPS) {
+			t.Errorf("a redirect from https to %s was followed", to)
+		}
 	}
-	many := []*http.Request{start[0], start[0], start[0], start[0]}
-	if notchSiteRedirect(req("https://example.com/x"), many) == nil {
+	// Off https at any hop, not only the first.
+	two := []*http.Request{start[0], req("https://cdn.other.test/a")}
+	if !errors.Is(notchSiteRedirect(req("http://cdn.other.test/b"), two), errNotchSiteOffHTTPS) {
+		t.Error("a second hop off https was followed")
+	}
+	four := []*http.Request{start[0], start[0], start[0], start[0]}
+	if notchSiteRedirect(req("https://example.com/x"), four[:3]) != nil {
+		t.Error("a fourth redirect was refused")
+	}
+	if !errors.Is(notchSiteRedirect(req("https://example.com/x"), four), errNotchSiteTooManyHops) {
 		t.Error("a fifth redirect was followed")
 	}
 }
@@ -476,7 +462,7 @@ func TestNotchSiteIconsClientNeverDialsThisMachine(t *testing.T) {
 	_, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
 	// "localhost" resolves to this machine as a hostile name would.
 	for _, address := range []string{server.URL + "/favicon.ico", "http://localhost:" + port + "/favicon.ico"} {
-		if _, _, err := icons.get("example.com", address, notchSiteReadLimit, true); err == nil {
+		if _, _, err := icons.get(address, notchSiteReadLimit, true); err == nil {
 			t.Errorf("%s was fetched", address)
 		}
 	}
@@ -599,25 +585,49 @@ func TestNotchSiteIconsAreNotFetchedWhileAProxyIsSet(t *testing.T) {
 	}
 }
 
-// A site that sends /favicon.ico to another site (a CDN) answered: the
-// redirect is not followed, but the rest of the site is still asked, and
-// when nothing is had the reason says the icon is elsewhere, never that the
-// site did not answer. Until December 2026 such a refusal counted as no
-// answer, and the fetch gave up after its first place (mail.google.com and
-// docs.google.com send their icon to gstatic.com).
-func TestNotchSiteIconsARedirectElsewhereIsAnAnswer(t *testing.T) {
+// A site may keep its icon on another domain: a redirect from /favicon.ico
+// (mail.google.com sends it to gstatic.com), or a <link> on its front page
+// to a CDN. Both are followed over https, and that domain is asked. A
+// redirect into the clear is not, and counts as the site answering with an
+// error, never as no answer.
+func TestNotchSiteIconsAnotherDomainTheSitePointsToIsAsked(t *testing.T) {
 	red := color.NRGBA{R: 220, G: 30, B: 30, A: 255}
-	away := func(res http.ResponseWriter, req *http.Request) {
-		http.Redirect(res, req, "http://cdn.other.test/icon.ico", http.StatusFound)
-	}
 	cases := []struct {
 		name  string
-		touch bool
-		want  string
+		route func(t *testing.T, res http.ResponseWriter, req *http.Request) bool
+		want  string // why there is none, "" for an icon
+		where string
 		asked []string
 	}{
-		{"touch icon on the site", true, "", []string{"mail.example.com/favicon.ico", "mail.example.com/apple-touch-icon.png"}},
-		{"nothing on the site", false, notchSiteIconElsewhere, []string{"mail.example.com/favicon.ico", "mail.example.com/apple-touch-icon.png", "mail.example.com/"}},
+		{"a gmail-like redirect to another host", func(t *testing.T, res http.ResponseWriter, req *http.Request) bool {
+			if req.Host == "mail.example.com" && req.URL.Path == "/favicon.ico" {
+				http.Redirect(res, req, "https://ssl.static.test/mail/favicon.ico", http.StatusMovedPermanently)
+				return true
+			}
+			if req.Host == "ssl.static.test" && req.URL.Path == "/mail/favicon.ico" {
+				_, _ = res.Write(pngOf(t, 32, red))
+				return true
+			}
+			return false
+		}, "", "/favicon.ico, png", []string{"mail.example.com/favicon.ico", "ssl.static.test/mail/favicon.ico"}},
+		{"a CDN icon its front page names", func(t *testing.T, res http.ResponseWriter, req *http.Request) bool {
+			if req.Host == "shop.example.com" && req.URL.Path == "/" {
+				_, _ = res.Write([]byte(`<link rel="icon" href="//cdn.other.test/shop/i.png"><link rel="icon" href="http://plain.other.test/i.png">`))
+				return true
+			}
+			if req.Host == "cdn.other.test" && req.URL.Path == "/shop/i.png" {
+				_, _ = res.Write(pngOf(t, 64, red))
+				return true
+			}
+			return false
+		}, "", "an icon its front page names, png", []string{"shop.example.com/favicon.ico", "shop.example.com/apple-touch-icon.png", "shop.example.com/", "cdn.other.test/shop/i.png"}},
+		{"a redirect into the clear", func(t *testing.T, res http.ResponseWriter, req *http.Request) bool {
+			if req.Host == "plain.example.com" {
+				http.Redirect(res, req, "http://cdn.other.test"+req.URL.Path, http.StatusFound)
+				return true
+			}
+			return false
+		}, notchSiteIconRefused, "", []string{"plain.example.com/favicon.ico", "plain.example.com/apple-touch-icon.png", "plain.example.com/"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -627,26 +637,21 @@ func TestNotchSiteIconsARedirectElsewhereIsAnAnswer(t *testing.T) {
 				mu.Lock()
 				asked = append(asked, req.Host+req.URL.Path)
 				mu.Unlock()
-				switch {
-				case req.Host == "cdn.other.test":
-					t.Errorf("another site was asked: %s", req.URL.Path)
-				case req.URL.Path == "/apple-touch-icon.png" && c.touch:
-					_, _ = res.Write(pngOf(t, 180, red))
-				case req.URL.Path == "/apple-touch-icon.png":
+				if !c.route(t, res, req) {
 					http.NotFound(res, req)
-				default:
-					away(res, req)
 				}
 			}))
 			defer server.Close()
 			serverURL, _ := url.Parse(server.URL)
 			icons := newNotchSiteIcons(t.TempDir())
-			icons.scheme = "http"
+			// Asked over https as a real site is; the test's transport
+			// carries it to the server in the clear.
 			icons.proxy = nil
 			icons.client = &http.Client{Timeout: 2 * time.Second, CheckRedirect: notchSiteRedirect, Transport: rewriteHost{to: serverURL.Host}}
-			icon, why, _ := icons.fetch("mail.example.com")
-			if why != c.want || (c.want == "") != (icon != nil) {
-				t.Errorf("fetch: icon %d bytes, why %q, want %q", len(icon), why, c.want)
+			site := strings.SplitN(c.asked[0], "/", 2)[0]
+			icon, why, where := icons.fetch(site)
+			if why != c.want || (c.want == "") != (icon != nil) || where != c.where {
+				t.Errorf("fetch: icon %d bytes, why %q want %q, where %q want %q", len(icon), why, c.want, where, c.where)
 			}
 			mu.Lock()
 			defer mu.Unlock()
@@ -676,5 +681,70 @@ func TestNotchSiteIconsARedirectElsewhereIsAnAnswer(t *testing.T) {
 	icons.client = &http.Client{Timeout: 2 * time.Second, CheckRedirect: notchSiteRedirect, Transport: rewriteHost{to: serverURL.Host}}
 	if _, why, _ := icons.fetch("errors.example.com"); why != notchSiteIconRefused {
 		t.Errorf("404s then a cut front page: why %q, want %q", why, notchSiteIconRefused)
+	}
+}
+
+// Every hop of a redirect is checked at connect time, on the address
+// dialled, whatever host it names: one to a name that resolves to this
+// machine or the local network is never dialled, and the site counts as
+// having answered (it sent the redirect), never as silent.
+func TestNotchSiteIconsARedirectNeverReachesThisMachine(t *testing.T) {
+	red := color.NRGBA{R: 220, G: 30, B: 30, A: 255}
+	var mu sync.Mutex
+	var inside int
+	local := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		inside++
+		mu.Unlock()
+		_, _ = res.Write(pngOf(t, 32, red))
+	}))
+	defer local.Close()
+	_, localPort, _ := net.SplitHostPort(strings.TrimPrefix(local.URL, "http://"))
+	site := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
+		host, port, _ := net.SplitHostPort(req.Host)
+		switch host {
+		case "loop.example.com":
+			http.Redirect(res, req, "http://inside.test:"+localPort+"/icon.png", http.StatusFound)
+		case "lan.example.com":
+			http.Redirect(res, req, "http://router.test/icon.png", http.StatusFound)
+		case "ok.example.com":
+			http.Redirect(res, req, "http://cdn.test:"+port+"/icon.png", http.StatusFound)
+		case "cdn.test":
+			_, _ = res.Write(pngOf(t, 32, red))
+		default:
+			http.NotFound(res, req)
+		}
+	}))
+	defer site.Close()
+	siteAddr := strings.TrimPrefix(site.URL, "http://")
+	_, sitePort, _ := net.SplitHostPort(siteAddr)
+	// A stand-in for DNS: the sites and the CDN are the test's server (the one
+	// address let through), inside.test is this machine on another port, and
+	// router.test a private address on the local network.
+	names := map[string]string{"loop.example.com": "127.0.0.1", "lan.example.com": "127.0.0.1", "ok.example.com": "127.0.0.1", "cdn.test": "127.0.0.1",
+		"inside.test": "127.0.0.1", "router.test": "192.168.1.1"}
+	transport := notchSiteTransportWith(notchSiteDialSeam{
+		resolve: func(host string) string { return names[host] },
+		allow:   net.JoinHostPort("127.0.0.1", sitePort),
+	})
+	defer transport.CloseIdleConnections()
+	icons := newNotchSiteIcons(t.TempDir())
+	icons.scheme = "http" // the test's server has no certificate
+	icons.proxy = nil
+	icons.client = &http.Client{Timeout: 2 * time.Second, CheckRedirect: notchSiteRedirect, Transport: transport}
+	at := func(host string) string { return "http://" + host + ":" + sitePort + "/favicon.ico" }
+	for _, host := range []string{"loop.example.com", "lan.example.com"} {
+		_, _, err := icons.get(at(host), notchSiteReadLimit, true)
+		if err == nil || notchSiteIconWhy(err) != notchSiteIconOnwardQuiet {
+			t.Errorf("%s: a redirect to this machine or the local network: %v (%q)", host, err, notchSiteIconWhy(err))
+		}
+	}
+	if data, _, err := icons.get(at("ok.example.com"), notchSiteReadLimit, true); err != nil || len(data) == 0 {
+		t.Errorf("a redirect to a public host was not followed: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if inside != 0 {
+		t.Errorf("this machine was asked %d times", inside)
 	}
 }

@@ -271,10 +271,12 @@ func TestNotchIconLinks(t *testing.T) {
 <link rel="icon" href="http://insecure.example.com/i.png">
 <link rel="icon" href="/fav.ico?v=2&x=1">
 </head>`)
-	// Raster first, a touch icon last, on the site and its subdomains only:
-	// a CDN or another site named by the page is never asked.
-	got := notchIconLinks(html, base, "example.com")
-	want := []string{"https://www.example.com/app/fav.ico?v=2&x=1", "https://static.example.com/i.png", "https://www.example.com/fav.ico?v=2&x=1", "https://www.example.com/touch.png"}
+	// Raster first, a touch icon last. Any host over https (a CDN, another
+	// domain the site keeps its icon on, protocol-relative read as https);
+	// never one in the clear.
+	got := notchIconLinks(html, base)
+	want := []string{"https://www.example.com/app/fav.ico?v=2&x=1", "https://cdn.example.net/i.png", "https://static.example.com/i.png",
+		"https://tracker.example.org/i.png", "https://example.com.evil.test/i.png", "https://www.example.com/fav.ico?v=2&x=1", "https://www.example.com/touch.png"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %v\nwant %v", got, want)
 	}
@@ -284,7 +286,7 @@ func TestNotchIconLinks(t *testing.T) {
 		many.WriteString(`<link rel="preload" href="/x.js">`)
 	}
 	many.WriteString(`<link rel=icon href=/late.png>`)
-	if got := notchIconLinks([]byte(many.String()), base, "example.com"); !reflect.DeepEqual(got, []string{"https://www.example.com/late.png"}) {
+	if got := notchIconLinks([]byte(many.String()), base); !reflect.DeepEqual(got, []string{"https://www.example.com/late.png"}) {
 		t.Errorf("an icon after 80 other links: %v", got)
 	}
 }
@@ -464,6 +466,10 @@ type rewriteHost struct{ to string }
 
 func (r rewriteHost) RoundTrip(req *http.Request) (*http.Response, error) {
 	clone := req.Clone(req.Context())
+	if clone.Host == "" {
+		// A redirect's request leaves Host to the address: keep the name.
+		clone.Host = req.URL.Host
+	}
 	clone.URL.Scheme = "http"
 	clone.URL.Host = r.to
 	res, err := http.DefaultTransport.RoundTrip(clone)

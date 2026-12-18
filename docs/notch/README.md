@@ -1103,14 +1103,19 @@ again), and one to sleep.
     (`site:github.com`), which covers the sites under it.
 53. **A site's icon comes from the site, once, and stays on the machine.**
     The notch shows the site's own icon beside its eyes. The desktop app
-    asks the site itself for it (its `/favicon.ico`, else the icon its front
-    page names), draws it at one size and keeps it in
-    `~/.jarvis/site-icons`. It never asks a lookup service: that would tell a
-    third party every site the person opens. The request sends no cookie and
-    does not say who asks. Nothing is asked of a site while the notch looks
-    away, of a site on the list, or of an address that is a number or a
-    machine on the local network. A site that has no icon to give is not
-    asked again for six hours, and the browser's own icon is shown.
+    asks the site for it (its `/favicon.ico`, else the icon its front page
+    names), draws it at one size and keeps it in `~/.jarvis/site-icons`. It
+    never asks a lookup service: that would tell a third party every site
+    the person opens. A site may keep its icon on another domain, though:
+    Gmail's `/favicon.ico` redirects to `gstatic.com`, and many pages name an
+    icon on a CDN. That domain is asked too, over https only, so its server
+    learns that the site was opened. Decided by the owner on 18 December
+    2026, for the icon of sites like Gmail and Docs. The request sends no
+    cookie and does not say who asks. Nothing is asked of a site while the
+    notch looks away, of a site on the list, or of a machine on this
+    computer or the local network, whatever a name or a redirect points to;
+    and nothing at all while a proxy is set. A site that has no icon to give
+    is not asked again for a day, and the browser's own icon is shown.
 
 What "never watch" does not do: it stops Jarvis watching by itself. If the
 person asks Jarvis to read that app, it reads it: saying it is the approval
@@ -4610,9 +4615,10 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   (`notchBankWords`), which errs towards looking away. Either list is a
   list: a bank on neither is watched until a password field takes the
   keyboard.
-- The site's icon is asked of the site by a plain request. A few sites
-  refuse one that is not a browser's, and some only have a vector drawing,
-  which is not read: the browser's icon is shown for those. Of twelve
+- The site's icon is asked of the site by a plain request (and of another
+  domain the site points to for it, which then learns the site was opened).
+  A few sites refuse one that is not a browser's, and some only have a
+  vector drawing, which is not read: the browser's icon is shown for those. Of twelve
   well-known sites tried, eleven gave one.
 - While somebody types in the address bar it holds what they type, not an
   address. The site last known for that window stands until the page
