@@ -92,6 +92,8 @@
   .brief-root .brief-connection:hover { background: var(--brief-recessed); }
   .brief-root .brief-breadcrumb button:hover { background: color-mix(in srgb, var(--brief-ink) 6%, transparent); color: var(--brief-ink); }
 }
+/* The appearance button ends the frame bar, also where nothing before it takes up the room. */
+.brief-root .brief-frame-bar > :last-child { margin-left: auto; }
 @media (max-width: 699px) {
   .brief-root .brief-workspace-content { padding: 12px 16px; }
   .brief-root .brief-workspace-header { padding: 0 16px; }

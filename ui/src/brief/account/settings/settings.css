@@ -13,7 +13,7 @@
 .brief-root .brief-settings-action-status:empty { margin:0; }
 /* Without voice there is nothing to set here: only the state line and its button remain. */
 .brief-root .brief-group[data-bare] > .brief-group-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.brief-root .brief-group[data-bare] > .brief-list { background:transparent; }
+.brief-root .brief-group[data-bare] > .brief-list { border:0; border-radius:0; background:transparent; }
 .brief-root .brief-group[data-bare] .brief-settings-feedback { min-height:28px; padding-block:0; }
 /* Nothing to say: the line stays for screen readers and takes no room. */
 .brief-root .brief-group[data-quiet] { margin:0; }

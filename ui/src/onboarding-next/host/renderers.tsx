@@ -73,7 +73,7 @@ function TutorialRoom({ request }: { request: TourRoomRequest }) {
     case 'billing': body = <BillingWorkspace shell={shell} fixture={makeBillingFixture('active', () => false)} />; break;
   }
   return <div className="brief-root on-host-tutorial-surface" data-brief-theme={request.theme}><NavigationShell shell={shell} rooms={BRIEF_ROOMS}
-    binding={{ capabilities: null, view: { source: 'fixture', state: { status: 'ready', data: { ...UNKNOWN_NAVIGATION, workspaceName: 'Sample workspace' } } } }}>{body}</NavigationShell></div>;
+    binding={{ capabilities: null, view: { source: 'fixture', state: { status: 'ready', data: { ...UNKNOWN_NAVIGATION, workspaceName: 'Sample workspace', connection: 'connected' } } } }}>{body}</NavigationShell></div>;
 }
 export const tutorialRenderer: TourRoomRenderer = { isolation: 'fixture-only', renderRoom(request) {
   return request.mode === 'tutorial' && request.effects === 'disabled' ? { status: 'ready', content: <TutorialRoom key={request.step.id} request={request} /> } : { status: 'unsupported' };
@@ -84,7 +84,7 @@ export function TutorialPebble({ open, onOpenChange, reducedMotion, theme = 'lig
   const [workflow] = useState(tutorialWorkflow);
   useEffect(() => () => workflow.dispose(), [workflow]);
   return <div className="brief-root on-host-tutorial-surface" data-brief-theme={theme}><NavigationShell shell={shell} rooms={BRIEF_ROOMS} reducedMotion={reducedMotion}
-    binding={{ capabilities: null, view: { source: 'fixture', state: { status: 'ready', data: { ...UNKNOWN_NAVIGATION, workspaceName: 'Sample workspace' } } } }}
+    binding={{ capabilities: null, view: { source: 'fixture', state: { status: 'ready', data: { ...UNKNOWN_NAVIGATION, workspaceName: 'Sample workspace', connection: 'connected' } } } }}
     illustrative conversationHome conversation={{ source: 'fixture', content: <TutorialConversation /> }}>
     <div inert className="on-tutorial-page"><WorkflowCreationRoom shell={shell} binding={workflowBinding(workflow)} /></div>
   </NavigationShell></div>;

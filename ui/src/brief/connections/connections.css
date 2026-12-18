@@ -5,7 +5,8 @@
 .brief-root .brief-page.brief-connections .brief-button { --control-height:28px; padding:4px 10px; border:0; border-radius:8px; font:500 13px/18px var(--brief-sans); white-space:nowrap; }
 .brief-root .brief-page.brief-connections .brief-button--secondary { background:color-mix(in srgb,var(--brief-ink) 6%,transparent); color:var(--brief-ink); }
 .brief-root .brief-page.brief-connections .brief-button--text { color:var(--brief-secondary); text-decoration:none; }
-.brief-root .brief-page.brief-connections .brief-button.brief-button--primary:is(*,:hover,:active) { background:var(--brief-ink); color:var(--brief-canvas); }
+.brief-root .brief-page.brief-connections .brief-button.brief-button--primary:not(:disabled) { background:var(--brief-page-primary); color:var(--brief-page-primary-ink); box-shadow:inset 0 0 0 1px var(--brief-page-primary-edge); }
+.brief-root .brief-page.brief-connections .brief-button.brief-button--primary:not(:disabled):is(:hover,:active) { background:var(--brief-page-primary-over); }
 .brief-root .brief-page.brief-connections .brief-button:disabled { opacity:.5; }
 .brief-root .brief-page.brief-connections :is(.brief-button__label,.brief-button__reserve) { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
 .brief-root .brief-connections-heading { flex-wrap:wrap; }
@@ -22,16 +23,16 @@
 .brief-root .brief-connections-empty { margin:0; padding:16px 12px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
 .brief-root .brief-connections-empty h2 { margin:0 0 4px; color:var(--brief-ink); font:500 14px/20px var(--brief-sans); }
 .brief-root .brief-connections-empty p { margin:0 0 12px; }
-.brief-root .brief-group > .brief-connections-empty { border-radius:12px; background:var(--brief-card); }
+.brief-root .brief-group > .brief-connections-empty { border:1px solid var(--brief-page-line); border-radius:10px; }
 .brief-root .brief-connections-refresh { display:flex; justify-content:flex-end; }
-.brief-root .brief-connections-notice { margin:0 0 16px; padding:0 12px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-connections-notice { margin:0 0 16px; padding:0 2px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
 .brief-root .brief-connections-search { margin:0 0 16px; }
 .brief-root .brief-connections-catalog-row > svg { color:var(--brief-tertiary); }
 .brief-root .brief-connections-catalog-row:disabled { opacity:.55; cursor:default; }
-.brief-root .brief-connections-library { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin-top:16px; padding:0 12px; }
+.brief-root .brief-connections-library { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; margin-top:16px; padding:0 2px; }
 .brief-root .brief-connections-library p { flex:1; min-width:200px; margin:0; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
-.brief-root .brief-connections-setup { padding:16px; border-radius:12px; background:var(--brief-card); }
-.brief-root .brief-connections-service { display:flex; align-items:flex-start; gap:12px; margin-bottom:16px; padding-bottom:16px; border-bottom:1px solid color-mix(in srgb,var(--brief-card-edge) 70%,transparent); }
+.brief-root .brief-connections-setup { padding:16px; border:1px solid var(--brief-page-line); border-radius:10px; }
+.brief-root .brief-connections-service { display:flex; align-items:flex-start; gap:12px; margin-bottom:16px; padding-bottom:16px; border-bottom:1px solid var(--brief-page-line); }
 .brief-root .brief-connections-service .brief-connection-icon { padding-top:2px; }
 .brief-root .brief-connections-setup :is(h2,h3) { margin:0; color:var(--brief-ink); font:500 14px/20px var(--brief-sans); }
 .brief-root .brief-connections-setup h3 { margin-bottom:4px; }
@@ -43,4 +44,4 @@
 .brief-root .brief-connections-device > div { display:grid; grid-template-columns:96px minmax(0,1fr); gap:12px; padding:4px 0; font:400 13px/18px var(--brief-sans); }
 .brief-root .brief-connections-device dt { color:var(--brief-secondary); }
 .brief-root .brief-connections-device dd { margin:0; overflow-wrap:anywhere; }
-.brief-root .brief-connections-feedback { min-height:18px; margin:12px 0 0; padding:0 12px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-connections-feedback { min-height:18px; margin:12px 0 0; padding:0 2px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); overflow-wrap:anywhere; }
