@@ -20,7 +20,8 @@ package main
 // looks away, and nothing of a site on the "never watch" list.
 //
 // This file has no platform calls in it: reading an address, the rules, and
-// fetching and drawing an icon. It is tested on every platform.
+// fetching and drawing an icon. It is tested on every platform. What a site
+// sends is read by Go alone, never by the system's image parsers.
 
 import (
 	"bytes"
@@ -176,13 +177,13 @@ const (
 	notchSiteIconQuietFor = time.Hour
 )
 
-// notchSiteIconPlatform draws what Go does not read into a PNG of size by
-// size: on the Mac, NSImage, which reads vector drawings (SVG) and every kind
-// of .ico and bitmap. nil where there is no such reader: there a vector
-// drawing is not an icon.
-var notchSiteIconPlatform func(data []byte, size int) ([]byte, error)
-
-var errNotchSiteIconVector = errors.New("a vector drawing, and nothing here draws one")
+// A vector drawing is not read: drawing one would hand what any site sends to
+// a far larger parser (on the Mac, AppKit's, in a process that holds the
+// Accessibility, Screen Recording, microphone and Automation permissions).
+// A site with only a drawing for an icon shows the browser's. Everything a
+// site sends is read by Go's own decoders and the .ico reader here, nothing
+// else.
+var errNotchSiteIconVector = errors.New("a vector drawing, which is not read")
 
 // notchIconIsSVG says whether what a site sent is a vector drawing: an <svg>
 // document, maybe behind an XML prolog, a doctype or a comment. A web page
@@ -200,14 +201,6 @@ func notchIconIsSVG(data []byte) bool {
 		return false
 	}
 	return strings.Contains(text, "<svg") && !strings.Contains(text, "<html")
-}
-
-// notchIconLooksLikeText says whether data starts like a page or other text
-// (after any spaces, a "<" or "{"): a "not found" page served as an icon.
-// Such a thing is never handed to the platform's reader.
-func notchIconLooksLikeText(data []byte) bool {
-	trimmed := bytes.TrimLeft(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), " \t\r\n")
-	return len(trimmed) == 0 || trimmed[0] == '<' || trimmed[0] == '{'
 }
 
 // icoEntries is the pictures of an .ico file in the order to try them: the
@@ -367,52 +360,31 @@ func decodeIconBitmap(picture []byte) (image.Image, error) {
 }
 
 // notchSiteIconImage reads what a site sent as its icon, and says which kind
-// it was: "ico", "png", "jpeg", "gif", "webp", "svg", or "drawn by the
-// system" for what only the platform reads.
-// platform is notchSiteIconPlatform, or a test's own.
-func notchSiteIconImage(data []byte, platform func(data []byte, size int) ([]byte, error)) (image.Image, string, error) {
+// it was: "ico", "png", "jpeg", "gif" or "webp".
+func notchSiteIconImage(data []byte) (image.Image, string, error) {
 	if len(data) == 0 {
 		return nil, "", errors.New("nothing")
 	}
-	drawn := func(kind string) (image.Image, string, error) {
-		drawn, err := platform(data, notchSiteIconSize)
-		if err != nil {
-			return nil, "", err
-		}
-		img, err := png.Decode(bytes.NewReader(drawn))
-		return img, kind, err
-	}
 	if notchIconIsSVG(data) {
-		if platform == nil {
-			return nil, "", errNotchSiteIconVector
-		}
-		return drawn("svg")
+		return nil, "", errNotchSiteIconVector
 	}
-	var img image.Image
-	var kind string
-	var err error
 	if len(data) >= 4 && binary.LittleEndian.Uint16(data[0:]) == 0 && binary.LittleEndian.Uint16(data[2:]) == 1 {
-		img, err = decodeICO(data)
-		kind = "ico"
-	} else {
-		img, kind, err = image.Decode(bytes.NewReader(data))
+		img, err := decodeICO(data)
+		return img, "ico", err
 	}
-	if err != nil && platform != nil && !notchIconLooksLikeText(data) {
-		return drawn("drawn by the system")
-	}
-	return img, kind, err
+	return image.Decode(bytes.NewReader(data))
 }
 
 // notchSiteIconPNG turns what a site sent as its icon into the PNG the notch
 // draws: one size, whatever came. An error when it is not a picture that is
-// read (a vector drawing where nothing draws one, a page saying "not found").
+// read (a vector drawing, a page saying "not found").
 func notchSiteIconPNG(data []byte) ([]byte, error) {
-	icon, _, err := notchSiteIconPNGKind(data, notchSiteIconPlatform)
+	icon, _, err := notchSiteIconPNGKind(data)
 	return icon, err
 }
 
-func notchSiteIconPNGKind(data []byte, platform func(data []byte, size int) ([]byte, error)) ([]byte, string, error) {
-	img, kind, err := notchSiteIconImage(data, platform)
+func notchSiteIconPNGKind(data []byte) ([]byte, string, error) {
+	img, kind, err := notchSiteIconImage(data)
 	if err != nil {
 		return nil, "", err
 	}
@@ -459,12 +431,12 @@ func notchSiteOwnHost(site, host string) bool {
 
 // notchIconLinks finds where a page says its icon is: the addresses in its
 // <link rel="icon">, "shortcut icon" and "apple-touch-icon" tags, in the
-// order to try them, on the site itself only (notchSiteOwnHost). Raster
-// icons come first, then vector drawings when vector is set (something here
-// draws them), and a touch icon last: it is large and made for another
-// purpose. A "mask-icon" is one colour and never taken.
-func notchIconLinks(html []byte, base *url.URL, site string, vector bool) []string {
-	var first, drawings, last []string
+// order to try them, on the site itself only (notchSiteOwnHost). A touch
+// icon comes last: it is large and made for another purpose. Vector drawings
+// are left out (they are not read, errNotchSiteIconVector), and a
+// "mask-icon" is one colour and never taken.
+func notchIconLinks(html []byte, base *url.URL, site string) []string {
+	var first, last []string
 	seen := map[string]bool{}
 	for _, tag := range notchLinkTag.FindAll(html, -1) {
 		rel := notchLinkRel.FindSubmatch(tag)
@@ -488,21 +460,17 @@ func notchIconLinks(html []byte, base *url.URL, site string, vector bool) []stri
 		if !notchSiteOwnHost(site, full.Hostname()) || seen[full.String()] {
 			continue
 		}
-		svg := strings.HasSuffix(strings.ToLower(full.Path), ".svg") || notchLinkType.Match(tag)
-		if svg && !vector {
+		if strings.HasSuffix(strings.ToLower(full.Path), ".svg") || notchLinkType.Match(tag) {
 			continue
 		}
 		seen[full.String()] = true
-		switch {
-		case strings.Contains(kind, "apple-touch"):
+		if strings.Contains(kind, "apple-touch") {
 			last = append(last, full.String())
-		case svg:
-			drawings = append(drawings, full.String())
-		default:
+		} else {
 			first = append(first, full.String())
 		}
 	}
-	return append(append(first, drawings...), last...)
+	return append(first, last...)
 }
 
 // notchSiteIcons asks sites for their icons and keeps them.
@@ -512,8 +480,6 @@ type notchSiteIcons struct {
 	// "https", except in a test, which has no certificate to show.
 	scheme string
 	now    func() time.Time
-	// What draws what Go does not read: notchSiteIconPlatform, or a test's.
-	draw func(data []byte, size int) ([]byte, error)
 
 	mu      sync.Mutex
 	have    map[string][]byte
@@ -530,7 +496,7 @@ type notchSiteIcons struct {
 
 func newNotchSiteIcons(dir string) *notchSiteIcons {
 	return &notchSiteIcons{
-		dir: dir, scheme: "https", now: time.Now, draw: notchSiteIconPlatform,
+		dir: dir, scheme: "https", now: time.Now,
 		client: &http.Client{
 			Timeout:       5 * time.Second,
 			CheckRedirect: notchSiteRedirect,
@@ -766,7 +732,7 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 		}
 		// It sent something, and it was not an icon that is read.
 		answered = true
-		icon, kind, err := notchSiteIconPNGKind(data, s.draw)
+		icon, kind, err := notchSiteIconPNGKind(data)
 		if err != nil {
 			return nil
 		}
@@ -788,7 +754,7 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 		}
 		return nil, notchSiteIconWhy(err), ""
 	}
-	for i, link := range notchIconLinks(page, at, site, s.draw != nil) {
+	for i, link := range notchIconLinks(page, at, site) {
 		if i >= 4 {
 			break
 		}

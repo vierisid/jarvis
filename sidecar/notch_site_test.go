@@ -274,18 +274,10 @@ func TestNotchIconLinks(t *testing.T) {
 </head>`)
 	// Raster first, a touch icon last, on the site and its subdomains only:
 	// a CDN or another site named by the page is never asked.
-	got := notchIconLinks(html, base, "example.com", false)
+	got := notchIconLinks(html, base, "example.com")
 	want := []string{"https://www.example.com/app/fav.ico?v=2&x=1", "https://static.example.com/i.png", "https://www.example.com/fav.ico?v=2&x=1", "https://www.example.com/touch.png"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %v\nwant %v", got, want)
-	}
-	// Where something draws vector drawings, they come after the raster icons
-	// and before the touch icon; known by the address or by the type.
-	got = notchIconLinks(html, base, "example.com", true)
-	want = []string{"https://www.example.com/app/fav.ico?v=2&x=1", "https://static.example.com/i.png", "https://www.example.com/fav.ico?v=2&x=1",
-		"https://www.example.com/icon.svg", "https://www.example.com/drawn", "https://www.example.com/touch.png"}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("with vector drawings\ngot  %v\nwant %v", got, want)
 	}
 	// A page past many other links still has its icon found.
 	var many strings.Builder
@@ -293,7 +285,7 @@ func TestNotchIconLinks(t *testing.T) {
 		many.WriteString(`<link rel="preload" href="/x.js">`)
 	}
 	many.WriteString(`<link rel=icon href=/late.png>`)
-	if got := notchIconLinks([]byte(many.String()), base, "example.com", false); !reflect.DeepEqual(got, []string{"https://www.example.com/late.png"}) {
+	if got := notchIconLinks([]byte(many.String()), base, "example.com"); !reflect.DeepEqual(got, []string{"https://www.example.com/late.png"}) {
 		t.Errorf("an icon after 80 other links: %v", got)
 	}
 }

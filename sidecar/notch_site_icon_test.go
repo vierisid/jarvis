@@ -137,46 +137,23 @@ func TestNotchIconIsSVG(t *testing.T) {
 	}
 }
 
-// A vector drawing is drawn by the platform where there is one (the Mac's
-// NSImage) and is no icon where there is none. What Go does not read goes to
-// the platform too, but never a page.
-func TestNotchSiteIconVectorGoesToThePlatform(t *testing.T) {
-	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><rect width="16" height="16" fill="red"/></svg>`)
-	if _, _, err := notchSiteIconPNGKind(svg, nil); !errors.Is(err, errNotchSiteIconVector) {
-		t.Fatalf("with nothing to draw it: %v", err)
-	}
-	red := color.NRGBA{R: 220, G: 30, B: 30, A: 255}
-	var mu sync.Mutex
-	var handed [][]byte
-	platform := func(data []byte, size int) ([]byte, error) {
-		mu.Lock()
-		handed = append(handed, data)
-		mu.Unlock()
-		if size != notchSiteIconSize {
-			t.Errorf("asked to draw at %d", size)
-		}
-		return pngOf(t, size, red), nil
-	}
-	out, kind, err := notchSiteIconPNGKind(svg, platform)
-	if err != nil || kind != "svg" || decoded(t, out).NRGBAAt(16, 16).R < 180 {
-		t.Fatalf("a drawing: kind %q, %v", kind, err)
-	}
-	// Something binary Go does not read (say, an .ico kind it does not know, a HEIC).
-	if _, kind, err := notchSiteIconPNGKind([]byte("\x00\x00\x00\x18ftypheic....."), platform); err != nil || kind != "drawn by the system" {
-		t.Errorf("binary Go does not read: kind %q, %v", kind, err)
-	}
-	// A PNG Go reads is never handed over.
-	before := len(handed)
-	if _, kind, err := notchSiteIconPNGKind(pngOf(t, 48, red), platform); err != nil || kind != "png" || len(handed) != before {
-		t.Errorf("a PNG: kind %q, %v, handed %d", kind, err, len(handed)-before)
-	}
-	for _, page := range []string{"<html><body>404</body></html>", "  <!doctype html>", `{"error":"not found"}`} {
-		if _, _, err := notchSiteIconPNGKind([]byte(page), platform); err == nil {
-			t.Errorf("a page was taken for an icon: %q", page)
+// A vector drawing is never read, by anything: an SVG-only site shows the
+// browser's icon. Nothing a site sends reaches a parser other than Go's.
+func TestNotchSiteIconVectorIsNotRead(t *testing.T) {
+	for _, svg := range []string{
+		`<svg xmlns="http://www.w3.org/2000/svg"><rect width="16" height="16" fill="red"/></svg>`,
+		"<?xml version=\"1.0\"?><svg><image href=\"file:///etc/passwd\"/></svg>",
+	} {
+		if _, _, err := notchSiteIconPNGKind([]byte(svg)); !errors.Is(err, errNotchSiteIconVector) {
+			t.Errorf("a drawing: %v", err)
 		}
 	}
-	if len(handed) != before {
-		t.Errorf("a page was handed to the platform to draw")
+	src, err := os.ReadFile("notch_site.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("notch_site_icon_darwin.go"); err == nil || strings.Contains(string(src), "notchSiteIconPlatform") {
+		t.Error("a platform reader for site icons is back")
 	}
 }
 
@@ -213,7 +190,6 @@ func testIcons(t *testing.T, site *iconServer, dir string) *notchSiteIcons {
 	serverURL, _ := url.Parse(server.URL)
 	icons := newNotchSiteIcons(dir)
 	icons.scheme = "http"
-	icons.draw = nil
 	icons.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: serverURL.Host}}
 	icons.out = func(string) {}
 	return icons
@@ -270,17 +246,18 @@ func TestNotchSiteIconsLookupOrder(t *testing.T) {
 		t.Errorf("asked %v", got)
 	}
 
-	// A vector drawing is followed only where something draws it.
+	// A vector drawing is never followed.
 	drawn := &iconServer{give: map[string]func() []byte{
-		"/":         func() []byte { return []byte(`<link rel="icon" href="/icon.svg">`) },
+		"/": func() []byte {
+			return []byte(`<link rel="icon" href="/icon.svg"><link rel="icon" type="image/svg+xml" href="/i">`)
+		},
 		"/icon.svg": func() []byte { return []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`) },
 	}}
 	icons = testIcons(t, drawn, t.TempDir())
-	icons.draw = func(data []byte, size int) ([]byte, error) { return pngOf(t, size, red), nil }
 	icons.Ask("drawn.example.com", nil)
 	waitAsked(t, icons, "drawn.example.com")
-	if got := drawn.list(); len(got) != 4 || got[3] != "drawn.example.com/icon.svg" || icons.Have("drawn.example.com") == nil {
-		t.Errorf("asked %v, icon %v", got, icons.Have("drawn.example.com") != nil)
+	if got := drawn.list(); len(got) != 3 || icons.Have("drawn.example.com") != nil {
+		t.Errorf("asked %v", got)
 	}
 }
 
