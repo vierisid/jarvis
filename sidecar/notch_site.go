@@ -517,6 +517,7 @@ type notchSiteIcons struct {
 	mu      sync.Mutex
 	have    map[string][]byte
 	none    map[string]time.Time // asked, and it has none: not asked again until then
+	noneWhy map[string]string    // why it has none, for the page-change line
 	asking  map[string]bool
 	onceDir sync.Once
 	// The folder is tidied once, before it is first read (tidy); key names
@@ -543,7 +544,7 @@ func newNotchSiteIcons(dir string) *notchSiteIcons {
 			CheckRedirect: notchSiteRedirect,
 			Transport:     notchSiteTransport(),
 		},
-		have: map[string][]byte{}, none: map[string]time.Time{}, asking: map[string]bool{},
+		have: map[string][]byte{}, none: map[string]time.Time{}, noneWhy: map[string]string{}, asking: map[string]bool{},
 	}
 }
 
@@ -738,31 +739,55 @@ func (s *notchSiteIcons) leftAlone(site string) bool {
 			return true
 		}
 		delete(s.none, site)
+		delete(s.noneWhy, site)
 	}
 	if info, err := os.Stat(s.noneFile(site)); err == nil {
 		if until := info.ModTime().Add(notchSiteIconNoneFor); now.Before(until) {
 			s.none[site] = until
+			s.noneWhy[site] = "marked on this machine as having none, for a day"
 			return true
 		}
 	}
 	return false
 }
 
+// What Ask says came of it, for the page-change line (notch_where_mac.go).
+const (
+	notchSiteAskStarted = "fetch pending"
+	notchSiteAskAlready = "fetch pending (asked already)"
+	notchSiteAskHave    = "icon from cache"
+	notchSiteAskProxy   = "no icon (not fetched while a proxy is set)"
+	notchSiteAskNotSite = "no icon (not a site name)"
+)
+
 // Ask fetches a site's icon in the background, once. done is called when it
 // has one. A site that has none is not asked again for a day (an hour when
-// it did not answer at all).
-func (s *notchSiteIcons) Ask(site string, done func()) {
+// it did not answer at all). It says what came of the asking, for the log
+// (notchSiteAsk*, or "no icon (why)"), never naming the site.
+func (s *notchSiteIcons) Ask(site string, done func()) string {
 	if site == "" || !notchHostShape.MatchString(site) {
-		return
+		return notchSiteAskNotSite
 	}
 	if s.proxied(site) {
-		return
+		return notchSiteAskProxy
 	}
 	s.tidy()
 	s.mu.Lock()
-	if _, ok := s.have[site]; ok || s.asking[site] || s.leftAlone(site) {
+	if _, ok := s.have[site]; ok {
 		s.mu.Unlock()
-		return
+		return notchSiteAskHave
+	}
+	if s.asking[site] {
+		s.mu.Unlock()
+		return notchSiteAskAlready
+	}
+	if s.leftAlone(site) {
+		why := s.noneWhy[site]
+		s.mu.Unlock()
+		if why == "" {
+			why = "asked before"
+		}
+		return "no icon (" + why + ")"
 	}
 	s.asking[site] = true
 	s.mu.Unlock()
@@ -791,9 +816,10 @@ func (s *notchSiteIcons) Ask(site string, done func()) {
 				lasts = notchSiteIconQuietFor
 			}
 			if len(s.none) > 2000 {
-				s.none = map[string]time.Time{}
+				s.none, s.noneWhy = map[string]time.Time{}, map[string]string{}
 			}
 			s.none[site] = now.Add(lasts)
+			s.noneWhy[site] = why
 			if s.failSaid == nil {
 				s.failSaid = map[string]bool{}
 			}
@@ -810,6 +836,7 @@ func (s *notchSiteIcons) Ask(site string, done func()) {
 		}
 		s.have[site] = icon
 		delete(s.none, site)
+		delete(s.noneWhy, site)
 		if s.hadSaid == nil {
 			s.hadSaid = map[string]bool{}
 		}
@@ -823,6 +850,7 @@ func (s *notchSiteIcons) Ask(site string, done func()) {
 			done()
 		}
 	}()
+	return notchSiteAskStarted
 }
 
 // notchSiteIconProxyLine is said once a run when icons are not fetched

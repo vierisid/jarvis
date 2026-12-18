@@ -289,7 +289,10 @@ func TestARetitledBrowserIsNotClearedByTheSiteOfThePageBefore(t *testing.T) {
 	mac := goFunc(t, "notch_where_darwin.go", "platformNotchWhereStart")
 	before(t, "the Mac's poll", mac, "retitled = true", `front.SiteOld = front.Site != ""`)
 	site := goFunc(t, "notch_where_darwin.go", "darwinWhereSite")
-	before(t, "the Mac's site", site, "front.Site, front.SiteOld = site, false", "if darwinWhereFront.Title != asked {", "again = true")
+	before(t, "the Mac's site", site, "notchMacSiteSettle(front, darwinWhereSiteIcon, said, had, site, keep, reason, never)", "if darwinWhereFront.Title != asked {", "again = true")
+	if settle := goFunc(t, "notch_where_mac.go", "notchMacSiteSettle"); !strings.Contains(settle, "front.Site, front.SiteOld = site, false") {
+		t.Error("the Mac's site: an answer for this page does not mark the site as read for it")
+	}
 	if !strings.Contains(site, "darwinWhereSite(w, app)") {
 		t.Error("the Mac's site: a page that changed while its site was asked is not asked again")
 	}

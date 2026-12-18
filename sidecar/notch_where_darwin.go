@@ -164,17 +164,19 @@ var darwinSiteAsked notchSiteAsker
 // did not answer is written in the log once each time it changes. On a
 // goroutine of its own (darwinWhereSite): the first question can wait for
 // the person to answer macOS's consent window.
-func darwinBrowserSite(app string) (string, notchSiteFail) {
+func darwinBrowserSite(app string) (string, notchSiteFail, time.Duration) {
 	script, ok := darwinSiteScripts[notchAppKey(app)]
 	if !ok {
-		return "", notchSiteOther
+		return "", notchSiteOther, 0
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), darwinSiteAsked.timeout(app))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "osascript", "-e", script)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	began := time.Now()
 	out, err := cmd.Output()
+	took := time.Since(began)
 	reason, detail := notchSiteOK, ""
 	if err != nil {
 		code := -1
@@ -192,9 +194,9 @@ func darwinBrowserSite(app string) (string, notchSiteFail) {
 		log.Print(line)
 	}
 	if err != nil {
-		return "", reason
+		return "", reason, took
 	}
-	return notchSiteOf(strings.TrimSpace(string(out))), notchSiteOK
+	return notchSiteOf(strings.TrimSpace(string(out))), notchSiteOK, took
 }
 
 // How long after an answer read for an older title the site is asked again.
@@ -211,6 +213,8 @@ var (
 	darwinSiteAsking notchSiteInFlight
 	// The last site each browser said, kept a moment through a slow answer.
 	darwinSiteKept notchSiteKeep
+	// The page-change lines, a few at most (notch_where_mac.go).
+	darwinPageLines notchPageLines
 )
 
 // darwinWhereSite asks the browser in front for its site, in the background,
@@ -243,7 +247,7 @@ func darwinWhereSite(w *NotchWhere, app string) {
 				time.AfterFunc(darwinSiteAgainAfter, func() { darwinWhereSite(w, app) })
 			}
 		}()
-		site, reason := darwinBrowserSite(app)
+		site, reason, took := darwinBrowserSite(app)
 		darwinSiteIconsOnce.Do(func() {
 			darwinSiteIcons = newNotchSiteIcons(filepath.Join(homeDir(), ".jarvis", "site-icons"))
 		})
@@ -264,40 +268,35 @@ func darwinWhereSite(w *NotchWhere, app string) {
 			return // the page changed meanwhile: its site is asked for again
 		}
 		// A slow answer for the page a site was said for keeps that site a
-		// moment, and the browser is asked again (notchSiteKeep).
+		// moment, and the browser is asked again (notchSiteKeep). A slow
+		// answer for a new page keeps what is shown while it is asked again
+		// (notchMacSiteSettle).
 		var line string
 		site, again, line = darwinSiteKept.settle(app, asked, site, reason, time.Now())
+		keep := reason == notchSiteTimeout && site == "" && again
 		front, icon := darwinWhereFront, darwinWhereIcon
 		// The icon goes with the site, and is set with it, at once: the
 		// browser's icon is never put back between the two for a site whose
 		// own icon is kept. The same site keeps the icon it had; one just
 		// said takes the one kept on this machine.
-		siteIcon := darwinWhereSiteIcon
-		if site == "" || front.Site != site {
-			siteIcon = nil
-		}
-		if site == said && had != nil {
-			siteIcon = had
-		}
-		front.Site, front.SiteOld = site, false
-		looking := site != "" && notchLookFor(front, never) == notchLooking
-		if !looking {
-			siteIcon = nil
-		}
+		settled := notchMacSiteSettle(front, darwinWhereSiteIcon, said, had, site, keep, reason, never)
+		front, siteIcon := settled.front, settled.siteIcon
 		darwinWhereFront = front
 		darwinWhereSiteIcon = siteIcon
 		darwinWhereMu.Unlock()
 		if line != "" {
 			log.Print(line)
 		}
+		kind := settled.kind
 		if siteIcon != nil {
 			icon = siteIcon
 			darwinSiteIconShown.Do(func() {
 				log.Printf("[notch] where: a site's own icon is shown in place of the browser's")
 			})
-		} else if looking {
-			darwinSiteIcons.Ask(site, func() { darwinWhereSiteIconCame(w, app, site) })
+		} else if settled.ask {
+			kind = "browser icon, " + darwinSiteIcons.Ask(site, func() { darwinWhereSiteIconCame(w, app, site) })
 		}
+		darwinPageLines.say(kind, notchAnsweredIn(app, took, reason), time.Now())
 		w.SetFront(front, icon)
 	}()
 }
@@ -318,10 +317,12 @@ func darwinWhereSiteIconCame(w *NotchWhere, app, site string) {
 	front := darwinWhereFront
 	if front.App != app || front.Site != site || notchLookFor(front, never) != notchLooking {
 		darwinWhereMu.Unlock()
+		darwinPageLines.say("icon fetched, not shown (another page, app or look is in front now)", "", time.Now())
 		return
 	}
 	darwinWhereSiteIcon = icon
 	darwinWhereMu.Unlock()
+	darwinPageLines.say("icon fetched", "", time.Now())
 	darwinSiteIconShown.Do(func() {
 		log.Printf("[notch] where: a site's own icon is shown in place of the browser's")
 	})

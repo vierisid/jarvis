@@ -552,9 +552,11 @@ func TestNotchMacWhereKeepsTheSiteIconAcrossThePoll(t *testing.T) {
 	for _, want := range []string{
 		"if darwinWhereSiteIcon != nil {\n\t\t\t\ticon = darwinWhereSiteIcon",
 		"darwinWhereFront, darwinWherePid, darwinWhereIcon = front, pid, icon\n\tdarwinWhereSiteIcon = nil",
-		"if site == \"\" || front.Site != site {\n\t\t\tsiteIcon = nil",
+		"keep := reason == notchSiteTimeout && site == \"\" && again",
+		"settled := notchMacSiteSettle(front, darwinWhereSiteIcon, said, had, site, keep, reason, never)",
 		"darwinWhereFront = front\n\t\tdarwinWhereSiteIcon = siteIcon\n\t\tdarwinWhereMu.Unlock()",
 		"darwinSiteIcons.Ask(site, func() { darwinWhereSiteIconCame(w, app, site) })",
+		"darwinPageLines.say(kind, notchAnsweredIn(app, took, reason), time.Now())",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("notch_where_darwin.go lacks %q", want)

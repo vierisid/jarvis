@@ -1,0 +1,124 @@
+package main
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+// What an answer from a browser comes to on the Mac: the site and its icon,
+// and the line that says which icon went up.
+func TestNotchMacSiteSettle(t *testing.T) {
+	own, other := []byte("own icon"), []byte("other icon")
+	shown := notchFront{App: "google chrome", Name: "Google Chrome", Title: "Inbox", Site: "mail.example.com"}
+	retitled := shown
+	retitled.Title, retitled.SiteOld = "Another page", true
+
+	// The site said, and this machine has its icon.
+	got := notchMacSiteSettle(retitled, own, "mail.example.com", own, "mail.example.com", false, notchSiteOK, nil)
+	if string(got.siteIcon) != "own icon" || got.front.Site != "mail.example.com" || got.front.SiteOld || got.ask || got.kind != "icon from cache" {
+		t.Errorf("same site, icon kept: %+v", got)
+	}
+	// Another site, with no icon here yet: the browser's, and the site is asked.
+	got = notchMacSiteSettle(retitled, own, "docs.example.com", nil, "docs.example.com", false, notchSiteOK, nil)
+	if got.siteIcon != nil || !got.ask || got.front.Site != "docs.example.com" || !strings.HasPrefix(got.kind, "browser icon") {
+		t.Errorf("another site: %+v", got)
+	}
+	// Another site whose icon is here.
+	got = notchMacSiteSettle(retitled, own, "docs.example.com", other, "docs.example.com", false, notchSiteOK, nil)
+	if string(got.siteIcon) != "other icon" || got.ask {
+		t.Errorf("another site with its icon: %+v", got)
+	}
+	// Slow for a new page, and asked again: what is shown stays, the title
+	// judged meanwhile. Until December 2026 the browser's icon came up here.
+	got = notchMacSiteSettle(retitled, own, "", nil, "", true, notchSiteTimeout, nil)
+	if string(got.siteIcon) != "own icon" || got.front != retitled || got.ask || !strings.HasPrefix(got.kind, "icon as before") {
+		t.Errorf("slow for a new page: %+v", got)
+	}
+	// Slow, and no longer asked: the browser's icon, and no site.
+	got = notchMacSiteSettle(retitled, own, "", nil, "", false, notchSiteTimeout, nil)
+	if got.siteIcon != nil || got.front.Site != "" || got.ask || !strings.Contains(got.kind, "not asked again") {
+		t.Errorf("slow past the tries: %+v", got)
+	}
+	// A page that is no site.
+	got = notchMacSiteSettle(shown, own, "", nil, "", false, notchSiteOK, nil)
+	if got.siteIcon != nil || got.front.Site != "" || !strings.Contains(got.kind, "not a site") {
+		t.Errorf("no site: %+v", got)
+	}
+	// Not allowed to ask.
+	got = notchMacSiteSettle(shown, own, "", nil, "", false, notchSiteDenied, nil)
+	if got.siteIcon != nil || !strings.Contains(got.kind, "Automation") {
+		t.Errorf("denied: %+v", got)
+	}
+	// Looking away (a site on the list): no icon, and nothing asked.
+	got = notchMacSiteSettle(retitled, own, "mail.example.com", own, "mail.example.com", false, notchSiteOK, []string{"site:mail.example.com"})
+	if got.siteIcon != nil || got.ask || got.kind != "no icon (looking away)" {
+		t.Errorf("looking away: %+v", got)
+	}
+	// A slow answer keeps nothing it did not have.
+	got = notchMacSiteSettle(notchFront{App: "google chrome", Title: "x"}, nil, "", nil, "", true, notchSiteTimeout, nil)
+	if got.siteIcon != nil || got.front.Site != "" || !strings.HasPrefix(got.kind, "browser icon") {
+		t.Errorf("slow with nothing shown: %+v", got)
+	}
+}
+
+// The page-change lines: at most one per kind per notchPageLineEvery, with
+// how many were held back, and never a site.
+func TestNotchPageLinesAreBounded(t *testing.T) {
+	var lines []string
+	p := notchPageLines{out: func(line string) { lines = append(lines, line) }}
+	at := time.Now()
+	if p.say("icon from cache", notchAnsweredIn("Google Chrome", 1234*time.Millisecond, notchSiteOK), at) == "" {
+		t.Fatal("the first line was not written")
+	}
+	for i := 1; i <= 3; i++ {
+		if line := p.say("icon from cache", "", at.Add(time.Duration(i)*time.Second)); line != "" {
+			t.Fatalf("written again within %v: %q", notchPageLineEvery, line)
+		}
+	}
+	if p.say("browser icon, fetch pending", "", at.Add(time.Second)) == "" {
+		t.Error("another kind was held back by the first")
+	}
+	line := p.say("icon from cache", "", at.Add(notchPageLineEvery+time.Second))
+	if !strings.Contains(line, "3 more like it") {
+		t.Errorf("the held count: %q", line)
+	}
+	if len(lines) != 3 || !strings.Contains(lines[0], "page changed: icon from cache; Google Chrome answered in 1.2 s") {
+		t.Errorf("lines %q", lines)
+	}
+	if got := notchAnsweredIn("Google Chrome", 3*time.Second, notchSiteTimeout); got != "Google Chrome did not answer in 3.0 s" {
+		t.Errorf("timeout: %q", got)
+	}
+}
+
+// What Ask says came of it, for the page-change line.
+func TestNotchSiteIconsAskSaysWhatCameOfIt(t *testing.T) {
+	icons := newNotchSiteIcons(t.TempDir())
+	icons.proxy = nil
+	if got := icons.Ask("not a site", nil); got != notchSiteAskNotSite {
+		t.Errorf("not a site: %q", got)
+	}
+	icons.mu.Lock()
+	icons.have["kept.example.com"] = []byte("x")
+	icons.asking["busy.example.com"] = true
+	icons.none["none.example.com"] = time.Now().Add(time.Hour)
+	icons.noneWhy["none.example.com"] = notchSiteIconElsewhere
+	icons.mu.Unlock()
+	for site, want := range map[string]string{
+		"kept.example.com": notchSiteAskHave,
+		"busy.example.com": notchSiteAskAlready,
+		"none.example.com": "no icon (" + notchSiteIconElsewhere + ")",
+	} {
+		if got := icons.Ask(site, nil); got != want {
+			t.Errorf("%s: %q, want %q", site, got, want)
+		}
+	}
+	proxied := newNotchSiteIcons(t.TempDir())
+	proxied.out = func(string) {}
+	proxied.proxy = func(*http.Request) (*url.URL, error) { return url.Parse("http://proxy.example.com:8080") }
+	if got := proxied.Ask("site.example.com", nil); got != notchSiteAskProxy {
+		t.Errorf("proxied: %q", got)
+	}
+}
