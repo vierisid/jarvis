@@ -313,6 +313,7 @@ func TestNotchSiteIconsAsksTheSiteOnceAndKeepsWhatItGets(t *testing.T) {
 	icons := newNotchSiteIcons(dir)
 	// The test's server answers for every site, in the clear.
 	icons.scheme = "http"
+	icons.proxy = nil // whatever this machine's environment says
 	icons.client = server.Client()
 	serverURL, _ := url.Parse(server.URL)
 	icons.client.Transport = rewriteHost{to: serverURL.Host}
@@ -384,6 +385,7 @@ func TestNotchSiteIconsDoesNotKeepAskingASiteThatHasNone(t *testing.T) {
 	defer server.Close()
 	icons := newNotchSiteIcons(t.TempDir())
 	icons.scheme = "http"
+	icons.proxy = nil // whatever this machine's environment says
 	serverURL, _ := url.Parse(server.URL)
 	icons.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: serverURL.Host}}
 	icons.Ask("none.example.com", func() { t.Error("it has no icon: nothing is done") })
@@ -418,6 +420,7 @@ func TestNotchSiteIconsSayWhyThereIsNoIconOnceAndNeverTheSite(t *testing.T) {
 	defer server.Close()
 	icons := newNotchSiteIcons(t.TempDir())
 	icons.scheme = "http"
+	icons.proxy = nil // whatever this machine's environment says
 	serverURL, _ := url.Parse(server.URL)
 	icons.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: serverURL.Host}}
 	lines := make(chan string, 8)
@@ -442,6 +445,7 @@ func TestNotchSiteIconsSayWhyThereIsNoIconOnceAndNeverTheSite(t *testing.T) {
 	// above may still be running, and reads its own cache's client.
 	quiet := newNotchSiteIcons(t.TempDir())
 	quiet.scheme = "http"
+	quiet.proxy = nil // whatever this machine's environment says
 	quiet.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: "127.0.0.1:1"}}
 	quiet.out = func(line string) { lines <- line }
 	quiet.Ask("third.example.com", nil)

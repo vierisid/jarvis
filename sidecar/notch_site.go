@@ -528,12 +528,16 @@ type notchSiteIcons struct {
 	// Where the lines go: nil, the log.
 	failSaid map[string]bool
 	hadSaid  map[string]bool
-	out      func(line string)
+	// The proxy a request to a site would go through (http.ProxyFromEnvironment,
+	// or a test's), and whether "not fetched while a proxy is set" was said.
+	proxy     func(*http.Request) (*url.URL, error)
+	proxySaid bool
+	out       func(line string)
 }
 
 func newNotchSiteIcons(dir string) *notchSiteIcons {
 	return &notchSiteIcons{
-		dir: dir, scheme: "https", now: time.Now,
+		dir: dir, scheme: "https", now: time.Now, proxy: http.ProxyFromEnvironment,
 		client: &http.Client{
 			Timeout:       5 * time.Second,
 			CheckRedirect: notchSiteRedirect,
@@ -603,9 +607,10 @@ func notchSiteDialControl(network, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-// notchSiteTransport is how icons are fetched: no proxy (a proxy's address
-// is usually local, and would be refused), every connection checked by
-// notchSiteDialControl, and no cookies (none are ever set on the client).
+// notchSiteTransport is how icons are fetched: never through a proxy (while
+// one is set nothing is fetched at all, notchSiteIcons.proxied), every
+// connection checked by notchSiteDialControl, and no cookies (none are ever
+// set on the client).
 func notchSiteTransport() *http.Transport {
 	dialer := &net.Dialer{Timeout: 5 * time.Second, Control: notchSiteDialControl}
 	return &http.Transport{
@@ -740,6 +745,9 @@ func (s *notchSiteIcons) Ask(site string, done func()) {
 	if site == "" || !notchHostShape.MatchString(site) {
 		return
 	}
+	if s.proxied(site) {
+		return
+	}
 	s.tidy()
 	s.mu.Lock()
 	if _, ok := s.have[site]; ok || s.asking[site] || s.leftAlone(site) {
@@ -805,6 +813,39 @@ func (s *notchSiteIcons) Ask(site string, done func()) {
 			done()
 		}
 	}()
+}
+
+// notchSiteIconProxyLine is said once a run when icons are not fetched
+// because a proxy is set.
+const notchSiteIconProxyLine = "[notch] where: site icons are not fetched while a proxy is set (HTTPS_PROXY, HTTP_PROXY or ALL_PROXY): the browser's icon is shown instead. Said once a run"
+
+// proxied says whether a request to site would be sent through a proxy the
+// environment names. Then no icon is fetched at all: icons are never fetched
+// through a proxy (one on this machine would be refused at the dial,
+// notchSiteDialControl), and asking the site directly would go around a
+// proxy the person chose on purpose (Tor, a VPN), showing every site they
+// open their own address. A proxy set only in macOS's network settings is
+// not read here.
+func (s *notchSiteIcons) proxied(site string) bool {
+	if s.proxy == nil {
+		return false
+	}
+	req, err := http.NewRequest(http.MethodGet, s.scheme+"://"+site+"/favicon.ico", nil)
+	if err != nil {
+		return true
+	}
+	proxy, err := s.proxy(req)
+	if err == nil && proxy == nil {
+		return false
+	}
+	s.mu.Lock()
+	said := s.proxySaid
+	s.proxySaid = true
+	s.mu.Unlock()
+	if !said {
+		s.say(notchSiteIconProxyLine)
+	}
+	return true
 }
 
 func (s *notchSiteIcons) say(line string) {

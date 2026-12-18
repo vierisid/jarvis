@@ -193,6 +193,7 @@ func testIcons(t *testing.T, site *iconServer, dir string) *notchSiteIcons {
 	serverURL, _ := url.Parse(server.URL)
 	icons := newNotchSiteIcons(dir)
 	icons.scheme = "http"
+	icons.proxy = nil // whatever this machine's environment says
 	icons.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: serverURL.Host}}
 	icons.out = func(string) {}
 	return icons
@@ -400,6 +401,7 @@ func TestNotchSiteIconsSayWhereTheIconWasHadNeverTheSite(t *testing.T) {
 	serverURL, _ := url.Parse(server.URL)
 	icons := newNotchSiteIcons(t.TempDir())
 	icons.scheme = "http"
+	icons.proxy = nil // whatever this machine's environment says
 	icons.client = &http.Client{Timeout: 2 * time.Second, Transport: rewriteHost{to: serverURL.Host}}
 	var mu sync.Mutex
 	var lines []string
@@ -538,5 +540,61 @@ func TestNotchSiteIconsTidyTheFolder(t *testing.T) {
 	// Windows has no POSIX modes: Go says 0666 for any file there.
 	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf("the key's mode: %v", info.Mode().Perm())
+	}
+}
+
+// While a proxy is set no site icon is fetched at all: never around the
+// proxy (a person on Tor or a VPN would show every site their own address),
+// and never through it. Said once a run, never the site.
+func TestNotchSiteIconsAreNotFetchedWhileAProxyIsSet(t *testing.T) {
+	red := color.NRGBA{R: 220, G: 30, B: 30, A: 255}
+	site := &iconServer{give: map[string]func() []byte{"/favicon.ico": func() []byte { return icoOf(pngOf(t, 32, red)) }}}
+	icons := testIcons(t, site, t.TempDir())
+	var mu sync.Mutex
+	var lines []string
+	icons.out = func(line string) { mu.Lock(); lines = append(lines, line); mu.Unlock() }
+	proxy, _ := url.Parse("socks5://127.0.0.1:9050")
+	var asked []string
+	icons.proxy = func(req *http.Request) (*url.URL, error) {
+		mu.Lock()
+		asked = append(asked, req.URL.Host)
+		mu.Unlock()
+		return proxy, nil
+	}
+	for _, s := range []string{"hidden-clinic.example.com", "second.example.com"} {
+		icons.Ask(s, func() { t.Error("an icon was fetched while a proxy is set") })
+		waitAsked(t, icons, s)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := site.list(); len(got) != 0 {
+		t.Errorf("the site was asked while a proxy is set: %v", got)
+	}
+	mu.Lock()
+	if len(asked) != 2 || asked[0] != "hidden-clinic.example.com" {
+		t.Errorf("the proxy was asked about %v", asked)
+	}
+	if len(lines) != 1 || lines[0] != notchSiteIconProxyLine || strings.Contains(lines[0], "example") {
+		t.Errorf("lines %q", lines)
+	}
+	mu.Unlock()
+	// A proxy that cannot be read counts as one.
+	icons.proxy = func(*http.Request) (*url.URL, error) { return nil, errors.New("bad proxy setting") }
+	icons.Ask("third.example.com", nil)
+	waitAsked(t, icons, "third.example.com")
+	// No proxy: fetched.
+	icons.proxy = func(*http.Request) (*url.URL, error) { return nil, nil }
+	done := make(chan struct{}, 1)
+	icons.Ask("fourth.example.com", func() { done <- struct{}{} })
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no proxy, and no icon")
+	}
+	if got := site.list(); len(got) != 1 || got[0] != "fourth.example.com/favicon.ico" {
+		t.Errorf("asked %v", got)
+	}
+	// The real one reads the environment.
+	if reflect.ValueOf(newNotchSiteIcons(t.TempDir()).proxy).Pointer() != reflect.ValueOf(http.ProxyFromEnvironment).Pointer() {
+		t.Error("the proxy is not read from the environment")
 	}
 }
