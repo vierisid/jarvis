@@ -1,8 +1,10 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNotchSiteClassifyTellsTheFailuresApart(t *testing.T) {
@@ -130,5 +132,74 @@ func TestNotchSiteInFlightIsPerBrowser(t *testing.T) {
 	f.done("Google Chrome")
 	if !f.try("Google Chrome") {
 		t.Fatal("its turn was given back")
+	}
+}
+
+// A browser that answered before and is now slow keeps the site it said for
+// the same page for a moment while it is asked again; for another page, or
+// once the moment is over, its name is shown. The Mac run of 18 December
+// 2026: one slow answer from Chrome dropped the site at once.
+func TestNotchSiteKeepHoldsTheSiteThroughASlowAnswer(t *testing.T) {
+	if notchSiteAsk < 3*time.Second {
+		t.Errorf("a browser that answered before has %v to answer", notchSiteAsk)
+	}
+	var k notchSiteKeep
+	at := time.Now()
+	if show, again, _ := k.settle("Google Chrome", "Inbox", "mail.example.com", notchSiteOK, at); show != "mail.example.com" || again {
+		t.Fatalf("an answer: %q, again %v", show, again)
+	}
+	show, again, line := k.settle("Google Chrome", "Inbox", "", notchSiteTimeout, at.Add(time.Second))
+	if show != "mail.example.com" || !again {
+		t.Fatalf("a slow answer for the same page: %q, again %v", show, again)
+	}
+	if line == "" || strings.Contains(line, "mail.example") {
+		t.Errorf("the line: %q", line)
+	}
+	if _, _, line := k.settle("google chrome", "Inbox", "", notchSiteTimeout, at.Add(5*time.Second)); line != "" {
+		t.Errorf("said twice: %q", line)
+	}
+	if show, _, _ := k.settle("Google Chrome", "Inbox", "", notchSiteTimeout, at.Add(5*time.Second)); show != "mail.example.com" {
+		t.Errorf("within the grace: %q", show)
+	}
+	// The grace runs from the first slow answer, not from each.
+	if show, _, _ := k.settle("Google Chrome", "Inbox", "", notchSiteTimeout, at.Add(1*time.Second+notchSiteGrace)); show != "" {
+		t.Errorf("after the grace: %q", show)
+	}
+	// An answer starts it all again.
+	k.settle("Google Chrome", "Inbox", "mail.example.com", notchSiteOK, at.Add(20*time.Second))
+	if show, _, _ := k.settle("Google Chrome", "Inbox", "", notchSiteTimeout, at.Add(21*time.Second)); show != "mail.example.com" {
+		t.Errorf("after a new answer: %q", show)
+	}
+	// Another page: the site was for the one before. Asked again a few times.
+	for i := 1; i <= notchSiteSlowTries+1; i++ {
+		show, again, _ := k.settle("Google Chrome", "Bank - Login", "", notchSiteTimeout, at.Add(22*time.Second))
+		if show != "" {
+			t.Fatalf("another page kept the site before it: %q", show)
+		}
+		if again != (i <= notchSiteSlowTries) {
+			t.Errorf("slow answer %d for one page: again %v", i, again)
+		}
+	}
+	// Another browser has its own.
+	if show, _, _ := k.settle("Safari", "Inbox", "", notchSiteTimeout, at.Add(23*time.Second)); show != "" {
+		t.Errorf("Safari kept Chrome's site: %q", show)
+	}
+	// A browser that says why it will not say keeps nothing.
+	k.settle("Arc", "Docs", "docs.example.com", notchSiteOK, at)
+	k.settle("Arc", "Docs", "", notchSiteNoWindow, at.Add(time.Second))
+	if show, _, _ := k.settle("Arc", "Docs", "", notchSiteTimeout, at.Add(2*time.Second)); show != "" {
+		t.Errorf("kept after a no-window answer: %q", show)
+	}
+}
+
+// The Mac's where, which cannot be built here, settles every answer through
+// the keep.
+func TestNotchMacWhereSettlesThroughTheKeep(t *testing.T) {
+	raw, err := os.ReadFile("notch_where_darwin.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "site, again, line = darwinSiteKept.settle(app, asked, site, reason, time.Now())") {
+		t.Error("notch_where_darwin.go does not settle its answers through darwinSiteKept")
 	}
 }

@@ -164,10 +164,10 @@ var darwinSiteAsked notchSiteAsker
 // did not answer is written in the log once each time it changes. On a
 // goroutine of its own (darwinWhereSite): the first question can wait for
 // the person to answer macOS's consent window.
-func darwinBrowserSite(app string) string {
+func darwinBrowserSite(app string) (string, notchSiteFail) {
 	script, ok := darwinSiteScripts[notchAppKey(app)]
 	if !ok {
-		return ""
+		return "", notchSiteOther
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), darwinSiteAsked.timeout(app))
 	defer cancel()
@@ -192,9 +192,9 @@ func darwinBrowserSite(app string) string {
 		log.Print(line)
 	}
 	if err != nil {
-		return ""
+		return "", reason
 	}
-	return notchSiteOf(strings.TrimSpace(string(out)))
+	return notchSiteOf(strings.TrimSpace(string(out))), notchSiteOK
 }
 
 // How long after an answer read for an older title the site is asked again.
@@ -209,6 +209,8 @@ var (
 	// Which browsers are being asked now: per browser, so a first question
 	// that waits on a consent window never holds up another browser.
 	darwinSiteAsking notchSiteInFlight
+	// The last site each browser said, kept a moment through a slow answer.
+	darwinSiteKept notchSiteKeep
 )
 
 // darwinWhereSite asks the browser in front for its site, in the background,
@@ -241,7 +243,7 @@ func darwinWhereSite(w *NotchWhere, app string) {
 				time.AfterFunc(darwinSiteAgainAfter, func() { darwinWhereSite(w, app) })
 			}
 		}()
-		site := darwinBrowserSite(app)
+		site, reason := darwinBrowserSite(app)
 		darwinSiteIconsOnce.Do(func() {
 			darwinSiteIcons = newNotchSiteIcons(filepath.Join(homeDir(), ".jarvis", "site-icons"))
 		})
@@ -255,11 +257,18 @@ func darwinWhereSite(w *NotchWhere, app string) {
 			again = true
 			return // the page changed meanwhile: its site is asked for again
 		}
+		// A slow answer for the page a site was said for keeps that site a
+		// moment, and the browser is asked again (notchSiteKeep).
+		var line string
+		site, again, line = darwinSiteKept.settle(app, asked, site, reason, time.Now())
 		front, icon := darwinWhereFront, darwinWhereIcon
 		front.Site, front.SiteOld = site, false
 		darwinWhereFront = front
 		darwinWhereSiteIcon = nil
 		darwinWhereMu.Unlock()
+		if line != "" {
+			log.Print(line)
+		}
 		var siteIcon []byte
 		if site != "" && notchLookFor(front, w.Never()) == notchLooking {
 			if siteIcon = darwinSiteIcons.Have(site); siteIcon != nil {

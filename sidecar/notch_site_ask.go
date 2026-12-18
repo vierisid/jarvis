@@ -30,8 +30,17 @@ import (
 const (
 	// Until a browser has answered once: long enough for the consent window.
 	notchSiteFirstAsk = 30 * time.Second
-	// After a browser has answered, or once the long time is spent.
-	notchSiteAsk = 1500 * time.Millisecond
+	// After a browser has answered, or once the long time is spent. Chrome
+	// under load took longer than 1.5 s (the Mac run of 18 December 2026),
+	// and each of those dropped the site to the browser's name.
+	notchSiteAsk = 3 * time.Second
+	// A question that ran out its time, for the same browser and the same
+	// page (title) as the last answer: that answer is kept this long while
+	// the browser is asked again, instead of dropping to its name at once.
+	notchSiteGrace = 10 * time.Second
+	// Questions in a row that ran out their time for one page, each asked
+	// again a moment later: after these, it waits for the next page.
+	notchSiteSlowTries = 3
 	// How many questions to a browser that never answered may run out the
 	// long time. A browser that hangs, or a consent window nobody answers,
 	// must not cost 30 s a question for good.
@@ -213,4 +222,66 @@ func (f *notchSiteInFlight) done(app string) {
 	f.mu.Lock()
 	delete(f.now, notchAppKey(app))
 	f.mu.Unlock()
+}
+
+// notchSiteKeep is, per browser, the last site it said and for which page
+// (title), so that one slow answer does not drop the site: a browser that
+// answered before and now ran out its time keeps the site it said for the
+// same page for notchSiteGrace while it is asked again.
+type notchSiteKeep struct {
+	mu   sync.Mutex
+	last map[string]*notchSiteLast
+	said bool
+}
+
+type notchSiteLast struct {
+	title, site string    // the last answer, and the title it was read for
+	until       time.Time // set at the first slow answer after it: kept until then
+	slowTitle   string    // the page the slow answers in a row were for
+	slow        int
+}
+
+// settle takes how a question about the page titled title went (site: what
+// it said, when reason is notchSiteOK) and gives the site to show, whether
+// to ask again in a moment, and a line to log (once a run, never a site).
+func (k *notchSiteKeep) settle(app, title, site string, reason notchSiteFail, now time.Time) (show string, again bool, line string) {
+	key := notchAppKey(app)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.last == nil {
+		k.last = map[string]*notchSiteLast{}
+	}
+	l := k.last[key]
+	if l == nil {
+		l = &notchSiteLast{}
+		k.last[key] = l
+	}
+	switch reason {
+	case notchSiteOK:
+		*l = notchSiteLast{title: title, site: site}
+		return site, false, ""
+	case notchSiteTimeout:
+	default:
+		// It said why it will not say (no window, not allowed): nothing kept.
+		*l = notchSiteLast{}
+		return "", false, ""
+	}
+	if l.slowTitle != title {
+		l.slowTitle, l.slow = title, 0
+	}
+	l.slow++
+	again = l.slow <= notchSiteSlowTries
+	if l.site != "" && l.title == title {
+		if l.until.IsZero() {
+			l.until = now.Add(notchSiteGrace)
+		}
+		if now.Before(l.until) {
+			if !k.said {
+				k.said = true
+				line = fmt.Sprintf("[notch] where: %s was slow to say which page it is on; the site it said for this same page is kept for up to %s while it is asked again. Said once a run", app, notchSiteGrace)
+			}
+			return l.site, true, line
+		}
+	}
+	return "", again, ""
 }
