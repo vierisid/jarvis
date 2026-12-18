@@ -146,21 +146,25 @@ func (d *hotkeyDispatch) claim(id uint64) (fn func(), release func(), ok bool) {
 
 // dispatch runs a press: a goroutine that CLAIMS FIRST and only then calls fn.
 //
-// The claim is inside the goroutine, and that placement is the guarantee. An
-// earlier version claimed on the caller's thread and then started a goroutine
-// to run fn, on the reasoning that a burst of presses on a stopped hotkey
-// should not cost a goroutine each and that the in-flight count would be
-// settled by the time dispatch returned. Both of those are true and neither is
-// worth what it cost: between the claim and the goroutine's first instruction
-// there is nothing but the scheduler, so invalidate() could return -- stop()
-// could return, and the caller could start tearing down -- while fn had not yet
-// begun. A test of 2000 rounds found the callback beginning late in 2000 of
-// them. That is the #587 defect with extra steps.
+// The claim is inside the goroutine. An earlier version claimed on the
+// caller's thread and then started a goroutine to run fn, so that a burst of
+// presses on a stopped hotkey would not cost a goroutine each. Its guarantee
+// was the same in kind as this one -- a claim taken before invalidate is
+// counted and may start fn after stop() returned -- and its fault was size,
+// not kind:
 //
-// Claiming here instead makes it structural: fn only ever runs behind a
-// successful claim, claim contends for the same mutex as invalidate, and a
-// claim after invalidate is refused. A press whose goroutine has not claimed by
-// the time stop() runs is dropped rather than run. What remains is the few
+//   - The window was a whole goroutine start rather than a few instructions,
+//     so fn began after invalidate returned in 2000 of 2000 test rounds instead
+//     of the odd one.
+//   - The count over-reported. Every press dispatched before stop() was
+//     counted as in flight even though its goroutine had not run, so the
+//     backends' "stopped while N callback(s) were dispatched" log named
+//     callbacks that could have been dropped.
+//
+// Claiming here instead: fn only ever runs behind a successful claim, claim
+// contends for the same mutex as invalidate, and a claim after invalidate is
+// refused, so a press whose goroutine has not claimed by the time stop() runs
+// is dropped rather than run, and is not counted. What remains is the few
 // instructions between claim() unlocking and fn starting: a callback claimed
 // there is counted by invalidate and may start fn just after stop() returned
 // (see the type comment for why no non-waiting design can close that). The
