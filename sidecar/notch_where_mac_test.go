@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -120,5 +121,27 @@ func TestNotchSiteIconsAskSaysWhatCameOfIt(t *testing.T) {
 	proxied.proxy = func(*http.Request) (*url.URL, error) { return url.Parse("http://proxy.example.com:8080") }
 	if got := proxied.Ask("site.example.com", nil); got != notchSiteAskProxy {
 		t.Errorf("proxied: %q", got)
+	}
+}
+
+// The Mac reads the title of the frontmost named window of the app: a
+// browser's small unnamed windows in front of its own (a link's bubble, a
+// hover card) are not a new page with no title.
+func TestNotchMacTitleSkipsUnnamedWindows(t *testing.T) {
+	raw, err := os.ReadFile("notch_where_darwin.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	at := strings.Index(src, "static char *jarvis_where_title(int pid) {")
+	if at < 0 {
+		t.Fatal("jarvis_where_title is not there")
+	}
+	body := src[at:]
+	body = body[:strings.Index(body, "CFRelease(list);")]
+	for _, want := range []string{"if (name == nil || name.length == 0) continue;", "out = strdup(name.UTF8String);\n\t\t\tbreak;"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("jarvis_where_title lacks %q", want)
+		}
 	}
 }

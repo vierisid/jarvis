@@ -91,6 +91,12 @@ static double jarvis_where_idle_seconds(void) {
 
 // The title of the front window of a process, for the caller to free, or
 // NULL when the system will not say (no screen recording permission).
+// The frontmost window of the process that has a name: a browser puts small
+// windows with none in front of its own (Chrome's link bubble at the bottom
+// of the page and its loading line, a tab's hover card, the address bar's
+// suggestions). Taking the first window whatever it was read each of them as
+// a new page with no title, a page change and one more question to the
+// browser each time the pointer crossed a link.
 static char *jarvis_where_title(int pid) {
 	@autoreleasepool {
 		CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
@@ -100,7 +106,8 @@ static char *jarvis_where_title(int pid) {
 			if ([info[(__bridge NSString *)kCGWindowOwnerPID] intValue] != pid) continue;
 			if ([info[(__bridge NSString *)kCGWindowLayer] intValue] != 0) continue;
 			NSString *name = info[(__bridge NSString *)kCGWindowName];
-			if (name != nil && name.length > 0) out = strdup(name.UTF8String);
+			if (name == nil || name.length == 0) continue;
+			out = strdup(name.UTF8String);
 			break;
 		}
 		CFRelease(list);
