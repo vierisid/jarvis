@@ -1,3 +1,4 @@
+import { PageActions } from "../shell/navigation/header-slot";
 import React, {
   useEffect,
   useLayoutEffect,
@@ -44,6 +45,17 @@ export function blockedWhenOff(level: number, governed: readonly string[]) {
       needs: AUTHORITY_REQUIREMENTS[category],
     }));
 }
+/** What the chosen level covers, read from the same table the server checks. */
+export function levelSummary(level: number) {
+  const covered = ACTION_CATEGORIES.filter(
+    (category) => AUTHORITY_REQUIREMENTS[category] <= level,
+  ).map((category) => CATEGORY_LABELS[category].toLowerCase());
+  if (!covered.length) return `Level ${level} does not cover any action.`;
+  if (covered.length === ACTION_CATEGORIES.length)
+    return `Level ${level} covers every action below.`;
+  const last = covered.pop()!;
+  return `Level ${level} covers: ${covered.length ? `${covered.join(", ")} and ${last}` : last}.`;
+}
 export function authorityAvailable(
   shell: BriefShellPort,
   binding?: AuthorityBinding,
@@ -80,9 +92,11 @@ export function AuthorityWorkspace({
   }, [allowed, binding?.controller]);
   if (!binding || !allowed)
     return (
-      <section className="brief-authority">
-        <h1 className="brief-type-room-title">Authority</h1>
-        <p role="status">Authority settings are unavailable here.</p>
+      <section className="brief-page brief-authority">
+        <header className="brief-page-head">
+          <h1>Authority</h1>
+        </header>
+        <p role="status" className="brief-authority-note">Authority settings are unavailable here.</p>
       </section>
     );
   return (
@@ -117,14 +131,45 @@ function AuthorityBody({ controller }: { controller: AuthorityController }) {
     };
   }, [controller]);
   const disabled = !controller.editable();
+  const blocked = state.draft
+    ? blockedWhenOff(state.draft.default_level, state.draft.governed_categories)
+    : [];
   const uncertain = state.phase === "unknown" || state.phase === "conflict";
   return (
     <section
       ref={room}
-      className="brief-authority"
+      className="brief-page brief-authority"
       aria-busy={state.availability === "loading"}
     >
-      <h1 className="brief-type-room-title">Authority</h1>
+      <header className="brief-page-head">
+        <h1>Authority</h1>
+        <PageActions><nav
+          className="brief-authority-advanced"
+          aria-label="Advanced authority controls"
+        >
+          <BriefButton
+            variant="text"
+            disabled={!controller.destinations["advanced-authority"]}
+            onClick={() => void controller.navigate("advanced-authority")}
+          >
+            Advanced overrides <ArrowUpRight size={14} aria-hidden="true" />
+          </BriefButton>
+          <BriefButton
+            variant="secondary"
+            disabled={!controller.destinations["emergency-controls"]}
+            onClick={() => void controller.navigate("emergency-controls")}
+          >
+            Emergency controls <ArrowUpRight size={14} aria-hidden="true" />
+          </BriefButton>
+        </nav></PageActions>
+      </header>
+      <p className="brief-authority-note" role="status">
+        {state.navigationMessage ||
+          (!controller.destinations["advanced-authority"] ||
+          !controller.destinations["emergency-controls"]
+            ? "Advanced controls are unavailable in this connection."
+            : "")}
+      </p>
       {state.saved && state.draft ? (
         <>
           {state.saved.emergency_state !== "normal" && (
@@ -136,71 +181,82 @@ function AuthorityBody({ controller }: { controller: AuthorityController }) {
             </p>
           )}
           <section
-            className="brief-authority-level"
+            className="brief-group"
             aria-labelledby="authority-level-heading"
           >
-            <h2 id="authority-level-heading">Default authority level</h2>
-            <AuthoritySlider
-              value={state.draft.default_level}
-              disabled={disabled}
-              beginInteraction={controller.beginInteraction}
-              endInteraction={controller.endInteraction}
-              onChange={(level) => controller.setLevel(level)}
-            />
+            <h2 className="brief-group-label" id="authority-level-heading">Default authority level</h2>
+            <div className="brief-list brief-authority-level">
+              <AuthoritySlider
+                value={state.draft.default_level}
+                disabled={disabled}
+                beginInteraction={controller.beginInteraction}
+                endInteraction={controller.endInteraction}
+                onChange={(level) => controller.setLevel(level)}
+              />
+              <p>{levelSummary(state.draft.default_level)}</p>
+            </div>
           </section>
           <section
-            className="brief-authority-governed"
+            className="brief-group"
             aria-labelledby="authority-governed-heading"
           >
-            <h2 id="authority-governed-heading">Governed actions</h2>
-            <p className="brief-authority-legend">
-              On asks for approval before these actions, even when the level
-              allows them. Off uses the authority level and other rules:
-              overrides, context rules and the approval asked after Pillow reads
-              outside content still apply. A rule that says Always allow skips
-              this approval for its action, but a matching Deny rule always
-              wins over any Allow, whatever order they were added in.
-            </p>
-            {blockedWhenOff(
-              state.draft.default_level,
-              state.draft.governed_categories,
-            ).map(({ category, what, needs }) => (
-              <p
-                key={category}
-                className="brief-authority-notice"
-                role="status"
-              >
-                {CATEGORY_LABELS[category]} is Off and your level (
-                {state.draft!.default_level}) is below the {needs} it needs, so
-                workflow steps that {what} will be blocked, not sent without
-                asking, unless an override or rule allows them.{" "}
-                {state.draft!.default_level >= ASK_FLOOR
-                  ? `Turn ${CATEGORY_LABELS[category]} On to be asked first, or raise the level.`
-                  : `Raise the level to at least ${ASK_FLOOR} for Pillow to ask first.`}
+            <h2 className="brief-group-label" id="authority-governed-heading">
+              Ask before these actions
+            </h2>
+            <ul className="brief-list brief-authority-actions">
+              {ACTION_CATEGORIES.map((category) => {
+                const warning = blocked.find((row) => row.category === category);
+                return (
+                  <li key={category}>
+                    <div className="brief-row">
+                      <span className="brief-row-copy">
+                        <span className="brief-row-title">
+                          {CATEGORY_LABELS[category]}
+                        </span>
+                        <span className="brief-row-sub">
+                          Needs level {AUTHORITY_REQUIREMENTS[category]}
+                        </span>
+                      </span>
+                      <BriefSwitch
+                        label={CATEGORY_LABELS[category]}
+                        checked={state.draft!.governed_categories.includes(
+                          category,
+                        )}
+                        disabled={disabled}
+                        onCheckedChange={(on) => controller.toggle(category, on)}
+                      />
+                    </div>
+                    {warning && (
+                      <p className="brief-authority-warning" role="status">
+                        {CATEGORY_LABELS[category]} is Off and your level (
+                        {state.draft!.default_level}) is below the{" "}
+                        {warning.needs} it needs. Workflow steps that{" "}
+                        {warning.what} will be blocked, not sent without asking,
+                        unless an override or rule allows them.{" "}
+                        {state.draft!.default_level >= ASK_FLOOR
+                          ? `Turn ${CATEGORY_LABELS[category]} On to be asked first, or raise the level.`
+                          : `Raise the level to at least ${ASK_FLOOR} for Pillow to ask first.`}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="brief-authority-legend">
+              <p>
+                On asks for approval before the action, even when the level
+                allows it.
               </p>
-            ))}
-            <div className="brief-authority-categories">
-              {[ACTION_CATEGORIES.slice(0, 7), ACTION_CATEGORIES.slice(7)].map(
-                (categories, index) => (
-                  <ul key={index}>
-                    {categories.map((category) => (
-                      <li key={category}>
-                        <span>{CATEGORY_LABELS[category]}</span>
-                        <BriefSwitch
-                          label={CATEGORY_LABELS[category]}
-                          checked={state.draft!.governed_categories.includes(
-                            category,
-                          )}
-                          disabled={disabled}
-                          onCheckedChange={(on) =>
-                            controller.toggle(category, on)
-                          }
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                ),
-              )}
+              <p>
+                Off uses the authority level and other rules: overrides, context
+                rules and the approval asked after Pillow reads outside content
+                still apply.
+              </p>
+              <p>
+                A rule that says Always allow skips this approval for its action,
+                but a matching Deny rule always wins over any Allow, whatever
+                order they were added in.
+              </p>
             </div>
           </section>
           <div className="brief-authority-save">
@@ -265,32 +321,6 @@ function AuthorityBody({ controller }: { controller: AuthorityController }) {
           )}
         </div>
       )}
-      <nav
-        className="brief-authority-advanced"
-        aria-label="Advanced authority controls"
-      >
-        <BriefButton
-          variant="text"
-          disabled={!controller.destinations["advanced-authority"]}
-          onClick={() => void controller.navigate("advanced-authority")}
-        >
-          Advanced overrides <ArrowUpRight size={14} aria-hidden="true" />
-        </BriefButton>
-        <BriefButton
-          variant="text"
-          disabled={!controller.destinations["emergency-controls"]}
-          onClick={() => void controller.navigate("emergency-controls")}
-        >
-          Emergency controls <ArrowUpRight size={14} aria-hidden="true" />
-        </BriefButton>
-      </nav>
-      <p className="brief-authority-note" role="status">
-        {state.navigationMessage ||
-          (!controller.destinations["advanced-authority"] ||
-          !controller.destinations["emergency-controls"]
-            ? "Advanced controls are unavailable in this connection."
-            : "")}
-      </p>
     </section>
   );
 }

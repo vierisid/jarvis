@@ -168,6 +168,13 @@ export class ChatTurnRepository {
     for (const turn of this.pending()) this.finish(turn, 'failed', { code: 'interrupted', message: 'The daemon restarted before this turn finished.' });
   }
 
+  /** Messages no turn wrote, such as a fact told on the notch. Each is later than the one before it, so they read in order. */
+  write(conversationId: string, messages: readonly { role: 'user' | 'assistant'; content: string }[]): void {
+    this.db.transaction(() => {
+      for (const message of messages) insertConversationMessage(this.db, conversationId, message, crypto.randomUUID(), this.messageTime(conversationId));
+    })();
+  }
+
   history(ref: BriefTurnRef): LLMMessage[] {
     return this.historyWithForwards(ref).messages;
   }

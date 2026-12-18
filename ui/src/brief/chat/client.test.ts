@@ -419,3 +419,12 @@ test('closed chat discovery rejects cross-workspace and obsolete responses', asy
   const pending = f.client.listClosed(null, new AbortController().signal); f.client.stop(); resolve(page);
   await expect(pending).rejects.toThrow('interrupted');
 });
+
+test('messages written outside a turn appear without a reload', async () => {
+  const f = fixture(); await f.client.start(); await f.open();
+  const id = await f.client.add(); f.sync(id); answer(f, id, 'one');
+  f.turns.write(id, [{ role: 'user', content: 'Remember that Anna prefers calls.' }]);
+  f.receive('brief_chat_refresh', { conversationId: id }); f.receive('brief_chat_refresh', { conversationId: id });
+  f.sync(id);
+  expect(f.client.store.getSnapshot().conversations[id]?.messages.map(m => m.content)).toEqual(['Question one', 'Answer one', 'Remember that Anna prefers calls.']);
+});

@@ -2,7 +2,6 @@ import { FlowPermissions } from '../../../v2/rooms/workflows/FlowPermissions';
 import { flattenSteps } from "../../../v2/rooms/workflows/tree";
 import type { Flow } from '../../../v2/rooms/workflows/useWorkflowsData';
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, LayoutGrid, RotateCcw, Undo2 } from "lucide-react";
 import type { BriefShellPort, BriefRoomModule } from "../../contracts";
 import { BriefButton } from "../../components/controls";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
@@ -19,9 +18,10 @@ import { versionBoundRequest } from "./request";
 import { cardName, issueLine, refusalMessage } from "../../../v2/rooms/workflows/readiness-text";
 import { TimeSavedPerRun } from "./TimeSavedPerRun";
 import "./canvas.css";
-import { workflowStatusWords, WORKFLOW_SAVE_ACTION } from "../status-words";
+import { workflowStatusWords, WORKFLOW_TURN_ON_ACTION } from "../status-words";
 import { WorkflowViewHeader } from "../runs/WorkflowViewHeader";
 import { WorkflowSummary } from "./WorkflowSummary";
+import { WorkflowOptions } from "./WorkflowOptions";
 
 export interface WorkflowCanvasBinding {
   source: "live" | "fixture";
@@ -69,8 +69,8 @@ export function WorkflowCanvasRoom({
 }) {
   if (!canvasAvailable(shell, binding))
     return (
-      <section className="brief-workflow-canvas-unavailable">
-        <h1 className="brief-type-room-title">Workflow</h1>
+      <section className="brief-page brief-workflow-canvas-unavailable">
+        <header className="brief-page-head"><h1>Workflow</h1></header>
         <p role="status">The selected workflow editor is unavailable.</p>
         <BriefButton
           onClick={() => shell.navigate({ room: "workflows", selection: {} })}
@@ -147,7 +147,6 @@ function CanvasHeader({
   save,
   saving,
   discard,
-  arrange,
   selectSetupStep,
   message,
   shell,
@@ -160,6 +159,15 @@ function CanvasHeader({
     [runMessage, setRunMessage] = useState("");
   const busy = useRef(false);
   const [changing, setChanging] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  // Save is replaced by the next action once the edits are in; keep the keyboard there.
+  const actions = useRef<HTMLDivElement>(null);
+  const savedHere = useRef(false);
+  useEffect(() => {
+    if (editor.dirty || !savedHere.current) return;
+    savedHere.current = false;
+    if (document.activeElement === document.body) actions.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+  }, [editor.dirty]);
   // Titles for the steps the server's readiness issues name by their internal id.
   const stepTitles = useMemo(() => new Map([editor.draftTrigger, ...editor.draftOrphans.map(o => o.node)]
     .flatMap(root => root ? flattenSteps(root).map(({ step }) => [step.name, step.displayName ?? step.name] as const) : [])),
@@ -210,11 +218,11 @@ function CanvasHeader({
   const blockers = serverIssues.filter((issue): issue is Record<string, unknown> => typeof issue === 'object' && issue !== null
     && !(needsSetup && (issue as { code?: unknown }).code === 'SETUP_REQUIRED'));
   const runBlockedBy = !binding.run && !binding.publish && !binding.edit ? '' // read-only view elsewhere
-    : codeBlocked ? 'CODE steps are not allowed yet. Open Flow permissions below to allow them.'
-    : needsSetup ? 'Finish setup first: the steps listed below still need details.'
+    : codeBlocked ? 'Code steps are not allowed yet. Allow them in Workflow options.'
+    : needsSetup ? 'Finish setup first: some steps still need details.'
     : editor.dirty ? 'Save your changes to run this workflow.'
     : !versionMatches ? 'This page now shows a different version. Reopen the workflow from Workflows.'
-    : !binding.run ? (binding.publish ? (blockers.length ? 'This draft cannot be turned on yet. See what to fix below.' : 'Save and turn on this draft to run it.') : 'This version cannot be run from here.')
+    : !binding.run ? (binding.publish ? (blockers.length ? 'This draft cannot be turned on yet. See what to fix on the canvas.' : 'Turn on this workflow to run it.') : 'This version cannot be run from here.')
     : '';
   async function run() {
     if (busy.current || !binding.run || codeBlocked || editor.dirty || !versionMatches) return;
@@ -250,6 +258,38 @@ function CanvasHeader({
     : editor.dirty ? editor.invalidJsonMessage ?? "Unsaved changes"
     : binding.supersededBy && editor.version?.state === "LOCKED" ? "Earlier version (read only)"
     : savedLine;
+  // One main action at a time: save the edits, then turn the draft on, then run it.
+  const editing = editor.dirty || saving;
+  const reason = runBlockedBy && !editor.loading && !editor.error ? runBlockedBy : "";
+  const described = reason ? { "aria-describedby": "brief-run-reason", title: reason } : {};
+  const mainActions = binding.supersededBy ? (
+    <BriefButton variant="primary" disabled={editor.dirty}
+      onClick={() => shell.navigate({ room: "workflow", selection: { flowId: binding.flowId, versionId: binding.supersededBy } })}>
+      Open current version
+    </BriefButton>
+  ) : editing ? (
+    <>
+      <BriefButton onClick={discard} disabled={!editor.dirty || saving}>Discard</BriefButton>
+      <BriefButton variant="primary" onClick={() => { savedHere.current = true; void save(); }}
+        disabled={!editor.dirty || editor.hasInvalidJson || saving || !versionMatches || editor.workflowRemoved}
+        title={editor.invalidJsonMessage ?? undefined}>
+        {saving ? "Saving…" : "Save changes"}
+      </BriefButton>
+    </>
+  ) : binding.publish ? (
+    <BriefButton variant="primary" disabled={codeBlocked || needsSetup || changing || !versionMatches} {...described}
+      onClick={() => void change(binding.publish!, "Turning on")}>
+      {WORKFLOW_TURN_ON_ACTION}
+    </BriefButton>
+  ) : (
+    <>
+      {binding.edit && <BriefButton disabled={changing} onClick={() => void change(binding.edit!, "Starting a new draft")}>Edit</BriefButton>}
+      <BriefButton variant="primary" disabled={codeBlocked || !binding.run || needsSetup || running || !versionMatches || busy.current}
+        {...described} onClick={() => void run()}>
+        {running ? "Queueing…" : "Run workflow"}
+      </BriefButton>
+    </>
+  );
   return (
     <WorkflowViewHeader
       shell={shell}
@@ -265,117 +305,53 @@ function CanvasHeader({
             onCommit={editor.setVersionDisplayName}
           />
         ) : (
-          <h1 className="brief-type-room-title">Workflow</h1>
+          <h1>Workflow</h1>
         )
       }
-      runAction={binding.supersededBy ? (
-        <BriefButton
-          variant="primary"
-          disabled={editor.dirty}
-          onClick={() => shell.navigate({ room: "workflow", selection: { flowId: binding.flowId, versionId: binding.supersededBy } })}
-        >
-          Open current version
-        </BriefButton>
-      ) : (
-        <BriefButton
-          variant="primary"
-          disabled={
-            codeBlocked || !binding.run || needsSetup ||
-            running ||
-            editor.dirty ||
-            !versionMatches ||
-            busy.current
-          }
-          aria-describedby={runBlockedBy ? 'brief-run-reason' : undefined}
-          onClick={() => void run()}
-          title={
-            codeBlocked ? "Review Flow permissions to allow CODE steps" : needsSetup ? "Complete setup before running" : editor.dirty
-              ? "Save your changes before running"
-              : !binding.run
-                ? binding.publish ? "Save and turn on this draft before running" : "Run is not available"
-                : undefined
-          }
-        >
-          {running ? "Queueing…" : "Run workflow"}
-        </BriefButton>
-      )}
-    >
-      <WorkflowSummary trigger={editor.draftTrigger} catalog={editor.catalog} />
-      <div className="brief-canvas-tools" aria-label="Draft tools">
-        {binding.publish && <BriefButton size="sm" disabled={codeBlocked || needsSetup || changing || saving || editor.dirty || !versionMatches} onClick={() => void change(binding.publish!, 'Turning on')}>{WORKFLOW_SAVE_ACTION}</BriefButton>}
-        {binding.edit && <BriefButton size="sm" disabled={changing} onClick={() => void change(binding.edit!, 'Starting a new draft')}>Edit workflow</BriefButton>}
-        <BriefButton
-          size="sm"
-          onClick={() => shell.navigate({ room: "workflows", selection: {} })}
-          disabled={editor.dirty}
-          icon={<ArrowLeft size={14} />}
-        >
-          Workflows
-        </BriefButton>
-        <BriefButton
-          size="sm"
-          onClick={arrange}
-          disabled={binding.readOnly || saving || !Object.keys(editor.stepPositions).length}
-          icon={<LayoutGrid size={14} />}
-        >
-          Arrange
-        </BriefButton>
-        <BriefButton
-          size="sm"
-          onClick={() => editor.undo()}
-          disabled={saving || !editor.canUndo}
-          title={editor.undoLabel ?? "Nothing to undo"}
-          icon={<Undo2 size={14} />}
-        >
-          Undo
-        </BriefButton>
-        <BriefButton
-          size="sm"
-          onClick={discard}
-          disabled={!editor.dirty || saving}
-          icon={<RotateCcw size={14} />}
-        >
-          Discard
-        </BriefButton>
-        <BriefButton
-          size="sm"
-          onClick={() => void save()}
-          disabled={!editor.dirty || editor.hasInvalidJson || saving || !versionMatches || editor.workflowRemoved}
-          title={editor.invalidJsonMessage ?? undefined}
-        >
-          {saving ? "Saving…" : "Save changes"}
-        </BriefButton>
-        <span className="brief-canvas-feedback" role={message?.tone === 'warn' ? 'alert' : 'status'} data-tone={message?.tone}>
+      status={
+        <span className="brief-canvas-feedback" role={message?.tone === "warn" ? "alert" : "status"}
+          data-tone={message?.tone} data-long={feedback.length > 44 || undefined}>
           {feedback}
         </span>
-      </div>
+      }
+      runAction={
+        <>
+          {binding.permissions && (
+            <WorkflowOptions open={optionsOpen} onOpenChange={setOptionsOpen}>
+              <WorkflowSummary trigger={editor.draftTrigger} catalog={editor.catalog} />
+              <TimeSavedPerRun key={`time-${binding.flowId}`} flow={binding.permissions} request={binding.request as typeof fetch}
+                onChanged={() => { void binding.permissionsChanged?.().catch(() => setRunMessage("Time saved could not be refreshed. Reopen this workflow to check.")); }} />
+              <FlowPermissions key={binding.flowId} flow={binding.permissions} request={binding.request as typeof fetch}
+                onChanged={() => { void binding.permissionsChanged?.().catch(() => setRunMessage("Permission state could not be refreshed. Reopen this workflow to check.")); }} />
+            </WorkflowOptions>
+          )}
+          <div ref={actions} className="brief-canvas-actions">{mainActions}</div>
+        </>
+      }
+    >
       {editor.workflowRemoved && <div className="brief-canvas-removed" role="alert">
         <p><strong>This workflow was deleted in another tab or window.</strong> Your edits are still here but cannot be saved to it. Copy anything you want to keep, then go back to All workflows.</p>
         <BriefButton size="sm" onClick={() => { discard(); window.setTimeout(() => shell.navigate({ room: "all-workflows", selection: {} }), 50); }}>Discard edits and go to All workflows</BriefButton>
       </div>}
-      {binding.permissions && <TimeSavedPerRun key={`time-${binding.flowId}`} flow={binding.permissions} request={binding.request as typeof fetch}
-        onChanged={() => { void binding.permissionsChanged?.().catch(() => setRunMessage('Time saved could not be refreshed. Reopen this workflow to check.')); }} />}
-      {binding.permissions && <details className="brief-canvas-setup" open={hasCode || undefined}>
-        <summary>Flow permissions{codeBlocked ? ' · CODE steps not allowed' : ''}</summary>
-        <FlowPermissions key={binding.flowId} flow={binding.permissions} request={binding.request as typeof fetch}
-          onChanged={() => { void binding.permissionsChanged?.().catch(() => setRunMessage('Permission state could not be refreshed. Reopen this workflow to check.')); }} />
-      </details>}
-      {runBlockedBy && !editor.loading && !editor.error && <p className="brief-canvas-run-reason" id="brief-run-reason">{runBlockedBy}</p>}
-      {!editor.dirty && blockers.length > 0 && <details className="brief-canvas-setup" open>
-        <summary>{binding.readOnly ? 'Not ready to run' : 'Not ready to turn on'}</summary>
-        <ul>{blockers.map((issue, index) => <li key={index}>
-          {typeof issue.node === 'string' && stepTitles.has(issue.node) && <BriefButton size="sm" onClick={() => selectSetupStep(issue.node as string)}>{cardName(stepTitles.get(issue.node))}</BriefButton>}
-          <span>{issueLine(issue, nameOf)}</span>
-        </li>)}</ul>
-      </details>}
-      {needsSetup && <details className="brief-canvas-setup" open>
-        <summary>Needs setup</summary>
-        <p>Fill in these details when you're ready. Save your progress at any time. Running and turning on stay unavailable until setup is complete.</p>
-        <ul>{setupSteps.map(({ name, gaps }) => <li key={name}>
-          <BriefButton size="sm" onClick={() => selectSetupStep(name)}>{gaps[0]!.stepDisplayName}</BriefButton>
-          <span>{gaps.map(gap => gap.fieldLabel).join(', ')}</span>
-        </li>)}</ul>
-      </details>}
+      {reason && <p className="brief-canvas-run-reason" id="brief-run-reason">{reason}</p>}
+      {/* What is still missing, over the top of the canvas. The cards say it too. */}
+      <div className="brief-canvas-notices">
+        {codeBlocked && !optionsOpen && <BriefButton size="sm" onClick={() => setOptionsOpen(true)}>Allow code steps</BriefButton>}
+        {!editor.dirty && blockers.length > 0 && <details className="brief-canvas-setup" open>
+          <summary>{binding.readOnly ? "Not ready to run" : "Not ready to turn on"}</summary>
+          <ul>{blockers.map((issue, index) => <li key={index}>
+            {typeof issue.node === "string" && stepTitles.has(issue.node) && <BriefButton size="sm" onClick={() => selectSetupStep(issue.node as string)}>{cardName(stepTitles.get(issue.node))}</BriefButton>}
+            <span>{issueLine(issue, nameOf)}</span>
+          </li>)}</ul>
+        </details>}
+        {needsSetup && <details className="brief-canvas-setup">
+          <summary>Needs setup</summary>
+          <ul>{setupSteps.map(({ name, gaps }) => <li key={name}>
+            <BriefButton size="sm" onClick={() => selectSetupStep(name)}>{gaps[0]!.stepDisplayName}</BriefButton>
+            <span>{gaps.map(gap => gap.fieldLabel).join(", ")}</span>
+          </li>)}</ul>
+        </details>}
+      </div>
     </WorkflowViewHeader>
   );
 }

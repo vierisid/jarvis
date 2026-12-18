@@ -45,7 +45,7 @@ export function ConnectionsSpecimen() {
         className="brief-today-review-toolbar"
         aria-label="Isolated review controls"
       >
-        <span>D-27 · Connected workspace</span>
+        <span>D-27 · Connections</span>
         <button onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
           Switch to {theme === "light" ? "dark" : "light"}
         </button>
@@ -85,7 +85,7 @@ export function ConnectionsSpecimen() {
           rooms={{
             "connected-workspace": {
               id: "connected-workspace",
-              title: "Connected workspace",
+              title: "Connections",
             },
           }}
           binding={{

@@ -1,42 +1,20 @@
 /* UI-20: one column, quiet user surface, unboxed answer. No completion delay. */
 .brief-root .brief-messages { position:relative; flex:1; min-height:0; min-width:0; display:flex; margin-bottom:16px; }
 .brief-root .brief-message-scroll { flex:1; min-width:0; min-height:0; overflow:auto; overflow-anchor:none; scrollbar-width:thin; overscroll-behavior:contain; padding:2px; }
-.brief-root .brief-message-content { min-width:0; padding-bottom:4px; font:400 14px/22px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-message-content { min-width:0; padding-bottom:4px; font:400 14px/21px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-message-content:has(> .brief-message-empty) { display:grid; place-content:center; min-height:100%; box-sizing:border-box; }
+.brief-root .brief-message-time { margin:4px 0 16px; text-align:center; color:var(--brief-tertiary); font:400 12px/16px var(--brief-sans); }
 .brief-root .brief-message-scroll:focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; border-radius:var(--brief-corner-control); }
-.brief-root .brief-user-message { background:var(--brief-soft); border-radius:var(--brief-corner-card); padding:16px; margin:0 0 24px; }
+/* The person: right, hugging the text, a quiet grey bubble. The agent: left, plain text on the page. No avatars, no names. */
+.brief-root .brief-user-message { width:fit-content; max-width:70%; margin:0; padding:9px 14px; border-radius:16px; background:color-mix(in srgb,var(--brief-ink) 8%,transparent); color:var(--brief-ink); font:400 14px/20px var(--brief-sans); }
 .brief-root .brief-user-message p { margin:0; white-space:pre-wrap; }
-.brief-root .brief-assistant-reply { margin:0 0 32px; min-width:0; }
+.brief-root .brief-assistant-reply { margin:0 0 4px; min-width:0; }
 .brief-root .brief-assistant-reply:last-child { margin-bottom:0; }
-.brief-root .brief-message-empty { margin:28px 16px; }
-.brief-root .brief-activity-toggle { width:100%; min-height:36px; display:flex; align-items:center; gap:14px; padding:6px 16px; border:0; border-radius:var(--brief-corner-control); background:transparent; color:var(--brief-secondary); text-align:left; font:400 13px/20px var(--brief-sans); cursor:pointer; }
-.brief-root .brief-activity-toggle:hover { background:var(--brief-soft); }
-.brief-root .brief-activity-toggle:focus-visible, .brief-root :is(.brief-reply-latest,.brief-history-button):focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; }
-.brief-root .brief-activity-toggle > svg { margin-left:auto; flex:none; }
-.brief-root .brief-activity-toggle[aria-expanded="true"] > svg { transform:rotate(180deg); }
-.brief-root .brief-activity-signature { width:8px; display:flex; flex-direction:column; align-items:center; gap:2px; flex:none; }
-.brief-root .brief-activity-signature i { width:3px; height:3px; border-radius:50%; background:var(--brief-running-text); }
-.brief-root .brief-activity-signature i:nth-child(2) { background:var(--brief-memory-activity); }
-.brief-root .brief-activity-signature i:nth-child(3) { background:var(--brief-attention-text); }
-.brief-root .brief-reply-activity { --brief-memory-activity:#76529A; margin-bottom:12px; }
-:root[data-theme="dark"] .brief-root .brief-reply-activity, :root .brief-root[data-brief-theme="dark"] .brief-reply-activity { --brief-memory-activity:#C3A5E9; }
-:root .brief-root[data-brief-theme="light"] .brief-reply-activity { --brief-memory-activity:#76529A; }
-.brief-root .brief-activity-list { list-style:none; padding:20px 16px 0; margin:0 0 32px; }
-.brief-root .brief-activity-list[hidden] { display:none; }
-.brief-root .brief-activity-list li { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; padding-left:20px; margin-bottom:16px; --activity-color:var(--brief-attention-text); }
-.brief-root .brief-activity-list li[data-tone="goal"] { --activity-color:var(--brief-running-text); }
-.brief-root .brief-activity-list li[data-tone="memory"] { --activity-color:var(--brief-memory-activity); }
-.brief-root .brief-activity-list li:last-child { margin-bottom:0; }
-.brief-root .brief-activity-category { color:var(--activity-color); font:400 12px/18px var(--brief-sans); }
-.brief-root .brief-activity-phase { color:var(--brief-secondary); font:400 12px/18px var(--brief-sans); }
-.brief-root .brief-activity-phase[data-failed="true"] { color:var(--brief-error-text); }
-.brief-root .brief-activity-list p { grid-column:1/-1; color:var(--brief-secondary); margin:0; }
-.brief-root .brief-activity-marker { position:absolute; left:2px; top:6px; width:4px; height:4px; border-radius:50%; background:var(--activity-color); }
-.brief-root .brief-activity-marker[data-current="true"] { left:0; top:4px; width:8px; height:8px; border-radius:50% 0 50% 50%; animation:brief-activity-current 900ms ease-in-out infinite alternate; }
-.brief-root .brief-response-working { position:relative; margin:12px 16px; min-height:20px; padding-left:20px; color:var(--brief-secondary); --activity-color:var(--brief-running-text); font:400 13px/20px var(--brief-sans); }
-@keyframes brief-activity-current { to { transform:translate(2px,-2px); } }
-.brief-root [data-reduced="true"] .brief-activity-marker { animation:none; }
-@media(prefers-reduced-motion:reduce) { .brief-root .brief-activity-marker { animation:none; } }
-.brief-root .brief-reply-prose { margin:0 16px; max-width:72ch; min-width:0; }
+.brief-root .brief-message-empty { display:grid; justify-items:center; gap:10px; margin:0; padding:24px 16px; text-align:center; }
+.brief-root .brief-message-empty :is(.brief-mark, .brief-agent-avatar) { --mark:46px; margin-bottom:2px; }
+.brief-root .brief-message-empty-hint { color:var(--brief-secondary); font:400 14px/20px var(--brief-sans); }
+.brief-root :is(.brief-reply-latest,.brief-history-button):focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; }
+.brief-root .brief-reply-prose { min-width:0; margin:0; padding:6px 0; }
 .brief-root .brief-reply-prose :is(h1,h2,h3,h4,h5,h6) { font:700 20px/26px var(--brief-sans); margin:26px 0 18px; text-wrap:balance; }
 .brief-root .brief-reply-prose :is(h3,h4,h5,h6) { font-size:16px; line-height:22px; }
 .brief-root .brief-reply-prose > .safe-markdown > :first-child { margin-top:0; }
@@ -51,13 +29,13 @@
 .brief-root .brief-reply-prose li.task-list-item > input[type="checkbox"] { margin-left:-20px; margin-right:6px; }
 .brief-root .brief-reply-prose a { color:var(--brief-running-text); text-decoration:underline; text-underline-offset:3px; }
 .brief-root .brief-reply-prose a:focus-visible { outline:2px solid var(--brief-focus); outline-offset:2px; }
-.brief-root .brief-reply-prose pre { overflow:auto; max-width:100%; background:var(--brief-soft); border-radius:var(--brief-corner-control); padding:12px; font:400 12px/19px var(--brief-mono); white-space:pre; }
-.brief-root .brief-reply-prose code { font:400 12px/19px var(--brief-mono); background:var(--brief-soft); }
+.brief-root .brief-reply-prose pre { overflow:auto; max-width:100%; background:var(--brief-card); border-radius:var(--brief-corner-control); padding:12px; font:400 12px/19px var(--brief-mono); white-space:pre; }
+.brief-root .brief-reply-prose code { font:400 12px/19px var(--brief-mono); background:var(--brief-card); }
 .brief-root .brief-reply-table { overflow:auto; margin:18px 0; }
 .brief-root .brief-reply-prose table { border-collapse:collapse; min-width:100%; }
 .brief-root .brief-reply-prose :is(th,td) { text-align:left; border-bottom:1px solid var(--brief-card-edge); padding:8px 10px; }
-.brief-root .brief-reply-prose blockquote { margin:20px 0; padding:12px; background:var(--brief-soft); border-radius:var(--brief-corner-control); }
-.brief-root .brief-message-notice { margin:12px 16px; color:var(--brief-secondary); font:400 13px/20px var(--brief-sans); }
+.brief-root .brief-reply-prose blockquote { margin:20px 0; padding:12px; background:var(--brief-card); border-radius:var(--brief-corner-control); }
+.brief-root .brief-message-notice { margin:8px 0; color:var(--brief-secondary); font:400 13px/20px var(--brief-sans); }
 .brief-root .brief-message-notice[data-error="true"] { color:var(--brief-error-text); }
 .brief-root .brief-message-approval { margin:12px 16px; }
 .brief-root .brief-message-unavailable { flex:1; color:var(--brief-secondary); font:400 14px/22px var(--brief-sans); padding:16px; }
@@ -66,4 +44,35 @@
 .brief-root .brief-history-button { margin:0 16px 20px; }
 .brief-root .brief-history-button:disabled { cursor:default; opacity:.55; }
 
-.brief-root .brief-pebble-surface[aria-hidden="true"] .brief-activity-marker { animation-play-state:paused; }
+
+/* Under every message: 24px that always exist, so nothing jumps. Copy and the time show on hover or keyboard focus, and always on touch. */
+.brief-root .brief-message-row { display:flex; flex-direction:column; margin:0 0 4px; }
+.brief-root .brief-message-row[data-side="user"] { align-items:flex-end; }
+.brief-root .brief-message-meta { display:flex; align-items:center; gap:6px; height:24px; color:var(--brief-tertiary); font:400 12px/16px var(--brief-sans); font-variant-numeric:tabular-nums; }
+.brief-root .brief-meta-quiet { opacity:0; transition:opacity 120ms ease; }
+.brief-root :is(.brief-message-row, .brief-assistant-reply):is(:hover, :focus-within) .brief-meta-quiet { opacity:1; }
+.brief-root .brief-message-copy { display:grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:6px; background:transparent; color:var(--brief-tertiary); cursor:pointer; }
+.brief-root .brief-activity-toggle { display:inline-flex; align-items:center; gap:4px; height:24px; padding:0 4px; border:0; border-radius:6px; background:transparent; color:var(--brief-tertiary); cursor:pointer; font:inherit; }
+.brief-root .brief-activity-toggle > svg:last-child { transition:transform 120ms ease; }
+.brief-root .brief-activity-toggle[aria-expanded="true"] > svg:last-child { transform:rotate(180deg); }
+.brief-root .brief-activity-toggle[aria-expanded="true"] .brief-meta-quiet, .brief-root .brief-activity-toggle.brief-meta-quiet[aria-expanded="true"] { opacity:1; }
+.brief-root .brief-steps-saved { display:inline-flex; align-items:center; gap:4px; color:var(--brief-secondary); }
+.brief-root :is(.brief-message-copy, .brief-activity-toggle):focus-visible, .brief-root .brief-activity-list button:focus-visible { outline:2px solid var(--brief-focus); outline-offset:1px; }
+.brief-root .brief-activity-list { list-style:none; max-height:220px; margin:0 0 8px; padding:0; overflow:auto; scrollbar-width:thin; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-activity-list li { display:flex; align-items:flex-start; gap:8px; padding:3px 4px; }
+.brief-root .brief-activity-list li > svg { flex:none; margin-top:2px; color:var(--brief-tertiary); }
+.brief-root .brief-activity-list li[data-failed="true"] { color:var(--brief-error-text); }
+.brief-root .brief-step-state { margin-left:auto; color:var(--brief-tertiary); }
+.brief-root .brief-activity-list button { padding:0; border:0; background:transparent; color:inherit; cursor:pointer; font:inherit; text-align:left; }
+/* While a turn runs: small avatar, what it is doing in words, seconds once it has taken a while. */
+.brief-root .brief-response-working { display:flex; align-items:center; gap:8px; min-height:24px; margin-top:4px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-reply-prose + .brief-response-working { margin-top:8px; }
+.brief-root .brief-working-avatar { display:flex; flex:none; }
+.brief-root .brief-working-avatar .brief-mark { --mark:20px; }
+.brief-root .brief-working-text[data-current="true"] { background:linear-gradient(90deg, var(--brief-secondary) 0 40%, var(--brief-ink) 50%, var(--brief-secondary) 60% 100%) 100% 0 / 250% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:brief-working-shine 1.8s linear infinite; }
+.brief-root .brief-working-seconds { color:var(--brief-tertiary); font-variant-numeric:tabular-nums; }
+@keyframes brief-working-shine { to { background-position:-50% 0; } }
+.brief-root [data-reduced="true"] .brief-working-text { background:none; color:var(--brief-secondary); animation:none; }
+@media (prefers-reduced-motion:reduce) { .brief-root .brief-working-text[data-current="true"] { background:none; color:var(--brief-secondary); animation:none; } .brief-root .brief-meta-quiet { transition:none; } }
+@media (hover:none) { .brief-root .brief-meta-quiet { opacity:1; } }
+@media (hover:hover) { .brief-root :is(.brief-message-copy, .brief-activity-toggle):hover { color:var(--brief-ink); } .brief-root .brief-activity-list button:hover { color:var(--brief-ink); text-decoration:underline; text-underline-offset:3px; } }

@@ -498,8 +498,8 @@ test('setup notice opens mapped fields and partial saves remain editable without
   const button = (name: string) => [...host.querySelectorAll('button')].find(b => b.querySelector('.brief-button__label')?.textContent === name)!;
   expect(host.querySelector('.brief-canvas-setup')?.textContent).toContain('Submission ID field, Email field');
   expect(host.querySelector('.brief-canvas-setup')?.textContent).toContain('Account, Instructions');
-  expect(button('Run workflow').disabled).toBe(true);
-  expect(button('Save and turn on').disabled).toBe(true);
+  expect(button('Run workflow')).toBeUndefined();
+  expect(button('Turn on').disabled).toBe(true);
   await React.act(async () => button('Receive form submissions').click());
   expect(host.querySelector('[aria-label="Step settings"]')?.getAttribute('data-open')).toBe('true');
   expect(host.querySelector('[aria-label="Step settings"]')?.hasAttribute('inert')).toBe(false);
@@ -619,11 +619,14 @@ test('invalid JSON stays dirty across node changes, blocks commands and can be d
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), text);
     field().dispatchEvent(new Event('input', { bubbles: true }));
   }); };
-  expect(button('Save and turn on').disabled).toBe(false);
+  expect(button('Turn on').disabled).toBe(false);
   await select('draft'); await type('{bad json');
   expect(dirty).toBe(true); expect(host.textContent).toContain('Fix the invalid JSON (payload in step draft)');
   expect(field().getAttribute('aria-invalid')).toBe('true');
-  for (const name of ['Save changes', 'Save and turn on', 'Run workflow', 'Workflows']) expect(button(name).disabled).toBe(true);
+  expect(button('Save changes').disabled).toBe(true);
+  // Nothing can be turned on or run while there are edits, and the way back waits for them too.
+  for (const name of ['Turn on', 'Run workflow']) expect(button(name)).toBeUndefined();
+  expect(host.querySelector<HTMLButtonElement>('.brief-workflow-view-back')!.disabled).toBe(true);
   await select('notes'); await select('draft'); expect(field().value).toBe('{bad json');
   await React.act(async () => button('Discard').click());
   expect(dirty).toBe(false); expect(JSON.parse(field().value)).toEqual({ source: '{{notes.content}}' });
@@ -667,7 +670,7 @@ test('undo of an unrelated delete keeps invalid JSON typed in another step', asy
   try { await React.act(async () => host.querySelector<HTMLButtonElement>('button[title="Remove this step from the chain"]')!.click()); }
   finally { window.confirm = confirm; }
   expect(node('send')).toBeNull();
-  await React.act(async () => button('Undo').click());
+  await React.act(async () => host.querySelector<HTMLButtonElement>('button[aria-label^="Undo"]')!.click());
   expect(node('send')).not.toBeNull();
   await select('draft');
   expect(field().value).toBe('{bad json');
@@ -707,9 +710,10 @@ test('CODE source survives edit, save and reopen with real fields, separate perm
   const render = () => root.render(<WorkflowCanvasRoom shell={shell} binding={binding} />);
   const button = (label: string) => [...host.querySelectorAll('button')].find(b => (b.querySelector('.brief-button__label')?.textContent ?? b.textContent)?.trim() === label)!;
   await React.act(async () => render());
-  expect(host.textContent).toContain('Custom JavaScript'); expect(host.textContent).not.toContain('Action not selected');
-  expect(host.textContent).not.toContain('Unconfigured'); expect(host.textContent).toContain('CODE steps: not allowed');
-  expect(button('Save and turn on').disabled).toBe(true); expect(button('Run workflow').disabled).toBe(true);
+  expect(host.querySelector('[data-id="calculate"]')!.textContent).toContain('export const code'); expect(host.textContent).not.toContain('Choose what this step does');
+  expect(host.textContent).not.toContain('Unconfigured'); expect(button('Turn on').disabled).toBe(true); expect(button('Run workflow')).toBeUndefined();
+  expect(host.textContent).not.toContain('CODE steps: not allowed');
+  await React.act(async () => button('Allow code steps').click()); expect(host.textContent).toContain('CODE steps: not allowed');
   await React.act(async () => host.querySelector<HTMLElement>('[data-id="calculate"]')!.click());
   const area = host.querySelector<HTMLTextAreaElement>('#code-source-calculate')!; expect(area.value).toBe(source.code);
   const next = 'export const code = async (inputs) => ({ value: inputs.value, active: false });';
@@ -723,7 +727,7 @@ test('CODE source survives edit, save and reopen with real fields, separate perm
   expect(host.querySelector<HTMLTextAreaElement>('#code-source-calculate')!.value).toBe(next);
   // A server-confirmed grant enables publishing without rewriting code or auto-running it.
   permissions.codeSteps = { enabled: true, grantedBy: 'user', grantedAt: 1 };
-  await React.act(async () => render()); expect(button('Save and turn on').disabled).toBe(false);
+  await React.act(async () => render()); expect(button('Turn on').disabled).toBe(false);
 });
 
 test('CODE package errors are source setup errors, never missing connector actions', async () => {
@@ -759,6 +763,7 @@ test('Brief grants CODE steps only after the full-access confirmation, through t
       permissionsChanged: async () => { refreshed++; } };
     await React.act(async () => root.render(<WorkflowCanvasRoom shell={shell} binding={binding} />));
     const allow = () => [...host.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Allow CODE steps')!;
+    await React.act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Workflow options"]')!.click());
     window.confirm = (message?: string) => { asked.push(String(message)); return false; };
     await React.act(async () => allow().click());
     expect(asked).toHaveLength(1);
@@ -787,7 +792,7 @@ test('U2: the page header says On or Off and Draft changes not live yet, never S
   expect(await feedback({ status: 'DISABLED', publishedVersionId: null })).toBe('Off');
   expect(await feedback({ status: 'ENABLED', publishedVersionId: null })).toBe('On');
   expect(await feedback({ status: 'ENABLED', publishedVersionId: 'older' })).toBe('On · Draft changes not live yet');
-  expect([...host.querySelectorAll('button')].some(b => b.textContent?.includes('Save and turn on'))).toBe(true);
+  expect([...host.querySelectorAll('button')].some(b => b.querySelector('.brief-button__label')?.textContent === 'Turn on')).toBe(true);
 });
 
 test('U2: a live workflow whose draft needs setup reads On · Draft changes not live yet, with setup shown apart', async () => {
@@ -809,7 +814,7 @@ test('U2: a live workflow whose draft needs setup reads On · Draft changes not 
   // The running published version is not what needs setup, so On is not qualified by it.
   expect(await feedback({ status: 'ENABLED', publishedVersionId: 'older' })).toBe('On · Draft changes not live yet');
   expect([...host.querySelectorAll('.brief-canvas-setup > summary')].map(s => s.textContent)).toContain('Needs setup');
-  const save = [...host.querySelectorAll('button')].find(b => b.textContent?.includes('Save and turn on'))!;
+  const save = [...host.querySelectorAll('button')].find(b => b.querySelector('.brief-button__label')?.textContent === 'Turn on')!;
   expect(save.disabled).toBe(true);
   // Off, or never published: the setup gap is what stands between this draft and On.
   expect(await feedback({ status: 'DISABLED', publishedVersionId: 'older' })).toBe('Off · Needs setup');

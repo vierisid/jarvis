@@ -36,8 +36,8 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
-  enabled = true; source = "fixture"; size = { width: 1208, height: 900 }; conversationMounts = 0; roomMounts = 0;
-  shell = { mode: "preview", route: { room: "today", selection: { runId: "run-012", factId: "fact-1" } },
+  enabled = true; landing = false; source = "fixture"; size = { width: 1208, height: 900 }; conversationMounts = 0; roomMounts = 0;
+  shell = { mode: "preview", route: { room: "goals", selection: { runId: "run-012", factId: "fact-1" } },
     sidebar: "expanded", chatOpen: false, theme: "light",
     setSidebar: value => { shell = { ...shell, sidebar: value }; }, setChatOpen: value => { shell = { ...shell, chatOpen: value }; },
     setTheme: value => { shell = { ...shell, theme: value }; }, navigate: route => { shell = { ...shell, route }; },
@@ -56,9 +56,11 @@ function Room() {
   const [selected, setSelected] = React.useState("node-a");
   return <><input defaultValue="Original room draft" /><button onClick={() => setSelected("node-b")}>Select node B</button><output>{selected}</output></>;
 }
+/** Previews keep the floating conversation; the dashboard (`landing`) has it on its landing view only. */
+let landing = false;
 async function render(withConversation = true) {
   await React.act(async () => root.render(<div className="brief-root" data-brief-theme={shell.theme}>
-    <NavigationShell shell={shell} rooms={BRIEF_ROOMS} binding={enabled ? binding : undefined} reducedMotion
+    <NavigationShell conversationHome={landing} shell={shell} rooms={BRIEF_ROOMS} binding={enabled ? binding : undefined} reducedMotion
       conversation={withConversation ? { source, content: <Conversation /> } : undefined}>
       <Room key={shell.route.room} />
     </NavigationShell>
@@ -83,7 +85,7 @@ test("workspace geometry preserves room space, uses the workspace corner and has
   expect(pebbleGeometry(0, 0).panelWidth).toBe(0);
 });
 
-for (const room of ["today", "workflow", "all-workflows", "memory-detail", "profile"] as BriefRoomId[]) {
+for (const room of ["goals", "workflow", "all-workflows", "memory-detail", "profile"] as BriefRoomId[]) {
   test(`${room}: twenty open/close/reopen cycles retain room, object, conversation, draft and scroll`, async () => {
     shell = { ...shell, route: { ...shell.route, room } }; await render();
     const input = host.querySelector("input")!; input.value = "An unsaved room edit";
@@ -107,6 +109,25 @@ for (const room of ["today", "workflow", "all-workflows", "memory-detail", "prof
     expect(conversationMounts).toBe(1); expect(roomMounts).toBe(1);
   });
 }
+
+test("the landing view is the conversation: open, full size and not closable", async () => {
+  landing = true; shell = { ...shell, route: { room: "today", selection: {} } }; await render();
+  const layout = host.querySelector(".brief-pebble-layout")!;
+  expect(layout.getAttribute("data-pebble-home")).toBe("true");
+  expect(layout.getAttribute("data-pebble-open")).toBe("true");
+  expect(host.querySelector(".brief-pebble-close")).toBeNull();
+  expect(host.querySelector<HTMLElement>(".brief-pebble-surface")!.inert).toBe(false);
+  await key(host.querySelector("textarea")!, "Escape"); await render();
+  expect(layout.getAttribute("data-pebble-open")).toBe("true"); expect(shell.chatOpen).toBe(false);
+  // Any other room has no floating chat and no button for one, even if something asks for it. The draft is kept.
+  const chat = host.querySelector("textarea")!; chat.value = "An unsent conversation";
+  shell = { ...shell, chatOpen: true, route: { room: "goals", selection: {} } }; await render();
+  expect(layout.getAttribute("data-pebble-home")).toBe("false"); expect(layout.getAttribute("data-pebble-open")).toBe("false");
+  expect(layout.getAttribute("data-pebble-available")).toBe("false"); expect(panel().inert).toBe(true); expect(opener().tabIndex).toBe(-1);
+  expect(host.querySelector(".brief-pebble-origin")!.getAttribute("aria-hidden")).toBe("true");
+  shell = { ...shell, route: { room: "today", selection: {} } }; await render();
+  expect(host.querySelector("textarea")).toBe(chat); expect(chat.value).toBe("An unsent conversation"); expect(conversationMounts).toBe(1);
+});
 
 test("Escape closes locally and returns to the opener; an inner control can consume Escape", async () => {
   await render(); await focus(opener()); await click(opener());

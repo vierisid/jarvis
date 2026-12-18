@@ -1,27 +1,21 @@
 import React, {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { ArrowLeft, Trash2, RefreshCw } from "lucide-react";
+import { RefreshCw, Search, Trash2, Workflow } from "lucide-react";
 import type { BriefRoomModule, BriefShellPort } from "../../contracts";
 import { workflowStatusWords } from "../status-words";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
 import {
   BriefButton,
   BriefIconButton,
-  BriefInput,
-  BriefSelect,
   BriefSwitch,
 } from "../../components/controls";
-import {
-  PAGE_SIZE,
-  STATE_FILTERS,
-  buildListView,
-  type StateFilter,
-} from "./list-view";
+import { PAGE_SIZE, STATE_FILTERS, buildListView } from "./list-view";
 import type {
   ManagementSlot,
   WorkflowManagementController,
@@ -61,9 +55,13 @@ export function WorkflowManagementRoom({
   }, [binding?.controller, available]);
   if (!available)
     return (
-      <section className="brief-management">
-        <h1 className="brief-type-room-title">All workflows</h1>
-        <p role="status">Workflow management is unavailable.</p>
+      <section className="brief-page">
+        <header className="brief-page-head">
+          <h1>All workflows</h1>
+        </header>
+        <p role="status" className="brief-page-sub">
+          Workflow management is unavailable.
+        </p>
         <BriefButton
           onClick={() => shell.navigate({ room: "workflows", selection: {} })}
         >
@@ -88,6 +86,7 @@ function BoundManagement({
       store.getSnapshot,
       store.getSnapshot,
     );
+  const searchId = useId();
   const root = useRef<HTMLElement>(null),
     restore = useRef({ done: false, top: state.scrollTop });
   const [now, setNow] = useState(Date.now);
@@ -192,78 +191,67 @@ function BoundManagement({
       ref={root}
       onFocusCapture={recordFocus}
       onClickCapture={recordFocus}
-      className="brief-management"
+      className="brief-management brief-page"
       aria-labelledby="brief-management-title"
     >
-      <h1 id="brief-management-title" className="brief-type-room-title">
-        All workflows
-      </h1>
-      <BriefButton
-        variant="text"
-        icon={<ArrowLeft size={15} />}
-        onClick={() => {
-          store.savePosition(
-            root.current?.querySelector<HTMLElement>(".brief-management-scroll")
-              ?.scrollTop ?? 0,
-          );
-          shell.navigate({ room: "workflows", selection: {} });
-        }}
-      >
-        Back to workflow creation
-      </BriefButton>
-      <div className="brief-management-meta">
-        <span aria-live="polite">
-          {state.read.status === "ready" || state.read.status === "empty"
-            ? narrowed
-              ? `${view.matching} of ${visible.length} ${visible.length === 1 ? "workflow" : "workflows"}`
-              : `${visible.length} ${visible.length === 1 ? "workflow" : "workflows"}`
-            : state.read.status === "loading"
-              ? "Loading workflows…"
-              : "Workflows"}
-        </span>
-        <BriefIconButton
-          label="Refresh workflows"
-          icon={<RefreshCw size={15} />}
-          disabled={!store.canRefresh || state.refreshing}
-          onClick={() => void store.refresh()}
-        />
-      </div>
-      <p className="brief-management-hint">
-        Turning a workflow off stops its queued and waiting runs.
-      </p>
+      <header className="brief-page-head">
+        <h1 id="brief-management-title">All workflows</h1>
+        <div className="brief-page-actions">
+          <span className="brief-row-meta" aria-live="polite">
+            {state.read.status === "ready" || state.read.status === "empty"
+              ? narrowed
+                ? `${view.matching} of ${visible.length} ${visible.length === 1 ? "workflow" : "workflows"}`
+                : `${visible.length} ${visible.length === 1 ? "workflow" : "workflows"}`
+              : state.read.status === "loading"
+                ? "Loading workflows…"
+                : "Workflows"}
+          </span>
+          <BriefIconButton
+            label="Refresh workflows"
+            icon={<RefreshCw size={16} strokeWidth={1.65} />}
+            disabled={!store.canRefresh || state.refreshing}
+            onClick={() => void store.refresh()}
+          />
+        </div>
+      </header>
       {(visible.length > 1 || narrowed) && (
         <div
-          className="brief-management-find"
+          className="brief-page-bar"
           role="search"
           aria-label="Find a workflow"
         >
-          <BriefInput
-            label="Search workflows"
-            type="search"
-            placeholder="Search"
-            maxLength={200}
-            value={query}
-            onChange={(e) => store.setView({ query: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && query) {
-                e.preventDefault();
-                store.setView({ query: "" });
-              }
-            }}
-          />
-          <BriefSelect
-            label="Show"
-            value={filter}
-            onChange={(e) =>
-              store.setView({ filter: e.target.value as StateFilter })
-            }
-          >
+          <div className="brief-page-search">
+            <Search size={16} strokeWidth={1.65} aria-hidden="true" />
+            <label className="brief-sr-only" htmlFor={searchId}>
+              Search workflows
+            </label>
+            <input
+              id={searchId}
+              type="search"
+              placeholder="Search"
+              maxLength={200}
+              value={query}
+              onChange={(e) => store.setView({ query: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && query) {
+                  e.preventDefault();
+                  store.setView({ query: "" });
+                }
+              }}
+            />
+          </div>
+          <div className="brief-page-tabs" role="group" aria-label="Show">
             {STATE_FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
+              <button
+                key={f.value}
+                type="button"
+                aria-pressed={filter === f.value}
+                onClick={() => store.setView({ filter: f.value })}
+              >
                 {f.label}
-              </option>
+              </button>
             ))}
-          </BriefSelect>
+          </div>
         </div>
       )}
       {state.read.status !== "ready" && state.read.status !== "empty" && (
@@ -274,7 +262,7 @@ function BoundManagement({
               ? "This list may be out of date. Refresh before making changes."
               : state.read.status === "unsupported"
                 ? "This connection does not support workflow management."
-                : "Workflows could not be loaded. Your pending changes are retained."}
+                : "Workflows could not be loaded. Your pending changes are kept."}
         </p>
       )}
       {state.skipped > 0 && (
@@ -309,20 +297,18 @@ function BoundManagement({
         aria-label="Workflow list"
       >
         <div
-          className="brief-management-table"
+          className="brief-management-table brief-list"
           role="table"
           aria-label="Workflow management"
         >
-          <div className="brief-management-head" role="row">
+          <div className="brief-sr-only" role="row">
             <span role="columnheader">Workflow</span>
             <span role="columnheader">Runs when</span>
-            <span role="columnheader">Status</span>
             <span role="columnheader">Latest run</span>
-            <span role="columnheader" className="brief-sr-only">
-              Actions
-            </span>
+            <span role="columnheader">Status</span>
+            <span role="columnheader">Actions</span>
           </div>
-          <div role="rowgroup">
+          <div role="rowgroup" className="brief-management-rows">
             {view.rows.map((r) => (
               <WorkflowRow
                 key={r.item.flowId}
@@ -340,11 +326,14 @@ function BoundManagement({
         </div>
         {(state.read.status === "empty" || state.read.status === "ready") &&
           !visible.length && (
-            <p className="brief-management-empty">No workflows in this list.</p>
+            <div className="brief-page-empty">
+              <Workflow aria-hidden="true" />
+              <strong>No workflows in this list.</strong>
+            </div>
           )}
         {visible.length > 0 && !view.matching && (
-          <div className="brief-management-empty" role="status">
-            <p>No workflows match.</p>
+          <div className="brief-page-empty" role="status">
+            <strong>No workflows match.</strong>
             <BriefButton
               size="sm"
               onClick={() => store.setView({ query: "", filter: "all" })}
@@ -361,6 +350,11 @@ function BoundManagement({
           </div>
         )}
       </div>
+      {visible.length > 0 && (
+        <p className="brief-management-hint brief-page-note">
+          Turning a workflow off stops its queued and waiting runs.
+        </p>
+      )}
       <div
         className="brief-management-undo-list"
         aria-label="Recently deleted workflows"
@@ -474,6 +468,12 @@ function WorkflowRow({
             }
           }}
         >
+          <Workflow
+            className="brief-management-icon"
+            size={16}
+            strokeWidth={1.65}
+            aria-hidden="true"
+          />
           <div role="cell" className="brief-management-name">
             {r.confirming ? (
               <strong>{w.name}</strong>
@@ -536,10 +536,19 @@ function WorkflowRow({
           ) : (
             <>
               <div role="cell" className="brief-management-trigger">
-                <span className="brief-management-mobile-label">Runs when</span>
                 {w.trigger || "Not configured"}
               </div>
+              <div role="cell" className="brief-management-latest">
+                {w.latestRun?.label ?? "Never run"}
+              </div>
               <div role="cell" className="brief-management-activation">
+                <span
+                  className="brief-state"
+                  data-tone={w.activation === "ENABLED" ? "good" : undefined}
+                  aria-hidden="true"
+                >
+                  {words.state}
+                </span>
                 <BriefSwitch
                   label={`Enable ${w.name}`}
                   checked={w.activation === "ENABLED"}
@@ -551,12 +560,6 @@ function WorkflowRow({
                   onLabel="On"
                   offLabel="Off"
                 />
-              </div>
-              <div role="cell" className="brief-management-latest">
-                <span className="brief-management-mobile-label">
-                  Latest run
-                </span>
-                {w.latestRun?.label ?? "Never run"}
               </div>
               <div role="cell" className="brief-management-actions">
                 <BriefIconButton

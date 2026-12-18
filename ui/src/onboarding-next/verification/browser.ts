@@ -142,7 +142,7 @@ export async function runJourney(options: { tab: any; viewport: any; baseUrl: st
     else { await click('Continue'); await tab.playwright.getByLabel('Your written answer', { exact: true }).fill('I review meeting follow-ups each week.'); await click('Send'); }
     await click('Continue');
     for (let step = 0; step < 11; step++) await click('Next');
-    await click('Open Pebble');
+    await click('Open Agents');
     await tab.playwright.getByLabel('Unsent sample draft', { exact: true }).fill('Keep this unsent text');
     await observe('Pebble draft');
     await click('Let’s build your first workflow');

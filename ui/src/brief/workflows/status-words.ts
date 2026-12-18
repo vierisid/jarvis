@@ -18,7 +18,7 @@ export interface WorkflowStatusWords {
   /** One line for a header or subtitle: state plus note. */
   line: string;
 }
-export const WORKFLOW_SAVE_ACTION = "Save and turn on";
+export const WORKFLOW_TURN_ON_ACTION = "Turn on";
 export function workflowStatusWords(f: WorkflowStatusFacts): WorkflowStatusWords {
   const state = f.activation === "ENABLED" ? "On" : "Off";
   // While On, a draft that is not live says so first: setup gaps in that draft

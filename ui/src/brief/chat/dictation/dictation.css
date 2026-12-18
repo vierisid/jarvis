@@ -1,0 +1,23 @@
+/* Dictation: the microphone beside send, the pill it opens into, and the words as they are heard. */
+.brief-root .brief-dictation { position:absolute; right:42px; bottom:10px; height:28px; }
+.brief-root .brief-dictation button { display:grid; place-items:center; flex:none; width:28px; height:28px; padding:0; border:0; border-radius:50%; background:transparent; color:var(--brief-tertiary); cursor:pointer; transition:color 120ms ease, background-color 120ms ease; }
+.brief-root .brief-dictation button:focus-visible { outline:2px solid var(--brief-focus); outline-offset:1px; }
+.brief-root .brief-dictation button[aria-disabled="true"] { opacity:.5; cursor:default; }
+.brief-root .brief-dictation-pill { display:flex; align-items:center; gap:2px; height:28px; padding:0 2px 0 10px; box-sizing:border-box; border-radius:14px; background:color-mix(in srgb,var(--brief-ink) 7%,transparent); transform-origin:right center; animation:brief-dictation-open 200ms cubic-bezier(.2,.8,.2,1); }
+.brief-root .brief-dictation-pill button { width:24px; height:24px; }
+.brief-root .brief-dictation-pill button[data-kind="keep"] { background:var(--brief-ink); color:var(--brief-canvas); }
+.brief-root .brief-dictation-bars { display:flex; align-items:center; gap:2px; height:18px; margin-right:4px; color:var(--brief-ink); }
+.brief-root .brief-dictation-bars i { width:2px; height:100%; border-radius:1px; background:currentColor; transform:scaleY(.14); transition:transform 70ms linear; }
+.brief-root .brief-dictation-said { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.brief-root .brief-dictation-text { position:absolute; left:46px; top:6px; width:calc(100% - 46px - var(--brief-composer-end,46px)); height:min(var(--brief-input-height,36px),calc(100% - 12px)); box-sizing:border-box; padding:8px 1px; overflow:hidden; color:var(--brief-ink); font:400 14px/20px var(--brief-sans); white-space:pre-wrap; overflow-wrap:anywhere; pointer-events:none; }
+.brief-root .brief-dictation-text span { animation:brief-dictation-word 220ms ease-out; transition:color 200ms ease; }
+.brief-root .brief-dictation-text span[data-sure="false"] { color:var(--brief-tertiary); }
+.brief-root .brief-dictation-caret { display:inline-block; width:2px; height:16px; margin-right:2px; border-radius:1px; background:var(--brief-ink); vertical-align:-3px; animation:brief-dictation-caret 1s ease-in-out infinite; }
+.brief-root .brief-composer-surface[data-dictation="on"] textarea { opacity:0; }
+@keyframes brief-dictation-open { from { opacity:0; transform:scaleX(.3); } }
+@keyframes brief-dictation-word { from { opacity:0; filter:blur(3px); } }
+@keyframes brief-dictation-caret { 50% { opacity:.2; } }
+@media (hover:hover) {
+  .brief-root .brief-dictation button:not([aria-disabled="true"],[data-kind="keep"]):hover { color:var(--brief-ink); background:color-mix(in srgb,var(--brief-ink) 6%,transparent); }
+}
+@media (prefers-reduced-motion:reduce) { .brief-root :is(.brief-dictation-pill,.brief-dictation-text span,.brief-dictation-caret) { animation:none; } .brief-root .brief-dictation-bars i { transition:none; } }

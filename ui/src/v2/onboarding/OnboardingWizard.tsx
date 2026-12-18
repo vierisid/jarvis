@@ -1605,18 +1605,16 @@ export function OnboardingWizard({
           <div className="obw-preview-label">Dashboard preview</div>
           {brief ? <div className="obw-miniapp" aria-hidden="true">
             <div className="mrail">
-              <div className="mr">Today</div>
+              <div data-onboarding-target={ONBOARDING_TARGETS.talk.id} className={`mr${T.focus === "talk" ? " on" : ""}`}>Agents</div>
+              <div className="mr">Inbox</div>
               <div className={`mr${T.focus === "workflows" ? " on" : ""}`}>Workflows</div>
-              <div className="mr">Opportunities</div><div className="mr">Needs you</div>
-              <div className="mh">The bigger picture</div><div className="mr">Goals</div>
               <div data-onboarding-target={ONBOARDING_TARGETS.context.id} className={`mr${T.focus === "context" ? " on" : ""}`}>Memory</div>
-              <div data-onboarding-target={ONBOARDING_TARGETS.apps.id} className={`mr${T.focus === "apps" ? " on" : ""}`}>Connected workspace</div>
-              <div data-onboarding-target={ONBOARDING_TARGETS.authority.id} className={`mr${T.focus === "authority" ? " on" : ""}`}>Authority &amp; settings</div>
+              <div data-onboarding-target={ONBOARDING_TARGETS.apps.id} className={`mr${T.focus === "apps" ? " on" : ""}`}>Connections</div>
+              <div data-onboarding-target={ONBOARDING_TARGETS.authority.id} className={`mr${T.focus === "authority" ? " on" : ""}`}>Settings</div>
             </div>
             <div className="mmain">
               <div className="mtop">Workflows</div>
               <div className="mcard" data-onboarding-target={ONBOARDING_TARGETS.workflows.id}>Create your workflow<br />Describe the work you want to automate…</div>
-              <span data-onboarding-target={ONBOARDING_TARGETS.talk.id} className="mpeb"><ObwDrop size={26} /></span>
             </div>
           </div> : (
           <div className="obw-miniapp" aria-hidden="true">

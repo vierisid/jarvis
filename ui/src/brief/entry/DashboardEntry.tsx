@@ -13,6 +13,7 @@ import { NavigationShell } from "../shell/navigation/NavigationShell";
 import { canMountNavigation, type BriefNavigationBinding } from "../shell/navigation/model";
 import "./foundation.css";
 import "../styles/index.css";
+import "../styles/page.css";
 import type { BriefConversationBinding } from "../shell/pebble-layout/PebbleLayout";
 import { DESTINATIONS, targetHref } from "../navigation/destinations";
 
@@ -107,7 +108,7 @@ export function BriefHost({ route, rooms, navigation, conversation, guardShell, 
   const activated = canMountNavigation(shell.mode, navigation);
   return (
     <div className={`brief-root${activated ? "" : " brief-foundation"}`} data-brief-room={route.room} data-brief-theme={theme}>
-      <NavigationShell shell={shell} rooms={rooms} binding={navigation} conversation={conversation}>
+      <NavigationShell shell={shell} rooms={rooms} binding={navigation} conversation={conversation} conversationHome>
       {notice}
       {children ?? (Body ? <Body key={route.room} shell={shell} /> : (
         <section className="brief-foundation__notice" aria-labelledby="brief-unavailable-title">

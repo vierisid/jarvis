@@ -47,25 +47,25 @@ async function click(text: string) { await act(async () => button(text).click())
 async function open(value: boolean) { props.adapter = { ...props.adapter!, open: value }; await render(); }
 
 test("closed card uses approved copy and requests the existing shell without optimistic advancement", async () => {
-  await mount(); expect(host.querySelector("h2")?.textContent).toBe("A conversation beside your work.");
-  expect(document.activeElement).toBe(button("Open Pebble"));
-  await click("Open Pebble"); expect(opens).toEqual([true]); expect(intents).toEqual([]);
-  expect(host.querySelector("h2")?.textContent).toBe("A conversation beside your work.");
-  await open(true); expect(host.querySelector("h2")?.textContent).toBe("Your work makes room for the conversation.");
+  await mount(); expect(host.querySelector("h2")?.textContent).toBe("Talk to Pillow in Agents.");
+  expect(document.activeElement).toBe(button("Open Agents"));
+  await click("Open Agents"); expect(opens).toEqual([true]); expect(intents).toEqual([]);
+  expect(host.querySelector("h2")?.textContent).toBe("Talk to Pillow in Agents.");
+  await open(true); expect(host.querySelector("h2")?.textContent).toBe("Every agent has its own chat.");
   // Main has one Talk thread; the copy must not promise conversation tabs.
-  expect(host.querySelector(".on-pebble-tour__body")?.textContent).toBe("Chat stays beside the page. Close Pebble to return to the full workspace.");
+  expect(host.querySelector(".on-pebble-tour__body")?.textContent).toBe("Pillow is your main agent and is always here. Other agents you add appear in the list beside it.");
   expect(host.textContent).not.toContain("Skip tour");
   await click("Let’s build your first workflow");
   expect(intents).toEqual([{ sessionId: "journey-1", revision: 1, from: "pebble", action: "next", to: "first-workflow" }]);
   expect(effects).toBe(0);
 });
 test("ten close/reopen cycles retain room, selected object, surface instance and local draft", async () => {
-  await mount(); const room = host.querySelector("[data-room]"); const primary = button("Open Pebble");
+  await mount(); const room = host.querySelector("[data-room]"); const primary = button("Open Agents");
   await click("Unsent draft 0");
   for (let i = 0; i < 10; i++) {
-    await click("Open Pebble"); await open(true); await click("Close conversation"); await open(false);
+    await click("Open Agents"); await open(true); await click("Close conversation"); await open(false);
     expect(host.querySelector("[data-room]")).toBe(room); expect(room?.getAttribute("data-selection")).toBe("follow-up");
-    expect(button("Unsent draft 1")).toBeDefined(); expect(button("Open Pebble")).toBe(primary);
+    expect(button("Unsent draft 1")).toBeDefined(); expect(button("Open Agents")).toBe(primary);
   }
   expect(opens).toEqual(Array.from({ length: 10 }, () => [true, false]).flat()); expect(intents).toEqual([]); expect(effects).toBe(0);
 });
@@ -82,22 +82,22 @@ test("reduced motion is forwarded to the real layout, not independently animated
 });
 test.each(["loading", "unsupported", "error"] as const)("%s adapter cannot open/advance but permits back and skip", async status => {
   await mount(); props.adapter = { ...props.adapter!, status, open: true }; await render();
-  await click("Open Pebble"); expect(opens).toEqual([]); expect(button("Open Pebble").getAttribute("aria-disabled")).toBe("true");
+  await click("Open Agents"); expect(opens).toEqual([]); expect(button("Open Agents").getAttribute("aria-disabled")).toBe("true");
   await click("Back"); expect(intents[0]?.to).toBe("billing");
 });
 test("missing adapter fallback is truthful and skip hands off without completing onboarding", async () => {
   await mount({ adapter: undefined }); expect(host.textContent).toContain("preview is unavailable");
-  expect(document.activeElement).toBe(host.querySelector("h2")); await click("Open Pebble"); expect(opens).toEqual([]);
+  expect(document.activeElement).toBe(host.querySelector("h2")); await click("Open Agents"); expect(opens).toEqual([]);
   await click("Skip tour"); expect(intents[0]?.action).toBe("skip"); expect(intents[0]?.to).toBe("first-workflow");
 });
 test("an incorrectly isolated adapter never renders", async () => {
   await mount(); props.adapter = { ...props.adapter!, isolation: "live" as never }; await render();
-  expect(host.querySelector("[data-room]")).toBeNull(); expect(button("Open Pebble").getAttribute("aria-disabled")).toBe("true");
+  expect(host.querySelector("[data-room]")).toBeNull(); expect(button("Open Agents").getAttribute("aria-disabled")).toBe("true");
 });
 test("late adapter readiness recovers entry focus", async () => {
   await mount({ adapter: undefined });
   props.adapter = { isolation: "tutorial-sandbox", status: "ready", open: false, Surface, onOpenChange: value => opens.push(value) }; await render();
-  expect(document.activeElement).toBe(button("Open Pebble"));
+  expect(document.activeElement).toBe(button("Open Agents"));
 });
 test("late readiness does not steal focus after the user leaves the fallback title", async () => {
   await mount({ adapter: undefined }); button("Back").focus(); host.querySelector<HTMLElement>("h2")!.focus();
@@ -127,19 +127,19 @@ test("new session ignores a prior session's pending rejection", async () => {
   let reject!: () => void;
   await mount({ onNavigate: () => new Promise<void>((_, fail) => { reject = () => fail(new Error("old")); }) }); await click("Back");
   props.model = { ...props.model, sessionId: "journey-2" }; await render(); await act(async () => reject());
-  expect(host.textContent).not.toContain("couldn’t continue"); expect(button("Open Pebble").getAttribute("aria-disabled")).toBe("false");
+  expect(host.textContent).not.toContain("couldn’t continue"); expect(button("Open Agents").getAttribute("aria-disabled")).toBe("false");
 });
 test("moving journey blocks all tour/shell intents", async () => {
   await mount(); props.model = { ...props.model, phase: "moving" }; await render();
-  await click("Open Pebble"); await click("Open conversation"); await click("Back"); await click("Skip tour");
+  await click("Open Agents"); await click("Open conversation"); await click("Back"); await click("Skip tour");
   expect(opens).toEqual([]); expect(intents).toEqual([]);
 });
 test("shell failure is local and retryable; no provider details leak", async () => {
   await mount(); props.adapter = { ...props.adapter!, onOpenChange: () => { throw new Error("secret"); } }; await render();
-  await click("Open Pebble"); expect(host.textContent).toContain("Pebble couldn’t open"); expect(host.textContent).not.toContain("secret");
-  props.adapter = { ...props.adapter!, onOpenChange: value => opens.push(value) }; await render(); await click("Open Pebble"); expect(opens).toEqual([true]);
+  await click("Open Agents"); expect(host.textContent).toContain("The chat couldn’t open"); expect(host.textContent).not.toContain("secret");
+  props.adapter = { ...props.adapter!, onOpenChange: value => opens.push(value) }; await render(); await click("Open Agents"); expect(opens).toEqual([true]);
 });
 test("closing disables forward progression again without an implicit workflow handoff", async () => {
   await mount(); await open(true); await open(false); expect(host.textContent).not.toContain("Let’s build your first workflow");
-  await click("Open Pebble"); expect(intents).toEqual([]);
+  await click("Open Agents"); expect(intents).toEqual([]);
 });

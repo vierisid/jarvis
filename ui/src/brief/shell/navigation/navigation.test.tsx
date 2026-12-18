@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { badgeLabel, breadcrumbs, canMountNavigation, connectionLabel, connectionWord, navigationData, navigationRoute, planFromBilling, UNKNOWN_NAVIGATION } from "./model";
+import { badgeLabel, breadcrumbs, canMountNavigation, connectionLabel, connectionWord, menuRoom, navigationData, navigationRoute, pageTabs, planFromBilling, UNKNOWN_NAVIGATION } from "./model";
 import type { BriefNavigationBinding } from "./model";
 import type { BriefShellPort } from "../../contracts";
 import type { BillingSnapshot } from "../../../v2/billing/useBilling";
@@ -44,8 +44,9 @@ async function render() {
     <NavigationShell shell={shell} binding={binding} rooms={BRIEF_ROOMS}><input aria-label="Kept draft" defaultValue="Keep me" /></NavigationShell>
   </div>));
 }
-function trigger() { return host.querySelector<HTMLButtonElement>(".brief-account-origin")!; }
-function menu() { return document.querySelector<HTMLElement>('[role="menu"]'); }
+const row = (name: string) => host.querySelector<HTMLButtonElement>(`.brief-nav-row[aria-label="${name}"]`)!;
+const pages = () => [...host.querySelectorAll<HTMLButtonElement>(".brief-side-nav button")];
+const tabs = () => [...host.querySelectorAll<HTMLButtonElement>(".brief-page-tabs button")];
 async function click(element: HTMLElement) { await React.act(async () => element.click()); }
 async function key(element: HTMLElement, value: string) {
   await React.act(async () => element.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true })));
@@ -99,16 +100,52 @@ test("disabled rollout renders existing children without a replacement shell", a
   await render(); expect(host.querySelector("aside")).not.toBeNull();
 });
 
-test("ten collapse/expand cycles retain the actual body DOM, draft, room, selection and chat", async () => {
+test("the rail has no collapse control, and shell changes retain the actual body DOM, draft, room, selection and chat", async () => {
   await render();
+  // Pages are an icon rail without a button to collapse it; its edge does that.
+  expect(host.querySelector(".brief-collapse")).toBeNull();
   const input = host.querySelector("input")!; input.value = "Changed draft";
   for (let i = 0; i < 20; i++) {
-    await click(host.querySelector<HTMLButtonElement>(".brief-collapse")!); await render();
+    // A stored sidebar preference from the old layout must not remount or move anything.
+    shell = { ...shell, sidebar: i % 2 ? "expanded" : "rail" }; await render();
     expect(host.querySelector("input")).toBe(input); expect(input.value).toBe("Changed draft");
     expect(shell.route.selection.runId).toBe("run-12"); expect(shell.chatOpen).toBe(true);
+    expect(host.querySelector<HTMLElement>(".brief-sidebar")!.style.width).toBe("");
   }
-  expect(destinations).toEqual([]); expect(shell.sidebar).toBe("expanded");
+  expect(destinations).toEqual([]);
   expect(host.querySelector('[aria-current="page"].brief-nav-row')?.getAttribute("aria-label")).toBe("Workflows");
+});
+
+const rail = () => host.querySelector<HTMLElement>(".brief-sidebar")!;
+const edge = () => rail().querySelector<HTMLElement>('[role="separator"]')!;
+async function pointer(type: string, clientX: number) {
+  await React.act(async () => { edge().dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX })); });
+}
+const press = async () => { await pointer("pointerdown", 52); await pointer("pointerup", 52); };
+
+test("hovering never moves the rail; a click on its edge opens the page names and it stays that way", async () => {
+  window.localStorage.clear(); await render();
+  expect(rail().dataset.open).toBe("false"); expect(edge().getAttribute("aria-label")).toBe("Menu width");
+  for (const target of [edge(), host.querySelector<HTMLElement>(".brief-nav-row")!])
+    await React.act(async () => { target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); await new Promise(resolve => setTimeout(resolve, 150)); });
+  expect(rail().dataset.open).toBe("false");
+  await press(); expect(rail().dataset.open).toBe("true"); expect(rail().style.width).toBe("200px");
+  expect([...host.querySelectorAll(".brief-nav-label")].map(label => label.textContent)).toEqual(["Agents", "Inbox", "Workflows", "Memory", "Connections", "Settings"]);
+  await click(row("Connections")); await render();
+  expect(destinations).toEqual(["connected-workspace"]); expect(rail().dataset.open).toBe("true");
+  expect(window.localStorage.getItem("brief.panel.rail.open")).toBe("true");
+  await press(); expect(rail().dataset.open).toBe("false"); expect(rail().style.width).toBe("");
+});
+
+test("dragging the rail's edge sizes it within its limits, and dragging it shut closes it", async () => {
+  window.localStorage.clear(); await render();
+  await pointer("pointerdown", 52); await pointer("pointermove", 232);
+  expect(rail().dataset.open).toBe("true"); expect(rail().style.width).toBe("232px");
+  await pointer("pointermove", 900); expect(rail().style.width).toBe("280px");
+  await pointer("pointerup", 900); expect(rail().dataset.open).toBe("true"); expect(window.localStorage.getItem("brief.panel.rail")).toBe("280");
+  await pointer("pointerdown", 280); await pointer("pointermove", 60); await pointer("pointerup", 60);
+  expect(rail().dataset.open).toBe("false");
+  window.localStorage.clear();
 });
 
 test("new destinations start at the top but shell changes and same-room selection retain scroll", async () => {
@@ -124,73 +161,78 @@ test("new destinations start at the top but shell changes and same-room selectio
   await click(host.querySelector<HTMLButtonElement>('[aria-label="Memory"]')!); await render();
   expect(content.scrollTop).toBe(0); expect(content.scrollLeft).toBe(0);
   content.scrollTop = 150;
-  await click(trigger());
-  await click([...menu()!.querySelectorAll("button")].find(b => b.textContent === "Billing")!); await render();
-  expect(content.scrollTop).toBe(0);
+  await click(row("Settings")); await render();
+  await click(pages().find(page => page.textContent === "Billing")!); await render();
+  expect(shell.route.room).toBe("billing"); expect(content.scrollTop).toBe(0);
   content.scrollTop = 90;
   // Covers external/Back navigation as well as sidebar and account origins.
   shell = { ...shell, route: { room: "memory", selection: {} } }; await render();
   expect(content.scrollTop).toBe(0);
 });
 
-test("account menu opens by keyboard, wraps focus, supports typeahead and Escape return", async () => {
-  await render(); trigger().focus(); await key(trigger(), "ArrowUp");
-  expect(document.activeElement?.textContent).toBe("Billing");
-  await key(document.activeElement as HTMLElement, "ArrowDown"); expect(document.activeElement?.textContent).toBe("Profile");
-  await key(document.activeElement as HTMLElement, "s"); expect(document.activeElement?.textContent).toBe("Settings");
-  await key(document.activeElement as HTMLElement, "Escape"); expect(document.activeElement).toBe(trigger()); expect(trigger().getAttribute("aria-expanded")).toBe("false");
+test("each page belongs to one menu row, and only pages that share a row get tabs", () => {
+  expect((["today", "needs-you", "opportunities", "workflows", "workflow-runs", "memory", "memory-detail", "goals", "completed-goals",
+    "connected-workspace", "settings", "authority", "profile", "billing"] as const).map(menuRoom)).toEqual(["today", "needs-you", "needs-you", "workflows", "workflows",
+    "memory", "memory", "memory", "memory", "connected-workspace", "settings", "settings", "settings", "settings"]);
+  expect(pageTabs("opportunities")).toEqual(["needs-you", "opportunities"]);
+  expect(pageTabs("billing")).toEqual(["settings", "authority", "profile", "billing"]);
+  // A page that stands alone, and a detail page behind a tabbed one, show no tabs.
+  expect([pageTabs("workflows"), pageTabs("connected-workspace"), pageTabs("completed-goals"), pageTabs("memory-detail"), pageTabs("today")]).toEqual([null, null, null, null, null]);
 });
 
-test("all account destinations are reachable expanded/rail in both themes", async () => {
-  for (const sidebar of ["expanded", "rail"] as const) for (const theme of ["light", "dark"] as const) for (const room of ["profile", "settings", "billing"] as const) {
-    shell = { ...shell, sidebar, theme, route: { room: "today", selection: {} } };
-    await render(); await click(trigger());
-    const option = [...menu()!.querySelectorAll("button")].find(b => b.textContent?.toLowerCase() === room)!;
-    await click(option); await render();
-    expect(shell.route.room).toBe(room); expect(trigger().getAttribute("aria-expanded")).toBe("false");
-    expect(document.querySelector(".brief-control-layer")?.getAttribute("data-brief-theme")).toBe(theme);
+test("Inbox opens what needs you, its tabs reach the suggestions, and the row stays marked on both", async () => {
+  await render(); expect(tabs()).toHaveLength(0);
+  await click(row("Inbox")); await render();
+  expect(shell.route.room).toBe("needs-you"); expect(row("Inbox").getAttribute("aria-current")).toBe("page");
+  expect(tabs().map(tab => [tab.textContent, tab.getAttribute("aria-current")])).toEqual([["Needs you1", "page"], ["Opportunities", null]]);
+  await click(tabs()[1]!); await render();
+  expect(shell.route.room).toBe("opportunities"); expect(row("Inbox").getAttribute("aria-current")).toBe("page");
+  expect(tabs()[1]!.getAttribute("aria-current")).toBe("page");
+  // A tab is not a child page, so its breadcrumb offers no way "back" to the first tab.
+  expect(host.querySelector(".brief-breadcrumb button")).toBeNull();
+  // The current tab and the current row do nothing when pressed again.
+  await click(tabs()[1]!); await click(row("Inbox")); await render();
+  expect(destinations).toEqual(["needs-you", "opportunities", "needs-you"]);
+});
+
+test("Settings at the foot of the rail opens a second menu that holds permissions, profile and billing", async () => {
+  for (const theme of ["light", "dark"] as const) {
+    shell = { ...shell, theme, route: { room: "today", selection: {} } }; await render();
+    await click(row("Settings")); await render();
+    expect(shell.route.room).toBe("settings"); expect(pages().map(page => page.textContent)).toEqual(["General", "Authority", "Profile", "Billing"]);
+    expect(tabs()).toHaveLength(0);
+    for (const [index, room] of (["settings", "authority", "profile", "billing"] as const).entries()) {
+      await click(pages()[index]!); await render();
+      expect(pages().map(page => page.getAttribute("aria-current") === "page").indexOf(true)).toBe(index);
+      expect(shell.route.room).toBe(room); expect(row("Settings").getAttribute("aria-current")).toBe("page");
+      expect(host.querySelectorAll('.brief-nav-row[aria-current="page"]')).toHaveLength(1);
+    }
   }
+  // The rail no longer carries a separate account menu.
+  expect(host.querySelector(".brief-account-origin")).toBeNull(); expect(document.querySelector('[role="menu"]')).toBeNull();
 });
 
-test("outside click dismisses without stealing the new focus; Tab returns toward normal flow", async () => {
-  await render(); await click(trigger());
-  await React.act(async () => {
-    host.querySelector("input")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); host.querySelector("input")!.focus();
-  });
-  expect(trigger().getAttribute("aria-expanded")).toBe("false"); expect(document.activeElement).toBe(host.querySelector("input"));
-  await click(trigger()); await key(menu()!.querySelector("button")!, "Tab");
-  expect(trigger().getAttribute("aria-expanded")).toBe("false"); expect(document.activeElement).toBe(trigger());
-});
-
-test("route and theme changes do not strand a menu or change the account plan", async () => {
-  await render(); await click(trigger());
-  shell = { ...shell, theme: "dark" }; await render();
-  expect(trigger().getAttribute("aria-expanded")).toBe("true");
-  expect(document.querySelector(".brief-control-layer")?.getAttribute("data-brief-theme")).toBe("dark");
-  shell = { ...shell, route: { room: "memory", selection: { factId: "fact-9" } } }; await render();
-  expect(trigger().getAttribute("aria-expanded")).toBe("false"); expect(trigger().textContent).toContain("Business");
-  expect(document.activeElement).toBe(trigger());
-});
-
-test("fresh read models and equivalent route objects leave the account menu and focus intact", async () => {
-  await render(); await key(trigger(), "ArrowUp");
-  shell = { ...shell, route: { ...shell.route, selection: { ...shell.route.selection } } };
-  binding = { ...binding, view: { ...binding.view } };
-  await render();
-  expect(trigger().getAttribute("aria-expanded")).toBe("true");
-  expect(document.activeElement?.textContent).toBe("Billing");
-});
-
-test("reopening during account-menu exit reuses one surface and recovers keyboard focus", async () => {
-  await render();
-  for (let i = 0; i < 10; i++) {
-    await key(trigger(), "ArrowUp"); expect(document.activeElement?.textContent).toBe("Billing");
-    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
-    await key(document.activeElement as HTMLElement, "Escape"); expect(document.activeElement).toBe(trigger());
+test("the appearance menu is on every page and offers light, dark and the computer's own", async () => {
+  localStorage.clear();
+  for (const room of ["today", "workflows", "billing"] as const) {
+    shell = { ...shell, route: { room, selection: {} } }; await render();
+    expect(host.querySelector('.brief-frame-bar button[aria-label="Appearance"]')).not.toBeNull();
   }
-  await key(trigger(), "ArrowUp");
-  shell = { ...shell, sidebar: "rail" }; await render();
-  expect(document.activeElement?.textContent).toBe("Billing");
+  const open = async () => { await click(host.querySelector<HTMLElement>('button[aria-label="Appearance"]')!); return [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]; };
+  let items = await open();
+  expect(items.map(item => [item.textContent, item.getAttribute("aria-checked")])).toEqual([["Light", "false"], ["Dark", "false"], ["System", "true"]]);
+  await click(items[1]!);
+  expect(document.documentElement.dataset.theme).toBe("dark"); expect(localStorage.getItem("jarvis-theme")).toBe("dark");
+  items = await open(); expect(items[1]!.getAttribute("aria-checked")).toBe("true");
+  await click(items[2]!); expect(localStorage.getItem("jarvis-theme")).toBeNull();
+});
+
+test("Memory and Goals share a row, and a finished-goals page keeps its way back to Goals", async () => {
+  shell = { ...shell, route: { room: "goals", selection: {} } }; await render();
+  expect(row("Memory").getAttribute("aria-current")).toBe("page"); expect(tabs().map(tab => tab.textContent)).toEqual(["Memory", "Goals"]);
+  shell = { ...shell, route: { room: "completed-goals", selection: {} } }; await render();
+  expect(row("Memory").getAttribute("aria-current")).toBe("page"); expect(tabs()).toHaveLength(0);
+  expect(host.querySelector(".brief-breadcrumb button")?.textContent).toBe("Goals");
 });
 
 test("rail focus names its icon and dismissal leaves focus on that same destination", async () => {
@@ -207,7 +249,7 @@ test("rail focus names its icon and dismissal leaves focus on that same destinat
 test("status targets the connected workspace and unknown state remains explicitly named", async () => {
   await render();
   const status = host.querySelector<HTMLButtonElement>(".brief-connection")!;
-  expect(status.getAttribute("aria-label")).toBe("Connection status unavailable. Open connected workspace");
+  expect(status.getAttribute("aria-label")).toBe("Connection status unavailable. Open Connections");
   await click(status); expect(shell.route.room).toBe("connected-workspace"); expect(shell.chatOpen).toBe(true);
 });
 
@@ -215,7 +257,7 @@ test("the connection indicator names its state in visible text and shape, not co
   binding = { ...binding, view: { source: "fixture", state: { status: "ready", data: { ...(binding.view.state as any).data, connection: "offline", hosting: "self" } } } } as BriefNavigationBinding;
   await render();
   const status = host.querySelector<HTMLButtonElement>(".brief-connection")!;
-  expect(status.getAttribute("aria-label")).toBe("Pillow offline. Open connected workspace");
+  expect(status.getAttribute("aria-label")).toBe("Pillow offline. Open Connections");
   expect(status.querySelector(".brief-connection-text")?.textContent).toBe("Offline");
   expect(status.querySelector(".brief-connection-dot")?.getAttribute("data-state")).toBe("offline");
   expect(connectionWord("connected")).toBe("");

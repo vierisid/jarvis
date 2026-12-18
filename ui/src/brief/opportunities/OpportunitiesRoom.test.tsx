@@ -115,7 +115,7 @@ test("list and detail retain exact selected identity through shell changes and r
   expect(shell.route.selection.opportunityId).toBe("fixture-proposal-1");
   shell = { ...shell, sidebar: "rail", chatOpen: true, theme: "dark" };
   await render();
-  expect(button("Weekly investor update").getAttribute("aria-pressed")).toBe(
+  expect(button("Weekly investor update").getAttribute("aria-expanded")).toBe(
     "true",
   );
   f.reorder();
@@ -136,7 +136,7 @@ test("a routed proposal selects its real identity once available", async () => {
 });
 test("finished output stays qualified and legacy chrome remains absent", async () => {
   await render();
-  expect(host.textContent).toContain("Illustrative output preview");
+  expect(host.textContent).toContain("Example only, not a finished result");
   expect(host.textContent).toContain("Better answers");
   for (const text of [
     "For You",
@@ -242,28 +242,50 @@ test("room unmount/remount preserves pending decisions and selection in the owne
   );
   expect(button("Approve & enable").disabled).toBe(true);
 });
-test("R2: selector and brief retain independent positions on return; another proposal starts at its heading", async () => {
+test("R2: the list keeps its position and open row on return", async () => {
   await scenario("many proposals");
   await click("Prepared opportunity 10");
-  const list = () =>
-    host.querySelector<HTMLElement>(".brief-opportunity-list")!;
-  const detail = () => host.querySelector<HTMLElement>(".brief-finished")!;
+  const list = () => host.querySelector<HTMLElement>(".brief-opportunities")!;
   list().scrollTop = 500;
-  list().scrollLeft = 300;
   list().dispatchEvent(new Event("scroll"));
-  detail().scrollTop = 180;
-  detail().dispatchEvent(new Event("scroll"));
   await React.act(async () => root.render(<div>Another room</div>));
   shell = { ...shell, sidebar: "rail", chatOpen: true, theme: "dark" };
   await render();
-  expect(detail().getAttribute("data-proposal")).toBe("fixture-proposal-9");
+  expect(host.querySelector("article")?.getAttribute("data-proposal")).toBe(
+    "fixture-proposal-9",
+  );
   expect(list().scrollTop).toBe(500);
-  expect(list().scrollLeft).toBe(300);
-  expect(detail().scrollTop).toBe(180);
-  await click("Competitor watch");
-  expect(detail().scrollTop).toBe(0);
-  expect(f.controller.scrollTop).toBe(0);
-  expect(list().scrollTop).toBe(500);
+});
+test("details open under one row at a time and close again", async () => {
+  await render();
+  await click("Weekly investor update");
+  expect(host.querySelectorAll("article")).toHaveLength(1);
+  expect(button("Competitor watch").getAttribute("aria-expanded")).toBe("false");
+  await click("Weekly investor update");
+  expect(host.querySelectorAll("article")).toHaveLength(0);
+  await click("Weekly investor update");
+  expect(host.querySelectorAll("article")).toHaveLength(1);
+});
+test("a provider that repeats the title prints it once", async () => {
+  const c = new OpportunitiesController("fixture", OPPORTUNITIES_SCOPE, {
+    ...f.port,
+    read: async () => {
+      const read = await f.port.read();
+      if (read.status !== "ready") return read;
+      const item = structuredClone(read.data[0]!);
+      item.observation = item.title;
+      item.listObservation = undefined;
+      item.output = null;
+      item.proposal.goal!.rationale = item.title;
+      return { ...read, data: [item] };
+    },
+  });
+  try {
+    await render({ ...binding(), controller: c });
+    expect(host.textContent!.split("Competitor watch")).toHaveLength(2);
+  } finally {
+    c.retire();
+  }
 });
 
 test("activation capability changes immediately update rendered controls", async () => {

@@ -77,18 +77,70 @@ export function connectionWord(connection: BriefNavigationData["connection"]): s
 }
 
 export type NavRoom = "today" | "workflows" | "opportunities" | "needs-you" | "goals" | "memory" | "connected-workspace" | "authority";
-export const PRIMARY_NAV: readonly NavRoom[] = ["today", "workflows", "opportunities", "needs-you"];
-export const DIRECTION_NAV: readonly NavRoom[] = ["goals", "memory"];
-export const UTILITY_NAV: readonly NavRoom[] = ["connected-workspace", "authority"];
-export const NAV_LABELS: Record<NavRoom, string> = {
-  today: "Today", workflows: "Workflows", opportunities: "Opportunities", "needs-you": "Needs you",
-  goals: "Goals", memory: "Memory", "connected-workspace": "Connected workspace", authority: "Authority & settings",
+/** The landing route. In the sidebar it is the main agent's row, not a room row. */
+export const AGENT_ROOM: NavRoom = "today";
+/** A row of the menu: a page with its own icon, or Settings at the foot. */
+export type MenuRoom = NavRoom | "settings";
+export const PRIMARY_NAV: readonly NavRoom[] = ["needs-you", "workflows", "memory", "connected-workspace"];
+/** The pages of Settings, as its own menu groups them. */
+export const SETTINGS_GROUPS: readonly { label?: string; pages: readonly BriefRoomId[] }[] = [
+  { pages: ["settings", "authority"] }, { label: "Account", pages: ["profile", "billing"] },
+];
+/** Pages that share one row of the menu, in tab order. The row opens the first. */
+export const PAGE_GROUPS: Partial<Record<MenuRoom, readonly BriefRoomId[]>> = {
+  "needs-you": ["needs-you", "opportunities"],
+  memory: ["memory", "goals"],
+  settings: SETTINGS_GROUPS.flatMap(group => group.pages),
 };
+
+/** One row in the Agents list. Today the list holds the main agent only; named agents join it once they can be read and talked to. */
+export interface BriefAgentRow { id: string; name: string; tag?: string; preview: string; time?: string }
+/** The slice of the one existing conversation the sidebar reads. It never opens a second one. */
+export interface AgentThread {
+  current?: { messages: readonly { content: string; created_at: number }[]; turns: Record<string, { state: string }> } | null;
+  state?: { activeId: string | null };
+  status?: { pendingSends?: readonly { conversationId: string }[] };
+}
+export function messageTime(createdAt: number, now = Date.now()): string {
+  const at = new Date(createdAt < 1e12 ? createdAt * 1000 : createdAt), today = new Date(now);
+  return at.toDateString() === today.toDateString()
+    ? at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : at.toLocaleDateString([], { day: "numeric", month: "short" });
+}
+export function mainAgentRow(thread: AgentThread | null | undefined, now = Date.now()): BriefAgentRow {
+  const row = { id: "pillow", name: "Pillow", tag: "Main" };
+  const chat = thread?.current;
+  const working = !!chat && Object.values(chat.turns).some(turn => turn.state === "queued" || turn.state === "running")
+    || !!thread?.status?.pendingSends?.some(turn => turn.conversationId === thread.state?.activeId);
+  if (working) return { ...row, preview: "Working..." };
+  const last = chat?.messages[chat.messages.length - 1];
+  const text = last?.content.replace(/[#*_`>~|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+  return last && text ? { ...row, preview: text, time: messageTime(last.created_at, now) } : { ...row, preview: "Ready when you are" };
+}
+export const NAV_LABELS: Record<MenuRoom, string> = {
+  today: "Agents", workflows: "Workflows", opportunities: "Opportunities", "needs-you": "Inbox",
+  goals: "Goals", memory: "Memory", "connected-workspace": "Connections", authority: "Authority", settings: "Settings",
+};
+const PAGES_WITH_CHILDREN: readonly string[] = ["today", "workflows", "opportunities", "needs-you", "goals", "memory", "connected-workspace", "authority"];
 export function parentRoom(room: BriefRoomId): NavRoom | null {
   if (room === "workflow" || room.startsWith("workflow-") || room === "all-workflows") return "workflows";
   if (room === "completed-goals") return "goals";
   if (room === "memory-detail") return "memory";
-  return [...PRIMARY_NAV, ...DIRECTION_NAV, ...UTILITY_NAV].includes(room as NavRoom) ? room as NavRoom : null;
+  return PAGES_WITH_CHILDREN.includes(room) ? room as NavRoom : null;
+}
+/** The menu row a page belongs to, so the row stays marked on every page behind it. */
+export function menuRoom(room: BriefRoomId): MenuRoom | null {
+  const page = (parentRoom(room) ?? room) as BriefRoomId;
+  for (const row of Object.keys(PAGE_GROUPS) as MenuRoom[]) if (PAGE_GROUPS[row]!.includes(page)) return row;
+  return parentRoom(room);
+}
+/** The pages shown as tabs above this one, or null when it stands alone or is a detail page. */
+export function pageTabs(room: BriefRoomId): readonly BriefRoomId[] | null {
+  return Object.values(PAGE_GROUPS).find(pages => pages.includes(room)) ?? null;
+}
+/** A tab carries its page's own title, so the tab and the heading under it agree. */
+export function tabLabel(room: BriefRoomId, title: string | undefined): string {
+  return room === "settings" ? "General" : title?.trim() || room;
 }
 export function navigationRoute(room: BriefRoomId, current: BriefRoute): BriefRoute {
   // Clicking the selected destination is a no-op: never discard its selected object.

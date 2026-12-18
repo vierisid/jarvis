@@ -115,6 +115,8 @@ import { humanizePieceName } from "./workflow-summary";
 import { fetchFlowsForPicker, type FlowPickerEntry } from "./flow-picker-data";
 import { useListNav } from "./use-list-nav";
 import { useLibrary, type LibraryEntry as InstallableLibraryEntry } from "./useLibrary";
+import { choiceMatches, describeChoice, inGroups, StepChoiceRow } from "./WorkspaceLibrary";
+export type { InstallableLibraryEntry };
 import type { ConnectionMeta } from "./useConnections";
 import { useFlowRuns } from "./useFlowRuns";
 import type { FlowRun, FlowRunStatus } from "./useWorkflowsData";
@@ -125,6 +127,11 @@ import { isHumanInputStep } from "../../../../../src/workflows/runtime/human-inp
 import { CONTINUE_UNAVAILABLE_MESSAGE, NOT_APPROVAL_GATED_LABEL, NOT_APPROVAL_GATED_TOOLTIP, RETRY_UNAVAILABLE_MESSAGE, stepGatedCategory, stepNotApprovalGated } from "./approval-gate";
 import { plainActionName, plainPieceName } from "../../../../../src/workflows/pieces-library/plain-piece-name";
 import { accessibleText } from "./accessible-text";
+import { PanelEdge, usePanelWidth } from "../../../brief/components/panel-edge/PanelEdge";
+import { describeStepCard, estimateCardHeight, stepTitle, type StepTitles } from "./workspace-card";
+import { layoutWorkspace } from "./workspace-layout";
+import { AddStepAt, STEP_ICONS, WorkspaceStep } from "./WorkspaceStep";
+import { WorkspaceCanvasBars, showOpeningView } from "./WorkspaceCanvasBars";
 
 // Horizontal flow layout. Each step in the flattened chain advances the
 // cursor rightward by NODE_X_STEP; nested branches (loop body / router
@@ -140,7 +147,6 @@ export interface WorkflowEditorControls {
   save: () => Promise<void>;
   saving: boolean;
   discard: () => void;
-  arrange: () => void;
   selectSetupStep: (name: string) => void;
   message: { tone: "ok" | "warn"; text: string } | null;
 }
@@ -185,6 +191,10 @@ interface StepNodeData extends Record<string, unknown> {
   runError: string | null;
   /** ms duration for the step from the overlaid run, if recorded. */
   runDuration: number | null;
+  /** Labels of the required details that are still empty. */
+  needs?: string[];
+  /** What every step is called, so a card can name the step its words come from. */
+  titles?: StepTitles;
 }
 
 export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeader, onDirtyChange, reviewFirstStep = false, initialSelectedNodeId, readOnly = false }: WorkflowEditorProps): React.ReactElement {
@@ -301,11 +311,11 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
    * piece, Loop, If or Router, and have it already in the chain without a
    * mouse. Escape leaves the blank step where it is.
    */
-  const chooseForNewStep = useCallback((created: string | null): void => {
+  const chooseForNewStep = useCallback((created: string | null, at?: { x: number; y: number }): void => {
     if (!created) return;
     if (workspace) setSelectedStepName(created);
     else closePopover();
-    setLibraryPicker({ screen: popoverAnchor ?? { x: 100, y: 100 }, flow: { x: 0, y: 0 }, replaceStepName: created });
+    setLibraryPicker({ screen: at ?? popoverAnchor ?? { x: 100, y: 100 }, flow: { x: 0, y: 0 }, replaceStepName: created });
   }, [workspace, closePopover, popoverAnchor]);
 
   /**
@@ -462,12 +472,18 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
     return buildRunOverlay(run, names);
   }, [overlayRunId, runs.runs, editor.allSteps]);
 
+  const needsByStep = useMemo(() => {
+    const needs: Record<string, string[]> = {};
+    if (workspace) for (const gap of editor.validationGaps) (needs[gap.stepName] ??= []).push(gap.fieldLabel);
+    return needs;
+  }, [workspace, editor.validationGaps]);
+
   // Build the canonical graph from the chain. `baseNodes` reflects the
   // chain's authoritative order; React Flow needs an internal mutable copy
   // so dragged positions update visually without losing reactivity.
   const { nodes: baseNodes, edges } = useMemo(
-    () => buildGraph(editor.draftTrigger, editor.allSteps, editor.draftOrphans, selectedStepName, editor.catalog, editor.stepPositions, overlaySnapshots, workspace),
-    [editor.draftTrigger, editor.allSteps, editor.draftOrphans, selectedStepName, editor.catalog, editor.stepPositions, overlaySnapshots, workspace],
+    () => buildGraph(editor.draftTrigger, editor.allSteps, editor.draftOrphans, selectedStepName, editor.catalog, editor.stepPositions, overlaySnapshots, workspace, needsByStep),
+    [editor.draftTrigger, editor.allSteps, editor.draftOrphans, selectedStepName, editor.catalog, editor.stepPositions, overlaySnapshots, workspace, needsByStep],
   );
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<StepNodeData>>(baseNodes);
   // Sync incoming chain order changes back into React Flow's internal state.
@@ -502,8 +518,8 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
       // and makes the card taller than the default.
       const size = instance.getNode(target.id)?.measured;
       const left = target.position.x * view.zoom + view.x, top = target.position.y * view.zoom + view.y;
-      const right = left + (size?.width ?? 280) * view.zoom, bottom = top + (size?.height ?? 84) * view.zoom;
-      const margin = 40;
+      const right = left + (size?.width ?? (workspace ? 300 : 280)) * view.zoom, bottom = top + (size?.height ?? (workspace ? 140 : 84)) * view.zoom;
+      const margin = workspace ? 72 : 40;
       let { x, y } = view;
       if (left < margin) x += margin - left;
       else if (right > canvas.clientWidth - margin) x -= right - (canvas.clientWidth - margin);
@@ -511,7 +527,7 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
       else if (bottom > canvas.clientHeight - margin) y -= bottom - (canvas.clientHeight - margin);
       if (x !== view.x || y !== view.y) void instance.setViewport({ ...view, x, y }, { duration: 200 });
     });
-  }, [baseNodes]);
+  }, [baseNodes, workspace]);
 
   // Capture the ReactFlowInstance so right-click handlers can translate
   // the cursor's screen coordinates into the canvas's flow coordinates
@@ -534,8 +550,8 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
         let x = view.x+(nextWidth-width)/2, y = view.y+(nextHeight-height)/2;
         const selected = selectedNameRef.current ? instance.getNode(selectedNameRef.current) : undefined;
         if (selected) {
-          const cx=(selected.position.x+(selected.measured?.width ?? 280)/2)*view.zoom;
-          const cy=(selected.position.y+(selected.measured?.height ?? 84)/2)*view.zoom;
+          const cx=(selected.position.x+(selected.measured?.width ?? 300)/2)*view.zoom;
+          const cy=(selected.position.y+(selected.measured?.height ?? 140)/2)*view.zoom;
           // Very dense layouts may no longer contain the previous focal point.
           // Pan the same graph just enough to keep its selected object reachable.
           if (cx+x < 40 || cx+x > nextWidth-40) x=nextWidth/2-cx;
@@ -714,11 +730,13 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
       // a piece, an action or inputs is not swapped silently (its settings
       // would be lost): the control-flow step lands as a loose node instead.
       const replaceStepName = libraryPicker.replaceStepName ?? null;
+      // In the workspace the chosen step's settings open beside the canvas, ready to fill in.
+      const openAfterChoosing = (): void => { if (workspace) setPopoverAnchor((current) => current ?? { x: 0, y: 0 }); };
       if (entry.kind === "control-flow") {
         const replaced = !!replaceStepName && editor.replaceBlankStepWithControlFlow(replaceStepName, entry.controlType);
         if (!replaced) editor.createOrphanControlFlowStep(libraryPicker.flow, entry.controlType);
         closeLibraryPicker();
-        if (replaced && replaceStepName) focusNode(replaceStepName);
+        if (replaced && replaceStepName) { focusNode(replaceStepName); openAfterChoosing(); }
         return;
       }
       if (entry.kind === "piece-action") {
@@ -728,7 +746,7 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
           editor.createOrphanStep(libraryPicker.flow, entry.piece.name, entry.action.name);
         }
         closeLibraryPicker();
-        if (replaceStepName) focusNode(replaceStepName);
+        if (replaceStepName) { focusNode(replaceStepName); openAfterChoosing(); }
         return;
       }
       // piece-uninstalled: install, refresh, place.
@@ -801,7 +819,7 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
         }
       })();
     },
-    [editor, library, libraryPicker, closeLibraryPicker, focusNode, pendingInstall],
+    [editor, library, libraryPicker, closeLibraryPicker, focusNode, pendingInstall, workspace],
   );
 
   /**
@@ -855,10 +873,23 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
     [overlayRunId, runs.runs],
   );
 
+  /** A plus beside a card: the new step goes exactly there. */
+  const addStepAt = (name: string, handle: string, at: { x: number; y: number }): void => chooseForNewStep(
+    handle === "loop-body" ? editor.addStepToHead({ kind: "loop", parentName: name })
+      : handle.startsWith("branch:") ? editor.addStepToHead({ kind: "branch", parentName: name, branchName: handle.slice("branch:".length) })
+      : editor.insertStepAfter(name), at);
+  /** "Add step" follows the selected step, or the last step of the main path. */
+  const addStepTarget = (): string | null => {
+    if (selectedStep && popoverAnchor) return selectedStep.name;
+    let last = editor.draftTrigger;
+    while (last?.nextAction) last = last.nextAction;
+    return last?.name ?? null;
+  };
+
   return (
     <CurrentFlowIdContext.Provider value={flowId}>
     <div ref={rootRef} className={`wf-editor${workspace ? " wf-editor--workspace" : ""}`} role={workspace ? "region" : "dialog"} aria-modal={workspace ? undefined : true} aria-label={workspace ? "Workflow editor" : undefined} aria-labelledby={workspace ? undefined : "wf-editor-title"}>
-      {renderHeader ? renderHeader({ editor, selectSetupStep: name => { setSelectedStepName(name); setPopoverAnchor({ x: 0, y: 0 }); closeRunDetail(); }, saving:workspaceSaving, save: async () => { if(saveLock.current)return; saveLock.current=true;setWorkspaceSaving(true);try {await onSave();} finally {saveLock.current=false;setWorkspaceSaving(false);} }, discard: onDiscard, message: actionMessage, arrange: () => { editor.clearStepPositions(); window.requestAnimationFrame(() => rfInstanceRef.current?.fitView({ ...fitOptions, duration: 0 })); } }) : (
+      {renderHeader ? renderHeader({ editor, selectSetupStep: name => { setSelectedStepName(name); setPopoverAnchor({ x: 0, y: 0 }); closeRunDetail(); }, saving:workspaceSaving, save: async () => { if(saveLock.current)return; saveLock.current=true;setWorkspaceSaving(true);try {await onSave();} finally {saveLock.current=false;setWorkspaceSaving(false);} }, discard: onDiscard, message: actionMessage }) : (
       <header className="wf-editor__header">
         <div className="wf-editor__title">
           {editor.version ? (
@@ -1023,6 +1054,7 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
         ) : nodes.length === 0 ? (
           <div className="wf-editor__placeholder">This flow has no steps yet.</div>
         ) : (
+          <AddStepAt.Provider value={workspace && !readOnly ? addStepAt : null}>
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -1083,8 +1115,9 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
             onConnect={readOnly ? undefined : onConnect}
             isValidConnection={isValidConnection}
             onEdgeContextMenu={readOnly ? undefined : onEdgeContextMenu}
-            fitView
+            fitView={!workspace}
             fitViewOptions={fitOptions}
+            {...(workspace ? { minZoom: 0.2, maxZoom: 1.75, connectOnClick: false, proOptions: { hideAttribution: true } } : {})}
             // Distance (px) from the pointer at which a connection drag
             // snaps to the closest valid handle. The default of 20 forces
             // pixel-perfect drops on the handle dot; raising it to ~140
@@ -1103,9 +1136,29 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
             panOnDrag
             zoomOnScroll
           >
-            <Background gap={workspace ? 24 : 16} color={workspace ? "var(--brief-card-edge)" : undefined} />
-            <Controls showInteractive={false} fitViewOptions={fitOptions} />
+            {workspace ? (
+              <>
+                <Background gap={20} size={2} color="var(--wf-dot)" />
+                <WorkspaceCanvasBars
+                  canvas={canvasRef}
+                  readOnly={readOnly}
+                  undoLabel={editor.canUndo ? editor.undoLabel ?? "last change" : null}
+                  onUndo={() => editor.undo()}
+                  onArrange={() => {
+                    if (Object.keys(editor.stepPositions).length) editor.clearStepPositions();
+                    window.requestAnimationFrame(() => { if (rfInstanceRef.current) showOpeningView(rfInstanceRef.current, canvasRef.current, 200); });
+                  }}
+                  onAddStep={(at) => { const after = addStepTarget(); if (after) chooseForNewStep(editor.insertStepAfter(after), at); }}
+                />
+              </>
+            ) : (
+              <>
+                <Background gap={16} />
+                <Controls showInteractive={false} fitViewOptions={fitOptions} />
+              </>
+            )}
           </ReactFlow>
+          </AddStepAt.Provider>
         )}
       </section>
 
@@ -1250,6 +1303,7 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
           captured flow coords (Task 3 wires the drag-to-connect). */}
       {libraryPicker ? (
         <PieceLibraryPopover
+          workspace={workspace}
           anchor={libraryPicker.screen}
           catalog={editor.catalog}
           library={library.entries}
@@ -1538,6 +1592,7 @@ function EditableStepName({
 /* =========================================================== node settings popover */
 
 const POPOVER_WIDTH = 360;
+const INLINE_PANEL = { initial: 320, min: 280, max: 560 };
 const POPOVER_MARGIN = 12;
 
 /**
@@ -1768,14 +1823,16 @@ export function NodeSettingsPopover({
   );
 
   useEffect(() => { if (!open) setPickerActive(null); }, [open]);
+  const [inlineWidth, setInlineWidth] = usePanelWidth("step-settings", INLINE_PANEL);
   const panel = (
-        <div ref={ref} className={`wf-popover${inline ? " wf-popover--inline" : ""}`} role={inline ? "complementary" : "dialog"} aria-label="Step settings" aria-hidden={!open || undefined} inert={!open} data-open={open} style={inline ? undefined : { left: pos.left, top: pos.top, width: POPOVER_WIDTH }}>
+        <div ref={ref} className={`wf-popover${inline ? " wf-popover--inline" : ""}`} role={inline ? "complementary" : "dialog"} aria-label="Step settings" aria-hidden={!open || undefined} inert={!open} data-open={open} style={inline ? { "--wf-panel": `${inlineWidth}px` } as React.CSSProperties : { left: pos.left, top: pos.top, width: POPOVER_WIDTH }}>
           <button type="button" className="wf-popover__close" onClick={onClose} aria-label="Close settings"><Icon icon={X} size={14} /></button>
           <div className="wf-popover__body">{children}</div>
         </div>
   );
   return (
     <VariablePickerContext.Provider value={pickerHandle}>
+      {inline && open && <div className="wf-popover-edge"><PanelEdge label="Step settings width" side="left" width={inlineWidth} {...INLINE_PANEL} onResize={setInlineWidth} /></div>}
       {inline ? panel : portalToEditorHost(panel)}
       {pickerActive ? (
         <VariablePickerPanel
@@ -2540,7 +2597,7 @@ const LIBRARY_MAX_ROWS = 14;
  *                      after install the action list expands on re-open.
  *   control-flow       Engine-native LOOP_ON_ITEMS / IF / ROUTER block.
  */
-type LibraryEntry =
+export type LibraryEntry =
   | {
       kind: "piece-action";
       piece: PieceCatalogEntry;
@@ -2659,6 +2716,7 @@ function PieceLibraryPopover({
   library,
   managed,
   installingId,
+  workspace = false,
   onPick,
   onClose,
 }: {
@@ -2688,6 +2746,8 @@ function PieceLibraryPopover({
    * so a stray click can't fire a second pick mid-install.
    */
   installingId: string | null;
+  /** The workspace canvas shows plain groups instead of category tabs. */
+  workspace?: boolean;
   onPick: (entry: LibraryEntry) => void;
   onClose: () => void;
 }): React.ReactElement {
@@ -2732,8 +2792,9 @@ function PieceLibraryPopover({
   // reused across every entry so we don't pay for the per-iteration call.
   const rows = useMemo<LibraryEntry[]>(() => {
     const q = query.trim().toLowerCase();
+    if (workspace) return inGroups(entries.filter((e) => entryMatchesQuery(e, q) || choiceMatches(e, q)));
     return entries.filter((e) => inCategory(e, category) && entryMatchesQuery(e, q));
-  }, [entries, category, query]);
+  }, [entries, category, query, workspace]);
 
   // Reset the keyboard cursor when the result set changes so Enter always
   // targets a visible row.
@@ -2802,9 +2863,9 @@ function PieceLibraryPopover({
   return portalToEditorHost(
     <div
       ref={ref}
-      className="wf-library"
+      className={`wf-library${workspace ? " wf-library--steps" : ""}`}
       role="dialog"
-      aria-label="Add piece"
+      aria-label={workspace ? "Add a step" : "Add piece"}
       style={{ left: pos.left, top: pos.top, width: LIBRARY_WIDTH }}
       onKeyDown={onKeyDown}
     >
@@ -2812,14 +2873,14 @@ function PieceLibraryPopover({
         <input
           ref={inputRef}
           type="text"
-          placeholder="Search pieces..."
+          placeholder={workspace ? "Search steps and apps" : "Search pieces..."}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          aria-label="Filter pieces by name or description"
+          aria-label={workspace ? "Search steps and apps" : "Filter pieces by name or description"}
         />
-        <BriefIconButton label="Close node chooser" icon={<X />} disabled={!!installingId} onClick={onClose} />
+        <BriefIconButton label={workspace ? "Close" : "Close node chooser"} icon={<X />} disabled={!!installingId} onClick={onClose} />
       </div>
-      <div className="wf-library__categories" role="tablist" aria-label="Category">
+      {!workspace && <div className="wf-library__categories" role="tablist" aria-label="Category">
         {CATEGORY_ORDER.map((c) => (
           <button
             key={c}
@@ -2832,7 +2893,7 @@ function PieceLibraryPopover({
             {CATEGORY_LABEL[c]}
           </button>
         ))}
-      </div>
+      </div>}
       {/* If the catalog is empty (route returned []), surface a banner so
           the user understands the cause rather than just seeing the two
           built-in control-flow entries. Almost always means engine
@@ -2855,7 +2916,7 @@ function PieceLibraryPopover({
       ) : (
         <ul
           className="wf-library__list"
-          style={{ maxHeight: `calc(${LIBRARY_MAX_ROWS} * 44px)` }}
+          style={{ maxHeight: workspace ? undefined : `calc(${LIBRARY_MAX_ROWS} * 44px)` }}
           role="listbox"
         >
           {rows.map((entry, i) => {
@@ -2868,8 +2929,11 @@ function PieceLibraryPopover({
             // The installing row keeps its visual treatment (spinner +
             // active highlight); others fade to indicate they're paused.
             const lockedByInstall = installingId !== null && !isInstallingThis;
+            const group = workspace ? describeChoice(entry).group : "";
+            const opensGroup = workspace && (i === 0 || describeChoice(rows[i - 1]!).group !== group);
             return (
               <li key={entryKey(entry)}>
+                {opensGroup && <span className="wf-choice__group">{group}</span>}
                 <button
                   type="button"
                   role="option"
@@ -2884,7 +2948,7 @@ function PieceLibraryPopover({
                     if (!lockedByInstall) setActiveIdx(i);
                   }}
                 >
-                  <LibraryRowContent entry={entry} installing={isInstallingThis} />
+                  {workspace ? <StepChoiceRow entry={entry} installing={isInstallingThis} /> : <LibraryRowContent entry={entry} installing={isInstallingThis} />}
                 </button>
               </li>
             );
@@ -3136,10 +3200,17 @@ function buildGraph(
    * overlaid; populated drives per-node status pips + border tinting.
    */
   overlay: Record<string, CanvasStepSnapshot>,
-  vertical = false,
+  /** The workspace canvas: its own spacing, curved links, and path names on the cards instead of on the links. */
+  workspace = false,
+  needsByStep: Record<string, string[]> = {},
 ): { nodes: Node<StepNodeData>[]; edges: Edge[] } {
-  const orient = (p: {x:number;y:number}) => vertical ? {x:(p.y - NODE_Y_BASE) * 2.4, y:p.x * 0.5 + NODE_Y_BASE} : p;
-  const autoPositions = computeAutoLayout(trigger);
+  const titles: StepTitles = workspace
+    ? Object.fromEntries([...steps, ...orphans.flatMap((o) => flattenSteps(o.node))].map(({ step }) => [step.name, stepTitle(step)]))
+    : {};
+  const autoLayout = (root: FlowStepNode | null) => workspace
+    ? layoutWorkspace(root, (step) => estimateCardHeight(describeStepCard(step, catalog, titles), needsByStep[step.name] ?? []))
+    : computeAutoLayout(root);
+  const autoPositions = autoLayout(trigger);
   const buildNodeData = (
     step: FlowStepNode,
     depth: number,
@@ -3169,6 +3240,8 @@ function buildGraph(
       runStatus: overlay[step.name]?.status ?? null,
       runError: overlay[step.name]?.errorMessage ?? null,
       runDuration: overlay[step.name]?.duration ?? null,
+      needs: needsByStep[step.name] ?? [],
+      titles,
     };
   };
 
@@ -3181,7 +3254,7 @@ function buildGraph(
     // distribute their branches above/below rather than stacking.
     const saved = stepPositions[step.name];
     const auto = autoPositions[step.name];
-    const position = saved ?? orient(auto ?? { x: 0, y: NODE_Y_BASE });
+    const position = saved ?? auto ?? { x: 0, y: NODE_Y_BASE };
     return {
       id: step.name,
       type: "stepNode",
@@ -3189,8 +3262,8 @@ function buildGraph(
       // Tell xyflow the natural side for each default handle so smoothstep
       // edges route horizontally even before we render explicit <Handle/>
       // components (Task 2).
-      sourcePosition: vertical ? Position.Bottom : Position.Right,
-      targetPosition: vertical ? Position.Top : Position.Left,
+      sourcePosition: Position.Right,
+      targetPosition: Position.Left,
       // Tree steps always have a parent (the trigger or a predecessor)
       // so targetIsFree=false -- new drops are rejected.
       data: buildNodeData(step, entry.depth, entry.branchName, false, false),
@@ -3209,15 +3282,15 @@ function buildGraph(
   // tree edges via the unified `allFlatEntries` list.
   for (const o of orphans) {
     const subFlat = flattenSteps(o.node);
-    const subAuto = computeAutoLayout(o.node);
+    const subAuto = autoLayout(o.node);
     // computeAutoLayout sets the root at NODE_Y_BASE. We want the head
     // to land at the orphan entry's stored (x, y), so translate the
     // whole subtree by (orphan.x - subAuto[head].x, orphan.y - subAuto[head].y).
-    const headAuto = orient(subAuto[o.node.name] ?? { x: 0, y: NODE_Y_BASE });
+    const headAuto = subAuto[o.node.name] ?? { x: 0, y: NODE_Y_BASE };
     for (const entry of subFlat) {
       const step = entry.step;
       const isHead = step.name === o.node.name;
-      const auto = orient(subAuto[step.name] ?? { x: 0, y: NODE_Y_BASE });
+      const auto = subAuto[step.name] ?? { x: 0, y: NODE_Y_BASE };
       const saved = stepPositions[step.name];
       const position = saved ?? {
         x: o.x + (auto.x - headAuto.x),
@@ -3227,8 +3300,8 @@ function buildGraph(
         id: step.name,
         type: "stepNode",
         position,
-        sourcePosition: vertical ? Position.Bottom : Position.Right,
-        targetPosition: vertical ? Position.Top : Position.Left,
+        sourcePosition: Position.Right,
+        targetPosition: Position.Left,
         // Only the head has no parent -- internal orphan steps are wired
         // to the preceding orphan step and should reject new drops on
         // their target handle. Both render with the orphan styling.
@@ -3265,7 +3338,7 @@ function buildGraph(
         target: step.nextAction.name,
         sourceHandle: "out",
         targetHandle: "in",
-        type: "smoothstep",
+        type: workspace ? "default" : "smoothstep",
         className: "wf-edge",
       });
     }
@@ -3276,8 +3349,8 @@ function buildGraph(
         target: step.firstLoopAction.name,
         sourceHandle: "loop-body",
         targetHandle: "in",
-        type: "smoothstep",
-        label: "iterates",
+        type: workspace ? "default" : "smoothstep",
+        label: workspace ? undefined : "iterates",
         className: "wf-edge wf-edge--branch",
       });
     }
@@ -3293,8 +3366,8 @@ function buildGraph(
           target: child.name,
           sourceHandle: `branch:${bName}`,
           targetHandle: "in",
-          type: "smoothstep",
-          label: bName,
+          type: workspace ? "default" : "smoothstep",
+          label: workspace ? undefined : bName,
           className: "wf-edge wf-edge--branch",
         });
       }
@@ -3321,8 +3394,10 @@ export function StepNode({ data }: NodeProps): React.ReactElement {
     runStatus,
     runError,
     runDuration,
+    titles,
   } = data as StepNodeData;
   const isTrigger = step.type === "PIECE_TRIGGER" || step.type === "EMPTY";
+  const card = useMemo(() => (workspace ? describeStepCard(step, catalog, titles) : null), [workspace, step, catalog, titles]);
   const isLoop = step.type === "LOOP_ON_ITEMS";
   const isRouter = step.type === "ROUTER";
   const piece = catalog.find((p) => p.name === step.settings?.pieceName);
@@ -3353,10 +3428,7 @@ export function StepNode({ data }: NodeProps): React.ReactElement {
     kindLabel = routerKind === "if" ? "If" : "Router";
     kindTone = "warn";
   }
-  else if (workspace && step.settings?.pieceName === '@jarvispieces/piece-jarvis-agent') { kindLabel = 'AI judgment'; kindTone = 'accent'; }
-  // A plain piece step needs no label in the workspace: "Programmed" only meant
-  // "not an AI step", which is not something a person is choosing between.
-  else { kindLabel = workspace ? null : 'Action'; }
+  else { kindLabel = 'Action'; }
 
   // ROUTER branches feed the right-edge source handles. The handle id
   // encodes the branch name so onConnect can route a connection straight
@@ -3430,6 +3502,26 @@ export function StepNode({ data }: NodeProps): React.ReactElement {
     return parts.join(" ");
   })();
 
+  if (card) {
+    return (
+      <WorkspaceStep
+        stepName={step.name}
+        card={card}
+        isTrigger={isTrigger}
+        isOrphan={isOrphan}
+        targetIsFree={targetIsFree}
+        selected={selected}
+        // A new step already says "Choose what this step does".
+        needs={card.icon === "empty" ? [] : (data as StepNodeData).needs ?? []}
+        used={(id) => id === "out" ? outConnected : id === "loop-body" ? loopBodyConnected : !!branchConnected[id.slice("branch:".length)]}
+        runStatus={runStatus}
+        runTitle={runPipTitle}
+        authority={notApprovalGated
+          ? { label: NOT_APPROVAL_GATED_LABEL, tooltip: NOT_APPROVAL_GATED_TOOLTIP, ungated: true }
+          : gated ? { ...gated, ungated: false } : null}
+      />
+    );
+  }
   return (
     <div
       className={`wf-node ${selected ? "wf-node--selected" : ""} ${isUnconfigured ? "wf-node--unconfigured" : ""} ${depth > 0 ? "wf-node--nested" : ""} ${isOrphan ? "wf-node--orphan" : ""} ${runStatus ? `wf-node--run-${runStatus}` : ""}`}
@@ -3440,7 +3532,7 @@ export function StepNode({ data }: NodeProps): React.ReactElement {
       {!isTrigger ? (
         <Handle
           type="target"
-          position={workspace ? Position.Top : Position.Left}
+          position={Position.Left}
           id="in"
           className="wf-handle wf-handle--target"
           isConnectableEnd={targetIsFree}
@@ -3458,10 +3550,10 @@ export function StepNode({ data }: NodeProps): React.ReactElement {
           <Handle
             key={h.id}
             type="source"
-            position={workspace ? Position.Bottom : Position.Right}
+            position={Position.Right}
             id={h.id}
             className={`wf-handle wf-handle--source ${h.used ? "wf-handle--used" : ""}`}
-            style={workspace ? {left: `${pct}%`} : {top: `${pct}%`}}
+            style={{ top: `${pct}%` }}
             isConnectableStart={!h.used}
             isConnectableEnd={false}
             title={h.title}
@@ -3471,7 +3563,6 @@ export function StepNode({ data }: NodeProps): React.ReactElement {
 
       {branchName ? <div className="wf-node__branch-label">branch: {branchName}</div> : null}
       <div className="wf-node__head">
-        {workspace && <NodeIdentityIcon step={step}/>}
         {kindLabel ? <Chip tone={kindTone} dot={false}>{kindLabel}</Chip> : null}
         <span className="wf-node__name">{step.displayName ?? step.name}</span>
         {runPipTitle ? (
@@ -3524,11 +3615,6 @@ export function StepNode({ data }: NodeProps): React.ReactElement {
       </div>
     </div>
   );
-}
-
-function NodeIdentityIcon({step}: {step:FlowStepNode}) {
-  const glyph = step.type === "EMPTY" || step.type === "PIECE_TRIGGER" ? Calendar : step.type === "ROUTER" ? GitBranch : step.type === "LOOP_ON_ITEMS" ? Repeat2 : step.settings?.pieceName === '@jarvispieces/piece-jarvis-agent' ? Eye : Box;
-  return <span className="wf-node-identity"><Icon icon={glyph} size={17}/></span>;
 }
 
 /* =========================================================== properties */
@@ -3767,7 +3853,7 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.ReactElement
       ) : null}
 
       {step.type === "CODE" && <CodeStepFields step={step} readOnly={props.readOnly} onChange={props.onSetSourceCode} />}
-      {props.workspace && step.type === "PIECE" && !piece && <Button onClick={props.onChoosePiece}>Choose a node</Button>}
+      {props.workspace && step.type === "PIECE" && !piece && <Button onClick={props.onChoosePiece}>Choose what it does</Button>}
       {detectedTriggerKind === "other" ? (
         <p className="wf-props__hint">
           This trigger uses a custom piece
@@ -3841,7 +3927,8 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.ReactElement
       </div>}
       {meetingAccounts.length ? <MeetingAccountPickers fields={meetingAccounts} connections={connections} input={formInput} onSetInput={onSetInput} /> : null}
 
-      {!isLoop && !isRouter ? (
+      {/* A new step has nothing to fill in until it is chosen. Values already there stay in view. */}
+      {!isLoop && !isRouter && !(props.workspace && step.type === "PIECE" && !step.settings?.pieceName && inputEntries.length === 0) ? (
         <div className="wf-props__inputs">
           {/* No "Inputs" section title: the panel only has one
               configurable block for a piece (the inputs themselves) plus
@@ -3888,15 +3975,16 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.ReactElement
       <div className="wf-props__divider" />
 
       <div className="wf-props__step-actions">
-        <Button variant="ghost" size="sm" onClick={onAddStepAfter} title="Insert a new action after this step">
+        {/* The canvas has "Add step" and the plus buttons; a third way in here would only be one more button. */}
+        {!props.workspace && <Button variant="ghost" size="sm" onClick={onAddStepAfter} title="Insert a new action after this step">
           <Icon icon={Plus} size={12} /> {hasNextAction ? "Insert step after" : "Add next step"}
-        </Button>
+        </Button>}
         {!isTriggerStep ? (
           <Button variant="danger" size="sm" onClick={onDelete} title="Remove this step from the chain">
             <Icon icon={Trash2} size={12} /> Delete step
           </Button>
         ) : null}
-        {!isTopLevel ? (
+        {!isTopLevel && !props.workspace ? (
           <p className="wf-props__hint">
             Inside a {scopeLabel(props.containerKind)}. New steps insert next to this one in the same sub-chain.
           </p>
@@ -3938,18 +4026,20 @@ export function PropertiesPanel(props: PropertiesPanelProps): React.ReactElement
     </>
   );
 
+  const stepCard = props.workspace ? describeStepCard(step, props.catalog) : null;
+  const StepGlyph = STEP_ICONS[stepCard?.icon ?? "app"];
   return (
     <div className="wf-props">
       <header className="wf-props__header">
-        {props.workspace && <NodeIdentityIcon step={step}/>}
+        {stepCard && <span className="wf-node-identity"><StepGlyph size={16} strokeWidth={1.65} aria-hidden="true"/></span>}
         {props.readOnly ? <h3>{step.displayName ?? step.name}</h3> : <EditableStepName
           name={step.displayName ?? step.name}
           fallback={step.name}
           onCommit={onSetDisplayName}
         />}
-        <p>
+        {stepCard ? stepCard.icon !== "empty" && <p>{stepCard.kind}</p> : <p>
           <code>{step.name}</code> · {isTrigger ? (isManual ? "Manual trigger" : "Trigger") : isLoop ? "Loop" : isRouter ? "Router" : step.type === "CODE" ? "Code" : "Action"}
-        </p>
+        </p>}
       </header>
 
       {props.workspace ? (

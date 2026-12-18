@@ -8,7 +8,7 @@ import {
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { Root } from "react-dom/client";
-import { useTheme } from "./useTheme";
+import { useTheme, useThemeChoice } from "./useTheme";
 let React: typeof import("react"),
   createRoot: typeof import("react-dom/client").createRoot;
 let root: Root,
@@ -214,4 +214,21 @@ test("storage denial still changes in-memory appearance", async () => {
   } finally {
     localStorage.setItem = original;
   }
+});
+test("System stores nothing and follows the computer as it changes; a choice stops following", async () => {
+  const original = window.matchMedia; let dark = true; const listeners = new Set<() => void>();
+  window.matchMedia = (() => ({ get matches() { return dark; }, addEventListener: (_: string, f: () => void) => listeners.add(f),
+    removeEventListener: (_: string, f: () => void) => listeners.delete(f) })) as never;
+  let choose!: (next: "light" | "dark" | "system") => void, choice = "";
+  function Choice() { [choice, choose] = useThemeChoice(); return null; }
+  try {
+    await React.act(async () => root.render(<Choice />));
+    const flip = (value: boolean) => React.act(async () => { dark = value; listeners.forEach(f => f()); });
+    await React.act(async () => choose("system"));
+    expect(choice).toBe("system"); expect(localStorage.getItem("jarvis-theme")).toBeNull(); expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    await flip(false); expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    await React.act(async () => choose("light")); await flip(true);
+    expect(choice).toBe("light"); expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    await React.act(async () => root.render(null)); expect(listeners.size).toBe(0);
+  } finally { window.matchMedia = original; }
 });

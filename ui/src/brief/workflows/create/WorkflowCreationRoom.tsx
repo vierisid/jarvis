@@ -27,8 +27,8 @@ export interface WorkflowCreationBinding {
 export function WorkflowCreationRoom({ shell, binding, reducedMotion }: {
   shell: BriefShellPort; binding?: WorkflowCreationBinding; reducedMotion?: boolean;
 }) {
-  if (!binding || binding.controller.source !== (shell.mode === "live" ? "live" : "fixture")) return <section className="brief-workflow-creation">
-    <h1 className="brief-type-room-title">Create your workflow</h1><p className="brief-workflow-notice" role="status">Workflow creation is unavailable.</p>
+  if (!binding || binding.controller.source !== (shell.mode === "live" ? "live" : "fixture")) return <section className="brief-page brief-workflow-creation">
+    <header className="brief-page-head"><h1>Create your workflow</h1></header><p className="brief-workflow-notice" role="status">Workflow creation is unavailable.</p>
   </section>;
   return <BoundCreation key={binding.controller.scopeId} shell={shell} binding={binding} reducedMotion={reducedMotion} />;
 }
@@ -79,9 +79,9 @@ function BoundCreation({ shell, binding, reducedMotion }: { shell: BriefShellPor
     : unresolved ? job?.state === "running" ? "Building and checking your workflow…" : "Waiting to prepare your workflow…"
     : job?.state === "draft_ready" ? "Your draft is ready. It has not been enabled or run."
     : job?.blocker?.message ?? (job?.state === "cancelled" ? "Creation cancelled. Your prompt is kept." : job?.state === "failed" || job?.state === "blocked" ? "Could not prepare this workflow. Your prompt is kept; revise it or send again." : ""));
-  return <div ref={element} className="brief-workflow-creation">
+  return <div ref={element} className="brief-page brief-workflow-creation">
     <section className="brief-workflow-create-group" aria-labelledby="brief-workflow-create-title">
-      <h1 id="brief-workflow-create-title" className="brief-type-room-title">Create your workflow</h1>
+      <header className="brief-page-head"><h1 id="brief-workflow-create-title">Create your workflow</h1></header>
       <ConversationComposer mode={shell.mode} reducedMotion={reducedMotion} label="Workflow prompt" placeholder="Describe the work you want to automate…"
         suggestions={WORKFLOW_SUGGESTIONS} sendingLabel="Preparing your workflow…" suggestionsLabel="Workflow suggestions"
         ingredients={ingredients.length ? <IngredientChips selected={ingredients} onChange={controller.setIngredients}/> : undefined}

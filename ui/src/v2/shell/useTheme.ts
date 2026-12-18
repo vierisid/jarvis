@@ -4,6 +4,10 @@ import { useSyncExternalStore } from "react";
 export type Theme = "light" | "dark";
 const KEY = "jarvis-theme";
 const CHANGE = "jarvis-theme-change";
+/** What a person picks. "system" is the absence of a stored choice, which the before-paint bootstrap already reads that way. */
+export type ThemeChoice = Theme | "system";
+/** The choice while storage is inaccessible; otherwise storage is the only record. */
+let unsaved: ThemeChoice | null = null;
 const valid = (value: unknown): value is Theme =>
   value === "light" || value === "dark";
 function currentTheme(): Theme {
@@ -18,6 +22,26 @@ function systemTheme(): Theme {
     ? "dark"
     : "light";
 }
+function currentChoice(): ThemeChoice {
+  if (unsaved) return unsaved;
+  try {
+    const stored = window.localStorage.getItem(KEY);
+    return valid(stored) ? stored : "system";
+  } catch {
+    return currentTheme();
+  }
+}
+function setThemeChoice(next: ThemeChoice) {
+  if (next !== "system") return setTheme(next);
+  document.documentElement.setAttribute("data-theme", systemTheme());
+  try {
+    localStorage.removeItem(KEY);
+    unsaved = null;
+  } catch {
+    unsaved = "system";
+  }
+  window.dispatchEvent(new Event(CHANGE));
+}
 function setTheme(next?: Theme) {
   if (typeof document === "undefined") return;
   const theme = next ?? (currentTheme() === "dark" ? "light" : "dark");
@@ -25,8 +49,10 @@ function setTheme(next?: Theme) {
   document.documentElement.setAttribute("data-theme", theme);
   try {
     localStorage.setItem(KEY, theme);
+    unsaved = null;
   } catch {
     /* In-memory appearance still works. */
+    unsaved = theme;
   }
   window.dispatchEvent(new Event(CHANGE));
 }
@@ -50,6 +76,16 @@ function subscribe(changed: () => void) {
     );
     changed();
   };
+  // Without a choice of its own the page follows the computer as it changes, not only at the next load.
+  const system = typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
+  const follow = () => {
+    if (currentChoice() !== "system") return;
+    document.documentElement.setAttribute("data-theme", systemTheme());
+    changed();
+  };
+  system?.addEventListener?.("change", follow);
   const observer = new MutationObserver(changed);
   observer.observe(document.documentElement, {
     attributes: true,
@@ -59,6 +95,7 @@ function subscribe(changed: () => void) {
   window.addEventListener("storage", storage);
   return () => {
     observer.disconnect();
+    system?.removeEventListener?.("change", follow);
     window.removeEventListener(CHANGE, changed);
     window.removeEventListener("storage", storage);
   };
@@ -68,5 +105,12 @@ export function useTheme(): [Theme, (next?: Theme) => void] {
   return [
     useSyncExternalStore(subscribe, currentTheme, () => "light"),
     setTheme,
+  ];
+}
+/** Light, dark or the computer's own, for the appearance menu. */
+export function useThemeChoice(): [ThemeChoice, (next: ThemeChoice) => void] {
+  return [
+    useSyncExternalStore(subscribe, currentChoice, () => "system"),
+    setThemeChoice,
   ];
 }

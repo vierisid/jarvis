@@ -13,7 +13,8 @@
 .on-pebble-tour__stage { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
 .on-pebble-tour__unavailable { margin: auto; padding: 24px; color: var(--on-pt-muted); }
 .on-pebble-tour__dock { position: absolute; left: 36px; bottom: 36px; width: min(648px, calc(100% - 144px)); z-index: 5; }
-.on-pebble-tour[data-open="true"] .on-pebble-tour__dock { width: min(648px, calc(100% - 536px)); }
+/* The open chat fills the page down to its message box, so the card gets a row of its own below it. */
+.on-pebble-tour[data-open="true"] .on-pebble-tour__dock { position: relative; left: auto; bottom: auto; width: auto; margin: 0 18px 18px; flex: none; max-height: 55%; overflow: auto; }
 .on-pebble-tour__card {
   background: var(--on-pt-surface); border: 2px solid var(--on-pt-focus); border-radius: 18px 0 18px 18px;
   padding: 24px; box-shadow: 0 10px 30px #2635451a; color: var(--on-pt-ink);

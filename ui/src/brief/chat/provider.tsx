@@ -74,6 +74,8 @@ export function BriefConversationProvider({ enabled = false, chatVisible = false
   const thread = useBriefLiveThread(client, enabled, chatVisible, reconciliation);
   return <BriefChatContext.Provider value={thread}>{children}</BriefChatContext.Provider>;
 }
+/** For chrome that also renders without a conversation (previews, tests). Never opens one. */
+export function useOptionalBriefConversation() { return useContext(BriefChatContext); }
 export function useBriefConversation() {
   const value = useContext(BriefChatContext);
   if (!value) throw new Error('Mount BriefConversationProvider once above the Brief workspace.');

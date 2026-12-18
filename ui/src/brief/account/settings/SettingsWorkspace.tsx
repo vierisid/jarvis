@@ -5,14 +5,22 @@ import React, {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { ArrowRight } from "lucide-react";
+import {
+  ChevronRight,
+  Mic,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Volume2,
+  type LucideIcon,
+} from "lucide-react";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
 import type { BriefRoomModule, BriefShellPort } from "../../contracts";
 import { BriefButton, BriefSelect } from "../../components/controls";
-import { AppearanceSelector } from "./AppearanceSelector";
 import { RunHistoryRetention } from "./RunHistoryRetention";
 import { SettingsController, type SettingsState } from "./controller";
 import type { SettingsDestination } from "./model";
+import "../account.css";
 import "./settings.css";
 export interface SettingsBinding {
   controller: SettingsController;
@@ -66,9 +74,13 @@ export function SettingsWorkspace({
   }, [allowed, binding?.controller]);
   if (!allowed || !binding)
     return (
-      <section className="brief-settings">
-        <h1 className="brief-type-room-title">Settings</h1>
-        <p role="status">Settings are unavailable here.</p>
+      <section className="brief-page brief-account brief-settings">
+        <header className="brief-page-head">
+          <h1>General</h1>
+        </header>
+        <p role="status" className="brief-page-empty">
+          Settings are unavailable here.
+        </p>
       </section>
     );
   return (
@@ -154,50 +166,56 @@ function SettingsBody({
     value = controller.value(),
     pending = state.phase === "saving";
   const retry = ["unknown", "error"].includes(state.phase);
+  // The page reads its own settings every few seconds. A button to do it appears only when something stopped it.
+  const settled = state.availability === "ready" && state.draft === null && !state.message && !state.actionMessage && !retry && !pending;
+  const quiet = settled && controller.canWrite && !showSpokenVoice;
   const ai = aiRow(state.ai, data?.setup.deployment === "hosted");
   const link = (
     destination: SettingsDestination,
     label: string,
     description: string,
+    Icon: LucideIcon,
   ) => (
     <button
       type="button"
-      className="brief-settings-destination"
+      className="brief-row brief-settings-destination"
       disabled={
         !controller.destinations[destination] || state.replay === "pending"
       }
       onClick={() => void controller.navigate(destination)}
     >
-      <span>
-        <strong>{label}</strong>
-        <small>
+      <Icon aria-hidden="true" />
+      <span className="brief-row-copy">
+        <strong className="brief-row-title">{label}</strong>
+        <small className="brief-row-sub">
           {description}
           {!controller.destinations[destination] && " · Unavailable here"}
         </small>
       </span>
-      <ArrowRight size={17} aria-hidden="true" />
+      <ChevronRight aria-hidden="true" />
     </button>
   );
   return (
     <section
-      className="brief-settings"
+      className="brief-page brief-account brief-settings"
       aria-busy={state.availability === "loading"}
     >
-      <header>
-        <h1 className="brief-type-room-title">Settings</h1>
-        <AppearanceSelector />
+      <header className="brief-page-head">
+        <h1>General</h1>
       </header>
-      <section aria-labelledby={`${id}-ai`}>
-        <h2 id={`${id}-ai`}>AI provider</h2>
-        <div className="brief-settings-row">
-          <div>
-            <h3>{ai.title}</h3>
-            <p id={`${id}-ai-status`} role={ai.warn ? "alert" : undefined}>
+      <section className="brief-group" aria-labelledby={`${id}-ai`}>
+        <h2 className="brief-group-label" id={`${id}-ai`}>AI provider</h2>
+        <div className="brief-list"><div className="brief-row">
+          <Sparkles aria-hidden="true" />
+          <div className="brief-row-copy">
+            <h3 className="brief-row-title">{ai.title}</h3>
+            <p className="brief-row-sub" id={`${id}-ai-status`} role={ai.warn ? "alert" : undefined}>
               {ai.text}
             </p>
           </div>
           {ai.action && (
             <BriefButton
+              className="brief-act"
               variant="text"
               disabled={!controller.destinations.credentials}
               aria-describedby={`${id}-ai-status`}
@@ -206,21 +224,20 @@ function SettingsBody({
               {ai.action}
             </BriefButton>
           )}
-        </div>
+        </div></div>
       </section>
-      <section aria-labelledby={`${id}-permissions`}>
-        <h2 id={`${id}-permissions`}>Permissions and approvals</h2>
-        {link("authority", "Authority", "What Pillow may do and when it asks")}
-      </section>
-      <section aria-labelledby={`${id}-conversation`}>
-        <h2 id={`${id}-conversation`}>Conversation</h2>
+      <section className="brief-group" aria-labelledby={`${id}-conversation`} data-bare={showSpokenVoice ? undefined : true} data-quiet={quiet || undefined}>
+        <h2 className="brief-group-label" id={`${id}-conversation`}>Conversation</h2>
+        <div className="brief-list">
         {showSpokenVoice && (
-        <div className="brief-settings-row">
-          <div>
-            <h3>Natural realtime voice</h3>
-            <p>Live conversation voice is managed separately.</p>
+        <div className="brief-row">
+          <Mic aria-hidden="true" />
+          <div className="brief-row-copy">
+            <h3 className="brief-row-title">Natural realtime voice</h3>
+            <p className="brief-row-sub">Live conversation voice is managed separately.</p>
           </div>
           <BriefButton
+              className="brief-act"
             variant="text"
             disabled={!controller.destinations["voice-settings"]}
             onClick={() => void controller.navigate("voice-settings")}
@@ -230,10 +247,11 @@ function SettingsBody({
         </div>
         )}
         {showSpokenVoice && (
-        <div className="brief-settings-row brief-settings-voice">
-          <div>
-            <h3>Voice</h3>
-            <p>
+        <div className="brief-row brief-settings-voice">
+          <Volume2 aria-hidden="true" />
+          <div className="brief-row-copy">
+            <h3 className="brief-row-title">Voice</h3>
+            <p className="brief-row-sub">
               {voice?.state === "editable"
                 ? voice.enabled
                   ? "Voice for spoken responses."
@@ -267,7 +285,7 @@ function SettingsBody({
           </BriefSelect>
         </div>
         )}
-        <div className="brief-settings-feedback">
+        <div className="brief-row brief-settings-feedback">
           <p id={`${id}-voice-status`} role="status" aria-live="polite">
             {state.availability === "loading"
               ? "Loading settings…"
@@ -277,7 +295,8 @@ function SettingsBody({
                   (!controller.canWrite ? "Read-only settings." : "")}
           </p>
           <div>
-            <BriefButton
+            {!settled && <BriefButton
+              className="brief-act" data-kind="plain"
               variant="text"
               disabled={pending || state.reading}
               onClick={() => void controller.refresh(state.draft !== null)}
@@ -285,12 +304,15 @@ function SettingsBody({
               {state.draft !== null
                 ? "Discard change and reload"
                 : "Refresh settings"}
-            </BriefButton>
+            </BriefButton>}
             <BriefButton
               variant="primary"
               className={
-                !retry && !pending ? "brief-settings-retry-hidden" : ""
+                !retry && !pending
+                  ? "brief-act brief-settings-retry-hidden"
+                  : "brief-act"
               }
+              data-kind="primary"
               aria-hidden={!retry && !pending}
               tabIndex={!retry && !pending ? -1 : undefined}
               disabled={!controller.editable() || !retry}
@@ -301,25 +323,29 @@ function SettingsBody({
             </BriefButton>
           </div>
         </div>
+        </div>
       </section>
-      <section aria-labelledby={`${id}-workspace`}>
-        <h2 id={`${id}-workspace`}>Workspace controls</h2>
-        {link("connections", "Connected workspace", "Devices & services")}
+      <section className="brief-group" aria-labelledby={`${id}-workspace`}>
+        <h2 className="brief-group-label" id={`${id}-workspace`}>Workspace</h2>
+        <div className="brief-list">
         {link(
           "advanced-settings",
           "Advanced settings",
           data?.setup.deployment === "hosted"
             ? "Provider setup is managed by your hosted service."
             : data?.setup.deployment === "self_hosted"
-              ? "Local configuration & support"
-              : "Configuration & support",
+              ? "Local setup and support"
+              : "Setup and support",
+          SlidersHorizontal,
         )}
-        <div className="brief-settings-row">
-          <div>
-            <h3>Replay the tutorial</h3>
-            <p>Your profile and provider setup stay unchanged.</p>
+        <div className="brief-row">
+          <RotateCcw aria-hidden="true" />
+          <div className="brief-row-copy">
+            <h3 className="brief-row-title">Replay the tutorial</h3>
+            <p className="brief-row-sub">Your profile and provider setup stay unchanged.</p>
           </div>
           <BriefButton
+              className="brief-act"
             disabled={
               !controller.canWrite ||
               !controller.canReplayTutorial ||
@@ -334,10 +360,11 @@ function SettingsBody({
             Replay
           </BriefButton>
         </div>
+        </div>
         <p
           role="status"
           aria-live="polite"
-          className="brief-settings-action-status"
+          className="brief-page-note brief-settings-action-status"
         >
           {state.actionMessage ||
             (!controller.canReplayTutorial
@@ -348,7 +375,7 @@ function SettingsBody({
       {controller.source === "live" && <RunHistoryRetention />}
       <dialog
         ref={dialog}
-        className="brief-settings-dialog"
+        className="brief-account-dialog"
         aria-labelledby={`${id}-replay-title`}
         onCancel={(e) => {
           e.preventDefault();
@@ -362,6 +389,7 @@ function SettingsBody({
         </p>
         <div>
           <BriefButton
+              className="brief-act" data-kind="plain"
             autoFocus
             variant="text"
             onClick={() => void controller.confirmReplay(false)}
@@ -369,6 +397,7 @@ function SettingsBody({
             Keep settings
           </BriefButton>
           <BriefButton
+              className="brief-act" data-kind="primary"
             variant="primary"
             onClick={() => void controller.confirmReplay(true)}
           >

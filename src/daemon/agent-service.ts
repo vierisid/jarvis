@@ -444,7 +444,8 @@ export class AgentService implements Service, IAgentService {
     const stream = (async function* (): AsyncGenerator<LLMStreamEvent> {
       let fullText = '';
       try {
-        const identity = self.buildUserIdentityBlock();
+        // The router can answer by itself, so it too is told whose chat this is.
+        const identity = [self.buildUserIdentityBlock(), conversation?.agentNote].filter(Boolean).join('\n\n');
         const userProfile = self.buildUserProfileBlock();
         const recentDialogue = conversation
           ? (self.dialogueCompactor ? await self.dialogueCompactor.compact(conversation.contextKey, conversation.history) : conversation.history.slice(-10))

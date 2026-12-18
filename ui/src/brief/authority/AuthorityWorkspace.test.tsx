@@ -368,7 +368,7 @@ test("Send email Off below the level it needs says workflow emails will be block
   expect(note()).not.toContain("will be blocked");
   await click("Send email");
   expect(note()).toContain(
-    "Send email is Off and your level (3) is below the 7 it needs, so workflow steps that send email will be blocked, not sent without asking, unless an override or rule allows them. Turn Send email On to be asked first, or raise the level.",
+    "Send email is Off and your level (3) is below the 7 it needs. Workflow steps that send email will be blocked, not sent without asking, unless an override or rule allows them. Turn Send email On to be asked first, or raise the level.",
   );
   // Below the level writing data needs, turning the switch On would not make Pillow ask.
   await key("Home");

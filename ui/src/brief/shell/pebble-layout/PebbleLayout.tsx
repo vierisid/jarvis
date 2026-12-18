@@ -4,6 +4,7 @@ import type { BriefShellPort } from "../../contracts";
 import { BriefIconButton, BriefTooltip } from "../../components/controls";
 import { BriefBrand } from "../../styles/BriefBrand";
 import { useBriefMotion } from "../../motion";
+import { PanelEdge, usePanelWidth, within } from "../../components/panel-edge/PanelEdge";
 import { pebbleGeometry, PEBBLE_SIZE } from "./layout";
 import "./pebble.css";
 import { CompanionContext } from "./PebbleCompanion";
@@ -25,9 +26,14 @@ const WorkspaceContext = createContext<PebbleWorkspace>({ open: false, layout: "
  * CSS container queries on brief-work are preferred for purely visual changes. */
 export const usePebbleWorkspace = () => useContext(WorkspaceContext);
 
-export function PebbleLayout({ shell, enabled, conversation, children, reducedMotion = false }: {
+export function PebbleLayout({ shell, enabled, conversation, children, reducedMotion = false, home = false, floating = true }: {
   shell: BriefShellPort; enabled: boolean; conversation?: BriefConversationBinding;
   children: React.ReactNode; reducedMotion?: boolean;
+  /** The landing view is the conversation itself: it fills the workspace and cannot be closed. */
+  home?: boolean;
+  /** Without it the conversation lives on the landing view only: other pages show no button for it, and it
+   * comes and goes with that page at once. It stays mounted, so a draft and a running answer are kept. */
+  floating?: boolean;
 }) {
   const id = useId();
   const host = useRef<HTMLDivElement>(null);
@@ -40,24 +46,40 @@ export function PebbleLayout({ shell, enabled, conversation, children, reducedMo
   const [companionHeight, setCompanionHeight] = useState(0);
   const companionContext = useMemo(() => ({ target: companion, setPresent: setCompanionPresent }), [companion]);
   const valid = conversation?.source === (shell.mode === "preview" ? "fixture" : "live");
-  const available = enabled && valid;
-  const open = available && shell.chatOpen;
-  const geometry = pebbleGeometry(size.width, size.height);
-  const { single, inset, panelWidth, reservedWidth } = geometry;
+  const available = enabled && valid && (home || floating);
+  const full = available && home;
+  const open = available && (shell.chatOpen || home);
+  const geometry = full
+    ? { single: true, inset: 0, panelWidth: size.width, panelHeight: size.height, reservedWidth: 0 }
+    : pebbleGeometry(size.width, size.height);
+  const { single, inset } = geometry;
+  // Beside a page the conversation can be made wider or narrower; the page always keeps a workable width.
+  const sizing = { initial: geometry.panelWidth, min: 320, max: Math.max(320, size.width - 520) };
+  const [chosen, setChosen] = usePanelWidth("chat", { initial: 0, min: 320, max: 2000 }), [dragging, setDragging] = useState(false);
+  const sized = !single && !full && chosen > 0;
+  const panelWidth = sized ? within(chosen, sizing) : geometry.panelWidth;
+  const reservedWidth = sized ? panelWidth + inset : geometry.reservedWidth;
   // Short windows must leave room for the composer and its close control.
-  const showCompanion = companionPresent && (!open || size.height >= 640);
+  const showCompanion = companionPresent && !full && (!open || size.height >= 640);
   const panelHeight = Math.max(0, geometry.panelHeight - (showCompanion ? (companionHeight || 152) + 24 + 32 - inset : 0));
   // Resizing the enclosing workspace follows that boundary directly. Only an
   // explicit open/close animates these surfaces, avoiding compounded sidebar lag.
   const previous = useRef({ open, ...size });
-  const resizing = previous.current.open === open && (previous.current.width !== size.width || previous.current.height !== size.height);
+  const resizing = !floating || dragging || previous.current.open === open && (previous.current.width !== size.width || previous.current.height !== size.height);
   const reserve = useBriefMotion<HTMLDivElement>({ width: open ? reservedWidth : 0 },
     { kind: "reflow", active: open, immediate: resizing, reduced: reducedMotion });
   const surface = useBriefMotion<HTMLElement>({ width: open ? panelWidth : PEBBLE_SIZE, height: open ? panelHeight : PEBBLE_SIZE },
     { kind: "reflow", active: open, immediate: resizing, reduced: reducedMotion });
   const panelBody = useBriefMotion<HTMLDivElement>({ opacity: open ? 1 : 0 },
-    { kind: "reveal", active: open, reduced: reducedMotion });
+    { kind: "reveal", active: open, immediate: !floating, reduced: reducedMotion });
   const wasOpen = useRef(false);
+  // Browsers show a focus ring when focus moves here from a text field, even after a click.
+  const pointerLast = useRef(false);
+  useLayoutEffect(() => {
+    const pointer = () => { pointerLast.current = true; }, key = () => { pointerLast.current = false; };
+    document.addEventListener("pointerdown", pointer, true); document.addEventListener("keydown", key, true);
+    return () => { document.removeEventListener("pointerdown", pointer, true); document.removeEventListener("keydown", key, true); };
+  }, []);
   useLayoutEffect(() => { previous.current = { open, ...size }; });
   useLayoutEffect(() => {
     const element = host.current;
@@ -115,14 +137,15 @@ export function PebbleLayout({ shell, enabled, conversation, children, reducedMo
     const origin = returnFocus.current;
     const usable = origin?.isConnected && origin !== document.body && !origin.closest("[inert], [aria-hidden='true']");
     const target = usable ? origin : available ? opener.current : work.current?.querySelector<HTMLElement>("main");
+    if (target && target === opener.current && pointerLast.current) target.setAttribute("data-quiet-focus", "");
     target?.focus({ preventScroll: true });
   }
-  function close() { shell.setChatOpen(false); }
+  function close() { if (!full) shell.setChatOpen(false); }
   const value: PebbleWorkspace = { open, layout: single ? "single" : "split",
     workingWidth: size.width - (open ? reservedWidth : 0), conversationWidth: panelWidth };
   return <WorkspaceContext.Provider value={value}><CompanionContext.Provider value={companionContext}>
     <div className="brief-pebble-layout" ref={host} data-pebble-open={open} data-pebble-layout={single ? "single" : "split"}
-      data-pebble-available={available} data-pebble-companion={companionPresent}
+      data-pebble-available={available} data-pebble-companion={companionPresent} data-pebble-home={full}
       style={{ "--pebble-inset": `${inset}px`, "--pebble-companion-height": `${companionHeight}px` } as React.CSSProperties}>
       <div className="brief-pebble-work" ref={work} inert={open && single} aria-hidden={open && single || undefined}>
         {children}
@@ -133,20 +156,21 @@ export function PebbleLayout({ shell, enabled, conversation, children, reducedMo
           style={{ width: open || single ? panelWidth : 306 }} />
       </div>
       <section ref={surface} id={id} className="brief-pebble-surface" aria-label="Conversation" aria-hidden={!open} inert={!open}>
-        <div className="brief-pebble-reading" ref={panelBody} tabIndex={-1} style={{ width: Math.max(0, panelWidth - 2), height: Math.max(0, panelHeight - 2) }}
+        <div className="brief-pebble-reading" ref={panelBody} tabIndex={-1} style={{ width: panelWidth, height: panelHeight }}
           onKeyDown={event => {
-            if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+            if (event.key === "Escape" && !full && !event.defaultPrevented && !event.nativeEvent.isComposing) {
               event.preventDefault(); event.stopPropagation(); close();
             }
           }}>
-          <BriefIconButton className="brief-pebble-close" label="Close conversation" icon={<X />} tooltip={false} onClick={close} />
+          {open && !single && !full && <PanelEdge label="Conversation width" side="left" width={panelWidth} {...sizing} onResize={setChosen} onDragging={setDragging} />}
+          {!full && <BriefIconButton className="brief-pebble-close" label="Close conversation" icon={<X />} tooltip={false} onClick={close} />}
           <div className="brief-pebble-content">{valid ? conversation?.content : null}</div>
         </div>
       </section>
       <div className="brief-pebble-origin" aria-hidden={!available || open} inert={!available || open}>
         <BriefTooltip label="Open conversation" disabled={!available || open}>
           <button ref={opener} type="button" className="brief-pebble-opener" aria-label="Open conversation" aria-controls={id} aria-expanded={open}
-            tabIndex={available && !open ? 0 : -1} onClick={() => shell.setChatOpen(true)}>
+            tabIndex={available && !open ? 0 : -1} onBlur={quietOff} onKeyDown={quietOff} onClick={() => shell.setChatOpen(true)}>
             <span className="brief-pebble-mark" aria-hidden="true"><BriefBrand /></span>
           </button>
         </BriefTooltip>
@@ -154,6 +178,8 @@ export function PebbleLayout({ shell, enabled, conversation, children, reducedMo
     </div>
   </CompanionContext.Provider></WorkspaceContext.Provider>;
 }
+
+const quietOff = (event: React.SyntheticEvent<HTMLElement>) => event.currentTarget.removeAttribute("data-quiet-focus");
 
 function forwardCompanionWheel(event: WheelEvent, companion: HTMLElement, main: HTMLElement) {
   if (event.defaultPrevented || !event.cancelable || event.ctrlKey || event.metaKey) return;

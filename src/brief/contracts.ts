@@ -36,6 +36,25 @@ export interface BriefConversation {
   /** Closing only hides the tab. History and active work remain. */
   tab: { open: boolean; order: number };
   lastMessageAt: BriefTimestamp | null;
+  /** Set when this is the own conversation of one of the owner's named agents. Absent in a chat with Pillow itself. */
+  agentId?: string;
+}
+/** One of the owner's named agents (src/notch/agents.ts), as the dashboard shows it. */
+export interface BriefNamedAgent {
+  agentId: string;
+  name: string;
+  job: string;
+  /** The sentence it was made from, as it was read back. */
+  sentence: string;
+  trust: 'asks first' | 'tells you after' | 'acts alone';
+  status: 'on' | 'paused' | 'resting' | 'unavailable';
+  /** "Every Monday at 9:00". Null for an agent that waits for something to happen. */
+  schedule: string | null;
+  /** How its latest runs ended, newest first. */
+  runs: { end: 'ok' | 'bad' | 'open'; at: BriefTimestamp }[];
+  /** Null until the owner first opens its chat. */
+  conversationId: string | null;
+  lastMessage: { role: 'user' | 'assistant'; text: string; at: BriefTimestamp } | null;
 }
 export interface BriefTurnRef {
   conversationId: string;
@@ -62,6 +81,8 @@ export interface BriefActivity {
   summary: string;
   refs: BriefEvidenceRef[];
 }
+/** A fact Pillow saved to memory from one chat turn, worded as on the Memory page. */
+export interface BriefTurnMemory { turnId: string; factId: string; sentence: string; at: BriefTimestamp }
 export type BriefChatPayload =
   | { kind: 'message'; message: BriefMessage }
   | { kind: 'delta'; messageId: string; text: string }

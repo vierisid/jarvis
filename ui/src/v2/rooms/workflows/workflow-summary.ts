@@ -73,7 +73,7 @@ function firstReference(template: unknown): string | null {
 }
 
 /** "{{step_1.score}}" reads as "score"; plain text is kept. */
-function plainValue(value: unknown): string {
+export function plainValue(value: unknown): string {
   const text = oneLine(String(value ?? ""));
   return text.replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_all, expr: string) => {
     const last = expr.split(/[.\[\]'"]+/).filter(Boolean).pop() ?? expr;
@@ -89,7 +89,7 @@ function operatorWords(operator: string): string {
 
 interface Condition { firstValue: string; operator: string; secondValue?: string }
 
-function conditionWords(branch: { conditions?: Condition[][] }): string {
+export function conditionWords(branch: { conditions?: Condition[][] }): string {
   const first = branch.conditions?.[0]?.[0];
   if (!first || !first.firstValue) return "";
   const rest = branch.conditions?.length && (branch.conditions.length > 1 || branch.conditions[0]!.length > 1) ? " and more" : "";

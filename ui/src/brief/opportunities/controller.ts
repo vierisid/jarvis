@@ -54,9 +54,7 @@ export class OpportunitiesController {
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private transitions = new Set<string>();
   private reduced = false;
-  scrollTop = 0;
   listScrollTop = 0;
-  listScrollLeft = 0;
   constructor(
     readonly source: "fixture" | "live",
     readonly scopeId: string,

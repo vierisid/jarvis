@@ -107,12 +107,11 @@ async function select(value: string) {
 test("approved groups expose only canonical voice choices and no controls that cannot work", async () => {
   await render();
   expect(
-    [...host.querySelectorAll("h2")].slice(0, 4).map((n) => n.textContent),
+    [...host.querySelectorAll("h2")].slice(0, 3).map((n) => n.textContent),
   ).toEqual([
     "AI provider",
-    "Permissions and approvals",
     "Conversation",
-    "Workspace controls",
+    "Workspace",
   ]);
   expect([...host.querySelectorAll("option")].map((n) => n.value)).toEqual(
     f.current().voice.choices.map((c) => c.id),
@@ -133,7 +132,8 @@ test("the realtime voice row and the spoken voice choice are hidden by default",
   expect(host.textContent).not.toContain("Voice for spoken responses");
   expect(host.querySelector("select")).toBeNull();
   expect(host.querySelector(".brief-settings-voice")).toBeNull();
-  expect(button("Refresh settings").disabled).toBe(false);
+  // The page reads its settings by itself; a button for it shows only when something stopped it.
+  expect(host.textContent).not.toContain("Refresh settings");
 });
 test("check-in and active-hours controls are not rendered while no provider supports them", async () => {
   await render();
@@ -144,17 +144,10 @@ test("check-in and active-hours controls are not rendered while no provider supp
     ),
   ).toBe(false);
 });
-test("the Authority entry comes right after AI provider, above Conversation", async () => {
+test("what the settings menu and the main menu already open is not repeated on this page", async () => {
   await render();
-  const h2s = [...host.querySelectorAll("h2")] as HTMLHeadingElement[];
-  expect(h2s[0]!.textContent).toBe("AI provider");
-  expect(h2s[1]!.textContent).toBe("Permissions and approvals");
-  expect(h2s[2]!.textContent).toBe("Conversation");
-  const entry = h2s[1]!.closest("section")!.querySelector("button")!;
-  expect(entry.textContent).toContain("Authority");
-  expect(
-    h2s[1]!.compareDocumentPosition(h2s[2]!) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  expect(host.textContent).not.toContain("Authority"); expect(host.textContent).not.toContain("Connections");
+  expect(host.querySelector("h1")!.textContent).toBe("General");
 });
 test("AI provider row shows the current provider and model and opens the LLM settings route", async () => {
   await render();
@@ -268,7 +261,8 @@ test("read-only and stale settings cannot mutate or replay", async () => {
   f = makeSettingsFixture();
   await render();
   f.failReads(true);
-  await click("Refresh settings");
+  await React.act(async () => { await f.controller.refresh(); });
+  expect(button("Refresh settings").disabled).toBe(false);
   expect(host.querySelector("select")!.disabled).toBe(true);
   expect(button("Replay").disabled).toBe(true);
   expect(f.writes).toHaveLength(0);
