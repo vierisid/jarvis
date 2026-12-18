@@ -535,8 +535,9 @@ func TestNotchTabsOfANeverWatchedBrowserAreNoNews(t *testing.T) {
 // The Mac's where cannot be built here. Its poll hands the notch an icon each
 // time a password field or the title changes: that must be the site's own
 // icon while the site it was read for is still in front, not the browser's
-// (which replaced it at the first such change), and a new page or app must
-// let it go.
+// (which replaced it at the first such change). A new app lets it go; a new
+// page keeps it until its own site is read, and the icon is set with the
+// site in one step, so the browser's icon never shows between the two.
 func TestNotchMacWhereKeepsTheSiteIconAcrossThePoll(t *testing.T) {
 	raw, err := os.ReadFile("notch_where_darwin.go")
 	if err != nil {
@@ -546,8 +547,24 @@ func TestNotchMacWhereKeepsTheSiteIconAcrossThePoll(t *testing.T) {
 	for _, want := range []string{
 		"if darwinWhereSiteIcon != nil {\n\t\t\t\ticon = darwinWhereSiteIcon",
 		"darwinWhereFront, darwinWherePid, darwinWhereIcon = front, pid, icon\n\tdarwinWhereSiteIcon = nil",
-		"// Another page: the site's icon was for the one before.\n\t\t\t\t\tdarwinWhereSiteIcon = nil",
-		"if darwinWhereFront.App == app && darwinWhereFront.Title == asked {\n\t\t\tdarwinWhereSiteIcon = siteIcon",
+		"if site == \"\" || front.Site != site {\n\t\t\tsiteIcon = nil",
+		"darwinWhereFront = front\n\t\tdarwinWhereSiteIcon = siteIcon\n\t\tdarwinWhereMu.Unlock()",
+		"darwinSiteIcons.Ask(site, func() { darwinWhereSiteIconCame(w, app, site) })",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("notch_where_darwin.go lacks %q", want)
+		}
+	}
+	// A new title in the same browser keeps the site's icon until the
+	// site is read for it: no flicker to the browser's icon, and none that
+	// stays when the answer is slow.
+	poll := src[strings.Index(src, "if title != front.Title {"):]
+	poll = poll[:strings.Index(poll, "retitled = true")]
+	if strings.Contains(poll, "darwinWhereSiteIcon = nil") {
+		t.Error("a new title drops the site's icon before the site is read for it")
+	}
+	for _, want := range []string{
+		"front.SiteOld = front.Site != \"\"",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("notch_where_darwin.go lacks %q", want)

@@ -247,6 +247,12 @@ func darwinWhereSite(w *NotchWhere, app string) {
 		darwinSiteIconsOnce.Do(func() {
 			darwinSiteIcons = newNotchSiteIcons(filepath.Join(homeDir(), ".jarvis", "site-icons"))
 		})
+		// Read before the lock: it may read the disk.
+		said, had := site, []byte(nil)
+		if site != "" {
+			had = darwinSiteIcons.Have(site)
+		}
+		never := w.Never()
 		darwinWhereMu.Lock()
 		if darwinWhereFront.App != app {
 			darwinWhereMu.Unlock()
@@ -262,31 +268,64 @@ func darwinWhereSite(w *NotchWhere, app string) {
 		var line string
 		site, again, line = darwinSiteKept.settle(app, asked, site, reason, time.Now())
 		front, icon := darwinWhereFront, darwinWhereIcon
+		// The icon goes with the site, and is set with it, at once: the
+		// browser's icon is never put back between the two for a site whose
+		// own icon is kept. The same site keeps the icon it had; one just
+		// said takes the one kept on this machine.
+		siteIcon := darwinWhereSiteIcon
+		if site == "" || front.Site != site {
+			siteIcon = nil
+		}
+		if site == said && had != nil {
+			siteIcon = had
+		}
 		front.Site, front.SiteOld = site, false
+		looking := site != "" && notchLookFor(front, never) == notchLooking
+		if !looking {
+			siteIcon = nil
+		}
 		darwinWhereFront = front
-		darwinWhereSiteIcon = nil
+		darwinWhereSiteIcon = siteIcon
 		darwinWhereMu.Unlock()
 		if line != "" {
 			log.Print(line)
 		}
-		var siteIcon []byte
-		if site != "" && notchLookFor(front, w.Never()) == notchLooking {
-			if siteIcon = darwinSiteIcons.Have(site); siteIcon != nil {
-				icon = siteIcon
-				darwinSiteIconShown.Do(func() {
-					log.Printf("[notch] where: a site's own icon is shown in place of the browser's")
-				})
-			} else {
-				darwinSiteIcons.Ask(site, func() { darwinWhereSite(w, app) })
-			}
+		if siteIcon != nil {
+			icon = siteIcon
+			darwinSiteIconShown.Do(func() {
+				log.Printf("[notch] where: a site's own icon is shown in place of the browser's")
+			})
+		} else if looking {
+			darwinSiteIcons.Ask(site, func() { darwinWhereSiteIconCame(w, app, site) })
 		}
-		darwinWhereMu.Lock()
-		if darwinWhereFront.App == app && darwinWhereFront.Title == asked {
-			darwinWhereSiteIcon = siteIcon
-		}
-		darwinWhereMu.Unlock()
 		w.SetFront(front, icon)
 	}()
+}
+
+// darwinWhereSiteIconCame is a site's icon fetched: shown at once if that
+// site is still the one in front, without asking the browser again (each
+// question is one more chance of a slow answer).
+func darwinWhereSiteIconCame(w *NotchWhere, app, site string) {
+	if darwinWhere.Load() != w {
+		return
+	}
+	icon := darwinSiteIcons.Have(site)
+	if icon == nil {
+		return
+	}
+	never := w.Never()
+	darwinWhereMu.Lock()
+	front := darwinWhereFront
+	if front.App != app || front.Site != site || notchLookFor(front, never) != notchLooking {
+		darwinWhereMu.Unlock()
+		return
+	}
+	darwinWhereSiteIcon = icon
+	darwinWhereMu.Unlock()
+	darwinSiteIconShown.Do(func() {
+		log.Printf("[notch] where: a site's own icon is shown in place of the browser's")
+	})
+	w.SetFront(front, icon)
 }
 
 // notchWhereFrontChanged is NSWorkspace saying another app is in front.
@@ -342,10 +381,12 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 				}
 				if title != front.Title {
 					front.Title = title
-					// Another page: the site's icon was for the one before.
-					darwinWhereSiteIcon = nil
-					// The site was read for the page before: until it is read
-					// for this one, the title is judged as well.
+					// Another page. Until its site is read, the site read
+					// for the page before and that site's icon stay: most
+					// new pages are on the same site, and putting the
+					// browser's icon up meanwhile made it flicker, or stay
+					// when the answer was slow. The title is judged as well
+					// meanwhile (SiteOld).
 					front.SiteOld = front.Site != ""
 					changed = true
 					retitled = true
