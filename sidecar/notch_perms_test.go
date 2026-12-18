@@ -264,8 +264,8 @@ func TestPermsRestartSaysEachDecisionAndTriesAgain(t *testing.T) {
 	}
 }
 
-// A request from the brain that never returns, or keys read as held for
-// good, does not hold the restart for the life of the program: after
+// A request from the brain that never returns, or a sheet left open, does
+// not hold the restart for the life of the program: after
 // sidecarQuietWaitMost it goes ahead and says what still stood, and a long
 // wait says now and then that it is still waiting.
 func TestWaitQuietHasAnEnd(t *testing.T) {
@@ -283,9 +283,9 @@ func TestWaitQuietHasAnEnd(t *testing.T) {
 		t.Errorf("said %q", said)
 	}
 	var lines []string
-	notchPermRestart("", func() string { return "keys are held on the keyboard" }, func(time.Duration) {}, func(string) error { return nil },
+	notchPermRestart("", func() string { return "the notch shows something waiting for an answer" }, func(time.Duration) {}, func(string) error { return nil },
 		func(line string) { lines = append(lines, line) })
-	if !strings.Contains(strings.Join(lines, "\n"), "starting again although keys are held on the keyboard: it has waited 20m0s") {
+	if !strings.Contains(strings.Join(lines, "\n"), "starting again although the notch shows something waiting for an answer: it has waited 20m0s") {
 		t.Errorf("lines %q", lines)
 	}
 }

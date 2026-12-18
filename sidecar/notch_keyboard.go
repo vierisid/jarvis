@@ -409,7 +409,7 @@ func (kb *notchKeyboard) busyAt(now time.Time) string {
 	kb.mu.Lock()
 	defer kb.mu.Unlock()
 	if kb.engine.talking || kb.engine.mods != 0 {
-		return "keys are held on the keyboard"
+		return sidecarBusyKeys
 	}
 	if !kb.engine.escClaimed(kb.at(now)) {
 		kb.sheetSince = time.Time{}

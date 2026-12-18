@@ -125,8 +125,8 @@ func TestNotchKeyboardBusySheetHasACeiling(t *testing.T) {
 // going on, and the keyboard does while it is watched.
 func TestSidecarBusyIsToldByItsParts(t *testing.T) {
 	for file, want := range map[string][]string{
-		"client.go":         {"done := sidecarBusy.rpc(method)", `return "the microphone is recording"`},
-		"notch_keyboard.go": {"unbusy := sidecarBusy.watch(kb.busy)"},
+		"client.go":         {"done := sidecarBusy.rpc(method)", "return sidecarBusyRecording"},
+		"notch_keyboard.go": {"unbusy := sidecarBusy.watch(kb.busy)", "return sidecarBusyKeys"},
 	} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
@@ -137,5 +137,41 @@ func TestSidecarBusyIsToldByItsParts(t *testing.T) {
 				t.Errorf("%s lacks %q", file, w)
 			}
 		}
+	}
+}
+
+// Past the most it waits, a recording or held talk keys are still waited
+// for: the restart never throws a sentence away. Another reason then still
+// ends the wait.
+func TestWaitQuietNeverCutsATalkPastTheCap(t *testing.T) {
+	steps := int(sidecarQuietWaitMost/sidecarQuietLookEvery) + 30
+	looks := 0
+	busy := func() string {
+		looks++
+		switch {
+		case looks <= steps:
+			return sidecarBusyRecording
+		case looks <= steps+5:
+			return sidecarBusyKeys
+		}
+		return "a request from the brain is running (desktop_watch)"
+	}
+	waited, still := waitQuiet(busy, func(time.Duration) {}, func(string) {})
+	if looks != steps+6 || still != "a request from the brain is running (desktop_watch)" {
+		t.Fatalf("looked %d times (want %d), still %q", looks, steps+6, still)
+	}
+	if waited <= sidecarQuietWaitMost {
+		t.Errorf("waited %v", waited)
+	}
+	// A recording that ends past the cap: the moment came.
+	looks = 0
+	if _, still := waitQuiet(func() string {
+		looks++
+		if looks <= steps {
+			return sidecarBusyRecording
+		}
+		return ""
+	}, func(time.Duration) {}, func(string) {}); still != "" {
+		t.Errorf("still %q", still)
 	}
 }

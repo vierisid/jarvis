@@ -849,7 +849,7 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 		// (sidecar_busy.go).
 		defer sidecarBusy.watch(func() string {
 			if sessionInFlight.Load() {
-				return "the microphone is recording"
+				return sidecarBusyRecording
 			}
 			return ""
 		})()

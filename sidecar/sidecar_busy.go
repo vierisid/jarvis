@@ -32,6 +32,20 @@ type sidecarBusyState struct {
 	next   int
 }
 
+// The reasons that end by themselves: a recording is cut at its cap, and a
+// person holding the talk keys lets go. A restart never cuts these off, also
+// past sidecarQuietWaitMost (waitQuiet): a sentence thrown away is the
+// thing the wait is for.
+const (
+	sidecarBusyRecording = "the microphone is recording"
+	sidecarBusyKeys      = "keys are held on the keyboard"
+)
+
+// sidecarBusyEndsByItself says whether why is one of those.
+func sidecarBusyEndsByItself(why string) bool {
+	return why == sidecarBusyRecording || why == sidecarBusyKeys
+}
+
 // sidecarBusy is the process's.
 var sidecarBusy sidecarBusyState
 
@@ -118,7 +132,9 @@ const (
 )
 
 // waitQuiet comes back once nothing is going on, or once it has waited
-// sidecarQuietWaitMost. Each new reason to wait is said once (say), and a
+// sidecarQuietWaitMost and what still stands is not a recording or held
+// talk keys (sidecarBusyEndsByItself): those are waited for whatever the
+// time. Each new reason to wait is said once (say), and a
 // long wait again every sidecarQuietSayStill, with how long it has waited,
 // so a long recording is a few lines. It gives how long it waited, and the
 // reason that still stood when it stopped waiting ("" when the moment came).
@@ -130,7 +146,7 @@ func waitQuiet(busy func() string, sleep func(time.Duration), say func(why strin
 		if why == "" {
 			return waited, ""
 		}
-		if waited >= sidecarQuietWaitMost {
+		if waited >= sidecarQuietWaitMost && !sidecarBusyEndsByItself(why) {
 			return waited, why
 		}
 		switch {
