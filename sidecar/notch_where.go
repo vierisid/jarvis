@@ -450,9 +450,12 @@ func oleBoolIsTrue(val int64) bool {
 // payload is what the brain is told. While this program looks away the title
 // is not said: it is text from a window nobody is to read.
 func notchWherePayload(front notchFront, look notchLook, still bool, never []string) map[string]any {
-	title, site := front.Title, front.Site
+	title, site, icon := front.Title, front.Site, front.Icon
+	// Nor the icon: it can be a site's own, kept up through a new title or
+	// from before the person left the browser, and its key would tell the
+	// brain which site the person is still in (review of December 2026).
 	if look != notchLooking {
-		title = ""
+		title, icon = "", ""
 	}
 	// Nor is the site, for a password or a bank, or in a program the person
 	// said never to watch: "it sees nothing here" is also where they are in
@@ -464,7 +467,7 @@ func notchWherePayload(front notchFront, look notchLook, still bool, never []str
 		site = ""
 	}
 	return map[string]any{
-		"app": front.App, "name": front.Name, "title": title, "site": site, "icon": front.Icon,
+		"app": front.App, "name": front.Name, "title": title, "site": site, "icon": icon,
 		"look": string(look), "still": still, "never": append([]string{}, never...),
 	}
 }

@@ -388,6 +388,8 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 			case <-ticker.C:
 			}
 			beats++
+			// Read before the lock, as darwinWhereSite does.
+			never := w.Never()
 			w.SetStill(float64(C.jarvis_where_idle_seconds())*1000 >= notchStillMs)
 			password := C.jarvis_where_secure_input() == 1
 			darwinWhereMu.Lock()
@@ -416,6 +418,13 @@ func platformNotchWhereStart(w *NotchWhere) (stop func()) {
 				}
 			}
 			darwinWhereFront = front
+			// Looking away (a password, a bank by its title, the list): a
+			// site's icon kept through the new title, or from before the
+			// browser was left, is let go. The next answer for a page that
+			// is looked at sets it again.
+			if notchLookFor(front, never) != notchLooking {
+				darwinWhereSiteIcon = nil
+			}
 			if darwinWhereSiteIcon != nil {
 				icon = darwinWhereSiteIcon
 			}

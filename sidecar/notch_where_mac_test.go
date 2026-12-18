@@ -172,3 +172,36 @@ func TestNotchMacAwayKeepsTheLeftBrowsersIcon(t *testing.T) {
 		t.Errorf("no app: %q", got)
 	}
 }
+
+// While looking away no icon is named to the brain, as no title is: the
+// icon up can be a site's own, from the page before. And the Mac's poll
+// lets go of a kept site icon once it looks away.
+func TestNotchWhereNamesNoIconWhileLookingAway(t *testing.T) {
+	front := notchFront{App: "google chrome", Name: "Google Chrome", Title: "UniCredit | Banca via Internet", Icon: "site-key"}
+	for _, look := range []notchLook{notchLookBank, notchLookPassword, notchLookNever} {
+		if p := notchWherePayload(front, look, false, nil); p["icon"] != "" || p["title"] != "" {
+			t.Errorf("%s: icon %q, title %q", look, p["icon"], p["title"])
+		}
+	}
+	if p := notchWherePayload(front, notchLooking, false, nil); p["icon"] != "site-key" {
+		t.Errorf("looking: icon %q", p["icon"])
+	}
+	// Through the whole: a bank's title with a site icon kept up.
+	w := &NotchWhere{icons: map[string][]byte{}}
+	var told []map[string]any
+	var pictures int
+	w.Use(func(p map[string]any, icon []byte) {
+		told = append(told, p)
+		if icon != nil {
+			pictures++
+		}
+	})
+	w.SetFront(notchFront{App: "google chrome", Name: "Google Chrome", Title: "UniCredit | Banca via Internet", Site: "github.com", SiteOld: true}, []byte("github's icon"))
+	if last := told[len(told)-1]; last["icon"] != "" || last["look"] != string(notchLookBank) || pictures != 0 {
+		t.Errorf("told %v, %d pictures", last, pictures)
+	}
+
+	poll := goFunc(t, "notch_where_darwin.go", "platformNotchWhereStart")
+	before(t, "the Mac's poll", poll, "if darwinWhereSiteIcon != nil {\n\t\t\t\ticon = darwinWhereSiteIcon",
+		"never := w.Never()", "if notchLookFor(front, never) != notchLooking {\n\t\t\t\tdarwinWhereSiteIcon = nil")
+}
