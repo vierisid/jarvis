@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { connect as netConnect, type Socket } from "node:net";
+import { connect as netConnect, createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { decideDestination, EGRESS_REFUSED_HEADER, parseTarget, rewriteHead, rewriteResponseHead, startEgressProxy, type EgressProxy } from "./egress-proxy";
 
 /** 93.184.215.14 stands in for a public server; the proxy really connects to a local fixture. */
@@ -163,6 +163,127 @@ describe("egress proxy", () => {
   });
 });
 
+/**
+ * A destination that answers each path with scripted bytes: each string is one
+ * TCP write, and the connection ends after the last unless `open` is set.
+ */
+const SCRIPTS: Record<string, { writes: string[]; open?: boolean; reset?: boolean }> = {
+  lf: { writes: ["HTTP/1.1 200 OK\nContent-Length: 5\nConnection: keep-alive\n\nhello"] },
+  "lf-crlf-body": { writes: ["HTTP/1.1 200 OK\nContent-Length: 8\n\nab\r\n\r\ncd"] },
+  garbage: { writes: ["SOMETHING ELSE\r\nConnection: keep-alive\r\n\r\nraw"] },
+  split: { writes: ["HTTP/1.1 200 OK\r\nConnection: keep-al", "ive\r\nContent-Length: 2\r\n\r", "\nok"] },
+  "lf-interim": { writes: ["HTTP/1.1 100 Continue\n\nHTTP/1.1 200 OK\nContent-Length: 2\n\nok"] },
+  interims: { writes: ["HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\nHTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 2\r\n\r\nok"] },
+  switching: { writes: ["HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: x\r\n\r\nraw bytes"] },
+  huge: { writes: [`HTTP/1.1 200 OK\r\nX-Big: ${"a".repeat(70 * 1024)}`], open: true },
+  "mid-head": { writes: ["HTTP/1.1 200 OK\r\nContent-Len"] },
+  "reset-mid-head": { writes: ["HTTP/1.1 200 OK\r\nContent-Len"], reset: true },
+};
+
+describe("egress proxy response heads", () => {
+  let upstream: Server;
+  let scripted: EgressProxy;
+  const via = (path: string): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const sock: Socket = netConnect({ host: "127.0.0.1", port: scripted.port }, () => sock.write(`GET http://public.example/${path} HTTP/1.1\r\nHost: public.example\r\n\r\n`));
+      let out = "";
+      sock.on("data", (d) => { out += d.toString("latin1"); });
+      sock.on("close", () => resolve(out));
+      sock.on("error", reject);
+      setTimeout(() => { sock.destroy(); resolve(`${out}<timed out>`); }, 5_000);
+    });
+
+  beforeAll(async () => {
+    upstream = createServer((c) => {
+      c.on("error", () => {});
+      c.once("data", async (d) => {
+        const first = d.toString("latin1");
+        if (first.startsWith("POST /first-chunk ")) { c.end(`HTTP/1.1 200 OK\r\nContent-Length: ${first.length}\r\n\r\n${first}`); return; }
+        const script = SCRIPTS[d.toString("latin1").split(" ")[1]!.slice(1)]!;
+        for (const w of script.writes) { c.write(w); await Bun.sleep(20); }
+        if (script.reset) c.resetAndDestroy();
+        else if (!script.open) c.end();
+      });
+    });
+    await new Promise<void>((r) => upstream.listen(0, "127.0.0.1", () => r()));
+    const port = (upstream.address() as AddressInfo).port;
+    scripted = await startEgressProxy({ policy: "public-only", own, resolve, log: () => {}, connect: () => netConnect({ host: "127.0.0.1", port }) });
+  });
+  afterAll(async () => {
+    await scripted.close();
+    upstream.close();
+  });
+
+  test("a bare-LF head is rewritten, and a CRLFCRLF in its body is body, not a head end", async () => {
+    expect(await via("lf")).toBe("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
+    expect(await via("lf-crlf-body")).toBe("HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nab\r\n\r\ncd");
+  });
+
+  test("bytes that do not start with a status line pass raw", async () => {
+    expect(await via("garbage")).toBe(SCRIPTS.garbage!.writes[0]!);
+  });
+
+  test("a head split across writes, even inside its CRLFCRLF, is rewritten whole", async () => {
+    expect(await via("split")).toBe("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+  });
+
+  test("several interim heads pass as they are and only the final one is rewritten", async () => {
+    expect(await via("interims")).toBe("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+  });
+
+  test("a bare-LF interim head passes as it is, and the final head after it is rewritten", async () => {
+    expect(await via("lf-interim")).toBe("HTTP/1.1 100 Continue\n\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+  });
+
+  test("the request head and the body bytes that came with it reach the destination in one write", async () => {
+    // Bun.serve closes about 1 in 25,000 connections unanswered when a
+    // Connection: close head and its body arrive in two writes.
+    const reply = await new Promise<string>((resolve, reject) => {
+      const sock: Socket = netConnect({ host: "127.0.0.1", port: scripted.port }, () =>
+        sock.write("POST http://public.example/first-chunk HTTP/1.1\r\nHost: public.example\r\nContent-Length: 7\r\n\r\n{\"a\":1}"));
+      let out = "";
+      sock.on("data", (d) => { out += d.toString("latin1"); });
+      sock.on("close", () => resolve(out));
+      sock.on("error", reject);
+    });
+    expect(reply.slice(reply.indexOf("\r\n\r\n") + 4)).toBe("POST /first-chunk HTTP/1.1\r\nHost: public.example\r\nContent-Length: 7\r\nConnection: close\r\n\r\n{\"a\":1}");
+  });
+
+  test("a 101 passes as it is", async () => {
+    expect(await via("switching")).toBe(SCRIPTS.switching!.writes[0]!);
+  });
+
+  test("an oversized head, or an upstream closing mid-head, is a 502 from the proxy, not a bare reset", async () => {
+    const huge = await via("huge");
+    expect(huge).toStartWith("HTTP/1.1 502");
+    expect(huge).toContain("response head from public.example too large");
+    expect(huge).not.toContain("X-Big");
+    const cut = await via("mid-head");
+    expect(cut).toStartWith("HTTP/1.1 502");
+    expect(cut).toContain("public.example closed the connection before its response head ended");
+    expect(await via("reset-mid-head")).toStartWith("HTTP/1.1 502");
+  });
+
+  test("Bun's fetch pools through the proxy to a keep-alive server without a single reset", async () => {
+    // The symptom itself (sales-engine.test.ts): before the response said
+    // Connection: close, about 1 in 1000 sequential fetches reused a closed
+    // connection and failed with ECONNRESET. Probabilistic: the header tests
+    // above pin the cause; this pins what a step sees.
+    const failures: string[] = [];
+    for (let i = 0; i < 400; i++) {
+      try {
+        const reply = await fetch(`http://127.0.0.1:${sandboxApi.port}/v1/x`, { method: "POST", body: "{}", proxy: proxy.url });
+        const text = await reply.text();
+        if (text !== "sandbox api") failures.push(`answer ${i}: ${reply.status} ${JSON.stringify(text.slice(0, 200))}`);
+      } catch (e) {
+        failures.push(`${i}: ${String(e)}`);
+      }
+      if (i % 3 === 0) await Bun.sleep(1);
+    }
+    expect(failures).toEqual([]);
+  }, 20_000);
+});
+
 describe("egress proxy pieces", () => {
   test("private-allowed reaches the LAN, never link-local or loopback", async () => {
     const opts = { policy: "private-allowed" as const, resolve, own };
@@ -180,5 +301,10 @@ describe("egress proxy pieces", () => {
       .toBe("GET /a HTTP/1.1\r\nHost: h\r\nAccept: */*\r\nConnection: close\r\n\r\n");
     expect(rewriteResponseHead("HTTP/1.1 200 OK\r\nconnection: keep-alive\r\nKeep-Alive: timeout=5\r\nContent-Length: 2"))
       .toBe("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n");
+    // A folded continuation goes with the header it continues; a line with no colon names no header.
+    expect(rewriteResponseHead("HTTP/1.1 200 OK\r\nConnection: keep-alive,\r\n Upgrade\r\nkeep-alivex\r\nX-A: 1\r\n\tmore"))
+      .toBe("HTTP/1.1 200 OK\r\nkeep-alivex\r\nX-A: 1\r\n\tmore\r\nConnection: close\r\n\r\n");
+    expect(rewriteHead("GET", "/", "HTTP/1.1", ["Host: h", "Keep-Alive: 5", " folded", "keep-alivex"]))
+      .toBe("GET / HTTP/1.1\r\nHost: h\r\nkeep-alivex\r\nConnection: close\r\n\r\n");
   });
 });
