@@ -352,10 +352,11 @@ export async function startEgressProxy(opts: EgressProxyOptions): Promise<Egress
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
         if (rest.length > 0) upstream.write(rest);
       } else {
-        // The head and the body bytes that came with it in ONE write. Bun.serve
-        // (1.4.2, 1.4.4) closes about 1 in 25,000 connections without an
-        // answer when a `Connection: close` head and its body arrive in two
-        // writes (none in 110,000 as one); the client then got a 502.
+        // The head and the body bytes that came with it in ONE write. In one
+        // set of local probes Bun.serve (1.4.2, 1.4.4) left a few connections
+        // in tens of thousands unanswered when a `Connection: close` head and
+        // its body arrived in two writes; a later probe of 60,000 saw none,
+        // so the rate is unconfirmed. One write costs nothing either way.
         upstream.write(Buffer.concat([Buffer.from(rewriteHead(method, parsed.path, version, headerLines), "latin1"), rest]));
       }
       client.pipe(upstream);

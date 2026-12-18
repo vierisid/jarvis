@@ -1491,8 +1491,9 @@ headers, since a pooling client (Bun's fetch) that kept it sent its next
 request into the close and failed the step with `ECONNRESET`. A destination
 whose head is over 64 KB, or that closes before its head ends, is answered
 `502` by the proxy rather than reset. The request head and the body bytes
-sent with it go to the destination in one write: Bun.serve closes about 1 in
-25,000 connections unanswered when they come in two. A refusal is a
+sent with it go to the destination in one write (some local probes saw
+Bun.serve leave a rare connection unanswered when they came in two; the rate
+is unconfirmed). A refusal is a
 `403` with `X-Jarvis-Egress: refused` and the reason, logged by the daemon
 once a minute per destination; nothing is sent to the destination. The one
 local destination it forwards to is the daemon's sandbox API, which the engine
