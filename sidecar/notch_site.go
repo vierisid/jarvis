@@ -563,17 +563,24 @@ func notchSiteRedirect(req *http.Request, via []*http.Request) error {
 		return nil
 	}
 	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
-		return errors.New("a redirect off https")
+		return errNotchSiteOffHTTPS
 	}
 	site, _ := via[0].Context().Value(notchSiteFor{}).(string)
 	if site == "" {
 		site = strings.TrimPrefix(strings.ToLower(via[0].URL.Hostname()), "www.")
 	}
 	if !notchSiteOwnHost(site, req.URL.Hostname()) {
-		return errors.New("a redirect off the site")
+		return errNotchSiteOffSite
 	}
 	return nil
 }
+
+// A redirect that is not followed: the site answered, and sent the icon's
+// request somewhere it is not asked (notchSiteRedirect).
+var (
+	errNotchSiteOffHTTPS = errors.New("a redirect off https")
+	errNotchSiteOffSite  = errors.New("a redirect off the site")
+)
 
 // notchSiteBlockedIP says whether an address is one an icon is never asked
 // of: this machine, the local network, link-local, carrier-grade NAT, and the
@@ -904,6 +911,11 @@ const (
 	notchSiteIconNoAnswer = "the site did not answer"
 	notchSiteIconRefused  = "the site answered with an error"
 	notchSiteIconNoIcon   = "the site has no icon in a form that is read"
+	// It answered by sending the icon's request to another site (a CDN, a
+	// sign-in page), which is not asked. Until December 2026 this was told
+	// as "did not answer", and the fetch gave up after its first place:
+	// mail.google.com and docs.google.com send /favicon.ico to gstatic.com.
+	notchSiteIconElsewhere = "the site keeps its icon on another site, which is not asked"
 )
 
 // notchSiteIconFailLine is the line for a fetch that found no icon.
@@ -917,10 +929,16 @@ func notchSiteIconHadLine(where string) string {
 	return "[notch] where: a site's own icon was had (" + where + "). Said once a run for each place and kind, never which site"
 }
 
-// notchSiteIconWhy sorts a failed request: no answer at all, or an answer
-// that was an error.
+// notchSiteIconWhy sorts a failed request: no answer at all, an answer that
+// was an error, or a redirect to where an icon is not asked for.
 func notchSiteIconWhy(err error) string {
-	if err != nil && (strings.HasPrefix(err.Error(), "status ") || errors.Is(err, errNotchSiteTooBig)) {
+	switch {
+	case err == nil:
+		return notchSiteIconNoAnswer
+	case errors.Is(err, errNotchSiteOffSite), errors.Is(err, errNotchSiteOffHTTPS):
+		return notchSiteIconElsewhere
+	case strings.HasPrefix(err.Error(), "status "), errors.Is(err, errNotchSiteTooBig),
+		strings.HasSuffix(err.Error(), "too many redirects"):
 		return notchSiteIconRefused
 	}
 	return notchSiteIconNoAnswer
@@ -937,17 +955,28 @@ var notchSiteIconPlaces = []string{"/favicon.ico", "/apple-touch-icon.png"}
 // one, where it was had, for the log.
 func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 	root := s.scheme + "://" + site
-	answered, quiet := false, false
+	// answered: something came that was not an icon that is read. heard: the
+	// site answered at all (an error status, a redirect elsewhere). quiet: a
+	// request had no answer. elsewhere: a redirect to another site.
+	answered, heard, quiet, elsewhere := false, false, false, false
+	failed := func(err error) {
+		switch notchSiteIconWhy(err) {
+		case notchSiteIconNoAnswer:
+			quiet = true
+		case notchSiteIconElsewhere:
+			heard, elsewhere = true, true
+		default:
+			heard = true
+		}
+	}
 	try := func(address, place string) []byte {
 		data, _, err := s.get(site, address, notchSiteReadLimit, true)
 		if err != nil {
-			// No answer at all (not an error status): the site is not
-			// reached, and asking it more only waits longer.
-			quiet = quiet || notchSiteIconWhy(err) == notchSiteIconNoAnswer
+			failed(err)
 			return nil
 		}
 		// It sent something, and it was not an icon that is read.
-		answered = true
+		answered, heard = true, true
 		icon, kind, err := notchSiteIconPNGKind(data)
 		if err != nil {
 			return nil
@@ -955,20 +984,32 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 		where = place + ", " + kind
 		return icon
 	}
+	// Why there is none, from all that was heard.
+	none := func() string {
+		switch {
+		case answered:
+			return notchSiteIconNoIcon
+		case elsewhere:
+			return notchSiteIconElsewhere
+		case heard:
+			return notchSiteIconRefused
+		}
+		return notchSiteIconNoAnswer
+	}
 	for _, place := range notchSiteIconPlaces {
 		if icon := try(root+place, place); icon != nil {
 			return icon, "", where
 		}
-		if quiet && !answered {
+		// No answer at all (not an error status, not a redirect): the site
+		// is not reached, and asking it more only waits longer.
+		if quiet && !heard {
 			return nil, notchSiteIconNoAnswer, ""
 		}
 	}
 	page, at, err := s.get(site, root+"/", notchSitePageLimit, false)
 	if err != nil {
-		if answered {
-			return nil, notchSiteIconNoIcon, ""
-		}
-		return nil, notchSiteIconWhy(err), ""
+		failed(err)
+		return nil, none(), ""
 	}
 	for i, link := range notchIconLinks(page, at, site) {
 		if i >= 4 {
@@ -978,5 +1019,6 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 			return icon, "", where
 		}
 	}
+	// The front page came: whatever it names, the site has no icon that is read.
 	return nil, notchSiteIconNoIcon, ""
 }

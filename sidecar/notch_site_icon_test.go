@@ -598,3 +598,83 @@ func TestNotchSiteIconsAreNotFetchedWhileAProxyIsSet(t *testing.T) {
 		t.Error("the proxy is not read from the environment")
 	}
 }
+
+// A site that sends /favicon.ico to another site (a CDN) answered: the
+// redirect is not followed, but the rest of the site is still asked, and
+// when nothing is had the reason says the icon is elsewhere, never that the
+// site did not answer. Until December 2026 such a refusal counted as no
+// answer, and the fetch gave up after its first place (mail.google.com and
+// docs.google.com send their icon to gstatic.com).
+func TestNotchSiteIconsARedirectElsewhereIsAnAnswer(t *testing.T) {
+	red := color.NRGBA{R: 220, G: 30, B: 30, A: 255}
+	away := func(res http.ResponseWriter, req *http.Request) {
+		http.Redirect(res, req, "http://cdn.other.test/icon.ico", http.StatusFound)
+	}
+	cases := []struct {
+		name  string
+		touch bool
+		want  string
+		asked []string
+	}{
+		{"touch icon on the site", true, "", []string{"mail.example.com/favicon.ico", "mail.example.com/apple-touch-icon.png"}},
+		{"nothing on the site", false, notchSiteIconElsewhere, []string{"mail.example.com/favicon.ico", "mail.example.com/apple-touch-icon.png", "mail.example.com/"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var asked []string
+			server := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
+				mu.Lock()
+				asked = append(asked, req.Host+req.URL.Path)
+				mu.Unlock()
+				switch {
+				case req.Host == "cdn.other.test":
+					t.Errorf("another site was asked: %s", req.URL.Path)
+				case req.URL.Path == "/apple-touch-icon.png" && c.touch:
+					_, _ = res.Write(pngOf(t, 180, red))
+				case req.URL.Path == "/apple-touch-icon.png":
+					http.NotFound(res, req)
+				default:
+					away(res, req)
+				}
+			}))
+			defer server.Close()
+			serverURL, _ := url.Parse(server.URL)
+			icons := newNotchSiteIcons(t.TempDir())
+			icons.scheme = "http"
+			icons.proxy = nil
+			icons.client = &http.Client{Timeout: 2 * time.Second, CheckRedirect: notchSiteRedirect, Transport: rewriteHost{to: serverURL.Host}}
+			icon, why, _ := icons.fetch("mail.example.com")
+			if why != c.want || (c.want == "") != (icon != nil) {
+				t.Errorf("fetch: icon %d bytes, why %q, want %q", len(icon), why, c.want)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !reflect.DeepEqual(asked, c.asked) {
+				t.Errorf("asked\n got  %v\n want %v", asked, c.asked)
+			}
+		})
+	}
+	// Error statuses before a front page that does not answer: the site
+	// answered, with errors.
+	server := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/" {
+			hj, ok := res.(http.Hijacker)
+			if ok {
+				conn, _, _ := hj.Hijack()
+				_ = conn.Close()
+			}
+			return
+		}
+		http.NotFound(res, req)
+	}))
+	defer server.Close()
+	serverURL, _ := url.Parse(server.URL)
+	icons := newNotchSiteIcons(t.TempDir())
+	icons.scheme = "http"
+	icons.proxy = nil
+	icons.client = &http.Client{Timeout: 2 * time.Second, CheckRedirect: notchSiteRedirect, Transport: rewriteHost{to: serverURL.Host}}
+	if _, why, _ := icons.fetch("errors.example.com"); why != notchSiteIconRefused {
+		t.Errorf("404s then a cut front page: why %q, want %q", why, notchSiteIconRefused)
+	}
+}
