@@ -534,15 +534,29 @@ type notchSiteIcons struct {
 }
 
 func newNotchSiteIcons(dir string) *notchSiteIcons {
-	return &notchSiteIcons{
+	s := &notchSiteIcons{
 		dir: dir, scheme: "https", now: time.Now, proxy: http.ProxyFromEnvironment,
-		client: &http.Client{
-			Timeout:       5 * time.Second,
-			CheckRedirect: notchSiteRedirect,
-			Transport:     notchSiteTransport(),
-		},
 		have: map[string][]byte{}, none: map[string]time.Time{}, noneWhy: map[string]string{}, asking: map[string]bool{},
 	}
+	s.client = &http.Client{
+		Timeout:       5 * time.Second,
+		CheckRedirect: s.redirect,
+		Transport:     notchSiteTransport(),
+	}
+	return s
+}
+
+// redirect is notchSiteRedirect, and then the proxy rule for where the hop
+// goes: a host the environment would send through a proxy is not asked
+// directly (proxiedURL), whatever the site's own host is exempt from.
+func (s *notchSiteIcons) redirect(req *http.Request, via []*http.Request) error {
+	if err := notchSiteRedirect(req, via); err != nil {
+		return err
+	}
+	if s.proxiedURL(req.URL) {
+		return errNotchSiteProxied
+	}
+	return nil
 }
 
 // notchSiteRedirect is which redirects an icon's request follows: at most
@@ -552,6 +566,10 @@ func newNotchSiteIcons(dir string) *notchSiteIcons {
 // domain's server learns the site was opened. Every hop is still checked at
 // connect time (notchSiteDialControl): a redirect never reaches this
 // machine or the local network.
+//
+// The next place is not told where the request came from: Go sets a
+// Referer on a followed redirect (https://mail.google.com/favicon.ico), and
+// it is taken off. The icon fetch never needs one.
 func notchSiteRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 4 {
 		return errNotchSiteTooManyHops
@@ -559,6 +577,7 @@ func notchSiteRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) > 0 && via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
 		return errNotchSiteOffHTTPS
 	}
+	req.Header.Del("Referer")
 	return nil
 }
 
@@ -567,6 +586,9 @@ func notchSiteRedirect(req *http.Request, via []*http.Request) error {
 var (
 	errNotchSiteOffHTTPS    = errors.New("a redirect off https")
 	errNotchSiteTooManyHops = errors.New("too many redirects")
+	// A place the environment would send through a proxy (proxiedURL): not
+	// asked, the request neither sent nor followed.
+	errNotchSiteProxied = errors.New("a place behind a proxy")
 )
 
 // errNotchSiteOnwardQuiet is a request the site answered with a redirect,
@@ -605,8 +627,9 @@ func notchSiteDialControl(network, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-// notchSiteTransport is how icons are fetched: never through a proxy (while
-// one is set nothing is fetched at all, notchSiteIcons.proxied), every
+// notchSiteTransport is how icons are fetched: never through a proxy (a
+// place the environment would send through one is not asked at all,
+// notchSiteIcons.proxiedURL, for every request and redirect), every
 // connection checked by notchSiteDialControl, and no cookies (none are ever
 // set on the client).
 func notchSiteTransport() *http.Transport {
@@ -819,13 +842,14 @@ func (s *notchSiteIcons) Ask(site string, done func()) string {
 		now := s.now()
 		// On disk first, then known: whoever sees the question ended finds
 		// it kept (a new start, a test).
-		if icon != nil || why != notchSiteIconNoAnswer {
+		keep := why != notchSiteIconNoAnswer && why != notchSiteIconProxied
+		if icon != nil || keep {
 			s.onceDir.Do(func() { _ = os.MkdirAll(s.dir, 0o700) })
 		}
 		if icon != nil {
 			_ = os.WriteFile(s.file(site), icon, 0o600)
 			_ = os.Remove(s.noneFile(site))
-		} else if why != notchSiteIconNoAnswer {
+		} else if keep {
 			if os.WriteFile(s.noneFile(site), nil, 0o600) == nil {
 				_ = os.Chtimes(s.noneFile(site), now, now)
 			}
@@ -888,14 +912,21 @@ const notchSiteIconProxyLine = "[notch] where: site icons are not fetched while 
 // open their own address. A proxy set only in macOS's network settings is
 // not read here.
 func (s *notchSiteIcons) proxied(site string) bool {
-	if s.proxy == nil {
-		return false
-	}
-	req, err := http.NewRequest(http.MethodGet, s.scheme+"://"+site+"/favicon.ico", nil)
+	u, err := url.Parse(s.scheme + "://" + site + "/favicon.ico")
 	if err != nil {
 		return true
 	}
-	proxy, err := s.proxy(req)
+	return s.proxiedURL(u)
+}
+
+// proxiedURL is the same rule for one place. It is asked again for every
+// request and every redirect (get, redirect): a site that NO_PROXY exempts
+// may point to a CDN it does not, and that CDN is then not asked directly.
+func (s *notchSiteIcons) proxiedURL(u *url.URL) bool {
+	if s.proxy == nil {
+		return false
+	}
+	proxy, err := s.proxy(&http.Request{Method: http.MethodGet, URL: u, Header: http.Header{}, Host: u.Host})
 	if err == nil && proxy == nil {
 		return false
 	}
@@ -937,14 +968,17 @@ func (s *notchSiteIcons) get(address string, limit int64, whole bool) ([]byte, *
 	// It says what it is and nothing about who is asking. No cookies are kept or sent.
 	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; icon-fetch)")
 	req.Header.Set("Accept", "image/png,image/x-icon,image/svg+xml,image/*;q=0.8,text/html;q=0.5")
+	if s.proxiedURL(req.URL) {
+		return nil, nil, errNotchSiteProxied
+	}
 	res, err := s.client.Do(req)
 	if err != nil {
 		// The site answered with a redirect, and the next place did not
 		// answer: the site was heard. A refused redirect (off https, too
 		// many) says so itself.
 		var hop *url.Error
-		if errors.As(err, &hop) && hop.URL != req.URL.String() &&
-			!errors.Is(err, errNotchSiteOffHTTPS) && !errors.Is(err, errNotchSiteTooManyHops) {
+		if errors.As(err, &hop) && hop.URL != req.URL.String() && !errors.Is(err, errNotchSiteOffHTTPS) &&
+			!errors.Is(err, errNotchSiteTooManyHops) && !errors.Is(err, errNotchSiteProxied) {
 			return nil, nil, fmt.Errorf("%w: %w", errNotchSiteOnwardQuiet, err)
 		}
 		return nil, nil, err
@@ -974,6 +1008,10 @@ const (
 	// it was sent did not answer, or is on this machine or the local
 	// network, which is never asked. The site itself was heard.
 	notchSiteIconOnwardQuiet = "the site sent the icon's request on, and there it had no answer"
+	// A place it was sent to or names would go through a proxy the
+	// environment sets, and icons are never fetched through one or around
+	// one (proxiedURL). Not kept on disk: a new start may have no proxy.
+	notchSiteIconProxied = "not fetched while a proxy is set"
 )
 
 // notchSiteIconFailLine is the line for a fetch that found no icon.
@@ -995,6 +1033,8 @@ func notchSiteIconWhy(err error) string {
 	switch {
 	case err == nil:
 		return notchSiteIconNoAnswer
+	case errors.Is(err, errNotchSiteProxied):
+		return notchSiteIconProxied
 	case errors.Is(err, errNotchSiteOffHTTPS), errors.Is(err, errNotchSiteTooManyHops),
 		strings.HasPrefix(err.Error(), "status "), errors.Is(err, errNotchSiteTooBig):
 		return notchSiteIconRefused
@@ -1019,11 +1059,17 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 	// answered: something came that was not an icon that is read. heard: the
 	// site answered at all (an error status, a redirect). quiet: a request
 	// had no answer. onward: a redirect whose next place had no answer.
-	answered, heard, quiet, onward := false, false, false, false
+	// proxied: a place was not asked, as it would go through a proxy.
+	answered, heard, quiet, onward, proxied := false, false, false, false, false
 	failed := func(err error) {
 		switch notchSiteIconWhy(err) {
 		case notchSiteIconNoAnswer:
 			quiet = true
+		case notchSiteIconProxied:
+			proxied = true
+			if errors.As(err, new(*url.Error)) {
+				heard = true // the site answered, with a redirect to it
+			}
 		case notchSiteIconOnwardQuiet:
 			heard, onward = true, true
 		default:
@@ -1048,6 +1094,8 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 	// Why there is none, from all that was heard.
 	none := func() string {
 		switch {
+		case proxied:
+			return notchSiteIconProxied
 		case answered:
 			return notchSiteIconNoIcon
 		case onward:
@@ -1081,5 +1129,8 @@ func (s *notchSiteIcons) fetch(site string) (icon []byte, why, where string) {
 		}
 	}
 	// The front page came: whatever it names, the site has no icon that is read.
+	if proxied {
+		return nil, notchSiteIconProxied, ""
+	}
 	return nil, notchSiteIconNoIcon, ""
 }

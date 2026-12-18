@@ -274,8 +274,13 @@ func TestNotchSiteRedirectStaysOnHTTPS(t *testing.T) {
 	}
 	start := []*http.Request{req("https://example.com/favicon.ico")}
 	for _, to := range []string{"https://www.example.com/favicon.ico", "https://ssl.gstatic.com/ui/v1/icons/mail/favicon.ico", "https://cdn.other.test/i.png"} {
-		if err := notchSiteRedirect(req(to), start); err != nil {
+		next := req(to)
+		next.Header.Set("Referer", "https://example.com/favicon.ico")
+		if err := notchSiteRedirect(next, start); err != nil {
 			t.Errorf("a redirect to %s was refused: %v", to, err)
+		}
+		if got := next.Header.Get("Referer"); got != "" {
+			t.Errorf("a redirect to %s says where it came from: %q", to, got)
 		}
 	}
 	for _, to := range []string{"http://example.com/favicon.ico", "http://cdn.other.test/i.png", "ftp://cdn.other.test/i.png"} {
@@ -637,6 +642,9 @@ func TestNotchSiteIconsAnotherDomainTheSitePointsToIsAsked(t *testing.T) {
 				mu.Lock()
 				asked = append(asked, req.Host+req.URL.Path)
 				mu.Unlock()
+				if ref := req.Header.Get("Referer"); ref != "" {
+					t.Errorf("%s%s was told where the request came from: %q", req.Host, req.URL.Path, ref)
+				}
 				if !c.route(t, res, req) {
 					http.NotFound(res, req)
 				}
@@ -647,7 +655,8 @@ func TestNotchSiteIconsAnotherDomainTheSitePointsToIsAsked(t *testing.T) {
 			// Asked over https as a real site is; the test's transport
 			// carries it to the server in the clear.
 			icons.proxy = nil
-			icons.client = &http.Client{Timeout: 2 * time.Second, CheckRedirect: notchSiteRedirect, Transport: rewriteHost{to: serverURL.Host}}
+			// The real client, redirect rule and all; only where it connects is the test's.
+			icons.client.Transport = rewriteHost{to: serverURL.Host}
 			site := strings.SplitN(c.asked[0], "/", 2)[0]
 			icon, why, where := icons.fetch(site)
 			if why != c.want || (c.want == "") != (icon != nil) || where != c.where {
@@ -746,5 +755,91 @@ func TestNotchSiteIconsARedirectNeverReachesThisMachine(t *testing.T) {
 	defer mu.Unlock()
 	if inside != 0 {
 		t.Errorf("this machine was asked %d times", inside)
+	}
+}
+
+// The proxy rule is asked for every place, not only the site. With NO_PROXY
+// exempting the site but not the CDN it points to, the CDN is never asked
+// directly (that would go around the proxy the environment names for it):
+// neither by a redirect nor by a link. The site is, and the reason is kept
+// in memory only, as a new start may have no proxy.
+func TestNotchSiteIconsAPlaceBehindAProxyIsNotAsked(t *testing.T) {
+	cases := []struct {
+		name  string
+		site  string
+		route func(res http.ResponseWriter, req *http.Request) bool
+		asked []string
+	}{
+		{"a redirect to the CDN", "intranet.example.com", func(res http.ResponseWriter, req *http.Request) bool {
+			if req.Host == "intranet.example.com" && req.URL.Path == "/favicon.ico" {
+				http.Redirect(res, req, "https://cdn.other.test/favicon.ico", http.StatusFound)
+				return true
+			}
+			return false
+		}, []string{"intranet.example.com/favicon.ico", "intranet.example.com/apple-touch-icon.png", "intranet.example.com/"}},
+		{"a link to the CDN", "wiki.example.com", func(res http.ResponseWriter, req *http.Request) bool {
+			if req.Host == "wiki.example.com" && req.URL.Path == "/" {
+				_, _ = res.Write([]byte(`<link rel="icon" href="https://cdn.other.test/i.png">`))
+				return true
+			}
+			return false
+		}, []string{"wiki.example.com/favicon.ico", "wiki.example.com/apple-touch-icon.png", "wiki.example.com/"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var asked, lines []string
+			server := httptest.NewServer(http.HandlerFunc(func(res http.ResponseWriter, req *http.Request) {
+				mu.Lock()
+				asked = append(asked, req.Host+req.URL.Path)
+				mu.Unlock()
+				if !c.route(res, req) {
+					http.NotFound(res, req)
+				}
+			}))
+			defer server.Close()
+			serverURL, _ := url.Parse(server.URL)
+			dir := t.TempDir()
+			icons := newNotchSiteIcons(dir)
+			icons.client.Transport = rewriteHost{to: serverURL.Host}
+			icons.out = func(line string) { mu.Lock(); lines = append(lines, line); mu.Unlock() }
+			proxy, _ := url.Parse("http://proxy.corp.test:3128")
+			// HTTPS_PROXY set, NO_PROXY=<the site>.
+			icons.proxy = func(req *http.Request) (*url.URL, error) {
+				if req.URL.Hostname() == c.site {
+					return nil, nil
+				}
+				return proxy, nil
+			}
+			done := make(chan struct{}, 1)
+			if got := icons.Ask(c.site, func() { done <- struct{}{} }); got != notchSiteAskStarted {
+				t.Fatalf("ask: %q", got)
+			}
+			waitAsked(t, icons, c.site)
+			select {
+			case <-done:
+				t.Fatal("an icon was had around the proxy")
+			default:
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !reflect.DeepEqual(asked, c.asked) {
+				t.Errorf("asked\n got  %v\n want %v", asked, c.asked)
+			}
+			if got := icons.Ask(c.site, nil); got != "no icon ("+notchSiteIconProxied+")" {
+				t.Errorf("asked again: %q", got)
+			}
+			if len(lines) == 0 || lines[0] != notchSiteIconProxyLine {
+				t.Errorf("lines %q", lines)
+			}
+			for _, line := range lines {
+				if strings.Contains(line, "example") || strings.Contains(line, "other.test") {
+					t.Errorf("a line names a host: %q", line)
+				}
+			}
+			if marks, _ := filepath.Glob(filepath.Join(dir, "*.none")); len(marks) != 0 {
+				t.Errorf("kept on disk: %v", marks)
+			}
+		})
 	}
 }
