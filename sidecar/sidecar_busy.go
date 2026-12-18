@@ -19,6 +19,7 @@ package main
 // permission is rare and the person's own doing, so that is accepted.
 
 import (
+	"fmt"
 	"sort"
 	"sync"
 	"time"
@@ -105,19 +106,42 @@ func (b *sidecarBusyState) why() string {
 // How often a restart that waits looks for a quiet moment again.
 const sidecarQuietLookEvery = 2 * time.Second
 
-// waitQuiet comes back once nothing is going on. Each new reason to wait is
-// said once (say), so a long recording is one line.
-func waitQuiet(busy func() string, sleep func(time.Duration), say func(why string)) {
+// How long a restart waits for a quiet moment at the most, and how often a
+// long wait says it is still waiting. A request from the brain that never
+// returns (runRPCHandler has no deadline), keys the keyboard's state reads
+// as held for good, or a recording that is never closed would otherwise
+// hold the restart for the life of the program, with one line written at
+// its start and nothing after: a permission given and never taken up.
+const (
+	sidecarQuietWaitMost = 20 * time.Minute
+	sidecarQuietSayStill = 5 * time.Minute
+)
+
+// waitQuiet comes back once nothing is going on, or once it has waited
+// sidecarQuietWaitMost. Each new reason to wait is said once (say), and a
+// long wait again every sidecarQuietSayStill, with how long it has waited,
+// so a long recording is a few lines. It gives how long it waited, and the
+// reason that still stood when it stopped waiting ("" when the moment came).
+func waitQuiet(busy func() string, sleep func(time.Duration), say func(why string)) (waited time.Duration, still string) {
 	last := ""
+	saidAt := time.Duration(0)
 	for {
 		why := busy()
 		if why == "" {
-			return
+			return waited, ""
 		}
-		if why != last {
-			last = why
+		if waited >= sidecarQuietWaitMost {
+			return waited, why
+		}
+		switch {
+		case why != last:
+			last, saidAt = why, waited
 			say(why)
+		case waited-saidAt >= sidecarQuietSayStill:
+			saidAt = waited
+			say(fmt.Sprintf("%s (still, after %v)", why, waited.Round(time.Minute)))
 		}
 		sleep(sidecarQuietLookEvery)
+		waited += sidecarQuietLookEvery
 	}
 }

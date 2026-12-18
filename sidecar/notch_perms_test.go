@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -120,8 +121,9 @@ func TestPermsMacWatchAsksANewProgramForAccessibility(t *testing.T) {
 		"Accessibility: missing.Accessibility && (setupAXTrusted() || fresh.Accessibility),",
 		`cmd.Env = append(os.Environ(), notchProbeEnv+"="+words)`,
 		"Accessibility: ask.Accessibility && setupAXTrusted(),",
-		"waitQuiet(sidecarBusy.why, time.Sleep,",
-		"client.RestartWith(w.restartEnv())",
+		"notchPermRestart(w.restartEnv(), sidecarBusy.why, time.Sleep,",
+		"return client.RestartWith(env)",
+		"log.Print(notchPermStartLine(w, restartedFor, os.Getpid()))",
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("notch_keys_darwin.go lacks %q", want)
@@ -206,5 +208,97 @@ func TestPermsLineCarriesOnlyStuckAndNew(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "restartedFor := os.Getenv(notchRestartedForEnv)\n\t_ = os.Unsetenv(notchRestartedForEnv)") {
 		t.Error("the variable is not taken out of the environment once read")
+	}
+}
+
+// The restart waits for a quiet moment, says so, and starts the new program.
+// One that cannot be started is tried again, a few times, each said; the
+// watch does not end at the first failure.
+func TestPermsRestartSaysEachDecisionAndTriesAgain(t *testing.T) {
+	var said []string
+	say := func(line string) { said = append(said, line) }
+	reasons := []string{"the microphone is recording", "the microphone is recording", ""}
+	i := 0
+	busy := func() string {
+		if i < len(reasons) {
+			i++
+			return reasons[i-1]
+		}
+		return ""
+	}
+	fails := 2
+	var envs []string
+	restart := func(env string) error {
+		envs = append(envs, env)
+		if fails > 0 {
+			fails--
+			return errors.New("the new instance exited immediately")
+		}
+		return nil
+	}
+	var slept []time.Duration
+	if !notchPermRestart("JARVIS_RESTARTED_FOR=screen", busy, func(d time.Duration) { slept = append(slept, d) }, restart, say) {
+		t.Fatalf("not started; said %q", said)
+	}
+	if len(envs) != 3 || envs[2] != "JARVIS_RESTARTED_FOR=screen" {
+		t.Errorf("tries %q", envs)
+	}
+	all := strings.Join(said, "\n")
+	for _, want := range []string{
+		"waiting to start again until nothing is going on: the microphone is recording",
+		"nothing is going on now (after 4s): starting again",
+		"could not start again (the new instance exited immediately); trying again in 1m0s",
+		"the new program is running; this one ends",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("not said: %q\nsaid:\n%s", want, all)
+		}
+	}
+	// It gives up after its tries, and says so.
+	said = nil
+	if notchPermRestart("", func() string { return "" }, func(time.Duration) {}, func(string) error { return errors.New("no") }, say) {
+		t.Fatal("started with every try failing")
+	}
+	if last := said[len(said)-1]; !strings.Contains(last, "3 tries: quit Jarvis and start it again") {
+		t.Errorf("last line %q", last)
+	}
+}
+
+// A request from the brain that never returns, or keys read as held for
+// good, does not hold the restart for the life of the program: after
+// sidecarQuietWaitMost it goes ahead and says what still stood, and a long
+// wait says now and then that it is still waiting.
+func TestWaitQuietHasAnEnd(t *testing.T) {
+	var said []string
+	looks := 0
+	waited, still := waitQuiet(func() string { looks++; return "a request from the brain is running (desktop_watch)" },
+		func(time.Duration) {}, func(why string) { said = append(said, why) })
+	if still == "" || waited != sidecarQuietWaitMost {
+		t.Fatalf("waited %v, still %q", waited, still)
+	}
+	if looks != int(sidecarQuietWaitMost/sidecarQuietLookEvery)+1 {
+		t.Errorf("looked %d times", looks)
+	}
+	if len(said) != int(sidecarQuietWaitMost/sidecarQuietSayStill) || !strings.Contains(said[1], "(still, after 5m0s)") {
+		t.Errorf("said %q", said)
+	}
+	var lines []string
+	notchPermRestart("", func() string { return "keys are held on the keyboard" }, func(time.Duration) {}, func(string) error { return nil },
+		func(line string) { lines = append(lines, line) })
+	if !strings.Contains(strings.Join(lines, "\n"), "starting again although keys are held on the keyboard: it has waited 20m0s") {
+		t.Errorf("lines %q", lines)
+	}
+}
+
+// Every start of the watch says what this program has and what it was
+// started again for, also when there is nothing to watch.
+func TestPermsStartLine(t *testing.T) {
+	w := newNotchPermWatcher(notchPermState{Accessibility: true, Screen: true}, "screen")
+	if got := notchPermStartLine(w, "screen", 42); got != "[notch] permissions at the start (pid 42, started again for: screen): Accessibility true, Screen Recording true; nothing to watch for" {
+		t.Errorf("got %q", got)
+	}
+	w = newNotchPermWatcher(notchPermState{Accessibility: true}, "")
+	if got := notchPermStartLine(w, "", 7); !strings.Contains(got, "not started again for a permission") || !strings.HasSuffix(got, "watching for the rest") {
+		t.Errorf("got %q", got)
 	}
 }

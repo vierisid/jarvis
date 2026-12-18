@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"time"
 )
@@ -235,4 +236,62 @@ func notchPermStuckLines(w *notchPermWatcher) []string {
 			"Jarvis will not start itself again for it.")
 	}
 	return lines
+}
+
+// notchPermStartLine is said at every start of the watch, whatever it finds:
+// what this program has, whether it was started again for a permission and
+// for which, and whether it watches. Until December 2026 a program that had
+// everything said nothing here, so a log could not tell which program was
+// the one started again, nor that a "Quit & Reopen" had brought a new one.
+func notchPermStartLine(w *notchPermWatcher, restartedFor string, pid int) string {
+	how := "not started again for a permission"
+	if restartedFor != "" {
+		how = "started again for: " + restartedFor
+	}
+	watch := "nothing to watch for"
+	if w.needed() {
+		watch = "watching for the rest"
+	}
+	return fmt.Sprintf("[notch] permissions at the start (pid %d, %s): Accessibility %v, Screen Recording %v; %s",
+		pid, how, w.start.Accessibility, w.start.Screen, watch)
+}
+
+// How many times a restart for a permission is tried, and how long apart,
+// before the watch gives up and asks the person to start Jarvis by hand.
+// Until December 2026 one failure ended the watch for the life of the
+// program.
+const (
+	notchPermRestartTries = 3
+	notchPermRestartAgain = time.Minute
+)
+
+// notchPermRestart starts the program again for a permission: at a quiet
+// moment (waitQuiet), with env for the new program (restartEnv). Every
+// decision is said: each reason it waits, that the moment came or that it
+// stopped waiting, each try and why one failed. It gives whether the new
+// program was started (this one then ends by itself).
+func notchPermRestart(env string, busy func() string, sleep func(time.Duration), restart func(env string) error, say func(string)) bool {
+	for try := 1; try <= notchPermRestartTries; try++ {
+		waited, still := waitQuiet(busy, sleep, func(why string) {
+			say("[notch] permissions: waiting to start again until nothing is going on: " + why)
+		})
+		switch {
+		case still != "":
+			say(fmt.Sprintf("[notch] permissions: starting again although %s: it has waited %v, the most it waits", still, waited.Round(time.Minute)))
+		case waited > 0:
+			say(fmt.Sprintf("[notch] permissions: nothing is going on now (after %v): starting again", waited.Round(time.Second)))
+		}
+		err := restart(env)
+		if err == nil {
+			say("[notch] permissions: the new program is running; this one ends (" + env + ")")
+			return true
+		}
+		if try == notchPermRestartTries {
+			say(fmt.Sprintf("[notch] could not start again by itself (%v), %d tries: quit Jarvis and start it again", err, try))
+			return false
+		}
+		say(fmt.Sprintf("[notch] permissions: could not start again (%v); trying again in %v", err, notchPermRestartAgain))
+		sleep(notchPermRestartAgain)
+	}
+	return false
 }

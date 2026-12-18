@@ -334,6 +334,7 @@ import "C"
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"os/exec"
@@ -571,6 +572,7 @@ func notchWatchPermissions() {
 	restartedFor := os.Getenv(notchRestartedForEnv)
 	_ = os.Unsetenv(notchRestartedForEnv)
 	w := newNotchPermWatcher(notchPermState{Accessibility: setupAXTrusted(), Screen: setupScreenAllowed()}, restartedFor)
+	log.Print(notchPermStartLine(w, restartedFor, os.Getpid()))
 	for _, line := range notchPermStuckLines(w) {
 		log.Print(line)
 	}
@@ -608,17 +610,13 @@ func notchWatchPermissions() {
 			}
 			log.Printf("[notch] macOS now allows Jarvis more than when it started (Accessibility: %v, Screen Recording: %v): "+
 				"starting again, so that it takes effect", w.last.Accessibility, w.last.Screen)
-			waitQuiet(sidecarBusy.why, time.Sleep, func(why string) {
-				log.Printf("[notch] permissions: waiting to start again until nothing is going on: %s", why)
-			})
-			client := trayClientDarwin
-			if client == nil {
-				log.Printf("[notch] could not start again by itself: quit Jarvis and start it again")
-				return
-			}
-			if err := client.RestartWith(w.restartEnv()); err != nil {
-				log.Printf("[notch] could not start again by itself (%v): quit Jarvis and start it again", err)
-			}
+			notchPermRestart(w.restartEnv(), sidecarBusy.why, time.Sleep, func(env string) error {
+				client := trayClientDarwin
+				if client == nil {
+					return errors.New("the app is not set up yet")
+				}
+				return client.RestartWith(env)
+			}, func(line string) { log.Print(line) })
 			return
 		}
 	}()
