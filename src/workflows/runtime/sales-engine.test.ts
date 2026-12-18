@@ -85,7 +85,7 @@ test('engine drafts eligible deals, isolates a failure, skips reply and emits on
   expect((await f.run()).status).toBe('SUCCEEDED');expect(drafts.length).toBe(before[0]!+1);expect(notifications.length).toBe(before[1]!+1);expect(notifications.at(-1)).toContain('1 need review');expect(notifications.at(-1)).toContain('1 skipped for replies');
 },60_000);
 /** A run's status, with the failed step's error when it did not succeed, so a failure says why. */
-const outcome=(r:{status:string;failedStep:{errorMessage?:string}|null})=>r.status==='SUCCEEDED'?r.status:`${r.status}: ${r.failedStep?.errorMessage}`;
+const outcome=(r:{status:string;failedStep:{errorMessage?:string}|null})=>r.status==='SUCCEEDED'?r.status:`${r.status}: ${r.failedStep?.errorMessage ?? "no failed step recorded"}`;
 test('engine retries, concurrent runs and database reopen do not repeat daily drafts',async()=>{
   const f=await fixture(),n=drafts.length;expect(outcome(await f.run())).toBe('SUCCEEDED');
   expect((await Promise.all([f.run(),f.run()])).map(outcome)).toEqual(['SUCCEEDED','SUCCEEDED']);expect(drafts.length).toBe(n+1);
