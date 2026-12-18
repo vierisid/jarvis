@@ -74,8 +74,11 @@ func TestNotchPageLinesAreBounded(t *testing.T) {
 	if p.say("icon from cache", notchAnsweredIn("Google Chrome", 1234*time.Millisecond, notchSiteOK), at) == "" {
 		t.Fatal("the first line was not written")
 	}
+	if notchPageLineEvery < time.Minute {
+		t.Errorf("a line of a kind every %v: thousands a day of browsing", notchPageLineEvery)
+	}
 	for i := 1; i <= 3; i++ {
-		if line := p.say("icon from cache", "", at.Add(time.Duration(i)*time.Second)); line != "" {
+		if line := p.say("icon from cache", "", at.Add(time.Duration(i)*15*time.Second)); line != "" {
 			t.Fatalf("written again within %v: %q", notchPageLineEvery, line)
 		}
 	}

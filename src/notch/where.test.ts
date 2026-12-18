@@ -603,20 +603,25 @@ describe('the icons are kept as long as the desktop app takes them to be (Decemb
     h.tell({ ...github, icon: 'chrome-1' });
     h.tell(github);
     expect(lines()).toHaveLength(3);
-    at += 6000;
+    // A minute a kind: some hundreds of lines in a day of browsing, not thousands.
+    at += 59_000;
     h.tell({ ...github, icon: 'chrome-1' });
-    expect(lines().at(-1)).toBe('[notch] where: the notch page is shown no icon (the one named was never sent here, or was let go) (1 more like it since the last one)');
+    h.tell(github);
+    expect(lines()).toHaveLength(3);
+    at += 2_000;
+    h.tell({ ...github, icon: 'chrome-1' });
+    expect(lines().at(-1)).toBe('[notch] where: the notch page is shown no icon (the one named was never sent here, or was let go) (2 more like it since the last one)');
     h.tell({ ...github, icon: '' });
     expect(lines().at(-1)).toBe('[notch] where: the notch page is shown no icon (the desktop app named none)');
     h.tell({ ...github, look: 'bank', site: '' });
     expect(lines().at(-1)).toBe('[notch] where: the notch page is shown no app (looking away)');
     // Another site's icon, kept as well: another change, of the same kind.
-    at += 6000;
+    at += 61_000;
     h.tell({ ...github, site: 'gitlab.com', icon: 'site-2' }, true);
     h.tell({ ...github, site: 'gitlab.com', icon: 'site-1' });
     expect(lines().slice(-2)).toEqual([
       '[notch] where: the notch page is shown an icon (with this event)',
-      '[notch] where: the notch page is shown an icon (kept from before) (1 more like it since the last one)',
+      '[notch] where: the notch page is shown an icon (kept from before) (2 more like it since the last one)',
     ]);
     for (const line of lines()) expect(line).not.toMatch(/github|gitlab|chrome|jarvis|site-\d/i);
   });

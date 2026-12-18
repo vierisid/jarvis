@@ -50,7 +50,7 @@ export type NotchLook = '' | 'password' | 'bank' | 'never';
 export const NOTCH_ICONS_KEPT = 128;
 
 /** How often each kind of line about the icon handed to the notch page may be written. */
-const ICON_LINE_EVERY_MS = 5000;
+const ICON_LINE_EVERY_MS = 60_000;
 
 export interface NotchWherePort {
   onEvent(listener: (sidecarId: string, event: { event_type: string; payload: unknown; binary?: unknown }) => void): void;

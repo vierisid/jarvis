@@ -91,8 +91,9 @@ func notchSiteFailShort(f notchSiteFail) string {
 	return "osascript failed"
 }
 
-// How often each kind of page-change line may be written.
-const notchPageLineEvery = 5 * time.Second
+// How often each kind of page-change line may be written: a few dozen kinds
+// at most, so a day of browsing writes some hundreds of lines, not thousands.
+const notchPageLineEvery = time.Minute
 
 // notchPageLines writes the line said each time the page in front is
 // settled (an answer from the browser, a site icon that came), at most once
