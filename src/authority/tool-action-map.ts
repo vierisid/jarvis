@@ -108,6 +108,11 @@ export const TOOL_ACTION_MAP: Readonly<Record<string, ActionCategory>> = Object.
   // audit trail completeness — it's effectively a read of the user's will.
   request_approval: 'read_data',
 
+  // Custom connectors. FLOOR only, for `list`, which reads what is stored. A
+  // `call` is raised by the tool's own authorityGate (src/connectors/tool.ts):
+  // control_app with a card every time, or access_browser for a read-only tool.
+  custom_connector: 'read_data',
+
   // Workflow automation. FLOOR only: `manage_workflow` multiplexes eleven
   // actions, from `list` to `delete`, and one category cannot be honest for
   // all of them. A flat `execute_command` would hard-deny `list` below level

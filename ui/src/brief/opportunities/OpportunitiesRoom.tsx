@@ -9,6 +9,7 @@ import React, {
 import { ChevronDown, Lightbulb, RefreshCw } from "lucide-react";
 import { isBriefCapabilityEnabled } from "../../../../src/brief/capabilities";
 import type { BriefRoomModule, BriefShellPort } from "../contracts";
+import { PageState } from "../components/PageState";
 import { useBriefReducedMotion } from "../motion/hooks";
 import { OpportunitiesController, type OpportunitiesSnapshot } from "./controller";
 import { OPPORTUNITIES_OFF_REASON, opportunitiesOff } from "../today/opportunity-stack/model";
@@ -88,10 +89,7 @@ export function OpportunitiesRoom({
           <header className="brief-page-head">
             <h1>Opportunities</h1>
           </header>
-          <div className="brief-page-empty" role="status">
-            <Lightbulb aria-hidden="true" />
-            <p>{notice}</p>
-          </div>
+          <PageState title={notice} icon={<Lightbulb aria-hidden="true" />} />
         </div>
       </section>
     );
@@ -289,11 +287,9 @@ function ConnectedOpportunities({
             </div>
           </div>
         ) : (
-          <div className="brief-page-empty" role="status">
-            <Lightbulb aria-hidden="true" />
-            <strong>{emptyTitle}</strong>
-            {emptyDetail && <span>{emptyDetail}</span>}
-          </div>
+          <PageState title={emptyTitle} icon={<Lightbulb aria-hidden="true" />}>
+            {emptyDetail}
+          </PageState>
         )
       ) : (
         <ul className="brief-list" aria-label="Available proposals">

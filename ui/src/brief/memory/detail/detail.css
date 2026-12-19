@@ -2,28 +2,21 @@
 .brief-root .brief-memory-detail {
   overflow-wrap: anywhere;
 }
-.brief-root .brief-memory-detail-back {
-  margin: 0 0 12px -10px;
-}
-.brief-root .brief-memory-detail-title {
-  margin: 0;
-  outline: none;
-  color: var(--brief-secondary);
-  font: 400 12px/18px var(--brief-sans);
-}
+/* The memory itself is the page title, in the place the list's title had. The page name is kept for screen readers. */
+.brief-root .brief-memory-detail-title { outline: none; }
 .brief-root .brief-memory-detail-assertion {
-  padding: 4px 0 16px;
+  padding: 2px 0 16px;
 }
 .brief-root :is(.brief-memory-detail-sentence, .brief-memory-detail-unavailable h2) {
   margin: 0 0 4px;
-  font: 500 20px/28px var(--brief-sans);
+  font: 500 var(--brief-text-title)/28px var(--brief-sans);
   letter-spacing: -0.01em;
   white-space: pre-wrap;
 }
 .brief-root :is(.brief-memory-detail-qualification, .brief-memory-detail-note, .brief-memory-detail-feedback, .brief-memory-detail-unavailable p) {
   margin: 0;
   color: var(--brief-secondary);
-  font: 400 13px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-memory-detail-actions {
   display: flex;
@@ -46,13 +39,13 @@
 .brief-root .brief-memory-detail-panel {
   margin-bottom: 24px;
   padding: 16px;
-  border-radius: 12px;
+  border-radius: var(--brief-corner-box);
   outline: none;
   background: var(--brief-card);
 }
 .brief-root .brief-memory-detail-panel h3 {
   margin: 0;
-  font: 500 14px/20px var(--brief-sans);
+  font: 500 var(--brief-text-body)/20px var(--brief-sans);
 }
 .brief-root .brief-memory-detail-panel .brief-memory-detail-note {
   margin: 4px 0 12px;
@@ -79,12 +72,12 @@
 .brief-root .brief-memory-detail-context blockquote {
   margin: 4px 0 0;
   color: var(--brief-ink);
-  font: 400 13px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
   white-space: pre-wrap;
 }
 .brief-root .brief-memory-detail-context details {
   color: var(--brief-secondary);
-  font: 400 12px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-memory-detail-context summary {
   cursor: pointer;

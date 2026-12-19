@@ -566,6 +566,7 @@ describe("SandboxApi routes (B3: files, waitpoints, logs)", () => {
   let testRunId: string;
   let testFlowId: string;
   let dataDir: string;
+  let previousDataDir: string | undefined;
 
   async function authedFetchForRun(path: string, init: RequestInit = {}, runId = testRunId): Promise<Response> {
     const id = { ...sampleIdentity(), runId };
@@ -586,6 +587,7 @@ describe("SandboxApi routes (B3: files, waitpoints, logs)", () => {
     // Its own directory, removed in afterAll: the step-file routes write blobs
     // under it, and a fixed /tmp name left one behind per run (#1168).
     dataDir = mkdtempSync(join(tmpdir(), "jarvis-sandbox-test-"));
+    previousDataDir = process.env.JARVIS_WORKFLOW_DATA_DIR;
     process.env.JARVIS_WORKFLOW_DATA_DIR = dataDir;
     initWorkflowDb(":memory:");
     signer = new EngineTokenSigner();
@@ -616,7 +618,8 @@ describe("SandboxApi routes (B3: files, waitpoints, logs)", () => {
   afterAll(async () => {
     await api.stop();
     closeWorkflowDb();
-    delete process.env.JARVIS_WORKFLOW_DATA_DIR;
+    // Back to the run's own folder: deleting it sent every later test to the real ~/.jarvis.
+    if (previousDataDir === undefined) delete process.env.JARVIS_WORKFLOW_DATA_DIR; else process.env.JARVIS_WORKFLOW_DATA_DIR = previousDataDir;
     rmSync(dataDir, { recursive: true, force: true });
   });
 

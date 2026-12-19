@@ -31,7 +31,7 @@ export function ConnectionsNav({ shell, inert }: { shell: BriefShellPort; inert:
           const current = id === active;
           return <button type="button" key={id} aria-current={current ? "page" : undefined}
             onClick={() => {
-              if (!current) {
+              if (!current || shell.route.selection.open) {
                 shell.navigate({
                   room: "connected-workspace",
                   selection: id === "apps" ? {} : { section: id },

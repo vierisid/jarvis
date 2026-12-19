@@ -45,7 +45,7 @@ test('a draft that cannot be opened says so and offers to discard it, after aski
     expect(r.seen.some(s => s.startsWith('POST'))).toBe(false);
     await r.React.act(async () => { r.button('Yes, discard it')!.click(); await new Promise(res => setTimeout(res, 10)); });
     expect(r.seen).toContain('POST /api/workflows/f1/versions/d1/discard');
-    expect(r.navigated).toEqual([{ room: 'all-workflows', selection: {} }]);
+    expect(r.navigated).toEqual([{ room: 'workflows', selection: {} }]);
   } finally { await r.done(); }
 });
 

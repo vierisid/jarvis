@@ -182,6 +182,8 @@ describe('daemon-registered tool classification', () => {
     manage_goals: { category: 'goals', reach: 'replay' },
     // inert: returns the person's decision on an approval card.
     request_approval: { category: 'authority', reach: 'inert' },
+    // framed: a server the owner added wrote every byte it returns.
+    custom_connector: { category: 'connectors', reach: 'framed' },
   };
 
   test('each daemon-registered tool classifies as reviewed', () => {

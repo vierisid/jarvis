@@ -32,10 +32,16 @@
   white-space: nowrap;
 }
 .brief-root .brief-context-version {
-  font: 12px/1.5 var(--brief-mono);
+  font: var(--brief-text-small)/1.5 var(--brief-mono);
   color: var(--brief-secondary);
   overflow-wrap: anywhere;
   min-width: 0;
+}
+.brief-root .brief-context-stale {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
 }
 .brief-root .brief-context-toolbar > button {
   margin-left: auto;
@@ -71,19 +77,15 @@
   grid-area: target;
 }
 .brief-root .brief-context-card {
-  border-radius: 12px;
-  background: var(--brief-page-card, var(--brief-card));
+  border: 1px solid var(--brief-page-line);
+  border-radius: var(--brief-corner-box);
+  background: transparent;
   padding: 12px 16px;
   min-width: 0;
 }
-.brief-root .brief-context-card h2 {
-  color: var(--brief-secondary);
-  font: 400 12px/18px var(--brief-sans);
-  letter-spacing: 0;
-  margin: 0 0 8px;
-}
+.brief-root .brief-context-card .brief-group-label { padding: 0; }
 .brief-root .brief-context-card h3 {
-  font: 500 14px/20px var(--brief-sans);
+  font: 500 var(--brief-text-body)/20px var(--brief-sans);
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -100,7 +102,7 @@
 }
 .brief-root .brief-context-row p {
   color: var(--brief-secondary);
-  font: 400 13px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
   max-width: 68ch;
   margin: 2px 0 0;
   white-space: pre-wrap;
@@ -115,7 +117,7 @@
 }
 .brief-root .brief-context-source-id {
   color: var(--brief-secondary);
-  font: 12px/1.5 var(--brief-mono);
+  font: var(--brief-text-small)/1.5 var(--brief-mono);
   overflow-wrap: anywhere;
   min-width: 0;
 }
@@ -126,7 +128,7 @@
   border: 0;
   background: transparent;
   padding: 4px 0;
-  font: 500 13px/18px var(--brief-sans);
+  font: 500 var(--brief-text-small)/18px var(--brief-sans);
   color: var(--brief-ink);
   cursor: pointer;
 }
@@ -147,7 +149,7 @@
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  font: 12px/1.5 var(--brief-sans);
+  font: var(--brief-text-small)/1.5 var(--brief-sans);
   color: var(--brief-attention-text);
 }
 .brief-root .brief-context-status i {
@@ -160,9 +162,8 @@
   color: var(--brief-secondary);
 }
 .brief-root .brief-context-muted,
-.brief-root .brief-context-notice,
-.brief-root .brief-context-feedback {
-  font: 400 13px/18px var(--brief-sans);
+.brief-root .brief-context-notice {
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
   color: var(--brief-secondary);
   margin: 0;
 }
@@ -170,19 +171,10 @@
   color: var(--brief-attention-text);
   margin-bottom: 16px;
 }
-.brief-root .brief-context-feedback {
-  margin: 0 0 20px;
-}
-.brief-root .brief-context-skeleton {
-  height: 120px;
-  width: 100%;
-  border-radius: var(--brief-corner-card);
-  background: var(--brief-soft);
-}
 .brief-root .brief-context-run-message {
   flex: none;
   margin: 0;
-  font: 12px/1.4 var(--brief-sans);
+  font: var(--brief-text-small)/1.4 var(--brief-sans);
   color: var(--brief-secondary);
   overflow-wrap: anywhere;
 }
@@ -222,7 +214,7 @@
 .brief-root .brief-context-source-preview {
   max-width: min(520px, calc(100vw - 40px));
   padding: 24px;
-  border-radius: 12px;
+  border-radius: var(--brief-corner-box);
   background: var(--brief-card, white);
   color: var(--brief-ink, #151719);
   border: 1px solid var(--brief-card-edge, #dbe0e7);
@@ -230,7 +222,7 @@
 .brief-root .brief-context-source-preview p {
   overflow-wrap: anywhere;
   margin-block: 12px;
-  font-size: 13px;
+  font-size: var(--brief-text-small);
 }
 .brief-root .brief-context-source-preview::backdrop {
   background: #12151833;

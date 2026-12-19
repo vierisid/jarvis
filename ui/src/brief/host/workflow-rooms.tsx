@@ -2,7 +2,7 @@ import type { Flow } from '../../v2/rooms/workflows/useWorkflowsData';
 import React, { useEffect, useState } from 'react';
 import type { BriefRoomRegistry, BriefShellPort } from '../contracts';
 import { BRIEF_ROOMS } from '../rooms/registry';
-import { BriefButton } from '../components/controls';
+import { PageState } from '../components/PageState';
 import { WorkflowCreationController } from '../workflows/create/controller';
 import { createCompositionPort } from '../workflows/create/client';
 import { WorkflowCreationRoom } from '../workflows/create/WorkflowCreationRoom';
@@ -186,17 +186,20 @@ export function createWorkflowRooms(host: WorkflowHost) {
       setDiscarding('working');
       try {
         await transport.json(`/api/workflows/${encodeURIComponent(flowId)}/versions/${encodeURIComponent(brokenDraft)}/discard`, post({}));
-        shell.navigate({ room: 'all-workflows', selection: {} });
+        shell.navigate({ room: 'workflows', selection: {} });
       } catch { setDiscarding('failed'); }
     };
-    if (!selection) return <section><h1 className="brief-type-room-title">Workflow</h1><p role="status">{error === 'run-missing' ? 'This run was not found.' : error ? 'This workflow version is unavailable. Your selected IDs are retained.' : 'Loading workflow…'}</p>
-      {error && brokenDraft && discarding === 'idle' && <p>If this draft cannot be opened, you can throw it away. Anything published stays as it is.</p>}
-      {discarding === 'failed' && <p role="alert">The draft could not be discarded. It may be what a turned-on workflow runs, have runs recorded, or be the workflow's only version, which is removed with the workflow from All workflows. Turn the workflow off or try again.</p>}
-      {discarding === 'asking' && <p role="alert">Discard this draft for good? Its steps cannot be brought back.</p>}
-      {error && <BriefButton onClick={() => retry(v => v + 1)}>Check again</BriefButton>}
-      {error && brokenDraft && discarding !== 'asking' && <BriefButton onClick={() => setDiscarding('asking')} disabled={discarding === 'working'}>Discard this draft</BriefButton>}
-      {discarding === 'asking' && <><BriefButton onClick={() => void discard()}>Yes, discard it</BriefButton><BriefButton onClick={() => setDiscarding('idle')}>Keep it</BriefButton></>}
-      <BriefButton onClick={() => shell.navigate({ room: 'all-workflows', selection: {} })}>All workflows</BriefButton></section>;
+    if (!selection) return <section className="brief-page"><PageState kind={error ? 'error' : 'loading'}
+      title={error === 'run-missing' ? 'This run was not found.' : error ? 'This workflow version is unavailable. Your selected IDs are retained.' : 'Loading workflow…'}
+      action={<>
+        {error && <button type="button" className="brief-act" onClick={() => retry(v => v + 1)}>Check again</button>}
+        {error && brokenDraft && discarding !== 'asking' && <button type="button" className="brief-act" onClick={() => setDiscarding('asking')} disabled={discarding === 'working'}>Discard this draft</button>}
+        {discarding === 'asking' && <><button type="button" className="brief-act" data-kind="danger" onClick={() => void discard()}>Yes, discard it</button><button type="button" className="brief-act" onClick={() => setDiscarding('idle')}>Keep it</button></>}
+      </>}>
+      {error && brokenDraft && discarding === 'idle' ? 'If this draft cannot be opened, you can throw it away. Anything published stays as it is.' : null}
+      {discarding === 'failed' ? "The draft could not be discarded. It may be what a turned-on workflow runs, have runs recorded, or be the workflow's only version, which is removed with the workflow from All workflows. Turn the workflow off or try again." : null}
+      {discarding === 'asking' ? 'Discard this draft for good? Its steps cannot be brought back.' : null}
+    </PageState></section>;
     const { runs, context } = controllers(selection.flowId, selection.versionId, selection.editable, selection.needsInput, selection.inputFields, !!selection.supersededBy);
     const binding = { source: 'live' as const, scopeId, flowId: selection.flowId, versionId: selection.versionId, title: selection.title, capabilities: host.capabilities(),
       ...(selection.supersededBy ? { supersededBy: selection.supersededBy } : {}) };

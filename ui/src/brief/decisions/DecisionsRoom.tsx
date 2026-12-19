@@ -12,6 +12,7 @@ import { CalendarDays, ChevronDown, FileText, Mail, RefreshCw } from "lucide-rea
 import { isBriefCapabilityEnabled } from "../../../../src/brief/capabilities";
 import type { BriefRoomModule, BriefShellPort } from "../contracts";
 import { BriefIconButton } from "../components/controls";
+import { PageState } from "../components/PageState";
 import { useBriefReducedMotion } from "../motion/hooks";
 import { decisionStatus } from "../today/hero-paper/model";
 import { DecisionsController } from "./controller";
@@ -76,12 +77,9 @@ export function DecisionsRoom({
     return (
       <section className="brief-page">
         <header className="brief-page-head">
-          <h1>Needs you</h1>
+          <h1>Inbox</h1>
         </header>
-        <div className="brief-page-empty" role="status">
-          <FileText />
-          <strong>Your decisions are unavailable here.</strong>
-        </div>
+        <PageState title="Your decisions are unavailable here." icon={<FileText />} />
       </section>
     );
   return <ConnectedDecisions shell={shell} controller={binding.controller} />;
@@ -430,7 +428,7 @@ function ConnectedDecisions({
   return (
     <section className="brief-page brief-decisions" data-reduced={reduced}>
       <header className="brief-page-head">
-        <h1>Needs you</h1>
+        <h1>Inbox</h1>
         <PageActions><BriefIconButton
           label="Refresh decisions"
           icon={<RefreshCw size={16} strokeWidth={1.65} />}
@@ -439,27 +437,29 @@ function ConnectedDecisions({
         /></PageActions>
       </header>
       {state.read.status !== "ready" && "reason" in state.read && (
-        <p className="brief-decision-notice" role="status">
+        <p className="brief-page-note" role="status">
           {state.read.reason}
         </p>
       )}
       {stored.list}
       {!found ? (
-        <div className="brief-page-empty brief-decisions-empty" role="status">
-          <FileText />
-          <strong>
-            {state.read.status === "loading"
+        <PageState
+          kind={state.read.status === "loading" ? "loading" : "empty"}
+          icon={<FileText />}
+          title={
+            state.read.status === "loading"
               ? "Loading decisions…"
               : ["unavailable", "unsupported"].includes(state.read.status)
                 ? "Decisions are unavailable"
                 : stored.count
                   ? "No requests waiting"
-                  : "Nothing needs your review"}
-          </strong>
-          <span>{stored.count && !["loading", "unavailable", "unsupported"].includes(state.read.status)
+                  : "Nothing needs your review"
+          }
+        >
+          {stored.count && !["loading", "unavailable", "unsupported"].includes(state.read.status)
             ? `${stored.count} new ${stored.count === 1 ? "message" : "messages"} from your workflows.`
-            : state.message}</span>
-        </div>
+            : state.message}
+        </PageState>
       ) : (
         <div
           ref={list}
@@ -626,7 +626,7 @@ export function decisionsRegistration(
 ): BriefRoomModule {
   return {
     id: "needs-you",
-    title: "Needs you",
+    title: "Inbox",
     legacyRoom: "authority",
     Body: ({ shell }) => <DecisionsRoom shell={shell} binding={useBinding()} />,
   };

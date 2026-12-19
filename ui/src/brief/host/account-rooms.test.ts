@@ -8,8 +8,7 @@ const storage = { getItem: () => null, setItem: () => {} };
 function host(send: (path: string, init: RequestInit) => Response) {
   const transport = createHostTransport((async (path: string, init: RequestInit = {}) => send(String(path), init)) as unknown as typeof fetch);
   return createAccountRooms({ scopeId: 'scope', transport, capabilities: () => ({}), storage, navigate: async () => ({ state: 'opened' }),
-    replayTutorial: async () => ({ state: 'replayed' }), openSetup: () => {},
-    manageDevice: async () => ({ state: 'unavailable' }), deviceDetails: () => undefined as never });
+    replayTutorial: async () => ({ state: 'replayed' }), deviceDetails: () => null });
 }
 async function settle(read: () => boolean) { for (let i = 0; i < 200 && read(); i++) await Bun.sleep(1); }
 

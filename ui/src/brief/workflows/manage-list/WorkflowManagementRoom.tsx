@@ -15,6 +15,7 @@ import {
   BriefIconButton,
   BriefSwitch,
 } from "../../components/controls";
+import { PageState } from "../../components/PageState";
 import { PAGE_SIZE, STATE_FILTERS, buildListView } from "./list-view";
 import type {
   ManagementSlot,
@@ -63,16 +64,7 @@ export function WorkflowManagementRoom({
             <h1>All workflows</h1>
           </header>
         )}
-        <p role="status" className="brief-page-sub">
-          Workflow management is unavailable.
-        </p>
-        {!embedded && (
-          <BriefButton
-            onClick={() => shell.navigate({ room: "workflows", selection: {} })}
-          >
-            Back to workflow creation
-          </BriefButton>
-        )}
+        <PageState kind="error" title="Workflow management is unavailable." />
       </section>
     );
   return (
@@ -267,19 +259,26 @@ function BoundManagement({
           />
         </div>
       </div>
-      {state.read.status !== "ready" && state.read.status !== "empty" && (
-        <p role="status" className="brief-management-notice">
-          {state.read.status === "loading"
-            ? "Loading the list…"
-            : state.read.status === "stale"
-              ? "This list may be out of date. Refresh before making changes."
-              : state.read.status === "unsupported"
-                ? "This connection does not support workflow management."
-                : "Workflows could not be loaded. Your pending changes are kept."}
+      {state.read.status === "loading" && (
+        <PageState kind="loading" title="Loading the list…" />
+      )}
+      {state.read.status === "stale" && (
+        <p role="status" className="brief-page-note brief-management-notice">
+          This list may be out of date. Refresh before making changes.
         </p>
       )}
+      {(state.read.status === "unsupported" || state.read.status === "unavailable") && (
+        <PageState
+          kind="error"
+          title={
+            state.read.status === "unsupported"
+              ? "This connection does not support workflow management."
+              : "Workflows could not be loaded. Your pending changes are kept."
+          }
+        />
+      )}
       {state.skipped > 0 && (
-        <div role="status" className="brief-management-notice">
+        <div role="status" className="brief-page-note brief-management-notice">
           <p>
             {state.skipped === 1
               ? "One workflow could not be shown."
@@ -289,9 +288,10 @@ function BoundManagement({
               : "Refresh the list. If it stays, open the workflow from Workflows to repair it."}
           </p>
           {state.broken.map((flowId, i) => (
-            <BriefButton
+            <button
+              type="button"
+              className="brief-act"
               key={flowId}
-              variant="secondary"
               data-broken-flow={flowId}
               onClick={() =>
                 shell.navigate({ room: "workflow", selection: { flowId } })
@@ -300,7 +300,7 @@ function BoundManagement({
               {state.broken.length === 1
                 ? "Open the workflow that could not be shown"
                 : `Open workflow ${i + 1} that could not be shown`}
-            </BriefButton>
+            </button>
           ))}
         </div>
       )}
@@ -347,19 +347,20 @@ function BoundManagement({
         {visible.length > 0 && !view.matching && (
           <div className="brief-page-empty" role="status">
             <strong>No workflows match.</strong>
-            <BriefButton
-              size="sm"
+            <button
+              type="button"
+              className="brief-act"
               onClick={() => store.setView({ query: "", filter: "all" })}
             >
               Clear search and filter
-            </BriefButton>
+            </button>
           </div>
         )}
         {view.matching > limit && (
           <div className="brief-management-more">
-            <BriefButton size="sm" onClick={() => store.showMore(PAGE_SIZE)}>
+            <button type="button" className="brief-act" onClick={() => store.showMore(PAGE_SIZE)}>
               {`Show ${Math.min(PAGE_SIZE, view.matching - limit)} more (${view.matching - limit} left)`}
-            </BriefButton>
+            </button>
           </div>
         )}
       </div>
@@ -375,7 +376,7 @@ function BoundManagement({
         {removed.map((r) => (
           <div
             key={r.item.flowId}
-            className="brief-management-undo"
+            className="brief-row brief-management-undo"
             data-undo={r.item.flowId}
           >
             <div>
@@ -391,13 +392,14 @@ function BoundManagement({
               </p>
             </div>
             {r.phase === "uncertain" ? (
-              <BriefButton
-                size="sm"
+              <button
+                type="button"
+                className="brief-act"
                 disabled={!store.canReconcile(r.item.flowId)}
                 onClick={() => void store.reconcile(r.item.flowId)}
               >
                 Check result
-              </BriefButton>
+              </button>
             ) : (
               <BriefButton
                 size="sm"
@@ -523,14 +525,15 @@ function WorkflowRow({
           </div>
           {r.confirming ? (
             <div role="cell" className="brief-management-confirm">
-              <BriefButton
+              <button
+                type="button"
+                className="brief-act"
                 ref={cancel}
-                size="sm"
                 disabled={r.phase !== "idle"}
                 onClick={cancelDelete}
               >
                 Cancel
-              </BriefButton>
+              </button>
               <BriefButton
                 size="sm"
                 variant="danger"
@@ -596,13 +599,14 @@ function WorkflowRow({
                   : r.message}
             </span>
             {r.phase === "uncertain" && (
-              <BriefButton
-                size="sm"
+              <button
+                type="button"
+                className="brief-act"
                 disabled={!store.canReconcile(w.flowId)}
                 onClick={() => void store.reconcile(w.flowId)}
               >
                 Check result
-              </BriefButton>
+              </button>
             )}
           </div>
         </div>

@@ -36,12 +36,12 @@ const focus = () => readAgain(() => window.dispatchEvent(new Event('focus')));
 const text = () => host.textContent ?? '';
 
 test('a global pause shows after a reload', async () => {
-  await render(); await until(() => text().includes('Pillow is paused globally'));
+  await render(); await until(() => text().includes('Pillow is paused'));
   expect(text()).toContain('save input and approval responses');
   // Rendered outside BriefHost: it carries the Brief tokens itself, and not the Needs-you banner's class.
-  expect(host.querySelector('aside')!.className).toBe('brief-root brief-emergency-banner');
+  expect(host.querySelector('aside')!.className).toBe('brief-banner brief-emergency-banner');
   await React.act(async () => root.unmount()); root = createRoot(host);
-  await render(); await until(() => text().includes('paused globally'));
+  await render(); await until(() => text().includes('Pillow is paused'));
 });
 
 test('opening Emergency controls only reads, never resumes', async () => {
@@ -59,7 +59,7 @@ test('a navigation that cannot open says so, and a cancelled one does not', asyn
   expect(text()).not.toContain('could not be opened');
   navigation = async () => ({ state: 'unavailable' });
   await React.act(async () => host.querySelector('button')!.click());
-  await until(() => text().includes('Emergency controls could not be opened. Try again.'));
+  await until(() => text().includes('Authority could not be opened. Try again.'));
   navigation = async () => ({ state: 'opened' });
   await React.act(async () => host.querySelector('button')!.click());
   await until(() => !text().includes('could not be opened'));
@@ -69,52 +69,52 @@ test('a navigation that cannot open says so, and a cancelled one does not', asyn
 });
 
 test('focus reads the current state', async () => {
-  await render(); await until(() => text().includes('paused globally'));
+  await render(); await until(() => text().includes('Pillow is paused'));
   status = { enabled: true, emergency_state: 'normal', config: { emergency_state: 'paused' } };
   await focus(); await until(() => host.querySelector('aside') === null);
 });
 
 test('the daemon emergency broadcast re-reads the status at once', async () => {
-  await render(); await until(() => text().includes('paused globally'));
+  await render(); await until(() => text().includes('Pillow is paused'));
   status = { enabled: true, emergency_state: 'killed' };
   await readAgain(() => root.render(<App revision={1} />));
-  await until(() => text().includes('emergency stop is active'));
-  expect(text()).toContain('will not restart automatically');
+  await until(() => text().includes('Pillow is stopped'));
+  expect(text()).toContain('will not restart on their own');
 });
 
 test('one failed read keeps the last known state; two in a row show unavailable', async () => {
-  await render(); await until(() => text().includes('paused globally'));
+  await render(); await until(() => text().includes('Pillow is paused'));
   status = new Error('offline');
   await focus();
-  expect(text()).toContain('paused globally');
+  expect(text()).toContain('Pillow is paused');
   expect(text()).not.toContain('unavailable');
-  await focus(); await until(() => text().includes('Emergency status is unavailable'));
+  await focus(); await until(() => text().includes('Pillow could not check if work is paused'));
   // A good read resets the count: one later failure keeps it again.
   status = { enabled: true, emergency_state: 'killed' };
-  await focus(); await until(() => text().includes('emergency stop is active'));
+  await focus(); await until(() => text().includes('Pillow is stopped'));
   status = new Error('offline');
   await focus();
-  expect(text()).toContain('emergency stop is active');
+  expect(text()).toContain('Pillow is stopped');
 });
 
 test('a failed first read shows unavailable, never normal', async () => {
   status = new Error('offline');
-  await render(); await until(() => text().includes('Emergency status is unavailable'));
+  await render(); await until(() => text().includes('Pillow could not check if work is paused'));
   expect(host.querySelector('aside')?.getAttribute('data-state')).toBe('unavailable');
 });
 
 test('an unexpected state counts as a failed read', async () => {
   status = { enabled: true, emergency_state: 'unexpected' };
-  await render(); await until(() => text().includes('Emergency status is unavailable'));
+  await render(); await until(() => text().includes('Pillow could not check if work is paused'));
   status = { enabled: true, emergency_state: 'paused' };
-  await focus(); await until(() => text().includes('paused globally'));
+  await focus(); await until(() => text().includes('Pillow is paused'));
   status = { enabled: true, emergency_state: 'unexpected' };
   await focus();
-  expect(text()).toContain('paused globally');
+  expect(text()).toContain('Pillow is paused');
 });
 
 test('a read slower than the triggers still commits, then reads once more', async () => {
-  await render(); await until(() => text().includes('paused globally'));
+  await render(); await until(() => text().includes('Pillow is paused'));
   const slow: Array<() => void> = []; const json = http.json;
   http.json = async (path: string, init?: RequestInit) => { await new Promise<void>(r => slow.push(r)); return json(path, init); };
   try {
@@ -125,7 +125,7 @@ test('a read slower than the triggers still commits, then reads once more', asyn
     // Further triggers while it is in flight do not start or supersede it.
     expect(slow.length).toBe(1);
     await React.act(async () => slow.shift()!());
-    await until(() => text().includes('emergency stop is active'));
+    await until(() => text().includes('Pillow is stopped'));
     // The queued trigger runs once after it.
     await until(() => slow.length === 1);
     await React.act(async () => slow.shift()!());
@@ -143,7 +143,7 @@ test('workspace notices are inside the themed navigation content, not behind its
   const { BriefHost } = await import('../entry/DashboardEntry');
   const rooms:any={today:{title:'Today',Body:()=> <h1>Today content</h1>}};
   await React.act(async()=>{root.render(<BriefHost route={{room:'today',selection:{}}} rooms={rooms} notice={<Banner state="paused" open={()=>{opened++;}}/>}/>);});
-  const banner=host.querySelector('[aria-label="Emergency controls status"]')!;
+  const banner=host.querySelector('[aria-label="Pause or stop status"]')!;
   expect(banner.closest('.brief-root')).not.toBeNull();
   expect(banner.closest('main')).not.toBeNull();expect(host.textContent).toContain('Today content');
 });

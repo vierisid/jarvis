@@ -1,6 +1,6 @@
 import { History } from "lucide-react";
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
-import { BriefButton, BriefSelect } from "../../components/controls";
+import { BriefSelect } from "../../components/controls";
 
 type Keep = "forever" | "1y" | "90d" | "30d";
 const CHOICES: { id: Keep; label: string; phrase: string }[] = [
@@ -108,8 +108,8 @@ export function RunHistoryRetention() {
             than {phrase(confirm.keep)}, with their logs. It cannot be undone.
           </p>
           <div>
-            <BriefButton className="brief-act" data-kind="plain" variant="text" onClick={() => setConfirm(null)}>Keep everything</BriefButton>
-            <BriefButton className="brief-act" data-kind="danger" variant="primary" onClick={() => void save(confirm.keep)}>Delete older runs</BriefButton>
+            <button type="button" className="brief-act" data-kind="plain" onClick={() => setConfirm(null)}>Keep everything</button>
+            <button type="button" className="brief-act" data-kind="danger" onClick={() => void save(confirm.keep)}>Delete older runs</button>
           </div>
         </div>
       )}

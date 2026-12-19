@@ -131,7 +131,7 @@ function ConnectedMemory({ binding }: { binding: MemoryBinding }) {
         <div className="brief-page-bar">
           <label className="brief-page-search">
             <Search size={16} strokeWidth={1.65} aria-hidden="true" />
-            <span className="brief-memory-hidden">Search</span>
+            <span className="brief-sr-only">Search</span>
             <input
               ref={searchField}
               type="search"
@@ -158,7 +158,7 @@ function ConnectedMemory({ binding }: { binding: MemoryBinding }) {
             {activeFilters > 0 && (
               <span className="brief-memory-filter-count">
                 {activeFilters}
-                <span className="brief-memory-hidden"> active</span>
+                <span className="brief-sr-only"> active</span>
               </span>
             )}
           </button>

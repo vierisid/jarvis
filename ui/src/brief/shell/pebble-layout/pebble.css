@@ -3,7 +3,7 @@
 .brief-root .brief-pebble-layout { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; isolation: isolate; }
 .brief-root .brief-pebble-work { display: flex; flex: 1; min-width: 0; min-height: 0; overflow: clip; container: brief-work / inline-size; }
 .brief-root .brief-pebble-reserve { flex: none; width: 0; pointer-events: none; }
-.brief-root .brief-pebble-surface { position: absolute; right: var(--pebble-inset); bottom: var(--pebble-inset); width: 44px; height: 44px; z-index: 2; overflow: clip; border-radius: 12px; background: var(--brief-card); box-shadow: 0 0 0 1px var(--brief-menu-edge), 0 8px 24px var(--brief-menu-shadow); }
+.brief-root .brief-pebble-surface { position: absolute; right: var(--pebble-inset); bottom: var(--pebble-inset); width: 44px; height: 44px; z-index: 2; overflow: clip; border-radius: var(--brief-corner-box); background: var(--brief-card); box-shadow: 0 0 0 1px var(--brief-menu-edge), 0 8px 24px var(--brief-menu-shadow); }
 .brief-root .brief-pebble-reading { position: absolute; right: 0; bottom: 0; display: flex; flex-direction: column; outline: none; }
 .brief-root .brief-pebble-content { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 12px; }
 .brief-root .brief-pebble-companion-viewport { position: absolute; inset: 0; z-index: 1; overflow: clip; pointer-events: none; }
@@ -14,7 +14,7 @@
 .brief-root [data-pebble-layout="single"][data-pebble-open="false"] .brief-pebble-companion { top: var(--pebble-companion-closed-top, 132px); }
 .brief-root .brief-pebble-close { position: absolute; right: 8px; top: 8px; z-index: 1; }
 .brief-root .brief-pebble-origin { position: absolute; right: var(--pebble-inset); bottom: var(--pebble-inset); z-index: 3; width: 44px; height: 44px; }
-.brief-root .brief-pebble-opener { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; outline: none; cursor: pointer; color: var(--brief-ink); background: transparent; }
+.brief-root .brief-pebble-opener { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--brief-corner-box); outline: none; cursor: pointer; color: var(--brief-ink); background: transparent; }
 .brief-root .brief-pebble-opener:hover { background: var(--brief-recessed); }
 /* Focus handed back after a mouse click shows no ring; keyboard focus always does. */
 .brief-root .brief-pebble-opener:focus-visible:not([data-quiet-focus]) { outline: 2px solid var(--brief-focus); outline-offset: 2px; }

@@ -1,30 +1,29 @@
 /* Each field is a row: label left, value right. */
 .brief-root .brief-profile form { margin:0; }
 .brief-root .brief-profile :is(.brief-profile-fields,.brief-profile-context) > .brief-field { display:grid; grid-template-columns:220px minmax(0,1fr); align-items:center; gap:0 16px; width:100%; min-height:48px; margin:0; padding:8px 12px; box-sizing:border-box; }
-.brief-root .brief-profile .brief-field__label { margin:0; color:var(--brief-ink); font:500 14px/20px var(--brief-sans); }
+.brief-root .brief-profile .brief-field__label { margin:0; color:var(--brief-ink); font:500 var(--brief-text-body)/20px var(--brief-sans); }
 .brief-root .brief-profile .brief-field > :not(.brief-field__label) { grid-column:2; min-width:0; }
 .brief-root .brief-profile .brief-profile-context > .brief-field { align-items:start; }
 .brief-root .brief-profile .brief-profile-context .brief-field__label { padding-top:6px; }
-.brief-root .brief-profile :is(input,textarea) { width:100%; border-radius:8px; font:400 13px/20px var(--brief-sans); }
+.brief-root .brief-profile :is(input,textarea) { width:100%; border-radius:var(--brief-corner-control); font:400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-profile input { height:32px; min-height:32px; padding:0 8px; }
 .brief-root .brief-profile textarea.brief-profile-singleline { height:32px; min-height:32px; padding:6px 8px; resize:none; }
 .brief-root .brief-profile textarea.brief-profile-multiline { height:76px; min-height:76px; padding:6px 8px; }
 .brief-root .brief-profile-interview .brief-row { align-items:flex-start; gap:16px; min-height:44px; padding-block:12px; }
-.brief-root .brief-profile-interview dt { flex:none; width:220px; font:500 14px/20px var(--brief-sans); }
+.brief-root .brief-profile-interview dt { flex:none; width:220px; font:500 var(--brief-text-body)/20px var(--brief-sans); }
 .brief-root .brief-profile-interview dt::first-letter { text-transform:uppercase; }
-.brief-root .brief-profile-interview dd { flex:1; min-width:0; margin:0; color:var(--brief-secondary); font:400 13px/20px var(--brief-sans); white-space:pre-wrap; overflow-wrap:anywhere; }
+.brief-root .brief-profile-interview dd { flex:1; min-width:0; margin:0; color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); white-space:pre-wrap; overflow-wrap:anywhere; }
 .brief-root .brief-profile-interview-help { margin-top:6px; }
-.brief-root .brief-profile-save { display:flex; align-items:center; gap:16px; min-height:44px; padding:0 12px; }
+/* A message under a field takes room only when there is one. */
+.brief-root .brief-profile .brief-field[data-invalid="false"] .brief-field__feedback { display:none; }
 /* The hidden copy keeps the bar from jumping when a message appears. */
-.brief-root .brief-profile-feedback { display:grid; flex:1; min-width:0; align-items:center; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-profile-feedback { display:grid; flex:1; min-width:0; align-items:center; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-profile-feedback > * { grid-area:1/1; margin:0; overflow-wrap:anywhere; }
 .brief-root .brief-profile-feedback > span { visibility:hidden; }
 .brief-root .brief-profile-actions { display:flex; flex:none; flex-wrap:wrap; gap:8px; }
-.brief-root .brief-profile-empty > p { margin:0; }
 @media (max-width:699px) {
   .brief-root .brief-profile :is(.brief-profile-fields,.brief-profile-context) > .brief-field { grid-template-columns:minmax(0,1fr); gap:4px; }
   .brief-root .brief-profile .brief-field > :not(.brief-field__label) { grid-column:1; }
   .brief-root .brief-profile-interview dt { width:100%; }
-  .brief-root .brief-profile-save { flex-direction:column; align-items:stretch; gap:8px; }
   .brief-root .brief-profile-actions { justify-content:flex-end; }
 }

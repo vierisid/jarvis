@@ -2,7 +2,7 @@ import { BRIEF_ROOM_IDS, type BriefRoute, type BriefSelection, type ConnectionsS
 
 export type BriefEntryRoute = { kind: "legacy" } | { kind: "preview" } | { kind: "moved" } | { kind: "brief"; route: BriefRoute };
 const IDS: ReadonlySet<string> = new Set(BRIEF_ROOM_IDS);
-const SELECTION_KEYS = ["flowId", "versionId", "runId", "goalId", "factId", "approvalId", "workItemId", "opportunityId", "inputId", "section"] as const;
+const SELECTION_KEYS = ["flowId", "versionId", "runId", "goalId", "factId", "approvalId", "workItemId", "opportunityId", "inputId", "section", "open"] as const;
 const SECTIONS: ReadonlySet<string> = new Set<ConnectionsSection>(["apps", "phone", "ai", "computers"]);
 
 export function resolveBriefEntry(href: string): BriefEntryRoute {

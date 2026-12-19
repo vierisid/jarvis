@@ -326,6 +326,9 @@ const FRAMED_ACTORS: ReadonlySet<string> = new Set([
   // confirmation card. The worst possible thing to auto-add next to
   // `run_command` on a "run this script" turn.
   'record_skill',
+  // Acts in somebody else's service through a server the owner added. Never a
+  // reading route to add on the model's behalf.
+  'custom_connector',
   // A real `Bun.spawn(['sh','-c',cmd])` in the project directory. Framed since
   // #529, which without this entry would make it a framed READER the invariant
   // repair force-adds to every filtered turn that retains any trigger --

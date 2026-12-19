@@ -43,7 +43,9 @@ export function NavigationShell({ shell, rooms, binding, conversation, reducedMo
   const tabs = home || sideNav ? null : pageTabs(shell.route.room);
   // A page on the menu carries the menu's name. Where pages share a row, the tab says which of them is open.
   const row = menuRoom(shell.route.room), named = home ? AGENT_ROOM : tabs || sideNav || row === shell.route.room ? row : null;
-  const crumbs = breadcrumbs(shell.route, named ? NAV_LABELS[named] : rooms[shell.route.room]?.title ?? NAV_LABELS.today, data.objectTitle);
+  const trail = breadcrumbs(shell.route, named ? NAV_LABELS[named] : rooms[shell.route.room]?.title ?? NAV_LABELS.today, data.objectTitle);
+  // Inside Settings the side menu marks the place, so the bar names Settings alone.
+  const crumbs = settings ? { ...trail, parent: null } : trail;
   const statusLabel = connectionLabel(data);
   const [slot, setSlot] = useState<HTMLElement | null>(null), [trailingSlot, setTrailingSlot] = useState<HTMLElement | null>(null);
   const [nameSlot, setNameSlot] = useState<HTMLElement | null>(null);

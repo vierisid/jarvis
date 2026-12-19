@@ -1,4 +1,5 @@
 import React from "react";
+import { PageState } from "../../components/PageState";
 import { ChevronRight, GitBranch } from "lucide-react";
 import { runPresentation, type RecentWorkflow, type RecentWorkflowBinding } from "./model";
 
@@ -13,9 +14,9 @@ export function RecentWorkflows({ mode, binding, selectedRunId, onOpen, onAll }:
   return <section className="brief-group brief-recent-workflows" aria-labelledby="brief-recent-workflows-title">
     <div className="brief-group-label">
       <h2 id="brief-recent-workflows-title">Recently run</h2>
-      <button type="button" className="brief-recent-all" onClick={onAll}>See all workflows</button>
+      <button type="button" className="brief-act" data-kind="plain" onClick={onAll}>See all workflows</button>
     </div>
-    {state.status === "stale" && <p className="brief-workflow-notice" role="status">Recent results may be incomplete or out of date. {binding?.refresh && <button type="button" className="brief-act" data-kind="plain" onClick={binding.refresh}>Refresh</button>}</p>}
+    {state.status === "stale" && <p className="brief-page-note" role="status">Recent results may be incomplete or out of date. {binding?.refresh && <button type="button" className="brief-act" data-kind="plain" onClick={binding.refresh}>Refresh</button>}</p>}
     {rows.length > 0 ? <ul className="brief-list">{rows.map(row => {
         const status = runPresentation(row.status);
         return <li key={row.runId}><button type="button" className="brief-row brief-recent-row" data-selected={row.runId === selectedRunId}
@@ -27,8 +28,9 @@ export function RecentWorkflows({ mode, binding, selectedRunId, onOpen, onAll }:
           <time className="brief-row-meta" dateTime={new Date(row.at).toISOString()} title={new Date(row.at).toLocaleString()}>{new Intl.DateTimeFormat(undefined, { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" }).format(row.at)}</time>
           <ChevronRight aria-hidden="true" />
         </button></li>;
-      })}</ul> : <p className="brief-workflow-notice" role="status">{state.status === "loading" ? "Loading recent runs…" : state.status === "empty" || state.status === "ready" ? "Your recent runs will appear here." : "Recent runs are unavailable."}
-      {(state.status === "unavailable" || state.status === "stale") && binding?.refresh && <> <button type="button" className="brief-act" data-kind="plain" onClick={binding.refresh}>Retry</button></>}
-    </p>}
+      })}</ul> : state.status === "loading" ? <PageState kind="loading" title="Loading recent runs…" />
+      : state.status === "empty" || state.status === "ready" ? <PageState title="Your recent runs will appear here." />
+      : <PageState kind="error" title="Recent runs are unavailable."
+          action={(state.status === "unavailable" || state.status === "stale") && binding?.refresh ? <button type="button" className="brief-act" onClick={binding.refresh}>Retry</button> : undefined} />}
   </section>;
 }

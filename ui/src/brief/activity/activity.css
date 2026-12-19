@@ -1,0 +1,2 @@
+.brief-root .brief-activity .brief-row > svg { flex:none; color:var(--brief-tertiary); }
+.brief-root .brief-activity > .brief-act { margin:16px 0 0; }

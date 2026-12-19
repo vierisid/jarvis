@@ -21,6 +21,7 @@
         "@collabmcp/cli": "0.1.0",
         "@collabmcp/client-core": "0.1.0",
         "@collabmcp/connector-core": "0.1.0",
+        "@modelcontextprotocol/sdk": "^1.32.2",
         "@types/react": "^19.2.14",
         "@types/react-dom": "^19.2.3",
         "@xyflow/react": "^12.10.1",

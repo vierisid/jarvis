@@ -6,9 +6,10 @@ import React, { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 
 import { Plus } from "lucide-react";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
 import { BriefButton, BriefTooltip } from "../../components/controls";
+import { PageState } from "../../components/PageState";
 import { ConversationComposer } from "../../chat/composer/ConversationComposer";
 import { failureLinks } from "../../chat/message/ConversationMessages";
-import { targetHref } from "../../navigation/destinations";
+import { briefHref } from "../../navigation/destinations";
 import type { BriefShellPort } from "../../contracts";
 import { RecentWorkflows } from "../recent-rows/RecentWorkflows";
 import type { RecentWorkflowBinding } from "../recent-rows/model";
@@ -30,7 +31,7 @@ export function WorkflowCreationRoom({ shell, binding, reducedMotion }: {
   shell: BriefShellPort; binding?: WorkflowCreationBinding; reducedMotion?: boolean;
 }) {
   if (!binding || binding.controller.source !== (shell.mode === "live" ? "live" : "fixture")) return <section className="brief-page brief-workflow-creation">
-    <header className="brief-page-head"><h1>Create your workflow</h1></header><p className="brief-workflow-notice" role="status">Workflow creation is unavailable.</p>
+    <header className="brief-page-head"><h1>Create your workflow</h1></header><PageState kind="error" title="Workflow creation is unavailable." />
   </section>;
   return <BoundCreation key={binding.controller.scopeId} shell={shell} binding={binding} reducedMotion={reducedMotion} />;
 }
@@ -96,7 +97,7 @@ function BoundCreation({ shell, binding, reducedMotion }: { shell: BriefShellPor
         {job?.blocker?.code === AI_PROVIDER_NEEDED_CODE && <AiSettingsLink />}
         {job?.blocker?.details?.length ? <ul>{job.blocker.details.map((detail, i) => <li key={i}>{detail}</li>)}</ul> : null}
         {!unresolved && job?.blocker && Object.hasOwn(failureLinks, job.blocker.code) &&
-          <a data-failure-link href={targetHref(window.location.href, failureLinks[job.blocker.code]!.target)}>{failureLinks[job.blocker.code]!.label}</a>}
+          <a data-failure-link href={briefHref(window.location.href, { room: failureLinks[job.blocker.code]!.room, selection: {} })}>{failureLinks[job.blocker.code]!.label}</a>}
         {state.error && unresolved && !state.storageFailed && enabled && <BriefButton size="sm" disabled={state.busy} onClick={() => void controller.recover()}>Check request</BriefButton>}
         {!unresolved && job?.state === "draft_ready" && job.workflow && <BriefButton size="sm" variant="text" onClick={() => navigate({room:"workflow-draft",selection:{flowId:job.workflow!.flowId,versionId:job.workflow!.versionId}})}>Open draft</BriefButton>}
       </div>

@@ -1,5 +1,4 @@
 import React from "react";
-import { ChevronRight } from "lucide-react";
 import type { BriefShellPort } from "../../contracts";
 import { PageName } from "../../shell/navigation/header-slot";
 import "./header.css";
@@ -42,14 +41,10 @@ export function WorkflowViewHeader({
   return (
     <header className="brief-canvas-header brief-workflow-view-header">
       <PageName><div className="brief-canvas-heading">
-        <button type="button" className="brief-workflow-view-back" disabled={disabled}
-          title={disabled ? "Save or discard your changes first" : undefined}
-          onClick={() => shell.navigate({ room: "workflows", selection: {} })}>Workflows</button>
-        <ChevronRight size={14} className="brief-workflow-view-slash" aria-hidden="true" />
         <div className="brief-canvas-name">{title}</div>
       </div></PageName>
       <nav
-        className="brief-workflow-view-tabs"
+        className="brief-page-tabs brief-workflow-view-tabs"
         aria-label="Workflow views"
         data-active={active}
       >

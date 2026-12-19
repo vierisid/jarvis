@@ -1,7 +1,7 @@
 import type { BriefRoomId, BriefRoute } from "../contracts";
 import { ROOM_KEYS, type RoomKey } from "../../v2/router";
 import type { SettingsTab } from "../../v2/rooms/settings/SettingsRoom";
-import { legacyHref } from "../entry/route";
+import { briefHash, legacyHref } from "../entry/route";
 
 export type NavigationTarget =
   | { kind: "brief"; route: BriefRoute }
@@ -19,19 +19,19 @@ export const DESTINATIONS = {
   // The subscription page. LEGACY_ROOMS billing -> usage (release-route.ts) only reverses the usage alias for rollback.
   billing: { label: "Billing", owner: "D-31 / BillingTab", room: "billing", legacy: settings("billing") },
   "advanced-settings": { label: "Advanced settings and support", owner: "F-25 / SettingsRoom", legacy: settings("general") },
-  "advanced-authority": { label: "Authority overrides and history", owner: "AuthorityRoom", legacy: room("authority") },
-  "emergency-controls": { label: "Emergency pause and stop", owner: "AuthorityRoom", legacy: room("authority") },
+  "advanced-authority": { label: "Authority overrides and history", owner: "AuthorityRoom", room: "authority", legacy: room("authority") },
+  "emergency-controls": { label: "Pause or stop", owner: "AuthorityRoom", room: "authority", legacy: room("authority") },
   "capture-privacy": { label: "Capture, awareness opt-out and exclusions", owner: "SidecarConfigEditor", legacy: settings("sidecar") },
-  credentials: { label: "Provider credentials and models", owner: "LLMTab", legacy: settings("llm") },
+  credentials: { label: "AI model", owner: "LLMTab", room: "ai", legacy: settings("llm") },
   channels: { label: "Channels and speech providers", owner: "ChannelsTab", legacy: settings("channels") },
   integrations: { label: "Integration credentials", owner: "IntegrationsTab", legacy: settings("integrations") },
   tools: { label: "Tools and integration catalog", owner: "ToolsRoom", legacy: room("tools") },
   "agent-strip": { label: "Agent activity", owner: "AgentStrip", legacy: room("agent_strip") },
   "voice-settings": { label: "Voice settings", owner: "ChannelsTab", legacy: settings("channels") },
   devices: { label: "Device setup, updates and revocation", owner: "SidecarTab", legacy: settings("sidecar") },
-  logs: { label: "Logs and diagnostics", owner: "LogsRoom", legacy: room("logs") },
-  usage: { label: "Usage", owner: "UsageRoom", legacy: room("usage") },
-  tasks: { label: "Active tasks and recovery", owner: "TasksRoom / TaskDetail", legacy: room("tasks") },
+  logs: { label: "Activity", owner: "LogsRoom", room: "activity", legacy: room("logs") },
+  usage: { label: "Usage", owner: "UsageRoom", room: "ai", legacy: room("usage") },
+  tasks: { label: "Activity", owner: "TasksRoom / TaskDetail", room: "activity", legacy: room("tasks") },
   agents: { label: "Agents and execution diagnostics", owner: "AgentsRoom", legacy: room("agents") },
   calendar: { label: "Calendar", owner: "CalendarRoom", legacy: room("calendar") },
   content: { label: "Content", owner: "ContentRoom", legacy: room("content") },
@@ -72,6 +72,15 @@ export function legacyLink(hash: string): Resolution | null {
   // Opaque task/answer suffixes belong to the released parser. Preserve them byte for byte.
   if (/^#\/_(task|answer)_[^\s]+$/.test(hash)) return { target: { kind: "legacy", hash }, message: null };
   return null;
+}
+
+/** A link to a page of this dashboard, from wherever the person is now. */
+export function briefHref(href: string, route: BriefRoute): string {
+  const url = new URL(href);
+  for (const key of ["briefMaintenance", "settingsTab", "sidecarId"]) url.searchParams.delete(key);
+  if (url.searchParams.get("brief") === "0") url.searchParams.delete("brief");
+  url.hash = briefHash(route);
+  return url.href;
 }
 
 export function targetHref(href: string, target: NavigationTarget & { kind: "legacy" }): string {

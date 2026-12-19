@@ -6,7 +6,6 @@ import React, {
 } from "react";
 import {
   BadgeCheck,
-  ChevronLeft,
   ChevronRight,
   Clock,
   FileText,
@@ -18,8 +17,6 @@ import {
 import { isSingleValued } from "../../../../../src/vault/fact-policy";
 import { BriefTextarea } from "../../components/controls";
 import {
-  BRIEF_MOTION,
-  BRIEF_EASE_OUT,
   useBriefReducedMotion,
 } from "../../motion";
 import {
@@ -104,22 +101,7 @@ export function MemoryDetailRoom({
     )
       return;
     animated.current = data.item.factId;
-    const start = origin.sentence;
     delete origin.sentence;
-    if (reduced || typeof node.animate !== "function" || !start) return;
-    const rect = node.getBoundingClientRect();
-    // Carry the sentence position, never scale text. The canonical read must settle first.
-    const animation = node.animate(
-      [
-        {
-          transform: `translate(${start.left - rect.left}px, ${start.top - rect.top}px)`,
-        },
-        { transform: "translate(0px, 0px)" },
-      ],
-      { duration: BRIEF_MOTION.transfer.enter, easing: BRIEF_EASE_OUT },
-    );
-    void animation.finished.catch(() => {});
-    return () => animation.cancel();
   }, [data?.item.factId, reduced, controller]);
   const locked = phase === "pending";
   const editable =
@@ -130,25 +112,9 @@ export function MemoryDetailRoom({
       aria-labelledby="brief-memory-detail-title"
       aria-busy={locked || read.state === "loading"}
     >
-      <button
-        type="button"
-        className="brief-act brief-memory-detail-back"
-        data-kind="plain"
-        disabled={phase === "pending"}
-        onClick={() => {
-          if (controller.canLeave()) onBack();
-          else
-            panelRef.current
-              ?.querySelector<HTMLElement>("textarea")
-              ?.focus({ preventScroll: true });
-        }}
-      >
-        <ChevronLeft aria-hidden="true" />
-        All memories
-      </button>
       <h1
         id="brief-memory-detail-title"
-        className="brief-memory-detail-title"
+        className="brief-sr-only brief-memory-detail-title"
         tabIndex={-1}
         ref={heading}
       >

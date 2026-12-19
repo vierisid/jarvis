@@ -1,3 +1,4 @@
+import { ConnectorService, connectorHost } from '../connectors/service.ts';
 import { memoryPageResponse } from '../vault/memory-page';
 /**
  * REST API Routes
@@ -498,6 +499,7 @@ export const AUTHORITY_FROZEN_WHILE_KILLED = 'Jarvis is stopped. Reset it first,
  */
 export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
   const googleOAuthFlows = new GoogleOAuthFlowStore();
+  const connectors = new ConnectorService(() => connectorHost(ctx.config), () => ctx.agentService.getOrchestrator().getToolRegistry());
   // Identifies this daemon boot; the workspace id identifies the data it serves.
   const generation = crypto.randomUUID();
 
@@ -2900,6 +2902,22 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
         const { slackStatus } = await import('../integrations/slack-connection');
         return json(slackStatus(ctx.config));
       },
+    },
+
+    // Custom connectors: tool servers the owner adds by hand (src/connectors).
+    '/api/connectors': {
+      GET: () => json(connectors.read()),
+      POST: async (req: Request) => { const answer = await connectors.save(null, await readJson(req)); return json(answer.body, answer.status); },
+    },
+    '/api/connectors/test': {
+      POST: async (req: Request) => { const answer = await connectors.test(await readJson(req)); return json(answer.body, answer.status); },
+    },
+    '/api/connectors/:id': {
+      PUT: async (req: Request) => {
+        const answer = await connectors.save(new URL(req.url).pathname.split('/')[3]!, await readJson(req));
+        return json(answer.body, answer.status);
+      },
+      DELETE: (req: Request) => connectors.remove(new URL(req.url).pathname.split('/')[3]!) ? json({ ok: true }) : error('This connector was removed.', 404),
     },
 
     // --- Google Auth Management ---

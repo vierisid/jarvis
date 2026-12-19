@@ -624,9 +624,9 @@ test('invalid JSON stays dirty across node changes, blocks commands and can be d
   expect(dirty).toBe(true); expect(host.textContent).toContain('Fix the invalid JSON (payload in step draft)');
   expect(field().getAttribute('aria-invalid')).toBe('true');
   expect(button('Save changes').disabled).toBe(true);
-  // Nothing can be turned on or run while there are edits, and the way back waits for them too.
+  // Nothing can be turned on or run while there are edits, and the view tabs wait for them too.
   for (const name of ['Turn on', 'Run workflow']) expect(button(name)).toBeUndefined();
-  expect(host.querySelector<HTMLButtonElement>('.brief-workflow-view-back')!.disabled).toBe(true);
+  expect(host.querySelector<HTMLButtonElement>('.brief-workflow-view-tabs button')!.disabled).toBe(true);
   await select('notes'); await select('draft'); expect(field().value).toBe('{bad json');
   await React.act(async () => button('Discard').click());
   expect(dirty).toBe(false); expect(JSON.parse(field().value)).toEqual({ source: '{{notes.content}}' });

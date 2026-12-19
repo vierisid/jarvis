@@ -1,14 +1,8 @@
 .brief-root .brief-settings-feedback { justify-content:flex-end; }
-/* The row already shows the label; the field keeps its own for screen readers. */
-.brief-root .brief-settings-voice > .brief-field { flex:none; width:180px; max-width:100%; }
-.brief-root .brief-settings-voice .brief-field__label { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
-.brief-root .brief-settings-voice .brief-field__feedback { display:none; }
-.brief-root .brief-settings-voice select { min-height:32px; height:32px; border-radius:8px; font:400 13px/18px var(--brief-sans); }
-.brief-root .brief-settings-feedback > p { flex:1; min-width:0; margin:0; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-settings-feedback > p { flex:1; min-width:0; margin:0; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); overflow-wrap:anywhere; }
 .brief-root .brief-settings-feedback > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .brief-root .brief-settings-feedback[role="alertdialog"] > p { color:var(--brief-ink); }
 .brief-root .brief-settings-retry-hidden { display:none; }
-.brief-root .brief-settings-destination:disabled { cursor:default; opacity:.5; }
 .brief-root .brief-settings-action-status { margin-top:6px; }
 .brief-root .brief-settings-action-status:empty { margin:0; }
 /* Without voice there is nothing to set here: only the state line and its button remain. */
@@ -18,3 +12,5 @@
 /* Nothing to say: the line stays for screen readers and takes no room. */
 .brief-root .brief-group[data-quiet] { margin:0; }
 .brief-root .brief-group[data-quiet] .brief-settings-feedback { min-height:0; padding:0; }
+.brief-root .brief-settings-confirm { display:flex; flex:none; gap:8px; }
+.brief-root .brief-settings-state { flex:none; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }

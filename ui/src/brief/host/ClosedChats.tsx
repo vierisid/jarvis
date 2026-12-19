@@ -51,14 +51,14 @@ export function ClosedChats({ client, openIds, busy }: {
       </button>
     </BriefTooltip>
     {expanded && <section id={id} aria-label="Closed chats" aria-busy={loading}>
-      <p>Reopen a chat to continue where you left off.</p>
+      <p className="brief-page-note">Reopen a chat to continue where you left off.</p>
       <ul>{rows.map(row => <li key={row.conversationId}><button type="button" disabled={busy || pending !== null}
         aria-label={`Reopen ${row.title}`} onClick={() => void reopen(row.conversationId)}>
         <span>{row.title}</span><span>{pending === row.conversationId ? 'Opening…' : 'Reopen'}</span>
       </button></li>)}</ul>
-      <p role="status">{error || (loading ? 'Loading closed chats…' : !rows.length ? 'No closed chats.' : '')}</p>
-      {error && !pending && <button type="button" disabled={loading} onClick={() => void load(cursor)}>Reload closed chats</button>}
-      {cursor && !error && <button type="button" disabled={loading} onClick={() => void load(cursor)}>Load more</button>}
+      <p className="brief-page-note" data-error={error ? true : undefined} role="status">{error || (loading ? 'Loading closed chats…' : !rows.length ? 'No closed chats.' : '')}</p>
+      {error && !pending && <button type="button" className="brief-act" disabled={loading} onClick={() => void load(cursor)}>Reload closed chats</button>}
+      {cursor && !error && <button type="button" className="brief-act" disabled={loading} onClick={() => void load(cursor)}>Load more</button>}
     </section>}
   </div>;
 }

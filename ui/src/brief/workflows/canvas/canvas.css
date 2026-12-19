@@ -38,7 +38,7 @@
 .brief-root .brief-canvas-actions { display: flex; align-items: center; gap: 4px; }
 .brief-root .brief-canvas-feedback {
   color: var(--brief-tertiary);
-  font: 400 12px/16px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
   overflow-wrap: anywhere;
 }
 /* A sentence sits beside the buttons while there is room, and under them when there is not. */
@@ -111,31 +111,31 @@
 .brief-root .brief-workflow-canvas .wf-props__header { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; padding-right: 32px; }
 .brief-root .brief-workflow-canvas .wf-props__header > .wf-node-identity { grid-row: 1 / 3; margin: 0; }
 .brief-root .brief-workflow-canvas .wf-props__header > :not(.wf-node-identity) { grid-column: 2; }
-.brief-root .brief-workflow-canvas .wf-props__header :is(h3, input) { font: 500 14px/20px var(--brief-sans); letter-spacing: 0; }
-.brief-root .brief-workflow-canvas .wf-props__header p { margin: 0; color: var(--brief-tertiary); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.brief-root .brief-workflow-canvas .wf-props__header :is(h3, input) { font: 500 var(--brief-text-body)/20px var(--brief-sans); letter-spacing: 0; }
+.brief-root .brief-workflow-canvas .wf-props__header p { margin: 0; color: var(--brief-tertiary); font-size: var(--brief-text-small); line-height: 16px; overflow-wrap: anywhere; }
 .brief-root .brief-workflow-canvas .wf-props .brief-tabs { margin-top: 12px; }
 .brief-root .brief-workflow-canvas .wf-props .brief-tabs__list button { flex: 1; }
-.brief-root .brief-workflow-canvas .wf-props :is(.wf-props__field-label, .wf-props__inputs h4) { color: var(--brief-secondary); font: 500 13px/18px var(--brief-sans); letter-spacing: 0; text-transform: none; }
-.brief-root .brief-workflow-canvas .wf-props :is(.wf-props__field-help, .wf-props__hint) { color: var(--brief-tertiary); font-size: 12px; line-height: 18px; }
-.brief-root .brief-workflow-canvas .wf-props__field :is(input[type="text"], input[type="password"], input[type="number"], textarea, select, [contenteditable]) { border: 0; border-radius: 8px; background: var(--brief-page-field); color: var(--brief-ink); font-size: 13px; line-height: 20px; }
+.brief-root .brief-workflow-canvas .wf-props :is(.wf-props__field-label, .wf-props__inputs h4) { color: var(--brief-secondary); font: 500 var(--brief-text-small)/18px var(--brief-sans); letter-spacing: 0; text-transform: none; }
+.brief-root .brief-workflow-canvas .wf-props :is(.wf-props__field-help, .wf-props__hint) { color: var(--brief-tertiary); font-size: var(--brief-text-small); line-height: 18px; }
+.brief-root .brief-workflow-canvas .wf-props__field :is(input[type="text"], input[type="password"], input[type="number"], textarea, select, [contenteditable]) { border: 0; border-radius: var(--brief-corner-control); background: var(--brief-page-field); color: var(--brief-ink); font-size: var(--brief-text-small); line-height: 20px; }
 .brief-root .brief-workflow-canvas .wf-props__divider { background: var(--brief-card-edge); }
 /* The chat button sits over the lower right corner: the last setting scrolls clear of it. */
 .brief-root .brief-workflow-canvas .wf-popover--inline .wf-popover__body { padding-bottom: 72px; }
-.brief-root .brief-workflow-canvas .wf-props__title { display: block; margin: 0; padding: 0; font: 500 14px/20px var(--brief-sans); }
+.brief-root .brief-workflow-canvas .wf-props__title { display: block; margin: 0; padding: 0; font: 500 var(--brief-text-body)/20px var(--brief-sans); }
 /* Add a step: a search field over plain groups. */
 .brief-root .brief-workflow-canvas .wf-library--steps .wf-library__search input:focus-visible { outline: 0; }
-.brief-root .wf-library--steps { width: min(340px, calc(100vw - 24px)) !important; max-height: min(64vh, 460px); border: 0; border-radius: 12px; background: var(--brief-menu); box-shadow: 0 0 0 1px var(--brief-menu-edge), 0 8px 24px var(--brief-menu-shadow); color: var(--brief-ink); font: 400 13px/18px var(--brief-sans); }
+.brief-root .wf-library--steps { width: min(340px, calc(100vw - 24px)) !important; max-height: min(64vh, 460px); border: 0; border-radius: var(--brief-corner-box); background: var(--brief-menu); box-shadow: 0 0 0 1px var(--brief-menu-edge), 0 8px 24px var(--brief-menu-shadow); color: var(--brief-ink); font: 400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .wf-library--steps .wf-library__search { flex: none; gap: 4px; padding: 6px 6px 6px 8px; border-bottom: 1px solid var(--brief-card-edge); background: none; }
-.brief-root .wf-library--steps .wf-library__search input { height: 28px; padding: 0 6px; border: 0; outline: 0; background: transparent; color: var(--brief-ink); font: 400 14px/20px var(--brief-sans); }
+.brief-root .wf-library--steps .wf-library__search input { height: 28px; padding: 0 6px; border: 0; outline: 0; background: transparent; color: var(--brief-ink); font: 400 var(--brief-text-body)/20px var(--brief-sans); }
 .brief-root .wf-library--steps .wf-library__list { flex: 1; min-height: 0; padding: 4px; scrollbar-width: thin; }
-.brief-root .wf-choice__group { display: block; padding: 10px 8px 4px; color: var(--brief-tertiary); font: 400 12px/16px var(--brief-sans); }
+.brief-root .wf-choice__group { display: block; padding: 10px 8px 4px; color: var(--brief-tertiary); font: 400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .wf-library--steps li:first-child .wf-choice__group { padding-top: 4px; }
-.brief-root .wf-library--steps .wf-library__row { flex-direction: row; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: 8px; color: var(--brief-ink); font-family: var(--brief-sans); }
+.brief-root .wf-library--steps .wf-library__row { flex-direction: row; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: var(--brief-corner-control); color: var(--brief-ink); font-family: var(--brief-sans); }
 .brief-root .wf-library--steps .wf-library__row:is(.wf-library__row--active, :hover) { background: color-mix(in srgb, var(--brief-ink) 6%, transparent); }
-.brief-root .wf-choice__icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--brief-ink) 6%, transparent); color: var(--brief-secondary); }
+.brief-root .wf-choice__icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--brief-corner-control); background: color-mix(in srgb, var(--brief-ink) 6%, transparent); color: var(--brief-secondary); }
 .brief-root .wf-choice__copy { display: grid; min-width: 0; }
-.brief-root .wf-library--steps .wf-library__action { font: 500 13px/18px var(--brief-sans); }
-.brief-root .wf-library--steps .wf-library__row-desc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--brief-tertiary); font: 400 12px/16px var(--brief-sans); }
+.brief-root .wf-library--steps .wf-library__action { font: 500 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .wf-library--steps .wf-library__row-desc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--brief-tertiary); font: 400 var(--brief-text-small)/18px var(--brief-sans); }
 /* A step: its kind in small grey above, then a white card with grey blocks inside. */
 .brief-root .brief-workflow-canvas .wf-step {
   width: 300px;
@@ -147,7 +147,7 @@
   background: none;
   box-shadow: none;
   color: var(--brief-ink);
-  font: 400 13px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-workflow-canvas .wf-step__kind {
   display: flex;
@@ -156,7 +156,7 @@
   height: 22px;
   padding: 0 8px 4px;
   color: var(--brief-tertiary);
-  font-size: 12px;
+  font-size: var(--brief-text-small);
   font-weight: 500;
 }
 .brief-root .brief-workflow-canvas .wf-step__kind > span:first-of-type {
@@ -175,7 +175,7 @@
   display: grid;
   gap: 8px;
   padding: 8px;
-  border-radius: 16px;
+  border-radius: var(--brief-corner-outcome);
   background: var(--brief-card);
   box-shadow: 0 0 0 1px var(--wf-step-ring);
   transition: box-shadow 120ms ease;
@@ -198,7 +198,7 @@
   overflow: hidden;
   white-space: normal;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: var(--brief-text-body);
   font-weight: 500;
   line-height: 20px;
 }
@@ -206,10 +206,10 @@
 .brief-root .brief-workflow-canvas .wf-step__field {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--brief-corner-box);
   background: var(--brief-soft);
   color: var(--brief-secondary);
-  font-size: 13px;
+  font-size: var(--brief-text-small);
   line-height: 18px;
 }
 .brief-root .brief-workflow-canvas .wf-step .wf-node__body {
@@ -227,7 +227,7 @@
 }
 .brief-root .brief-workflow-canvas .wf-step__code {
   overflow: hidden;
-  font: 400 12px/18px var(--brief-mono);
+  font: 400 var(--brief-text-small)/18px var(--brief-mono);
   text-overflow: ellipsis;
 }
 .brief-root .brief-workflow-canvas .wf-step__rows { display: grid; gap: 4px; }
@@ -242,11 +242,11 @@
 }
 .brief-root .brief-workflow-canvas .wf-step__paths { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .brief-root .brief-workflow-canvas .wf-step__paths li { position: relative; display: grid; padding: 8px 12px; color: var(--brief-ink); }
-.brief-root .brief-workflow-canvas .wf-step__paths small { color: var(--brief-tertiary); font-size: 12px; }
+.brief-root .brief-workflow-canvas .wf-step__paths small { color: var(--brief-tertiary); font-size: var(--brief-text-small); }
 .brief-root .brief-workflow-canvas .wf-step__needs {
   padding: 4px 8px;
   color: var(--brief-error-text);
-  font-size: 12px;
+  font-size: var(--brief-text-small);
   line-height: 18px;
 }
 .brief-root .brief-workflow-canvas .wf-step__needs span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -293,7 +293,7 @@
 }
 .brief-root .brief-workflow-canvas .react-flow__edge.wf-edge:is(:hover, .selected) .react-flow__edge-path { stroke: var(--brief-ink); stroke-dasharray: none; }
 .brief-root .brief-workflow-canvas .wf-io-title {
-  font-size: 13px;
+  font-size: var(--brief-text-small);
 }
 .brief-root .brief-workflow-canvas .wf-io-value {
   white-space: pre-wrap;
@@ -301,13 +301,13 @@
   padding: 12px;
   background: var(--brief-soft);
   border-radius: var(--brief-corner-control);
-  font: 12px/1.6 var(--brief-mono);
+  font: var(--brief-text-small)/1.6 var(--brief-mono);
 }
 .brief-root .brief-workflow-canvas :is(input, textarea, select, [contenteditable]) {
-  font-size: 14px;
+  font-size: var(--brief-text-body);
 }
 .brief-root .brief-workflow-canvas .wf-props__hint {
-  font-size: 12px;
+  font-size: var(--brief-text-small);
   line-height: 1.5;
 }
 .brief-root .brief-workflow-canvas
@@ -322,23 +322,23 @@
   gap: 2px;
   margin: 12px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: var(--brief-corner-box);
   background: color-mix(in srgb, var(--brief-card) 86%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--brief-ink) 10%, transparent);
   backdrop-filter: blur(16px);
 }
-.brief-root .brief-workflow-canvas .wf-bar--build { gap: 6px; border-radius: 14px; padding: 6px; }
+.brief-root .brief-workflow-canvas .wf-bar--build { gap: 6px; border-radius: var(--brief-corner-card); padding: 6px; }
 .brief-root .brief-workflow-canvas .wf-bar__line { width: 1px; height: 16px; margin: 0 4px; background: var(--brief-card-edge); }
 .brief-root .brief-workflow-canvas .wf-bar__zoom {
   min-width: 46px;
   height: 28px;
   padding: 0 4px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--brief-corner-control);
   background: transparent;
   color: var(--brief-secondary);
   cursor: pointer;
-  font: 500 12px/16px var(--brief-sans);
+  font: 500 var(--brief-text-small)/18px var(--brief-sans);
   font-variant-numeric: tabular-nums;
 }
 .brief-root .brief-workflow-canvas .wf-bar__zoom:hover { background: color-mix(in srgb, var(--brief-ink) 6%, transparent); color: var(--brief-ink); }
@@ -424,7 +424,7 @@
   height: 32px;
   border: 0;
   background: var(--brief-soft);
-  border-radius: 8px;
+  border-radius: var(--brief-corner-control);
   color: var(--brief-secondary);
 }
 .brief-root .brief-workflow-canvas .wf-props [hidden] {
@@ -466,12 +466,12 @@
   border-radius: var(--brief-corner-card);
   background: var(--brief-menu);
   box-shadow: 0 8px 24px var(--brief-menu-shadow);
-  font-size: 13px;
+  font-size: var(--brief-text-small);
   line-height: 20px;
 }
 .brief-root .brief-workflow-options__panel > * + * { padding-top: 16px; border-top: 1px solid var(--brief-card-edge); }
 .brief-root .brief-workflow-options__panel :is(p, h4) { margin: 0; }
-.brief-root .brief-workflow-options__panel h4 { font-size: 13px; font-weight: 500; }
+.brief-root .brief-workflow-options__panel h4 { font-size: var(--brief-text-small); font-weight: 500; }
 .brief-root .brief-workflow-summary { color: var(--brief-ink); overflow-wrap: anywhere; }
 .brief-root .brief-canvas-time-saved { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .brief-root .brief-canvas-time-saved p { color: var(--brief-secondary); }
@@ -497,7 +497,7 @@
   border-radius: var(--brief-corner-card);
   background: var(--brief-card);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--brief-ink) 10%, transparent);
-  font-size: 13px;
+  font-size: var(--brief-text-small);
   line-height: 18px;
 }
 .brief-root .brief-canvas-setup summary { padding: 8px 12px; cursor: pointer; font-weight: 500; }
@@ -508,7 +508,4 @@
 .brief-root .brief-canvas-setup li span { overflow-wrap: anywhere; }
 .brief-root .brief-canvas-setup li > span { color: var(--brief-secondary); }
 /* Why the main button is off: in its tooltip for the mouse, in its description for a screen reader. */
-.brief-root .brief-canvas-run-reason { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.brief-root .brief-canvas-removed { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; border-radius: var(--brief-corner-control); background: var(--brief-error-surface); }
-.brief-root .brief-canvas-removed p { margin: 0; flex: 1 1 320px; line-height: 1.5; overflow-wrap: anywhere; }
-.brief-root .brief-canvas-removed strong { color: var(--brief-error-text); }
+.brief-root .brief-canvas-removed { flex: 1 0 100%; margin: 0; }

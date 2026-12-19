@@ -5,17 +5,17 @@
 .brief-root .brief-decision-chevron { transition:transform 120ms ease; }
 .brief-root .brief-decision-choice[aria-expanded="true"] .brief-decision-chevron { transform:rotate(180deg); }
 .brief-root .brief-decision-detail { min-width:0; padding:4px 12px 12px 40px; outline:none; }
-.brief-root .brief-decision-detail:focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; border-radius:12px; }
-.brief-root .brief-decision-document { max-width:70ch; min-width:0; overflow-wrap:anywhere; color:var(--brief-ink); font:400 14px/20px var(--brief-sans); }
+.brief-root .brief-decision-detail:focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; border-radius:var(--brief-corner-box); }
+.brief-root .brief-decision-document { max-width:70ch; min-width:0; overflow-wrap:anywhere; color:var(--brief-ink); font:400 var(--brief-text-body)/20px var(--brief-sans); }
 .brief-root .brief-decision-document p { margin:0 0 12px; }
-.brief-root .brief-decision-document :is(h3,strong) { margin:0 0 4px; font:500 14px/20px var(--brief-sans); }
+.brief-root .brief-decision-document :is(h3,strong) { margin:0 0 4px; font:500 var(--brief-text-body)/20px var(--brief-sans); }
 .brief-root .brief-decision-document mark { padding:0 4px; border-radius:4px; background:var(--brief-attention-surface); color:var(--brief-attention-text); box-decoration-break:clone; -webkit-box-decoration-break:clone; }
-.brief-root .brief-decision-recipient { color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-decision-recipient { color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 /* A draft reads as label and value; editing turns the values into fields in the same place. */
 .brief-root .brief-document-field { display:grid; grid-template-columns:72px minmax(0,1fr); gap:8px; align-items:start; }
-.brief-root .brief-document-field > label { padding:4px 0; color:var(--brief-secondary); font:400 13px/20px var(--brief-sans); }
+.brief-root .brief-document-field > label { padding:4px 0; color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-document-value { display:grid; min-width:0; }
-.brief-root .brief-document-value > * { grid-area:1/1; min-width:0; box-sizing:border-box; margin:0; padding:4px 0; border:0; border-radius:8px; font:inherit; overflow-wrap:anywhere; white-space:pre-wrap; }
+.brief-root .brief-document-value > * { grid-area:1/1; min-width:0; box-sizing:border-box; margin:0; padding:4px 0; border:0; border-radius:var(--brief-corner-control); font:inherit; overflow-wrap:anywhere; white-space:pre-wrap; }
 .brief-root .brief-document-field[data-editing="true"] { margin-bottom:8px; }
 .brief-root .brief-document-field[data-editing="true"] .brief-document-value > * { padding:4px 8px; }
 .brief-root .brief-document-mirror { visibility:hidden; pointer-events:none; }
@@ -24,14 +24,13 @@
 .brief-root .brief-document-value textarea:disabled { color:var(--brief-secondary); }
 .brief-root .brief-decision-options { margin:0; }
 .brief-root .brief-decision-options > div { display:grid; grid-template-columns:72px minmax(0,1fr); gap:8px; padding:4px 0; }
-.brief-root .brief-decision-options dt { color:var(--brief-secondary); font:400 13px/20px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-decision-options dt { color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); overflow-wrap:anywhere; }
 .brief-root .brief-decision-options dd { margin:0; overflow-wrap:anywhere; }
-.brief-root .brief-decision-feedback { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-decision-feedback { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-decision-feedback > span { min-width:0; overflow-wrap:anywhere; }
 .brief-root .brief-decision-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:12px; }
 .brief-root .brief-decision-gap { flex:1; }
 .brief-root .brief-decision-detail[data-phase="acknowledge"] .brief-decision-document { opacity:.72; transition:opacity 160ms ease; }
-.brief-root .brief-decision-notice { margin:0 0 16px; padding:0 12px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
 .brief-root .brief-decisions[data-reduced="true"] * { animation:none !important; transition:none !important; }
 @media (max-width:699px) {
   .brief-root .brief-decision-choice { flex-wrap:nowrap; }
@@ -42,20 +41,20 @@
 
 /* Requests that are not drafts (host/canonical-commands.tsx) continue the same page. */
 .brief-root .brief-decisions { padding-bottom:0; }
-.brief-root .brief-decisions:has(~ .brief-opportunities-embedded) .brief-decisions-empty { padding:28px 24px; }
+.brief-root .brief-decisions:has(~ .brief-opportunities-embedded) .brief-page-empty { padding:28px 24px; }
 .brief-root :is(p.brief-needs-count,.brief-decision-inbox) { max-width:1200px; margin-inline:0; }
-.brief-root p.brief-needs-count { margin-block:0 16px; font:400 13px/18px var(--brief-sans); }
+.brief-root p.brief-needs-count { margin-block:0 16px; font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-decision-inbox { padding-bottom:24px; }
 .brief-root .brief-decision-document .brief-decision-options { margin-bottom:12px; }
 .brief-root .brief-decision-inbox .brief-decision-options > div { grid-template-columns:120px minmax(0,1fr); }
 .brief-root .brief-decision-text { white-space:pre-wrap; }
-.brief-root .brief-decision-quoted { padding:8px 12px; border-radius:8px; background:color-mix(in srgb,var(--brief-ink) 4%,transparent); white-space:pre-wrap; font:400 13px/20px ui-monospace,SFMono-Regular,Menlo,monospace; }
-.brief-root .brief-decision-document .brief-decision-subtitle { color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
-.brief-root .brief-decision-more { color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-decision-quoted { padding:8px 12px; border-radius:var(--brief-corner-control); background:color-mix(in srgb,var(--brief-ink) 4%,transparent); white-space:pre-wrap; font:400 var(--brief-text-small)/20px ui-monospace,SFMono-Regular,Menlo,monospace; }
+.brief-root .brief-decision-document .brief-decision-subtitle { color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-decision-more { color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-decision-more summary { width:fit-content; padding:4px 0; border-radius:4px; cursor:pointer; }
 .brief-root .brief-decision-more summary:focus-visible { outline:2px solid var(--brief-focus); }
 
 /* Specimen only. */
-.brief-root .brief-decision-destination { max-width:480px; padding:24px; border-radius:12px; background:var(--brief-menu); color:var(--brief-ink); }
-.brief-root .brief-decision-destination p { color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-decision-destination { max-width:480px; padding:24px; border-radius:var(--brief-corner-box); background:var(--brief-menu); color:var(--brief-ink); }
+.brief-root .brief-decision-destination p { color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-decision-destination dd { margin:8px 0 16px; overflow-wrap:anywhere; }

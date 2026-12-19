@@ -26,25 +26,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 500 14px/20px var(--brief-sans);
+  font: 500 var(--brief-text-body)/20px var(--brief-sans);
   letter-spacing: 0;
 }
-.brief-root .brief-workflow-view-back {
-  flex: none;
-  height: 28px;
-  margin-left: -8px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--brief-secondary);
-  cursor: pointer;
-  font: 400 14px/20px var(--brief-sans);
-}
-.brief-root .brief-workflow-view-back:not(:disabled):hover { background: color-mix(in srgb, var(--brief-ink) 6%, transparent); color: var(--brief-ink); }
-.brief-root .brief-workflow-view-back:disabled { opacity: 0.5; cursor: default; }
-.brief-root .brief-workflow-view-back:focus-visible { outline: 2px solid var(--brief-focus); outline-offset: -2px; }
-.brief-root .brief-workflow-view-slash { flex: none; color: var(--brief-tertiary); margin: 0 4px 0 -4px; }
 .brief-root .brief-workflow-view-actions {
   display: flex;
   align-items: center;
@@ -53,47 +37,11 @@
   margin-left: auto;
   min-width: 0;
 }
-.brief-root .brief-canvas-name :is(.wf-editor__title-text, .wf-editor__title-input) { padding: 4px 6px; border: 0; border-radius: 8px; color: var(--brief-ink); }
+.brief-root .brief-canvas-name :is(.wf-editor__title-text, .wf-editor__title-input) { padding: 4px 6px; border: 0; border-radius: var(--brief-corner-control); color: var(--brief-ink); }
 .brief-root .brief-canvas-name .wf-editor__title-text:not(.wf-editor__title-text--locked):hover { background: color-mix(in srgb, var(--brief-ink) 6%, transparent); }
 .brief-root .brief-canvas-name .wf-editor__title-text:focus-visible { outline: 2px solid var(--brief-focus); outline-offset: -2px; }
 .brief-root .brief-canvas-name .wf-editor__title-input { width: 280px; background: var(--brief-card); box-shadow: 0 0 0 1px var(--brief-field-edge); }
 .brief-root .brief-canvas-name .wf-editor__title-input::selection { background: color-mix(in srgb, var(--brief-focus) 30%, transparent); color: var(--brief-ink); }
-/* Same segments as .brief-page-tabs in styles/page.css. */
-.brief-root .brief-workflow-view-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-}
-.brief-root .brief-workflow-view-tabs button {
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--brief-secondary);
-  cursor: pointer;
-  font: 400 13px/18px var(--brief-sans);
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
-}
-.brief-root .brief-workflow-view-tabs button:not(:disabled):hover {
-  color: var(--brief-ink);
-}
-.brief-root .brief-workflow-view-tabs button[aria-current] {
-  background: color-mix(in srgb, var(--brief-ink) 8%, transparent);
-  color: var(--brief-ink);
-}
-.brief-root .brief-workflow-view-tabs button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.brief-root .brief-workflow-view-tabs button:focus-visible {
-  outline: 2px solid var(--brief-focus);
-  outline-offset: -2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .brief-root .brief-workflow-view-tabs button {
-    transition: none;
-  }
-}
+/* The segments come from .brief-page-tabs in styles/page.css; this only wraps them and greys them while edits wait. */
+.brief-root .brief-workflow-view-tabs { flex-wrap: wrap; }
+.brief-root .brief-workflow-view-tabs button:disabled { opacity: 0.5; cursor: default; }

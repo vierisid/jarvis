@@ -54,15 +54,15 @@ export function EmergencyStatusBanner({ state, open }: { state: EmergencyState; 
     try {
       const result = await open();
       // A cancelled handoff (the person chose to stay with a draft) is not a failure.
-      if (result && result.state === 'unavailable') setMessage('Emergency controls could not be opened. Try again.');
-    } catch { setMessage('Emergency controls could not be opened. Try again.'); }
+      if (result && result.state === 'unavailable') setMessage('Authority could not be opened. Try again.');
+    } catch { setMessage('Authority could not be opened. Try again.'); }
   };
-  return <aside className="brief-root brief-emergency-banner" data-state={state} role="status" aria-label="Emergency controls status">
-    <p><strong>{state === 'paused' ? 'Pillow is paused globally.' : state === 'killed' ? 'Pillow emergency stop is active.' : 'Emergency status is unavailable.'}</strong>{' '}
+  return <aside className="brief-banner brief-emergency-banner" data-state={state} data-tone={state === 'unavailable' ? undefined : 'bad'} role="status" aria-label="Pause or stop status">
+    <p><strong>{state === 'paused' ? 'Pillow is paused.' : state === 'killed' ? 'Pillow is stopped.' : 'Pillow could not check if work is paused.'}</strong>{' '}
     {state === 'paused' ? 'You can save input and approval responses, but waiting workflows cannot continue until you resume Pillow.'
-      : state === 'killed' ? 'Stopped runs will not restart automatically. Review Emergency controls before starting new work.'
-      : 'Pillow could not check whether work is paused or stopped. Check Emergency controls before retrying a run.'}</p>
-    <button type="button" onClick={() => void go()}>Open Emergency controls</button>
-    {message && <p className="brief-emergency-banner__message">{message}</p>}
+      : state === 'killed' ? 'Stopped runs will not restart on their own. Open Authority before you start new work.'
+      : 'Open Authority to check before you retry a run.'}</p>
+    <button type="button" className="brief-act" onClick={() => void go()}>Open Authority</button>
+    {message && <p data-error className="brief-emergency-banner__message">{message}</p>}
   </aside>;
 }

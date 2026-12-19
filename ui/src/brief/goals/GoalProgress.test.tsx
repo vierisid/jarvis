@@ -23,7 +23,7 @@ function respond(body: unknown, status = 200) {
 }
 const server = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = String(input), body = init?.body ? JSON.parse(String(init.body)) : null;
-  if (init?.method !== "POST") {
+  if (init?.method !== "POST" && init?.method !== "PATCH") {
     const asked = new URL(path, "http://host").searchParams.get("requestId");
     if (asked !== null) return respond({ receipt: committed.has(asked) ? { requestId: asked } : null });
     return respond({ state: "ready", data: structuredClone(goals) });
@@ -38,6 +38,10 @@ const server = (async (input: RequestInfo | URL, init?: RequestInit) => {
   return reply;
 }) as typeof fetch;
 async function commit(path: string, body: any): Promise<Response> {
+  // The two calls the old Goals screen made: add a quick goal (a draft), and change a goal's name.
+  if (path === "/api/goals") { goals.push(goal(`new-${goals.length}`, { title: body.title, pathTitle: body.title, status: "draft" })); return respond({ ok: true }); }
+  const named = goals.find((g) => path === `/api/goals/${g.goalId}`);
+  if (named) { named.title = body.title; named.pathTitle = body.title; return respond(named); }
   const target = goals.find((g) => path.includes(`/${g.goalId}/`) || path.includes(`/${g.goalId}`));
   if (!target) return respond({ error: "missing" }, 404);
   if (path.endsWith("/status")) { target.status = body.status; return respond(target); }
@@ -226,4 +230,46 @@ test("a counted goal stays counted, keeps what it counts once it has entries, an
   await submit();
   expect(calls[0]!.path).toBe("/api/brief/goals/pilots/measurement/counted");
   expect(calls[0]!.body).toMatchObject({ revision: 3, definition: { unit: "pilots", baseline: 2, target: 8 } });
+});
+
+test("a goal is added on the Goals page itself and shows up as a draft", async () => {
+  goals = [goal("sales")];
+  await open();
+  await click("Add a goal");
+  expect(host.querySelector('form.brief-goal-add')).not.toBeNull();
+  await type("Goal", "Sign five pilots");
+  await React.act(async () => { host.querySelector("form.brief-goal-add")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await wait(); await wait(); });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toEqual({ path: "/api/goals", body: { mode: "quick", title: "Sign five pilots", level: "task", parent_id: null, deadline: null, description: "" } });
+  expect(host.querySelector("form.brief-goal-add")).toBeNull();
+  // The list switches to drafts, so the new goal does not seem to vanish.
+  expect(host.querySelector<HTMLSelectElement>("select")!.value).toBe("draft");
+  // It opens straight away, ready to activate.
+  expect(host.textContent).toContain("Sign five pilots");
+  expect(host.textContent).toContain("Activate goal");
+});
+
+test("a past deadline is refused before anything is sent, and Cancel closes the form", async () => {
+  goals = [goal("sales")];
+  await open();
+  await click("Add a goal");
+  await type("Goal", "Old plan");
+  await type("Deadline", "2001-01-01");
+  await React.act(async () => { host.querySelector("form.brief-goal-add")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await wait(); });
+  expect(calls).toHaveLength(0);
+  expect(host.querySelector('form.brief-goal-add [role="alert"]')?.textContent).toBe("That date has passed. Pick today or a later date.");
+  await click("Cancel");
+  expect(host.querySelector("form.brief-goal-add")).toBeNull();
+});
+
+test("an open goal is renamed in place", async () => {
+  goals = [goal("sales", { title: "Sales", pathTitle: "Sales" })];
+  await open();
+  await click("Rename");
+  await type("Name", "Sales this quarter");
+  await React.act(async () => { host.querySelector("form.brief-goal-rename")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); await wait(); await wait(); });
+  expect(calls).toEqual([{ path: "/api/goals/sales", body: { title: "Sales this quarter" } }]);
+  expect(host.querySelector("form.brief-goal-rename")).toBeNull();
+  expect(host.textContent).toContain("Sales this quarter");
+  expect(host.textContent).toContain("Name saved.");
 });

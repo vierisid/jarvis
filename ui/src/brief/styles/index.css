@@ -158,7 +158,14 @@
   --brief-corner-outcome: 16px;
   --brief-corner-paper: 12px;
   --brief-corner-menu: 10px;
-  --brief-corner-control: 9px;
+  --brief-corner-control: 8px;
+  --brief-corner-box: 10px;
+  --brief-corner-composer: 24px;
+  /* Text sizes for every page. Change one here and every page follows. Nothing a person has to read is smaller than small. */
+  --brief-text-title: 20px;
+  --brief-text-body: 14px;
+  --brief-text-small: 13px;
+  --brief-text-mark: 11px;
   --brief-corner-segment: 2px;
   /* Compatibility for D-01's wrappers only, inherited inside this root. */
   --bg: var(--brief-canvas); --raise: var(--brief-card);
