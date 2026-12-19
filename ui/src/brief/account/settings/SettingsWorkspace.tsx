@@ -5,21 +5,13 @@ import React, {
   useRef,
   useSyncExternalStore,
 } from "react";
-import {
-  ChevronRight,
-  Mic,
-  RotateCcw,
-  SlidersHorizontal,
-  Sparkles,
-  Volume2,
-  type LucideIcon,
-} from "lucide-react";
+import { Mic, RotateCcw, Volume2 } from "lucide-react";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
 import type { BriefRoomModule, BriefShellPort } from "../../contracts";
 import { BriefButton, BriefSelect } from "../../components/controls";
+import { PageState } from "../../components/PageState";
 import { RunHistoryRetention } from "./RunHistoryRetention";
 import { SettingsController, type SettingsState } from "./controller";
-import type { SettingsDestination } from "./model";
 import "../account.css";
 import "./settings.css";
 export interface SettingsBinding {
@@ -54,9 +46,15 @@ export function SettingsWorkspace({
   shell,
   binding,
   showSpokenVoice = false,
+  computer,
+  part = "general",
 }: {
   shell: BriefShellPort;
   binding?: SettingsBinding;
+  /** Startup and voice, for the app on this computer. The host supplies the live groups. */
+  computer?: React.ReactNode;
+  /** "setup" draws only the tutorial replay, as a group for another page (Profile) to hold. */
+  part?: "general" | "setup";
   /**
    * The realtime voice row and the spoken voice choice. Hidden since the
    * notch replaced the spoken voice: nothing speaks, so choosing a voice did
@@ -73,14 +71,12 @@ export function SettingsWorkspace({
     binding?.controller.setAccess(allowed);
   }, [allowed, binding?.controller]);
   if (!allowed || !binding)
-    return (
+    return part === "setup" ? null : (
       <section className="brief-page brief-account brief-settings">
         <header className="brief-page-head">
           <h1>General</h1>
         </header>
-        <p role="status" className="brief-page-empty">
-          Settings are unavailable here.
-        </p>
+        <PageState title="Settings are unavailable here." />
       </section>
     );
   return (
@@ -88,47 +84,21 @@ export function SettingsWorkspace({
       key={`${binding.source}:${binding.scopeId}`}
       controller={binding.controller}
       showSpokenVoice={showSpokenVoice}
+      computer={computer}
+      part={part}
     />
   );
-}
-function aiRow(ai: SettingsState["ai"], hosted: boolean) {
-  if (ai === null) return { title: "AI provider", text: "Loading…", warn: false, action: "" };
-  if (ai === "error")
-    return {
-      title: "AI provider",
-      text: "Could not read your AI provider.",
-      warn: false,
-      action: hosted ? "" : "Change AI provider",
-    };
-  if (ai.state === "managed")
-    return {
-      title: "Pillow AI",
-      text: ai.model
-        ? `Included with your plan. Model: ${ai.model}.`
-        : "Included with your plan. Nothing to set up.",
-      warn: false,
-      action: "",
-    };
-  if (ai.state === "missing")
-    return {
-      title: ai.provider ?? "No AI provider",
-      text: "Pillow can't reach your AI provider. Update your key.",
-      warn: true,
-      action: "Change AI provider",
-    };
-  return {
-    title: ai.provider,
-    text: `Model: ${ai.model}`,
-    warn: false,
-    action: "Change AI provider",
-  };
 }
 function SettingsBody({
   controller,
   showSpokenVoice,
+  computer,
+  part,
 }: {
   controller: SettingsController;
   showSpokenVoice: boolean;
+  computer?: React.ReactNode;
+  part: "general" | "setup";
 }) {
   const state = useSyncExternalStore(
       controller.subscribe,
@@ -169,32 +139,84 @@ function SettingsBody({
   // The page reads its own settings every few seconds. A button to do it appears only when something stopped it.
   const settled = state.availability === "ready" && state.draft === null && !state.message && !state.actionMessage && !retry && !pending;
   const quiet = settled && controller.canWrite && !showSpokenVoice;
-  const ai = aiRow(state.ai, data?.setup.deployment === "hosted");
-  const link = (
-    destination: SettingsDestination,
-    label: string,
-    description: string,
-    Icon: LucideIcon,
-  ) => (
-    <button
-      type="button"
-      className="brief-row brief-settings-destination"
-      disabled={
-        !controller.destinations[destination] || state.replay === "pending"
-      }
-      onClick={() => void controller.navigate(destination)}
-    >
-      <Icon aria-hidden="true" />
-      <span className="brief-row-copy">
-        <strong className="brief-row-title">{label}</strong>
-        <small className="brief-row-sub">
-          {description}
-          {!controller.destinations[destination] && " · Unavailable here"}
-        </small>
-      </span>
-      <ChevronRight aria-hidden="true" />
-    </button>
-  );
+  // The tutorial replay sits at the foot of Profile; it still reads and acts through these settings.
+  if (part === "setup")
+    return (
+      <>
+      <section className="brief-group" aria-labelledby={`${id}-workspace`}>
+        <h2 className="brief-group-label" id={`${id}-workspace`}>Tutorial</h2>
+        <div className="brief-list">
+        <div className="brief-row">
+          <RotateCcw aria-hidden="true" />
+          <div className="brief-row-copy">
+            <h3 className="brief-row-title">Replay the tutorial</h3>
+            <p className="brief-row-sub">Your profile and provider setup stay unchanged.</p>
+          </div>
+          <BriefButton
+              className="brief-act"
+            disabled={
+              !controller.canWrite ||
+              !controller.canReplayTutorial ||
+              !data?.replay.includes("tutorial") ||
+              state.availability !== "ready" ||
+              state.draft !== null ||
+              ["pending", "unknown", "replayed"].includes(state.replay)
+            }
+            state={state.replay === "pending" ? "pending" : "idle"}
+            onClick={() => controller.requestReplay()}
+          >
+            Replay
+          </BriefButton>
+        </div>
+        </div>
+        <p
+          role="status"
+          aria-live="polite"
+          className="brief-page-note brief-settings-action-status"
+        >
+          {state.actionMessage ||
+            (!controller.canReplayTutorial
+              ? "Tutorial replay is unavailable here."
+              : "")}
+        </p>
+        {!["ready", "loading"].includes(state.availability) && (
+          <button type="button" className="brief-act" data-kind="plain" disabled={state.reading} onClick={() => void controller.refresh()}>
+            Refresh settings
+          </button>
+        )}
+      </section>
+      <dialog
+        ref={dialog}
+        className="brief-account-dialog"
+        aria-labelledby={`${id}-replay-title`}
+        onCancel={(e) => {
+          e.preventDefault();
+          void controller.confirmReplay(false);
+        }}
+      >
+        <h2 id={`${id}-replay-title`}>Replay the tutorial?</h2>
+        <p>
+          The page will reload to the tutorial. Your profile and provider setup
+          stay unchanged.
+        </p>
+        <div>
+          <button type="button"
+              className="brief-act" data-kind="plain"
+            autoFocus
+            onClick={() => void controller.confirmReplay(false)}
+          >
+            Keep settings
+          </button>
+          <button type="button"
+              className="brief-act" data-kind="primary"
+            onClick={() => void controller.confirmReplay(true)}
+          >
+            Replay tutorial
+          </button>
+        </div>
+      </dialog>
+      </>
+    );
   return (
     <section
       className="brief-page brief-account brief-settings"
@@ -203,29 +225,7 @@ function SettingsBody({
       <header className="brief-page-head">
         <h1>General</h1>
       </header>
-      <section className="brief-group" aria-labelledby={`${id}-ai`}>
-        <h2 className="brief-group-label" id={`${id}-ai`}>AI provider</h2>
-        <div className="brief-list"><div className="brief-row">
-          <Sparkles aria-hidden="true" />
-          <div className="brief-row-copy">
-            <h3 className="brief-row-title">{ai.title}</h3>
-            <p className="brief-row-sub" id={`${id}-ai-status`} role={ai.warn ? "alert" : undefined}>
-              {ai.text}
-            </p>
-          </div>
-          {ai.action && (
-            <BriefButton
-              className="brief-act"
-              variant="text"
-              disabled={!controller.destinations.credentials}
-              aria-describedby={`${id}-ai-status`}
-              onClick={() => void controller.navigate("credentials")}
-            >
-              {ai.action}
-            </BriefButton>
-          )}
-        </div></div>
-      </section>
+      {computer}
       <section className="brief-group" aria-labelledby={`${id}-conversation`} data-bare={showSpokenVoice ? undefined : true} data-quiet={quiet || undefined}>
         <h2 className="brief-group-label" id={`${id}-conversation`}>Conversation</h2>
         <div className="brief-list">
@@ -236,14 +236,13 @@ function SettingsBody({
             <h3 className="brief-row-title">Natural realtime voice</h3>
             <p className="brief-row-sub">Live conversation voice is managed separately.</p>
           </div>
-          <BriefButton
+          <button type="button"
               className="brief-act"
-            variant="text"
             disabled={!controller.destinations["voice-settings"]}
             onClick={() => void controller.navigate("voice-settings")}
           >
             Open voice settings
-          </BriefButton>
+          </button>
         </div>
         )}
         {showSpokenVoice && (
@@ -295,16 +294,15 @@ function SettingsBody({
                   (!controller.canWrite ? "Read-only settings." : "")}
           </p>
           <div>
-            {!settled && <BriefButton
+            {!settled && <button type="button"
               className="brief-act" data-kind="plain"
-              variant="text"
               disabled={pending || state.reading}
               onClick={() => void controller.refresh(state.draft !== null)}
             >
               {state.draft !== null
                 ? "Discard change and reload"
                 : "Refresh settings"}
-            </BriefButton>}
+            </button>}
             <BriefButton
               variant="primary"
               className={
@@ -325,86 +323,7 @@ function SettingsBody({
         </div>
         </div>
       </section>
-      <section className="brief-group" aria-labelledby={`${id}-workspace`}>
-        <h2 className="brief-group-label" id={`${id}-workspace`}>Workspace</h2>
-        <div className="brief-list">
-        {link(
-          "advanced-settings",
-          "Advanced settings",
-          data?.setup.deployment === "hosted"
-            ? "Provider setup is managed by your hosted service."
-            : data?.setup.deployment === "self_hosted"
-              ? "Local setup and support"
-              : "Setup and support",
-          SlidersHorizontal,
-        )}
-        <div className="brief-row">
-          <RotateCcw aria-hidden="true" />
-          <div className="brief-row-copy">
-            <h3 className="brief-row-title">Replay the tutorial</h3>
-            <p className="brief-row-sub">Your profile and provider setup stay unchanged.</p>
-          </div>
-          <BriefButton
-              className="brief-act"
-            disabled={
-              !controller.canWrite ||
-              !controller.canReplayTutorial ||
-              !data?.replay.includes("tutorial") ||
-              state.availability !== "ready" ||
-              state.draft !== null ||
-              ["pending", "unknown", "replayed"].includes(state.replay)
-            }
-            state={state.replay === "pending" ? "pending" : "idle"}
-            onClick={() => controller.requestReplay()}
-          >
-            Replay
-          </BriefButton>
-        </div>
-        </div>
-        <p
-          role="status"
-          aria-live="polite"
-          className="brief-page-note brief-settings-action-status"
-        >
-          {state.actionMessage ||
-            (!controller.canReplayTutorial
-              ? "Tutorial replay is unavailable here."
-              : "")}
-        </p>
-      </section>
       {controller.source === "live" && <RunHistoryRetention />}
-      <dialog
-        ref={dialog}
-        className="brief-account-dialog"
-        aria-labelledby={`${id}-replay-title`}
-        onCancel={(e) => {
-          e.preventDefault();
-          void controller.confirmReplay(false);
-        }}
-      >
-        <h2 id={`${id}-replay-title`}>Replay the tutorial?</h2>
-        <p>
-          The page will reload to the tutorial. Your profile and provider setup
-          stay unchanged.
-        </p>
-        <div>
-          <BriefButton
-              className="brief-act" data-kind="plain"
-            autoFocus
-            variant="text"
-            onClick={() => void controller.confirmReplay(false)}
-          >
-            Keep settings
-          </BriefButton>
-          <BriefButton
-              className="brief-act" data-kind="primary"
-            variant="primary"
-            onClick={() => void controller.confirmReplay(true)}
-          >
-            Replay tutorial
-          </BriefButton>
-        </div>
-      </dialog>
     </section>
   );
 }

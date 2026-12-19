@@ -184,9 +184,9 @@ function OwnedDashboard({ descriptor, route, retained, integration, legacy, inst
 }
 /** The session ended with edits unsaved: they stay on screen, and this says how to get them saved. */
 function SessionEndedBanner() {
-  return <aside className="brief-root brief-session-banner" role="alert">
+  return <aside className="brief-banner brief-session-banner" data-tone="bad" role="alert">
     <p><strong>Your session ended.</strong> Your edits are still on this page, and a copy is kept in this tab. Sign in again to save them: reload, then open Pillow again if asked.</p>
-    <button type="button" onClick={() => window.location.reload()}>Reload and sign in</button>
+    <button type="button" className="brief-act" onClick={() => window.location.reload()}>Reload and sign in</button>
   </aside>;
 }
 function Workspace({ host, route, retained, open, setOpen, reveal, shellRef, message, sessionEnded, children, beforeNavigate }: { host: DashboardOwner; route: BriefRoute; retained: RoomKey | null; open: boolean; setOpen(value: boolean): void; sessionEnded: boolean;
@@ -276,9 +276,8 @@ function Workspace({ host, route, retained, open, setOpen, reveal, shellRef, mes
       if (!host.active()) return false;
       const result = await host.navigation.intent(request.room, true);
       return result.state === 'opened' && host.active();
-    }} />{/* Always mounted: a message put into a live region that already exists is announced; one that arrives with its element often is not. */}<p className="brief-host-notice" role="alert">{message}</p>
-    {!lost && !!humanPending && route.room !== 'needs-you' && <aside className="brief-human-banner" role="status">{humanPending} workflow {humanPending === 1 ? 'request needs' : 'requests need'} your attention. <button onClick={() => void host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'needs-you', selection: {} } }, message: null }))}>Open Needs you</button></aside>}
-    <BriefHost route={route} rooms={rooms} notice={<><StorageStatusBanner problem={storageProblem} />{sessionEnded ? <SessionEndedBanner /> : lost ? <ConnectionLostBanner retry={retryConnection} /> : <EmergencyStatusBanner state={!owner.isConnected && emergency === 'unavailable' ? 'loading' : emergency} open={() => host.navigation.navigate('emergency-controls')} />}</>} visibility={{ open, setOpen }} guardShell={base => { shellRef.current = base;
+    }} />{/* Always mounted: a message put into a live region that already exists is announced; one that arrives with its element often is not. */}<p className="brief-root brief-host-notice" role="alert">{message}</p>
+    <BriefHost route={route} rooms={rooms} notice={<><StorageStatusBanner problem={storageProblem} />{sessionEnded ? <SessionEndedBanner /> : lost ? <ConnectionLostBanner retry={retryConnection} /> : <EmergencyStatusBanner state={!owner.isConnected && emergency === 'unavailable' ? 'loading' : emergency} open={() => host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'authority', selection: {} } }, message: null }))} />}{!lost && !sessionEnded && !!humanPending && route.room !== 'needs-you' && <aside className="brief-banner brief-human-banner" data-tone="wait" role="status"><p><strong>{humanPending} workflow {humanPending === 1 ? 'request needs' : 'requests need'} your answer.</strong></p><button type="button" className="brief-act" onClick={() => void host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'needs-you', selection: {} } }, message: null }))}>Open Inbox</button></aside>}</>} visibility={{ open, setOpen }} guardShell={base => { shellRef.current = base;
       const guarded = host.guardShell(base);
       return beforeNavigate ? { ...guarded, navigate: next => { void beforeNavigate().then(ok => { if (ok) guarded.navigate(next); }); } } : guarded;
     }}

@@ -19,16 +19,16 @@
 .brief-root .brief-runs-feedback {
   flex: none;
   margin: 0;
-  padding: 8px 32px 0;
+  padding: 8px 24px 0;
   color: var(--brief-secondary);
-  font: 400 13px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-runs-feedback:empty {
   padding: 0;
 }
 .brief-root .brief-runs-check {
   flex: none;
-  padding: 8px 32px 0;
+  padding: 8px 24px 0;
 }
 .brief-root .brief-runs-scroll {
   flex: 1;
@@ -40,15 +40,10 @@
   max-width: 1200px;
   margin: 0;
 }
-.brief-root .brief-runs-history h2 {
-  margin: 0;
-  color: var(--brief-ink);
-  font: 500 13px/18px var(--brief-sans);
-}
 .brief-root .brief-runs-history h3 {
   margin: 0 0 8px;
   color: var(--brief-secondary);
-  font: 500 12px/16px var(--brief-sans);
+  font: 500 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-runs-row {
   flex-wrap: nowrap;
@@ -79,7 +74,7 @@
 .brief-root .brief-run-detail[data-listed="false"] {
   margin: 0 0 16px;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: var(--brief-corner-box);
   background: var(--brief-card);
 }
 .brief-root .brief-run-document-heading {
@@ -103,7 +98,7 @@
 .brief-root .brief-run-summary {
   margin: 0 0 16px;
   overflow-wrap: anywhere;
-  font: 400 14px/20px var(--brief-sans);
+  font: 400 var(--brief-text-body)/20px var(--brief-sans);
 }
 .brief-root .brief-run-detail dl {
   display: grid;
@@ -113,13 +108,13 @@
 }
 .brief-root .brief-run-detail dt {
   color: var(--brief-tertiary);
-  font: 400 12px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-run-detail dd {
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--brief-secondary);
-  font: 400 12px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-run-evidence,
 .brief-root .brief-run-detail .brief-run-metadata {
@@ -165,13 +160,13 @@
 .brief-root .brief-run-detail strong {
   min-width: 0;
   overflow-wrap: anywhere;
-  font: 500 13px/20px var(--brief-sans);
+  font: 500 var(--brief-text-small)/20px var(--brief-sans);
 }
 .brief-root .brief-run-receipt > div > span {
   flex: none;
   max-width: 60%;
   color: var(--brief-secondary);
-  font: 400 12px/16px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-run-receipt + .brief-run-receipt {
   margin-top: 12px;
@@ -181,7 +176,7 @@
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--brief-secondary);
-  font: 400 13px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-run-detail details {
   margin-top: 4px;
@@ -192,7 +187,7 @@
   border-radius: 4px;
   color: var(--brief-secondary);
   cursor: pointer;
-  font: 400 12px/16px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-run-detail summary:focus-visible {
   outline: 2px solid var(--brief-focus);
@@ -201,24 +196,24 @@
 .brief-root .brief-run-detail pre {
   margin: 0;
   padding: 8px;
-  border-radius: 8px;
+  border-radius: var(--brief-corner-control);
   background: var(--brief-soft);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 400 12px/18px var(--brief-mono);
+  font: 400 var(--brief-text-small)/18px var(--brief-mono);
 }
 .brief-root .brief-run-detail small {
   display: block;
   overflow-wrap: anywhere;
   color: var(--brief-tertiary);
-  font: 400 12px/16px var(--brief-mono);
+  font: 400 var(--brief-text-small)/18px var(--brief-mono);
 }
 .brief-root .brief-runs-muted,
 .brief-root .brief-runs-notice,
 .brief-root .brief-runs-read-state p {
   margin: 0;
   color: var(--brief-secondary);
-  font: 400 13px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-runs-notice {
   margin: 0 0 12px;
@@ -230,15 +225,6 @@
   flex-wrap: wrap;
   gap: 8px 12px;
   padding: 12px 0;
-}
-.brief-root .brief-runs-history > .brief-runs-read-state {
-  padding-inline: 12px;
-}
-.brief-root .brief-run-skeleton {
-  width: 120px;
-  height: 12px;
-  border-radius: 4px;
-  background: var(--brief-soft);
 }
 @container brief-work (max-width: 650px) {
   .brief-root .brief-runs-scroll,

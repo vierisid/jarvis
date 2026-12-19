@@ -1,19 +1,19 @@
 /* UI-18: anchored 44px controls, 56px empty field, 104px maximum surface. */
 .brief-root .brief-composer { flex:none; min-width:0; width:100%; margin-top:auto; }
-.brief-root .brief-composer-status { min-height:20px; padding:0 2px 4px; font:400 12px/16px var(--brief-sans); color:var(--brief-secondary); overflow-wrap:anywhere; }
+.brief-root .brief-composer-status { min-height:20px; padding:0 2px 4px; font:400 var(--brief-text-small)/18px var(--brief-sans); color:var(--brief-secondary); overflow-wrap:anywhere; }
 .brief-root .brief-composer-suggestions { display:flex; gap:8px; margin-bottom:16px; padding:3px; margin-left:-3px; margin-right:-3px; overflow-x:auto; scrollbar-width:thin; }
-.brief-root .brief-composer-suggestions button { border:1px solid var(--brief-card-edge); border-radius:99px; background:var(--brief-soft); color:var(--brief-ink); padding:5px 13px; min-height:30px; font:400 13px/18px var(--brief-sans); cursor:pointer; text-align:left; }
+.brief-root .brief-composer-suggestions button { border:1px solid var(--brief-card-edge); border-radius:99px; background:var(--brief-soft); color:var(--brief-ink); padding:5px 13px; min-height:30px; font:400 var(--brief-text-small)/18px var(--brief-sans); cursor:pointer; text-align:left; }
 .brief-root .brief-composer-suggestions button:hover { background:var(--brief-selected); }
 .brief-root .brief-composer-suggestions button { flex-shrink:0; max-width:100%; }
 .brief-root .brief-composer-suggestions button:focus-visible { outline:2px solid var(--brief-focus); outline-offset:2px; }
-.brief-root .brief-composer-surface { position:relative; height:48px; min-height:48px; border:0; border-radius:24px; background:var(--brief-card); box-shadow:inset 0 0 0 1px var(--brief-card-edge); box-sizing:border-box; transition:box-shadow 120ms ease; }
+.brief-root .brief-composer-surface { position:relative; height:48px; min-height:48px; border:0; border-radius:var(--brief-corner-composer); background:var(--brief-card); box-shadow:inset 0 0 0 1px var(--brief-card-edge); box-sizing:border-box; transition:box-shadow 120ms ease; }
 /* Focus is a quiet ring, still visible for keyboard use. */
 .brief-root .brief-composer-surface:focus-within { box-shadow:0 0 0 2px var(--brief-field-edge); }
 .brief-root .brief-composer-surface[data-invalid="true"] { box-shadow:0 0 0 1px var(--brief-error-text); }
 /* Room at the end of the line for send, for the microphone, and for the open dictation pill. */
 .brief-root .brief-composer-surface[data-dictation="ready"] { --brief-composer-end:78px; }
 .brief-root .brief-composer-surface[data-dictation="on"] { --brief-composer-end:172px; }
-.brief-root .brief-composer-surface textarea { position:absolute; left:46px; top:6px; width:calc(100% - 46px - var(--brief-composer-end,46px)); height:min(var(--brief-input-height, 36px), calc(100% - 12px)); min-height:0; max-height:92px; box-sizing:border-box; padding:8px 1px; margin:0; border:0; outline:none; resize:none; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; background:transparent; color:var(--brief-ink); font:400 14px/20px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-composer-surface textarea { position:absolute; left:46px; top:6px; width:calc(100% - 46px - var(--brief-composer-end,46px)); height:min(var(--brief-input-height, 36px), calc(100% - 12px)); min-height:0; max-height:92px; box-sizing:border-box; padding:8px 1px; margin:0; border:0; outline:none; resize:none; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; background:transparent; color:var(--brief-ink); font:400 var(--brief-text-body)/20px var(--brief-sans); overflow-wrap:anywhere; }
 .brief-root .brief-composer-surface textarea::placeholder { color:var(--brief-secondary); opacity:1; }
 .brief-root .brief-composer-attachment { position:absolute; left:10px; bottom:10px; width:28px; height:28px; }
 .brief-root .brief-composer-attachment button { width:28px; height:28px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; color:var(--brief-tertiary); background:transparent; }
@@ -25,7 +25,7 @@
 .brief-root .brief-composer-send-mark { display:grid; place-items:center; }
 .brief-root .brief-composer-send-mark[hidden] { display:none; }
 .brief-root .brief-composer [aria-disabled="true"] { cursor:default; }
-.brief-root .brief-composer-unavailable { flex:none; margin-top:auto; min-height:56px; display:flex; align-items:center; color:var(--brief-secondary); font:400 14px/20px var(--brief-sans); }
+.brief-root .brief-composer-unavailable { flex:none; margin-top:auto; min-height:56px; display:flex; align-items:center; color:var(--brief-secondary); font:400 var(--brief-text-body)/20px var(--brief-sans); }
 
 /* Reveal only the space the animated surface has made below the intact prompt.
    Measure the intrinsic inner slot, never the clipped reveal, to avoid feedback loops. */
@@ -36,4 +36,4 @@
 @keyframes brief-composer-sending { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion:reduce) { .brief-root .brief-composer-sending { animation:none; } }
 @media (hover:hover) { .brief-root .brief-composer-attachment button:hover { color:var(--brief-ink); } }
-.brief-root .brief-composer[aria-hidden="true"] textarea { position:absolute; left:46px; top:6px; width:calc(100% - 92px); height:36px; padding:8px 1px; box-sizing:border-box; border:0; background:transparent; resize:none; font:400 14px/20px var(--brief-sans); }
+.brief-root .brief-composer[aria-hidden="true"] textarea { position:absolute; left:46px; top:6px; width:calc(100% - 92px); height:36px; padding:8px 1px; box-sizing:border-box; border:0; background:transparent; resize:none; font:400 var(--brief-text-body)/20px var(--brief-sans); }

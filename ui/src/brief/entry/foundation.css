@@ -14,3 +14,12 @@
 .brief-foundation__availability { padding: 18px; background: var(--panel); border-radius: var(--corner); font-size: 14px; }
 .brief-foundation__return { display: inline-block; margin-top: 28px; color: var(--ink); font-size: 14px; text-underline-offset: 4px; }
 .brief-foundation :focus-visible { outline: 2px solid var(--speak-tx); outline-offset: 3px; }
+/* The whole-window states (opening, unavailable, signed out) and the "not available" notice read like any page's empty state:
+ * centred, a small title, one quiet line, one button. */
+.brief-root.brief-foundation:is(main) { display:grid; place-content:center; justify-items:center; gap:4px; padding:24px; box-sizing:border-box; text-align:center; background:var(--brief-canvas); color:var(--brief-ink); font:400 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root.brief-foundation:is(main) h1, .brief-root .brief-foundation__notice h1 { margin:0; font:500 var(--brief-text-title)/28px var(--brief-sans); letter-spacing:-.01em; text-wrap:balance; }
+.brief-root.brief-foundation:is(main) p, .brief-root .brief-foundation__notice p { max-width:52ch; margin:0; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root.brief-foundation:is(main) > :is(button,a) { display:inline-flex; align-items:center; height:28px; margin-top:12px; padding:0 10px; border:0; border-radius:var(--brief-corner-control); background:color-mix(in srgb,var(--brief-ink) 6%,transparent); color:var(--brief-ink); cursor:pointer; text-decoration:none; font:500 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-foundation__notice { display:grid; justify-items:center; gap:4px; max-width:none; padding:72px 24px; text-align:center; }
+.brief-root .brief-foundation__notice .brief-foundation__label { display:none; }
+.brief-root .brief-foundation__notice .brief-button { margin-top:12px; }

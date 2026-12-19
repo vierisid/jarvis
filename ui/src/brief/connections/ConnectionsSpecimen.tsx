@@ -64,22 +64,11 @@ export function ConnectionsSpecimen() {
             ))}
           </select>
         </label>
-        <button onClick={() => void fixture.controller.check()}>
-          Return without confirmation
-        </button>
-        <button
-          onClick={() => {
-            fixture.confirm();
-            void fixture.controller.check();
-          }}
-        >
-          Simulate verified account
-        </button>
         <button onClick={() => setMount((value) => value + 1)}>
           Remount room
         </button>
         <small>
-          Fake accounts only. Browser and device handoffs are simulated.
+          Sample accounts only. Nothing can be set up here.
         </small>
       </div>
       <div className="brief-today-review-viewport" style={{ width: "100%" }}>

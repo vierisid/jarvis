@@ -91,7 +91,7 @@ async function scenario(example: DecisionExample) {
 }
 test("clean heading, same Today identity, only unresolved text highlighted", async () => {
   await render();
-  expect(host.querySelector("h1")?.textContent).toBe("Needs you");
+  expect(host.querySelector("h1")?.textContent).toBe("Inbox");
   expect(host.querySelector("article")?.dataset.decision).toBe(
     "fixture-decision-follow-up",
   );
@@ -224,7 +224,7 @@ test("unread messages from workflows lead the room and the empty state does not 
       <Room shell={shell} binding={binding()} />
     </StoredNoticesContext.Provider>));
   await React.act(wait);
-  const order = [...host.querySelectorAll("h1, [aria-label='New messages'], .brief-decisions-empty")].map((el) => el.tagName + (el.getAttribute("aria-label") ?? ""));
+  const order = [...host.querySelectorAll("h1, [aria-label='New messages'], .brief-page-empty")].map((el) => el.tagName + (el.getAttribute("aria-label") ?? ""));
   expect(order).toEqual(["H1", "SECTIONNew messages", "DIV"]);
   expect(host.textContent).not.toContain("Nothing needs your review");
   expect(host.textContent).toContain("No requests waiting");

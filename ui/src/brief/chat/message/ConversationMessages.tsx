@@ -7,7 +7,8 @@ import { BriefBrand } from "../../styles/BriefBrand";
 import { running, threadItems, type MessageBinding } from "./model";
 import { useReadingPosition, type ThreadMemory } from "./reading";
 import { useBriefReducedMotion } from "../../motion";
-import { DESTINATIONS, targetHref } from "../../navigation/destinations";
+import { briefHref } from "../../navigation/destinations";
+import type { BriefRoomId } from "../../contracts";
 // The .brief-sr-only helper on the approval waiting line (#1092).
 import "../../components/controls/controls.css";
 import "./messages.css";
@@ -23,14 +24,15 @@ const providerFailureCodes = new Set([
 // the managed Pillow AI row in AI settings is read-only. A restriction is
 // appealed to the contact its message names and a content policy block is
 // changed in the request, so neither links anywhere.
-export const failureLinks: Record<string, { label: string; target: (typeof DESTINATIONS)[keyof typeof DESTINATIONS]["legacy"] }> = {
-  provider_auth: { label: "Open AI settings", target: DESTINATIONS.credentials.legacy },
-  provider_forbidden: { label: "Open AI settings", target: DESTINATIONS.credentials.legacy },
-  provider_rate_limit: { label: "Open AI settings", target: DESTINATIONS.credentials.legacy },
-  provider_not_found: { label: "Open AI settings", target: DESTINATIONS.credentials.legacy },
-  provider_unsupported_tools: { label: "Open AI settings", target: DESTINATIONS.credentials.legacy },
-  provider_quota_exhausted: { label: "Open usage", target: DESTINATIONS.usage.legacy },
-  provider_plan_inactive: { label: "Open billing", target: DESTINATIONS.billing.legacy },
+/** Where a failed reply is fixed: the AI model page (its key, its model, its usage) or Billing. */
+export const failureLinks: Record<string, { label: string; room: BriefRoomId }> = {
+  provider_auth: { label: "Open AI settings", room: "ai" },
+  provider_forbidden: { label: "Open AI settings", room: "ai" },
+  provider_rate_limit: { label: "Open AI settings", room: "ai" },
+  provider_not_found: { label: "Open AI settings", room: "ai" },
+  provider_unsupported_tools: { label: "Open AI settings", room: "ai" },
+  provider_quota_exhausted: { label: "Open usage", room: "ai" },
+  provider_plan_inactive: { label: "Open billing", room: "billing" },
 };
 // The daemon's other turn failures, each with copy it wrote itself (src/brief/chat-transport.ts,
 // src/brief/chat-failure.ts, src/vault/chat-turns.ts): never an upstream body.
@@ -159,7 +161,7 @@ function Thread({ binding, panelId, labelledBy, reducedMotion, memory, empty, av
             {(failed || cancelled) && <p className="brief-message-notice" data-error={failed} data-reading-anchor="terminal">
               {failed ? failureNotice(turn.error) : "Response stopped."}{message?.content ? " The partial answer is kept above." : ""}</p>}
             {failed && Object.hasOwn(failureLinks, turn.error?.code ?? '') &&
-              <a data-failure-link href={targetHref(window.location.href, failureLinks[turn.error!.code!]!.target)}>{failureLinks[turn.error!.code!]!.label}</a>}
+              <a data-failure-link href={briefHref(window.location.href, { room: failureLinks[turn.error!.code!]!.room, selection: {} })}>{failureLinks[turn.error!.code!]!.label}</a>}
             {turn?.state === "completed" && !message?.content && <p className="brief-message-notice" data-reading-anchor="terminal">Finished without a text reply.</p>}
             {/* Under way: one line under whatever has streamed in. Done: a quiet row with copy, the time and what the turn did. */}
             {running(turn) ? (!item.awaitingApproval || activities.length > 0) && <WorkingLine paused={item.awaitingApproval} avatar={avatar ?? <span className="brief-mark"><BriefBrand /></span>} activities={activities} turn={turn}

@@ -6,6 +6,8 @@
  * commitments, and observations.
  */
 
+import { connectorHost } from '../connectors/service.ts';
+import { syncConnectorTool } from '../connectors/tool.ts';
 import { withMemoryRecall, bindMemoryRecallStream } from '../vault/memory-use-context';
 import { join } from 'node:path';
 import type { Service, ServiceStatus } from './services.ts';
@@ -276,6 +278,9 @@ export class AgentService implements Service, IAgentService {
         toolRegistry.register(agentTool);
         console.log('[AgentService] Registered manage_agents tool');
       }
+
+      // Custom connectors the owner added; registered once there are any.
+      syncConnectorTool(toolRegistry, () => connectorHost(this.config));
 
       this.orchestrator.setToolRegistry(toolRegistry);
       console.log(`[AgentService] Registered ${toolRegistry.count()} tools total`);

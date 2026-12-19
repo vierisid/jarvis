@@ -29,7 +29,7 @@ import { EngineFlowExecutor } from '../../src/workflows/runner/engine-runtime/en
 import { Worker } from '../../src/workflows/queue/worker';
 import { createRunFlowHandler } from '../../src/workflows/runner/handler';
 import { publishFlowVersion } from '../../src/workflows/db/repos/flow-publication';
-import { PieceCatalog, metadataToCatalogEntry } from '../../src/workflows/runtime/piece-catalog';
+import { PieceCatalog, metadataToCatalogEntry, type PieceCatalogEntry } from '../../src/workflows/runtime/piece-catalog';
 import { seedOpportunity } from './opportunity-fixture';
 import { sampleCatalog } from '../../src/workflows/runtime/test-fixtures';
 import { configureWorkflowReadiness } from '../../src/workflows/db/repos/flow-readiness';
@@ -55,6 +55,8 @@ import { MemoryForget } from '../../src/brief/memory-forget';
 import { WorkflowContext } from '../../src/brief/workflow-context';
 import { WorkflowRemoval } from '../../src/brief/workflow-removal';
 import { ConnectedWorkspace } from '../../src/brief/connected-workspace';
+import { connectedGoogle } from '../../src/brief/connected-workspace-runtime';
+import type { SidecarInfo } from '../../src/sidecar/types';
 import { ProfileSettings } from '../../src/brief/profile-settings';
 import { DecisionQueue } from '../../src/brief/decisions';
 import { DecisionDocuments } from '../../src/brief/decision-documents';
@@ -84,7 +86,43 @@ if (!supplied || !process.env.HOME || resolve(process.env.HOME) !== join(resolve
 const directory = resolve(supplied); mkdirSync(directory, { recursive: true }); mkdirSync(join(directory, 'home'), { recursive: true });
 // Exercises the normal, prebuilt production entry against isolated real routes.
 // Hosted identity and model replies are synthetic; this is not fleet acceptance.
-const hostedUi = process.env.LOCAL_INTEGRATION_UI === 'hosted';
+function sampleApps(): PieceCatalogEntry[] {
+  return [
+    { name: '@activepieces/piece-notion', displayName: 'Notion', version: '1.0.0', description: 'Pages and databases.', actions: {},
+      auth: { type: 'SECRET_TEXT', displayName: 'Integration secret', description: 'In Notion, open **Settings**, then **Integrations**, and copy the secret.' } },
+    { name: '@activepieces/piece-wordpress', displayName: 'WordPress', version: '1.0.0', description: 'Posts and pages on your site.', actions: {},
+      auth: { type: 'CUSTOM_AUTH', fields: [
+        { name: 'username', label: 'Username', required: true, kind: 'text' },
+        { name: 'password', label: 'Application password', description: 'Not your normal password: make one under Users, Profile.', required: true, kind: 'secret' },
+        { name: 'website_url', label: 'Website address', required: true, kind: 'text' },
+        { name: 'proxy', label: 'Use a proxy', required: false, kind: 'boolean' } ] } },
+  ];
+}
+/** Two made-up computers that remember what is changed on them until this server stops. */
+function sampleComputers() {
+  const list: Record<string, unknown>[] = [
+    { id: 'sample-laptop', name: 'Work laptop', enrolled_at: '2026-01-01T00:00:00Z', last_seen_at: null, status: 'enrolled', connected: true, hostname: 'work-laptop.local', os: 'macOS', version: '0.9.0',
+      latest_version: '0.9.1', update_available: true, features: ['update_prompt'], unavailable_capabilities: [{ name: 'desktop', reason: 'Needs the Accessibility permission on this computer' }] },
+    { id: 'sample-desktop', name: 'Office desktop', enrolled_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-12-01T09:30:00Z', status: 'enrolled', connected: false, os: 'Windows', version: '0.9.1' } ];
+  const settings: Record<string, any> = { capabilities: ['terminal', 'filesystem', 'browser', 'system_info'], terminal: { blocked_commands: ['rm -rf'], default_shell: '/bin/zsh', timeout_ms: 30000 },
+    filesystem: { blocked_paths: [], max_file_size_kb: 10240 }, browser: { cdp_port: 9222, profile_dir: '' },
+    awareness: { screen_interval_ms: 7000, window_interval_ms: 1000, min_change_threshold: 0.02, stuck_threshold_ms: 120000 } };
+  const find = (id: string) => list.find(item => item.id === id);
+  return {
+    listSidecars: () => structuredClone(list) as unknown as SidecarInfo[],
+    getSidecar: (id: string) => find(id) ?? null, isConnected: (id: string) => find(id)?.connected === true,
+    async enrollSidecar(name: string) {
+      const sidecar = { id: crypto.randomUUID(), name, enrolled_at: new Date().toISOString(), last_seen_at: null, status: 'enrolled', connected: false };
+      list.push(sidecar); return { token: 'sample-token-that-opens-nothing', sidecar };
+    },
+    revokeSidecar(id: string) { const at = list.findIndex(item => item.id === id); if (at < 0) return false; list.splice(at, 1); return true; },
+    async dispatchRPC(_id: string, method: string, patch: Record<string, any> = {}) {
+      if (method === 'update_config') for (const [key, value] of Object.entries(patch)) settings[key] = Array.isArray(value) ? value : { ...settings[key], ...value };
+      return structuredClone(settings);
+    },
+  };
+}
+const hostedUi = process.env.LOCAL_INTEGRATION_UI === 'hosted', ownComputer = process.env.LOCAL_INTEGRATION_OWN_COMPUTER === '1';
 const productionUi = resolve(import.meta.dir, '../../ui/dist');
 if (hostedUi && !existsSync(join(productionUi, 'index.html'))) throw Error('Run bun run build:ui first');
 process.env.JARVIS_HOME = join(directory, 'home', '.jarvis');
@@ -101,7 +139,11 @@ const port = Number(process.env.LOCAL_INTEGRATION_PORT ?? 3198), origin = `http:
 setCorsOrigin(origin);
 initWorkflowDb(join(directory, 'vault.sqlite'));
 const db = getWorkflowDb(), config = structuredClone(DEFAULT_CONFIG), catalog = new PieceCatalog(sampleCatalog().list().map(entry => ({ ...entry, name: '@jarvispieces/piece-' + entry.name })));
-if (hostedUi) { config.daemon.listen = 'unix:/synthetic/hosted.sock'; configureHostedDashboard(config); }
+if (hostedUi) {
+  config.daemon.listen = 'unix:/synthetic/hosted.sock'; configureHostedDashboard(config);
+  // The same dashboard as on a person's own computer, where connectors may be local programs.
+  if (ownComputer) delete config.daemon.listen;
+}
 config.daemon.port = port;
 config.onboarding = { setup_completed_at: 42, tutorial_completed_at: null };
 configureWorkflowReadiness({ pieces: catalog });
@@ -146,7 +188,13 @@ const forget = new MemoryForget(db, () => true), memory = new MemoryStream(db, u
 turnMemories = new TurnMemories(db, conversations.repository, memory);
 const removal = new WorkflowRemoval(db); removal.start({ refresh: async () => {} });
 const profile = new ProfileSettings(config); // No TTS service: the real provider reports restart_required.
-const connections = new ConnectedWorkspace(db, { devices: () => [], google: () => ({ mode: 'none', authenticated: false, reconnect: false, canSetup: false }), channels: () => ({}), pieces: () => catalog, hosted: () => hostedUi }, DEFAULT_IDS.project, DEFAULT_IDS.user, () => true);
+// On a person's own computer every setup form in Connections can be tried: the saves are real, the computers are made up.
+const computers = sampleComputers();
+if (ownComputer) for (const entry of sampleApps()) catalog.upsert(entry);
+const connections = new ConnectedWorkspace(db, { devices: () => ownComputer ? computers.listSidecars() : [],
+  google: () => ownComputer ? connectedGoogle(config) : ({ mode: 'none', authenticated: false, reconnect: false, canSetup: false }),
+  channels: () => ownComputer ? { telegram: { enabled: !!config.channels?.telegram?.enabled, connected: false }, discord: { enabled: !!config.channels?.discord?.enabled, connected: false } } : {},
+  pieces: () => catalog, hosted: () => hostedUi && !ownComputer }, DEFAULT_IDS.project, DEFAULT_IDS.user, () => true);
 const approvalManager = new ApprovalManager(), audit = new AuditTrail(), deferred = new DeferredExecutor(approvalManager, audit);
 deferred.setToolRegistry(new ToolRegistry());
 const authority = new AuthorityEngine({ default_level: config.authority.default_level, governed_categories: [], overrides: [], context_rules: [], learning: { ...config.authority.learning }, emergency_state: 'normal' }), emergency = new EmergencyController(); setActiveEmergencyController(emergency);
@@ -194,8 +242,11 @@ assembly.start();
 const onboarding = createOnboardingRuntime({ enabled: true, modules: runtimeModules, bindings: assembly.bindings, authorize, installMode: () => 'self', authorizeIntegration: () => true });
 const orchestrator = new AgentOrchestrator(); orchestrator.setLLMManager(llm);
 const ctx = { config, daemonStartedAt: Date.now(), healthMonitor: { getHealth: () => ({ status: 'healthy' }) },
-  agentService: { getLLMManager: () => llm, getOrchestrator: () => orchestrator, getTaskManager: () => null },
-  sidecarManager: { resolvePanelSession: (id: string) => sessions.get(id), getSidecars: () => [], getAllSidecars: () => [], listSidecars: () => [] },
+  agentService: { getLLMManager: () => llm, getOrchestrator: () => orchestrator, getTaskManager: () => null,
+    getSpecialists: () => new Map(), getTaskRegistry: () => null,
+    // This server has no router-first chat layer to rebuild after a model change.
+    syncConversationTier: () => {} },
+  sidecarManager: { resolvePanelSession: (id: string) => sessions.get(id), getSidecars: () => [], getAllSidecars: () => [], ...(ownComputer ? computers : { listSidecars: () => [] }) },
   approvalManager, deferredExecutor: deferred, authorityEngine: authority, auditTrail: audit, emergencyController: emergency,
   wsService: { broadcastApprovalUpdate: () => {}, broadcast: () => {}, pendingVoiceConfirmationIds: () => [] }, isPostSetupServicesReady: () => true,
   briefPreparedOpportunities: prepared, briefOpportunityActivation: activation, briefCapabilities: capabilities, briefConversations: conversations, briefAgents: agents, briefTurnMemories: turnMemories, briefAttachments: attachments, briefWorkflowComposition: composition,
@@ -260,6 +311,10 @@ const server = Bun.serve<{ sessionId: string }>({ hostname: '127.0.0.1', port, r
     const pathname = new URL(req.url).pathname;
     if (hostedUi && req.method === 'GET' && /^\/[\w.-]+\.(js|css|svg)$/.test(pathname))
       return new Response(Bun.file(join(productionUi, pathname.slice(1))));
+    if (req.method === 'GET' && /^\/app-icons\/[\w-]+\.webp$/.test(pathname)) {
+      const icon = Bun.file(join(import.meta.dir, '../../ui/public', pathname));
+      return icon.exists().then(found => found ? new Response(icon, { headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } }) : new Response('Not found', { status: 404 }));
+    }
     if (new URL(req.url).pathname === '/ws' && authorize(req)) {
       const id = getCookie(req, PANEL_SESSION_COOKIE)!;
       if (server.upgrade(req, { data: { sessionId: id } })) return;

@@ -75,7 +75,7 @@ test('a radio group is not inside a label and carries its own name', async () =>
 
 test('the leave-page notice is a live region that is always mounted', () => {
   const root = readFileSync(new URL('../../../brief/host/DashboardRoot.tsx', import.meta.url), 'utf8');
-  expect(root).toMatch(/<p className="brief-host-notice" role="alert">\{message\}<\/p>/);
+  expect(root).toMatch(/<p className="brief-root brief-host-notice" role="alert">\{message\}<\/p>/);
 });
 
 // Top-level rules (selector -> body), in file order, with the @container

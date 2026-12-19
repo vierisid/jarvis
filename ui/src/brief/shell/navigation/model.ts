@@ -81,14 +81,13 @@ export type NavRoom = "today" | "workflows" | "opportunities" | "needs-you" | "g
 export const AGENT_ROOM: NavRoom = "today";
 /** A row of the menu: a page with its own icon, or Settings at the foot. */
 export type MenuRoom = NavRoom | "settings";
-export const PRIMARY_NAV: readonly NavRoom[] = ["needs-you", "workflows", "memory", "connected-workspace"];
+export const PRIMARY_NAV: readonly NavRoom[] = ["needs-you", "workflows", "connected-workspace"];
 /** The pages of Settings, as its own menu groups them. */
 export const SETTINGS_GROUPS: readonly { label?: string; pages: readonly BriefRoomId[] }[] = [
-  { pages: ["settings", "authority"] }, { label: "Account", pages: ["profile", "billing"] },
+  { pages: ["settings"] }, { label: "Agent", pages: ["ai", "authority", "memory", "goals", "activity"] }, { label: "Account", pages: ["profile", "billing"] },
 ];
 /** Pages that share one row of the menu, in tab order. The row opens the first. */
 export const PAGE_GROUPS: Partial<Record<MenuRoom, readonly BriefRoomId[]>> = {
-  memory: ["memory", "goals"],
   settings: SETTINGS_GROUPS.flatMap(group => group.pages),
 };
 

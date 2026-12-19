@@ -12,7 +12,7 @@ import type {
   BriefShellPort,
 } from "../../contracts";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
-import { BriefButton } from "../../components/controls";
+import { PageState } from "../../components/PageState";
 import { WorkflowViewHeader } from "./WorkflowViewHeader";
 import { WorkflowRunsController } from "./controller";
 import { STATUS, type RunDetail, type RunStatus } from "./model";
@@ -175,6 +175,7 @@ function BoundRuns({
           <ReadFeedback
             state={state.detail}
             empty="Select a run to see what happened."
+            replaces
             retry={() => void store.refresh()}
           />
         </div>
@@ -196,8 +197,10 @@ function BoundRuns({
         title={<h1>{b.title}</h1>}
         runAction={
           b.supersededBy ? (
-            <BriefButton
-              variant="primary"
+            <button
+              type="button"
+              className="brief-act"
+              data-kind="primary"
               onClick={() =>
                 shell.navigate({
                   room: "workflow-runs",
@@ -206,16 +209,18 @@ function BoundRuns({
               }
             >
               Open current version
-            </BriefButton>
+            </button>
           ) : (
-            <BriefButton
-              variant="primary"
+            <button
+              type="button"
+              className="brief-act"
+              data-kind="primary"
               onClick={() => void start()}
               disabled={!store.canRun}
               aria-describedby={runOnce ? "brief-run-off-note" : undefined}
             >
               {state.submission === "pending" ? "Requesting…" : runOnce ? "Run once anyway" : "Run workflow"}
-            </BriefButton>
+            </button>
           )
         }
       />
@@ -235,13 +240,14 @@ function BoundRuns({
       </div>
       {(store.canCheck || state.submission === "checking") && (
         <div className="brief-runs-check">
-          <BriefButton
-            size="sm"
+          <button
+            type="button"
+            className="brief-act"
             onClick={() => void check()}
             disabled={!store.canCheck}
           >
             {state.submission === "checking" ? "Checking..." : "Check result"}
-          </BriefButton>
+          </button>
         </div>
       )}
       <div
@@ -316,13 +322,12 @@ function BoundRuns({
             <ReadFeedback
               state={state.history}
               empty="No runs yet."
+              replaces={!history?.items.length}
               retry={() => void store.refresh()}
             />
           )}
           {history?.items.length === 0 && (
-            <div className="brief-page-empty">
-              <strong>No runs yet.</strong>
-            </div>
+            <PageState title="No runs yet." />
           )}
           {history?.nextCursor && (
             <button
@@ -496,33 +501,42 @@ function ReadFeedback({
   state,
   empty,
   retry,
+  replaces = false,
 }: {
   state: BriefReadState<unknown>;
   empty: string;
   retry: () => void;
+  /** True when nothing else is shown in its place; false when it is a note above content that is still shown. */
+  replaces?: boolean;
 }) {
   if (state.status === "ready") return null;
+  const refresh = (
+    <button type="button" className="brief-act" onClick={retry}>
+      Refresh
+    </button>
+  );
+  const message =
+    state.status === "stale"
+      ? "History may be out of date."
+      : state.status === "unsupported"
+        ? "Run inspection is not supported by this connection."
+        : "This information could not be loaded.";
+  if (replaces) {
+    if (state.status === "loading")
+      return <PageState kind="loading" title="Loading…" />;
+    if (state.status === "empty") return <PageState title={empty} />;
+    return <PageState kind="error" title={message} action={refresh} />;
+  }
   return (
     <div className="brief-runs-read-state" role="status">
       {state.status === "loading" ? (
-        <>
-          <span className="brief-run-skeleton" />
-          <p>Loading…</p>
-        </>
+        <p className="brief-page-note">Loading…</p>
       ) : state.status === "empty" ? (
-        <p>{empty}</p>
+        <p className="brief-page-note">{empty}</p>
       ) : (
         <>
-          <p>
-            {state.status === "stale"
-              ? "History may be out of date."
-              : state.status === "unsupported"
-                ? "Run inspection is not supported by this connection."
-                : "This information could not be loaded."}
-          </p>
-          <BriefButton size="sm" onClick={retry}>
-            Refresh
-          </BriefButton>
+          <p className="brief-page-note">{message}</p>
+          {refresh}
         </>
       )}
     </div>

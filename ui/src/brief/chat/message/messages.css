@@ -1,22 +1,22 @@
 /* UI-20: one column, quiet user surface, unboxed answer. No completion delay. */
 .brief-root .brief-messages { position:relative; flex:1; min-height:0; min-width:0; display:flex; margin-bottom:16px; }
 .brief-root .brief-message-scroll { flex:1; min-width:0; min-height:0; overflow:auto; overflow-anchor:none; scrollbar-width:thin; overscroll-behavior:contain; padding:2px; }
-.brief-root .brief-message-content { min-width:0; padding-bottom:4px; font:400 14px/21px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-message-content { min-width:0; padding-bottom:4px; font:400 var(--brief-text-body)/21px var(--brief-sans); overflow-wrap:anywhere; }
 .brief-root .brief-message-content:has(> .brief-message-empty) { display:grid; place-content:center; min-height:100%; box-sizing:border-box; }
-.brief-root .brief-message-time { margin:4px 0 16px; text-align:center; color:var(--brief-tertiary); font:400 12px/16px var(--brief-sans); }
+.brief-root .brief-message-time { margin:4px 0 16px; text-align:center; color:var(--brief-tertiary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-message-scroll:focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; border-radius:var(--brief-corner-control); }
 /* The person: right, hugging the text, a quiet grey bubble. The agent: left, plain text on the page. No avatars, no names. */
-.brief-root .brief-user-message { width:fit-content; max-width:70%; margin:0; padding:9px 14px; border-radius:16px; background:color-mix(in srgb,var(--brief-ink) 8%,transparent); color:var(--brief-ink); font:400 14px/20px var(--brief-sans); }
+.brief-root .brief-user-message { width:fit-content; max-width:70%; margin:0; padding:9px 14px; border-radius:var(--brief-corner-outcome); background:color-mix(in srgb,var(--brief-ink) 8%,transparent); color:var(--brief-ink); font:400 var(--brief-text-body)/20px var(--brief-sans); }
 .brief-root .brief-user-message p { margin:0; white-space:pre-wrap; }
 .brief-root .brief-assistant-reply { margin:0 0 4px; min-width:0; }
 .brief-root .brief-assistant-reply:last-child { margin-bottom:0; }
 .brief-root .brief-message-empty { display:grid; justify-items:center; gap:10px; margin:0; padding:24px 16px; text-align:center; }
 .brief-root .brief-message-empty :is(.brief-mark, .brief-agent-avatar) { --mark:46px; margin-bottom:2px; }
-.brief-root .brief-message-empty-hint { color:var(--brief-secondary); font:400 14px/20px var(--brief-sans); }
+.brief-root .brief-message-empty-hint { color:var(--brief-secondary); font:400 var(--brief-text-body)/20px var(--brief-sans); }
 .brief-root :is(.brief-reply-latest,.brief-history-button):focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; }
 .brief-root .brief-reply-prose { min-width:0; margin:0; padding:6px 0; }
-.brief-root .brief-reply-prose :is(h1,h2,h3,h4,h5,h6) { font:700 20px/26px var(--brief-sans); margin:26px 0 18px; text-wrap:balance; }
-.brief-root .brief-reply-prose :is(h3,h4,h5,h6) { font-size:16px; line-height:22px; }
+.brief-root .brief-reply-prose :is(h1,h2,h3,h4,h5,h6) { font:700 var(--brief-text-title)/26px var(--brief-sans); margin:26px 0 18px; text-wrap:balance; }
+.brief-root .brief-reply-prose :is(h3,h4,h5,h6) { font-size:var(--brief-text-body); line-height:22px; }
 .brief-root .brief-reply-prose > .safe-markdown > :first-child { margin-top:0; }
 .brief-root .brief-reply-prose > .safe-markdown > :last-child { margin-bottom:0; }
 .brief-root .brief-reply-prose p { margin:0 0 20px; }
@@ -29,17 +29,17 @@
 .brief-root .brief-reply-prose li.task-list-item > input[type="checkbox"] { margin-left:-20px; margin-right:6px; }
 .brief-root .brief-reply-prose a { color:var(--brief-running-text); text-decoration:underline; text-underline-offset:3px; }
 .brief-root .brief-reply-prose a:focus-visible { outline:2px solid var(--brief-focus); outline-offset:2px; }
-.brief-root .brief-reply-prose pre { overflow:auto; max-width:100%; background:var(--brief-card); border-radius:var(--brief-corner-control); padding:12px; font:400 12px/19px var(--brief-mono); white-space:pre; }
-.brief-root .brief-reply-prose code { font:400 12px/19px var(--brief-mono); background:var(--brief-card); }
+.brief-root .brief-reply-prose pre { overflow:auto; max-width:100%; background:var(--brief-card); border-radius:var(--brief-corner-control); padding:12px; font:400 var(--brief-text-small)/19px var(--brief-mono); white-space:pre; }
+.brief-root .brief-reply-prose code { font:400 var(--brief-text-small)/19px var(--brief-mono); background:var(--brief-card); }
 .brief-root .brief-reply-table { overflow:auto; margin:18px 0; }
 .brief-root .brief-reply-prose table { border-collapse:collapse; min-width:100%; }
 .brief-root .brief-reply-prose :is(th,td) { text-align:left; border-bottom:1px solid var(--brief-card-edge); padding:8px 10px; }
 .brief-root .brief-reply-prose blockquote { margin:20px 0; padding:12px; background:var(--brief-card); border-radius:var(--brief-corner-control); }
-.brief-root .brief-message-notice { margin:8px 0; color:var(--brief-secondary); font:400 13px/20px var(--brief-sans); }
+.brief-root .brief-message-notice { margin:8px 0; color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-message-notice[data-error="true"] { color:var(--brief-error-text); }
 .brief-root .brief-message-approval { margin:12px 16px; }
-.brief-root .brief-message-unavailable { flex:1; color:var(--brief-secondary); font:400 14px/22px var(--brief-sans); padding:16px; }
-.brief-root :is(.brief-reply-latest,.brief-history-button) { padding:7px 12px; border:1px solid var(--brief-card-edge); border-radius:var(--brief-corner-control); color:var(--brief-secondary); background:var(--brief-menu); font:400 12px/18px var(--brief-sans); cursor:pointer; }
+.brief-root .brief-message-unavailable { flex:1; color:var(--brief-secondary); font:400 var(--brief-text-body)/22px var(--brief-sans); padding:16px; }
+.brief-root :is(.brief-reply-latest,.brief-history-button) { padding:7px 12px; border:1px solid var(--brief-card-edge); border-radius:var(--brief-corner-control); color:var(--brief-secondary); background:var(--brief-menu); font:400 var(--brief-text-small)/18px var(--brief-sans); cursor:pointer; }
 .brief-root .brief-reply-latest { position:absolute; left:50%; bottom:2px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; white-space:nowrap; box-shadow:0 3px 12px var(--brief-menu-shadow); }
 .brief-root .brief-history-button { margin:0 16px 20px; }
 .brief-root .brief-history-button:disabled { cursor:default; opacity:.55; }
@@ -48,7 +48,7 @@
 /* Under every message: 24px that always exist, so nothing jumps. Copy and the time show on hover or keyboard focus, and always on touch. */
 .brief-root .brief-message-row { display:flex; flex-direction:column; margin:0 0 4px; }
 .brief-root .brief-message-row[data-side="user"] { align-items:flex-end; }
-.brief-root .brief-message-meta { display:flex; align-items:center; gap:6px; height:24px; color:var(--brief-tertiary); font:400 12px/16px var(--brief-sans); font-variant-numeric:tabular-nums; }
+.brief-root .brief-message-meta { display:flex; align-items:center; gap:6px; height:24px; color:var(--brief-tertiary); font:400 var(--brief-text-small)/18px var(--brief-sans); font-variant-numeric:tabular-nums; }
 .brief-root .brief-meta-quiet { opacity:0; transition:opacity 120ms ease; }
 .brief-root :is(.brief-message-row, .brief-assistant-reply):is(:hover, :focus-within) .brief-meta-quiet { opacity:1; }
 .brief-root .brief-message-copy { display:grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:6px; background:transparent; color:var(--brief-tertiary); cursor:pointer; }
@@ -58,14 +58,14 @@
 .brief-root .brief-activity-toggle[aria-expanded="true"] .brief-meta-quiet, .brief-root .brief-activity-toggle.brief-meta-quiet[aria-expanded="true"] { opacity:1; }
 .brief-root .brief-steps-saved { display:inline-flex; align-items:center; gap:4px; color:var(--brief-secondary); }
 .brief-root :is(.brief-message-copy, .brief-activity-toggle):focus-visible, .brief-root .brief-activity-list button:focus-visible { outline:2px solid var(--brief-focus); outline-offset:1px; }
-.brief-root .brief-activity-list { list-style:none; max-height:220px; margin:0 0 8px; padding:0; overflow:auto; scrollbar-width:thin; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-activity-list { list-style:none; max-height:220px; margin:0 0 8px; padding:0; overflow:auto; scrollbar-width:thin; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-activity-list li { display:flex; align-items:flex-start; gap:8px; padding:3px 4px; }
 .brief-root .brief-activity-list li > svg { flex:none; margin-top:2px; color:var(--brief-tertiary); }
 .brief-root .brief-activity-list li[data-failed="true"] { color:var(--brief-error-text); }
 .brief-root .brief-step-state { margin-left:auto; color:var(--brief-tertiary); }
 .brief-root .brief-activity-list button { padding:0; border:0; background:transparent; color:inherit; cursor:pointer; font:inherit; text-align:left; }
 /* While a turn runs: small avatar, what it is doing in words, seconds once it has taken a while. */
-.brief-root .brief-response-working { display:flex; align-items:center; gap:8px; min-height:24px; margin-top:4px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-response-working { display:flex; align-items:center; gap:8px; min-height:24px; margin-top:4px; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-reply-prose + .brief-response-working { margin-top:8px; }
 .brief-root .brief-working-avatar { display:flex; flex:none; }
 .brief-root .brief-working-avatar .brief-mark { --mark:20px; }

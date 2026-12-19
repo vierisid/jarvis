@@ -165,7 +165,7 @@ test("one persistent status region carries the latest turn's notice as it change
  expect(regions().length===1&&regions()[0]===region).toBe(true);expect(region.textContent).toContain("could not be loaded");
 });
 
-test('provider recovery is visible, announced, and offers the existing AI settings route', async () => {
+test('provider recovery is visible, announced, and offers the AI model page', async () => {
   setTurn({state:'failed',error:{code:'provider_auth',message:'The AI provider did not accept its credentials. Reconnect it before trying again.'}});
   await render();
   expect(host.querySelector('.brief-message-notice[data-error]')?.textContent).toContain('credentials');
@@ -174,7 +174,7 @@ test('provider recovery is visible, announced, and offers the existing AI settin
   expect(settings?.textContent).toBe('Open AI settings');
   const href = new URL(settings!.getAttribute('href')!);
   expect([href.searchParams.get('brief'), href.searchParams.get('briefMaintenance'), href.searchParams.get('settingsTab'), href.hash])
-    .toEqual(['0', '1', 'llm', '#/_room_settings']);
+    .toEqual([null, null, null, '#/brief/ai']);
   expect(host.querySelector('.brief-reply-prose')).not.toBeNull();
 });
 
@@ -207,9 +207,9 @@ test('hosted failures link to where they are fixed, and a restriction or policy 
   };
   expect(await link('provider_restricted')).toBeNull();
   expect(await link('provider_content_policy')).toBeNull();
-  expect(await link('provider_quota_exhausted')).toEqual({ label: 'Open usage', tab: null, hash: '#/_room_usage' });
-  expect(await link('provider_plan_inactive')).toEqual({ label: 'Open billing', tab: 'billing', hash: '#/_room_settings' });
+  expect(await link('provider_quota_exhausted')).toEqual({ label: 'Open usage', tab: null, hash: '#/brief/ai' });
+  expect(await link('provider_plan_inactive')).toEqual({ label: 'Open billing', tab: null, hash: '#/brief/billing' });
   expect(host.querySelector('.brief-message-notice[data-error]')?.textContent).toContain('Detail for provider_plan_inactive.');
-  expect(await link('provider_auth')).toEqual({ label: 'Open AI settings', tab: 'llm', hash: '#/_room_settings' });
+  expect(await link('provider_auth')).toEqual({ label: 'Open AI settings', tab: null, hash: '#/brief/ai' });
   expect(await link('provider_network')).toBeNull();
 });

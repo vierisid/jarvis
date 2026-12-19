@@ -8,6 +8,7 @@ import {
   visibleGoals,
   type GoalCollection,
   type GoalFilter,
+  type GoalLevelName,
   type GoalsPort,
   type GoalTab,
 } from "./model";
@@ -135,6 +136,13 @@ export class GoalsController {
   defineMeasure = (goal: GoalDatum, input: { requestId: string; kind: "number" | "count"; unit: string; baseline: number; target: number }) =>
     this.write((w) => w.defineMeasure(goal, input));
   activate = (goal: GoalDatum) => this.write((w) => w.activate(goal));
+  /** Whether this page can add a goal itself. */
+  canCreate = () => this.access && !!this.port.write?.create;
+  canRename = () => this.access && !!this.port.write?.rename;
+  create = (input: { title: string; level: GoalLevelName; deadline: number | null }) =>
+    this.write((w) => w.create ? w.create(input) : Promise.resolve<GoalWrite>({ ok: false, message: GOAL_SAVE_FAILED_TEXT }));
+  rename = (goal: GoalDatum, input: { title: string }) =>
+    this.write((w) => w.rename ? w.rename(goal, input) : Promise.resolve<GoalWrite>({ ok: false, message: GOAL_SAVE_FAILED_TEXT }));
   setTab(tab: GoalTab) {
     if (this.state.tab !== tab) {
       this.publish({ tab });

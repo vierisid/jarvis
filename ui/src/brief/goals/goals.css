@@ -1,13 +1,13 @@
 /* Goals: rows with a slim progress line. Page, group, row and button styles live in styles/page.css. */
 .brief-root .brief-goals-read-status:not(:empty) { margin:0 0 12px; }
 .brief-root .brief-goals-room .brief-group-label h2 { margin:0; font:inherit; color:inherit; }
-.brief-root .brief-goals-filter { height:24px; padding:0 4px; border:0; border-radius:6px; background:transparent; color:var(--brief-secondary); cursor:pointer; font:400 12px/18px var(--brief-sans); }
+.brief-root .brief-goals-filter { height:24px; padding:0 4px; border:0; border-radius:6px; background:transparent; color:var(--brief-secondary); cursor:pointer; font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-goals-filter:focus-visible { outline:2px solid var(--brief-focus); }
 .brief-root .brief-goals-empty { padding-block:40px; }
 .brief-root .brief-goals-finished .brief-row-title { font-weight:400; color:var(--brief-secondary); }
-.brief-root .brief-goals-drafts { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:6px 0 0; padding:0 2px 0 12px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-goals-drafts { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:6px 0 0; padding:0 2px 0 12px; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 /* Row: title and value, then change or state, the line, and the chevron. */
-.brief-root .brief-goals-room .brief-goal-value,.brief-root .brief-goals-room .brief-goal-value span { font:400 13px/18px var(--brief-sans); letter-spacing:0; font-variant-numeric:tabular-nums; }
+.brief-root .brief-goals-room .brief-goal-value,.brief-root .brief-goals-room .brief-goal-value span { font:400 var(--brief-text-small)/18px var(--brief-sans); letter-spacing:0; font-variant-numeric:tabular-nums; }
 .brief-root .brief-goals-room .brief-goal-value .brief-outcome-number { min-inline-size:0; }
 /* The Today page has its own .brief-goal-value with margins and gaps; here it is one line of text. */
 .brief-root .brief-goals-room .brief-goal-value { display:block; margin:0; }
@@ -21,7 +21,7 @@
 .brief-root .brief-goal-selector[aria-expanded="true"] > .brief-goal-chevron { transform:rotate(90deg); }
 .brief-root .brief-goal-selector[aria-expanded="true"] :is(.brief-row-title,.brief-row-sub) { white-space:normal; overflow-wrap:anywhere; }
 /* Opened in place, aligned with the title. */
-.brief-root .brief-goal-path { display:grid; gap:12px; padding:2px 12px 14px 40px; color:var(--brief-secondary); font:400 13px/18px var(--brief-sans); }
+.brief-root .brief-goal-path { display:grid; gap:12px; padding:2px 12px 14px 40px; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-goal-path p { margin:0; overflow-wrap:anywhere; }
 .brief-root .brief-goal-strong { color:var(--brief-ink); font-weight:500; }
 .brief-root .brief-goal-stages { margin:0; padding:0; list-style:none; }
@@ -29,20 +29,20 @@
 .brief-root .brief-goal-stage-row { display:flex; align-items:center; gap:12px; }
 /* Same right edge as the goal's own line, which has a chevron after it. */
 .brief-root .brief-goal-stage-row .brief-goal-line { margin-right:28px; }
-.brief-root .brief-goal-stage-title { overflow-wrap:anywhere; color:var(--brief-ink); font:400 14px/20px var(--brief-sans); }
-.brief-root .brief-goal-stage-caption { color:var(--brief-tertiary); font:400 12px/16px var(--brief-sans); }
+.brief-root .brief-goal-stage-title { overflow-wrap:anywhere; color:var(--brief-ink); font:400 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .brief-goal-stage-caption { color:var(--brief-tertiary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-goal-stage-actions,.brief-root .brief-goal-log-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .brief-root .brief-goal-draft,.brief-root .brief-goal-next { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.brief-root .brief-goal-next-context { display:block; color:var(--brief-tertiary); font:400 12px/16px var(--brief-sans); }
+.brief-root .brief-goal-next-context { display:block; color:var(--brief-tertiary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-goal-log { max-width:420px; }
-.brief-root .brief-goal-log h3 { margin:0 0 10px; overflow-wrap:anywhere; color:var(--brief-ink); font:500 13px/18px var(--brief-sans); }
+.brief-root .brief-goal-log h3 { margin:0 0 10px; overflow-wrap:anywhere; color:var(--brief-ink); font:500 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-goal-log form { display:grid; gap:10px; }
 .brief-root .brief-goal-log-error { margin:0; color:var(--brief-error-text); }
 .brief-root .brief-goal-completed { display:grid; gap:10px; }
 .brief-root .brief-goal-milestones { display:grid; gap:4px; margin:0; padding:0; list-style:none; }
 .brief-root .brief-goal-milestones li { display:flex; gap:8px; }
 .brief-root .brief-goal-milestone-mark { display:grid; place-items:center; flex:none; width:14px; height:18px; color:var(--brief-tertiary); }
-.brief-root .brief-goal-basis { color:var(--brief-tertiary); font:400 12px/18px var(--brief-sans); }
+.brief-root .brief-goal-basis { color:var(--brief-tertiary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-goal-basis summary { width:max-content; cursor:pointer; }
 .brief-root .brief-goal-basis dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:2px 12px; margin:6px 0 0; }
 .brief-root .brief-goal-basis dd { margin:0; overflow-wrap:anywhere; }
@@ -54,3 +54,10 @@
 }
 @media (prefers-reduced-motion:reduce) { .brief-root :is(.brief-goal-line i,.brief-goal-chevron) { transition:none; } }
 .brief-root .brief-goals-room[data-reduced="true"] :is(.brief-goal-line i,.brief-goal-chevron) { transition:none; }
+/* Add a goal: the fields open on the page itself, in one outlined box like every other group. */
+.brief-root .brief-goal-add { display:grid; gap:12px; padding:14px 12px; border:1px solid var(--brief-page-line); border-radius:var(--brief-corner-box); }
+.brief-root .brief-goal-add > * { max-width:440px; }
+.brief-root .brief-goal-add-pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.brief-root .brief-goal-add-actions { display:flex; gap:8px; }
+.brief-root .brief-goals-room .brief-page-note[data-error] { color:var(--brief-error-text); }
+@media (max-width:520px) { .brief-root .brief-goal-add-pair { grid-template-columns:1fr; } }

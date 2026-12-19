@@ -12,15 +12,15 @@
 .brief-root .brief-navigation-rows { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0 8px; box-sizing: border-box; overflow: hidden auto; scrollbar-width: none; }
 .brief-root .brief-nav-primary { display: flex; flex-direction: column; gap: 4px; }
 .brief-root .brief-sidebar .brief-tooltip-anchor { display: flex; }
-.brief-root .brief-nav-row { position: relative; display: flex; align-items: center; gap: 10px; flex: none; width: 100%; height: 36px; padding: 0 8px; box-sizing: border-box; overflow: hidden; border: 0; border-radius: 8px; color: var(--brief-tertiary); background: transparent; white-space: nowrap; transition: color 120ms ease, background-color 120ms ease; }
+.brief-root .brief-nav-row { position: relative; display: flex; align-items: center; gap: 10px; flex: none; width: 100%; height: 36px; padding: 0 8px; box-sizing: border-box; overflow: hidden; border: 0; border-radius: var(--brief-corner-control); color: var(--brief-tertiary); background: transparent; white-space: nowrap; transition: color 120ms ease, background-color 120ms ease; }
 .brief-root .brief-nav-row[aria-current="page"] { color: var(--brief-secondary); background: var(--rail-on); }
 .brief-root .brief-rail-icon { flex: none; width: 20px; height: 20px; stroke-width: 1.65; transition: transform 120ms ease; }
 .brief-root .brief-nav-row[aria-current="page"] .brief-rail-icon { stroke-width: 1.8; }
 .brief-root .brief-nav-row[aria-current="page"] .brief-rail-icon-body { fill: currentColor; }
 .brief-root .brief-nav-row[aria-current="page"] .brief-rail-icon-detail { stroke: var(--rail-on); }
-.brief-root .brief-nav-label { color: var(--brief-ink); font: 400 14px/20px var(--brief-sans); opacity: 0; transition: opacity 160ms ease-out; }
+.brief-root .brief-nav-label { color: var(--brief-ink); font: 400 var(--brief-text-body)/20px var(--brief-sans); opacity: 0; transition: opacity 160ms ease-out; }
 .brief-root .brief-sidebar[data-open="true"] .brief-nav-label { opacity: 1; }
-.brief-root .brief-nav-count { position: absolute; top: 2px; left: 22px; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: var(--brief-card); color: var(--brief-secondary); text-align: center; font: 400 10px/14px var(--brief-sans); font-variant-numeric: tabular-nums; }
+.brief-root .brief-nav-count { position: absolute; top: 2px; left: 22px; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; border-radius: var(--brief-corner-control); background: var(--brief-card); color: var(--brief-secondary); text-align: center; font: 400 var(--brief-text-mark)/14px var(--brief-sans); font-variant-numeric: tabular-nums; }
 .brief-root .brief-nav-count:empty { display: none; }
 .brief-root .brief-nav-count[data-attention="true"] { color: var(--brief-attention-text); }
 .brief-root .brief-rail-foot { flex: none; padding: 8px 8px 0; }
@@ -32,7 +32,7 @@
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .brief-root .brief-sidebar:not([data-reduced="true"]) .brief-nav-row:hover .brief-rail-icon { transform: scale(1.06); } }
 .brief-root .brief-workspace { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
-.brief-root .brief-navigation[data-navigation-active="true"] .brief-workspace { margin: 0 6px 6px 0; overflow: hidden; border-radius: 12px; clip-path: inset(0 round 12px); background: var(--brief-workspace-bg); }
+.brief-root .brief-navigation[data-navigation-active="true"] .brief-workspace { margin: 0 6px 6px 0; overflow: hidden; border-radius: var(--brief-corner-box); clip-path: inset(0 round 12px); background: var(--brief-workspace-bg); }
 /* The bar on the frame, beside the menu and over the page, in line with the page's left edge: back, forward, and where you are. */
 .brief-root .brief-frame-bar { position: relative; z-index: 7; display: flex; align-items: center; gap: 10px; flex: none; height: 40px; padding: 0 14px 0 0; box-sizing: border-box; }
 .brief-root .brief-frame-name { display: flex; align-items: center; flex: 1; min-width: 0; }
@@ -44,7 +44,7 @@
 .brief-root .brief-strip { display: flex; align-items: center; flex: none; gap: 2px; }
 .brief-root .brief-strip:empty { display: none; }
 .brief-root .brief-strip .brief-tooltip-anchor { display: flex; }
-.brief-root .brief-strip-button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--brief-secondary); cursor: pointer; transition: color 120ms ease, background-color 120ms ease; }
+.brief-root .brief-strip-button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--brief-corner-control); background: transparent; color: var(--brief-secondary); cursor: pointer; transition: color 120ms ease, background-color 120ms ease; }
 .brief-root .brief-navigation .brief-strip-button:disabled { color: var(--brief-tertiary); opacity: .45; }
 /* Pages that share one menu row sit side by side here, in the same strip on each of them. The segments themselves are styled in styles/page.css. */
 .brief-root .brief-workspace-header .brief-page-tabs { flex: none; margin: 0 auto 0 0; }
@@ -57,16 +57,16 @@
 .brief-root .brief-frame-end { display: flex; align-items: center; gap: 2px; flex: none; }
 .brief-root .brief-header-trailing-slot { display: flex; align-items: center; flex: none; }
 .brief-root .brief-header-trailing-slot:empty { display: none; }
-.brief-root .brief-breadcrumb { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--brief-tertiary); font: 400 14px/20px var(--brief-sans); }
+.brief-root .brief-breadcrumb { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--brief-tertiary); font: 400 var(--brief-text-body)/20px var(--brief-sans); }
 .brief-root .brief-breadcrumb > svg { flex: none; }
 .brief-root .brief-breadcrumb > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--brief-ink); font-weight: 500; }
-.brief-root .brief-breadcrumb button { flex: none; height: 28px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--brief-secondary); font: inherit; }
+.brief-root .brief-breadcrumb button { flex: none; height: 28px; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--brief-corner-control); background: transparent; color: var(--brief-secondary); font: inherit; }
 .brief-root .brief-connection { min-width: 28px; height: 28px; gap: 6px; grid-auto-flow: column; flex: none; border: 0; padding: 0; display: grid; place-items: center; background: transparent; border-radius: var(--brief-corner-control); }
 .brief-root .brief-connection-dot { height: 8px; width: 8px; border-radius: 50%; background: var(--brief-tertiary); }
 .brief-root .brief-connection-dot[data-state="connected"] { background: var(--brief-success-text); }
 .brief-root .brief-connection-dot[data-state="reconnecting"] { background: transparent; box-shadow: inset 0 0 0 2px var(--brief-attention-text); }
 .brief-root .brief-connection-dot[data-state="offline"] { background: var(--brief-error-text); border-radius: 1px; transform: rotate(45deg); }
-.brief-root .brief-connection-text { font-size: 12px; color: var(--brief-secondary); padding-right: 6px; white-space: nowrap; }
+.brief-root .brief-connection-text { font-size: var(--brief-text-small); color: var(--brief-secondary); padding-right: 6px; white-space: nowrap; }
 .brief-root .brief-workspace-content { flex: 1; min-height: 0; min-width: 0; padding: 12px 24px 32px; overflow: auto; outline: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--brief-ink) 18%, transparent) transparent; }
 .brief-root .brief-navigation[data-navigation-active="false"] .brief-workspace-content { padding: 0; }
 .brief-root .brief-workspace-content > .brief-foundation__notice { margin: 0; }
@@ -78,10 +78,9 @@
 .brief-root .brief-workspace:is([data-settings="true"],[data-side-nav="true"]) { flex-direction: row; }
 .brief-root .brief-side-nav { position: relative; flex: none; min-height: 0; box-sizing: border-box; border-right: 1px solid var(--brief-card-edge); }
 .brief-root .brief-side-nav > nav { height: 100%; box-sizing: border-box; padding: 16px 8px; overflow: hidden auto; scrollbar-width: thin; }
-.brief-root .brief-side-nav-title { margin: 0 0 12px; padding: 0 8px; color: var(--brief-ink); font: 500 14px/20px var(--brief-sans); }
 .brief-root .brief-side-nav-group { display: grid; gap: 2px; }
-.brief-root .brief-side-nav-label { margin: 16px 0 4px; padding: 0 8px; color: var(--brief-tertiary); font: 400 12px/18px var(--brief-sans); }
-.brief-root .brief-side-nav-group > button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; box-sizing: border-box; border: 0; border-radius: 8px; background: transparent; color: var(--brief-secondary); text-align: left; font: 400 14px/20px var(--brief-sans); transition: color 120ms ease, background-color 120ms ease; }
+.brief-root .brief-side-nav-label { margin: 16px 0 4px; padding: 0 8px; color: var(--brief-tertiary); font: 400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-side-nav-group > button { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; box-sizing: border-box; border: 0; border-radius: var(--brief-corner-control); background: transparent; color: var(--brief-secondary); text-align: left; font: 400 var(--brief-text-body)/20px var(--brief-sans); transition: color 120ms ease, background-color 120ms ease; }
 .brief-root .brief-side-nav-group > button > svg { flex: none; }
 .brief-root .brief-side-nav-group > button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brief-root .brief-side-nav-group > button[aria-current="page"] { background: color-mix(in srgb, var(--brief-ink) 8%, transparent); color: var(--brief-ink); }
@@ -104,5 +103,5 @@
   .brief-root .brief-navigation .brief-side-nav { width: auto !important; border-right: 0; border-bottom: 1px solid var(--brief-card-edge); }
   .brief-root .brief-side-nav > nav { display: flex; gap: 2px; padding: 8px 12px; overflow: auto hidden; }
   .brief-root .brief-side-nav-group { display: flex; }
-  .brief-root .brief-side-nav :is(.brief-side-nav-title, .brief-side-nav-label, .brief-panel-edge) { display: none; }
+  .brief-root .brief-side-nav :is(.brief-side-nav-label, .brief-panel-edge) { display: none; }
 }

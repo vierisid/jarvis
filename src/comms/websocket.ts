@@ -591,6 +591,9 @@ export class WebSocketServer {
             return Response.json({ error: 'Cross-site requests are not accepted' }, { status: 403 });
           }
 
+          // Saving or testing a custom connector starts it, and a program may download itself first.
+          if (pathname.startsWith('/api/connectors') && (req.method === 'POST' || req.method === 'PUT')) server.timeout(native, 120);
+
           // Try exact match first
           const exactRoute = self.apiRoutes.get(pathname);
           if (exactRoute) {
@@ -691,7 +694,9 @@ export class WebSocketServer {
           }
           const publicFile = Bun.file(publicPath);
           if (await publicFile.exists()) {
-            return new Response(publicFile);
+            // App logos carry a content hash in their name, so a browser may keep them.
+            return new Response(publicFile, pathname.startsWith('/app-icons/')
+              ? { headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } } : undefined);
           }
         }
 

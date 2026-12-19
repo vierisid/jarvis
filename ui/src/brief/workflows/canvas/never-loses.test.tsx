@@ -17,7 +17,7 @@ afterAll(() => GlobalRegistrator.unregister());
 const caps = { contractVersion: 1, capabilities: { workflowContext: { supported: true, ready: true, enabled: true, state: "ready", reason: null } } };
 const navigated: unknown[] = [];
 const shell = { mode: "live", route: { room: "workflow-draft", selection: { flowId: "meeting" } }, navigate: (route: unknown) => { navigated.push(route); } } as unknown as BriefShellPort;
-const button = (name: string) => [...host.querySelectorAll("button")].find(b => b.querySelector(".brief-button__label")?.textContent === name)!;
+const button = (name: string) => [...host.querySelectorAll("button")].find(b => (b.querySelector(".brief-button__label") ?? b).textContent === name)!;
 const feedback = () => host.querySelector(".brief-canvas-feedback")?.textContent ?? "";
 const settle = (ms = 30) => React.act(async () => { await new Promise(r => setTimeout(r, ms)); });
 
@@ -60,9 +60,9 @@ test("a workflow deleted in another tab is said in words, with a way out that di
   expect(host.textContent).not.toContain("workflow_removed");
   expect(host.querySelector(".brief-canvas-removed")?.textContent).toContain("This workflow was deleted in another tab or window.");
   expect(button("Save changes").disabled).toBe(true);
-  await React.act(async () => button("Discard edits and go to All workflows").click());
+  await React.act(async () => button("Discard edits and go to Workflows").click());
   await settle(80);
-  expect(navigated.at(-1)).toEqual({ room: "all-workflows", selection: {} });
+  expect(navigated.at(-1)).toEqual({ room: "workflows", selection: {} });
 });
 
 test("unsaved edits are copied into the tab and come back after a reload", async () => {

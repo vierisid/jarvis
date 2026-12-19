@@ -2,14 +2,6 @@
 .brief-root .brief-memory-room {
   container: memory-room / inline-size;
 }
-.brief-root .brief-memory-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .brief-root .brief-memory-room .brief-page-bar {
   margin-bottom: 8px;
 }
@@ -24,7 +16,7 @@
   align-items: start;
   margin-bottom: 8px;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: var(--brief-corner-box);
   background: var(--brief-card);
 }
 .brief-root .brief-memory-filters[hidden] {
@@ -49,7 +41,7 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--brief-tertiary);
-  font: 400 12px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-memory-results-line {
   display: flex;
@@ -60,7 +52,7 @@
   margin-bottom: 8px;
   padding-left: 12px;
   color: var(--brief-tertiary);
-  font: 400 12px/16px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
   font-variant-numeric: tabular-nums;
 }
 .brief-root .brief-memory-row {

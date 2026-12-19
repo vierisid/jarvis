@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApiRoutes, type ApiContext } from './api-routes.ts';
@@ -101,15 +101,24 @@ describe('Google OAuth API external origin', () => {
 
   describe('callback happy path', () => {
     const realFetch = globalThis.fetch;
-    const realHome = process.env.HOME;
+    const realDataDir = process.env.JARVIS_HOME;
+    let dataDir = '';
 
+    // The callback saves the tokens. Changing HOME here is not enough to keep them
+    // out of the real ~/.jarvis: os.homedir() may still answer with the old one. The
+    // file exists up front because without it tokens already in ~/.jarvis win.
+    beforeEach(() => {
+      dataDir = mkdtempSync(path.join(tmpdir(), 'jarvis-oauth-test-'));
+      writeFileSync(path.join(dataDir, 'google-tokens.json'), '{}');
+      process.env.JARVIS_HOME = dataDir;
+    });
     afterEach(() => {
       globalThis.fetch = realFetch;
-      if (realHome !== undefined) process.env.HOME = realHome;
+      if (realDataDir === undefined) delete process.env.JARVIS_HOME; else process.env.JARVIS_HOME = realDataDir;
+      rmSync(dataDir, { recursive: true, force: true });
     });
 
     it('exchanges the code with the state-bound verifier and redirect URI', async () => {
-      process.env.HOME = mkdtempSync(path.join(tmpdir(), 'jarvis-oauth-test-'));
       const exchangeRequests: URLSearchParams[] = [];
       globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
         exchangeRequests.push(new URLSearchParams(String(init?.body)));
@@ -135,6 +144,7 @@ describe('Google OAuth API external origin', () => {
       ));
       expect(callbackResponse.status).toBe(200);
       expect(await callbackResponse.text()).toContain('Authorization Complete');
+      expect(JSON.parse(readFileSync(path.join(dataDir, 'google-tokens.json'), 'utf-8'))).toMatchObject({ refresh_token: 'refresh' });
 
       expect(exchangeRequests).toHaveLength(1);
       const body = exchangeRequests[0]!;

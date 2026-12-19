@@ -4,6 +4,7 @@ import type { Flow } from '../../../v2/rooms/workflows/useWorkflowsData';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { BriefShellPort, BriefRoomModule } from "../../contracts";
 import { BriefButton } from "../../components/controls";
+import { PageState } from "../../components/PageState";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
 import {
   WorkflowEditor,
@@ -71,12 +72,7 @@ export function WorkflowCanvasRoom({
     return (
       <section className="brief-page brief-workflow-canvas-unavailable">
         <header className="brief-page-head"><h1>Workflow</h1></header>
-        <p role="status">The selected workflow editor is unavailable.</p>
-        <BriefButton
-          onClick={() => shell.navigate({ room: "workflows", selection: {} })}
-        >
-          Back to workflows
-        </BriefButton>
+        <PageState kind="error" title="The selected workflow editor is unavailable." />
       </section>
     );
   // Layout/theme are deliberately absent from the key. Changing ownership or the
@@ -329,11 +325,11 @@ function CanvasHeader({
         </>
       }
     >
-      {editor.workflowRemoved && <div className="brief-canvas-removed" role="alert">
+      {editor.workflowRemoved && <div className="brief-banner brief-canvas-removed" data-tone="bad" role="alert">
         <p><strong>This workflow was deleted in another tab or window.</strong> Your edits are still here but cannot be saved to it. Copy anything you want to keep, then go back to All workflows.</p>
-        <BriefButton size="sm" onClick={() => { discard(); window.setTimeout(() => shell.navigate({ room: "all-workflows", selection: {} }), 50); }}>Discard edits and go to All workflows</BriefButton>
+        <button type="button" className="brief-act" onClick={() => { discard(); window.setTimeout(() => shell.navigate({ room: "workflows", selection: {} }), 50); }}>Discard edits and go to Workflows</button>
       </div>}
-      {reason && <p className="brief-canvas-run-reason" id="brief-run-reason">{reason}</p>}
+      {reason && <p className="brief-sr-only brief-canvas-run-reason" id="brief-run-reason">{reason}</p>}
       {/* What is still missing, over the top of the canvas. The cards say it too. */}
       <div className="brief-canvas-notices">
         {codeBlocked && !optionsOpen && <BriefButton size="sm" onClick={() => setOptionsOpen(true)}>Allow code steps</BriefButton>}

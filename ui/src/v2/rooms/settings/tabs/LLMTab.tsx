@@ -64,7 +64,7 @@ export function seedModelForProvider(models: string[], preferredModel?: string):
  * so the pickers synthesize a credential-free view here — refs like
  * `usejarvis_ai:uj-high` stay selectable.
  */
-function pickerProviders(llm: LLMConfig): Record<string, LLMConfigProviderView> {
+export function pickerProviders(llm: LLMConfig): Record<string, LLMConfigProviderView> {
   if (!llm.hosted_llm) return llm.providers;
   return {
     [USEJARVIS_NAME]: { kind: USEJARVIS_KIND, has_api_key: true },
@@ -94,7 +94,7 @@ const MODELS_BY_KIND: Record<LLMProviderKind, string[]> = {
   usejarvis_ai: [],
 };
 
-const DEFAULT_BASE_URLS: Partial<Record<LLMProviderKind, string>> = {
+export const DEFAULT_BASE_URLS: Partial<Record<LLMProviderKind, string>> = {
   ollama: "http://localhost:11434",
   openai_compatible: "http://localhost:8080/v1",
   litellm: "http://localhost:4000/v1",
@@ -1284,7 +1284,7 @@ export function providerModels(
  * in flight or when the provider isn't Ollama; `[]` when Ollama was
  * unreachable (callers then fall back to the curated list).
  */
-function useOllamaModels(enabled: boolean): string[] | null {
+export function useOllamaModels(enabled: boolean): string[] | null {
   const [models, setModels] = useState<string[] | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -1315,7 +1315,7 @@ export interface LiveCatalogState {
   retry: () => void;
 }
 
-function useLiveProviderCatalogs(
+export function useLiveProviderCatalogs(
   providers: Record<string, LLMConfigProviderView>,
 ): LiveCatalogState {
   const targets = Object.entries(providers)

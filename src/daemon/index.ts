@@ -1,4 +1,5 @@
 import { dropboxStatus } from "../integrations/dropbox-connection";
+import { closeConnectors } from '../connectors/client.ts';
 import { heldComposition } from '../awareness/history-guard.ts';
 import { registerNavigationCompatibility } from '../brief/registrations/navigation-compatibility';
 import { registerReconciliation } from '../brief/registrations/reconciliation';
@@ -1371,6 +1372,8 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
     const learner = new AuthorityLearner(authorityConfig.learning?.suggest_threshold ?? 5);
     const emergencyController = new EmergencyController();
     asleepNow = () => emergencyController.getState() !== 'normal';
+    // Kill also ends the programs started for custom connectors, calls in flight included.
+    emergencyController.subscribe((state) => { if (state === 'killed') closeConnectors(); });
     emergencyController.subscribe(() => {
       const awarenessOn = (jarvisConfig.awareness as { enabled?: boolean } | undefined)?.enabled !== false;
       void pushObserverPause(pebbleBlindDeps, asleepPause(observerPause(awarenessOn, isDesktopEnabled())));

@@ -28,7 +28,7 @@ export function useStorageStatus(http: HostTransport): StorageProblem | null {
 }
 export function StorageStatusBanner({ problem }: { problem: StorageProblem | null }) {
   if (!problem) return null;
-  return <aside className="brief-root brief-emergency-banner brief-storage-banner" data-state="storage" role="alert" aria-label="Saving is not working">
+  return <aside className="brief-banner brief-storage-banner" data-state="storage" data-tone="bad" role="alert" aria-label="Saving is not working">
     <p><strong>{problem.message}</strong>{' '}Changes you make now may be lost, and workflow runs wait until saving works again.</p>
   </aside>;
 }

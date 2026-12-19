@@ -16,6 +16,7 @@ import { OutcomeNumber } from "../today/outcomes/Values";
 import { formatNumber, qualified } from "../today/outcomes/model";
 import { GoalsController } from "./controller";
 import { LogProgress, type LogMode } from "./LogProgress";
+import { AddGoal, RenameGoal } from "./AddGoal";
 import {
   goalValue,
   measureKind,
@@ -95,6 +96,8 @@ function ConnectedGoals({
   const [closedId, setClosedId] = useState<string | null>(null);
   const [logging, setLogging] = useState<{ goalId: string; mode: LogMode } | null>(null);
   const [saved, setSaved] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [activateError, setActivateError] = useState("");
   const [activating, setActivating] = useState(false);
   const all = controller.rows();
@@ -177,6 +180,8 @@ function ConnectedGoals({
           }}
         />
       );
+    if (renaming === goal.goalId)
+      return <RenameGoal goal={goal} controller={controller} onDone={(renamed) => { setRenaming(null); if (renamed) setSaved("Name saved."); }} />;
     if (!canWrite || goal.status === "completed") return null;
     const kind = measureKind(goal);
     return (
@@ -193,6 +198,11 @@ function ConnectedGoals({
         {(kind === "count" || (kind === "number" && !goal.measurement)) && (
           <button type="button" className="brief-act" data-kind="plain" onClick={() => startLog(goal.goalId, "define")}>
             Change how it is measured
+          </button>
+        )}
+        {controller.canRename() && (
+          <button type="button" className="brief-act" data-kind="plain" onClick={() => { setSaved(""); setLogging(null); setRenaming(goal.goalId); }}>
+            Rename
           </button>
         )}
       </div>
@@ -226,7 +236,7 @@ function ConnectedGoals({
                   <div className="brief-goal-draft" role="status">
                     <div>
                       <p className="brief-goal-strong">Draft: review and activate</p>
-                      <p>It does not count on Today until you activate it.</p>
+                      <p>It does not count until you activate it.</p>
                     </div>
                     {canWrite && (
                       <button type="button" className="brief-act" data-kind="primary" disabled={activating} onClick={() => void activate(item.goal)}>
@@ -271,8 +281,9 @@ function ConnectedGoals({
             icon={<RefreshCw size={16} />}
             onClick={() => void controller.refresh()}
           />
-          {binding.onCreate && (
-            <button type="button" className="brief-act" onClick={binding.onCreate}>
+          {(controller.canCreate() || binding.onCreate) && (
+            <button type="button" className="brief-act" aria-expanded={controller.canCreate() ? adding : undefined}
+              onClick={controller.canCreate() ? () => { setSaved(""); setAdding(true); } : binding.onCreate}>
               Add a goal
             </button>
           )}
@@ -287,6 +298,13 @@ function ConnectedGoals({
       </div>
       {saved && !path && (
         <p role="status" className="brief-goal-saved brief-page-note">{saved}</p>
+      )}
+      {adding && (
+        <AddGoal controller={controller} onDone={(added) => {
+          setAdding(false);
+          // A new goal starts as a draft, so show the drafts: under "Active" it would seem to vanish.
+          if (added) { controller.setFilter("draft"); setSaved("Goal added as a draft. Activate it when you are ready."); }
+        }} />
       )}
       {countsKnown && (
         <section className="brief-group" aria-label="Current goals">

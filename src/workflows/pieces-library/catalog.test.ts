@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { buildCatalog, CATALOG, catalogById, excludedReason, findCatalogEntry, sharedBuildCatalog } from "./catalog";
 import { GENERATED, GENERATED_FROM_SHA, type GeneratedCatalogEntry } from "./catalog-generated";
 import { EXCLUDED, VERIFIED, VERIFIED_METADATA } from "./catalog-overrides";
@@ -88,6 +88,25 @@ describe("CATALOG invariants", () => {
     for (const id of Object.keys(EXCLUDED)) {
       expect(ids.has(id)).toBe(false);
     }
+  });
+});
+
+describe("app logos", () => {
+  const dir = new URL("../../../ui/public/app-icons/", import.meta.url);
+  const shown = CATALOG.filter((entry) => entry.iconUrl);
+
+  test("every logo is a small WebP in the repo, so the dashboard asks no other server for one", () => {
+    expect(shown.length).toBeGreaterThan(CATALOG.length * 0.95);
+    for (const { id, iconUrl } of shown) {
+      expect({ id, local: /^\/app-icons\/[a-z0-9-]+-[0-9a-f]{8}\.webp$/.test(iconUrl!) }).toEqual({ id, local: true });
+      const file = readFileSync(new URL(iconUrl!.slice("/app-icons/".length), dir));
+      expect({ id, webp: file.toString("latin1", 0, 4) === "RIFF" && file.toString("latin1", 8, 12) === "WEBP", small: file.length < 40_000 })
+        .toEqual({ id, webp: true, small: true });
+    }
+  });
+
+  test("no file is left behind by a logo that changed", () => {
+    expect(readdirSync(dir).sort()).toEqual(shown.map((entry) => entry.iconUrl!.slice("/app-icons/".length)).sort());
   });
 });
 

@@ -17,7 +17,7 @@ function allPassed() {
 test("every registered room has all 32 content/layout cases and all viewport/interaction requirements", () => {
   expect(ROOMS.map(room => room.id)).toEqual([...BRIEF_ROOM_IDS]);
   expect(new Set(required.map(test => test.id)).size).toBe(required.length);
-  expect(required.filter(test => test.kind === "layout")).toHaveLength(19 * 8 * 4);
+  expect(required.filter(test => test.kind === "layout")).toHaveLength(21 * 8 * 4);
   for (const room of BRIEF_ROOM_IDS) {
     for (const state of ["ready", "long"]) expect(required.filter(test => test.room === room && test.kind === "viewport" && test.state === state).map(test => test.width)).toEqual([1024, 1280, 1440, 1920, 800, 390]);
     for (const kind of ["repeat-20", "journey", "keyboard", "screen-reader", "reduced-motion", "zoom-200", "webview", "visual-reference"]) expect(required.some(test => test.room === room && test.kind === kind)).toBe(true);
@@ -25,7 +25,7 @@ test("every registered room has all 32 content/layout cases and all viewport/int
 });
 
 test("unimplemented rooms, missing data states and manual checks cannot disappear or pass", () => {
-  for (const room of ["workflow-preview", "workflow-draft"]) {
+  for (const room of ["workflow-preview", "workflow-draft", "ai", "activity"]) {
     const cases = required.filter(test => test.room === room);
     expect(cases.length).toBeGreaterThan(32);
     expect(cases.every(test => !!fixtureBlock(test))).toBe(true);

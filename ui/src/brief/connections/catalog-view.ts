@@ -1,6 +1,5 @@
 import type { LibraryEntry } from "../../v2/rooms/workflows/useLibrary";
 import {
-  connectionKey,
   connectionStatus,
   type CatalogService,
   type ConnectionItem,
@@ -28,13 +27,6 @@ export const APP_CATEGORIES = [
 export type AppCategoryId = (typeof APP_CATEGORIES)[number]["id"];
 
 const CATEGORY_SET = new Set<string>(APP_CATEGORIES.map((c) => c.id));
-
-const GENERIC_CATALOG_DESCRIPTIONS = new Set([
-  "Configure credentials in the existing service form. Saved credentials still need authentication verification.",
-  "Open Google settings to configure access or continue in your browser.",
-  "Connect your account securely in your browser.",
-  "Configure this service in its existing settings.",
-]);
 
 export function normalizeAppId(id: string): string {
   return id
@@ -74,7 +66,6 @@ export interface AppDirectoryItem {
   libraryEntry: LibraryEntry | null;
   connection: ConnectionItem | null;
   connectionState: ReturnType<typeof connectionStatus> | null;
-  reconnectKey: string | null;
 }
 
 export function buildAppDirectory({
@@ -102,7 +93,7 @@ export function buildAppDirectory({
   };
 
   for (const entry of libraryEntries) {
-    if (entry.withdrawn) continue;
+    if (entry.withdrawn && !entry.installed) continue;
     const normId = normalizeAppId(entry.id);
     const conn = bestConnectionFor(normId);
     const status = conn ? connectionStatus(conn, false) : null;
@@ -118,10 +109,6 @@ export function buildAppDirectory({
       libraryEntry: entry,
       connection: conn,
       connectionState: status,
-      reconnectKey:
-        conn && conn.identity.kind !== "library_piece"
-          ? connectionKey(conn.identity)
-          : null,
     });
   }
 
@@ -131,26 +118,18 @@ export function buildAppDirectory({
     const existing = byNormId.get(normId);
     const conn = bestConnectionFor(normId, service.id);
     const status = conn ? connectionStatus(conn, false) : null;
-    const cleanDescription =
-      existing && GENERIC_CATALOG_DESCRIPTIONS.has(service.description)
-        ? existing.description
-        : service.description;
-
     if (existing) {
       existing.setupService = service;
       existing.icon = service.icon;
-      if (cleanDescription) existing.description = cleanDescription;
       if (conn) {
         existing.connection = conn;
         existing.connectionState = status;
-        existing.reconnectKey =
-          conn.identity.kind !== "library_piece" ? connectionKey(conn.identity) : null;
       }
     } else {
       byNormId.set(normId, {
         id: service.id,
         name: service.name,
-        description: cleanDescription,
+        description: service.description,
         icon: service.icon,
         iconUrl: null,
         category: inferCategoryFromService(service),
@@ -159,10 +138,6 @@ export function buildAppDirectory({
         libraryEntry: null,
         connection: conn,
         connectionState: status,
-        reconnectKey:
-          conn && conn.identity.kind !== "library_piece"
-            ? connectionKey(conn.identity)
-            : null,
       });
     }
   }

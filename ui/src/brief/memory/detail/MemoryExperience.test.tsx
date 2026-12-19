@@ -109,6 +109,13 @@ async function click(label: string) {
     await wait();
   });
 }
+/** Leave the way the frame's back arrow and menu do: by changing the route. */
+async function back() {
+  await React.act(async () => {
+    currentShell.navigate({ room: "memory", selection: {} });
+    await wait();
+  });
+}
 async function open(id = "fixture-memory-0") {
   await React.act(async () => {
     host
@@ -140,40 +147,7 @@ async function submit() {
     await wait();
   });
 }
-test("sentence transfer is cancelled when returning during motion", async () => {
-  const originalAnimate = HTMLElement.prototype.animate;
-  const originalMedia = window.matchMedia;
-  let calls = 0,
-    cancelled = 0;
-  window.matchMedia = (() => ({
-    matches: false,
-    addEventListener() {},
-    removeEventListener() {},
-  })) as any;
-  HTMLElement.prototype.animate = (() => {
-    calls++;
-    return {
-      finished: new Promise(() => {}),
-      cancel() {
-        cancelled++;
-      },
-    } as unknown as Animation;
-  }) as typeof HTMLElement.prototype.animate;
-  try {
-    await render();
-    await open();
-    expect(calls).toBe(1);
-    await click("All memories");
-    expect(cancelled).toBe(1);
-    expect(document.activeElement?.getAttribute("data-fact-id")).toBe(
-      "fixture-memory-0",
-    );
-  } finally {
-    HTMLElement.prototype.animate = originalAnimate;
-    window.matchMedia = originalMedia;
-  }
-});
-test("reduced motion skips sentence transfer while preserving detail focus and return", async () => {
+test("the sentence does not fly in from the list, and detail focus and return are kept", async () => {
   const originalAnimate = HTMLElement.prototype.animate;
   const originalMedia = window.matchMedia;
   let calls = 0;
@@ -191,7 +165,7 @@ test("reduced motion skips sentence transfer while preserving detail focus and r
     await open();
     expect(calls).toBe(0);
     expect(document.activeElement?.id).toBe("brief-memory-detail-title");
-    await click("All memories");
+    await back();
     expect(document.activeElement?.getAttribute("data-fact-id")).toBe(
       "fixture-memory-0",
     );
@@ -227,7 +201,7 @@ test("cancel returns to the same filtered row with focus and a brief identificat
   await click("Cancel");
   expect(fixture.writes()).toBe(0);
   expect(document.activeElement).toBe(button("Edit memory"));
-  await click("All memories");
+  await back();
   await React.act(wait);
   expect(document.activeElement?.getAttribute("data-fact-id")).toBe(
     "fixture-memory-0",
@@ -252,7 +226,7 @@ test("saved correction renders fresh replacement and returns to its row without 
   expect(host.querySelector(".brief-memory-detail-sentence")?.textContent).toBe(
     "Keep emails concise.",
   );
-  await click("All memories");
+  await back();
   await React.act(wait);
   expect(document.activeElement?.getAttribute("data-fact-id")).toBe(id);
   expect(fixture.stream.snapshot().filters.search).toBe("emails");
@@ -370,23 +344,6 @@ test("Forget is not offered: memory is review and correct only", async () => {
   expect(() => button("Forget")).toThrow();
   expect(host.textContent).not.toContain("Forget");
 });
-test("All memories with an unsaved edit stays, keeps the draft and says why", async () => {
-  await render();
-  await open();
-  await click("Edit memory");
-  await fill("Correct value", "Unsaved correction");
-  await click("All memories");
-  expect(currentShell.route.room).toBe("memory-detail");
-  expect(host.textContent).toContain("You have an unsaved edit");
-  expect(
-    (host.querySelector(".brief-memory-detail textarea") as HTMLTextAreaElement)
-      .value,
-  ).toBe("Unsaved correction");
-  await click("Cancel");
-  await click("All memories");
-  expect(currentShell.route.room).toBe("memory");
-  expect(fixture.writes()).toBe(0);
-});
 test("leaving through the shell keeps an unsaved edit and another row reopens it", async () => {
   await render();
   await open();
@@ -420,7 +377,7 @@ test("a fact removed elsewhere returns to its nearest filtered neighbor", async 
   expect(host.querySelector(".brief-memory-detail")?.textContent).not.toContain(
     "Keep emails short",
   );
-  await click("All memories");
+  await back();
   await React.act(wait);
   expect(document.activeElement?.getAttribute("data-fact-id")).toBe(
     "fixture-memory-2",
@@ -535,7 +492,7 @@ test("return reloads the previously loaded page window and focuses a neighbor be
     await fixture.controller.reload();
     await wait();
   });
-  await click("All memories");
+  await back();
   await React.act(wait);
   expect(host.querySelectorAll(".brief-memory-row")).toHaveLength(100);
   expect(document.activeElement?.getAttribute("data-fact-id")).toBe(
@@ -557,7 +514,7 @@ test("Keep private says what it means, flips on click, and shows in the list", a
     "Kept private. It stays here and is not sent to the AI model.",
   );
   expect(button("Allow in AI context")).toBeTruthy();
-  await click("All memories");
+  await back();
   expect(
     host
       .querySelector('.brief-memory-row[data-fact-id="fixture-memory-0"]')!

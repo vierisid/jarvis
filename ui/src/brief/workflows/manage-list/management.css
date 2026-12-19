@@ -23,7 +23,7 @@
   flex: 0 1 auto;
   min-height: 120px;
   overflow: auto;
-  border-radius: 12px;
+  border-radius: var(--brief-corner-box);
 }
 .brief-root .brief-management.brief-management--embedded > .brief-management-scroll {
   min-height: 0;
@@ -69,7 +69,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 500 14px/20px var(--brief-sans);
+  font: 500 var(--brief-text-body)/20px var(--brief-sans);
   color: var(--brief-ink);
 }
 /* Only the name opens. Switches and bins are siblings, never nested inside a
@@ -93,20 +93,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--brief-secondary);
-  font: 400 13px/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-management-readiness {
   margin: 4px 0 0;
   overflow-wrap: anywhere;
   color: var(--brief-secondary);
-  font: 400 12px/16px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-management-latest {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--brief-tertiary);
-  font: 400 12px/16px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
   font-variant-numeric: tabular-nums;
 }
 .brief-root .brief-management-activation {
@@ -139,7 +139,7 @@
   gap: 12px;
   overflow-wrap: anywhere;
   color: var(--brief-secondary);
-  font: 400 12px/16px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 .brief-root .brief-management-row-feedback:has(button, span:not(:empty)) {
   padding-top: 4px;
@@ -169,9 +169,6 @@
 }
 .brief-root .brief-management-notice {
   margin: 0 0 16px;
-  padding: 0 12px;
-  color: var(--brief-secondary);
-  font: 400 13px/18px var(--brief-sans);
 }
 .brief-root .brief-management-notice > p {
   margin: 0 0 8px;
@@ -189,15 +186,9 @@
   margin-top: 0;
 }
 .brief-root .brief-management-undo {
-  display: flex;
   flex: none;
-  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 12px;
-  box-sizing: border-box;
-  border-radius: 12px;
+  border-radius: var(--brief-corner-box);
   background: var(--brief-card);
 }
 .brief-root .brief-management-undo > div {
@@ -205,12 +196,12 @@
   overflow-wrap: anywhere;
 }
 .brief-root .brief-management-undo strong {
-  font: 500 14px/20px var(--brief-sans);
+  font: 500 var(--brief-text-body)/20px var(--brief-sans);
 }
 .brief-root .brief-management-undo p {
   margin: 0;
   color: var(--brief-secondary);
-  font: 400 12px/16px var(--brief-sans);
+  font: 400 var(--brief-text-small)/18px var(--brief-sans);
 }
 @container (max-width: 700px) {
   .brief-root .brief-management-row {

@@ -113,7 +113,7 @@ interface PieceMetadata {
   npmPackage: string;
   displayName: string;
   description: string;
-  iconUrl: string;
+  logoUrl: string;
   categories: string[];
   licenseSpdx: string;
   latestVersion: string;
@@ -312,7 +312,7 @@ async function extractPiece(
     npmPackage: pkg.name!,
     displayName,
     description: pkg.description || indexMeta.description || "",
-    iconUrl: indexMeta.logoUrl,
+    logoUrl: indexMeta.logoUrl,
     categories: indexMeta.categories,
     licenseSpdx: license,
     latestVersion,
@@ -424,8 +424,8 @@ function renderCatalogFile(entries: PieceMetadata[]): string {
   lines.push("  displayName: string;");
   lines.push("  /** Upstream package.json `description` field (or src/index.ts); may be empty. */");
   lines.push("  description: string;");
-  lines.push("  /** Upstream piece `logoUrl` from src/index.ts; omitted when absent. */");
-  lines.push("  iconUrl?: string;");
+  lines.push("  /** Upstream address of the logo, read only by `sync:piece-icons`; the dashboard never loads it. */");
+  lines.push("  logoUrl?: string;");
   lines.push("  /** Upstream `PieceCategory` names from src/index.ts; omitted when absent. */");
   lines.push("  categories?: string[];");
   lines.push("  /** GitHub URL to the piece's source folder at the pinned SHA. */");
@@ -451,7 +451,7 @@ function renderCatalogFile(entries: PieceMetadata[]): string {
     lines.push(`    latestVersion: ${JSON.stringify(e.latestVersion)},`);
     lines.push(`    displayName: ${JSON.stringify(e.displayName)},`);
     lines.push(`    description: ${JSON.stringify(e.description)},`);
-    if (e.iconUrl) lines.push(`    iconUrl: ${JSON.stringify(e.iconUrl)},`);
+    if (e.logoUrl) lines.push(`    logoUrl: ${JSON.stringify(e.logoUrl)},`);
     if (e.categories.length) lines.push(`    categories: ${JSON.stringify(e.categories)},`);
     lines.push(`    sourceUrl: ${JSON.stringify(sourceUrl)},`);
     lines.push(`    licenseSpdx: ${JSON.stringify(e.licenseSpdx)},`);

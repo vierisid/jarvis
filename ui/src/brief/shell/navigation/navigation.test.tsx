@@ -130,7 +130,7 @@ test("hovering never moves the rail; a click on its edge opens the page names an
     await React.act(async () => { target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); await new Promise(resolve => setTimeout(resolve, 150)); });
   expect(rail().dataset.open).toBe("false");
   await press(); expect(rail().dataset.open).toBe("true"); expect(rail().style.width).toBe("200px");
-  expect([...host.querySelectorAll(".brief-nav-label")].map(label => label.textContent)).toEqual(["Agents", "Inbox", "Workflows", "Memory", "Connections", "Settings"]);
+  expect([...host.querySelectorAll(".brief-nav-label")].map(label => label.textContent)).toEqual(["Agents", "Inbox", "Workflows", "Connections", "Settings"]);
   await click(row("Connections")); await render();
   expect(destinations).toEqual(["connected-workspace"]); expect(rail().dataset.open).toBe("true");
   expect(window.localStorage.getItem("brief.panel.rail.open")).toBe("true");
@@ -158,7 +158,7 @@ test("new destinations start at the top but shell changes and same-room selectio
   expect(content.scrollTop).toBe(320); expect(content.scrollLeft).toBe(48);
   shell = { ...shell, route: { ...shell.route, selection: { flowId: "flow-1", runId: "run-11" } } };
   await render(); expect(content.scrollTop).toBe(320);
-  await click(host.querySelector<HTMLButtonElement>('[aria-label="Memory"]')!); await render();
+  await click(host.querySelector<HTMLButtonElement>('[aria-label="Workflows"]')!); await render();
   expect(content.scrollTop).toBe(0); expect(content.scrollLeft).toBe(0);
   content.scrollTop = 150;
   await click(row("Settings")); await render();
@@ -172,9 +172,9 @@ test("new destinations start at the top but shell changes and same-room selectio
 
 test("each page belongs to one menu row, and only pages that share a row get tabs", () => {
   expect((["today", "needs-you", "opportunities", "workflows", "workflow-runs", "memory", "memory-detail", "goals", "completed-goals",
-    "connected-workspace", "settings", "authority", "profile", "billing"] as const).map(menuRoom)).toEqual(["today", "needs-you", "needs-you", "workflows", "workflows",
-    "memory", "memory", "memory", "memory", "connected-workspace", "settings", "settings", "settings", "settings"]);
-  expect(pageTabs("billing")).toEqual(["settings", "authority", "profile", "billing"]);
+    "connected-workspace", "settings", "ai", "authority", "profile", "billing"] as const).map(menuRoom)).toEqual(["today", "needs-you", "needs-you", "workflows", "workflows",
+    "settings", "settings", "settings", "settings", "connected-workspace", "settings", "settings", "settings", "settings", "settings"]);
+  expect(pageTabs("billing")).toEqual(["settings", "ai", "authority", "memory", "goals", "activity", "profile", "billing"]);
   // A page that stands alone, and a detail page behind a tabbed one, show no tabs.
   expect([pageTabs("workflows"), pageTabs("needs-you"), pageTabs("opportunities"), pageTabs("connected-workspace"), pageTabs("completed-goals"), pageTabs("memory-detail"), pageTabs("today")]).toEqual([null, null, null, null, null, null, null]);
 });
@@ -189,13 +189,14 @@ test("Inbox opens flattened without top tabs, and opportunities still keeps Inbo
   expect(tabs()).toHaveLength(0);
 });
 
-test("Settings at the foot of the rail opens a second menu that holds permissions, profile and billing", async () => {
+test("Settings at the foot of the rail opens a second menu that holds the AI model, permissions, profile and billing", async () => {
   for (const theme of ["light", "dark"] as const) {
     shell = { ...shell, theme, route: { room: "today", selection: {} } }; await render();
     await click(row("Settings")); await render();
-    expect(shell.route.room).toBe("settings"); expect(pages().map(page => page.textContent)).toEqual(["General", "Authority", "Profile", "Billing"]);
+    expect(shell.route.room).toBe("settings"); expect(pages().map(page => page.textContent)).toEqual(["General", "AI model", "Authority", "Memory", "Goals", "Activity", "Profile", "Billing"]);
+    expect([...host.querySelectorAll(".brief-side-nav-label")].map(label => label.textContent)).toEqual(["Agent", "Account"]);
     expect(tabs()).toHaveLength(0);
-    for (const [index, room] of (["settings", "authority", "profile", "billing"] as const).entries()) {
+    for (const [index, room] of (["settings", "ai", "authority", "memory", "goals", "activity", "profile", "billing"] as const).entries()) {
       await click(pages()[index]!); await render();
       expect(pages().map(page => page.getAttribute("aria-current") === "page").indexOf(true)).toBe(index);
       expect(shell.route.room).toBe(room); expect(row("Settings").getAttribute("aria-current")).toBe("page");
@@ -236,23 +237,27 @@ test("the appearance menu is on every page and offers light, dark and the comput
   await click(items[2]!); expect(localStorage.getItem("jarvis-theme")).toBeNull();
 });
 
-test("Memory and Goals share a row, and a finished-goals page keeps its way back to Goals", async () => {
+test("Memory and Goals live in Settings under Agent, and the pages behind them keep their row marked", async () => {
+  const marked = () => pages().filter(page => page.getAttribute("aria-current") === "page").map(page => page.textContent);
   shell = { ...shell, route: { room: "goals", selection: {} } }; await render();
-  expect(row("Memory").getAttribute("aria-current")).toBe("page"); expect(tabs().map(tab => tab.textContent)).toEqual(["Memory", "Goals"]);
+  expect(row("Settings").getAttribute("aria-current")).toBe("page"); expect(marked()).toEqual(["Goals"]); expect(tabs()).toHaveLength(0);
   shell = { ...shell, route: { room: "completed-goals", selection: {} } }; await render();
-  expect(row("Memory").getAttribute("aria-current")).toBe("page"); expect(tabs()).toHaveLength(0);
-  expect(host.querySelector(".brief-breadcrumb button")?.textContent).toBe("Goals");
+  expect(marked()).toEqual(["Goals"]);
+  await click(pages().find(page => page.textContent === "Goals")!); expect(shell.route.room).toBe("goals");
+  shell = { ...shell, route: { room: "memory-detail", selection: {} } }; await render();
+  expect(row("Settings").getAttribute("aria-current")).toBe("page"); expect(marked()).toEqual(["Memory"]);
+  expect(host.querySelector(".brief-breadcrumb button")).toBeNull();
 });
 
 test("rail focus names its icon and dismissal leaves focus on that same destination", async () => {
   shell = { ...shell, sidebar: "rail" }; await render();
-  const destination = host.querySelector<HTMLButtonElement>('[aria-label="Memory"]')!;
+  const destination = host.querySelector<HTMLButtonElement>('[aria-label="Workflows"]')!;
   await React.act(async () => destination.focus());
-  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Memory");
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Workflows");
   expect(document.querySelector('[data-placement="right"]')).not.toBeNull();
   await key(destination, "Escape"); expect(document.activeElement).toBe(destination);
   expect(document.querySelector('[role="tooltip"]')).toBeNull();
-  await click(destination); expect(shell.route.room).toBe("memory");
+  await click(destination); expect(shell.route.room).toBe("workflows");
 });
 
 test("status targets the connected workspace and unknown state remains explicitly named", async () => {

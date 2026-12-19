@@ -50,7 +50,16 @@ export interface GoalWritesPort {
   addEntry(goal: GoalDatum, input: { requestId: string; note: string; link: string }): Promise<GoalWrite>;
   defineMeasure(goal: GoalDatum, input: { requestId: string; kind: "number" | "count"; unit: string; baseline: number; target: number }): Promise<GoalWrite>;
   activate(goal: GoalDatum): Promise<GoalWrite>;
+  /** Add a goal. It starts as a draft. Absent where goals cannot be added from this page. */
+  create?(input: { title: string; level: GoalLevelName; deadline: number | null }): Promise<GoalWrite>;
+  /** Change a goal's name. */
+  rename?(goal: GoalDatum, input: { title: string }): Promise<GoalWrite>;
 }
+/** What kind of goal it is, from the widest aim to one day's action. The stored names are the server's. */
+export const GOAL_LEVELS = [
+  ["objective", "Objective"], ["key_result", "Key result"], ["milestone", "Milestone"], ["task", "Task"], ["daily_action", "Daily action"],
+] as const;
+export type GoalLevelName = typeof GOAL_LEVELS[number][0];
 export interface GoalsPort {
   source: "live" | "fixture";
   scopeId: string;

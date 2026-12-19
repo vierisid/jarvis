@@ -161,16 +161,16 @@ export function HumanInputForm({ request, http, changed, focused = false, recove
                 <option value="">Choose an answer</option>{(field.type === 'boolean' ? ['true', 'false'] : field.options!).map(option => <option key={option} value={option}>{field.type === 'boolean' ? option === 'true' ? 'Yes' : 'No' : forHumanDisplay(option)}</option>)}</select>
               : <input {...props} readOnly={!pending} type={field.type === 'number' ? 'number' : 'text'} step={field.type === 'number' ? 'any' : undefined} maxLength={10000}
                 value={String(answers[field.key] ?? '')} onChange={e => update(field.key, field.type === 'number' && e.target.value !== '' ? e.target.valueAsNumber : e.target.value)} />}
-            {errors[field.key] && <p id={`${id}-error`} className="brief-human-error">{errors[field.key]}</p>}
+            {errors[field.key] && <p id={`${id}-error`} className="brief-page-note" data-error>{errors[field.key]}</p>}
           </div>;
         })}
-        {errors._form && <p role="alert">{errors._form}</p>}
-        {pending && <div className="brief-human-actions"><button type="submit">{busy ? 'Saving response…' : request.kind === 'approval' ? 'Approve and continue' : 'Submit update'}</button>
-          <button type="button" onClick={() => void respond(request.kind === 'approval' ? 'reject' : 'cancel')}>{request.kind === 'approval' ? 'Reject request' : 'Cancel this request'}</button></div>}
+        {errors._form && <p className="brief-page-note" data-error role="alert">{errors._form}</p>}
+        {pending && <div className="brief-human-actions"><button type="submit" className="brief-act" data-kind="primary">{busy ? 'Saving response…' : request.kind === 'approval' ? 'Approve and continue' : 'Submit update'}</button>
+          <button type="button" className="brief-act" data-kind="plain" onClick={() => void respond(request.kind === 'approval' ? 'reject' : 'cancel')}>{request.kind === 'approval' ? 'Reject request' : 'Cancel this request'}</button></div>}
       </fieldset>
     </form>}
-    {!pending && unsent && <div className="brief-human-actions"><button type="button" onClick={() => void copy()}>Copy unsent answers</button><button type="button" onClick={discard}>Discard unsent answers</button></div>}
-    {!recoveryOnly && humanRequestDismissable(request) && <div className="brief-human-actions"><button type="button" disabled={busy} onClick={() => void dismiss()}>Dismiss</button></div>}
+    {!pending && unsent && <div className="brief-human-actions"><button className="brief-act" type="button" onClick={() => void copy()}>Copy unsent answers</button><button className="brief-act" type="button" onClick={discard}>Discard unsent answers</button></div>}
+    {!recoveryOnly && humanRequestDismissable(request) && <div className="brief-human-actions"><button className="brief-act" type="button" disabled={busy} onClick={() => void dismiss()}>Dismiss</button></div>}
     {message && <p role="status">{message}</p>}
     {!recoveryOnly && request.status === 'submitted' && request.answers && <SubmittedAnswers request={request} />}
     {!recoveryOnly && <RunOutcomes request={request} />}
@@ -267,8 +267,8 @@ export function HumanInputInbox({ queue, http, focusId }: { queue: HumanInputQue
   };
   if (!visible.length && !recent.length && !recovered.length && !orphaned.length && !queue.error && !focusError) return null;
   return <section className="brief-human-inbox" aria-label="Workflow requests">
-    {queue.error && <p role="status">{queue.error} <button onClick={() => void queue.refresh()}>Check again</button></p>}
-    {focusError && <p role="status">{focusError} <button onClick={() => setFocusAttempt(n => n + 1)}>Check again</button></p>}
+    {queue.error && <p className="brief-page-note" data-error role="status">{queue.error} <button className="brief-act" onClick={() => void queue.refresh()}>Check again</button></p>}
+    {focusError && <p className="brief-page-note" data-error role="status">{focusError} <button className="brief-act" onClick={() => setFocusAttempt(n => n + 1)}>Check again</button></p>}
     {visible.map((request, index) => {
       const recovery = recoveryOnly(request), key = instanceKey(request), many = visible.length > 1;
       // With several cards the list shows one line each and the focused (else first) one open, so the form sits in view, not below the others.
@@ -283,12 +283,12 @@ export function HumanInputInbox({ queue, http, focusId }: { queue: HumanInputQue
     {recovered.map(request => <HumanInputForm key={instanceKey(request)} request={request} http={http} changed={queue.refresh} recoveryOnly
       onAnswers={answers => { if (!filled(answers).length) setEmptied(n => n + 1); }} />)}
     {orphaned.map(draft => <UnavailableDraft key={draft.storageKey} draft={draft} discarded={() => setEmptied(n => n + 1)} />)}
-    {hiddenPending > 0 && (queue.showMore ? <div className="brief-human-actions"><button type="button" onClick={queue.showMore}>Show more requests ({hiddenPending} more waiting)</button></div>
+    {hiddenPending > 0 && (queue.showMore ? <div className="brief-human-actions"><button className="brief-act" type="button" onClick={queue.showMore}>Show more requests ({hiddenPending} more waiting)</button></div>
       : <p role="status">{hiddenPending} more requests are waiting. Answer some of these to see them.</p>)}
     {(!!recent.length || !!nextCursor) && <details className="brief-human-history"><summary>Response history ({recent.length})</summary>
       {recent.map(request => <HumanInputForm key={instanceKey(request)} request={request} http={http} changed={queue.refresh} />)}
-      {historyError && <p role="status">{historyError}</p>}
-      {nextCursor && <div className="brief-human-actions"><button disabled={loading} onClick={() => void loadOlder()}>{loading ? 'Loading responses…' : 'Load older responses'}</button></div>}
+      {historyError && <p className="brief-page-note" data-error role="status">{historyError}</p>}
+      {nextCursor && <div className="brief-human-actions"><button className="brief-act" disabled={loading} onClick={() => void loadOlder()}>{loading ? 'Loading responses…' : 'Load older responses'}</button></div>}
     </details>}
   </section>;
 }
@@ -301,11 +301,11 @@ function UnavailableDraft({ draft, discarded }: { draft: { storageKey: string; a
     <p role="status">The request for this saved answer is no longer available. It has not been submitted. You can copy or discard it below.</p>
     <pre className="brief-human-prompt">{text}</pre>
     <div className="brief-human-actions">
-      <button type="button" onClick={async () => {
+      <button className="brief-act" type="button" onClick={async () => {
         try { await navigator.clipboard.writeText(text); setMessage('Unsent answers copied.'); }
         catch { setMessage('Copy was unavailable. Select the text above and copy it.'); }
       }}>Copy unsent answers</button>
-      <button type="button" onClick={() => { forgetStoredDraft(draft.storageKey); discarded(); }}>Discard unsent answers</button>
+      <button className="brief-act" type="button" onClick={() => { forgetStoredDraft(draft.storageKey); discarded(); }}>Discard unsent answers</button>
     </div>
     {message && <p role="status">{message}</p>}
   </article>;
@@ -318,7 +318,7 @@ function SubmittedAnswers({ request }: { request: HumanRequest }) {
   return <section className="brief-human-receipt" aria-label="Submitted answers">
     <h3>Submitted answers</h3>
     <dl>{request.fields.map(field => <div key={field.key}><dt>{field.label}</dt><dd>{value(field.key)}</dd></div>)}</dl>
-    <div className="brief-human-actions"><button type="button" onClick={async () => {
+    <div className="brief-human-actions"><button className="brief-act" type="button" onClick={async () => {
       try { await navigator.clipboard.writeText(text); setMessage('Submitted answers copied.'); }
       catch { setMessage('Copy was unavailable. Select the answer text and copy it.'); }
     }}>Copy submitted answers</button></div>

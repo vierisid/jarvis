@@ -1,14 +1,15 @@
-import { PageActions } from "../shell/navigation/header-slot";
 import React, {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { isBriefCapabilityEnabled } from "../../../../src/brief/capabilities";
 import type { BriefRoomModule, BriefShellPort } from "../contracts";
 import { BriefButton, BriefSwitch } from "../components/controls";
+import { PageState } from "../components/PageState";
 import { AuthorityController } from "./controller";
 import { ACTION_CATEGORIES, CATEGORY_LABELS } from "./model";
 import { AuthoritySlider } from "./AuthoritySlider";
@@ -78,9 +79,18 @@ export function authorityAvailable(
 export function AuthorityWorkspace({
   shell,
   binding,
+  advanced,
+  computer,
+  pause,
 }: {
   shell: BriefShellPort;
   binding?: AuthorityBinding;
+  /** Desktop control for this computer, shown first. The host supplies the live row. */
+  computer?: React.ReactNode;
+  /** Pause or stop, at the top of the page. The host supplies the live group. */
+  pause?: React.ReactNode;
+  /** Overrides and history, behind the Advanced row. The host supplies the live ones. */
+  advanced?: React.ReactNode;
 }) {
   const allowed = authorityAvailable(shell, binding);
   const previous = useRef<AuthorityController | undefined>(undefined);
@@ -92,22 +102,32 @@ export function AuthorityWorkspace({
   }, [allowed, binding?.controller]);
   if (!binding || !allowed)
     return (
-      <section className="brief-page brief-authority">
+      <section className="brief-page brief-account brief-authority">
         <header className="brief-page-head">
           <h1>Authority</h1>
         </header>
-        <p role="status" className="brief-authority-note">Authority settings are unavailable here.</p>
+        <PageState title="Authority settings are unavailable here." />
       </section>
     );
   return (
     <AuthorityBody
       key={`${binding.source}:${binding.scopeId}`}
       controller={binding.controller}
+      advanced={advanced}
+      computer={computer}
+      pause={pause}
     />
   );
 }
-function AuthorityBody({ controller }: { controller: AuthorityController }) {
+/** The actions most people want a say in. The rest sit behind "More actions". */
+const MAIN_ACTIONS = ACTION_CATEGORIES.filter((category) =>
+  ["send_email", "send_message", "make_payment", "delete_data", "execute_command"].includes(category));
+const OTHER_ACTIONS = ACTION_CATEGORIES.filter((category) => !MAIN_ACTIONS.includes(category));
+
+function AuthorityBody({ controller, advanced, computer, pause }: { controller: AuthorityController; advanced?: React.ReactNode; computer?: React.ReactNode; pause?: React.ReactNode }) {
   const room = useRef<HTMLElement>(null);
+  const [more, setMore] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.snapshot,
@@ -135,51 +155,60 @@ function AuthorityBody({ controller }: { controller: AuthorityController }) {
     ? blockedWhenOff(state.draft.default_level, state.draft.governed_categories)
     : [];
   const uncertain = state.phase === "unknown" || state.phase === "conflict";
+  // The bar is for a change waiting to be saved. With nothing to save or report it stays out of the way.
+  const idle = state.phase === "clean" && controller.canWrite && !state.retryFields.length &&
+    (!state.message || state.message === "Current settings loaded.");
+  const otherOn = state.draft ? OTHER_ACTIONS.filter((category) => state.draft!.governed_categories.includes(category)).length : 0;
+  const actionRow = (category: (typeof ACTION_CATEGORIES)[number]) => {
+    const warning = blocked.find((row) => row.category === category);
+    return (
+      <li key={category}>
+        <div className="brief-row">
+          <span className="brief-row-copy">
+            <span className="brief-row-title">{CATEGORY_LABELS[category]}</span>
+          </span>
+          <BriefSwitch
+            label={CATEGORY_LABELS[category]}
+            checked={state.draft!.governed_categories.includes(category)}
+            disabled={disabled}
+            onCheckedChange={(on) => controller.toggle(category, on)}
+          />
+        </div>
+        {warning && (
+          <p className="brief-page-note" role="status">
+            {CATEGORY_LABELS[category]} is Off and your level ({state.draft!.default_level}) is below the{" "}
+            {warning.needs} it needs. Workflow steps that {warning.what} will be blocked, not sent without asking,
+            unless an override or rule allows them.{" "}
+            {state.draft!.default_level >= ASK_FLOOR
+              ? `Turn ${CATEGORY_LABELS[category]} On to be asked first, or raise the level.`
+              : `Raise the level to at least ${ASK_FLOOR} for Pillow to ask first.`}
+          </p>
+        )}
+      </li>
+    );
+  };
   return (
     <section
       ref={room}
-      className="brief-page brief-authority"
+      className="brief-page brief-account brief-authority"
+      data-save-bar
       aria-busy={state.availability === "loading"}
     >
       <header className="brief-page-head">
         <h1>Authority</h1>
-        <PageActions><nav
-          className="brief-authority-advanced"
-          aria-label="Advanced authority controls"
-        >
-          <BriefButton
-            variant="text"
-            disabled={!controller.destinations["advanced-authority"]}
-            onClick={() => void controller.navigate("advanced-authority")}
-          >
-            Advanced overrides <ArrowUpRight size={14} aria-hidden="true" />
-          </BriefButton>
-          <BriefButton
-            variant="secondary"
-            disabled={!controller.destinations["emergency-controls"]}
-            onClick={() => void controller.navigate("emergency-controls")}
-          >
-            Emergency controls <ArrowUpRight size={14} aria-hidden="true" />
-          </BriefButton>
-        </nav></PageActions>
       </header>
-      <p className="brief-authority-note" role="status">
-        {state.navigationMessage ||
-          (!controller.destinations["advanced-authority"] ||
-          !controller.destinations["emergency-controls"]
-            ? "Advanced controls are unavailable in this connection."
-            : "")}
-      </p>
       {state.saved && state.draft ? (
         <>
           {state.saved.emergency_state !== "normal" && (
-            <p className="brief-authority-notice" role="status">
+            <p className="brief-page-note" data-attention role="status">
               {state.saved.emergency_state === "paused"
                 ? "Paused: tool actions are held until you resume."
                 : "Emergency stop is active: tools are refused and agent runs are stopped until you reset. Settings cannot be changed until you reset."}{" "}
-              Use Emergency controls to review the current state.
+              {pause ? "Resume or reset under Pause or stop." : ""}
             </p>
           )}
+          {pause}
+          {computer}
           <section
             className="brief-group"
             aria-labelledby="authority-level-heading"
@@ -193,7 +222,7 @@ function AuthorityBody({ controller }: { controller: AuthorityController }) {
                 endInteraction={controller.endInteraction}
                 onChange={(level) => controller.setLevel(level)}
               />
-              <p>{levelSummary(state.draft.default_level)}</p>
+              <p className="brief-page-note">{levelSummary(state.draft.default_level)}</p>
             </div>
           </section>
           <section
@@ -204,69 +233,48 @@ function AuthorityBody({ controller }: { controller: AuthorityController }) {
               Ask before these actions
             </h2>
             <ul className="brief-list brief-authority-actions">
-              {ACTION_CATEGORIES.map((category) => {
-                const warning = blocked.find((row) => row.category === category);
-                return (
-                  <li key={category}>
-                    <div className="brief-row">
-                      <span className="brief-row-copy">
-                        <span className="brief-row-title">
-                          {CATEGORY_LABELS[category]}
-                        </span>
-                        <span className="brief-row-sub">
-                          Needs level {AUTHORITY_REQUIREMENTS[category]}
-                        </span>
-                      </span>
-                      <BriefSwitch
-                        label={CATEGORY_LABELS[category]}
-                        checked={state.draft!.governed_categories.includes(
-                          category,
-                        )}
-                        disabled={disabled}
-                        onCheckedChange={(on) => controller.toggle(category, on)}
-                      />
-                    </div>
-                    {warning && (
-                      <p className="brief-authority-warning" role="status">
-                        {CATEGORY_LABELS[category]} is Off and your level (
-                        {state.draft!.default_level}) is below the{" "}
-                        {warning.needs} it needs. Workflow steps that{" "}
-                        {warning.what} will be blocked, not sent without asking,
-                        unless an override or rule allows them.{" "}
-                        {state.draft!.default_level >= ASK_FLOOR
-                          ? `Turn ${CATEGORY_LABELS[category]} On to be asked first, or raise the level.`
-                          : `Raise the level to at least ${ASK_FLOOR} for Pillow to ask first.`}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
+              {MAIN_ACTIONS.map(actionRow)}
+              <li>
+                <button type="button" className="brief-row" data-fold aria-expanded={more} onClick={() => setMore((open) => !open)}>
+                  <span className="brief-row-copy">
+                    <span className="brief-row-title">More actions</span>
+                    <span className="brief-row-sub">
+                      {OTHER_ACTIONS.length} more kinds of action.{otherOn ? ` ${otherOn} set to ask first.` : ""}
+                    </span>
+                  </span>
+                  <ChevronDown aria-hidden="true" />
+                </button>
+              </li>
+              {more && OTHER_ACTIONS.map(actionRow)}
             </ul>
-            <div className="brief-authority-legend">
-              <p>
-                On asks for approval before the action, even when the level
-                allows it.
-              </p>
-              <p>
-                Off uses the authority level and other rules: overrides, context
-                rules and the approval asked after Pillow reads outside content
-                still apply.
-              </p>
-              <p>
-                A rule that says Always allow skips this approval for its action,
-                but a matching Deny rule always wins over any Allow, whatever
-                order they were added in.
-              </p>
-            </div>
+            <p className="brief-page-note">
+              On always asks you first. Off follows the level above and your rules.
+            </p>
           </section>
-          <div className="brief-authority-save">
+          {advanced && (
+            <section className="brief-group" aria-label="Advanced">
+              <div className="brief-list">
+                <button type="button" className="brief-row" data-fold aria-expanded={showAdvanced} onClick={() => setShowAdvanced((open) => !open)}>
+                  <span className="brief-row-copy">
+                    <span className="brief-row-title">Advanced</span>
+                    <span className="brief-row-sub">Rules for single actions, and the history of decisions.</span>
+                  </span>
+                  <ChevronDown aria-hidden="true" />
+                </button>
+              </div>
+            </section>
+          )}
+          {showAdvanced && advanced}
+          <div className="brief-save-bar brief-authority-save" hidden={idle}>
             <p role="status" aria-live="polite">
               {!controller.canWrite && "Read-only settings. "}
               {state.message}
             </p>
             <div>
-              <BriefButton
-                variant="text"
+              <button
+                type="button"
+                className="brief-act"
+                data-kind="plain"
                 disabled={state.phase === "saving" || state.reading}
                 onClick={() => void controller.refresh(true)}
               >
@@ -275,8 +283,10 @@ function AuthorityBody({ controller }: { controller: AuthorityController }) {
                     ? "Discard retry"
                     : "Discard changes"
                   : "Reload settings"}
-              </BriefButton>
+              </button>
               <BriefButton
+                className="brief-act"
+                data-kind="primary"
                 variant="primary"
                 disabled={state.phase !== "dirty" || !controller.editable()}
                 state={
@@ -294,32 +304,37 @@ function AuthorityBody({ controller }: { controller: AuthorityController }) {
             </div>
           </div>
           {uncertain && (
-            <p className="brief-authority-note">
+            <p className="brief-page-note">
               Your edits remain visible for comparison. No further save will run
               until current settings are reloaded.
             </p>
           )}
         </>
       ) : (
-        <div className="brief-authority-empty" role="status">
-          <p>
-            {state.availability === "loading"
+        <PageState
+          kind={state.availability === "loading" ? "loading" : state.availability === "unsupported" || state.availability === "unavailable" ? "empty" : "error"}
+          title={
+            state.availability === "loading"
               ? "Loading authority settings…"
               : state.availability === "unsupported"
                 ? "Authority settings are not supported by this connection."
                 : state.availability === "unavailable"
                   ? "Authority settings are unavailable."
-                  : "Could not load authority settings."}
-          </p>
-          {state.availability !== "loading" && (
-            <BriefButton
-              disabled={state.reading}
-              onClick={() => void controller.refresh(true)}
-            >
-              Retry
-            </BriefButton>
-          )}
-        </div>
+                  : "Could not load authority settings."
+          }
+          action={
+            state.availability !== "loading" ? (
+              <button
+                type="button"
+                className="brief-act"
+                disabled={state.reading}
+                onClick={() => void controller.refresh(true)}
+              >
+                Retry
+              </button>
+            ) : undefined
+          }
+        />
       )}
     </section>
   );

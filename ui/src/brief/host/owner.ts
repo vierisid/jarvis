@@ -7,14 +7,13 @@ import { conversationApi } from '../chat/api';
 import { attachmentApi } from '../chat/attachments';
 import { NavigationCompatibility, destinationPort } from '../navigation/controller';
 import { browserNavigationHost } from '../navigation/browser-host';
-import { deviceNavigation } from '../navigation/devices';
+import { deviceDetails } from '../navigation/devices';
 import { createHostTransport } from './http';
 import { createWorkflowRooms } from './workflow-rooms';
 import { createAccountRooms } from './account-rooms';
 import { createDataRooms } from './data-rooms';
 import { withGettingStarted } from '../today/getting-started/GettingStarted';
 import { OnboardingDraft, onboardingComposition, sessionOnboardingStorage } from '../onboarding/draft';
-import { openLegacyConnectionSetup } from '../connections/legacy-setup';
 import { openGoalCreation } from './goal-creation';
 import { DESTINATIONS } from '../navigation/destinations';
 import type { SidecarInfo } from '../../v2/rooms/settings/useSettingsData';
@@ -69,7 +68,6 @@ export function createDashboardOwner(initial: HostDescriptor, ports: {
   };
   const navigation = new NavigationCompatibility(browserNavigationHost({ roomAvailable: available, canLeave,
     explain: ports.explain, revealConversationItem: ports.revealConversationItem }));
-  const device = deviceNavigation(navigation, () => devices);
   const reconciliation = new BriefReconciliationClient({ capabilities: async signal => {
     const next = readHost(await transport.json('/api/brief/host', { signal }));
     // A generation identifies a daemon boot; the workspace id persists across
@@ -84,16 +82,7 @@ export function createDashboardOwner(initial: HostDescriptor, ports: {
   const workflow = createWorkflowRooms({ scopeId: initial.scopeId, transport, capabilities, storage: ports.storage,
     dirty: (key, value) => setWorkflowDirty(key, value), runInput: ports.runInput, confirm: ports.confirm });
   account = createAccountRooms({ scopeId: initial.scopeId, transport, capabilities, storage: ports.storage,
-    navigate: destinationPort(navigation).navigate, replayTutorial: ports.replayTutorial, ...device,
-    openSetup(action, rowId) {
-      // F22 invokes this only after its durable setup ticket. Preserve its exact
-      // target, while switching the existing router into its maintenance owner.
-      if (retired) throw Error('Dashboard unavailable');
-      const url = new URL(window.location.href); url.searchParams.set('brief', '0'); url.searchParams.set('briefMaintenance', '1');
-      window.history.replaceState(window.history.state, '', url);
-      openLegacyConnectionSetup(action, rowId);
-    },
-  });
+    navigate: destinationPort(navigation).navigate, replayTutorial: ports.replayTutorial, deviceDetails: deviceDetails(() => devices) });
   account.profile.setAccess(isBriefCapabilityEnabled(initial.capabilities, 'profileSettings'));
   const data = createDataRooms({ scopeId: initial.scopeId, transport, capabilities, storage: ports.storage, reconciliation,
     createGoal: () => { void openGoalCreation(navigation, ports.explain); } });
