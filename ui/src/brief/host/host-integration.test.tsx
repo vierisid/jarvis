@@ -127,7 +127,7 @@ test('permission cards preserve selection and settle only the selected request o
   }) as typeof fetch);
   await React.act(async () => root.render(<Commands.PendingDecisions http={transport} read={async () => rows} enabled changed={() => {}} selection="two" />));
   expect(host.querySelectorAll('.brief-decision-choice')).toHaveLength(2);
-  expect(host.querySelector('article.brief-decision-paper')).not.toBeNull();
+  expect(host.querySelector('article.brief-decision-detail')).not.toBeNull();
   await click('Grant permission');
   expect(writes).toHaveLength(1); expect(writes[0].path).toContain('approval%3Atwo');
   expect(writes[0].body).toMatchObject({ revision: 'revision-two', action: 'approve_permission' });
@@ -159,7 +159,7 @@ test('a link to a request that is no longer pending selects nothing and offers n
   await React.act(async () => root.render(<Commands.PendingDecisions http={idle} read={async () => rows as any} enabled changed={() => {}} selection="already-granted" />));
   expect(host.textContent).toContain('This request was already answered or no longer exists.');
   expect(host.querySelectorAll('.brief-decision-choice')).toHaveLength(2);
-  expect(host.querySelector('article.brief-decision-paper')).toBeNull();
+  expect(host.querySelector('article.brief-decision-detail')).toBeNull();
   expect(host.querySelector('[aria-pressed="true"]')).toBeNull();
   expect(button('Grant permission')).toBeUndefined();
   expect(button('Deny permission')).toBeUndefined();
@@ -167,21 +167,21 @@ test('a link to a request that is no longer pending selects nothing and offers n
   await React.act(async () => root.render(<Commands.PendingDecisions http={idle} read={async () => rows as any} enabled changed={() => {}} selection="already-granted" navigate={r => navigated.push(r)} />));
   await React.act(async () => (host.querySelectorAll('.brief-decision-choice')[1] as HTMLElement).click());
   expect(host.textContent).not.toContain('already answered');
-  expect(host.querySelector('article.brief-decision-paper')?.textContent).toContain('Review two');
+  expect(host.querySelector('article.brief-decision-detail')?.textContent).toContain('Review two');
   expect(navigated).toEqual([{ room: 'needs-you', selection: {} }]);
 });
 test('a link to a pending request selects it, and no link selects the first', async () => {
   const rows = permissionRows();
   await React.act(async () => root.render(<Commands.PendingDecisions http={idle} read={async () => rows as any} enabled changed={() => {}} selection="two" />));
-  expect(host.querySelector('article.brief-decision-paper')?.textContent).toContain('Review two');
+  expect(host.querySelector('article.brief-decision-detail')?.textContent).toContain('Review two');
   expect(host.textContent).not.toContain('already answered');
   await React.act(async () => root.render(<Commands.PendingDecisions http={idle} read={async () => rows as any} enabled changed={() => {}} key="no-link" />));
-  expect(host.querySelector('article.brief-decision-paper')?.textContent).toContain('Review one');
+  expect(host.querySelector('article.brief-decision-detail')?.textContent).toContain('Review one');
 });
 test('the other decisions list stays quiet when the named request is in the document list', async () => {
   await React.act(async () => root.render(<Commands.PendingDecisions http={idle} read={async () => permissionRows() as any} enabled changed={() => {}} selection="elsewhere" elsewhere />));
   expect(host.textContent).not.toContain('already answered');
-  expect(host.querySelector('article.brief-decision-paper')).toBeNull();
+  expect(host.querySelector('article.brief-decision-detail')).toBeNull();
 });
 test('reopening the same stale link after picking a card shows the message again, not the picked or first request', async () => {
   const rows = permissionRows();
@@ -191,10 +191,10 @@ test('reopening the same stale link after picking a card shows the message again
   await draw();
   await React.act(async () => (host.querySelectorAll('.brief-decision-choice')[1] as HTMLElement).click());
   expect(selection).toBeUndefined();
-  expect(host.querySelector('article.brief-decision-paper')?.textContent).toContain('Review two');
+  expect(host.querySelector('article.brief-decision-detail')?.textContent).toContain('Review two');
   selection = 'already-granted'; await draw();
   expect(host.textContent).toContain('This request was already answered or no longer exists.');
-  expect(host.querySelector('article.brief-decision-paper')).toBeNull();
+  expect(host.querySelector('article.brief-decision-detail')).toBeNull();
   expect(button('Grant permission')).toBeUndefined();
 });
 test('a browser click card leads with what will be clicked and where, with the generic action as subtitle', async () => {
@@ -203,10 +203,10 @@ test('a browser click card leads with what will be clicked and where, with the g
     supportedActions: ['approve_permission', 'reject_permission', 'inspect'] };
   const transport = createHostTransport((async () => Response.json({})) as unknown as typeof fetch);
   await React.act(async () => root.render(<Commands.PendingDecisions http={transport} read={async () => [row as any]} enabled changed={() => {}} />));
-  expect(host.querySelector('article h2')?.textContent).toBe('On https://mail.example: click button "Send" [5]');
+  expect(host.querySelector('.brief-decision-choice .brief-row-title')?.textContent).toBe('On https://mail.example: click button "Send" [5]');
   expect(host.querySelector('.brief-decision-subtitle')?.textContent).toBe('Interact with the browser');
   expect(host.querySelector('.brief-decision-document')?.textContent).toContain('Business effect unknown');
-  expect(host.querySelector('details')?.textContent).not.toContain('Business effect unknown');
+  expect(host.querySelector('details')?.textContent ?? '').not.toContain('Business effect unknown');
   transport.stop();
 });
 
@@ -218,7 +218,7 @@ test('a desktop workflow card leads with the computer and lists every value with
     supportedActions: ['approve_permission', 'reject_permission', 'inspect'] };
   const transport = createHostTransport((async () => Response.json({})) as unknown as typeof fetch);
   await React.act(async () => root.render(<Commands.PendingDecisions http={transport} read={async () => [row as any]} enabled changed={() => {}} />));
-  expect(host.querySelector('article h2')?.textContent).toBe('On Studio PC (pc-1): act on an app control');
+  expect(host.querySelector('.brief-decision-choice .brief-row-title')?.textContent).toBe('On Studio PC (pc-1): act on an app control');
   const doc = host.querySelector('.brief-decision-document')!.textContent!;
   for (const text of ['Studio PC (pc-1)', 'Untitled - Notepad', 'action (chosen by the agent)', '"set_value"', 'value (from run data)', '"A poem"']) expect(doc).toContain(text);
   transport.stop();
@@ -230,7 +230,7 @@ test('a hostile element label cannot put another origin where the card names the
     supportedActions: ['approve_permission', 'reject_permission', 'inspect'] };
   const transport = createHostTransport((async () => Response.json({})) as unknown as typeof fetch);
   await React.act(async () => root.render(<Commands.PendingDecisions http={transport} read={async () => [row as any]} enabled changed={() => {}} />));
-  const heading = host.querySelector('article h2')!.textContent!;
+  const heading = host.querySelector('.brief-decision-choice .brief-row-title')!.textContent!;
   expect(heading.startsWith('On https://evil.example: click button "Cancel\\"')).toBe(true);
   transport.stop();
 });
@@ -324,7 +324,7 @@ test('approved items waiting to run leave the asking list for a separate In prog
   ];
   await React.act(async () => root.render(<Commands.PendingDecisions http={http} read={async () => rows as any} enabled changed={() => {}} />));
   await React.act(async () => { await new Promise(r => setTimeout(r, 0)); });
-  const asking = host.querySelector('nav[aria-label="Requests to review"]')!, running = host.querySelector('nav[aria-label="In progress"]')!;
+  const asking = host.querySelector('ul[aria-label="Requests to review"]')!, running = host.querySelector('ul[aria-label="In progress"]')!;
   expect(asking.textContent).not.toContain('Send notification');
   expect(asking.textContent).toContain('A workflow step that asks the AI failed');
   expect(asking.textContent).toContain('Reading a file was blocked');
@@ -340,7 +340,7 @@ test('an allowed permission card whose outcome is unknown shows its state, not a
   const row = { decisionId: 'approval:done', revision: 'r', kind: 'permission', state: 'unknown', title: 'Send report', supportedActions: ['inspect'] };
   await React.act(async () => root.render(<Commands.PendingDecisions http={http} read={async () => [row as any]} enabled changed={() => {}} />));
   expect(host.textContent).not.toContain('permission is needed'); expect(host.textContent).not.toContain('needs your permission');
-  expect(host.textContent).not.toContain('Allowing this request'); expect(host.textContent).toContain('unknown');
+  expect(host.textContent).not.toContain('Allowing this request'); expect(host.textContent).toContain('Result not known');
   http.stop();
 });
 
@@ -423,11 +423,12 @@ test('publishing from the existing canvas route reloads authoritative state and 
   const Room = rooms.rooms.workflow!.Body!;
   try {
     await React.act(async () => root.render(<Room shell={shell} />));
-    expect(button('Run workflow').disabled).toBe(true); const before = reads;
-    await click('Save and turn on');
+    // One main action at a time: there is nothing to run until the draft is turned on.
+    expect(button('Run workflow')).toBeUndefined(); const before = reads;
+    await click('Turn on');
     expect(publications).toBe(1); expect(reads).toBeGreaterThan(before);
     expect(button('Run workflow').disabled).toBe(false);
-    expect(button('Save and turn on')).toBeUndefined(); expect(button('Edit workflow')).toBeTruthy();
+    expect(button('Turn on')).toBeUndefined(); expect(button('Edit')).toBeTruthy();
   } finally { rooms.retire(); transport.stop(); }
 });
 

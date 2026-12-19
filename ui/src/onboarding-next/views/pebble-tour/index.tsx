@@ -82,7 +82,7 @@ function PebbleTourSession({ model, adapter, reducedMotion, onNavigate }: Pebble
     if (!ready || !navigable) return;
     setError(null);
     try { adapter.onOpenChange(value); }
-    catch { setError("Pebble couldn’t open. Try again, or go back."); }
+    catch { setError("The chat couldn’t open. Try again, or go back."); }
   };
   const navigate = (action: PebbleTourIntent["action"]) => {
     if (!navigable || lock.current === model.revision || (action === "next" && !open)) return;
@@ -108,22 +108,22 @@ function PebbleTourSession({ model, adapter, reducedMotion, onNavigate }: Pebble
     </div>
     <div className="on-pebble-tour__dock">
       <section className="on-pebble-tour__card" aria-labelledby={titleId}>
-        <p className="on-pebble-tour__eyebrow">Your workspace · 12 / 12 · Pebble</p>
+        <p className="on-pebble-tour__eyebrow">Your workspace · 12 / 12 · Agents</p>
         <h2 className="on-pebble-tour__title" id={titleId} ref={title} tabIndex={-1} onBlur={() => { waitingForFocus.current = false; }}>
-          {open ? "Your work makes room for the conversation." : "A conversation beside your work."}</h2>
+          {open ? "Every agent has its own chat." : "Talk to Pillow in Agents."}</h2>
         <p className="on-pebble-tour__body">{open
-          ? "Chat stays beside the page. Close Pebble to return to the full workspace."
-          : "Open the Pebble in the lower-right corner. Ask for help, refine a workflow or think through a decision."}</p>
+          ? "Pillow is your main agent and is always here. Other agents you add appear in the list beside it."
+          : "Agents is the first page in the menu. Ask for help there, change a workflow or think through a decision."}</p>
         <div className="on-pebble-tour__notice" role="status" aria-live="polite">
           {error ?? (!ready ? adapter?.status === "loading" ? "Preparing the workspace preview…"
-            : "Pebble isn’t available in this preview. Go back or skip to the first workflow step." : "")}
+            : "The chat isn’t available in this preview. Go back or skip to the first workflow step." : "")}
         </div>
         <div className="on-pebble-tour__actions">
           {!open && <button type="button" aria-disabled={!navigable} onClick={() => navigate("skip")}>Skip tour</button>}
           <button type="button" aria-disabled={!navigable} onClick={() => navigate("back")}>Back</button>
           <button ref={primary} type="button" className="on-pebble-tour__primary" aria-disabled={!actionable}
             onClick={() => actionable && (open ? navigate("next") : changeOpen(true))}>
-            {open ? "Let’s build your first workflow" : "Open Pebble"}</button>
+            {open ? "Let’s build your first workflow" : "Open Agents"}</button>
         </div>
       </section>
     </div>

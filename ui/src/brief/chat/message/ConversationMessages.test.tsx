@@ -30,24 +30,24 @@ test("workspace change drops view preferences even if chat IDs are reused",async
 });
 test("only current live activity moves; completed and replayed activities never move",async()=>{
  setTurn({state:"running"});binding.chat!.activity={one:activity("one"),two:activity("two","started",{live:true,firstSequence:2}),three:activity("three","started",{live:true,firstSequence:3})};await render();
- expect(host.querySelectorAll('[data-current="true"]').length).toBe(1);expect(host.querySelector('[data-activity-id="three"] [data-current="true"]')).not.toBeNull();
- binding.chat!.activity=Object.fromEntries(Object.entries(binding.chat!.activity!).map(([id,a])=>[id,{...a,live:false}]));await render();expect(host.querySelectorAll('[data-current="true"]').length).toBe(0);
+ expect(host.querySelectorAll('[data-current="true"]').length).toBe(1);const line=()=>host.querySelector('.brief-working-text')!.textContent;await click(toggle());expect(`${host.querySelector('[data-activity-id="three"]')!.textContent}`.replace(/\.$/,"")).toBe(line()==="Working"?"Activity in progress":line());
+ binding.chat!.activity=Object.fromEntries(Object.entries(binding.chat!.activity!).map(([id,a])=>[id,{...a,live:false}]));await render();expect(line()).toBe("Thinking");expect(host.querySelectorAll('.brief-activity-list [data-current]').length).toBe(0);
 });
 test("disconnect stops the current marker without losing partial content",async()=>{
- setTurn({state:"running"});binding.chat!.activity={one:activity("one","started",{live:true})};await render();binding={...binding,connected:false};await render();expect(host.querySelector('[data-current="true"]')).toBeNull();expect(host.textContent).toContain("Paused");expect(host.textContent).toContain("Agree the scope.");
+ setTurn({state:"running"});binding.chat!.activity={one:activity("one","started",{live:true})};await render();binding={...binding,connected:false};await render();expect(host.querySelector('[data-current="true"]')).toBeNull();expect(host.textContent).toContain("Reconnecting");expect(host.textContent).toContain("Agree the scope.");
 });
 test("terminal failure keeps the partial answer and does not expose the raw error",async()=>{
  setTurn({state:"failed",error:{message:"PRIVATE_KEY"}});
  await render();expect(host.textContent).toContain("partial answer is kept above");expect(host.textContent).toContain("Agree the scope.");expect(host.textContent).not.toContain("PRIVATE_KEY");
 });
 test("cancellation is not completion; unfinished activity does not claim success",async()=>{
- setTurn({state:"cancelled"});binding.chat!.activity={one:activity("one","started")};await render();expect(host.textContent).toContain("Response stopped.");expect(toggle().textContent).toContain("recorded");await click(toggle());expect(host.textContent).toContain("Unfinished");
+ setTurn({state:"cancelled"});binding.chat!.activity={one:activity("one","started")};await render();expect(host.textContent).toContain("Response stopped.");expect(toggle().textContent).toBe("1 step");await click(toggle());expect(host.textContent).toContain("Unfinished");expect(host.textContent).not.toContain("in progress");
 });
 test("completion shows output immediately and condenses untouched working details",async()=>{
- setTurn({state:"running"});await render();expect(toggle().getAttribute("aria-expanded")).toBe("true");setTurn({state:"completed"});await render();expect(toggle().getAttribute("aria-expanded")).toBe("false");expect(host.querySelector(".brief-reply-prose h2")).not.toBeNull();
+ setTurn({state:"running"});await render();expect(toggle().getAttribute("aria-expanded")).toBe("false");setTurn({state:"completed"});await render();expect(toggle().getAttribute("aria-expanded")).toBe("false");expect(host.querySelector(".brief-reply-prose h2")).not.toBeNull();
 });
 test("missing progress produces a generic working state, not invented activity",async()=>{
- setTurn({state:"running"});binding.chat!.activity={};await render();expect(host.querySelector(".brief-activity-toggle")).toBeNull();expect(host.textContent).toContain("Preparing your response");
+ setTurn({state:"running"});binding.chat!.activity={};await render();expect(host.querySelector(".brief-activity-toggle")).toBeNull();expect(host.querySelector(".brief-working-text")!.textContent).toBe("Thinking");
 });
 test("foreign conversations, requests, raw tool/system messages and unsafe labels stay out",async()=>{
  binding.chat!.messages=[...binding.chat!.messages,{id:"foreign",role:"assistant",conversation_id:"b",content:"FOREIGN",created_at:3},{id:"tool",role:"tool",conversation_id:"a",content:"SECRET_TOOL",created_at:4},{id:"system",role:"system",conversation_id:"a",content:"HIDDEN_REASONING",created_at:5}];
@@ -55,7 +55,7 @@ test("foreign conversations, requests, raw tool/system messages and unsafe label
  await render();await click(toggle());for(const secret of ["FOREIGN","SECRET_TOOL","HIDDEN_REASONING","RAW_ARGS"])expect(host.textContent).not.toContain(secret);expect(host.querySelectorAll(".brief-activity-list li").length).toBe(1);expect(host.textContent).toContain("Activity finished.");
 });
 test("markdown supports tables/code and safe links without HTML or remote image effects",async()=>{
- binding.chat!.messages=[{id:"m",conversation_id:"a",role:"assistant",created_at:1,content:'<script>bad()</script>\n\n[unsafe](javascript:alert%281%29) [safe](https://example.com)\n\n![pixel](https://example.com/track.png)\n\n```js\nconst x = 1;\n```\n\n| Name | Value |\n| --- | --- |\n| Pilot | 6 |'}];binding.chat!.turns={};binding.chat!.activity={};await render();expect(host.querySelector("script,img,iframe")).toBeNull();expect(host.textContent).not.toContain("bad()");const links=[...host.querySelectorAll("a")];expect(links.map(a=>a.textContent)).toEqual(["safe","Image: pixel"]);for(const a of links)expect(a.rel).toBe("noopener noreferrer");expect(host.querySelector(".brief-reply-prose .safe-markdown")).not.toBeNull();expect(host.querySelector("pre")?.tabIndex).toBe(0);expect(host.querySelector("table")).not.toBeNull();
+ binding.chat!.messages=[{id:"m",conversation_id:"a",role:"assistant",created_at:1,content:'<script>bad()</script>\n\n[unsafe](javascript:alert%281%29) [safe](https://example.com)\n\n![pixel](https://example.com/track.png)\n\n```js\nconst x = 1;\n```\n\n| Name | Value |\n| --- | --- |\n| Pilot | 6 |'}];binding.chat!.turns={};binding.chat!.activity={};await render();expect(host.querySelector(".brief-reply-prose")!.querySelector("script,img,iframe")).toBeNull(); expect(host.querySelector("script,iframe")).toBeNull();expect(host.textContent).not.toContain("bad()");const links=[...host.querySelectorAll("a")];expect(links.map(a=>a.textContent)).toEqual(["safe","Image: pixel"]);for(const a of links)expect(a.rel).toBe("noopener noreferrer");expect(host.querySelector(".brief-reply-prose .safe-markdown")).not.toBeNull();expect(host.querySelector("pre")?.tabIndex).toBe(0);expect(host.querySelector("table")).not.toBeNull();
 });
 test("a turn held on a pending approval says so instead of working; a settled approval clears it",async()=>{
  setTurn({state:"running"});binding.chat!.activity={};binding.chat!.approvals={p:{conversationId:"a",turnId:"t",requestId:"r",status:"pending"},other:{conversationId:"a",turnId:"t",requestId:"different",status:"pending"}};await render();
@@ -165,7 +165,7 @@ test("one persistent status region carries the latest turn's notice as it change
  expect(regions().length===1&&regions()[0]===region).toBe(true);expect(region.textContent).toContain("could not be loaded");
 });
 
-test('provider recovery is visible, announced, and offers the existing AI settings route', async () => {
+test('provider recovery is visible, announced, and offers the AI model page', async () => {
   setTurn({state:'failed',error:{code:'provider_auth',message:'The AI provider did not accept its credentials. Reconnect it before trying again.'}});
   await render();
   expect(host.querySelector('.brief-message-notice[data-error]')?.textContent).toContain('credentials');
@@ -174,7 +174,7 @@ test('provider recovery is visible, announced, and offers the existing AI settin
   expect(settings?.textContent).toBe('Open AI settings');
   const href = new URL(settings!.getAttribute('href')!);
   expect([href.searchParams.get('brief'), href.searchParams.get('briefMaintenance'), href.searchParams.get('settingsTab'), href.hash])
-    .toEqual(['0', '1', 'llm', '#/_room_settings']);
+    .toEqual([null, null, null, '#/brief/ai']);
   expect(host.querySelector('.brief-reply-prose')).not.toBeNull();
 });
 
@@ -207,9 +207,9 @@ test('hosted failures link to where they are fixed, and a restriction or policy 
   };
   expect(await link('provider_restricted')).toBeNull();
   expect(await link('provider_content_policy')).toBeNull();
-  expect(await link('provider_quota_exhausted')).toEqual({ label: 'Open usage', tab: null, hash: '#/_room_usage' });
-  expect(await link('provider_plan_inactive')).toEqual({ label: 'Open billing', tab: 'billing', hash: '#/_room_settings' });
+  expect(await link('provider_quota_exhausted')).toEqual({ label: 'Open usage', tab: null, hash: '#/brief/ai' });
+  expect(await link('provider_plan_inactive')).toEqual({ label: 'Open billing', tab: null, hash: '#/brief/billing' });
   expect(host.querySelector('.brief-message-notice[data-error]')?.textContent).toContain('Detail for provider_plan_inactive.');
-  expect(await link('provider_auth')).toEqual({ label: 'Open AI settings', tab: 'llm', hash: '#/_room_settings' });
+  expect(await link('provider_auth')).toEqual({ label: 'Open AI settings', tab: null, hash: '#/brief/ai' });
   expect(await link('provider_network')).toBeNull();
 });

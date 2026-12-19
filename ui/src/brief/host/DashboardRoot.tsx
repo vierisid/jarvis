@@ -20,7 +20,7 @@ import { ConnectionLostBanner, useConnectionLost } from './ConnectionLost';
 import { createDashboardOwner, readHost, type DashboardOwner, type HostDescriptor } from './owner';
 import { createHostTransport } from './http';
 import { useBriefProjection } from '../reconciliation/react';
-import { UNKNOWN_NAVIGATION, planFromBilling } from '../shell/navigation/model';
+import { AGENT_ROOM, UNKNOWN_NAVIGATION, planFromBilling } from '../shell/navigation/model';
 import { useBilling } from '../../v2/billing/useBilling';
 import type { BriefRoute, BriefShellPort } from '../contracts';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
@@ -46,6 +46,7 @@ import { LiveDataProvider } from '../../v2/shell/LiveDataContext';
 import type { RoomKey } from '../../v2/router';
 import { InputHost, manualRunInput } from './InputDialog';
 import './host.css';
+import { BackForwardContext, useBackForward } from '../shell/navigation/BackForward';
 import { resolveHostedEntry, useHostedEntry } from './hosted-entry';
 
 /** A distinct local bundle supplies integration=true. URL/storage never supply it. */
@@ -166,7 +167,7 @@ function OwnedDashboard({ descriptor, route, retained, integration, legacy, inst
     return () => window.clearInterval(timer);
   }, [ended, host]);
   if (revoked) return <main className="brief-root brief-foundation"><h1>Reconnect to your workspace</h1><p>Your session, workspace or dashboard setting changed. Reload to continue, signing in again if asked.</p><button onClick={() => window.location.reload()}>Reload</button></main>;
-  const content = (result: ReactNode | null = null) => <BriefConversationProvider enabled chatVisible={open} client={host.chat} reconciliation={host.reconciliation}>
+  const content = (result: ReactNode | null = null) => <BriefConversationProvider enabled chatVisible={open || (!result && route.room === AGENT_ROOM)} client={host.chat} reconciliation={host.reconciliation}>
     <Workspace host={host} route={result && onboarding?.state().journey?.draft ? { room: 'workflow-draft', selection: onboarding.state().journey!.draft! } : route}
       retained={retained} open={open} setOpen={setOpen} reveal={reveal} shellRef={shell} message={message} sessionEnded={ended}
       beforeNavigate={result ? async () => {
@@ -183,9 +184,9 @@ function OwnedDashboard({ descriptor, route, retained, integration, legacy, inst
 }
 /** The session ended with edits unsaved: they stay on screen, and this says how to get them saved. */
 function SessionEndedBanner() {
-  return <aside className="brief-root brief-session-banner" role="alert">
+  return <aside className="brief-banner brief-session-banner" data-tone="bad" role="alert">
     <p><strong>Your session ended.</strong> Your edits are still on this page, and a copy is kept in this tab. Sign in again to save them: reload, then open Pillow again if asked.</p>
-    <button type="button" onClick={() => window.location.reload()}>Reload and sign in</button>
+    <button type="button" className="brief-act" onClick={() => window.location.reload()}>Reload and sign in</button>
   </aside>;
 }
 function Workspace({ host, route, retained, open, setOpen, reveal, shellRef, message, sessionEnded, children, beforeNavigate }: { host: DashboardOwner; route: BriefRoute; retained: RoomKey | null; open: boolean; setOpen(value: boolean): void; sessionEnded: boolean;
@@ -260,14 +261,23 @@ function Workspace({ host, route, retained, open, setOpen, reveal, shellRef, mes
     return { ...host.rooms, 'needs-you': { ...host.rooms['needs-you']!, Body: ({ shell }: { shell: BriefShellPort }) => <><Body shell={shell} />{latest.current}</> } };
   }, [host]);
   const RetainedBody = retained ? getRoomBody(retained) : null;
-  return <StoredNoticesContext.Provider value={storedNotices}><EmergencyStatusContext.Provider value={emergency}><HumanInputsContext.Provider value={{ pending: humanPending }}><NeedsYouContext.Provider value={{ count: needsCount, settled: settledCount, lost, others: others.rows, failed: others.failed, reload: others.reload, clear: others.clear, inbox }}><RoomActionBridge requests={owner.roomActionRequests} ack={owner.ackRoomActionRequests}
+  // Back and forward move between pages and agents alike. The first agent of a load is always Pillow, so whoever was open last time does not count.
+  const agentId = owner.current?.conversation.agentId ?? null, started = useRef(false);
+  const atAgents = route.room === AGENT_ROOM;
+  if (atAgents ? agentId === 'pillow' : true) started.current = true;
+  const place = retained || children || (atAgents && (!agentId || !started.current)) ? null
+    : atAgents ? { key: `agent:${agentId}`, route, agentId } : { key: JSON.stringify(route), route, agentId: null };
+  const backForward = useBackForward(place, async target => {
+    if (target.agentId && target.agentId !== agentId) await owner.client.openAgent(target.agentId);
+    if (JSON.stringify(target.route) !== JSON.stringify(route)) await host.navigation.open(() => ({ target: { kind: 'brief', route: target.route }, message: null }));
+  });
+  return <BackForwardContext.Provider value={children || retained ? null : backForward}><StoredNoticesContext.Provider value={storedNotices}><EmergencyStatusContext.Provider value={emergency}><HumanInputsContext.Provider value={{ pending: humanPending }}><NeedsYouContext.Provider value={{ count: needsCount, settled: settledCount, lost, others: others.rows, failed: others.failed, reload: others.reload, clear: others.clear, inbox }}><RoomActionBridge requests={owner.roomActionRequests} ack={owner.ackRoomActionRequests}
     forceIdle={() => {}} wsRef={owner.wsRef} beforeDispatch={async request => {
       if (!host.active()) return false;
       const result = await host.navigation.intent(request.room, true);
       return result.state === 'opened' && host.active();
-    }} />{/* Always mounted: a message put into a live region that already exists is announced; one that arrives with its element often is not. */}<p className="brief-host-notice" role="alert">{message}</p>
-    {!lost && !!humanPending && route.room !== 'needs-you' && <aside className="brief-human-banner" role="status">{humanPending} workflow {humanPending === 1 ? 'request needs' : 'requests need'} your attention. <button onClick={() => void host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'needs-you', selection: {} } }, message: null }))}>Open Needs you</button></aside>}
-    <BriefHost route={route} rooms={rooms} notice={<><StorageStatusBanner problem={storageProblem} />{sessionEnded ? <SessionEndedBanner /> : lost ? <ConnectionLostBanner retry={retryConnection} /> : <EmergencyStatusBanner state={!owner.isConnected && emergency === 'unavailable' ? 'loading' : emergency} open={() => host.navigation.navigate('emergency-controls')} />}</>} visibility={{ open, setOpen }} guardShell={base => { shellRef.current = base;
+    }} />{/* Always mounted: a message put into a live region that already exists is announced; one that arrives with its element often is not. */}<p className="brief-root brief-host-notice" role="alert">{message}</p>
+    <BriefHost route={route} rooms={rooms} notice={<><StorageStatusBanner problem={storageProblem} />{sessionEnded ? <SessionEndedBanner /> : lost ? <ConnectionLostBanner retry={retryConnection} /> : <EmergencyStatusBanner state={!owner.isConnected && emergency === 'unavailable' ? 'loading' : emergency} open={() => host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'authority', selection: {} } }, message: null }))} />}{!lost && !sessionEnded && !!humanPending && route.room !== 'needs-you' && <aside className="brief-banner brief-human-banner" data-tone="wait" role="status"><p><strong>{humanPending} workflow {humanPending === 1 ? 'request needs' : 'requests need'} your answer.</strong></p><button type="button" className="brief-act" onClick={() => void host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'needs-you', selection: {} } }, message: null }))}>Open Inbox</button></aside>}</>} visibility={{ open, setOpen }} guardShell={base => { shellRef.current = base;
       const guarded = host.guardShell(base);
       return beforeNavigate ? { ...guarded, navigate: next => { void beforeNavigate().then(ok => { if (ok) guarded.navigate(next); }); } } : guarded;
     }}
@@ -287,5 +297,5 @@ function Workspace({ host, route, retained, open, setOpen, reveal, shellRef, mes
     </BriefHost>
     {route.room !== 'needs-you' && toast.notice && <ReminderToast notice={toast.notice} onDismiss={() => { notices.markRead(toast.notice!.id); toast.hide(); }}
       onView={() => { toast.hide(); void host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'needs-you', selection: {} } }, message: null })); }} />}
-  </NeedsYouContext.Provider></HumanInputsContext.Provider></EmergencyStatusContext.Provider></StoredNoticesContext.Provider>;
+  </NeedsYouContext.Provider></HumanInputsContext.Provider></EmergencyStatusContext.Provider></StoredNoticesContext.Provider></BackForwardContext.Provider>;
 }

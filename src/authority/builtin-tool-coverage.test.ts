@@ -151,7 +151,7 @@ describe('daemon-registered tool Authority coverage', () => {
     'browser_press_key', 'browser_screenshot', 'browser_scroll', 'browser_snapshot',
     'browser_type', 'browser_upload_file',
     'capture_screen', 'commitments', 'content_pipeline', 'create_document',
-    'delegate_task',
+    'custom_connector', 'delegate_task',
     'desktop_click', 'desktop_find_element', 'desktop_focus_window', 'desktop_launch_app',
     'desktop_list_windows', 'desktop_pointer', 'desktop_press_keys', 'desktop_screenshot',
     'desktop_snapshot', 'desktop_type',

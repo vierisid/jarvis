@@ -1,3 +1,5 @@
+import { History } from 'lucide-react';
+import { BriefTooltip } from '../components/controls';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { BriefConversation } from '../../../../src/brief/contracts';
 import type { BriefConversationClient } from '../chat/client';
@@ -43,16 +45,20 @@ export function ClosedChats({ client, openIds, busy }: {
     finally { lock.current = false; if (mounted.current) setPending(null); }
   }
   return <div className="brief-closed-chats">
-    <button type="button" ref={trigger} aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>Reopen a closed chat</button>
+    <BriefTooltip label="Reopen a closed chat" disabled={expanded}>
+      <button type="button" className="brief-closed-chats-trigger" ref={trigger} aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(value => !value)}>
+        <History size={16} strokeWidth={1.6} aria-hidden="true" /><span className="brief-sr-only">Reopen a closed chat</span>
+      </button>
+    </BriefTooltip>
     {expanded && <section id={id} aria-label="Closed chats" aria-busy={loading}>
-      <p>Reopen a chat to continue where you left off.</p>
+      <p className="brief-page-note">Reopen a chat to continue where you left off.</p>
       <ul>{rows.map(row => <li key={row.conversationId}><button type="button" disabled={busy || pending !== null}
         aria-label={`Reopen ${row.title}`} onClick={() => void reopen(row.conversationId)}>
         <span>{row.title}</span><span>{pending === row.conversationId ? 'Opening…' : 'Reopen'}</span>
       </button></li>)}</ul>
-      <p role="status">{error || (loading ? 'Loading closed chats…' : !rows.length ? 'No closed chats.' : '')}</p>
-      {error && !pending && <button type="button" disabled={loading} onClick={() => void load(cursor)}>Reload closed chats</button>}
-      {cursor && !error && <button type="button" disabled={loading} onClick={() => void load(cursor)}>Load more</button>}
+      <p className="brief-page-note" data-error={error ? true : undefined} role="status">{error || (loading ? 'Loading closed chats…' : !rows.length ? 'No closed chats.' : '')}</p>
+      {error && !pending && <button type="button" className="brief-act" disabled={loading} onClick={() => void load(cursor)}>Reload closed chats</button>}
+      {cursor && !error && <button type="button" className="brief-act" disabled={loading} onClick={() => void load(cursor)}>Load more</button>}
     </section>}
   </div>;
 }

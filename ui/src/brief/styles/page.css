@@ -1,0 +1,118 @@
+/* One design for every page beside Agents: one column from the left edge, a small title, and rounded groups of rows.
+ * Pages use these classes and add only what is their own. */
+.brief-root .brief-page { width:100%; max-width:1200px; margin:0; padding:8px 0 48px; box-sizing:border-box; color:var(--brief-ink); font:400 var(--brief-text-body)/20px var(--brief-sans); }
+/* The bar on the frame names the page, so its own heading is for screen readers. A step inside a page still shows one. */
+.brief-root .brief-page-head { display:flex; align-items:center; gap:12px; margin:0; }
+.brief-root .brief-page-head:has(> :not(h1)), .brief-root .brief-page-head[data-titled="true"] { min-height:32px; margin:0 0 16px; }
+.brief-root .brief-page-head h1 { position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.brief-root .brief-page-head[data-titled="true"] h1 { position:static; flex:1; width:auto; height:auto; min-width:0; overflow:visible; clip-path:none; white-space:normal; font:500 var(--brief-text-title)/28px var(--brief-sans); letter-spacing:-.01em; color:var(--brief-ink); }
+/* Beside the second menu the frame names no page, so the heading does. */
+.brief-root .brief-workspace:is([data-settings="true"],[data-side-nav="true"]) .brief-page-head { min-height:32px; margin:0 0 16px; }
+.brief-root .brief-workspace:is([data-settings="true"],[data-side-nav="true"]) .brief-page-head h1 { position:static; flex:1; width:auto; height:auto; min-width:0; overflow:visible; clip-path:none; font:500 var(--brief-text-title)/28px var(--brief-sans); letter-spacing:-.01em; color:var(--brief-ink); }
+.brief-root .brief-page-head > .brief-page-actions { margin-left:auto; }
+.brief-root .brief-page-sub { margin:0 0 20px; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-page-actions { display:flex; align-items:center; gap:8px; flex:none; }
+/* Flat pages. A group is drawn by one hairline on the page's own ground, not as a card on it, and the main button is a light
+ * bordered button, not a black one. Every page takes the line and the main button from here: change these and they all follow. */
+.brief-root { --brief-page-line:color-mix(in srgb,var(--brief-ink) 11%,transparent); --brief-page-primary:var(--brief-card); --brief-page-primary-ink:var(--brief-ink); --brief-page-primary-over:color-mix(in srgb,var(--brief-ink) 5%,var(--brief-card)); --brief-page-primary-edge:color-mix(in srgb,var(--brief-ink) 20%,transparent); }
+/* Shared buttons inside a page take the same main button. A dialog over the page keeps its own. */
+.brief-root .brief-page { --brief-primary:var(--brief-page-primary); --brief-primary-ink:var(--brief-page-primary-ink); --brief-primary-hover:var(--brief-page-primary-over); --brief-primary-pressed:var(--brief-page-primary-over); }
+.brief-root .brief-page .brief-button--primary:not(:disabled) { box-shadow:inset 0 0 0 1px var(--brief-page-primary-edge); }
+/* A field keeps a faint ground of its own so it reads as a place to type. */
+.brief-root { --brief-page-card:var(--brief-card); --brief-page-field:color-mix(in srgb,var(--brief-ink) 4%,transparent); }
+:root[data-theme="dark"] .brief-root,:root .brief-root[data-brief-theme="dark"] { --brief-page-card:color-mix(in srgb,var(--brief-ink) 4%,transparent); --brief-page-field:color-mix(in srgb,var(--brief-ink) 6%,transparent); }
+:root .brief-root[data-brief-theme="light"] { --brief-page-card:var(--brief-card); --brief-page-field:color-mix(in srgb,var(--brief-ink) 4%,transparent); }
+/* A field inside a card needs its own ground, or it cannot be seen. */
+.brief-root .brief-page .brief-list .brief-field__surface :is(input,textarea):not(:disabled) { background:var(--brief-page-field); }
+/* Toolbar: 32px search and filters in one line. */
+.brief-root .brief-page-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
+.brief-root .brief-page-search { display:flex; align-items:center; gap:8px; flex:1; min-width:180px; height:32px; padding:0 10px; box-sizing:border-box; border-radius:var(--brief-corner-control); background:var(--brief-page-card); box-shadow:inset 0 0 0 1px var(--brief-page-line); color:var(--brief-tertiary); }
+.brief-root .brief-page-search input { flex:1; min-width:0; height:100%; padding:0; border:0; outline:0; background:transparent; color:var(--brief-ink); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-page-search:focus-within { box-shadow:0 0 0 2px var(--brief-focus); }
+/* Segments: All / Open / Done. */
+.brief-root .brief-page-tabs { display:inline-flex; gap:2px; margin:0; padding:0; }
+.brief-root .brief-page-tabs button { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; border:0; border-radius:var(--brief-corner-control); background:transparent; color:var(--brief-secondary); cursor:pointer; font:400 var(--brief-text-small)/18px var(--brief-sans); transition:background-color 120ms ease,color 120ms ease; }
+.brief-root .brief-page-tabs button:is([aria-pressed="true"],[aria-selected="true"],[aria-current="page"],[aria-current="true"]) { background:color-mix(in srgb,var(--brief-ink) 8%,transparent); color:var(--brief-ink); }
+/* A group: its title in ink, then rows inside one hairline outline with hairlines between them. */
+.brief-root .brief-group { margin:0 0 28px; }
+.brief-root .brief-group-label { display:flex; align-items:center; gap:8px; min-height:28px; margin:0 0 8px; padding:0 2px; color:var(--brief-ink); font:600 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .brief-group-label :is(h2,h3) { margin:0; font:inherit; color:inherit; }
+.brief-root .brief-group-label > :last-child:not(:first-child) { margin-left:auto; }
+/* A choice in a group's heading row (a period, a filter): the control alone, its name kept for screen readers. */
+.brief-root .brief-group-label .brief-field { flex:none; gap:0; font-weight:400; }
+.brief-root .brief-group-label .brief-field__label { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+.brief-root .brief-group-label .brief-field__feedback { display:none; }
+.brief-root .brief-list { margin:0; padding:0; overflow:hidden; list-style:none; border:1px solid var(--brief-page-line); border-radius:var(--brief-corner-box); background:transparent; }
+/* Written to outrank the row's own border reset, so a row that sits straight in the list still gets its line. */
+.brief-root .brief-list > :not(:first-child) { border-top:1px solid var(--brief-page-line); }
+.brief-root .brief-row { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:8px 12px; box-sizing:border-box; border:0; background:transparent; color:var(--brief-ink); text-align:left; font:400 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root :is(button,a).brief-row { cursor:pointer; text-decoration:none; transition:background-color 120ms ease; }
+/* A control inside a row: the row's title names it, so the control shows alone and compact, at one size on every page.
+   Its own name stays for screen readers; the line under it appears only when it has something to say. */
+.brief-root .brief-row .brief-field { gap:0; margin:0; }
+.brief-root .brief-row > .brief-field { flex:none; width:220px; max-width:100%; }
+.brief-root .brief-row .brief-field__label { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+.brief-root .brief-row .brief-field :is(select,input) { min-height:32px; height:32px; padding-block:0; border-radius:var(--brief-corner-control); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+/* A row that folds something open ("More", "Advanced"): a button row whose arrow turns when it is open. */
+.brief-root button.brief-row[data-fold] { cursor:pointer; }
+.brief-root button.brief-row[data-fold] > svg:last-child { transition:transform .15s ease; }
+.brief-root button.brief-row[data-fold][aria-expanded="true"] > svg:last-child { transform:rotate(180deg); }
+.brief-root .brief-row > svg { flex:none; width:16px; height:16px; color:var(--brief-tertiary); stroke-width:1.65; }
+.brief-root .brief-row-copy { display:grid; gap:1px; flex:1; min-width:0; }
+.brief-root .brief-row-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:500 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .brief-row-sub { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-row-meta { flex:none; color:var(--brief-tertiary); font:400 var(--brief-text-small)/18px var(--brief-sans); font-variant-numeric:tabular-nums; }
+/* State: a 6px dot and a word. Never a filled badge. */
+.brief-root .brief-state { display:inline-flex; align-items:center; gap:6px; flex:none; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-state::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--brief-tertiary); }
+.brief-root .brief-state[data-tone="good"]::before { background:var(--brief-success-text); }
+.brief-root .brief-state[data-tone="busy"]::before { background:var(--brief-running-text); }
+.brief-root .brief-state[data-tone="wait"]::before { background:var(--brief-progress-early); }
+.brief-root .brief-state[data-tone="bad"]::before { background:var(--brief-error-text); }
+/* Buttons: 28px. One primary at most per view; the rest are quiet. */
+.brief-root .brief-act { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:28px; padding:0 10px; border:0; border-radius:var(--brief-corner-control); background:color-mix(in srgb,var(--brief-ink) 6%,transparent); color:var(--brief-ink); cursor:pointer; white-space:nowrap; font:500 var(--brief-text-small)/18px var(--brief-sans); transition:background-color 120ms ease; }
+.brief-root .brief-act[data-kind="primary"] { background:var(--brief-page-primary); color:var(--brief-page-primary-ink); box-shadow:inset 0 0 0 1px var(--brief-page-primary-edge); }
+.brief-root .brief-act[data-kind="plain"] { background:transparent; color:var(--brief-secondary); }
+.brief-root .brief-act[data-kind="danger"] { background:transparent; color:var(--brief-error-text); }
+.brief-root .brief-act:disabled { opacity:.5; cursor:default; }
+.brief-root .brief-act svg { width:16px; height:16px; stroke-width:1.65; }
+/* Save bar: pinned to the foot of the page, from one edge of the panel to the other, while a change waits to be saved.
+ * A page that has one sets data-save-bar, so the bar is not held to the column the groups keep. */
+.brief-root .brief-page[data-save-bar] { max-width:none; }
+.brief-root .brief-page[data-save-bar] > :not(.brief-save-bar):not(form), .brief-root .brief-page[data-save-bar] > form > :not(.brief-save-bar) { max-width:1200px; }
+.brief-root .brief-save-bar { position:sticky; bottom:-32px; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:12px; margin:24px -24px -48px; padding:12px 96px 12px 24px; border-top:1px solid var(--brief-page-line); background:var(--brief-workspace-bg,var(--brief-canvas)); }
+.brief-root .brief-save-bar[hidden] { display:none; }
+.brief-root .brief-save-bar p { margin:0; min-width:0; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-save-bar > div:last-child { display:flex; flex:none; gap:8px; }
+@media (max-width:699px) { .brief-root .brief-save-bar { bottom:-12px; flex-direction:column; align-items:stretch; margin-inline:-16px; padding-inline:16px; } .brief-root .brief-save-bar > div:last-child { justify-content:flex-end; } }
+/* Nothing here yet: centred, two lines, at most one button. */
+.brief-root .brief-page-empty { display:grid; justify-items:center; gap:4px; padding:72px 24px; text-align:center; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-page-empty svg { width:20px; height:20px; margin-bottom:8px; color:var(--brief-tertiary); stroke-width:1.65; }
+.brief-root .brief-page-empty strong { color:var(--brief-ink); font:500 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .brief-page-empty .brief-act { margin-top:12px; }
+/* Loading, nothing here, and could not load all use the block above through PageState. A problem gets a red mark. */
+.brief-root .brief-page-empty[data-kind="error"] svg { color:var(--brief-error-text); }
+.brief-root .brief-page-empty > span { max-width:52ch; }
+/* A form field keeps a line under it for a hint or an error. On a page that line only takes room when it has something to say,
+   so fields sit evenly; no page hides it for itself. */
+.brief-root .brief-page .brief-field__feedback:not(:has(> span:not(:empty))) { display:none; }
+/* A message from Pillow itself above the page: one flat row, a dot for its tone, at most one button. Every banner uses this. */
+.brief-root .brief-banner { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; min-height:44px; margin:0 0 12px; padding:7px 8px 7px 14px; box-sizing:border-box; border:1px solid var(--brief-page-line); border-radius:var(--brief-corner-box); color:var(--brief-secondary); font:400 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .brief-banner::before { content:""; flex:none; width:6px; height:6px; border-radius:50%; background:var(--brief-tertiary); }
+.brief-root .brief-banner[data-tone="bad"]::before { background:var(--brief-error-text); }
+.brief-root .brief-banner[data-tone="wait"]::before { background:var(--brief-progress-early); }
+.brief-root .brief-banner > p { flex:1 1 260px; min-width:0; margin:0; overflow-wrap:anywhere; }
+.brief-root .brief-banner strong { color:var(--brief-ink); font-weight:500; }
+.brief-root .brief-banner > p[data-error] { flex-basis:100%; color:var(--brief-error-text); font-size:var(--brief-text-small); }
+/* A page that fills the panel to its edges has no margin of its own to lend the banner. */
+.brief-root .brief-workspace-content:has(> :is(.brief-workflow-canvas,.brief-workflow-runs,.brief-workflow-context)) > .brief-banner { margin:12px 24px; }
+.brief-root .brief-page-note { margin:0; padding:0 2px; color:var(--brief-tertiary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root :is(.brief-row,.brief-act,.brief-page-tabs button):focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; }
+@media (hover:hover) {
+  .brief-root :is(button,a).brief-row:hover { background:color-mix(in srgb,var(--brief-ink) 3%,transparent); }
+  .brief-root .brief-act:not(:disabled):hover { background:color-mix(in srgb,var(--brief-ink) 10%,transparent); }
+  .brief-root .brief-act[data-kind="primary"]:not(:disabled):hover { background:var(--brief-page-primary-over); }
+  .brief-root .brief-page-tabs button:hover { color:var(--brief-ink); }
+}
+@media (max-width:699px) { .brief-root .brief-row { flex-wrap:wrap; } }
+@media (prefers-reduced-motion:reduce) { .brief-root :is(.brief-row,.brief-act,.brief-page-tabs button) { transition:none; } }

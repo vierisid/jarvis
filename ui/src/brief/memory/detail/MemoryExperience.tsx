@@ -13,7 +13,7 @@ import {
 } from "../stream/MemoryStreamRoom";
 import { MemoryDetailController } from "./controller";
 import { MemoryDetailRoom } from "./MemoryDetailRoom";
-import { BriefButton } from "../../components/controls";
+import { PageState } from "../../components/PageState";
 export interface MemoryExperienceBinding {
   stream: MemoryBinding;
   detail: MemoryDetailController;
@@ -211,6 +211,12 @@ function ConnectedExperience({
     detail.dirty = false;
     setRestoreReady(false);
   }, [restoreReady, reading, streamState, detail]);
+  // Leaving with the frame's back arrow or the menu returns to the row the person came from, as the page's own link did.
+  const wasReading = useRef(reading);
+  useLayoutEffect(() => {
+    if (wasReading.current && !reading && !detail.returnPending && !detail.unsaved()) detail.close();
+    wasReading.current = reading;
+  }, [reading, detail]);
   const open = (selected: string) => {
     if (!allowed || !root.current) return;
     // An edit kept from an earlier visit is never replaced silently by another fact.
@@ -266,16 +272,11 @@ function ConnectedExperience({
             }
           />
         ) : (
-          <section className="brief-memory-detail">
-            <h1 className="brief-type-room-title">Memory</h1>
-            <p role="status">Memory detail is unavailable here.</p>
-            <BriefButton
-              variant="text"
-              size="sm"
-              onClick={() => shell.navigate({ room: "memory", selection: {} })}
-            >
-              All memories
-            </BriefButton>
+          <section className="brief-page brief-memory-detail">
+            <header className="brief-page-head">
+              <h1>Memory</h1>
+            </header>
+            <PageState title="Memory detail is unavailable here." />
           </section>
         ))}
     </div>

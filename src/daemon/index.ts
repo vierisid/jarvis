@@ -1,4 +1,5 @@
 import { dropboxStatus } from "../integrations/dropbox-connection";
+import { closeConnectors } from '../connectors/client.ts';
 import { heldComposition } from '../awareness/history-guard.ts';
 import { registerNavigationCompatibility } from '../brief/registrations/navigation-compatibility';
 import { registerReconciliation } from '../brief/registrations/reconciliation';
@@ -149,7 +150,9 @@ import { SidecarManager, buildEnrollmentUrls } from "../sidecar/manager.ts";
 import { initNotchDemoGate } from "../notch/demo-gate.ts";
 import { initScriptedModelGate } from "../llm/scripted.ts";
 import { notchTurnNote } from "./notch-asks.ts";
-import { notchAgentRung } from "./notch-agents.ts";
+import { notchAgentRung, notchAgentWorkflows } from "./notch-agents.ts";
+import { BriefAgents } from "../brief/agents.ts";
+import { TurnMemories } from "../brief/turn-memories.ts";
 import { createNotch, notchApiRoutes, notchIsUp, notchRefreshWhere, notchShowing, notchSuggestionsNow, notchTurnsReady, setNotchAttachments, setNotchFinishSetup, setNotchSetWatching, startNotch, stopNotchFirst } from "./notch-wiring.ts";
 import { PeerSetup } from "../peers/setup.ts";
 import { resolveExternalOrigin } from "../util/external-origin.ts";
@@ -1369,6 +1372,8 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
     const learner = new AuthorityLearner(authorityConfig.learning?.suggest_threshold ?? 5);
     const emergencyController = new EmergencyController();
     asleepNow = () => emergencyController.getState() !== 'normal';
+    // Kill also ends the programs started for custom connectors, calls in flight included.
+    emergencyController.subscribe((state) => { if (state === 'killed') closeConnectors(); });
     emergencyController.subscribe(() => {
       const awarenessOn = (jarvisConfig.awareness as { enabled?: boolean } | undefined)?.enabled !== false;
       void pushObserverPause(pebbleBlindDeps, asleepPause(observerPause(awarenessOn, isDesktopEnabled())));
@@ -1912,19 +1917,29 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
     const briefRecommendations = new Recommendations(getDb(), briefDecisions,
       process.env.JARVIS_BRIEF_RECOMMENDATIONS === '1' ? nextActionPlanner() : null);
     const briefConversations = new BriefConversationProvider();
+    const namedAgentWorkflows = notchAgentWorkflows({ db: getDb(), workflowDeps: () => notchWorkflowDeps });
+    const briefAgents = new BriefAgents({ db: getDb(), conversations: briefConversations.repository,
+      look: namedAgentWorkflows.look, runs: namedAgentWorkflows.runs });
+    const briefTurnMemories = new TurnMemories(getDb(), briefConversations.repository, briefMemoryStream);
     const briefChatTransport = new BriefChatTransport({
       db: getDb(),
       runner: {
         ready: () => agentService.status() === 'running' && !activeTurns.isDraining,
         // A turn started on the notch is told so, in the per-turn part of
         // the prompt (notchTurnNote). Every other turn gets nothing, as before.
-        stream: input => agentService.streamMessage(input.text, 'websocket', notchTurnNote(), null, input.contextKey, input),
+        // A turn in a named agent's own chat is told whose chat it is.
+        stream: input => {
+          const agentNote = briefAgents.note(input.conversationId);
+          return agentService.streamMessage(input.text, 'websocket', [notchTurnNote(), agentNote].filter(Boolean).join('\n\n') || undefined,
+            null, input.contextKey, agentNote ? { ...input, agentNote } : input);
+        },
       },
       send: (client, message) => wsService.getServer().sendToClient(client, message),
       // No tts: a reply is shown, never spoken (the notch replaced the voice).
       // Which Telegram or Discord threads are a guest's, against the channel
       // owner as configured now (#1313 follow-up): their rows are framed. A
       // forward in the owner's own thread is framed on its own (holdsForward).
+      remembered: (conversationId, turnId) => briefTurnMemories.saved(conversationId, turnId),
       isGuestConversation: id => isChannelGuestThread(id, agentService.getConfig().channels),
     });
     // Instructions given on the notch run as turns of this same store. What
@@ -2024,6 +2039,8 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
       briefDecisionDocuments,
       briefRecommendations,
       briefConversations,
+      briefAgents,
+      briefTurnMemories,
       briefAttachments,
       briefWorkflowComposition,
       briefPreparedOpportunities,

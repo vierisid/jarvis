@@ -4,8 +4,8 @@
  * touches for an instruction is named in this one file.
  *
  * Nothing here is new behaviour. A typed or spoken instruction becomes the
- * same stored turn a dashboard message becomes, in a conversation of its own
- * called Notch. "Remember that..." becomes one fact through the same writer
+ * same stored turn a dashboard message becomes, in the same conversation:
+ * Pillow's one chat. "Remember that..." becomes one fact through the same writer
  * every other fact goes through.
  */
 import type { Database } from 'bun:sqlite';
@@ -37,16 +37,11 @@ import { NOTCH_TOLD_SOURCE, createNotchRemember } from '../notch/remember.ts';
 import type { NotchScriptDeps } from '../notch/script.ts';
 import type { NotchTalkPort } from '../notch/talk.ts';
 import { ConversationRequestError } from '../vault/conversation-lifecycle.ts';
-import { addMessage, getOrCreateConversation } from '../vault/conversations.ts';
 import { createEntity, findEntities, getEntity, listEntityNames } from '../vault/entities.ts';
 import { createFact, getFact } from '../vault/facts.ts';
 import { USER_PROFILE_VAULT_SOURCE } from '../vault/user-profile.ts';
 import { matchEntityByName } from './room-action-targets.ts';
 import { effectiveSttForBinding, usejarvisVoiceCredentials } from './usejarvis-ai.ts';
-
-/** The channel of the notch's conversation, and the name the dashboard lists it under. */
-export const NOTCH_CHANNEL = 'notch';
-export const NOTCH_CONVERSATION_LABEL = 'Notch';
 
 export const NOTCH_UNDERSTAND_SYSTEM = [
   'Say in one short sentence what the person is asking for.',
@@ -252,29 +247,8 @@ export interface NotchAskOptions {
   transport(): BriefChatTransport | null;
 }
 
-/** Notch conversations this process has opened as a chat. */
-const opened = new Set<string>();
-
-/** The notch's conversation: the newest one that is still warm, or a new one, shown as an open chat. */
-function notchConversation(transport: BriefChatTransport): string {
-  const conversation = getOrCreateConversation(NOTCH_CHANNEL, { label: NOTCH_CONVERSATION_LABEL });
-  const id = conversation.id;
-  // A new one (after four quiet hours) is opened as a chat, once, so a
-  // dashboard that is up sees its turns as they run, and the one before it is
-  // closed: there is one Notch chat open, not one more every few hours. If the
-  // owner closes it, it stays closed.
-  if (conversation.message_count === 0 && !opened.has(id)) {
-    opened.add(id);
-    try {
-      for (const old of transport.repository.db.query<{ id: string }, [string, string]>(
-        'SELECT id FROM conversations WHERE channel = ? AND id != ?').all(NOTCH_CHANNEL, id)) {
-        try { transport.repository.conversations.setOpen(old.id, false); } catch { /* already closed, or gone */ }
-      }
-      transport.repository.conversations.setOpen(id, true);
-    } catch { /* too many open chats: it stays in Closed chats */ }
-  }
-  return id;
-}
+/** Where the notch talks: Pillow's one conversation, the same one the dashboard shows. */
+const notchConversation = (transport: BriefChatTransport): string => transport.repository.conversations.pillowConversation();
 
 /** What is said when the files of an instruction could not be kept with it. */
 function notKept(error: unknown): NotchFilesNotKept {
@@ -284,7 +258,7 @@ function notKept(error: unknown): NotchFilesNotKept {
   if (error instanceof ConversationRequestError && !/reopen the conversation/i.test(error.message)) {
     return new NotchFilesNotKept(`${error.message.replace(/\.$/, '')}. Nothing was asked.`);
   }
-  return new NotchFilesNotKept('I could not keep it with the question, so nothing was asked. The Notch chat in the dashboard may be closed.');
+  return new NotchFilesNotKept('I could not keep it with the question, so nothing was asked. My chat in the dashboard may be closed.');
 }
 
 function turnDoor(transport: BriefChatTransport, db: Database, attachments: () => BriefAttachmentProvider | null): NotchTurnDoor {
@@ -303,8 +277,8 @@ function turnDoor(transport: BriefChatTransport, db: Database, attachments: () =
       if (!files?.length) { transport.submit(rest); return; }
       // What was circled on the screen, or a file that was dropped: kept as the
       // turn's attachments, which is where the model reads a file as outside
-      // content. A chat has to be open to hold files, so the Notch chat is
-      // opened again if the owner had closed it.
+      // content. A chat has to be open to hold files, so Pillow's chat
+      // is opened again if it had been closed.
       const provider = attachments();
       if (!provider) throw notKept(null);
       try { transport.repository.conversations.setOpen(turn.conversationId, true); } catch { /* the upload below says so */ }
@@ -336,7 +310,7 @@ function turnDoor(transport: BriefChatTransport, db: Database, attachments: () =
     // carrying the turn with it after the turn is over: it would keep the
     // turn's standing, such as opening an app without asking.
     onEvent: (listener) => transport.onEvent((event) => outsideBriefTurn(() => listener(event))),
-    mark(turn, text) { addMessage(turn.conversationId, { role: 'assistant', content: text }); },
+    mark(turn, text) { transport.write(turn.conversationId, [{ role: 'assistant', content: text }]); },
     turnsInHistory: (conversationId) => transport.repository.turnsInHistory(conversationId),
     look(turn) {
       let stored;
@@ -486,13 +460,11 @@ export function notchAskDeps(options: NotchAskOptions): NonNullable<NotchRealDep
     async remember(what, sentence, askId, confirm) {
       const result = await write(what, sentence, askId, confirm);
       if (result.ok) {
-        // One history: it is in the notch's chat too, where the next turn reads it.
+        // One history: it is in Pillow's chat too, where the next turn reads it.
         try {
           const transport = options.transport();
           if (transport) {
-            const conversationId = notchConversation(transport);
-            addMessage(conversationId, { role: 'user', content: sentence });
-            addMessage(conversationId, { role: 'assistant', content: result.said });
+            transport.write(notchConversation(transport), [{ role: 'user', content: sentence }, { role: 'assistant', content: result.said }]);
           }
         } catch (error) {
           console.warn('[notch] a remembered fact could not be added to the chat:', error instanceof Error ? error.message : error);

@@ -1,5 +1,6 @@
 import React from "react";
 import type { BriefShellPort } from "../../contracts";
+import { PageName } from "../../shell/navigation/header-slot";
 import "./header.css";
 /** Same native elements and bounds in Canvas/Runs; Context can reuse this in D-20.
  * Switching views is an immediate room navigation: a document-wide View Transition
@@ -12,6 +13,7 @@ export function WorkflowViewHeader({
   title,
   runAction,
   disabled = false,
+  status,
   children,
 }: {
   shell: BriefShellPort;
@@ -21,6 +23,8 @@ export function WorkflowViewHeader({
   title: React.ReactNode;
   runAction: React.ReactNode;
   disabled?: boolean;
+  /** A short state beside the actions, for example "On". */
+  status?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   function navigate(room: "workflow" | "workflow-runs" | "workflow-context") {
@@ -36,12 +40,11 @@ export function WorkflowViewHeader({
   ] as const;
   return (
     <header className="brief-canvas-header brief-workflow-view-header">
-      <div className="brief-canvas-heading">
+      <PageName><div className="brief-canvas-heading">
         <div className="brief-canvas-name">{title}</div>
-        {runAction}
-      </div>
+      </div></PageName>
       <nav
-        className="brief-workflow-view-tabs"
+        className="brief-page-tabs brief-workflow-view-tabs"
         aria-label="Workflow views"
         data-active={active}
       >
@@ -59,8 +62,8 @@ export function WorkflowViewHeader({
             {tab.label}
           </button>
         ))}
-        <span className="brief-workflow-view-underline" aria-hidden="true" />
       </nav>
+      <div className="brief-workflow-view-actions">{status}{runAction}</div>
       {children}
     </header>
   );

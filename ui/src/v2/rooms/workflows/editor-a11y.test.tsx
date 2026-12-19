@@ -75,7 +75,7 @@ test('a radio group is not inside a label and carries its own name', async () =>
 
 test('the leave-page notice is a live region that is always mounted', () => {
   const root = readFileSync(new URL('../../../brief/host/DashboardRoot.tsx', import.meta.url), 'utf8');
-  expect(root).toMatch(/<p className="brief-host-notice" role="alert">\{message\}<\/p>/);
+  expect(root).toMatch(/<p className="brief-root brief-host-notice" role="alert">\{message\}<\/p>/);
 });
 
 // Top-level rules (selector -> body), in file order, with the @container
@@ -96,17 +96,17 @@ function cssRules(css: string) {
   return rules;
 }
 
-test('at phone width the settings are a bottom sheet and the zoom buttons stack at the edge', () => {
+test('at phone width the settings are a bottom sheet and the two canvas bars leave each other room', () => {
   const css = readFileSync(new URL('../../../brief/workflows/canvas/canvas.css', import.meta.url), 'utf8');
   const rules = cssRules(css);
   const phone = rules.filter((r) => r.at === '@container brief-work (max-width: 650px)');
   const body = (selector: string) => phone.filter((r) => r.selector === selector).map((r) => r.body).join(' ');
   expect(body('.brief-root .brief-workflow-canvas .wf-popover--inline')).toMatch(/position:\s*fixed[^]*bottom:\s*0/);
-  expect(body('.brief-root .brief-workflow-canvas .react-flow__controls')).toMatch(/flex-direction:\s*column/);
+  expect(body('.brief-root .brief-workflow-canvas .wf-bar__zoom')).toMatch(/display:\s*none/);
   // An unconditional rule later in the file has the same weight and would win.
-  const column = rules.findIndex((r) => phone.includes(r) && r.selector === '.brief-root .brief-workflow-canvas .react-flow__controls');
-  const laterRow = rules.slice(column + 1).filter((r) => r.at === null && r.selector === '.brief-root .brief-workflow-canvas .react-flow__controls' && /flex-direction/.test(r.body));
-  expect(laterRow).toEqual([]);
+  const hidden = rules.findIndex((r) => phone.includes(r) && r.selector === '.brief-root .brief-workflow-canvas .wf-bar__zoom');
+  const laterShown = rules.slice(hidden + 1).filter((r) => r.at === null && r.selector === '.brief-root .brief-workflow-canvas .wf-bar__zoom' && /display/.test(r.body));
+  expect(laterShown).toEqual([]);
 });
 
 test('at phone width the header scrolls with the canvas, so a tall setup panel never hides the canvas or its own controls', () => {

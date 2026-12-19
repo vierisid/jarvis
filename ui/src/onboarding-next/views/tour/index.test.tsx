@@ -111,7 +111,7 @@ test("skip is distinct from completion and never marks onboarding done", async (
   expect(intents).toEqual([{ sessionId: "tour-1", revision: 0, from: "goals", action: "skip" }]); expect(effects).toBe(0);
 });
 test("last step emits a Pebble handoff, not completion or a chat mutation", async () => {
-  await mount({ stepId: "pebble" }); await click("Open Pebble");
+  await mount({ stepId: "pebble" }); await click("Open Agents");
   expect(intents).toEqual([{ sessionId: "tour-1", revision: 0, from: "pebble", action: "open-pebble" }]); expect(effects).toBe(0);
 });
 test.each(["light", "dark"] as const)("theme %s and both sidebar states retain step and focus", async theme => {

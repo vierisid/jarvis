@@ -95,6 +95,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### App logos (`ui/public/app-icons`)
+
+The logos shown beside each app in Connections are reduced copies of the ones the Activepieces pieces refer to, made by `bun run sync:piece-icons`. The names and logos are trademarks of their owners and only identify the app a person can connect. They are not covered by the licenses in this file, and showing one does not mean its owner endorses Pillow.
+
 ---
 
 ## Unicode confusables data (UTS #39)

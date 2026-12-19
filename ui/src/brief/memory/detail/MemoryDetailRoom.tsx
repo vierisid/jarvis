@@ -4,19 +4,34 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ArrowLeft } from "lucide-react";
-import { isSingleValued } from "../../../../../src/vault/fact-policy";
-import { BriefButton, BriefTextarea } from "../../components/controls";
 import {
-  BRIEF_MOTION,
-  BRIEF_EASE_OUT,
+  BadgeCheck,
+  ChevronRight,
+  Clock,
+  FileText,
+  History,
+  MessageSquare,
+  Play,
+  Sparkles,
+} from "lucide-react";
+import { isSingleValued } from "../../../../../src/vault/fact-policy";
+import { BriefTextarea } from "../../components/controls";
+import {
   useBriefReducedMotion,
 } from "../../motion";
-import { usageLabel } from "../stream/model";
+import {
+  basisWords,
+  sourceWords,
+  usageLabel,
+  validityWords,
+} from "../stream/model";
 import { MemoryDetailController } from "./controller";
 import "./detail.css";
 const date = (at: number | null) =>
-  at === null ? "Not recorded" : new Date(at).toLocaleString();
+  at === null ? "Not recorded" : new Date(at).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
 export function MemoryDetailRoom({
   controller,
   onBack,
@@ -86,55 +101,25 @@ export function MemoryDetailRoom({
     )
       return;
     animated.current = data.item.factId;
-    const start = origin.sentence;
     delete origin.sentence;
-    if (reduced || typeof node.animate !== "function" || !start) return;
-    const rect = node.getBoundingClientRect();
-    // Carry the sentence position, never scale text. The canonical read must settle first.
-    const animation = node.animate(
-      [
-        {
-          transform: `translate(${start.left - rect.left}px, ${start.top - rect.top}px)`,
-        },
-        { transform: "translate(0px, 0px)" },
-      ],
-      { duration: BRIEF_MOTION.transfer.enter, easing: BRIEF_EASE_OUT },
-    );
-    void animation.finished.catch(() => {});
-    return () => animation.cancel();
   }, [data?.item.factId, reduced, controller]);
   const locked = phase === "pending";
   const editable =
     !!data?.item.permissions.canCorrect && data.item.status !== "superseded";
   return (
     <section
-      className="brief-memory-detail"
+      className="brief-page brief-memory-detail"
       aria-labelledby="brief-memory-detail-title"
       aria-busy={locked || read.state === "loading"}
     >
       <h1
         id="brief-memory-detail-title"
-        className="brief-type-room-title"
+        className="brief-sr-only brief-memory-detail-title"
         tabIndex={-1}
         ref={heading}
       >
         Memory
       </h1>
-      <BriefButton
-        variant="text"
-        size="sm"
-        icon={<ArrowLeft size={14} aria-hidden="true" />}
-        disabled={phase === "pending"}
-        onClick={() => {
-          if (controller.canLeave()) onBack();
-          else
-            panelRef.current
-              ?.querySelector<HTMLElement>("textarea")
-              ?.focus({ preventScroll: true });
-        }}
-      >
-        All memories
-      </BriefButton>
       <div
         className="brief-memory-detail-assertion"
         ref={assertion}
@@ -152,16 +137,17 @@ export function MemoryDetailRoom({
               {data.item.sentence}
             </h2>
             <p className="brief-memory-detail-qualification">
-              {data.item.basis} · {data.item.status}
-              {data.item.scope && ` · Scope: ${data.item.scope}`}
+              {[
+                basisWords(data.item.basis),
+                data.item.status === "contested" && "Contested",
+                data.item.status === "superseded" && "Earlier value",
+                data.fact.is_private === 1 && "Private",
+                data.item.scope && `For ${data.item.scope}`,
+                validityWords(data.item.validity),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
-            {(data.item.validity.from !== null ||
-              data.item.validity.to !== null) && (
-              <p className="brief-memory-detail-qualification">
-                Valid from {date(data.item.validity.from)} · until{" "}
-                {date(data.item.validity.to)}
-              </p>
-            )}
           </>
         ) : (
           <div className="brief-memory-detail-unavailable" role="status">
@@ -183,27 +169,30 @@ export function MemoryDetailRoom({
           panel ? { minHeight: editGeometry.actions || undefined } : undefined
         }
       >
-        <BriefButton
-          variant="secondary"
+        <button
+              type="button"
+              className="brief-act"
           disabled={!editable || !!panel}
           onClick={() => controller.begin("correct")}
         >
           Edit memory
-        </BriefButton>
+        </button>
         {data &&
           (data.item.basis !== "confirmed" ||
             data.item.status === "contested") && (
-            <BriefButton
-              variant="text"
+            <button
+              type="button"
+              className="brief-act"
               disabled={!editable || !!panel}
               onClick={() => controller.begin("confirm")}
             >
               Confirm fact
-            </BriefButton>
+            </button>
           )}
         {data && data.item.status !== "superseded" && (
-          <BriefButton
-            variant="text"
+          <button
+              type="button"
+              className="brief-act"
             disabled={locked || !!panel}
             aria-describedby="brief-memory-private-note"
             onClick={() => void controller.togglePrivate()}
@@ -211,17 +200,18 @@ export function MemoryDetailRoom({
             {data.fact.is_private === 1
               ? "Allow in AI context"
               : "Keep private"}
-          </BriefButton>
+          </button>
         )}
         {data?.item.supersededBy && (
-          <BriefButton
-            variant="text"
+          <button
+              type="button"
+              className="brief-act"
             onClick={() => {
               if (controller.canLeave()) onInspect(data.item.supersededBy!);
             }}
           >
             View current value
-          </BriefButton>
+          </button>
         )}
       </div>
       {data && data.item.status !== "superseded" && (
@@ -267,10 +257,10 @@ export function MemoryDetailRoom({
             >
               {data ? (
                 <>
-                  Recorded property: {data.fact.predicate}.{" "}
+                  About: {data.fact.predicate.replace(/[_-]+/g, " ")}.{" "}
                   {isSingleValued(data.fact.predicate)
                     ? "Confirming this value replaces competing values in the same scope and period."
-                    : "Other assertions and scopes are kept."}
+                    : "Other facts are kept."}
                 </>
               ) : (
                 "\u00a0"
@@ -301,129 +291,200 @@ export function MemoryDetailRoom({
               }
             />
             <div className="brief-memory-detail-actions">
-              <BriefButton
+              <button className="brief-act"
                 type="submit"
-                state={phase === "pending" ? "pending" : "idle"}
+                aria-busy={phase === "pending"}
+                data-kind="primary"
                 disabled={!editable || locked || phase === "unknown"}
               >
                 Save confirmed value
-              </BriefButton>
-              <BriefButton
-                variant="secondary"
+              </button>
+              <button
+              type="button"
+              className="brief-act"
                 disabled={locked || phase === "unknown"}
                 onClick={() => controller.cancelPanel()}
               >
                 Cancel
-              </BriefButton>
+              </button>
             </div>
           </form>
         </div>
       )}
       {read.state !== "loading" && read.state !== "ready" && (
-        <BriefButton disabled={locked} onClick={() => void controller.reload()}>
+        <button type="button" className="brief-act" disabled={locked} onClick={() => void controller.reload()}>
           Reload current fact
-        </BriefButton>
+        </button>
       )}
       {data && (
         <div className="brief-memory-detail-context">
-          <section aria-labelledby="memory-source-heading">
-            <h3 id="memory-source-heading">Where it came from</h3>
-            {data.fact.evidence.length ? (
-              data.fact.evidence.map((evidence) => (
-                <div className="brief-memory-evidence" key={evidence.id}>
-                  <p>
-                    {evidence.source || "Source not recorded"} ·{" "}
-                    {evidence.basis}
-                  </p>
-                  {evidence.quote && <blockquote>{evidence.quote}</blockquote>}
-                  <small>{date(evidence.recorded_at)}</small>
-                  {evidence.source_ref && (
-                    <details>
-                      <summary>Source reference</summary>
-                      <p>{evidence.source_ref}</p>
-                    </details>
+          <section className="brief-group" aria-labelledby="memory-source-heading">
+            <h3 className="brief-group-label" id="memory-source-heading">
+              Where it came from
+            </h3>
+            <ul className="brief-list">
+              {data.fact.evidence.length ? (
+                data.fact.evidence.map((evidence) => (
+                  <li className="brief-row" key={evidence.id}>
+                    <FileText aria-hidden="true" />
+                    <div className="brief-row-copy">
+                      <span className="brief-row-title">
+                        {evidence.source
+                          ? sourceWords(evidence.source)
+                          : "Source not recorded"}
+                      </span>
+                      <span className="brief-row-sub">
+                        {basisWords(evidence.basis)}
+                      </span>
+                      {evidence.quote && (
+                        <blockquote>{evidence.quote}</blockquote>
+                      )}
+                      {evidence.source_ref && (
+                        <details>
+                          <summary>Source reference</summary>
+                          <p>{evidence.source_ref}</p>
+                        </details>
+                      )}
+                    </div>
+                    <span className="brief-row-meta">
+                      {date(evidence.recorded_at)}
+                    </span>
+                  </li>
+                ))
+              ) : (
+                <li className="brief-row">
+                  <FileText aria-hidden="true" />
+                  <span className="brief-row-sub">No source is recorded.</span>
+                </li>
+              )}
+            </ul>
+          </section>
+          <section className="brief-group" aria-labelledby="memory-use-heading">
+            <h3 className="brief-group-label" id="memory-use-heading">
+              Where it helps
+            </h3>
+            <ul className="brief-list">
+              <li className="brief-row">
+                <Sparkles aria-hidden="true" />
+                <span className="brief-row-copy">{usageLabel(data.item)}</span>
+              </li>
+              {data.item.uses?.map((use) => (
+                <li className="brief-row" key={use.useId}>
+                  {use.runId ? (
+                    <Play aria-hidden="true" />
+                  ) : (
+                    <MessageSquare aria-hidden="true" />
                   )}
-                </div>
-              ))
-            ) : (
-              <p>No source evidence is recorded.</p>
-            )}
+                  <div className="brief-row-copy">
+                    <span className="brief-row-title">
+                      {use.runId
+                        ? `Run ${use.runId}`
+                        : use.turn
+                          ? `Conversation ${use.turn.conversationId}`
+                          : "Place not recorded"}
+                    </span>
+                    <span className="brief-row-sub">
+                      {use.stage === "selected"
+                        ? "Considered, but not sent to the AI"
+                        : "Sent to the AI"}
+                    </span>
+                  </div>
+                  <span className="brief-row-meta">{date(use.at)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="brief-page-note">
+              This shows when the memory was sent to the AI. It does not mean
+              the AI relied on it, and older use may be missing.
+            </p>
           </section>
-          <section aria-labelledby="memory-use-heading">
-            <h3 id="memory-use-heading">Where it helps</h3>
-            <p>{usageLabel(data.item)}</p>
-            {data.item.uses?.map((use) => (
-              <p className="brief-memory-use" key={use.useId}>
-                {use.runId
-                  ? `Run: ${use.runId}`
-                  : use.turn
-                    ? `Conversation: ${use.turn.conversationId}`
-                    : "Context identity not recorded"}{" "}
-                ·{" "}
-                {use.stage === "selected"
-                  ? "Selected only, not supplied"
-                  : "Recorded provider handoff"}{" "}
-                · {date(use.at)}
-              </p>
-            ))}
-            <small>
-              Retained handoffs show context supplied, not model reliance or
-              verified outcomes. Older and uninstrumented use may be missing.
-            </small>
-          </section>
-          <section aria-labelledby="memory-history-heading">
-            <h3 id="memory-history-heading">History</h3>
-            <p>Recorded {date(data.fact.created_at)}</p>
-            {data.fact.verified_at !== null && (
-              <p>Confirmed {date(data.fact.verified_at)}</p>
-            )}
-            <BriefButton
-              variant="text"
-              size="sm"
-              onClick={() => void controller.loadHistory()}
-              disabled={state.history.state === "loading"}
-            >
-              Show earlier values
-            </BriefButton>
-            {state.history.state === "loading" && (
-              <p role="status">Loading earlier values…</p>
-            )}
-            {"reason" in state.history && (
-              <p role="status">{state.history.reason}</p>
-            )}
-            {state.history.state === "ready" && (
-              <>
-                <p className="brief-memory-detail-note">
-                  Linked correction history; not a complete log of every
-                  confirmation.
-                </p>
-                {state.history.items
+          <section
+            className="brief-group"
+            aria-labelledby="memory-history-heading"
+          >
+            <h3 className="brief-group-label" id="memory-history-heading">
+              History
+            </h3>
+            <ul className="brief-list">
+              <li className="brief-row">
+                <Clock aria-hidden="true" />
+                <span className="brief-row-copy">Recorded</span>
+                <span className="brief-row-meta">
+                  {date(data.fact.created_at)}
+                </span>
+              </li>
+              {data.fact.verified_at !== null && (
+                <li className="brief-row">
+                  <BadgeCheck aria-hidden="true" />
+                  <span className="brief-row-copy">Confirmed</span>
+                  <span className="brief-row-meta">
+                    {date(data.fact.verified_at)}
+                  </span>
+                </li>
+              )}
+              {state.history.state === "ready" &&
+                state.history.items
                   .filter((item) => item.factId !== data.item.factId)
                   .map((item) => (
-                    <article
-                      className="brief-memory-history-entry"
-                      key={item.factId}
-                    >
-                      <p>{item.sentence}</p>
-                      <small>
-                        {item.status} · {item.basis}
-                        {item.scope && ` · Scope: ${item.scope}`}
-                      </small>
-                      <BriefButton
-                        variant="text"
-                        size="sm"
+                    <li key={item.factId}>
+                      <button
+                        type="button"
+                        className="brief-row"
                         onClick={() => {
                           if (controller.canLeave()) onInspect(item.factId);
                         }}
                       >
-                        Inspect value
-                      </BriefButton>
-                    </article>
+                        <History aria-hidden="true" />
+                        <span className="brief-row-copy">
+                          <span className="brief-row-title">
+                            {item.sentence}
+                          </span>
+                          <span className="brief-row-sub">
+                            {[
+                              item.status === "superseded"
+                                ? "Earlier value"
+                                : item.status === "contested"
+                                  ? "Contested"
+                                  : "Current value",
+                              basisWords(item.basis),
+                              item.scope && `For ${item.scope}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </span>
+                        <ChevronRight aria-hidden="true" />
+                      </button>
+                    </li>
                   ))}
-                {state.history.items.length <= 1 && (
-                  <p>No earlier linked values.</p>
-                )}
-              </>
+              <li>
+                <button
+                  type="button"
+                  className="brief-row"
+                  onClick={() => void controller.loadHistory()}
+                  disabled={state.history.state === "loading"}
+                >
+                  <History aria-hidden="true" />
+                  <span className="brief-row-copy">Show earlier values</span>
+                </button>
+              </li>
+            </ul>
+            {state.history.state === "loading" && (
+              <p className="brief-page-note" role="status">
+                Loading earlier values…
+              </p>
+            )}
+            {"reason" in state.history && (
+              <p className="brief-page-note" role="status">
+                {state.history.reason}
+              </p>
+            )}
+            {state.history.state === "ready" && (
+              <p className="brief-page-note">
+                {state.history.items.length <= 1
+                  ? "No earlier linked values."
+                  : "Shows linked corrections, which may not be every confirmation."}
+              </p>
             )}
           </section>
         </div>

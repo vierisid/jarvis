@@ -1,12 +1,14 @@
-.brief-closed-chats { flex: 0 0 auto; min-width: 0; font-size: 13px; }
-.brief-closed-chats button { min-height: 44px; padding: 8px 12px; color: inherit; background: transparent; border: 1px solid transparent; border-radius: var(--brief-corner-control); cursor: pointer; font: inherit; }
-.brief-closed-chats button:hover { background: var(--brief-soft); }
-.brief-closed-chats button:focus-visible { outline: 2px solid var(--brief-focus); outline-offset: -2px; }
-.brief-closed-chats button:disabled { opacity: .5; cursor: default; }
-.brief-closed-chats section { max-height: min(28vh, 260px); overflow: auto; padding: 0 8px 8px; border-bottom: 1px solid var(--brief-rule); }
-.brief-closed-chats p { margin: 4px; }
-.brief-closed-chats p:empty { display: none; }
-.brief-closed-chats ul { margin: 0; padding: 0; list-style: none; }
-.brief-closed-chats li button { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 12px; }
-.brief-closed-chats li button span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.brief-closed-chats li button span:last-child { flex: 0 0 auto; }
+.brief-root .brief-closed-chats { position: relative; flex: 0 0 auto; min-width: 0; font: 400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-closed-chats .brief-closed-chats-trigger { display: grid; place-items: center; width: 32px; height: 32px; min-height: 32px; padding: 0; color: var(--brief-secondary); }
+.brief-root .brief-closed-chats button:not(.brief-act) { min-height: 32px; padding: 6px 12px; color: inherit; background: transparent; border: 1px solid transparent; border-radius: var(--brief-corner-control); cursor: pointer; font: inherit; }
+.brief-root .brief-closed-chats button:not(.brief-act):hover { background: var(--brief-soft); }
+.brief-root .brief-closed-chats button:focus-visible { outline: 2px solid var(--brief-focus); outline-offset: -2px; }
+.brief-root .brief-closed-chats button:disabled { opacity: .5; cursor: default; }
+.brief-root .brief-closed-chats section { position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: min(320px, 80vw); max-height: min(50vh, 360px); overflow: auto; padding: 8px; border: 1px solid var(--brief-menu-edge); border-radius: var(--brief-corner-menu); background: var(--brief-menu); box-shadow: 0 8px 24px var(--brief-menu-shadow); }
+.brief-root .brief-closed-chats p { margin: 4px; }
+.brief-root .brief-closed-chats p:empty { display: none; }
+.brief-root .brief-closed-chats .brief-page-note[data-error] { color: var(--brief-error-text); }
+.brief-root .brief-closed-chats ul { margin: 0; padding: 0; list-style: none; }
+.brief-root .brief-closed-chats li button { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 12px; }
+.brief-root .brief-closed-chats li button span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.brief-root .brief-closed-chats li button span:last-child { flex: 0 0 auto; }

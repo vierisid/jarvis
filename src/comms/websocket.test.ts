@@ -96,6 +96,28 @@ test('WebSocketServer - dashboard HTML is never cached by a reverse proxy', asyn
   }
 });
 
+test('WebSocketServer - app logos are served from Pillow and kept by the browser', async () => {
+  const publicDir = mkdtempSync(path.join(tmpdir(), 'jarvis-public-'));
+  const iconServer = new WebSocketServer(3145);
+  iconServer.setInsecureOpenAccess(true);
+  try {
+    await Bun.write(path.join(publicDir, 'app-icons', 'notion-0a1b2c3d.webp'), 'RIFF');
+    await Bun.write(path.join(publicDir, 'other.txt'), 'x');
+    iconServer.setPublicDir(publicDir);
+    iconServer.start();
+
+    const icon = await fetch('http://localhost:3145/app-icons/notion-0a1b2c3d.webp');
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get('content-type')).toContain('image/webp');
+    expect(icon.headers.get('cache-control')).toContain('immutable');
+    expect((await fetch('http://localhost:3145/other.txt')).headers.get('cache-control')).toBeNull();
+    expect((await fetch('http://localhost:3145/app-icons/missing.webp')).status).toBe(404);
+  } finally {
+    iconServer.stop();
+    rmSync(publicDir, { recursive: true, force: true });
+  }
+});
+
 test('WebSocketServer - WebSocket connection', async () => {
   let connectCalled = false;
   let disconnectCalled = false;

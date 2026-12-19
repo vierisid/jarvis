@@ -88,7 +88,7 @@ rule escapes that root.
   it replaced so the sidebar, opener and send-button crops still land on the mark), and
   `ui/src/components/brand/Pillow.tsx` (symbol, word and lockup for every other screen). Do not
   redraw the mark. On a dark ground the drop is citron with black eyes, on a light ground black
-  with citron eyes. The one main button on a page is citron (`--brief-primary`); nothing else is.
+  with citron eyes. The one main button on a page is ink on canvas, as in `styles/page.css`.
   Kept as Jarvis on purpose: the company's legal name, the "Hey Jarvis" wake phrase, every
   address, the `jarvis` command, and names inside the code.
 - `styles/figma-reference.json` records the extracted Figma values (Brief v6.1, UI-35 checkpoint).
@@ -413,6 +413,11 @@ a fixture owner (send, hold, stop, failing send/stop, offline and each status mo
 
 ## Attachment fan
 
+- The live message box has one attach button (`AttachButton`): it opens the computer's file window at once and the
+  file shows as a chip above the box. The fan below is used by the previews. Dictation (`chat/dictation`) uses the
+  browser's own speech recognition; the microphone button is hidden where the browser has none.
+- Panels are sized at their edge with `PanelEdge` (`components/panel-edge`). Widths are remembered per browser under
+  `brief.panel.*`. The navigation rail opens by a click on its edge or by dragging it; hovering never moves it.
 - `chat/attachment-fan/` renders the UI-19 Document / Image / Screenshot fan in the composer's
   `attachmentControl` slot. It owns no files, upload, preview, retry, removal or send admission.
   `bindAttachmentFan(owner, pickers, source)` captures the active conversation and workspace when it

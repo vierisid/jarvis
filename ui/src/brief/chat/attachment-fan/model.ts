@@ -66,3 +66,16 @@ export function fanAvailable(mode: "preview" | "live", binding?: AttachmentFanBi
   return !!binding && binding.source === (mode === "live" ? "live" : "fixture") && binding.enabled
     && !!binding.scopeId && !!binding.conversationId;
 }
+
+/** One button that goes straight to the computer's own file window. The chosen file says whether it is an image or a document. */
+export interface AttachmentPicker { enabled: boolean; reason?: string; attach(signal: AbortSignal): Promise<AttachmentResult> }
+export const fileKind = (file: Pick<File, "name" | "type">): "document" | "image" =>
+  file.type.startsWith("image/") || /\.(png|jpe?g)$/i.test(file.name) ? "image" : "document";
+export function bindAttachmentPicker(owner: AttachmentOwner, pick: (signal: AbortSignal) => Promise<File | null>): AttachmentPicker {
+  let chosen: File | null = null;
+  const fan = bindAttachmentFan(owner, { file: async () => chosen, screenshot: async () => null, screenshotAvailability: { available: false } }, "live");
+  return { enabled: fan.enabled, reason: fan.reason, async attach(signal) {
+    chosen = await pick(signal);
+    return chosen && !signal.aborted ? fan.choose(fileKind(chosen), signal) : "cancelled";
+  } };
+}

@@ -1,5 +1,6 @@
 import type { BriefCapabilities } from './capabilities.ts';
 import type { BriefConversationProvider } from './conversations.ts';
+import type { TurnMemories } from './turn-memories.ts';
 import { ConversationRequestError, type ConversationRepository } from '../vault/conversation-lifecycle.ts';
 
 type RequestWithId = Request & { params: { id: string } };
@@ -40,7 +41,7 @@ function page(req: Request, history = false) {
 }
 
 /** Mounted under the existing panel-session gate. Closing touches only tab metadata. */
-export function createConversationRoutes(capabilities: BriefCapabilities, json: (body: unknown, status?: number) => Response, provider?: BriefConversationProvider) {
+export function createConversationRoutes(capabilities: BriefCapabilities, json: (body: unknown, status?: number) => Response, provider?: BriefConversationProvider, memories?: TurnMemories) {
   const response = (body: unknown, status = 200): Response => {
     const result = json(body, status);
     result.headers.set('Cache-Control', 'no-store');
@@ -96,6 +97,9 @@ export function createConversationRoutes(capabilities: BriefCapabilities, json: 
         if (typeof data.open !== 'boolean') throw new ConversationRequestError('Open must be a boolean');
         return response(repo.setOpen(req.params.id, data.open));
       }),
+    },
+    '/api/brief/conversations/:id/memories': {
+      GET: gated<RequestWithId>(req => memories ? response({ memories: memories.list(req.params.id) }) : response({ state: 'unsupported' }, 501)),
     },
     '/api/brief/conversations/:id/messages': {
       GET: gated<RequestWithId>((req, repo) => response(repo.messages(req.params.id, page(req)))),

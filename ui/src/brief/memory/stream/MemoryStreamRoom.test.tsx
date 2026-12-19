@@ -79,8 +79,8 @@ test("aligned control names, grouped dates, long readable row targets; no Add or
   expect(host.querySelectorAll(".brief-memory-row")).toHaveLength(6);
   expect(host.querySelector('[role="tablist"]')).toBeNull();
   expect(host.textContent).not.toContain("Add memory");
-  expect(host.textContent).toContain("Scope: work");
-  expect(host.textContent).toContain("Selected only · not supplied");
+  expect(host.textContent).toContain("For work");
+  expect(host.textContent).not.toContain("No retained use recorded");
 });
 test("filters survive all eight shell layouts and a host room remount", async () => {
   await render();
@@ -137,13 +137,15 @@ for (const example of [
     await render();
     expect(
       host.querySelectorAll(".brief-memory-filters .brief-field"),
-    ).toHaveLength(4);
+    ).toHaveLength(3);
+    expect(host.querySelector('input[type="search"]')).not.toBeNull();
     expect(host.querySelector(".brief-memory-results-line")).not.toBeNull();
     expect(host.querySelectorAll(".brief-memory-row")).toHaveLength(0);
     if (example !== "empty")
       expect(
-        host.querySelector(".brief-memory-results-line strong")?.textContent,
-      ).toBe("—");
+        host.querySelector(".brief-memory-results-line [role=status]")
+          ?.textContent,
+      ).toBe("");
   });
 test("empty search keeps applied filter and distinguishes it from an empty vault", async () => {
   await render();
@@ -211,8 +213,7 @@ test("clearing filters is a real control and does not remount the search field",
     await wait();
   });
   const clear = [...host.querySelectorAll("button")].find(
-    (button) =>
-      button.querySelector(".brief-button__label")?.textContent === "Clear",
+    (button) => button.textContent === "Clear",
   )!;
   await React.act(async () => {
     clear.click();
@@ -240,6 +241,23 @@ test("Source dropdown preserves canonical whitespace and keeps a selected value 
       (option) => option.value === `value:${source}`,
     ),
   ).toBe(true);
+});
+test("one Filter button opens the three filters and counts the active ones", async () => {
+  await render();
+  const panel = host.querySelector<HTMLElement>(".brief-memory-filters")!;
+  const button = host.querySelector<HTMLButtonElement>(
+    `[aria-controls="${panel.id}"]`,
+  )!;
+  expect(panel.hidden).toBe(true);
+  expect(button.textContent).toBe("Filter");
+  await React.act(async () => button.click());
+  expect(panel.hidden).toBe(false);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  await React.act(async () => {
+    fixture.controller.setFilters({ updated: "week" }, 0);
+    await wait();
+  });
+  expect(button.textContent).toContain("1 active");
 });
 test("exact filter entry applies with Enter, cancels with Escape, and restores focus", async () => {
   await render();

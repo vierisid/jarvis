@@ -8,15 +8,15 @@
 .brief-root.brief-fan-portal { position:relative; z-index:var(--brief-layer-menu,30); }
 .brief-root .brief-fan-layer { position:fixed; width:166px; height:44px; pointer-events:none; clip-path:inset(-200vh -400px 44px -8px); }
 .brief-root .brief-fan-item { position:absolute; top:0; left:0; width:166px; height:44px; opacity:0; }
-.brief-root .brief-fan-item button { position:relative; display:flex; align-items:center; gap:5px; width:166px; height:44px; padding:0; border:0; background:transparent; color:white; border-radius:22px 0 22px 22px; cursor:pointer; text-align:left; }
+.brief-root .brief-fan-item button { position:relative; display:flex; align-items:center; gap:5px; width:166px; height:44px; padding:0; border:0; background:transparent; color:white; border-radius:var(--brief-corner-composer); cursor:pointer; text-align:left; }
 .brief-root .brief-fan-layer[data-open="true"] .brief-fan-item button { pointer-events:auto; }
 .brief-root .brief-fan-circle { flex:none; display:grid; place-items:center; width:38px; height:38px; margin:3px; border:1px solid var(--brief-field-edge); border-radius:50%; background:#141719; box-sizing:border-box; }
-.brief-root .brief-fan-name { display:block; min-width:104px; padding:5px 11px; box-sizing:border-box; border:1px solid var(--brief-field-edge); border-radius:8px 0 8px 8px; background:#141719; color:#fff; font:400 13px/20px var(--brief-sans); opacity:0; transition:opacity 80ms ease-out; }
+.brief-root .brief-fan-name { display:block; min-width:104px; padding:5px 11px; box-sizing:border-box; border:1px solid var(--brief-field-edge); border-radius:var(--brief-corner-control); background:#141719; color:#fff; font:400 var(--brief-text-small)/20px var(--brief-sans); opacity:0; transition:opacity 80ms ease-out; }
 .brief-root .brief-fan-item button:is(:hover,:focus-visible) .brief-fan-name { opacity:1; }
 .brief-root .brief-fan-item button:focus-visible { outline:2px solid var(--brief-focus); outline-offset:2px; }
 .brief-root .brief-fan-item button[aria-disabled="true"] { cursor:default; }
 .brief-root .brief-fan-item button[aria-disabled="true"] .brief-fan-circle { color:#A4ABB3; border-style:dashed; }
-.brief-root .brief-fan-reason { display:none; position:absolute; bottom:47px; left:3px; width:210px; max-width:calc(100vw - 32px); padding:8px 11px; border-radius:8px 0 8px 8px; border:1px solid var(--brief-field-edge); background:#141719; color:white; font:400 12px/17px var(--brief-sans); }
+.brief-root .brief-fan-reason { display:none; position:absolute; bottom:47px; left:3px; width:210px; max-width:calc(100vw - 32px); padding:8px 11px; border-radius:var(--brief-corner-control); border:1px solid var(--brief-field-edge); background:#141719; color:white; font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-fan-item button:is(:hover,:focus-visible) .brief-fan-reason { display:block; }
 @media (prefers-reduced-motion:reduce) { .brief-root :is(.brief-fan-name,.brief-fan-toggle-surface) { transition:none; } }
 .brief-root .brief-fan-layer[data-reduced-motion="true"] .brief-fan-name { transition:none; }

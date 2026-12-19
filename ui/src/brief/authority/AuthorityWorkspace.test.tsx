@@ -130,20 +130,23 @@ async function pointer(type: string, value?: number) {
       );
   });
 }
-test("all thirteen current categories are readable with distinct on/off semantics", async () => {
+/** The eight less used actions sit behind the "More actions" row. */
+async function openMore() {
+  const more = [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((n) => n.textContent?.startsWith("More actions"))!;
+  await React.act(async () => { more.click(); await settle(); });
+}
+test("five main categories show at once, and all thirteen are readable with distinct on/off semantics once More actions is open", async () => {
   await render();
   expect(host.querySelector("h1")?.textContent).toBe("Authority");
+  expect([...host.querySelectorAll('[role="switch"]')].map((n) => n.getAttribute("aria-label")))
+    .toEqual(["Delete data", "Send messages", "Send email", "Run commands", "Make payments"].filter((label) => Object.values(CATEGORY_LABELS).includes(label)));
+  await openMore();
   expect(host.querySelectorAll('[role="switch"]')).toHaveLength(13);
   for (const category of ACTION_CATEGORIES)
     expect(button(CATEGORY_LABELS[category]).getAttribute("aria-checked")).toBe(
       String(fixture.current().governed_categories.includes(category)),
     );
-  expect(host.textContent).toContain(
-    "Off uses the authority level and other rules: overrides, context rules and the approval asked after Pillow reads outside content still apply.",
-  );
-  expect(host.textContent).toContain(
-    "a matching Deny rule always wins over any Allow, whatever order they were added in.",
-  );
+  expect(host.textContent).toContain("On always asks you first. Off follows the level above and your rules.");
   expect(host.querySelector('[role="tablist"]')).toBeNull();
   expect(host.textContent).not.toMatch(/Add a rule|Oct 12|always require/i);
 });
@@ -272,12 +275,14 @@ test("read-only keeps on/off values visible but all write controls disabled", as
   expect(slider().disabled).toBe(true);
   expect(button("Send email").disabled).toBe(true);
   expect(button("Send email").getAttribute("aria-checked")).toBe("true");
+  await openMore();
   expect(button("Read data").getAttribute("aria-checked")).toBe("false");
   expect(button("Save changes").disabled).toBe(true);
   await key("End");
   expect(slider().value).toBe("3");
-  await click("Emergency controls");
-  expect(fixture.navigations).toEqual(["emergency-controls"]);
+  // Overrides and pause or stop are on the page itself now; nothing here opens the old dashboard.
+  expect([...host.querySelectorAll("button")].some((n) => /Emergency controls|Advanced overrides/.test(n.textContent ?? ""))).toBe(false);
+  expect(fixture.navigations).toEqual([]);
 });
 test("review regression: read-only reports stale values and recovers without enabling writes", async () => {
   fixture.controller.retire();
@@ -321,8 +326,6 @@ for (const example of [
     expect(
       button(example === "conflict" ? "Save changes" : "Retry save").disabled,
     ).toBe(true);
-    await click("Advanced overrides");
-    expect(fixture.navigations).toEqual(["advanced-authority"]);
     await click("Reload settings");
     expect(slider().disabled).toBe(false);
     if (example !== "conflict") {
@@ -368,7 +371,7 @@ test("Send email Off below the level it needs says workflow emails will be block
   expect(note()).not.toContain("will be blocked");
   await click("Send email");
   expect(note()).toContain(
-    "Send email is Off and your level (3) is below the 7 it needs, so workflow steps that send email will be blocked, not sent without asking, unless an override or rule allows them. Turn Send email On to be asked first, or raise the level.",
+    "Send email is Off and your level (3) is below the 7 it needs. Workflow steps that send email will be blocked, not sent without asking, unless an override or rule allows them. Turn Send email On to be asked first, or raise the level.",
   );
   // Below the level writing data needs, turning the switch On would not make Pillow ask.
   await key("Home");

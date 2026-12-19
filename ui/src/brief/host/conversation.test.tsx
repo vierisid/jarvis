@@ -33,11 +33,11 @@ test('attachment feedback stays in its chat while late uploads and removals pres
   function Harness() {
     const status = React.useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
     const state = React.useSyncExternalStore(client.store.subscribe, client.store.getSnapshot, client.store.getSnapshot);
-    return <ConversationDraft owner={{ client, status, state, current: state.activeId ? state.conversations[state.activeId] ?? null : null }} host={{ devices: () => [] }} />;
+    return <ConversationDraft owner={{ client, status, state, current: state.activeId ? state.conversations[state.activeId] ?? null : null }} />;
   }
   async function upload() {
-    await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Add attachment"]')!.click());
-    await act(() => document.querySelector<HTMLButtonElement>('[data-choice="document"]')!.click());
+    // One click opens the computer's file window; there is no menu in between.
+    await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Attach a file"]')!.click());
     const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!; expect(picker).not.toBeNull();
     Object.defineProperty(picker, 'files', { value: [new File(['fixture'], 'fixture.txt', { type: 'text/plain' })] });
     await act(() => picker.dispatchEvent(new Event('change')));
@@ -47,15 +47,15 @@ test('attachment feedback stays in its chat while late uploads and removals pres
     client.adapter.onOpen({ readyState: 1, send: () => {} } as unknown as WebSocket);
     for (let i = 0; !client.getSnapshot().connected && i < 100; i++) await Bun.sleep(1);
     await act(() => root.render(<Harness />));
-    await upload(); expect(host.textContent).toContain('Document attached.');
-    await act(() => client.select(b)); expect(host.textContent).not.toContain('Document attached.'); expect(host.textContent).not.toContain('fixture.txt');
+    await upload(); expect(host.textContent).toContain('fixture.txt'); expect(host.querySelector('[aria-label="Uploading"]')).toBeNull();
+    await act(() => client.select(b)); expect(host.textContent).not.toContain('fixture.txt');
     await act(() => client.store.setDraft(b, 'B draft stays'));
-    await act(() => client.select(a)); delayed = true; await upload(); expect(host.textContent).toContain('Adding document');
+    await act(() => client.select(a)); delayed = true; await upload(); expect(host.querySelectorAll('[aria-label="Uploading"]')).toHaveLength(1);
     await act(() => client.select(b)); await act(() => finish());
-    expect(host.textContent).not.toContain('Document attached.'); expect(host.querySelector('textarea')!.value).toBe('B draft stays');
+    expect(host.textContent).not.toContain('fixture.txt'); expect(host.querySelector('textarea')!.value).toBe('B draft stays');
     expect(client.store.getSnapshot().conversations[a]?.attachments).toHaveLength(2);
     await act(() => client.select(a));
-    await act(() => [...host.querySelectorAll('button')].find(b => b.textContent === 'Remove')!.click());
+    await act(() => host.querySelector<HTMLButtonElement>('[aria-label="Remove fixture.txt"]')!.click());
     await act(() => client.select(b)); await act(() => failRemove(new Error('fixture rejected')));
     expect(host.textContent).not.toContain('attachment change'); expect(host.querySelector('textarea')!.value).toBe('B draft stays');
   } finally { await act(() => root.unmount()); host.remove(); client.stop(); closeDb(); }

@@ -113,6 +113,8 @@ env -i PATH="$PATH" HOME="$run_dir/home" TMPDIR="$run_dir/tmp" \
   (run `bun run build:ui` first) with a synthetic hosted identity. Without it the
   harness serves `ui/local-integration.html`. See
   [hosted-dashboard.md](hosted-dashboard.md#verification).
+- `LOCAL_INTEGRATION_OWN_COMPUTER=1`, with the line above, behaves like Pillow on a
+  person's own computer, where a custom connector may be a local address or program.
 - Reuse the same directory to check that data survives a restart. Ctrl-C stops the
   worker, engine and server.
 

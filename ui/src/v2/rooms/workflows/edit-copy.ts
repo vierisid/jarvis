@@ -10,7 +10,7 @@ const VERSION = 1;
 /** Beyond this the copy is skipped: the edits are still on screen, only the reload safety is lost. */
 const MAX_CHARS = 1_500_000;
 /** A settings key whose value is a credential. Broad on purpose: a field left out only costs re-entering it. */
-const CREDENTIAL_KEY = /secret|passw|token|authoriz|api[-_]?key|private[-_]?key|access[-_]?key|cookie|credential/i;
+export const CREDENTIAL_KEY = /secret|passw|token|authoriz|api[-_]?key|private[-_]?key|access[-_]?key|cookie|credential/i;
 /** Stands in for a credential in the stored copy. */
 const OMITTED = "__jarvisOmittedCredential";
 

@@ -207,28 +207,16 @@ export function dateGroup(at: number, now: number) {
       ? "Yesterday"
       : "Earlier";
 }
+/** The detail page always says something about use, also when none is known. */
 export function usageLabel(row: MemoryItem) {
-  if (row.uses === null) return "Usage unavailable";
-  const supplied = row.uses.filter((use) => use.stage !== "selected");
-  if (!supplied.length)
-    return row.uses.length
-      ? "Selected only · not supplied"
-      : "No retained use recorded";
-  const runs = new Set(
-    supplied.flatMap((use) => (use.runId ? [use.runId] : [])),
-  );
-  const chats = new Set(
-    supplied.flatMap((use) => (use.turn ? [use.turn.conversationId] : [])),
-  );
+  if (row.uses === null) return "Use is not available right now";
   return (
-    [
-      runs.size ? `${runs.size} run${runs.size === 1 ? "" : "s"}` : "",
-      chats.size
-        ? `${chats.size} conversation${chats.size === 1 ? "" : "s"}`
-        : "",
-    ]
-      .filter(Boolean)
-      .join(" · ") + " · recorded supply"
+    usedWords(row) ??
+    (row.uses.some((use) => use.stage !== "selected")
+      ? "Sent to the AI"
+      : row.uses.length
+        ? "Considered, but not sent to the AI"
+        : "No use recorded yet")
   );
 }
 
@@ -253,4 +241,26 @@ const BASIS_WORDS: Record<string, string> = {
 };
 export function basisWords(basis: string): string {
   return BASIS_WORDS[basis] ?? basis;
+}
+/** Where a memory was sent to the AI, or null when there is nothing useful to say. */
+export function usedWords(row: MemoryItem): string | null {
+  const supplied = (row.uses ?? []).filter((use) => use.stage !== "selected");
+  const runs = new Set(supplied.flatMap((use) => use.runId ?? [])).size;
+  const chats = new Set(
+    supplied.flatMap((use) => use.turn?.conversationId ?? []),
+  ).size;
+  const parts = [
+    chats && `${chats} conversation${chats === 1 ? "" : "s"}`,
+    runs && `${runs} run${runs === 1 ? "" : "s"}`,
+  ].filter(Boolean);
+  return parts.length ? `Sent to ${parts.join(" and ")}` : null;
+}
+export function validityWords({
+  from,
+  to,
+}: MemoryItem["validity"]): string | null {
+  const day = (at: number) => new Date(at).toLocaleDateString();
+  if (from !== null && to !== null) return `Valid ${day(from)} to ${day(to)}`;
+  if (to !== null) return `Valid until ${day(to)}`;
+  return from !== null ? `Valid from ${day(from)}` : null;
 }

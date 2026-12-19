@@ -100,6 +100,25 @@ describe("PieceCatalog (unit)", () => {
     expect(entry.auth).toEqual({ type: "OAUTH2", displayName: "Google connection" });
   });
 
+  test("an app's sign-in fields reach the setup form in the app's own words and types", () => {
+    const smtp = metadataToCatalogEntry({ name: "smtp", auth: { type: "CUSTOM_AUTH", props: {
+      help: { type: "MARKDOWN" },
+      host: { type: "SHORT_TEXT", displayName: "Host", required: true },
+      password: { type: "SECRET_TEXT", displayName: "Password", description: "App password", required: true },
+      port: { type: "STATIC_DROPDOWN", displayName: "Port", options: { options: [{ value: 587, label: "587" }] } },
+      tls: { type: "CHECKBOX", displayName: "Use TLS", defaultValue: true },
+    } } });
+    expect(smtp.auth?.fields).toEqual([
+      { name: "host", kind: "text", required: true, label: "Host" },
+      { name: "password", kind: "secret", required: true, label: "Password", description: "App password" },
+      { name: "port", kind: "select", required: false, label: "Port", options: [{ value: 587, label: "587" }] },
+      { name: "tls", kind: "boolean", required: false, label: "Use TLS", default: true },
+    ]);
+    const basic = metadataToCatalogEntry({ name: "basic", auth: { type: "BASIC_AUTH", username: { displayName: "Email" }, password: { displayName: "API token" } } });
+    expect(basic.auth?.fields?.map(f => [f.name, f.label, f.kind])).toEqual([["username", "Email", "text"], ["password", "API token", "secret"]]);
+    expect(metadataToCatalogEntry({ name: "key", auth: { type: "SECRET_TEXT", displayName: "API key" } }).auth).toEqual({ type: "SECRET_TEXT", displayName: "API key" });
+  });
+
   test("retains bounded connector reliability metadata without treating absence as idempotency", () => {
     const entry = metadataToCatalogEntry({ name: "sheets", actions: {
       append: { aiMetadata: { description: "Retries append another row", idempotent: false } },

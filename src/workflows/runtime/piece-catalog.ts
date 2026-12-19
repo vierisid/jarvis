@@ -145,6 +145,23 @@ export interface PieceCatalogAuth {
    * "Bot token").
    */
   displayName?: string;
+  /**
+   * What to ask for, so a setup form can show an app's own fields instead of
+   * raw JSON. BASIC_AUTH: `username` and `password`. CUSTOM_AUTH: the app's own
+   * properties, saved under `value.props`. Absent for one secret and for OAuth.
+   */
+  fields?: PieceAuthField[];
+}
+
+export interface PieceAuthField {
+  name: string;
+  label: string;
+  description?: string;
+  required: boolean;
+  kind: "text" | "long_text" | "secret" | "number" | "boolean" | "select" | "json";
+  /** Kept in the app's own type: a number or boolean choice is not a string. */
+  options?: Array<{ value: string | number | boolean; label: string }>;
+  default?: string | number | boolean;
 }
 
 export interface PieceCatalogEntry {
@@ -339,7 +356,7 @@ export function discoverPieces(rootDirs: string[]): {
  *         pair on the piece source. Editor renders flow_ref as a
  *         searchable workflow picker.
  */
-export const CATALOG_SCHEMA_VERSION = "33"; // v33: resolved dynamic property schemas; v32: managed GitLab issue outputs; v31: managed Help Scout customer, conversation and note output contracts; v30: managed Zoom meeting output contracts; v29: managed Pipedrive person/deal outputs; v28: managed Wrike task/comment outputs; v27: managed Webflow CMS item output contracts; v26: Figma file/comment output contracts; v25: reusable child call flow_ref; v10: managed GitHub issue output contracts; v11: Trello board/list/card output contracts; v12: managed Mailchimp output contracts; v13: Slack channel/message output contracts; v14: Dropbox action output contracts; v15: Asana task and comment output contracts; v16: retain action aiMetadata; v17: Intercom contact, conversation, note and tag output contracts; v18: Calendly meeting and booking-link output contracts; v19: Airtable record output contracts; v20: Typeform form and response output contracts; v21: Notion page output contracts; v22: Linear issue and comment output contracts; v23: Todoist task and completion output contracts; v24: managed monday.com item output contracts
+export const CATALOG_SCHEMA_VERSION = "34"; // v34: sign-in fields of an app; v33: resolved dynamic property schemas; v32: managed GitLab issue outputs; v31: managed Help Scout customer, conversation and note output contracts; v30: managed Zoom meeting output contracts; v29: managed Pipedrive person/deal outputs; v28: managed Wrike task/comment outputs; v27: managed Webflow CMS item output contracts; v26: Figma file/comment output contracts; v25: reusable child call flow_ref; v10: managed GitHub issue output contracts; v11: Trello board/list/card output contracts; v12: managed Mailchimp output contracts; v13: Slack channel/message output contracts; v14: Dropbox action output contracts; v15: Asana task and comment output contracts; v16: retain action aiMetadata; v17: Intercom contact, conversation, note and tag output contracts; v18: Calendly meeting and booking-link output contracts; v19: Airtable record output contracts; v20: Typeform form and response output contracts; v21: Notion page output contracts; v22: Linear issue and comment output contracts; v23: Todoist task and completion output contracts; v24: managed monday.com item output contracts
 
 /**
  * GLOBAL cache invalidators only — the projection schema, the engine bundle,
@@ -874,7 +891,10 @@ export interface RawPieceMetadata {
   auth?: RawPieceAuth | RawPieceAuth[] | null;
 }
 
-interface RawPieceAuth { type?: string; displayName?: string; description?: string }
+interface RawPieceAuth {
+  type?: string; displayName?: string; description?: string;
+  username?: RawProp; password?: RawProp; props?: Record<string, RawProp>;
+}
 
 export interface RawActionOrTrigger {
   aiMetadata?: { description?: unknown; idempotent?: unknown };
@@ -945,6 +965,8 @@ export function metadataToCatalogEntry(meta: RawPieceMetadata | unknown): PieceC
         ...(typeof auth.displayName === "string" ? { displayName: auth.displayName } : {}),
         ...(typeof auth.description === "string" ? { description: auth.description } : {}),
       };
+      const fields = authFields(projected, auth);
+      if (fields.length) out.auth.fields = fields;
     }
   }
   return out;
@@ -1403,6 +1425,33 @@ function projectAuthType(t: string): PieceCatalogAuth["type"] | null {
     case "CUSTOM_AUTH": return "CUSTOM_AUTH";
     default: return null;
   }
+}
+
+const AUTH_FIELD_KINDS: Record<string, PieceAuthField["kind"]> = {
+  SHORT_TEXT: "text", LONG_TEXT: "long_text", SECRET_TEXT: "secret", NUMBER: "number", CHECKBOX: "boolean",
+  STATIC_DROPDOWN: "select", JSON: "json", OBJECT: "json", ARRAY: "json",
+};
+
+function authFields(type: PieceCatalogAuth["type"], auth: RawPieceAuth): PieceAuthField[] {
+  const field = (name: string, raw: RawProp | undefined, kind: PieceAuthField["kind"], required: boolean): PieceAuthField => ({
+    name, kind, required,
+    label: typeof raw?.displayName === "string" && raw.displayName ? raw.displayName : name,
+    ...(typeof raw?.description === "string" && raw.description ? { description: raw.description } : {}),
+  });
+  if (type === "BASIC_AUTH") return [field("username", auth.username ?? { displayName: "Username" }, "text", true),
+    field("password", auth.password ?? { displayName: "Password" }, "secret", true)];
+  if (type !== "CUSTOM_AUTH" || !auth.props || typeof auth.props !== "object") return [];
+  const plain = (value: unknown): value is string | number | boolean => ["string", "number", "boolean"].includes(typeof value);
+  return Object.entries(auth.props).flatMap(([name, raw]) => {
+    if (!raw || typeof raw !== "object" || raw.type === "MARKDOWN") return [];
+    const options = Array.isArray(raw.options?.options)
+      ? raw.options.options.flatMap(o => o && plain(o.value) ? [{ value: o.value, label: typeof o.label === "string" ? o.label : String(o.value) }] : []) : [];
+    // A choice without its choices cannot be shown as one; the app still gets what is typed.
+    const kind = AUTH_FIELD_KINDS[raw.type ?? ""] ?? "text";
+    return [{ ...field(name, raw, kind === "select" && !options.length ? "text" : kind, raw.required === true),
+      ...(kind === "select" && options.length ? { options } : {}),
+      ...(plain(raw.defaultValue) ? { default: raw.defaultValue } : {}) }];
+  });
 }
 
 function rawActionToCatalogAction(

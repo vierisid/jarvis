@@ -1,5 +1,6 @@
+import { History } from "lucide-react";
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
-import { BriefButton, BriefSelect } from "../../components/controls";
+import { BriefSelect } from "../../components/controls";
 
 type Keep = "forever" | "1y" | "90d" | "30d";
 const CHOICES: { id: Keep; label: string; phrase: string }[] = [
@@ -79,12 +80,14 @@ export function RunHistoryRetention() {
 
   const phrase = (keep: Keep) => CHOICES.find((c) => c.id === keep)!.phrase;
   return (
-    <section aria-labelledby={`${id}-history`}>
-      <h2 id={`${id}-history`}>Run history</h2>
-      <div className="brief-settings-row brief-settings-voice">
-        <div>
-          <h3>Keep run history for</h3>
-          <p>
+    <section className="brief-group" aria-labelledby={`${id}-history`}>
+      <h2 className="brief-group-label" id={`${id}-history`}>Run history</h2>
+      <div className="brief-list">
+      <div className="brief-row brief-settings-voice">
+        <History aria-hidden="true" />
+        <div className="brief-row-copy">
+          <h3 className="brief-row-title">Keep run history for</h3>
+          <p className="brief-row-sub">
             {failed ? "Run history could not be read right now." : summary ? historyLine(summary) : "Loading…"}
             {" "}Runs that are waiting for you are never deleted.
           </p>
@@ -99,18 +102,19 @@ export function RunHistoryRetention() {
         </BriefSelect>
       </div>
       {confirm && (
-        <div className="brief-settings-feedback" role="alertdialog" aria-label="Confirm clearing run history">
+        <div className="brief-row brief-settings-feedback" role="alertdialog" aria-label="Confirm clearing run history">
           <p>
             This deletes {confirm.runs.toLocaleString("en-US")} finished {confirm.runs === 1 ? "run" : "runs"} older
             than {phrase(confirm.keep)}, with their logs. It cannot be undone.
           </p>
           <div>
-            <BriefButton variant="text" onClick={() => setConfirm(null)}>Keep everything</BriefButton>
-            <BriefButton variant="primary" onClick={() => void save(confirm.keep)}>Delete older runs</BriefButton>
+            <button type="button" className="brief-act" data-kind="plain" onClick={() => setConfirm(null)}>Keep everything</button>
+            <button type="button" className="brief-act" data-kind="danger" onClick={() => void save(confirm.keep)}>Delete older runs</button>
           </div>
         </div>
       )}
-      <p role="status" aria-live="polite" className="brief-settings-action-status">{message}</p>
+      </div>
+      <p role="status" aria-live="polite" className="brief-page-note brief-settings-action-status">{message}</p>
     </section>
   );
 }

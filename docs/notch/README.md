@@ -1683,8 +1683,8 @@ listed under the invariants.
     files of a notch turn are kept as its attachments by the notch's door
     (`src/daemon/notch-asks.ts`). When the turn cannot start they are taken
     back. When they cannot be kept, nothing is asked and the reason is what
-    the notch says. A Notch chat the owner had closed is opened again to hold
-    them.
+    the notch says. Pillow's chat is opened again to hold them if it had
+    been closed.
 89. **Every question on the notch is told which app is in front.** The name
     the notch shows beside its eyes, and the site in a browser, are said to
     the agent with each notch turn (`notchFrontNote`), so that a request that

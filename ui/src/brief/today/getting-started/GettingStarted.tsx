@@ -16,7 +16,7 @@ const steps: Record<GettingStartedId, { title: string; detail: string; room: Bri
   profile: { title: 'Make your profile yours', detail: 'Review the interview notes and add any missing preferences.', room: 'profile' },
   memory: { title: 'Explore what Pillow remembers', detail: 'Review saved context. Correct or forget anything that is wrong.', room: 'memory' },
   workflow: { title: 'Review your first workflow', detail: 'Check its steps and connections, or create one if you skipped it.', room: 'all-workflows' },
-  approvals: { title: 'Find where decisions wait for you', detail: 'Open Needs you to see where you review and approve work.', room: 'needs-you' },
+  approvals: { title: 'Find where decisions wait for you', detail: 'Open Inbox to see where you review and approve work.', room: 'needs-you' },
   opportunities: { title: 'Discover your opportunities', detail: 'See where Pillow brings routines worth turning into workflows.', room: 'opportunities' },
   preferences: { title: 'Set your dashboard preferences', detail: 'Choose your appearance and review the available voice settings.', room: 'settings' },
 };
@@ -112,7 +112,7 @@ export function GettingStarted({ journey, navigate, goalId, compact = false, wai
       : <section className="brief-setup-done" aria-label={waiting === 0 && !held ? 'Nothing waiting' : 'Waiting on you'}>
         <p className="brief-type-body-emphasis">{waiting ? `${waiting} ${waiting === 1 ? 'item needs' : 'items need'} you.` : held ? 'Work is on hold until you resume it.'
           : waiting === 0 ? 'Nothing needs you right now.' : 'Checking what needs you…'}</p>
-        {waiting ? <BriefButton variant="text" icon={<ArrowRight size={16} />} onClick={() => navigate({ room: 'needs-you', selection: {} })}>Open Needs you</BriefButton>
+        {waiting ? <BriefButton variant="text" icon={<ArrowRight size={16} />} onClick={() => navigate({ room: 'needs-you', selection: {} })}>Open Inbox</BriefButton>
           : <BriefButton variant="text" icon={<ArrowRight size={16} />} onClick={() => navigate({ room: workflows === 'none' ? 'workflows' : 'all-workflows', selection: {} })}>{workflows === 'none' ? 'Describe a recurring job' : 'See your workflows'}</BriefButton>}</section>}
     <Recovery journey={journey} error={error} />
     {state && id && <div className="brief-setup-controls"><span role="status" className="brief-type-utility brief-secondary">{count} of 10 setup actions complete{busy ? ' · Saving…' : ''}</span>
@@ -121,7 +121,7 @@ export function GettingStarted({ journey, navigate, goalId, compact = false, wai
     </div>}
   </div>;
 }
-const pageNames: Record<GettingStartedId, string> = { goal: 'Goals', authority: 'Authority', 'governed-actions': 'Authority', connections: 'Connected workspace', profile: 'Profile', memory: 'Memory', workflow: 'Workflows', approvals: 'Needs you', opportunities: 'Opportunities', preferences: 'Settings' };
+const pageNames: Record<GettingStartedId, string> = { goal: 'Goals', authority: 'Authority', 'governed-actions': 'Authority', connections: 'Connections', profile: 'Profile', memory: 'Memory', workflow: 'Workflows', approvals: 'Needs you', opportunities: 'Opportunities', preferences: 'Settings' };
 const guidance: Record<GettingStartedId, string> = {
   goal: 'Open your objective, read its key results and follow the milestones that lead to it.',
   authority: 'Review the default level and what it permits. Choose the amount of control that feels right for you.',

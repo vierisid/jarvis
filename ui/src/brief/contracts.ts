@@ -7,9 +7,11 @@ export const BRIEF_ROOM_IDS = [
   "today", "workflows", "workflow", "workflow-preview", "workflow-draft",
   "workflow-runs", "workflow-context", "all-workflows", "opportunities",
   "needs-you", "goals", "completed-goals", "memory", "memory-detail",
-  "connected-workspace", "authority", "profile", "settings", "billing",
+  "connected-workspace", "authority", "profile", "settings", "billing", "ai", "activity",
 ] as const;
 export type BriefRoomId = typeof BRIEF_ROOM_IDS[number];
+
+export type ConnectionsSection = "apps" | "phone" | "ai" | "computers";
 
 /** These are existing source IDs carried through the URL, never UI array indexes. */
 export interface BriefSelection {
@@ -23,6 +25,10 @@ export interface BriefSelection {
   opportunityId?: string;
   /** A workflow input or approval request to bring into view in Needs you. */
   inputId?: string;
+  /** Active page inside Connections: apps (default), phone, ai, computers. */
+  section?: ConnectionsSection;
+  /** The page opened inside a room, such as one app in Connections, so the arrows can step out of it. */
+  open?: string;
 }
 export interface BriefRoute { room: BriefRoomId; selection: Readonly<BriefSelection> }
 

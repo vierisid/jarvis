@@ -33,11 +33,14 @@ import type { BriefAttachmentProvider } from './attachments';
 import type { BriefCapabilities } from './capabilities.ts';
 import type { BriefConversationProvider } from './conversations.ts';
 import { createConversationRoutes } from './conversation-routes.ts';
+import { createAgentRoutes } from './agent-routes.ts';
+import type { BriefAgents } from './agents.ts';
+import type { TurnMemories } from './turn-memories.ts';
 import { createCompositionRoutes } from './composition-routes';
 import type { BriefCompositionProvider } from './composition';
 
 /** Mounted only inside the daemon's existing authenticated API route table. */
-export function createBriefRoutes(capabilities: BriefCapabilities, json: (body: unknown, status?: number) => Response, conversations?: BriefConversationProvider, attachments?: BriefAttachmentProvider, composition?: BriefCompositionProvider, prepared?: PreparedOpportunities, activation?: OpportunityActivation, decisions?: DecisionQueue, recommendations?: Recommendations, documents?: DecisionDocuments, goals?: GoalMeasurements, outcomes?: Outcomes, memory?: MemoryStream, memoryUsage?: MemoryUsageLedger, memoryForget?: MemoryForget, workflowRemoval?: WorkflowRemoval, workflowContext?: WorkflowContext, connections?: ConnectedWorkspace, profileSettings?: ProfileSettings, host?: { generation: string; workspaceId: string; installMode(): 'self' | 'hosted'; dashboard?(): 'brief' | 'legacy' }) {
+export function createBriefRoutes(capabilities: BriefCapabilities, json: (body: unknown, status?: number) => Response, conversations?: BriefConversationProvider, attachments?: BriefAttachmentProvider, composition?: BriefCompositionProvider, prepared?: PreparedOpportunities, activation?: OpportunityActivation, decisions?: DecisionQueue, recommendations?: Recommendations, documents?: DecisionDocuments, goals?: GoalMeasurements, outcomes?: Outcomes, memory?: MemoryStream, memoryUsage?: MemoryUsageLedger, memoryForget?: MemoryForget, workflowRemoval?: WorkflowRemoval, workflowContext?: WorkflowContext, connections?: ConnectedWorkspace, profileSettings?: ProfileSettings, host?: { generation: string; workspaceId: string; installMode(): 'self' | 'hosted'; dashboard?(): 'brief' | 'legacy' }, agents?: BriefAgents, turnMemories?: TurnMemories) {
   return {
     '/api/brief/host': { GET: () => {
       const response = host ? json({ schemaVersion: 1, scopeId: DEFAULT_IDS.project, workspaceId: host.workspaceId, generation: host.generation,
@@ -61,7 +64,8 @@ export function createBriefRoutes(capabilities: BriefCapabilities, json: (body: 
     ...createPreparedOpportunityRoutes(capabilities, json, prepared),
     ...createCompositionRoutes(capabilities, json, composition),
     ...createAttachmentRoutes(capabilities, json, attachments),
-    ...createConversationRoutes(capabilities, json, conversations),
+    ...createConversationRoutes(capabilities, json, conversations, turnMemories),
+    ...createAgentRoutes(capabilities, json, agents, conversations),
     '/api/brief/capabilities': {
       GET: () => {
         const response = json(capabilities.snapshot());

@@ -1,12 +1,14 @@
 import React, { useRef, useState } from "react";
-import { ArrowDown } from "lucide-react";
-import { ActivityList } from "../activity-renderers/ActivityList";
+import { ArrowDown, Check, Copy } from "lucide-react";
+import { StepsList, StepsSummary, WorkingLine, type SavedFact } from "../activity-renderers/ActivityList";
 import { ApprovalCard } from "../../../v2/thread/ApprovalCard";
 import { ReplyMarkdown } from "./ReplyMarkdown";
+import { BriefBrand } from "../../styles/BriefBrand";
 import { running, threadItems, type MessageBinding } from "./model";
 import { useReadingPosition, type ThreadMemory } from "./reading";
 import { useBriefReducedMotion } from "../../motion";
-import { DESTINATIONS, targetHref } from "../../navigation/destinations";
+import { briefHref } from "../../navigation/destinations";
+import type { BriefRoomId } from "../../contracts";
 // The .brief-sr-only helper on the approval waiting line (#1092).
 import "../../components/controls/controls.css";
 import "./messages.css";
@@ -22,14 +24,15 @@ const providerFailureCodes = new Set([
 // the managed Pillow AI row in AI settings is read-only. A restriction is
 // appealed to the contact its message names and a content policy block is
 // changed in the request, so neither links anywhere.
-export const failureLinks: Record<string, { label: string; target: (typeof DESTINATIONS)[keyof typeof DESTINATIONS]["legacy"] }> = {
-  provider_auth: { label: "Open AI settings", target: DESTINATIONS.credentials.legacy },
-  provider_forbidden: { label: "Open AI settings", target: DESTINATIONS.credentials.legacy },
-  provider_rate_limit: { label: "Open AI settings", target: DESTINATIONS.credentials.legacy },
-  provider_not_found: { label: "Open AI settings", target: DESTINATIONS.credentials.legacy },
-  provider_unsupported_tools: { label: "Open AI settings", target: DESTINATIONS.credentials.legacy },
-  provider_quota_exhausted: { label: "Open usage", target: DESTINATIONS.usage.legacy },
-  provider_plan_inactive: { label: "Open billing", target: DESTINATIONS.billing.legacy },
+/** Where a failed reply is fixed: the AI model page (its key, its model, its usage) or Billing. */
+export const failureLinks: Record<string, { label: string; room: BriefRoomId }> = {
+  provider_auth: { label: "Open AI settings", room: "ai" },
+  provider_forbidden: { label: "Open AI settings", room: "ai" },
+  provider_rate_limit: { label: "Open AI settings", room: "ai" },
+  provider_not_found: { label: "Open AI settings", room: "ai" },
+  provider_unsupported_tools: { label: "Open AI settings", room: "ai" },
+  provider_quota_exhausted: { label: "Open usage", room: "ai" },
+  provider_plan_inactive: { label: "Open billing", room: "billing" },
 };
 // The daemon's other turn failures, each with copy it wrote itself (src/brief/chat-transport.ts,
 // src/brief/chat-failure.ts, src/vault/chat-turns.ts): never an upstream body.
@@ -41,24 +44,48 @@ function failureNotice(error?: { code?: string; message?: string }) {
     ? error.message : 'This response could not finish.';
 }
 
-export function ConversationMessages({ mode, binding, panelId, labelledBy, reducedMotion = false }: {
+const HALF_HOUR = 30 * 60 * 1000;
+const millis = (time: number) => time < 1e12 ? time * 1000 : time;
+/** "Today 13:04", "Yesterday 18:20", otherwise the date. */
+export function timeLine(time: number, now = Date.now()): string {
+  const at = new Date(millis(time)), day = new Date(now);
+  const clock = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (at.toDateString() === day.toDateString()) return `Today ${clock}`;
+  day.setDate(day.getDate() - 1);
+  if (at.toDateString() === day.toDateString()) return `Yesterday ${clock}`;
+  return at.toLocaleDateString([], { day: "numeric", month: "long", year: at.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" });
+}
+
+export interface EmptyChat { avatar: React.ReactNode; name: string; line?: string }
+const clock = (time: number) => Number.isFinite(time) ? new Date(millis(time)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+function CopyButton({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return <button type="button" className="brief-message-copy brief-meta-quiet" aria-label={done ? "Copied" : "Copy message"}
+    onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }, () => {}); }}>
+    {done ? <Check size={14} strokeWidth={1.65} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.65} aria-hidden="true" />}</button>;
+}
+/** What only the host knows about the open chat: whose it is, what was saved, and the way to a saved fact. */
+export interface ThreadExtras { avatar?: React.ReactNode; memories?: Readonly<Record<string, readonly SavedFact[]>>; openMemory?: (factId: string) => void }
+export function ConversationMessages({ mode, binding, panelId, labelledBy, reducedMotion = false, empty, ...extras }: ThreadExtras & {
   mode: "preview" | "live"; binding?: MessageBinding; panelId: string; labelledBy?: string; reducedMotion?: boolean;
+  /** A named agent's empty chat shows its own face, name and job. Without it the chat is Pillow's. */
+  empty?: EmptyChat;
 }) {
   // Workspace key retires view preferences at the authentication boundary.
   const valid = binding?.source === (mode === "preview" ? "fixture" : "live");
   if (!valid || binding.mode !== "scoped" || !binding.scopeId) return <div className="brief-message-unavailable" role="status">
     {valid && binding.mode === "loading" ? "Loading conversation…" : "Conversation history is unavailable."}</div>;
-  return <WorkspaceMessages key={binding.scopeId} binding={binding} panelId={panelId} labelledBy={labelledBy} reducedMotion={reducedMotion}/>;
+  return <WorkspaceMessages key={binding.scopeId} binding={binding} panelId={panelId} labelledBy={labelledBy} reducedMotion={reducedMotion} empty={empty} {...extras}/>;
 }
-function WorkspaceMessages(props: { binding: MessageBinding; panelId: string; labelledBy?: string; reducedMotion: boolean }) {
+function WorkspaceMessages(props: ThreadExtras & { binding: MessageBinding; panelId: string; labelledBy?: string; reducedMotion: boolean; empty?: EmptyChat }) {
   const memory = useRef(new Map<string, ThreadMemory>());
   const { binding } = props, id = binding.conversationId;
   if (!id || !binding.chat) return <div className="brief-message-unavailable">Open a chat to get started.</div>;
   if (!memory.current.has(id)) memory.current.set(id, { reading: { ...binding.chat.scroll }, expanded: {} });
   return <Thread key={id} {...props} memory={memory.current.get(id)!}/>;
 }
-function Thread({ binding, panelId, labelledBy, reducedMotion, memory }: {
-  binding: MessageBinding; panelId: string; labelledBy?: string; reducedMotion: boolean; memory: ThreadMemory;
+function Thread({ binding, panelId, labelledBy, reducedMotion, memory, empty, avatar, memories, openMemory }: ThreadExtras & {
+  binding: MessageBinding; panelId: string; labelledBy?: string; reducedMotion: boolean; memory: ThreadMemory; empty?: EmptyChat;
 }) {
   const viewport = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null);
   const [version, setVersion] = useState(0), [historyFailed, setHistoryFailed] = useState(false), [loading, setLoading] = useState(false);
@@ -98,15 +125,24 @@ function Thread({ binding, panelId, labelledBy, reducedMotion, memory }: {
       <div ref={content} className="brief-message-content">
         {history.cursor && binding.loadOlder && <button type="button" className="brief-history-button" disabled={loading || history.state === "loading"} onClick={loadOlder}>{loading || history.state === "loading" ? "Loading earlier messages…" : "Load earlier messages"}</button>}
         {(historyFailed || history.state === "error") && <p className="brief-message-notice">{items.length ? "Earlier messages could not be loaded. Your current messages are still here." : "Conversation history could not be loaded."}</p>}
-        {!items.length && history.state !== "error" && <h2 className="brief-type-section-heading brief-message-empty">{history.state === "idle" || history.state === "loading" ? "Loading conversation…" : "What are we moving forward?"}</h2>}
-        {items.map(item => {
-          if (item.kind === "user") return <article key={item.key} data-thread-item={item.key} className="brief-user-message" aria-label="Your message"><p data-reading-anchor="user">{item.message.content}</p></article>;
+        {!items.length && history.state !== "error" && <h2 className="brief-type-section-heading brief-message-empty">{history.state === "idle" || history.state === "loading" ? "Loading conversation…" : <>
+          {empty ? empty.avatar : <span className="brief-mark" aria-hidden="true"><BriefBrand /></span>}{empty ? empty.name : "Pillow"}
+          {(!empty || empty.line) && <span className="brief-message-empty-hint">{empty ? empty.line : "Ask for anything, or start with one of these."}</span>}</>}</h2>}
+        {items.map((item, index) => {
+          // A quiet time line opens the thread and marks every pause longer than half an hour.
+          const previous = items[index - 1];
+          const stamp = Number.isFinite(item.time) && (!previous || millis(item.time) - millis(previous.time) > HALF_HOUR)
+            ? <p key={`time:${item.key}`} className="brief-message-time">{timeLine(item.time)}</p> : null;
+          if (item.kind === "user") return <React.Fragment key={item.key}>{stamp}<div className="brief-message-row" data-side="user">
+            <article data-thread-item={item.key} className="brief-user-message" aria-label="Your message"><p data-reading-anchor="user">{item.message.content}</p></article>
+            <div className="brief-message-meta"><time className="brief-meta-quiet">{clock(item.message.created_at)}</time><CopyButton text={item.message.content} /></div>
+          </div></React.Fragment>;
           const { turn, activities, message } = item;
-          const expanded = memory.expanded[item.key] ?? running(turn);
+          const expanded = memory.expanded[item.key] ?? false, listId = `${panelId}-steps-${index}`;
+          const saved = (turn && memories?.[turn.turnId]) || [];
+          const toggleSteps = () => { scroll.beforeToggle(viewport.current?.querySelector<HTMLElement>(`[data-thread-item="${CSS.escape(item.key)}"] .brief-activity-toggle`) ?? undefined); memory.expanded[item.key] = !expanded; setVersion(v => v + 1); };
           const failed = turn?.state === "failed", cancelled = turn?.state === "cancelled";
-          return <article key={item.key} data-thread-item={item.key} className="brief-assistant-reply" aria-label="Pillow response" data-running={running(turn)}>
-            {activities.length > 0 && <ActivityList activities={activities} turn={turn} expanded={expanded} connected={binding.connected} reduced={reduced}
-              toggle={() => { scroll.beforeToggle(viewport.current?.querySelector<HTMLElement>(`[data-thread-item="${CSS.escape(item.key)}"] .brief-activity-toggle`) ?? undefined); memory.expanded[item.key] = !expanded; setVersion(v => v + 1); }}/> }
+          return <React.Fragment key={item.key}>{stamp}<article data-thread-item={item.key} className="brief-assistant-reply" aria-label="Pillow response" data-running={running(turn)}>
             {/* Say why the turn waits instead of "working", then the existing dashboard card for it (#1075). */}
             {/* The cards are regions, not dialogs (#1092): this line names the action, and liveNotice says the
                 same in the thread's one status region, which changes in place when another one arrives or a
@@ -121,17 +157,23 @@ function Thread({ binding, panelId, labelledBy, reducedMotion, memory }: {
                   onApprove={decide && (() => void decide(approvalId, "approve"))} onCancel={decide && (() => void decide(approvalId, "deny"))}/>
               </div> : null;
             })}
-            {!activities.length && running(turn) && !item.awaitingApproval && <div className="brief-response-working" data-reduced={reduced}>
-            <span className="brief-activity-marker" data-current={binding.connected} aria-hidden="true"/>
-            <span>{binding.connected ? (turn?.state === "queued" ? "Waiting to respond…" : "Preparing your response…") : "Reconnecting…"}</span>
-          </div>}
             {message?.content && <ReplyMarkdown text={message.content}/>}
             {(failed || cancelled) && <p className="brief-message-notice" data-error={failed} data-reading-anchor="terminal">
               {failed ? failureNotice(turn.error) : "Response stopped."}{message?.content ? " The partial answer is kept above." : ""}</p>}
             {failed && Object.hasOwn(failureLinks, turn.error?.code ?? '') &&
-              <a data-failure-link href={targetHref(window.location.href, failureLinks[turn.error!.code!]!.target)}>{failureLinks[turn.error!.code!]!.label}</a>}
+              <a data-failure-link href={briefHref(window.location.href, { room: failureLinks[turn.error!.code!]!.room, selection: {} })}>{failureLinks[turn.error!.code!]!.label}</a>}
             {turn?.state === "completed" && !message?.content && <p className="brief-message-notice" data-reading-anchor="terminal">Finished without a text reply.</p>}
-          </article>;
+            {/* Under way: one line under whatever has streamed in. Done: a quiet row with copy, the time and what the turn did. */}
+            {running(turn) ? (!item.awaitingApproval || activities.length > 0) && <WorkingLine paused={item.awaitingApproval} avatar={avatar ?? <span className="brief-mark"><BriefBrand /></span>} activities={activities} turn={turn}
+                connected={binding.connected} reduced={reduced} expanded={expanded} toggle={toggleSteps} listId={listId} />
+              : <div className="brief-message-meta">
+                {/* First, so a reply that saved something says so at its own left edge, not after hidden buttons. */}
+                <StepsSummary activities={activities} saved={saved} expanded={expanded} toggle={toggleSteps} listId={listId} />
+                {message?.content && <CopyButton text={message.content} />}
+                {message && <time className="brief-meta-quiet">{clock(message.created_at)}</time>}
+              </div>}
+            {expanded && (activities.length > 0 || saved.length > 0) && <StepsList id={listId} activities={activities} saved={saved} openMemory={openMemory} running={running(turn)} />}
+          </article></React.Fragment>;
         })}
       </div>
     </div>

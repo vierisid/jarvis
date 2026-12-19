@@ -126,12 +126,11 @@ async function click(label: string) {
   await React.act(settle);
 }
 
-test("renders the six approved accessible fields without fabricating account identity", async () => {
+test("renders the five fields Pillow can save, and no dead field for the name the sign-in provider owns", async () => {
   await render();
-  expect(host.querySelectorAll("label")).toHaveLength(6);
-  expect(field("Full name").value).toBe("");
-  expect(field("Full name").disabled).toBe(true);
-  expect(field("Full name").getAttribute("aria-describedby")).toBeTruthy();
+  expect(host.querySelectorAll("label")).toHaveLength(5);
+  expect(host.textContent).not.toContain("Full name");
+  expect(host.querySelector("input:disabled, textarea:disabled")).toBeNull();
   expect(field("Role").tagName).toBe("TEXTAREA");
   expect(field("What should Pillow call you?").value).toBe("Alex");
   expect(button("Save changes").disabled).toBe(true);

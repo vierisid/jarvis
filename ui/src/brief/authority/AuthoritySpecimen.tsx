@@ -5,6 +5,7 @@ import { NavigationShell } from "../shell/navigation/NavigationShell";
 import { UNKNOWN_NAVIGATION } from "../shell/navigation/model";
 import { ConversationComposer } from "../chat/composer/ConversationComposer";
 import { AuthorityWorkspace } from "./AuthorityWorkspace";
+import { AuthorityAdvancedView, type AuthorityAdvancedData } from "./AuthorityAdvanced";
 import {
   makeAuthorityFixture,
   AUTHORITY_EXAMPLES,
@@ -175,9 +176,27 @@ export function AuthoritySpecimen() {
               source: "fixture",
               scopeId: AUTHORITY_SCOPE,
             }}
+            advanced={<SampleAdvanced />}
           />
         </NavigationShell>
       </div>
     </div>
   );
+}
+
+/** Made-up overrides and a pause or stop state that only live on this sample page. */
+function SampleAdvanced() {
+  const [emergency, setEmergency] = useState<AuthorityAdvancedData["emergency"]>("normal");
+  const [overrides, setOverrides] = useState<NonNullable<AuthorityAdvancedData["overrides"]>>([
+    { action: "send_email", allowed: true, requires_approval: true },
+    { action: "make_payment", allowed: false },
+  ]);
+  const done = async () => ({ ok: true, message: "" });
+  return <AuthorityAdvancedView data={{
+    emergency, overrides, rules: [],
+    setEmergency: transition => { setEmergency(transition === "pause" ? "paused" : transition === "kill" ? "killed" : "normal"); return done(); },
+    setOverride: (action, allowed) => { setOverrides(list => [...list.filter(rule => rule.action !== action), { action, allowed }]); return done(); },
+    removeOverride: index => { setOverrides(list => list.filter((_, at) => at !== index)); return done(); },
+    removeRule: done,
+  }} />;
 }

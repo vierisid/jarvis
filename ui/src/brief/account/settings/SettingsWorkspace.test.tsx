@@ -70,6 +70,7 @@ async function render(
   options: Partial<BriefShellPort> = {},
   bind = binding(),
   showSpokenVoice = true,
+  part: "general" | "setup" = "general",
 ) {
   await React.act(async () =>
     root.render(
@@ -77,6 +78,7 @@ async function render(
         shell={shell(options)}
         binding={bind}
         showSpokenVoice={showSpokenVoice}
+        part={part}
       />,
     ),
   );
@@ -107,13 +109,14 @@ async function select(value: string) {
 test("approved groups expose only canonical voice choices and no controls that cannot work", async () => {
   await render();
   expect(
-    [...host.querySelectorAll("h2")].slice(0, 4).map((n) => n.textContent),
-  ).toEqual([
-    "AI provider",
-    "Permissions and approvals",
-    "Conversation",
-    "Workspace controls",
-  ]);
+    [...host.querySelectorAll("h2")].map((n) => n.textContent),
+  ).toEqual(["Conversation"]);
+  // The tutorial replay is drawn for Profile to hold, not on General.
+  expect(host.textContent).not.toContain("Replay the tutorial");
+  await render({}, binding(), true, "setup");
+  expect([...host.querySelectorAll("h2")].map((n) => n.textContent).slice(0, 1)).toEqual(["Tutorial"]);
+  expect(host.querySelector("h1, select")).toBeNull();
+  await render();
   expect([...host.querySelectorAll("option")].map((n) => n.value)).toEqual(
     f.current().voice.choices.map((c) => c.id),
   );
@@ -133,7 +136,8 @@ test("the realtime voice row and the spoken voice choice are hidden by default",
   expect(host.textContent).not.toContain("Voice for spoken responses");
   expect(host.querySelector("select")).toBeNull();
   expect(host.querySelector(".brief-settings-voice")).toBeNull();
-  expect(button("Refresh settings").disabled).toBe(false);
+  // The page reads its settings by itself; a button for it shows only when something stopped it.
+  expect(host.textContent).not.toContain("Refresh settings");
 });
 test("check-in and active-hours controls are not rendered while no provider supports them", async () => {
   await render();
@@ -144,48 +148,21 @@ test("check-in and active-hours controls are not rendered while no provider supp
     ),
   ).toBe(false);
 });
-test("the Authority entry comes right after AI provider, above Conversation", async () => {
+test("what the settings menu and the main menu already open is not repeated on this page", async () => {
   await render();
-  const h2s = [...host.querySelectorAll("h2")] as HTMLHeadingElement[];
-  expect(h2s[0]!.textContent).toBe("AI provider");
-  expect(h2s[1]!.textContent).toBe("Permissions and approvals");
-  expect(h2s[2]!.textContent).toBe("Conversation");
-  const entry = h2s[1]!.closest("section")!.querySelector("button")!;
-  expect(entry.textContent).toContain("Authority");
-  expect(
-    h2s[1]!.compareDocumentPosition(h2s[2]!) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  expect(host.textContent).not.toContain("Authority"); expect(host.textContent).not.toContain("Connections");
+  expect(host.querySelector("h1")!.textContent).toBe("General");
 });
-test("AI provider row shows the current provider and model and opens the LLM settings route", async () => {
-  await render();
-  const row = host.querySelector("section[aria-labelledby$='-ai']")!;
-  expect(row.textContent).toContain("Anthropic");
-  expect(row.textContent).toContain("claude-sonnet-4-5");
-  expect(row.textContent).not.toContain("can't reach");
-  expect(DESTINATIONS.credentials.legacy.settingsTab).toBe("llm");
-  await click("Change AI provider");
-  expect(f.destinations).toEqual(["credentials"]);
-});
-test("a missing AI provider says so in plain words and still offers the fix", async () => {
-  f.controller.retire();
-  f = makeSettingsFixture("no-provider");
-  await render();
-  const row = host.querySelector("section[aria-labelledby$='-ai']")!;
-  expect(row.textContent).toContain(
-    "Pillow can't reach your AI provider. Update your key.",
-  );
-  expect(row.querySelector("[role=alert]")).not.toBeNull();
-  await click("Change AI provider");
-  expect(f.destinations).toEqual(["credentials"]);
-});
-test("hosted installs show Pillow AI instead of a key prompt", async () => {
-  f.controller.retire();
-  f = makeSettingsFixture("hosted");
-  await render();
-  const row = host.querySelector("section[aria-labelledby$='-ai']")!;
-  expect(row.textContent).toContain("Pillow AI");
-  expect(row.textContent).not.toContain("key");
-  expect(row.querySelector("button")).toBeNull();
+test("General keeps no AI provider row and no link to an old screen: the AI model has its own Settings page", async () => {
+  for (const example of ["local", "no-provider", "hosted"] as const) {
+    f.controller.retire();
+    f = makeSettingsFixture(example);
+    await render();
+    expect(host.querySelector("section[aria-labelledby$='-ai']")).toBeNull();
+    expect(host.textContent).not.toContain("Change AI provider");
+    expect(host.textContent).not.toContain("Advanced settings");
+    expect(f.destinations).toEqual([]);
+  }
 });
 test("voice autosave keeps the select mounted and pending recovery is explicit", async () => {
   f = makeSettingsFixture("lost-response");
@@ -216,10 +193,9 @@ test("saved application failure stays visible across canonical polls", async () 
 test("hosted controls never expose provider selection; tutorial requires confirmation and restores focus", async () => {
   f = makeSettingsFixture("hosted");
   await render();
-  expect(host.textContent).toContain(
-    "Provider setup is managed by your hosted service",
-  );
+  expect(host.textContent).not.toContain("Advanced settings");
   expect(host.querySelectorAll("select")).toHaveLength(1);
+  await render({}, binding(), true, "setup");
   button("Replay").focus();
   await click("Replay");
   expect(host.querySelector("dialog")!.open).toBe(true);
@@ -239,7 +215,7 @@ test("hosted controls never expose provider selection; tutorial requires confirm
   expect(f.writes).toHaveLength(0);
 });
 test("a polling failure while the tutorial dialog is open prevents replay", async () => {
-  await render();
+  await render({}, binding(), true, "setup");
   await click("Replay");
   f.failReads(true);
   await React.act(async () => {
@@ -262,14 +238,17 @@ test("read-only and stale settings cannot mutate or replay", async () => {
   f = makeSettingsFixture("read-only");
   await render();
   expect(host.querySelector("select")!.disabled).toBe(true);
-  expect(button("Replay").disabled).toBe(true);
   expect(host.textContent).toContain("Read-only settings");
+  await render({}, binding(), true, "setup");
+  expect(button("Replay").disabled).toBe(true);
   await React.act(async () => f.controller.retire());
   f = makeSettingsFixture();
   await render();
   f.failReads(true);
-  await click("Refresh settings");
+  await React.act(async () => { await f.controller.refresh(); });
+  expect(button("Refresh settings").disabled).toBe(false);
   expect(host.querySelector("select")!.disabled).toBe(true);
+  await render({}, binding(), true, "setup");
   expect(button("Replay").disabled).toBe(true);
   expect(f.writes).toHaveLength(0);
 });

@@ -67,7 +67,7 @@ export function WorkflowCreationSpecimen({ingredients = false}: {ingredients?: b
           <ConversationComposer mode="preview" reducedMotion={reduced} binding={{source:"fixture",scopeId:"workflow-preview-chat",conversationId:"general",mode:"scoped",connected:true,metadataPending:false,draft:chatDraft,turn:null,pendingAcceptance:false,error:null,actions:{setDraft:setChatDraft,send:()=>setChatDraft(""),cancel:()=>{}}}} /></>}}>
         {route.room==="workflows" ? <WorkflowCreationRoom shell={shell} binding={{controller,capabilities:compositionCapabilities(scenario!=="unavailable"),recent,ingredients:ingredients?{source:"fixture",scopeId:controller.scopeId,state:catalogState,choices:INGREDIENT_FIXTURES,refresh:()=>setCatalogState("ready")}:undefined}} reducedMotion={reduced}/>
           : <section className="brief-workflow-preview-destination"><h1 className="brief-type-room-title">{route.room==="all-workflows"?"All workflows":route.room==="workflow-draft"?"Prepared draft":"Selected workflow"}</h1>
-            <p className="brief-workflow-notice">Destination handoff only. Canvas, run details and management are later roadmap steps.</p>
+            <p className="brief-page-note">Destination handoff only. Canvas, run details and management are later roadmap steps.</p>
             <dl aria-label="Exact destination IDs">{Object.entries(route.selection).map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
             <BriefButton onClick={()=>setRoute({room:"workflows",selection:{}})}>Back to workflow creation</BriefButton></section>}
       </NavigationShell>

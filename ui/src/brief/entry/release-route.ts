@@ -15,7 +15,7 @@ export const LEGACY_ROOMS: Record<BriefRoomId, RoomKey | null> = {
   "workflow-draft": "workflows", "workflow-runs": "workflows", "workflow-context": "workflows",
   "all-workflows": "workflows", opportunities: "workflows", "needs-you": "authority", goals: "goals",
   "completed-goals": "goals", memory: "memory", "memory-detail": "memory", "connected-workspace": "settings",
-  authority: "authority", profile: "settings", settings: "settings", billing: "usage",
+  authority: "authority", profile: "settings", settings: "settings", billing: "usage", ai: "settings", activity: "logs",
 };
 
 /** A room segment shaped like a Brief room id, for a room this build does not have (#1106).

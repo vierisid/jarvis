@@ -1,0 +1,5 @@
+/* Rows that carry a form: the fields sit beside the name and wrap under it on a narrow panel. */
+.brief-root .brief-extras-fields { display:flex; flex:1; flex-wrap:wrap; justify-content:flex-end; align-items:flex-end; gap:8px; min-width:0; }
+.brief-root .brief-extras-fields .brief-field { flex:1 1 180px; max-width:320px; }
+.brief-root .brief-extras-confirm { display:inline-flex; flex:none; gap:8px; }
+.brief-root .brief-extras-note[data-error] { color:var(--brief-error-text); }

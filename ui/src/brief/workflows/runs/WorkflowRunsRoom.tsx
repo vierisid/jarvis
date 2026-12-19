@@ -2,16 +2,17 @@ import React, {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
 } from "react";
-import { Check, Circle, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Circle, RefreshCw } from "lucide-react";
 import type {
   BriefReadState,
   BriefRoomModule,
   BriefShellPort,
 } from "../../contracts";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
-import { BriefButton } from "../../components/controls";
+import { PageState } from "../../components/PageState";
 import { WorkflowViewHeader } from "./WorkflowViewHeader";
 import { WorkflowRunsController } from "./controller";
 import { STATUS, type RunDetail, type RunStatus } from "./model";
@@ -58,9 +59,11 @@ export function WorkflowRunsRoom({
 }) {
   if (!runsAvailable(shell, binding))
     return (
-      <section>
-        <h1 className="brief-type-room-title">Runs</h1>
-        <p role="status">Run inspection is unavailable for this workflow.</p>
+      <section className="brief-page">
+        <header className="brief-page-head">
+          <h1>Runs</h1>
+        </header>
+        <p role="status" className="brief-page-sub">Run inspection is unavailable for this workflow.</p>
       </section>
     );
   return (
@@ -85,7 +88,9 @@ function BoundRuns({
       store.getSnapshot,
     );
   const list = useRef<HTMLDivElement>(null),
-    detail = useRef<HTMLElement>(null);
+    shown = useRef(state.selectedId);
+  // The selected run's details open under its row; pressing the row again folds them.
+  const [folded, setFolded] = useState<string | null>(null);
   const history =
     state.history.status === "ready" || state.history.status === "stale"
       ? state.history.data
@@ -111,13 +116,18 @@ function BoundRuns({
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = store.position("history");
   }, [store]);
+  // Details above a newly opened run fold away, so keep the opened row in sight.
   useLayoutEffect(() => {
-    if (detail.current && inspected?.runId === state.selectedId)
-      detail.current.scrollTop = store.position(`detail:${state.selectedId}`);
-  }, [store, state.selectedId, inspected?.runId]);
+    if (shown.current === state.selectedId) return;
+    shown.current = state.selectedId;
+    list.current
+      ?.querySelector<HTMLElement>('[data-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [state.selectedId]);
   /** A run opens with the version it ran on: the inspection answers a run only for its own
    * version, so after an edit the runs of earlier versions would otherwise not open. */
   function select(id: string, versionId: string = b.versionId) {
+    setFolded(null);
     store.select(id);
     shell.navigate({
       room: "workflow-runs",
@@ -149,6 +159,34 @@ function BoundRuns({
   }, []);
   // Only a version this room can start says it would run once while the workflow is off.
   const runOnce = store.workflowOff && !!store.port.start;
+  const listed = !!history?.items.some((r) => r.runId === state.selectedId);
+  const details = (
+    <article
+      className="brief-run-detail"
+      data-listed={listed}
+      aria-label="Selected run details"
+      aria-busy={state.detail.status === "loading"}
+    >
+      {inspected && inspected.runId === state.selectedId ? (
+        <RunDocument key={inspected.runId} run={inspected} />
+      ) : (
+        <div className="brief-run-placeholder">
+          {!listed && <h2>Run details</h2>}
+          <ReadFeedback
+            state={state.detail}
+            empty="Select a run to see what happened."
+            replaces
+            retry={() => void store.refresh()}
+          />
+        </div>
+      )}
+      {state.detail.status === "stale" && (
+        <p role="status" className="brief-runs-notice">
+          These details may be out of date. Refresh to check.
+        </p>
+      )}
+    </article>
+  );
   return (
     <section className="brief-workflow-runs" aria-label="Workflow run history">
       <WorkflowViewHeader
@@ -159,8 +197,10 @@ function BoundRuns({
         title={<h1>{b.title}</h1>}
         runAction={
           b.supersededBy ? (
-            <BriefButton
-              variant="primary"
+            <button
+              type="button"
+              className="brief-act"
+              data-kind="primary"
               onClick={() =>
                 shell.navigate({
                   room: "workflow-runs",
@@ -169,16 +209,18 @@ function BoundRuns({
               }
             >
               Open current version
-            </BriefButton>
+            </button>
           ) : (
-            <BriefButton
-              variant="primary"
+            <button
+              type="button"
+              className="brief-act"
+              data-kind="primary"
               onClick={() => void start()}
               disabled={!store.canRun}
               aria-describedby={runOnce ? "brief-run-off-note" : undefined}
             >
               {state.submission === "pending" ? "Requesting…" : runOnce ? "Run once anyway" : "Run workflow"}
-            </BriefButton>
+            </button>
           )
         }
       />
@@ -198,117 +240,106 @@ function BoundRuns({
       </div>
       {(store.canCheck || state.submission === "checking") && (
         <div className="brief-runs-check">
-          <BriefButton
-            size="sm"
+          <button
+            type="button"
+            className="brief-act"
             onClick={() => void check()}
             disabled={!store.canCheck}
           >
             {state.submission === "checking" ? "Checking..." : "Check result"}
-          </BriefButton>
+          </button>
         </div>
       )}
-      <div className="brief-runs-columns">
+      <div
+        ref={list}
+        className="brief-runs-scroll"
+        onScroll={(e) =>
+          store.rememberPosition("history", e.currentTarget.scrollTop)
+        }
+      >
         <section className="brief-runs-history" aria-label="Run history">
-          <div className="brief-runs-history-heading">
+          <div className="brief-group-label">
             <h2>Run history</h2>
-            <BriefButton
-              size="sm"
-              icon={<RefreshCw size={16} />}
+            {history && (
+              <span>
+                {history.total === null
+                  ? `${history.items.length} runs loaded`
+                  : `${history.total} ${history.total === 1 ? "run" : "runs"}`}
+              </span>
+            )}
+            <button
+              type="button"
+              className="brief-act"
+              data-kind="plain"
               aria-label="Refresh run history"
               onClick={() => void store.refresh()}
-            />
+            >
+              <RefreshCw aria-hidden="true" />
+            </button>
           </div>
-          <p className="brief-runs-count">
-            {history
-              ? history.total === null
-                ? `${history.items.length} runs loaded`
-                : `${history.total} ${history.total === 1 ? "execution" : "executions"}`
-              : "Run history"}
-          </p>
-          <div className="brief-runs-row-head" aria-hidden="true">
-            <span>Run</span>
-            <span>Started</span>
-            <span>Status</span>
-          </div>
-          <div
-            ref={list}
-            className="brief-runs-list"
-            onScroll={(e) =>
-              store.rememberPosition("history", e.currentTarget.scrollTop)
-            }
-          >
-            {history?.items.map((run) => (
-              <button
-                type="button"
-                key={run.runId}
-                className="brief-runs-row"
-                data-selected={state.selectedId === run.runId}
-                aria-current={
-                  state.selectedId === run.runId ? "true" : undefined
-                }
-                aria-label={`Open ${run.label}`}
-                title={run.runId}
-                onClick={() => select(run.runId, run.versionId)}
-              >
-                <strong>{run.label}</strong>
-                <time>{date(run.startedAt)}</time>
-                <Status status={run.status} />
-                {run.note && <span className="brief-runs-row-note">{run.note}</span>}
-              </button>
-            ))}
-            {state.history.status !== "ready" && (
-              <ReadFeedback
-                state={state.history}
-                empty="No runs yet."
-                retry={() => void store.refresh()}
-              />
-            )}
-            {history?.items.length === 0 && <p>No runs yet.</p>}
-            {history?.nextCursor && (
-              <BriefButton
-                size="sm"
-                onClick={() => void store.more()}
-                disabled={state.loadingMore}
-              >
-                {state.loadingMore ? "Loading…" : "Load earlier runs"}
-              </BriefButton>
-            )}
-          </div>
-        </section>
-        <article
-          ref={detail}
-          className="brief-run-detail"
-          aria-label="Selected run details"
-          aria-busy={state.detail.status === "loading"}
-          onScroll={(e) => {
-            if (inspected?.runId === state.selectedId)
-              store.rememberPosition(
-                `detail:${state.selectedId}`,
-                e.currentTarget.scrollTop,
-              );
-          }}
-        >
-          {inspected && inspected.runId === state.selectedId ? (
-            <RunDocument key={inspected.runId} run={inspected} />
-          ) : (
-            <div className="brief-run-placeholder">
-              <h2>
-                {history?.items.find((r) => r.runId === state.selectedId)
-                  ?.label ?? "Run details"}
-              </h2>
-              <ReadFeedback
-                state={state.detail}
-                empty="Select a run to inspect its outcome."
-                retry={() => void store.refresh()}
-              />
+          {/* A run outside the loaded list, such as one opened from a link. */}
+          {state.selectedId && !listed && details}
+          {!!history?.items.length && (
+            <div className="brief-list">
+              {history.items.map((run) => {
+                const selected = state.selectedId === run.runId,
+                  open = selected && folded !== run.runId;
+                return (
+                  <div key={run.runId} className="brief-run-item">
+                    <button
+                      type="button"
+                      className="brief-row brief-runs-row"
+                      data-selected={selected}
+                      aria-current={selected ? "true" : undefined}
+                      aria-expanded={open}
+                      aria-label={`Open ${run.label}`}
+                      title={run.runId}
+                      onClick={() =>
+                        open
+                          ? setFolded(run.runId)
+                          : select(run.runId, run.versionId)
+                      }
+                    >
+                      <span className="brief-row-copy">
+                        <span className="brief-row-title">{run.label}</span>
+                        {run.note && (
+                          <span className="brief-row-sub">{run.note}</span>
+                        )}
+                      </span>
+                      <time className="brief-row-meta">
+                        {date(run.startedAt)}
+                      </time>
+                      <Status status={run.status} />
+                      <ChevronDown aria-hidden="true" />
+                    </button>
+                    {open && details}
+                  </div>
+                );
+              })}
             </div>
           )}
-          {state.detail.status === "stale" && (
-            <p role="status" className="brief-runs-notice">
-              Inspection may be out of date. Refresh to check its current state.
-            </p>
+          {state.history.status !== "ready" && (
+            <ReadFeedback
+              state={state.history}
+              empty="No runs yet."
+              replaces={!history?.items.length}
+              retry={() => void store.refresh()}
+            />
           )}
-        </article>
+          {history?.items.length === 0 && (
+            <PageState title="No runs yet." />
+          )}
+          {history?.nextCursor && (
+            <button
+              type="button"
+              className="brief-act brief-runs-more"
+              onClick={() => void store.more()}
+              disabled={state.loadingMore}
+            >
+              {state.loadingMore ? "Loading…" : "Load earlier runs"}
+            </button>
+          )}
+        </section>
       </div>
     </section>
   );
@@ -333,10 +364,18 @@ function date(value: number | null) {
         minute: "2-digit",
       }).format(value);
 }
+const DOT: Record<string, string | undefined> = {
+  success: "good",
+  running: "busy",
+  attention: "wait",
+  error: "bad",
+};
 export function Status({ status }: { status: RunStatus | "not_run" }) {
   return (
-    <span className="brief-run-status" data-tone={STATUS[status].tone}>
-      <i aria-hidden="true" />
+    <span
+      className="brief-state brief-run-status"
+      data-tone={DOT[STATUS[status].tone]}
+    >
       {STATUS[status].label}
     </span>
   );
@@ -348,25 +387,15 @@ function RunDocument({ run }: { run: RunDetail }) {
         <h2 title={run.runId}>{run.label}</h2>
         <Status status={run.status} />
       </div>
-      <h3 className="brief-run-summary">
+      <p className="brief-run-summary">
         {run.summary || "No outcome recorded yet."}
-      </h3>
-      <dl className="brief-run-metadata">
-        <dt>Trigger</dt>
-        <dd>{run.trigger ?? "Unknown"}</dd>
-        <dt>Started</dt>
-        <dd>{date(run.startedAt)}</dd>
-        <dt>Run ID</dt>
-        <dd>{run.runId}</dd>
-        <dt>Version</dt>
-        <dd>{run.versionId}</dd>
-      </dl>
+      </p>
       {run.inspection.status === "partial" && (
         <p className="brief-runs-notice">
-          {run.inspection.note || "Some inspection data is unavailable."}
+          {run.inspection.note || "Some details are unavailable."}
         </p>
       )}
-      <h3>Execution</h3>
+      <h3>Steps</h3>
       <ol className="brief-run-steps">
         {run.steps.map((step) => (
           <li key={step.id}>
@@ -388,7 +417,7 @@ function RunDocument({ run }: { run: RunDetail }) {
               <p>{step.description}</p>
               {step.fields.length > 0 && (
                 <details>
-                  <summary>Inspect step</summary>
+                  <summary>Step details</summary>
                   <dl>
                     {step.fields.map((field, i) => (
                       <React.Fragment key={i}>
@@ -410,7 +439,7 @@ function RunDocument({ run }: { run: RunDetail }) {
       )}
       {run.effects.length > 0 && (
         <section className="brief-run-evidence">
-          <h3>Action receipts</h3>
+          <h3>Actions</h3>
           {run.effects.map((effect) => (
             <div key={effect.id} className="brief-run-receipt">
               <div>
@@ -425,7 +454,7 @@ function RunDocument({ run }: { run: RunDetail }) {
       )}
       {run.waits.length > 0 && (
         <section className="brief-run-evidence">
-          <h3>Waitpoints</h3>
+          <h3>Waits</h3>
           {run.waits.map((wait) => (
             <div key={wait.id} className="brief-run-receipt">
               <div>
@@ -455,6 +484,16 @@ function RunDocument({ run }: { run: RunDetail }) {
           </dl>
         </section>
       )}
+      <dl className="brief-run-metadata">
+        <dt>Trigger</dt>
+        <dd>{run.trigger ?? "Unknown"}</dd>
+        <dt>Started</dt>
+        <dd>{date(run.startedAt)}</dd>
+        <dt>Run ID</dt>
+        <dd>{run.runId}</dd>
+        <dt>Version</dt>
+        <dd>{run.versionId}</dd>
+      </dl>
     </div>
   );
 }
@@ -462,33 +501,42 @@ function ReadFeedback({
   state,
   empty,
   retry,
+  replaces = false,
 }: {
   state: BriefReadState<unknown>;
   empty: string;
   retry: () => void;
+  /** True when nothing else is shown in its place; false when it is a note above content that is still shown. */
+  replaces?: boolean;
 }) {
   if (state.status === "ready") return null;
+  const refresh = (
+    <button type="button" className="brief-act" onClick={retry}>
+      Refresh
+    </button>
+  );
+  const message =
+    state.status === "stale"
+      ? "History may be out of date."
+      : state.status === "unsupported"
+        ? "Run inspection is not supported by this connection."
+        : "This information could not be loaded.";
+  if (replaces) {
+    if (state.status === "loading")
+      return <PageState kind="loading" title="Loading…" />;
+    if (state.status === "empty") return <PageState title={empty} />;
+    return <PageState kind="error" title={message} action={refresh} />;
+  }
   return (
     <div className="brief-runs-read-state" role="status">
       {state.status === "loading" ? (
-        <>
-          <span className="brief-run-skeleton" />
-          <p>Loading…</p>
-        </>
+        <p className="brief-page-note">Loading…</p>
       ) : state.status === "empty" ? (
-        <p>{empty}</p>
+        <p className="brief-page-note">{empty}</p>
       ) : (
         <>
-          <p>
-            {state.status === "stale"
-              ? "History may be out of date."
-              : state.status === "unsupported"
-                ? "Run inspection is not supported by this connection."
-                : "This information could not be loaded."}
-          </p>
-          <BriefButton size="sm" onClick={retry}>
-            Refresh
-          </BriefButton>
+          <p className="brief-page-note">{message}</p>
+          {refresh}
         </>
       )}
     </div>

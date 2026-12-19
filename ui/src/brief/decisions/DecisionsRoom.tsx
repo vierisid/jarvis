@@ -1,3 +1,4 @@
+import { PageActions } from "../shell/navigation/header-slot";
 import React, {
   useEffect,
   useLayoutEffect,
@@ -7,10 +8,11 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { StoredNoticesContext } from "../navigation/StoredNoticesContext";
-import { FileText, Check, RefreshCw, ArrowUpRight } from "lucide-react";
+import { CalendarDays, ChevronDown, FileText, Mail, RefreshCw } from "lucide-react";
 import { isBriefCapabilityEnabled } from "../../../../src/brief/capabilities";
 import type { BriefRoomModule, BriefShellPort } from "../contracts";
-import { BriefButton, BriefIconButton } from "../components/controls";
+import { BriefIconButton } from "../components/controls";
+import { PageState } from "../components/PageState";
 import { useBriefReducedMotion } from "../motion/hooks";
 import { decisionStatus } from "../today/hero-paper/model";
 import { DecisionsController } from "./controller";
@@ -22,9 +24,24 @@ import {
   receiptMessage,
   revision,
   type DecisionDocument,
+  type DecisionView,
   type DocumentAction,
 } from "./model";
 import "./decisions.css";
+type QueueGroup = "waiting" | "kept" | "done";
+const GROUPS: readonly { id: QueueGroup; label: string }[] = [
+  { id: "waiting", label: "Waiting for you" },
+  { id: "kept", label: "Kept as drafts" },
+  { id: "done", label: "Done" },
+];
+function queueGroup(row: DecisionView): QueueGroup {
+  if (row.state === "deferred") return "kept";
+  const approval = row.paper.decision.approval;
+  return approval?.status === "denied" ||
+    approval?.executionOutcome === "committed"
+    ? "done"
+    : "waiting";
+}
 export interface DecisionsBinding {
   source: "fixture" | "live";
   scopeId: string;
@@ -58,9 +75,11 @@ export function DecisionsRoom({
   }, [available, binding?.controller]);
   if (!available || !binding)
     return (
-      <section>
-        <h1 className="brief-type-room-title">Needs you</h1>
-        <p role="status">Your decisions are unavailable here.</p>
+      <section className="brief-page">
+        <header className="brief-page-head">
+          <h1>Inbox</h1>
+        </header>
+        <PageState title="Your decisions are unavailable here." icon={<FileText />} />
       </section>
     );
   return <ConnectedDecisions shell={shell} controller={binding.controller} />;
@@ -79,9 +98,11 @@ function ConnectedDecisions({
   );
   const reduced = useBriefReducedMotion();
   const stored = useContext(StoredNoticesContext);
-  const list = useRef<HTMLElement>(null),
+  const list = useRef<HTMLDivElement>(null),
     paper = useRef<HTMLElement>(null),
     actions = useRef<HTMLDivElement>(null);
+  // The open row can be folded away; choosing it again, or any new selection, opens it.
+  const [folded, setFolded] = useState<string | null>(null);
   const previous = useRef(state.selectedId),
     intent = useRef(false),
     appliedRoute = useRef("");
@@ -96,8 +117,16 @@ function ConnectedDecisions({
     if (paper.current) paper.current.scrollTop = controller.scrollTop;
     if (list.current) {
       list.current.scrollLeft = controller.listScrollLeft;
-      list.current.scrollTop = controller.listScrollTop;
     }
+    // The page scrolls as one, so its reading position is what returning restores.
+    const page = list.current?.closest<HTMLElement>(".brief-workspace-content");
+    if (!page) return;
+    page.scrollTop = controller.listScrollTop;
+    const remember = () => {
+      controller.listScrollTop = page.scrollTop;
+    };
+    page.addEventListener("scroll", remember, { passive: true });
+    return () => page.removeEventListener("scroll", remember);
   }, [controller]);
   useLayoutEffect(() => {
     if (state.selectedId !== previous.current) {
@@ -118,6 +147,7 @@ function ConnectedDecisions({
               : {},
         });
       }
+      setFolded(null);
       if (paper.current) paper.current.scrollTop = 0;
       controller.scrollTop = 0;
       if (
@@ -129,30 +159,13 @@ function ConnectedDecisions({
           list.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ||
           paper.current
         )?.focus({ preventScroll: true });
+      if (previous.current !== null || shell.route.selection.approvalId || shell.route.selection.workItemId)
+        list.current
+          ?.querySelector<HTMLElement>('[aria-pressed="true"]')
+          ?.scrollIntoView?.({ block: "nearest" });
       intent.current = false;
       previous.current = state.selectedId;
     }
-    const element = list.current;
-    if (!element) return;
-    const reveal = () => {
-      const target = element.querySelector<HTMLElement>(
-        '[aria-pressed="true"]',
-      );
-      if (!target) return;
-      const a = target.getBoundingClientRect(),
-        b = element.getBoundingClientRect();
-      if (a.left < b.left) element.scrollLeft += a.left - b.left - 4;
-      else if (a.right > b.left + element.clientWidth)
-        element.scrollLeft += a.right - b.left - element.clientWidth + 4;
-      if (a.top < b.top) element.scrollTop += a.top - b.top - 4;
-      else if (a.bottom > b.top + element.clientHeight)
-        element.scrollTop += a.bottom - b.top - element.clientHeight + 4;
-    };
-    reveal();
-    const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reveal);
-    observer?.observe(element);
-    return () => observer?.disconnect();
   }, [state.selectedId, !!state.rows.length, controller]);
   useEffect(() => {
     const selection = shell.route.selection;
@@ -163,8 +176,10 @@ function ConnectedDecisions({
         ? x.paper.decision.approval?.approvalId === selection.approvalId
         : x.paper.decision.workItemId === selection.workItemId,
     );
-    if (match && controller.select(decisionId(match)))
+    if (match && controller.select(decisionId(match))) {
       appliedRoute.current = key;
+      setFolded(null);
+    }
   }, [shell.route.selection, state.rows, controller]);
   const found = state.rows.find((x) => decisionId(x) === state.selectedId);
   // A link that names a request this list does not hold selects nothing, never the first row.
@@ -177,7 +192,10 @@ function ConnectedDecisions({
         ? x.paper.decision.approval?.approvalId === shell.route.selection.approvalId
         : x.paper.decision.workItemId === shell.route.selection.workItemId,
     );
-  const item = gone ? undefined : found;
+  const item =
+    gone || (found && decisionId(found) === folded && !state.draft)
+      ? undefined
+      : found;
   const id = item ? decisionId(item) : "";
   const attempt = state.attempts.get(id),
     editing = state.draft?.id === id;
@@ -211,149 +229,51 @@ function ConnectedDecisions({
     intent.current = true;
     void controller.act(id, action, revision(item!));
   };
-  const status =
-    attempt?.state === "sending" || attempt?.state === "unknown"
+  const statusOf = (row: DecisionView) => {
+    const a = state.attempts.get(decisionId(row));
+    return a?.state === "sending" || a?.state === "unknown"
       ? "Checking decision"
-      : attempt?.receipt && revision(item!) === attempt.request.revision
+      : a?.receipt && revision(row) === a.request.revision
         ? "Decision saved"
-        : item?.state === "deferred"
+        : row.state === "deferred"
           ? "Draft kept"
-          : item
-            ? decisionStatus(item.paper)
-            : "";
-  return (
-    <section className="brief-decisions" data-reduced={reduced}>
-      <header className="brief-decisions-heading">
-        <h1 className="brief-type-room-title">Needs you</h1>
-        <BriefIconButton
-          label="Refresh decisions"
-          icon={<RefreshCw size={16} />}
-          disabled={state.refreshing || state.phase !== "rest"}
-          onClick={() => void controller.refresh()}
-        />
-      </header>
-      {state.read.status !== "ready" && "reason" in state.read && (
-        <p className="brief-decision-notice" role="status">
-          {state.read.reason}
-        </p>
-      )}
-      {stored.list}
-      {!found ? (
-        <div className="brief-decisions-empty" role="status">
-          <FileText size={26} />
-          <h2 className="brief-type-section-heading">
-            {state.read.status === "loading"
-              ? "Loading decisions…"
-              : ["unavailable", "unsupported"].includes(state.read.status)
-                ? "Decisions are unavailable"
-                : stored.count
-                  ? "No requests waiting"
-                  : "Nothing needs your review"}
-          </h2>
-          <p>{stored.count && !["loading", "unavailable", "unsupported"].includes(state.read.status)
-            ? `${stored.count} new ${stored.count === 1 ? "message" : "messages"} from your workflows.`
-            : state.message}</p>
-        </div>
-      ) : (
-        <div className="brief-decisions-grid">
-          <nav
-            ref={list}
-            className="brief-decision-list"
-            aria-label="Decisions to review"
-            onScroll={(e) => {
-              controller.listScrollTop = e.currentTarget.scrollTop;
-              controller.listScrollLeft = e.currentTarget.scrollLeft;
-            }}
-          >
-            {state.rows.map((row) => (
-              <button
-                type="button"
-                className="brief-decision-choice"
-                key={decisionId(row)}
-                aria-label={row.paper.title}
-                aria-pressed={decisionId(row) === id}
-                disabled={!!state.draft || state.phase !== "rest"}
-                onClick={() => {
-                  intent.current = false;
-                  if (controller.select(decisionId(row)))
-                    shell.navigate({
-                      room: "needs-you",
-                      selection: row.paper.decision.approval
-                        ? { approvalId: row.paper.decision.approval.approvalId }
-                        : row.paper.decision.workItemId
-                          ? { workItemId: row.paper.decision.workItemId }
-                          : {},
-                    });
-                }}
-              >
-                <span>
-                  <strong>{row.paper.title}</strong>
-                </span>
-                <span className="brief-decision-recipient">
-                  {row.paper.document.recipient || "Decision"}
-                </span>
-                <span className="brief-decision-hint">
-                  {row.paper.description}
-                </span>
-                <small>
-                  {decisionId(row) === id ? (
-                    <>
-                      <Check size={13} />
-                      Selected
-                    </>
-                  ) : row.state === "deferred" ? (
-                    "Draft kept"
-                  ) : (
-                    row.paper.reviewLabel
-                  )}
-                </small>
-              </button>
-            ))}
-          </nav>
-          {item && <article
+          : decisionStatus(row.paper);
+  };
+  const toneOf = (status: string) =>
+    status === "Checking decision" || status === "In progress"
+      ? "busy"
+      : status === "Decision saved" || status === "Execution confirmed"
+        ? "good"
+        : status === "Needs attention"
+          ? "bad"
+          : undefined;
+  // A request that moves to another group is mounted again there, so focus follows it.
+  const group = item ? queueGroup(item) : null;
+  useLayoutEffect(() => {
+    if (
+      !intent.current ||
+      globalThis.document.activeElement !== globalThis.document.body
+    )
+      return;
+    list.current
+      ?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      ?.focus({ preventScroll: true });
+  }, [group]);
+  const primary: DocumentAction = editing
+    ? "save"
+    : item?.actions.includes("reopen")
+      ? "reopen"
+      : "approve";
+  const details = item && (
+          <article
             ref={paper}
             tabIndex={-1}
-            className="brief-decision-paper"
+            className="brief-decision-detail"
             data-decision={id}
             data-revision={revision(item)}
             data-phase={state.phase}
-            onScroll={(e) => {
-              controller.scrollTop = e.currentTarget.scrollTop;
-            }}
-            aria-labelledby="decision-title"
+            aria-label={item.paper.title}
           >
-            <header className="brief-decision-title">
-              <h2 id="decision-title" className="brief-type-section-heading">
-                {item.paper.title}
-              </h2>
-              <span className="brief-decision-badge">
-                <i />
-                {status}
-              </span>
-            </header>
-            <div className="brief-decision-context">
-              <span>{item.context}</span>
-              {item.paper.decision.workflow && (
-                <BriefButton
-                  size="sm"
-                  variant="ghost"
-                  icon={<ArrowUpRight size={14} />}
-                  onClick={() =>
-                    shell.navigate({
-                      room: "workflow",
-                      selection: {
-                        flowId: item.paper.decision.workflow!.flowId,
-                        versionId:
-                          item.paper.decision.workflow!.versionId || undefined,
-                        runId: item.paper.decision.run?.runId,
-                      },
-                    })
-                  }
-                >
-                  Open workflow
-                </BriefButton>
-              )}
-            </div>
             <div className="brief-decision-document">
               {document ? (
                 fields(item.document || document).map((original) => {
@@ -391,8 +311,14 @@ function ConnectedDecisions({
                 })
               ) : (
                 <>
-                  <p>{item.paper.document.recipient}</p>
-                  <h3>{item.paper.document.subject}</h3>
+                  {item.paper.document.recipient && (
+                    <p className="brief-decision-recipient">
+                      {item.paper.document.recipient}
+                    </p>
+                  )}
+                  {item.paper.document.subject !== item.paper.title && (
+                    <h3>{item.paper.document.subject}</h3>
+                  )}
                   {item.paper.document.paragraphs.map((text, i) => (
                     <p key={i}>{text}</p>
                   ))}
@@ -412,89 +338,222 @@ function ConnectedDecisions({
                 </dl>
               )}
             </div>
-            <div className="brief-decision-bottom">
-              <div ref={actions} className="brief-decision-actions">
-                <BriefButton
-                  variant="secondary"
-                  disabled={editing ? frozen : !controller.canBeginEdit(id)}
-                  onClick={() =>
-                    editing ? controller.cancelEdit() : controller.edit(id)
-                  }
-                >
-                  {editing ? "Cancel edit" : "Edit draft"}
-                </BriefButton>
-                <BriefButton
-                  variant="ghost"
-                  disabled={!controller.canAct(id, "keep_draft")}
-                  onClick={() => act("keep_draft")}
-                >
-                  {actionLabel(item, "keep_draft")}
-                </BriefButton>
-                <BriefButton
-                  variant="ghost"
-                  disabled={!controller.canAct(id, "reject")}
-                  onClick={() => act("reject")}
-                >
-                  {actionLabel(item, "reject")}
-                </BriefButton>
-                <BriefButton
-                  variant="primary"
-                  disabled={
-                    !controller.canAct(
-                      id,
-                      editing
-                        ? "save"
-                        : item.actions.includes("reopen")
-                          ? "reopen"
-                          : "approve",
-                    )
-                  }
-                  onClick={() =>
-                    act(
-                      editing
-                        ? "save"
-                        : item.actions.includes("reopen")
-                          ? "reopen"
-                          : "approve",
-                    )
-                  }
-                >
-                  {actionLabel(
-                    item,
-                    editing
-                      ? "save"
-                      : item.actions.includes("reopen")
-                        ? "reopen"
-                        : "approve",
-                  )}
-                </BriefButton>
-              </div>
-              <div
-                className="brief-decision-feedback"
-                role="status"
-                aria-live="polite"
-              >
-                <span>
-                  {feedback ||
-                    (!item.editable && !item.actions.length
-                      ? "This decision is read-only here."
-                      : "")}
-                </span>
-                {attempt &&
-                  !attempt.settled &&
-                  ["unknown", "confirmed"].includes(attempt.state) &&
-                  state.phase === "rest" && (
-                    <BriefButton
-                      size="sm"
-                      disabled={attempt.checking}
-                      onClick={() => void controller.recover(id)}
-                    >
-                      Check result
-                    </BriefButton>
-                  )}
-              </div>
+            <div
+              className="brief-decision-feedback"
+              role="status"
+              aria-live="polite"
+            >
+              <span>
+                {feedback ||
+                  (!item.editable && !item.actions.length
+                    ? "This decision is read-only here."
+                    : "")}
+              </span>
+              {attempt &&
+                !attempt.settled &&
+                ["unknown", "confirmed"].includes(attempt.state) &&
+                state.phase === "rest" && (
+                  <button
+                    type="button"
+                    className="brief-act"
+                    disabled={attempt.checking}
+                    onClick={() => void controller.recover(id)}
+                  >
+                    Check result
+                  </button>
+                )}
             </div>
-          </article>}
+            <div ref={actions} className="brief-decision-actions">
+              <button
+                type="button"
+                className="brief-act"
+                data-kind="primary"
+                disabled={!controller.canAct(id, primary)}
+                onClick={() => act(primary)}
+              >
+                {actionLabel(item, primary)}
+              </button>
+              <button
+                type="button"
+                className="brief-act"
+                disabled={!controller.canAct(id, "reject")}
+                onClick={() => act("reject")}
+              >
+                {actionLabel(item, "reject")}
+              </button>
+              <span className="brief-decision-gap" />
+              {item.paper.decision.workflow && (
+                <button
+                  type="button"
+                  className="brief-act"
+                  data-kind="plain"
+                  onClick={() =>
+                    shell.navigate({
+                      room: "workflow",
+                      selection: {
+                        flowId: item.paper.decision.workflow!.flowId,
+                        versionId:
+                          item.paper.decision.workflow!.versionId || undefined,
+                        runId: item.paper.decision.run?.runId,
+                      },
+                    })
+                  }
+                >
+                  Open workflow
+                </button>
+              )}
+              <button
+                type="button"
+                className="brief-act"
+                data-kind="plain"
+                disabled={!controller.canAct(id, "keep_draft")}
+                onClick={() => act("keep_draft")}
+              >
+                {actionLabel(item, "keep_draft")}
+              </button>
+              <button
+                type="button"
+                className="brief-act"
+                data-kind="plain"
+                disabled={editing ? frozen : !controller.canBeginEdit(id)}
+                onClick={() =>
+                  editing ? controller.cancelEdit() : controller.edit(id)
+                }
+              >
+                {editing ? "Cancel edit" : "Edit draft"}
+              </button>
+            </div>
+          </article>
+  );
+  return (
+    <section className="brief-page brief-decisions" data-reduced={reduced}>
+      <header className="brief-page-head">
+        <h1>Inbox</h1>
+        <PageActions><BriefIconButton
+          label="Refresh decisions"
+          icon={<RefreshCw size={16} strokeWidth={1.65} />}
+          disabled={state.refreshing || state.phase !== "rest"}
+          onClick={() => void controller.refresh()}
+        /></PageActions>
+      </header>
+      {state.read.status !== "ready" && "reason" in state.read && (
+        <p className="brief-page-note" role="status">
+          {state.read.reason}
+        </p>
+      )}
+      {stored.list}
+      {!found ? (
+        <PageState
+          kind={state.read.status === "loading" ? "loading" : "empty"}
+          icon={<FileText />}
+          title={
+            state.read.status === "loading"
+              ? "Loading decisions…"
+              : ["unavailable", "unsupported"].includes(state.read.status)
+                ? "Decisions are unavailable"
+                : stored.count
+                  ? "No requests waiting"
+                  : "Nothing needs your review"
+          }
+        >
+          {stored.count && !["loading", "unavailable", "unsupported"].includes(state.read.status)
+            ? `${stored.count} new ${stored.count === 1 ? "message" : "messages"} from your workflows.`
+            : state.message}
+        </PageState>
+      ) : (
+        <div
+          ref={list}
+          className="brief-decision-queue"
+          role="region"
+          aria-label="Decisions to review"
+        >
+          {GROUPS.map(({ id: name, label }) => {
+            const rows = state.rows.filter((row) => queueGroup(row) === name);
+            if (!rows.length) return null;
+            return (
+              <section className="brief-group" key={name} aria-label={label}>
+                <h2 className="brief-group-label">{label}</h2>
+                <ul className="brief-list">
+                  {rows.map((row) => {
+                    const rowId = decisionId(row),
+                      open = rowId === id,
+                      status = statusOf(row);
+                    const Icon =
+                      row.document?.kind === "email"
+                        ? Mail
+                        : row.document?.kind === "calendar"
+                          ? CalendarDays
+                          : FileText;
+                    return (
+                      <li key={rowId}>
+                        <button
+                          type="button"
+                          className="brief-row brief-decision-choice"
+                          aria-label={row.paper.title}
+                          aria-describedby={`decision-about-${rowId}`}
+                          aria-pressed={open}
+                          aria-expanded={open}
+                          disabled={!!state.draft || state.phase !== "rest"}
+                          onClick={() => {
+                            intent.current = false;
+                            if (open) {
+                              setFolded(rowId);
+                              return;
+                            }
+                            if (controller.select(rowId)) {
+                              setFolded(null);
+                              shell.navigate({
+                                room: "needs-you",
+                                selection: row.paper.decision.approval
+                                  ? {
+                                      approvalId:
+                                        row.paper.decision.approval.approvalId,
+                                    }
+                                  : row.paper.decision.workItemId
+                                    ? {
+                                        workItemId:
+                                          row.paper.decision.workItemId,
+                                      }
+                                    : {},
+                              });
+                            }
+                          }}
+                        >
+                          <Icon aria-hidden="true" />
+                          <span className="brief-row-copy">
+                            <span className="brief-row-title">
+                              {row.paper.title}
+                            </span>
+                            <span
+                              className="brief-row-sub"
+                              id={`decision-about-${rowId}`}
+                            >
+                              {[row.paper.description, row.context]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          </span>
+                          {status !== "Needs your review" && (
+                            <span
+                              className="brief-state"
+                              data-tone={toneOf(status)}
+                            >
+                              {status}
+                            </span>
+                          )}
+                          <ChevronDown
+                            className="brief-decision-chevron"
+                            aria-hidden="true"
+                          />
+                        </button>
+                        {open && details}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
         </div>
       )}
     </section>
@@ -567,7 +626,7 @@ export function decisionsRegistration(
 ): BriefRoomModule {
   return {
     id: "needs-you",
-    title: "Needs you",
+    title: "Inbox",
     legacyRoom: "authority",
     Body: ({ shell }) => <DecisionsRoom shell={shell} binding={useBinding()} />,
   };

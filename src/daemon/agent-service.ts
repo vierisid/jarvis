@@ -6,6 +6,8 @@
  * commitments, and observations.
  */
 
+import { connectorHost } from '../connectors/service.ts';
+import { syncConnectorTool } from '../connectors/tool.ts';
 import { withMemoryRecall, bindMemoryRecallStream } from '../vault/memory-use-context';
 import { join } from 'node:path';
 import type { Service, ServiceStatus } from './services.ts';
@@ -277,6 +279,9 @@ export class AgentService implements Service, IAgentService {
         console.log('[AgentService] Registered manage_agents tool');
       }
 
+      // Custom connectors the owner added; registered once there are any.
+      syncConnectorTool(toolRegistry, () => connectorHost(this.config));
+
       this.orchestrator.setToolRegistry(toolRegistry);
       console.log(`[AgentService] Registered ${toolRegistry.count()} tools total`);
 
@@ -444,7 +449,8 @@ export class AgentService implements Service, IAgentService {
     const stream = (async function* (): AsyncGenerator<LLMStreamEvent> {
       let fullText = '';
       try {
-        const identity = self.buildUserIdentityBlock();
+        // The router can answer by itself, so it too is told whose chat this is.
+        const identity = [self.buildUserIdentityBlock(), conversation?.agentNote].filter(Boolean).join('\n\n');
         const userProfile = self.buildUserProfileBlock();
         const recentDialogue = conversation
           ? (self.dialogueCompactor ? await self.dialogueCompactor.compact(conversation.contextKey, conversation.history) : conversation.history.slice(-10))

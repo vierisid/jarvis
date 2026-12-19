@@ -4,12 +4,12 @@ import { BriefCapabilities } from "../../../../src/brief/capabilities";
 import { registerNavigationCompatibility } from "../../../../src/brief/registrations/navigation-compatibility";
 import { NavigationCompatibility } from "./controller";
 import { browserNavigationHost } from "./browser-host";
-import { deviceNavigation } from "./devices";
+import { deviceDetails } from "./devices";
 import { DESTINATIONS, targetHref, type DestinationId } from "./destinations";
 import { attentionKey, fromNotificationCenter, type AttentionSnapshot } from "./notifications";
 import { useNotificationCenter } from "../../hooks/useNotificationCenter";
 import type { BriefConnection } from "../../../../src/brief/contracts";
-import type { SettingsHook, SidecarInfo } from "../../v2/rooms/settings/useSettingsData";
+import type { SidecarInfo } from "../../v2/rooms/settings/useSettingsData";
 
 GlobalRegistrator.register({ url: "http://localhost:4425/" });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,7 +17,6 @@ let React: typeof import("react"), createRoot: typeof import("react-dom/client")
 let Attention: typeof import("./AttentionRoutes").AttentionRoutes;
 let Maintenance: typeof import("./MaintenanceLinks").MaintenanceLinks;
 let Entry: typeof import("../entry/DashboardEntry").DashboardEntry;
-let Sidecars: typeof import("../../v2/rooms/settings/tabs/SidecarTab").SidecarTab;
 let Settings: typeof import("../../v2/rooms/settings/SettingsRoom").SettingsRoomBody;
 let root: ReturnType<typeof createRoot>, element: HTMLDivElement;
 const originalFetch = globalThis.fetch, originalSocket = globalThis.WebSocket;
@@ -32,7 +31,6 @@ beforeAll(async () => {
   ({ AttentionRoutes: Attention } = await import("./AttentionRoutes"));
   ({ MaintenanceLinks: Maintenance } = await import("./MaintenanceLinks"));
   ({ DashboardEntry: Entry } = await import("../entry/DashboardEntry"));
-  ({ SidecarTab: Sidecars } = await import("../../v2/rooms/settings/tabs/SidecarTab"));
   ({ SettingsRoomBody: Settings } = await import("../../v2/rooms/settings/SettingsRoom"));
 });
 beforeEach(() => {
@@ -127,12 +125,12 @@ test("an unavailable workflow history keeps the notification visible until retry
 test("support entry provides explicit retained links without restoring tabs or global create", async () => {
   await mount(<Maintenance href={window.location.href} />);
   const hrefs = [...element.querySelectorAll("a")].map(a => a.href);
-  for (const id of ["emergency-controls", "capture-privacy", "credentials", "channels", "devices", "logs", "usage", "tasks", "calendar", "content", "workspaces", "tools"] as DestinationId[])
+  for (const id of ["capture-privacy", "channels", "devices", "calendar", "content", "workspaces", "tools"] as DestinationId[])
     expect(hrefs).toContain(targetHref(window.location.href, DESTINATIONS[id].legacy));
   expect(element.querySelector('[role="tablist"]')).toBeNull(); expect(element.querySelector("footer")).toBeNull();
   // Destinations that have a Brief room are not "retained controls" (#1102).
   // (authority and connections share their legacy URL with retained entries, so only these are distinct.)
-  for (const id of ["profile", "billing", "advanced-settings"] as DestinationId[])
+  for (const id of ["profile", "billing", "advanced-settings", "credentials", "logs", "usage", "tasks"] as DestinationId[])
     expect(hrefs).not.toContain(targetHref(window.location.href, DESTINATIONS[id].legacy));
   // Plain ASCII copy (#1102).
   expect(element.textContent).not.toMatch(/[^\x00-\x7F]/);
@@ -152,20 +150,14 @@ test("browser handoff keeps one root and the in-memory room-action owner, and se
   expect(legacyMounts).toBe(1); expect(location.hash).toBe("#/_room_agents");
 });
 
-test("device handoff selects only the requested device and never calls update/revoke/enroll", async () => {
+test("a computer's update shows only from a fresh computer read and only for that computer", () => {
   const rows: SidecarInfo[] = [{ id: "device-1", name: "Fixture laptop", status: "active", enrolled_at: "2026-01-01", last_seen_at: null, connected: true, version: "1", latest_version: "2", update_available: true }];
   const identity: BriefConnection = { sourceId: "device:device-1", kind: "device", accountId: "device-1", availability: "ready", permissions: { canInspect: true, canConnect: false, canRevoke: true }, authenticated: null };
-  const nav = new NavigationCompatibility(browserNavigationHost({ roomAvailable: () => false, canLeave: async () => true, explain() {}, revealConversationItem() {} })); nav.setAccess(cap);
   let snapshot: readonly SidecarInfo[] | null = rows;
-  const port = deviceNavigation(nav, () => snapshot);
-  expect(port.deviceDetails(identity)?.canUpdate).toBe(true);
-  expect((await port.manageDevice(identity, "update", new AbortController().signal)).state).toBe("opened");
-  expect(new URL(location.href).searchParams.get("sidecarId")).toBe("device-1");
-  const data = { sidecars: rows, llm: null, stats: { sidecarsConnected: 1 }, enrollSidecar: () => { throw Error("Unexpected mutation"); }, revokeSidecar: () => { throw Error("Unexpected mutation"); } } as unknown as SettingsHook;
-  await mount(<Sidecars data={data} onToast={() => {}} />);
-  expect(element.querySelector('[aria-current="true"]')?.textContent).toContain("Fixture laptop · Selected device");
-  snapshot = null; expect(port.deviceDetails(identity)).toBeNull();
-  expect((await port.manageDevice(identity, "revoke", new AbortController().signal)).state).toBe("unavailable");
+  const details = deviceDetails(() => snapshot);
+  expect(details(identity)).toEqual({ updateLabel: "Update 2" });
+  expect(details({ ...identity, sourceId: "device:device-2", accountId: "device-2" })).toBeNull();
+  snapshot = null; expect(details(identity)).toBeNull();
 });
 
 test("F-25 explicit preview mounts no legacy/voice owner and chat closure leaves attention visible", async () => {

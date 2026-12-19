@@ -1,34 +1,14 @@
-.brief-root .brief-authority {
-  container: authority / inline-size;
-  min-width: 0;
-  padding: 4px 0 32px;
-}
-.brief-root .brief-authority > h1 {
-  margin: 0 0 32px;
-}
-.brief-root .brief-authority h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.5;
-}
-.brief-root .brief-authority-level {
-  padding: 20px 24px 18px;
-  border: 1px solid var(--brief-card-edge);
-  border-radius: 12px 0 12px 12px;
-  background: var(--brief-card);
-}
-.brief-root .brief-authority-level h2 {
-  font-size: 13px;
-}
+/* Authority: a settings page built from styles/page.css, plus its level slider. */
+.brief-root .brief-page.brief-authority { min-width:0; }
+.brief-root .brief-authority-level { padding:12px 16px; }
+.brief-root .brief-list.brief-authority-level > * + * { margin:12px 0 0; padding-top:12px; }
 .brief-root .brief-authority-slider {
   position: relative;
-  margin-top: 10px;
-  height: 112px;
+  height: 76px;
 }
 .brief-root .brief-authority-slider__visual {
   position: absolute;
-  top: 55px;
+  top: 36px;
   left: 12px;
   right: 12px;
 }
@@ -46,22 +26,22 @@
 }
 .brief-root .brief-authority-slider__thumb {
   position: absolute;
-  top: -8px;
+  top: -6px;
   left: var(--authority-position);
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   transform: translateX(-50%);
   background: var(--brief-ink);
-  border-radius: 50% 0 50% 50%;
+  border-radius: 50%;
 }
 .brief-root .brief-authority-slider__value {
   position: absolute;
-  top: -35px;
+  top: -34px;
   left: var(--authority-position);
   transform: translateX(-50%);
   white-space: nowrap;
-  font-family: var(--brief-mono);
-  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--brief-text-small);
   line-height: 20px;
 }
 .brief-root
@@ -93,7 +73,7 @@
   appearance: none;
   position: absolute;
   margin: 0;
-  top: 34px;
+  top: 15px;
   left: 0;
   width: 100%;
   height: 44px;
@@ -122,7 +102,7 @@
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font-size: 12px;
+  font-size: var(--brief-text-small);
   color: var(--brief-secondary);
 }
 .brief-root .brief-authority-slider[data-disabled="true"] {
@@ -131,110 +111,26 @@
 .brief-root .brief-authority-slider input:disabled {
   cursor: not-allowed;
 }
-.brief-root .brief-authority-governed {
-  margin-top: 32px;
-}
-.brief-root .brief-authority-legend {
-  margin: 6px 0 18px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--brief-secondary);
-}
-.brief-root .brief-authority-categories {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 32px;
-}
-.brief-root .brief-authority-categories ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-.brief-root .brief-authority-categories li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 56px;
-  border-bottom: 1px solid var(--brief-card-edge);
-  font-size: 14px;
-}
-.brief-root .brief-authority-categories li > span:first-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.brief-root .brief-authority-categories .brief-switch-row {
-  flex-shrink: 0;
-}
-.brief-root .brief-authority-save {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 72px;
-  margin-top: 24px;
-}
-.brief-root .brief-authority-save p {
-  font-size: 13px;
-  color: var(--brief-secondary);
-  margin: 0;
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-}
-.brief-root .brief-authority-save > div {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.brief-root .brief-authority-advanced {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: 18px;
-}
-.brief-root .brief-authority :is(.brief-button__label, .brief-button__reserve) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.brief-root .brief-authority-note {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--brief-secondary);
-  min-height: 20px;
-}
-.brief-root .brief-authority-notice {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--brief-attention-text);
-}
-.brief-root .brief-authority-empty {
-  min-height: 200px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  color: var(--brief-secondary);
-}
-@container authority (max-width: 600px) {
-  .brief-root .brief-authority-categories {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-  .brief-root .brief-authority-save {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-  .brief-root .brief-authority-level {
-    padding-inline: 16px;
-  }
-}
+.brief-root .brief-authority-legend { display:grid; gap:4px; margin-top:8px; padding:0 12px; }
+/* A smaller switch than the shared one, same states. */
+.brief-root .brief-authority-actions .brief-switch { width:36px; height:32px; }
+.brief-root .brief-authority-actions .brief-switch__track { width:32px; height:18px; border-radius:var(--brief-corner-control); }
+.brief-root .brief-authority-actions .brief-switch__thumb { top:2px; left:2px; width:14px; height:14px; border-radius:var(--brief-corner-control); }
+.brief-root .brief-authority-actions .brief-switch:not(:disabled) .brief-switch__thumb { background:var(--brief-card); }
+.brief-root .brief-authority-actions .brief-switch[aria-checked="true"] .brief-switch__thumb { transform:translateX(14px); }
 @media (prefers-reduced-motion: reduce) {
-  .brief-root .brief-authority-slider * {
-    transition: none !important;
-  }
+  .brief-root .brief-authority-slider * { transition:none !important; }
 }
+/* Overrides and pause or stop. */
+.brief-root .brief-authority-add { flex-wrap:wrap; align-items:center; gap:8px; }
+.brief-root .brief-authority-add .brief-field { flex:1; min-width:160px; margin:0; }
+.brief-root .brief-authority-confirm { display:flex; flex:none; gap:8px; }
+.brief-root .brief-authority .brief-page-note[data-error] { color:var(--brief-error-text); }
+.brief-root .brief-authority .brief-page-note[data-attention] { margin:0 0 16px; padding:0 12px; color:var(--brief-attention-text); }
+.brief-root .brief-authority-actions .brief-page-note { padding:0 12px 12px; color:var(--brief-secondary); }
+.brief-root .brief-authority > .brief-page-note { margin:0 0 12px; padding:0 12px; }
+.brief-root .brief-authority .brief-group > .brief-page-note { margin-top:8px; }
+.brief-root .brief-authority .brief-group > .brief-page-note:empty { display:none; }
+/* A line of text straight in a list, or beside a button in a row. */
+.brief-root .brief-authority .brief-list:not(.brief-authority-actions) > li > .brief-page-note { padding:12px; }
+.brief-root .brief-authority .brief-row > .brief-page-note { flex:1; padding:0; }

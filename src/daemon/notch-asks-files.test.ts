@@ -90,7 +90,7 @@ describe('a notch turn with files', () => {
     expect(h.kept()).toEqual([]);
   });
 
-  test('a Notch chat the owner had closed is opened again to hold them', async () => {
+  test('a closed chat is opened again to hold them', async () => {
     const h = setup();
     const conversationId = h.door.conversation();
     h.transport.repository.conversations.setOpen(conversationId, false);

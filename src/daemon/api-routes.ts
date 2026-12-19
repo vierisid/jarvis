@@ -1,3 +1,4 @@
+import { ConnectorService, connectorHost } from '../connectors/service.ts';
 import { memoryPageResponse } from '../vault/memory-page';
 /**
  * REST API Routes
@@ -170,6 +171,8 @@ export type ApiContext = {
   /** Optional for old callers; F-01 defaults to no installed or enabled features. */
   briefCapabilities?: BriefCapabilities;
   briefConversations?: BriefConversationProvider;
+  briefAgents?: import('../brief/agents').BriefAgents;
+  briefTurnMemories?: import('../brief/turn-memories').TurnMemories;
   briefAttachments?: import('../brief/attachments').BriefAttachmentProvider;
   briefOpportunityActivation?: import('../brief/opportunity-activation').OpportunityActivation;
   briefGoalMeasurements?: import('../brief/goal-measurements').GoalMeasurements;
@@ -496,6 +499,7 @@ export const AUTHORITY_FROZEN_WHILE_KILLED = 'Jarvis is stopped. Reset it first,
  */
 export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
   const googleOAuthFlows = new GoogleOAuthFlowStore();
+  const connectors = new ConnectorService(() => connectorHost(ctx.config), () => ctx.agentService.getOrchestrator().getToolRegistry());
   // Identifies this daemon boot; the workspace id identifies the data it serves.
   const generation = crypto.randomUUID();
 
@@ -539,7 +543,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
 
   return {
     ...createOpportunityRoutes(json),
-    ...createBriefRoutes(ctx.briefCapabilities ?? createBriefCapabilities(), json, ctx.briefConversations, ctx.briefAttachments, ctx.briefWorkflowComposition, ctx.briefPreparedOpportunities, ctx.briefOpportunityActivation, ctx.briefDecisions, ctx.briefRecommendations, ctx.briefDecisionDocuments, ctx.briefGoalMeasurements, ctx.briefOutcomes, ctx.briefMemoryStream, ctx.briefMemoryUsage, ctx.briefMemoryForget, ctx.briefWorkflowRemoval, ctx.briefWorkflowContext, ctx.briefConnections, ctx.briefProfileSettings, { generation, workspaceId: ctx.workspaceId ?? generation, installMode: () => isHostedInstall(ctx.config) ? 'hosted' : 'self', dashboard: () => hostedDashboardDefault(ctx.config) }),
+    ...createBriefRoutes(ctx.briefCapabilities ?? createBriefCapabilities(), json, ctx.briefConversations, ctx.briefAttachments, ctx.briefWorkflowComposition, ctx.briefPreparedOpportunities, ctx.briefOpportunityActivation, ctx.briefDecisions, ctx.briefRecommendations, ctx.briefDecisionDocuments, ctx.briefGoalMeasurements, ctx.briefOutcomes, ctx.briefMemoryStream, ctx.briefMemoryUsage, ctx.briefMemoryForget, ctx.briefWorkflowRemoval, ctx.briefWorkflowContext, ctx.briefConnections, ctx.briefProfileSettings, { generation, workspaceId: ctx.workspaceId ?? generation, installMode: () => isHostedInstall(ctx.config) ? 'hosted' : 'self', dashboard: () => hostedDashboardDefault(ctx.config) }, ctx.briefAgents, ctx.briefTurnMemories),
     // --- Health ---
     '/api/health': {
       GET: () => json(ctx.healthMonitor.getHealth()),
@@ -2898,6 +2902,22 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
         const { slackStatus } = await import('../integrations/slack-connection');
         return json(slackStatus(ctx.config));
       },
+    },
+
+    // Custom connectors: tool servers the owner adds by hand (src/connectors).
+    '/api/connectors': {
+      GET: () => json(connectors.read()),
+      POST: async (req: Request) => { const answer = await connectors.save(null, await readJson(req)); return json(answer.body, answer.status); },
+    },
+    '/api/connectors/test': {
+      POST: async (req: Request) => { const answer = await connectors.test(await readJson(req)); return json(answer.body, answer.status); },
+    },
+    '/api/connectors/:id': {
+      PUT: async (req: Request) => {
+        const answer = await connectors.save(new URL(req.url).pathname.split('/')[3]!, await readJson(req));
+        return json(answer.body, answer.status);
+      },
+      DELETE: (req: Request) => connectors.remove(new URL(req.url).pathname.split('/')[3]!) ? json({ ok: true }) : error('This connector was removed.', 404),
     },
 
     // --- Google Auth Management ---

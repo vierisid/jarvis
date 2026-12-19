@@ -29,7 +29,7 @@ import { EngineFlowExecutor } from '../../src/workflows/runner/engine-runtime/en
 import { Worker } from '../../src/workflows/queue/worker';
 import { createRunFlowHandler } from '../../src/workflows/runner/handler';
 import { publishFlowVersion } from '../../src/workflows/db/repos/flow-publication';
-import { PieceCatalog, metadataToCatalogEntry } from '../../src/workflows/runtime/piece-catalog';
+import { PieceCatalog, metadataToCatalogEntry, type PieceCatalogEntry } from '../../src/workflows/runtime/piece-catalog';
 import { seedOpportunity } from './opportunity-fixture';
 import { sampleCatalog } from '../../src/workflows/runtime/test-fixtures';
 import { configureWorkflowReadiness } from '../../src/workflows/db/repos/flow-readiness';
@@ -37,6 +37,13 @@ import { PanelSessionStore, PANEL_SESSION_COOKIE } from '../../src/sidecar/panel
 import { getCookie } from '../../src/util/cookie';
 import { BriefCapabilities, type BriefRegistration } from '../../src/brief/capabilities';
 import { BriefConversationProvider } from '../../src/brief/conversations';
+import { BriefAgents } from '../../src/brief/agents';
+import { TurnMemories } from '../../src/brief/turn-memories';
+import { extractAndStore } from '../../src/vault/extractor';
+import { observeToolExecution } from '../../src/actions/progress-context';
+import { NotchAgentStore } from '../../src/notch/agents';
+import { notchAskDeps } from '../../src/daemon/notch-asks';
+import { agentRunEnds } from '../../src/workflows/runtime/agent-rung';
 import { BriefChatTransport } from '../../src/brief/chat-transport';
 import { BriefAttachmentProvider } from '../../src/brief/attachments';
 import { BriefCompositionProvider } from '../../src/brief/composition';
@@ -48,6 +55,8 @@ import { MemoryForget } from '../../src/brief/memory-forget';
 import { WorkflowContext } from '../../src/brief/workflow-context';
 import { WorkflowRemoval } from '../../src/brief/workflow-removal';
 import { ConnectedWorkspace } from '../../src/brief/connected-workspace';
+import { connectedGoogle } from '../../src/brief/connected-workspace-runtime';
+import type { SidecarInfo } from '../../src/sidecar/types';
 import { ProfileSettings } from '../../src/brief/profile-settings';
 import { DecisionQueue } from '../../src/brief/decisions';
 import { DecisionDocuments } from '../../src/brief/decision-documents';
@@ -64,7 +73,7 @@ import { createGoal } from '../../src/vault/goals';
 import { createEntity } from '../../src/vault/entities';
 import { createFact } from '../../src/vault/facts';
 import { createWorkItem } from '../../src/goals/work-items';
-import { createFlow } from '../../src/workflows/db/repos/flow';
+import { createFlow, getFlow } from '../../src/workflows/db/repos/flow';
 import { createDraftVersion } from '../../src/workflows/db/repos/flow-version';
 import { saveUserSection, loadUserSection } from '../../src/daemon/user-settings';
 import { registerChatState } from '../../src/brief/registrations/chat-state';
@@ -77,7 +86,43 @@ if (!supplied || !process.env.HOME || resolve(process.env.HOME) !== join(resolve
 const directory = resolve(supplied); mkdirSync(directory, { recursive: true }); mkdirSync(join(directory, 'home'), { recursive: true });
 // Exercises the normal, prebuilt production entry against isolated real routes.
 // Hosted identity and model replies are synthetic; this is not fleet acceptance.
-const hostedUi = process.env.LOCAL_INTEGRATION_UI === 'hosted';
+function sampleApps(): PieceCatalogEntry[] {
+  return [
+    { name: '@activepieces/piece-notion', displayName: 'Notion', version: '1.0.0', description: 'Pages and databases.', actions: {},
+      auth: { type: 'SECRET_TEXT', displayName: 'Integration secret', description: 'In Notion, open **Settings**, then **Integrations**, and copy the secret.' } },
+    { name: '@activepieces/piece-wordpress', displayName: 'WordPress', version: '1.0.0', description: 'Posts and pages on your site.', actions: {},
+      auth: { type: 'CUSTOM_AUTH', fields: [
+        { name: 'username', label: 'Username', required: true, kind: 'text' },
+        { name: 'password', label: 'Application password', description: 'Not your normal password: make one under Users, Profile.', required: true, kind: 'secret' },
+        { name: 'website_url', label: 'Website address', required: true, kind: 'text' },
+        { name: 'proxy', label: 'Use a proxy', required: false, kind: 'boolean' } ] } },
+  ];
+}
+/** Two made-up computers that remember what is changed on them until this server stops. */
+function sampleComputers() {
+  const list: Record<string, unknown>[] = [
+    { id: 'sample-laptop', name: 'Work laptop', enrolled_at: '2026-01-01T00:00:00Z', last_seen_at: null, status: 'enrolled', connected: true, hostname: 'work-laptop.local', os: 'macOS', version: '0.9.0',
+      latest_version: '0.9.1', update_available: true, features: ['update_prompt'], unavailable_capabilities: [{ name: 'desktop', reason: 'Needs the Accessibility permission on this computer' }] },
+    { id: 'sample-desktop', name: 'Office desktop', enrolled_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-12-01T09:30:00Z', status: 'enrolled', connected: false, os: 'Windows', version: '0.9.1' } ];
+  const settings: Record<string, any> = { capabilities: ['terminal', 'filesystem', 'browser', 'system_info'], terminal: { blocked_commands: ['rm -rf'], default_shell: '/bin/zsh', timeout_ms: 30000 },
+    filesystem: { blocked_paths: [], max_file_size_kb: 10240 }, browser: { cdp_port: 9222, profile_dir: '' },
+    awareness: { screen_interval_ms: 7000, window_interval_ms: 1000, min_change_threshold: 0.02, stuck_threshold_ms: 120000 } };
+  const find = (id: string) => list.find(item => item.id === id);
+  return {
+    listSidecars: () => structuredClone(list) as unknown as SidecarInfo[],
+    getSidecar: (id: string) => find(id) ?? null, isConnected: (id: string) => find(id)?.connected === true,
+    async enrollSidecar(name: string) {
+      const sidecar = { id: crypto.randomUUID(), name, enrolled_at: new Date().toISOString(), last_seen_at: null, status: 'enrolled', connected: false };
+      list.push(sidecar); return { token: 'sample-token-that-opens-nothing', sidecar };
+    },
+    revokeSidecar(id: string) { const at = list.findIndex(item => item.id === id); if (at < 0) return false; list.splice(at, 1); return true; },
+    async dispatchRPC(_id: string, method: string, patch: Record<string, any> = {}) {
+      if (method === 'update_config') for (const [key, value] of Object.entries(patch)) settings[key] = Array.isArray(value) ? value : { ...settings[key], ...value };
+      return structuredClone(settings);
+    },
+  };
+}
+const hostedUi = process.env.LOCAL_INTEGRATION_UI === 'hosted', ownComputer = process.env.LOCAL_INTEGRATION_OWN_COMPUTER === '1';
 const productionUi = resolve(import.meta.dir, '../../ui/dist');
 if (hostedUi && !existsSync(join(productionUi, 'index.html'))) throw Error('Run bun run build:ui first');
 process.env.JARVIS_HOME = join(directory, 'home', '.jarvis');
@@ -94,7 +139,11 @@ const port = Number(process.env.LOCAL_INTEGRATION_PORT ?? 3198), origin = `http:
 setCorsOrigin(origin);
 initWorkflowDb(join(directory, 'vault.sqlite'));
 const db = getWorkflowDb(), config = structuredClone(DEFAULT_CONFIG), catalog = new PieceCatalog(sampleCatalog().list().map(entry => ({ ...entry, name: '@jarvispieces/piece-' + entry.name })));
-if (hostedUi) { config.daemon.listen = 'unix:/synthetic/hosted.sock'; configureHostedDashboard(config); }
+if (hostedUi) {
+  config.daemon.listen = 'unix:/synthetic/hosted.sock'; configureHostedDashboard(config);
+  // The same dashboard as on a person's own computer, where connectors may be local programs.
+  if (ownComputer) delete config.daemon.listen;
+}
 config.daemon.port = port;
 config.onboarding = { setup_completed_at: 42, tutorial_completed_at: null };
 configureWorkflowReadiness({ pieces: catalog });
@@ -110,16 +159,42 @@ const compose = { pieceRegistry: catalog, maxAttempts: 1, llm: { async chat() { 
   nextAction: { name: 'draft', type: 'PIECE', settings: { pieceName: '@jarvispieces/piece-jarvis-ask', actionName: 'ask', input: { prompt: 'Prepare a weekly brief.' } } } } }) }; } } };
 const composition = new BriefCompositionProvider(db); composition.configure(() => compose);
 const conversations = new BriefConversationProvider(db);
-const chat = new BriefChatTransport({ db, send: (socket, frame) => socket.send(JSON.stringify(frame)), runner: { ready: () => true,
-  stream(input) { return { onComplete: async () => {}, stream: (async function* () { modelCalls++; input.signal.throwIfAborted();
-    yield { type: 'text', text: `Local reply: ${input.text}` } as const;
+const agents = new BriefAgents({ db, conversations: conversations.repository, runs: agentRunEnds,
+  look: id => { const flow = getFlow(id); return flow ? { job: '', enabled: flow.status === 'ENABLED' } : null; } });
+let turnMemories: TurnMemories | undefined;
+const chat = new BriefChatTransport({ db, remembered: (id, turnId) => turnMemories?.saved(id, turnId) ?? false, send: (socket, frame) => socket.send(JSON.stringify(frame)), runner: { ready: () => true,
+  stream(input) { return { onComplete: async reply => {
+    // The real extractor and memory, with a synthetic model answer: "Remember that Sam prefers short emails".
+    const [, name, verb, rest] = input.text.match(/\bremember(?: that)? (\w+) (\w+) (.+?)[.!]?$/i) ?? [];
+    if (!name || !verb || !rest) return;
+    const extraction = new LLMManager();
+    extraction.registerProvider({ name: 'local-extraction', async chat() { return { content: JSON.stringify({ entities: [{ name, type: 'person' }],
+      facts: [{ subject: name, predicate: verb, object: rest, confidence: 0.9, user_quote: input.text }], relationships: [], commitments: [] }), tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'local', finish_reason: 'stop' }; },
+      async *stream() {}, async listModels() { return ['local']; } });
+    extraction.setTierMap({ low: { provider: 'local-extraction', model: 'local' }, medium: { provider: 'local-extraction', model: 'local' } });
+    await extractAndStore(input.text, reply, extraction);
+  }, stream: (async function* () { modelCalls++; input.signal.throwIfAborted();
+    if (hostedUi) {
+      await Bun.sleep(1200);
+      for (const tool of ['recall', 'web_search']) await observeToolExecution(tool, () => Bun.sleep(1200));
+      input.signal.throwIfAborted();
+    }
+    const agent = agents.note(input.conversationId)?.match(/^# This Chat Belongs To (.+)$/m)?.[1];
+    yield { type: 'text', text: `${agent ? `${agent} here. ` : ''}Local reply: ${input.text}` } as const;
     yield { type: 'done', response: { content: `Local reply: ${input.text}`, tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'local', finish_reason: 'stop' } } as const;
   })() }; } } });
 const attachments = new BriefAttachmentProvider(db), goals = new GoalMeasurements(db), outcomes = new Outcomes(db), usage = new MemoryUsageLedger(db, () => true); usage.start();
 const forget = new MemoryForget(db, () => true), memory = new MemoryStream(db, usage, forget, () => true), context = new WorkflowContext(db, DEFAULT_IDS.project, () => true);
+turnMemories = new TurnMemories(db, conversations.repository, memory);
 const removal = new WorkflowRemoval(db); removal.start({ refresh: async () => {} });
 const profile = new ProfileSettings(config); // No TTS service: the real provider reports restart_required.
-const connections = new ConnectedWorkspace(db, { devices: () => [], google: () => ({ mode: 'none', authenticated: false, reconnect: false, canSetup: false }), channels: () => ({}), pieces: () => catalog, hosted: () => hostedUi }, DEFAULT_IDS.project, DEFAULT_IDS.user, () => true);
+// On a person's own computer every setup form in Connections can be tried: the saves are real, the computers are made up.
+const computers = sampleComputers();
+if (ownComputer) for (const entry of sampleApps()) catalog.upsert(entry);
+const connections = new ConnectedWorkspace(db, { devices: () => ownComputer ? computers.listSidecars() : [],
+  google: () => ownComputer ? connectedGoogle(config) : ({ mode: 'none', authenticated: false, reconnect: false, canSetup: false }),
+  channels: () => ownComputer ? { telegram: { enabled: !!config.channels?.telegram?.enabled, connected: false }, discord: { enabled: !!config.channels?.discord?.enabled, connected: false } } : {},
+  pieces: () => catalog, hosted: () => hostedUi && !ownComputer }, DEFAULT_IDS.project, DEFAULT_IDS.user, () => true);
 const approvalManager = new ApprovalManager(), audit = new AuditTrail(), deferred = new DeferredExecutor(approvalManager, audit);
 deferred.setToolRegistry(new ToolRegistry());
 const authority = new AuthorityEngine({ default_level: config.authority.default_level, governed_categories: [], overrides: [], context_rules: [], learning: { ...config.authority.learning }, emergency_state: 'normal' }), emergency = new EmergencyController(); setActiveEmergencyController(emergency);
@@ -167,11 +242,14 @@ assembly.start();
 const onboarding = createOnboardingRuntime({ enabled: true, modules: runtimeModules, bindings: assembly.bindings, authorize, installMode: () => 'self', authorizeIntegration: () => true });
 const orchestrator = new AgentOrchestrator(); orchestrator.setLLMManager(llm);
 const ctx = { config, daemonStartedAt: Date.now(), healthMonitor: { getHealth: () => ({ status: 'healthy' }) },
-  agentService: { getLLMManager: () => llm, getOrchestrator: () => orchestrator, getTaskManager: () => null },
-  sidecarManager: { resolvePanelSession: (id: string) => sessions.get(id), getSidecars: () => [], getAllSidecars: () => [], listSidecars: () => [] },
+  agentService: { getLLMManager: () => llm, getOrchestrator: () => orchestrator, getTaskManager: () => null,
+    getSpecialists: () => new Map(), getTaskRegistry: () => null,
+    // This server has no router-first chat layer to rebuild after a model change.
+    syncConversationTier: () => {} },
+  sidecarManager: { resolvePanelSession: (id: string) => sessions.get(id), getSidecars: () => [], getAllSidecars: () => [], ...(ownComputer ? computers : { listSidecars: () => [] }) },
   approvalManager, deferredExecutor: deferred, authorityEngine: authority, auditTrail: audit, emergencyController: emergency,
-  wsService: { broadcastApprovalUpdate: () => {}, broadcast: () => {} },
-  briefPreparedOpportunities: prepared, briefOpportunityActivation: activation, briefCapabilities: capabilities, briefConversations: conversations, briefAttachments: attachments, briefWorkflowComposition: composition,
+  wsService: { broadcastApprovalUpdate: () => {}, broadcast: () => {}, pendingVoiceConfirmationIds: () => [] }, isPostSetupServicesReady: () => true,
+  briefPreparedOpportunities: prepared, briefOpportunityActivation: activation, briefCapabilities: capabilities, briefConversations: conversations, briefAgents: agents, briefTurnMemories: turnMemories, briefAttachments: attachments, briefWorkflowComposition: composition,
   briefDecisions: decisions, briefDecisionDocuments: documents, briefRecommendations: recommendations, briefGoalMeasurements: goals, briefOutcomes: outcomes,
   briefMemoryStream: memory, briefMemoryUsage: usage, briefMemoryForget: forget, briefWorkflowRemoval: removal, briefWorkflowContext: context, briefConnections: connections,
   briefProfileSettings: profile, onboardingNext: onboarding } as unknown as ApiContext;
@@ -186,6 +264,15 @@ if (!existsSync(join(directory, 'seeded'))) {
     ...(hostedUi ? { setup_skipped_profile: true } : {}) });
   writeFileSync(join(directory, 'seeded'), 'Only synthetic local data.');
 }
+if (!existsSync(join(directory, 'agents-seeded'))) {
+  const store = new NotchAgentStore(db), now = Date.now();
+  for (const [index, [name, sentence, rung]] of ([['Tony', 'Every Monday at 9:00, send Sam the numbers.', 'asks first'],
+    ['Mara', 'An agent that replies to new leads.', 'tells you after']] as const).entries()) {
+    const flow = createFlow(); createDraftVersion({ flowId: flow.id, displayName: sentence, trigger: { name: 'trigger', type: 'EMPTY' } });
+    store.add({ flowId: flow.id, name, rung, sentence, madeAt: now + index, rungAt: now, askedAt: 0, toldRun: '' });
+  }
+  writeFileSync(join(directory, 'agents-seeded'), 'Only synthetic local data.');
+}
 if (!existsSync(join(directory, 'opportunity-seeded'))) { const suggestion = seedOpportunity(); prepared.ensure(suggestion); await prepared.idle(); writeFileSync(join(directory, 'opportunity-seeded'), suggestion); }
 if (hostedUi) config.onboarding = loadUserSection('onboarding') as typeof config.onboarding;
 const raw = { ...createApiRoutes(ctx), ...createWorkflowRoutes({ pieceRegistry: catalog, briefCapabilities: capabilities, briefWorkflowContext: context, sharedPiecesDir: null }) } as Record<string, Record<string, (req: Request) => Response | Promise<Response>>>;
@@ -195,6 +282,17 @@ for (const [path, handlers] of Object.entries(raw)) routes[path] = Object.fromEn
   if (!['GET', 'HEAD'].includes(req.method) && req.headers.get('origin') && req.headers.get('origin') !== origin) return new Response(null, { status: 403 });
   try { return await handle(req); } catch (error) { console.error(path, error); return Response.json({ error: 'Local integration service unavailable' }, { status: 503 }); }
 }]));
+// Stands in for the notch: the same door it asks through, so what it is told shows in Pillow's chat.
+const notch = notchAskDeps({ db, sidecars: { onEvent() {} }, config: () => config, llm: () => llm, transport: () => chat, attachments: () => attachments });
+routes['/__local/notch'] = { POST: async (req: Request) => {
+  if (!authorize(req) || req.headers.get('origin') !== origin) return new Response(null, { status: 401 });
+  const { text, remember } = await req.json() as { text: string; remember?: string };
+  const id = crypto.randomUUID();
+  if (remember) return Response.json(await notch.remember!(remember, text, id));
+  const door = notch.turns()!, ref = { conversationId: door.conversation(), turnId: `notch-${id}`, requestId: `notch-typed-${id}` };
+  await door.submit({ ...ref, text });
+  return Response.json(ref);
+} };
 routes['/__local/session/:key'] = { GET: (req: Request & { params: { key: string } }) => req.params.key === bootstrap
   ? new Response(null, { status: 302, headers: { Location: hostedUi ? '/' : '/?brief=1#/brief/today', 'Set-Cookie': `${PANEL_SESSION_COOKIE}=${sessions.create('local-enrolled-device').id}; HttpOnly; SameSite=Strict; Path=/` } })
   : new Response(null, { status: 404 }) };
@@ -213,6 +311,10 @@ const server = Bun.serve<{ sessionId: string }>({ hostname: '127.0.0.1', port, r
     const pathname = new URL(req.url).pathname;
     if (hostedUi && req.method === 'GET' && /^\/[\w.-]+\.(js|css|svg)$/.test(pathname))
       return new Response(Bun.file(join(productionUi, pathname.slice(1))));
+    if (req.method === 'GET' && /^\/app-icons\/[\w-]+\.webp$/.test(pathname)) {
+      const icon = Bun.file(join(import.meta.dir, '../../ui/public', pathname));
+      return icon.exists().then(found => found ? new Response(icon, { headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } }) : new Response('Not found', { status: 404 }));
+    }
     if (new URL(req.url).pathname === '/ws' && authorize(req)) {
       const id = getCookie(req, PANEL_SESSION_COOKIE)!;
       if (server.upgrade(req, { data: { sessionId: id } })) return;
