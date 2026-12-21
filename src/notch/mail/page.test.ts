@@ -19,7 +19,7 @@ describe('the page scripts', () => {
     }
   });
 
-  // The study's browser is signed in as the owner. Where it may be taken is written in one script, and held here.
+  // Jarvis's own browser is signed in as the owner. Where it may be taken is written in one script, and held here.
   test('one script takes the browser to another site, and only to Gmail, Google Calendar and Google Drive', () => {
     const moves = /location\.href\s*=[^=]|location\.(?:assign|replace)\(|window\.open\(|\blocation\s*=[^=]/;
     const moving = scripts.filter((name) => readFileSync(new URL(name, folder), 'utf8').split('\n').some((line) => !line.trim().startsWith('//') && moves.test(line)));

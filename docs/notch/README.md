@@ -100,16 +100,8 @@ itself, and `sidecar.yaml` has no setting for it.
     request must echo the secret. Otherwise it answers 404. It can make the
     notch show sample sentences, make the fixed test items (below), and, on a
     development brain with no real model, load a script into the stand-in
-    model (invariant 37). A fourth route behind the same secret, `POST
-    /api/notch/study`, is for the mail study (below): on a brain whose owner
-    signed in to Gmail in Jarvis's own browser it reads that mail, reads the
-    calendar and calls the model. Its `navigate` opens no address but
-    `https://mail.google.com/`, and it runs only the page scripts in
-    `src/notch/mail/page/`. One of those, `site.js`, takes the same signed-in
-    browser to Google Calendar and Google Drive and nowhere else (a test
-    holds that no other script leaves the site it is on, and that these three
-    hosts are the whole list). It sends nothing. The server lets these four
-    paths past its own sign-in only while the gate is open
+    model (invariant 37). It reaches no mail and sends nothing. The server
+    lets these three paths past its own sign-in only while the gate is open
     (`notchGatedPath`), and a test holds every route behind the gate to that.
 
 14. **The keyboard is watched only while the notch is on screen.** The watch
@@ -1355,10 +1347,7 @@ outside content is not shown.
 
 To try a build without waiting four hours for a test mail: start the brain
 with `JARVIS_NOTCH_MAIL_WAIT_MINUTES=2` (honoured only on a development brain,
-where the demo gate is open). To check a build from the command line, numbers
-only: `bun scripts/notch/mail-study.ts tab` (is the tab there and signed in)
-and `bun scripts/notch/mail-study.ts watch sweep` (one look, and what the mail
-layer has done so far).
+where the demo gate is open).
 
 What is not done, or not proven:
 
@@ -5255,32 +5244,12 @@ directory, with no model: the file is the proof that it ran once. Before
 setup is complete the promise executor is not running; with the demo gate
 open it runs for fixture promises alone.
 
-### The mail study
-
-Before the notch proposes anything about mail, a study answers two questions:
-can Gmail be read reliably in Jarvis's own browser, and are the proposals any
-good. It is run from a script against the test brain, with the owner's word,
-after they signed in to Gmail once inside Jarvis's own browser:
-
-```sh
-bun scripts/notch/mail-study.ts export      # 30 days of threads, read through the browser
-bun scripts/notch/mail-study.ts calendar    # the calendar: a connection when there is one, else the same browser
-bun scripts/notch/mail-study.ts replay      # the month put to the proposer as if it had been running
-bun scripts/notch/mail-study.ts look        # a draft named a file it did not have: look for it in Drive
-bun scripts/notch/mail-study.ts sheet       # the scoring sheet, served to this computer only
-bun scripts/notch/mail-study.ts score       # what the marks add up to
-```
-
-What it reads and makes is kept in `<data>/study` and nowhere else. The
-script prints counts, never mail: the only page scripts whose answers reach
-the screen are the `shape-` ones, written to answer with counts and yes or no.
-The gate it scores against: at least 60% useful and none to the wrong person.
+### The mail reader's parts
 
 The parts, in `src/notch/mail/`: `waiting.ts` (is a person waiting, decided
 without a model), `proposer.ts` (does it need a reply, and the reply; mail
 reaches the model marked as outside content, and the model never chooses who
-a reply goes to), `gmail.ts` and `page/` (the reading), `study.ts` (the replay
-and the score), `browser.ts` (a page's answer longer than the desktop app's
+a reply goes to), `gmail.ts` and `page/` (the reading), `browser.ts` (a page's answer longer than the desktop app's
 20,000 characters, read in pieces), `calendar.ts` and `drive.ts` (the
 calendar and the files, read in the same browser).
 

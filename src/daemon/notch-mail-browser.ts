@@ -13,7 +13,6 @@ import type { Database } from 'bun:sqlite';
 import type { MailBrowser } from '../notch/mail/browser.ts';
 import { mailTabBrowser } from '../notch/mail/tab.ts';
 import type { NotchRealDeps } from '../notch/real.ts';
-import type { NotchStudyDeps } from '../notch/mail/study-route.ts';
 import { servesCapability } from '../sidecar/capability-predicate.ts';
 import type { SidecarManager } from '../sidecar/manager.ts';
 
@@ -93,39 +92,5 @@ export function notchMailLayerDeps(options: {
     modelReady: options.modelReady,
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     ...(wait && Number.isFinite(wait) && wait >= 1 && wait <= 240 ? { waitMs: Math.floor(wait) * 60_000 } : {}),
-  };
-}
-
-/** What the mail study's dev route needs of a running brain. */
-export function notchStudyDeps(options: {
-  manager: Pick<SidecarManager, 'listSidecars' | 'dispatchRPC'>;
-  llm: () => LLMManager;
-  /** The brain's Google connection as it is now: it can come and go while the brain runs. */
-  google: () => GoogleAuth | null;
-  /** The mail layer of this brain, once the notch is attached. */
-  mail?: NotchStudyDeps['mail'];
-}): NotchStudyDeps {
-  return {
-    browser: () => notchMailBrowser(options.manager),
-    tab: () => notchMailTab(options.manager),
-    mail: options.mail,
-    // Run by the person at their desk: not held behind background work.
-    think: (messages, { tier, maxTokens }) => runWithOrigin('user', async () => {
-      const answer = await options.llm().chatTier(tier, 'notch_mail_study', messages, { max_tokens: maxTokens, temperature: 0 });
-      return {
-        content: answer.content,
-        model: answer.model,
-        input: answer.usage.input_tokens,
-        output: answer.usage.output_tokens,
-        cached: answer.usage.cache_read_input_tokens ?? 0,
-      };
-    }),
-    calendar: async (from, to) => {
-      const google = options.google();
-      if (!google?.isAuthenticated()) return null;
-      const events = await listUpcomingEvents(await google.getAccessToken(), 'primary', from, to, 500);
-      return events.map((event) => ({ summary: event.summary, start: event.start, end: event.end, attendees: event.attendees }));
-    },
-    log: (line) => console.log(line),
   };
 }

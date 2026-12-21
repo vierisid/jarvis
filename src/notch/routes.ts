@@ -5,11 +5,10 @@
  * the dashboard: from the static directory, behind the session check. It is
  * inert by itself: it draws nothing until the brain answers its hello.
  *
- * The routes are the drop, demo, fixture, script and study endpoints; all but
+ * The routes are the drop, demo, fixture and script endpoints; all but
  * the drop answer only with their gate open (./demo-gate.ts).
  */
-import { NOTCH_DEMO_HEADER, NOTCH_DEMO_PATH, NOTCH_FIXTURE_PATH, NOTCH_SCRIPT_PATH, NOTCH_STUDY_PATH, notchDemoGate, notchDemoTokenMatches } from './demo-gate.ts';
-import { notchStudyOp, type NotchStudyDeps } from './mail/study-route.ts';
+import { NOTCH_DEMO_HEADER, NOTCH_DEMO_PATH, NOTCH_FIXTURE_PATH, NOTCH_SCRIPT_PATH, notchDemoGate, notchDemoTokenMatches } from './demo-gate.ts';
 import { NOTCH_DROP_MAX_BYTES, type NotchDropped } from './drop.ts';
 import { notchScriptOp } from './script.ts';
 import type { NotchScriptDeps } from './script.ts';
@@ -40,8 +39,6 @@ export interface NotchRouteDeps {
   } | null;
   /** The stand-in model's script, and words sent as if typed or spoken (./script.ts). */
   script?: NotchScriptDeps | null;
-  /** The mail study, run on a development brain (./mail/study-route.ts). */
-  study?: NotchStudyDeps | null;
   /** How many notch pages are up and listening. */
   pages?: () => number;
   /** A file was dropped on the notch (./drop.ts). */
@@ -130,15 +127,6 @@ export function notchRoutes(deps: NotchRouteDeps = {}): NotchRoutes {
         if (!gate || !script || !notchDemoTokenMatches(req.headers.get(NOTCH_DEMO_HEADER), gate)) return notFound();
         const answer = notchScriptOp(await req.json().catch(() => null), script);
         return Response.json({ ...answer.body, pages: deps.pages?.() ?? 0 }, { status: answer.status });
-      },
-    },
-    [NOTCH_STUDY_PATH]: {
-      POST: async (req) => {
-        const gate = notchDemoGate();
-        const study = deps.study;
-        if (!gate || !study || !notchDemoTokenMatches(req.headers.get(NOTCH_DEMO_HEADER), gate)) return notFound();
-        const answer = await notchStudyOp(await req.json().catch(() => null), study);
-        return Response.json(answer.body, { status: answer.status });
       },
     },
   };

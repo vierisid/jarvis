@@ -186,8 +186,8 @@ const LINK = /[ \t]?\u27E6(https?:\/\/[^\s\u27E7]*)\u27E7/g;
  * "book a time here <https://cal.example/leo>".
  *
  * Without this a link is only its words, and a reply asks for the very thing
- * the message gave: seen in the study on 15 November 2026, where drafts asked
- * for a calendar link that was in the mail, behind the word "here".
+ * the message gave: a draft would ask for a calendar link that was in the
+ * mail, behind the word "here".
  */
 export function gmailLinks(text: string): string {
   return text.replace(LINK, (_whole, raw: string, at: number, all: string) => {

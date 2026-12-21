@@ -2373,7 +2373,7 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
 
     const apiRoutes = {
       ...createApiRoutes(apiContext),
-      ...notchApiRoutes({ sidecarManager, agentService, googleAuthNow: () => googleAuth }),
+      ...notchApiRoutes({ agentService }),
       ...createWorkflowRoutes({
         egressPolicy: isHostedInstall(jarvisConfig) ? 'public-only' : 'private-allowed',
         recoveryAuthority: authorityEngine,

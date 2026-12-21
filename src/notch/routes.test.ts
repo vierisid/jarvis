@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { NOTCH_DEMO_ENV, NOTCH_DEMO_HEADER, NOTCH_DEMO_PATH, NOTCH_FIXTURE_PATH, NOTCH_SCRIPT_PATH, NOTCH_STUDY_PATH, initNotchDemoGate, notchDemoGate, notchGatedPath } from './demo-gate.ts';
+import { NOTCH_DEMO_ENV, NOTCH_DEMO_HEADER, NOTCH_DEMO_PATH, NOTCH_FIXTURE_PATH, NOTCH_SCRIPT_PATH, initNotchDemoGate, notchDemoGate, notchGatedPath } from './demo-gate.ts';
 import { NOTCH_DROP_PATH, NOTCH_PAGE_PATH, notchRoutes } from './routes.ts';
 import type { NotchScriptDeps } from './script.ts';
 import type { ScriptedTurn } from '../llm/scripted.ts';
@@ -55,19 +55,19 @@ afterEach(() => { initNotchDemoGate({ hosted: false }, {}); });
 describe('the notch routes', () => {
   test('the page is a built file at the root, not a route', () => {
     expect(NOTCH_PAGE_PATH).toBe('/notch.html');
-    expect(Object.keys(notchRoutes())).toEqual([NOTCH_DROP_PATH, NOTCH_DEMO_PATH, NOTCH_FIXTURE_PATH, NOTCH_SCRIPT_PATH, NOTCH_STUDY_PATH]);
+    expect(Object.keys(notchRoutes())).toEqual([NOTCH_DROP_PATH, NOTCH_DEMO_PATH, NOTCH_FIXTURE_PATH, NOTCH_SCRIPT_PATH]);
   });
 });
 
 // The server asks for a sign-in on every /api path it is not told about. A
 // route here that it is not told about answers "sign in" to the one caller
-// who holds the right secret: that happened to the mail study, 14 November.
+// who holds the right secret.
 describe('every route behind the gate', () => {
   test('is let past the server\'s own sign-in while the gate is open, and only then', () => {
     // The route a dropped file arrives on is not one of them: it is part of
     // the product, and answers a signed-in page like every other /api path.
     const paths = Object.keys(notchRoutes()).filter((path) => path !== NOTCH_DROP_PATH);
-    expect(paths.length).toBe(4);
+    expect(paths.length).toBe(3);
     initNotchDemoGate({ hosted: false }, { [NOTCH_DEMO_ENV]: SECRET });
     expect(paths.filter((path) => !notchGatedPath(path))).toEqual([]);
     // The secret of the development routes never lets a file in.

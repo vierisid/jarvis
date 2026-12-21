@@ -40,7 +40,7 @@ import { createNotchDemo } from "../notch/demo.ts";
 import type { NotchDemo } from "../notch/demo.ts";
 import { NOTCH_DEMO_PATH } from "../notch/demo-gate.ts";
 import { NOTCH_PAGE_PATH, notchRoutes } from "../notch/routes.ts";
-import { notchMailBrowser, notchMailLayerDeps, notchStudyDeps } from "./notch-mail-browser.ts";
+import { notchMailBrowser, notchMailLayerDeps } from "./notch-mail-browser.ts";
 import { NOTCH_FIXTURE_LOG, type NotchFixtures } from "../notch/fixtures.ts";
 import { notchDevFor } from "../notch/dev.ts";
 import { createCommitment, findCommitments } from "../vault/commitments.ts";
@@ -167,7 +167,7 @@ export function createNotch(early: NotchEarly): void {
     // Real things live on the notch too: yes at rest and Esc twice are
     // theirs, and when a moment ends the count is said again.
     notchDemo = createNotchDemo(notchSurface, { real: true, onEnd: () => notchReal?.inbox.refresh() });
-    console.warn(`[notch] JARVIS_NOTCH_DEMO is set: ${NOTCH_DEMO_PATH} is OPEN (secret-gated). Whoever holds the secret can make the notch show sample sentences, can make the fixed test items of src/notch/fixtures.ts, and, while this brain has no real model, can load a script into the stand-in model and send it words (src/notch/script.ts). On a brain whose owner signed in to Gmail in Jarvis's own browser it can also read that mail, read the connected calendar and call the model, for the mail study (src/notch/mail/study-route.ts). Keep the secret to this computer.`);
+    console.warn(`[notch] JARVIS_NOTCH_DEMO is set: ${NOTCH_DEMO_PATH} is OPEN (secret-gated). Whoever holds the secret can make the notch show sample sentences, can make the fixed test items of src/notch/fixtures.ts, and, while this brain has no real model, can load a script into the stand-in model and send it words (src/notch/script.ts). Keep the secret to this computer.`);
   }
   if (notchDemoState === 'too-short') {
     console.warn(`[notch] JARVIS_NOTCH_DEMO is set but shorter than ${MIN_SECRET_LENGTH} characters; the demo endpoint stays disabled.`);
@@ -641,8 +641,8 @@ export function startNotch(late: NotchLate): void {
 }
 
 /** The notch's routes, for the brain's API. */
-export function notchApiRoutes(given: { sidecarManager: SidecarManager; agentService: AgentService; googleAuthNow: () => GoogleAuth | null }): ReturnType<typeof notchRoutes> {
-  const { sidecarManager, agentService, googleAuthNow } = given;
+export function notchApiRoutes(given: { agentService: AgentService }): ReturnType<typeof notchRoutes> {
+  const { agentService } = given;
   return notchRoutes({
     demo: notchDemo, fixtures: notchFixtures, pages: () => notchSurface?.listening() ?? 0,
     // A file dropped on the notch's page arrives here, from the page itself.
@@ -652,13 +652,6 @@ export function notchApiRoutes(given: { sidecarManager: SidecarManager; agentSer
       type: (text) => { notchReal?.asks?.typed(text); },
       say: (text) => { notchReal?.talk?.pretend(text); },
     }) : null,
-    // The mail study (the plan's Track B), through Jarvis's own browser.
-    study: notchStudyDeps({
-      manager: sidecarManager,
-      llm: () => agentService.getLLMManager(),
-      google: googleAuthNow,
-      mail: () => { const layer = notchReal?.mail; return layer ? { look: (kind) => layer.look(kind), counts: () => layer.store.counts() } : null; },
-    }),
   });
 }
 
