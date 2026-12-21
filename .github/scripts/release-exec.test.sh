@@ -4162,7 +4162,7 @@ done
 		$'      - name: Verify the signed DMG digest\n' $'      - run: ../.github/scripts/verify-macos-signature.sh dmg x\n        if: needs.sign-macos.outputs.signed == \'true\'\n        env:\n          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}\n          ALLOW_UNPINNED_MACOS: ${{ vars.ALLOW_UNPINNED_MACOS }}\n      - name: Verify the signed DMG digest\n' \
 		'is not a shasum -a 256 -c'
 	mutant 'the installer team check after an action that can export env (#921)' \
-		$'      - name: Verify the signed DMG digest\n' $'      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n      - name: Verify the signed DMG digest\n' \
+		$'      - name: Verify the signed DMG digest\n' $'      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n      - name: Verify the signed DMG digest\n' \
 		'before the signature check (only checkout and download-artifact)'
 	mutant 'publish not waiting for the macOS check (#921)' \
 		'    needs: [resolve, sign-windows, verify-windows, sign-macos, verify-macos]' '    needs: [resolve, sign-windows, verify-windows, sign-macos]' \
