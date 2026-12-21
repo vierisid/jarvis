@@ -25,12 +25,13 @@ if [ ! -s "$SECRET_FILE" ]; then
 fi
 
 post() {
-  local status
-  status="$(curl -sS -o /tmp/notch-standin.$$ -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/api/notch/script" \
+  local status out
+  out="$(mktemp "${TMPDIR:-/tmp}/notch-standin.XXXXXX")"
+  status="$(curl -sS -o "$out" -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/api/notch/script" \
     -H "x-notch-demo-token: $(cat "$SECRET_FILE")" -H 'content-type: application/json' --data-binary @- || true)"
-  cat /tmp/notch-standin.$$ 2>/dev/null || true
+  cat "$out" 2>/dev/null || true
   echo
-  rm -f /tmp/notch-standin.$$
+  rm -f "$out"
   case "$status" in
     200) ;;
     404) echo "The brain has no such route: it is not running on port $PORT, or not started by try.sh." >&2; return 1 ;;
