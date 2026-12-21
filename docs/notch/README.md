@@ -738,10 +738,14 @@ What holds for all of them:
     answered later, outside the turn, runs only while the window is as it
     was when it was asked: if the turn typed, pressed or clicked there
     since, it is not sent and is asked for again; run, it moves the desk on
-    as if it had run in the turn. One that sends a line and has no record
-    of its question (the brain restarted, more were asked since than the
-    300 kept, or the ordinary rules asked where the owner's word did not)
-    is not sent either, and is asked for again. What the turn types into
+    as if it had run in the turn. One that sends a line, asked by the
+    owner's word (its reason is one of the notch's own: a delete or a
+    payment, a line that cannot be read, a line shown, or one asked after
+    outside content), whose question is no longer held (the brain
+    restarted, or more were asked since than the 300 kept) is not sent
+    either, and is asked for again. A question the notch did not ask (a
+    workflow's decision, a dashboard card answered later) is not held here,
+    and runs as before. What the turn types into
     the same window while an approved call is typing is not held apart:
     the system takes keys from both as they come.
     **What cannot be followed makes the line unread, never read and safe.**
@@ -854,7 +858,17 @@ What holds for all of them:
     asked about as a delete. On a Mac or Linux machine (the desktop app's
     own system, or this one's) the line is read as a POSIX shell reads it
     and cmd's `del`, `erase` and `rd` are no commands, so those sentences go
-    ahead there; `Rm` still runs `rm` on a Mac. And after outside content, a
+    ahead there; `Rm` still runs `rm` on a Mac. Not in a window that
+    reaches Windows or keeps cmd's words from there: a remote desktop or VNC
+    client (`REMOTE_SCREENS`) and PowerShell (`pwsh`, which has `del`,
+    `erase` and `rd` on a Mac and on Linux too) are read for cmd as well.
+    Where the window cannot be known (always on a Mac), or is a remote
+    client not named, the reading is POSIX: there a `del /s /q C:\x` sent
+    to a remote Windows machine goes ahead in a turn that has read nothing
+    (after outside content, Enter there is still asked as a key nothing
+    can look at). A safety alias (`alias rm='rm -i'`, `alias del='trash'`),
+    a plain string given to a name (`$name = "Remove-Item"`) and a value
+    only printed (`Write-Host $name`, `echo $a`) are no deletes. And after outside content, a
     command whose program is known only when it runs (`eval "$(pyenv
     init -)"`) is asked about.
     On such a machine, Enter and typed line breaks go ahead while
