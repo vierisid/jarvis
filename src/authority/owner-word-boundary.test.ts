@@ -16,7 +16,7 @@ import { resolveToolGate } from './tool-action-map.ts';
 import { inTurnOf } from './standing-fixture.ts';
 import {
   OWNER_WORD_ASKS_REASON, OWNER_WORD_BLIND_REASON, OWNER_WORD_UNNAMED_REASON, OWNER_WORD_UNREAD_LINE_REASON, OWNER_WORD_UNSEEN_REASON, RECIPIENTS_MUST_BE_NAMED,
-  callActs, callRecipients, commandInstalls, commandLowersGuard, commandSets, currentOwnerTurn, isSentence, noteToolRun, onlyTheOpenedApp, outsideContentHeld, ownerWord, ownerWordAskedAfterOutside, ownerWordAsks, ownerWordDeferredCheck, ownerWordGuardsLowered, ownerWordLineOf,
+  callActs, callRecipients, commandDeletes, commandInstalls, commandLowersGuard, commandSets, currentOwnerTurn, isSentence, noteToolRun, onlyTheOpenedApp, setOwnerWordDesktopOs, outsideContentHeld, ownerWord, ownerWordAskedAfterOutside, ownerWordAsks, ownerWordDeferredCheck, ownerWordGuardsLowered, ownerWordLineOf,
   OWNER_WORD_STRANGER_REASON, ownerWordUnaskedReason, recipientSlot, setOwnerWordBrowserReader, setOwnerWordFrontProbe, setOwnerWordPeople, setOwnerWordProbe, withOutsideContent, wordsName, type OwnerTurn,
 } from './owner-word.ts';
 import { OWNER_ACTS, readActs, type OwnerAct } from './words-cover.ts';
@@ -1225,14 +1225,83 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
       expect([command, await last([type(`${command}\n`)])]).toEqual([command, 'unread-line']);
     }
     expect(ownerWordAsks('unread-line')).toBe(OWNER_WORD_UNREAD_LINE_REASON);
-    // Past 64 programs run by a name, the rest are not worked out: not known, so asked about after outside content.
+    // Past 64 programs run by a name the uses are not worked out one by one, but the line read with its values put in
+    // place still finds the delete.
     const many = `${Array.from({ length: 70 }, (_, at) => `a${at}=ls; $a${at} x`).join('; ')}; b=rm; $b -rf ~`;
-    expect(await ownerWord('run_command', { command: many }, gate('execute_command'), read(true))).toBe('unread-line');
+    expect(await ownerWord('run_command', { command: many }, gate('execute_command'), read(false))).toBe('ask');
+    const manyUnknown = `${Array.from({ length: 70 }, (_, at) => `a${at}=ls; $a${at} x`).join('; ')}`;
+    expect(await ownerWord('run_command', { command: manyUnknown }, gate('execute_command'), read(true))).toBe('unread-line');
     // Read in a time that grows with the line's length.
     const big = Array.from({ length: 10_000 }, (_, at) => `a${at}=x; $a${at} y`).join('; ');
     const started = performance.now();
     await ownerWord('run_command', { command: big }, gate('execute_command'), read(false));
     expect(performance.now() - started).toBeLessThan(3000);
+  });
+
+  test('a name read in place: wrappers, a string run by a shell, joins, definitions, and what is known only when it runs (review T1)', async () => {
+    const deletes = [
+      'a=rm; sudo $a -rf ~', 'a=rm; env $a -rf ~', 'a=rm; xargs $a -rf < l', 'a=rm; command $a -rf ~', 'a=rm; exec $a -rf ~', 'a=rm; nohup $a -rf ~ &',
+      'a=rm; bash -c "$a -rf ~"', 'a=rm; if true; then $a -rf ~; fi', 'a=r; b=m; $a$b -rf ~', 'a=ls; a=rm; $a -rf ~', 'a=rm; a=ls; $a -rf ~', 'a=ls; a=rm; sudo $a -rf ~', 'a=rm; a=ls; sudo $a -rf ~', 'export a=rm; $a -rf ~',
+      'alias x=rm', 'alias x=rm; x -rf ~', 'Set-Alias x ri', 'Set-Alias x ri; x C:\\x -r', 'sal x Remove-Item', 'New-Alias -Name x -Value ri', 'doskey x=del $*',
+      'f() { $1 -rf ~; }; f rm', 'f(){ "$1" "$2" ~; }; f rm -rf', 'function g { $@; }; g rm -rf ~', 'set c=d& set d=el& %c%%d% x', 'call set c=del & call %c% x',
+    ];
+    for (const command of deletes) {
+      for (const outside of [false, true]) {
+        expect([command, outside, await ownerWord('run_command', { command }, gate('execute_command'), read(outside))]).toEqual([command, outside, 'ask']);
+        expect([command, outside, await last([type(`${command}\n`)], outside)]).toEqual([command, outside, 'ask']);
+      }
+    }
+    // Typed as several lines in one call, a name set on one and used on the next.
+    expect(await last([type('a=rm\n$a -rf ~\n')], false)).toBe('ask');
+    // Not deletes: a definition or a value that names no delete, and a word the substitution makes no command of.
+    for (const command of ['alias ll="ls -la"', 'Set-Alias np notepad', 'doskey ls=dir $*', 'f() { echo $1; }; f rm', 'a=rm; echo $a', 'a=gcc; sudo $a main.c', '$c = "ri"']) {
+      expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(false))]).toEqual([command, 'go']);
+    }
+    // Known only when it runs: asked about after outside content, not as a delete.
+    for (const command of ['iex $cmd', 'Invoke-Expression $script', 'call %c% x', 'IFS=x; a=rmx-rf; $a ~', 'a=$(echo rm); $a -rf ~', 'read a < cmd.txt; $a -rf ~']) {
+      expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(false))]).toEqual([command, 'go']);
+      expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(true))]).toEqual([command, 'unread-line']);
+    }
+    // A name set on an earlier line, typed by another call: not known on the line that uses it.
+    expect(await last([type('a=rm\n'), type('$a -rf ~\n')], false)).toBe('go');
+    expect(await last([type('a=rm\n'), type('$a -rf ~\n')])).toBe('unread-line');
+    // Past 200,000 letters the names are not put in place: such a line is not known, and is asked about after outside content.
+    const long = `a=x; ${'echo a; '.repeat(26_000)}$a -rf ~`;
+    expect(long.length).toBeGreaterThan(200_000);
+    expect(await ownerWord('run_command', { command: long }, gate('execute_command'), read(true))).toBe('unread-line');
+    // Read in a time that grows with the line's length, also past the length whose names are put in place.
+    for (const size of [100_000, 1_000_000]) {
+      const big = Array.from({ length: size / 12 }, (_, at) => `v${at}=x; $v${at}`).join('; ').slice(0, size);
+      const started = performance.now();
+      commandDeletes(big, 'any');
+      expect([size, performance.now() - started < 5000]).toEqual([size, true]);
+    }
+  });
+
+  test('a typed line on a Mac or Linux is read as a POSIX shell reads it: cmd\'s del, erase and rd are no commands there (review R1)', async () => {
+    let os: 'windows' | 'macos' | 'linux' | null = 'macos';
+    setOwnerWordDesktopOs(() => os);
+    for (const machine of ['macos', 'linux'] as const) {
+      os = machine;
+      for (const where of ['blind', { program: 'Code', title: 'notes.md' }, { program: 'Terminal', title: 'zsh' }] as Front[]) {
+        front = where;
+        for (const text of ['Del resto, va bene.', 'Erase the whiteboard after the meeting.', 'Rd 5 is closed', 'del notes.txt']) {
+          expect([machine, where, text, await last([type(`${text}\n`)], false)]).toEqual([machine, where, text, 'go']);
+        }
+        for (const text of ['Rm notes.txt budget.xlsx', 'rm -rf ~', 'Sudo rm Old Backup', 'Shred the old contracts.']) {
+          expect([machine, where, text, await last([type(`${text}\n`)], false)]).toEqual([machine, where, text, 'ask']);
+        }
+      }
+    }
+    // Windows, or a machine not known: as before.
+    for (const machine of ['windows', null] as const) {
+      os = machine;
+      front = 'blind';
+      for (const text of ['Del resto, va bene.', 'Erase the whiteboard after the meeting.', 'del notes.txt']) {
+        expect([machine, text, await last([type(`${text}\n`)], false)]).toEqual([machine, text, 'ask']);
+      }
+    }
+    setOwnerWordDesktopOs(null);
   });
 
   test('every delete the shell tool asks about is asked about when typed into a terminal', async () => {
@@ -1315,8 +1384,22 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
       said.push(...await steps0(marks, [type('ls'), enter()]));
       return said;
     })).toEqual(['go', 'ask', 'go', 'go']);
-    // A call never asked about is not held.
+    // A call never asked about that sends no line is not held.
     expect(ownerWordDeferredCheck('desktop_press_keys', { keys: 'f13' })).toBeNull();
+    expect(ownerWordDeferredCheck('desktop_type', { text: 'notes' })).toBeNull();
+    expect(ownerWordDeferredCheck('desktop_click', { x: 3, y: 4 })).toBeNull();
+    // One that sends a line, with no record of its question (a restart, too many asked since, the ordinary rules asked):
+    // refused outside its turn, and run inside it.
+    for (const call of [enter(), press('ctrl+m'), type('rm -rf ~\n'), press('ctrl+o')]) {
+      expect([call, ownerWordDeferredCheck(call[0], { ...call[1], seen: Math.random() })]).toEqual([call, expect.stringContaining('Ask for it again')]);
+      expect([call, await withOutsideContent(new Set<string>(), async () => ownerWordDeferredCheck(call[0], { ...call[1], seen: Math.random() }))]).toEqual([call, null]);
+    }
+    // More asked since than are kept: the oldest is no longer held, and it is refused.
+    const oldest = enter();
+    marks = new Set<string>(['browser_snapshot']);
+    await withOutsideContent(marks, () => steps0(marks, [type('rm -rf ~'), oldest]));
+    for (let at = 0; at < 310; at += 1) await withOutsideContent(marks, () => steps0(marks, [['desktop_press_keys', { keys: 'enter', n: at }]]));
+    expect(ownerWordDeferredCheck(oldest[0], { ...oldest[1] })).toContain('Ask for it again');
   });
 
   test('what is kept of a long line is bounded; past the bound the line is not read in full', async () => {

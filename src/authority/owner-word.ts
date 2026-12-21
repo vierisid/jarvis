@@ -310,12 +310,51 @@ const EVAL_OF_EXPANSION = /((?:^|[;&|\n(]|\b(?:then|do|else)\s)\s*)eval\s+(?=[^;
  * `ls -la`: neither.
  */
 const NAMED_RUNS_READ = 64;
+/** The longest line whose names are put in place and read again (`readNamedPrograms`); a longer one is not known. */
+const SUBSTITUTED_KEPT = 200_000;
+/** A line is being read with its names put in place: not again inside that reading. */
+let substituting = false;
+/** The most shell functions on one line whose calls are read with their words put in place. */
+const FUNCTIONS_READ = 16;
+
+/**
+ * Whether a line defines a name that deletes when it is used: an alias (`alias x=rm`, quoted or not), PowerShell's
+ * `Set-Alias`/`sal`/`New-Alias`/`nal`, cmd's `doskey x=del $*`, or a shell function whose body deletes once the words
+ * it is called with stand in for `$1`, `$@`, `$*` (`f() { $1 -rf ~; }; f rm`). A definition is asked about where it
+ * is made, as `alias x='rm -rf ~'` already was: what uses it later may be on another line.
+ */
+function readsDefinitions(command: string, parts: readonly string[], shell: CommandShell): boolean {
+  if (!/\b(?:alias|sal|nal|Set-Alias|New-Alias|doskey|function)\b|\)\s*\{/i.test(command)) return false;
+  const deletesAs = (value: string): boolean => value.trim() !== '' && commandDeletes(`${value.replace(/\$[*1-9@]/g, 'x')} x`, shell);
+  for (const one of command.matchAll(/\balias\s+(?:-\S+\s+)*[\w.:-]+=(?:'([^']*)'|"([^"]*)"|([^\s;&|]+))/g)) if (deletesAs(one[1] ?? one[2] ?? one[3] ?? '')) return true;
+  for (const one of command.matchAll(/\b(?:Set-Alias|sal|New-Alias|nal)\s+(?:-Name\s+)?['"]?[\w.-]+['"]?\s+(?:-Value\s+)?['"]?([\w.\\/:-]+)/gi)) if (deletesAs(one[1]!)) return true;
+  for (const one of command.matchAll(/\bdoskey\s+(?:\/\S+\s+)*[\w.-]+=([^&|\n]*)/gi)) if (deletesAs(one[1]!)) return true;
+  let functions = 0;
+  for (const one of command.matchAll(/(?:\bfunction\s+([A-Za-z_][\w-]*)\s*(?:\(\s*\))?|\b([A-Za-z_][\w-]*)\s*\(\s*\))\s*\{([^}]*)\}/g)) {
+    if (++functions > FUNCTIONS_READ) break;
+    const name = one[1] ?? one[2]!;
+    const body = one[3]!;
+    if (!/\$[1-9@*]/.test(body)) continue;
+    for (const part of parts) {
+      const words = part.split(/\s+/);
+      if (words[0] !== name) continue;
+      const args = words.slice(1);
+      const called = body.replace(/"?\$([1-9@*])"?/g, (_whole, which: string) => (/[@*]/.test(which) ? args.join(' ') : args[Number(which) - 1] ?? ''));
+      if (commandDeletes(called, shell)) return true;
+    }
+  }
+  return false;
+}
 
 function readNamedPrograms(command: string, shell: CommandShell): { deletes: boolean; unknown: boolean } {
   const found = { deletes: false, unknown: false };
   const parts = command.split(/[;&|\n(]|\b(?:then|do|else)\s/).map((part) => part.trim()).filter(Boolean);
   if (parts.some((part) => /^(?:sudo\s+)?(?:mv|move|Move-Item|mi)(?:\.exe)?\s.*\s(?:\/dev\/null|NUL:?|\$null)\s*\)?$/i.test(part))) found.deletes = true;
   if (parts.some((part) => /^eval\s.*[$`]/.test(part))) found.unknown = true;
+  // What runs is set by what is known only then: field splitting changed (`IFS=x; a=rmx-rf; $a ~`), `call` that
+  // expands a name once more (`call %c% x`), Invoke-Expression of a name (`iex $cmd`).
+  if (/(?:^|[;&|\s(])IFS=/.test(command) || parts.some((part) => /^call\s.*%\w+%/i.test(part) || /^(?:iex|Invoke-Expression)\s+["(]?\$/i.test(part))) found.unknown = true;
+  if (readsDefinitions(command, parts, shell)) found.deletes = true;
   if (!/[$%]/.test(command)) return found;
   // The values each name is given on the line, by the shell that reads it: a plain one, or null for one known only when it runs.
   const values = new Map<string, (string | null)[]>();
@@ -330,6 +369,31 @@ function readNamedPrograms(command: string, shell: CommandShell): { deletes: boo
     give(`powershell:${one[1]!.toLowerCase()}`, value !== undefined && (one[3] !== undefined || !/[$`]/.test(value)) ? value : null);
   }
   for (const one of command.matchAll(/\bset\s+"?([A-Za-z_]\w*)=([^&|"\n]*)/gi)) give(`cmd:${one[1]!.toLowerCase()}`, /%/.test(one[2]!) ? null : one[2]!.trim());
+  // The plain values put in the line in place of their names, as text, and the whole line read again: a name after a
+  // wrapper (`sudo $a`, `env $a`, `xargs $a`), inside a string a shell runs (`bash -c "$a -rf ~"`), after `then`, and
+  // names joined (`$a$b`). With the first value of each name, and with the last. Not inside a reading of such a line.
+  if (!substituting && values.size > 0) {
+    if (command.length > SUBSTITUTED_KEPT) found.unknown = true;
+    else {
+      substituting = true;
+      try {
+        for (const pick of ['first', 'last'] as const) {
+          const variant = command.replace(/\$\{([A-Za-z_]\w*)\}(?!\s*=(?!=))|\$([A-Za-z_]\w*)(?!\s*=(?!=))|%([A-Za-z_]\w*)%/g, (whole, braced?: string, bare?: string, percent?: string) => {
+            const name = braced ?? bare;
+            const key = name !== undefined
+              ? values.has(`posix:${name}`) ? `posix:${name}` : `powershell:${name.toLowerCase()}`
+              : `cmd:${percent!.toLowerCase()}`;
+            const given = (values.get(key) ?? []).filter((value): value is string => value !== null);
+            if (given.length === 0) return whole;
+            return pick === 'first' ? given[0]! : given.at(-1)!;
+          });
+          if (variant !== command && commandDeletes(variant, shell)) { found.deletes = true; break; }
+        }
+      } finally {
+        substituting = false;
+      }
+    }
+  }
   // Past this many programs run by a name, the rest are not worked out: what they run is not known here.
   let left = NAMED_RUNS_READ;
   const run = (key: string, rest: string): void => {
@@ -3462,8 +3526,8 @@ let probe: OwnerWordProbe | null = null;
 
 export function setOwnerWordProbe(next: OwnerWordProbe | null): void {
   probe = next;
-  // Taken away together: the two ask the same machine.
-  if (next === null) frontProbe = null;
+  // Taken away together: the three ask the same machine.
+  if (next === null) { frontProbe = null; desktopOs = null; }
 }
 
 /** Whether the machine can be asked what a click lands on, and which window a key goes to. */
@@ -3805,7 +3869,16 @@ function noteAsked(toolName: string, params: Record<string, unknown>, desk: Desk
 export function ownerWordDeferredCheck(toolName: string, params: Record<string, unknown>): string | null {
   const key = askedKey(toolName, params);
   const asked = askedOnDesk.get(key);
-  if (!asked) return null;
+  if (!asked) {
+    // No record of the question (the brain restarted, more were asked since than are kept, or the ordinary rules asked
+    // where the owner's word did not): a call that sends a line, run outside its turn, cannot be held to what was shown.
+    // Inside its own turn (an approval waited for there) the desk has not moved, and it runs.
+    if (held.getStore()) return null;
+    const empty: DeskLine = { place: false, typed: 'x', unread: false, left: false, carried: '', clip: null };
+    return deskMove(empty, toolName, params).sent.length > 0
+      ? 'nothing here holds the question it was asked with (the brain may have restarted since), so what it would send cannot be checked against what was approved. Ask for it again.'
+      : null;
+  }
   if (asked.desk.version !== asked.version) {
     askedOnDesk.delete(key);
     return 'the window it types or presses into was used again after it was asked about, so what it would send may differ from what the question showed. Ask for it again.';
@@ -3956,6 +4029,20 @@ function onlyPrintsWords(line: string): boolean {
   return /^\s*(?:echo|printf|grep|egrep|fgrep|rg|ag|ack|findstr|find\s+"|select-string|sls|write-host|write-output|git\s+(?:commit|log|grep|show)|man|which|where|whereis|type|help|get-help|get-command|gcm)(?:\.exe)?(?:\s|$)/i.test(bare);
 }
 
+/**
+ * Says which system the machine a desktop call acts on runs: a Mac or Linux has no cmd, so `del`, `erase` and `rd`
+ * are no commands there, and a typed line is read as a POSIX shell reads it. Null where it is not known: read for cmd
+ * and PowerShell too. Set where the notch is wired (daemon/notch-asks.ts).
+ */
+export type OwnerWordDesktopOs = (params: Record<string, unknown>) => 'windows' | 'macos' | 'linux' | null;
+let desktopOs: OwnerWordDesktopOs | null = null;
+export function setOwnerWordDesktopOs(next: OwnerWordDesktopOs | null): void {
+  desktopOs = next;
+}
+
+/** cmd's own words for a delete, left as words: for a machine with no cmd. */
+const withoutCmdWords = (line: string): string => line.replace(/\b(del|erase|rd)\b/gi, '_$1');
+
 /** The line read for each call that sent one into a shell, by the call's arguments: the question about it shows the line (`ownerWordAsks`). */
 const linesRead = new WeakMap<Record<string, unknown>, { line: string; rough: boolean }>();
 
@@ -3984,11 +4071,19 @@ async function typedLineDoes(
   const ways = [...new Set(sent.flatMap((one) => [one.line, ...(one.carried ? [one.carried + one.line] : [])])
     .flatMap((line) => [line, ...(/[\u0000-\u0008\u000b-\u001f\u007f]/.test(line) ? [line.split(/[\u0000-\u0008\u000b-\u001f\u007f]/).pop()!] : [])]))];
   const unread = sent.some((one) => one.unread || runsFromHistory(one.line)) || ways.some((line) => commandProgramUnknown(line, 'any'));
+  // Several lines sent by one call are also read together: a name set on one and used on the next (`a=rm`, `$a -rf ~`).
+  if (sent.length > 1) ways.push(sent.map((one) => one.carried + one.line).join('\n'));
+  // A Mac or Linux machine: read as a POSIX shell reads it, and cmd's words are none.
+  let os: ReturnType<OwnerWordDesktopOs> = null;
+  try { os = desktopOs?.(params) ?? null; } catch { os = null; }
+  const posixMachine = os === 'macos' || os === 'linux';
+  if (posixMachine) ways.splice(0, ways.length, ...ways.map(withoutCmdWords));
   // Each line with the shell to read it by. Where the window may be no shell, a line of code no shell runs is not read,
   // and a sentence is read as a POSIX shell would read it with its first word in small letters (a Mac's disk and
   // Windows find `Sudo` as `sudo`): cmd and PowerShell run only a first word, which `isSentence` already holds to be
   // none that deletes, and a POSIX shell does not run a `del` in the middle of a sentence.
-  const read = (shell: CommandShell, strict: boolean) => {
+  const read = (asked: CommandShell, strict: boolean) => {
+    const shell: CommandShell = posixMachine ? 'posix' : asked;
     const lines: [string, CommandShell][] = ways.filter((line) => line.trim() && (strict || !codeLine(line)))
       .map((line) => (!strict && isSentence(line) ? [sentenceAsPosix(line), 'posix'] : [line, shell]));
     const deletes = lines.some(([line, by]) => (by === 'any' && onlyPrintsWords(line) ? commandDeletes(line, 'posix') : commandDeletes(line, by)));
