@@ -3121,12 +3121,18 @@ const alsoRead = new WeakMap<ReadonlySet<string>, Set<string>>();
  * read, brought forward or worked in since), and what was typed since the
  * last Enter, and whether into a run place (Win+R, Spotlight).
  */
-interface Desk { pids: Set<number>; launched: string | null; front: boolean; place: boolean; typed: string }
+interface Desk {
+  pids: Set<number>; launched: string | null; front: boolean; place: boolean; typed: string;
+  /** The line typed since the last Enter holds what cannot be read here: an unknown paste, a moved cursor, more than `TYPED_KEPT`. */
+  unread: boolean;
+  /** What the turn put on the clipboard with set_clipboard, and on which machine; null when it is not known. */
+  clip: { target: string; text: string } | null;
+}
 const desks = new WeakMap<ReadonlySet<string>, Desk>();
 function deskOf(marks: ReadonlySet<string>): Desk {
   let desk = desks.get(marks);
   if (!desk) {
-    desk = { pids: new Set(), launched: null, front: false, place: false, typed: '' };
+    desk = { pids: new Set(), launched: null, front: false, place: false, typed: '', unread: false, clip: null };
     desks.set(marks, desk);
   }
   return desk;
@@ -3239,6 +3245,9 @@ export function noteToolRun(name: string, params: Record<string, unknown>, resul
     } else if (name.startsWith('browser_')) {
       // A page was worked in: the browser may be in front now.
       desk.front = false;
+    } else if (name === 'set_clipboard') {
+      // What a paste puts in a terminal is then known, on the machine it was put on.
+      desk.clip = typeof params.content === 'string' ? { target: machineOf(params), text: params.content } : null;
     }
   } catch {
     // It only reads; a tool that ran is never failed by it.
@@ -3424,6 +3433,186 @@ const isRunPlace = (front: { program: string; title: string }): boolean =>
 /** What is run when a run place is sent: an app named as a person names one is an app opened, anything else a command. */
 const runPlaceRuns = (typed: string): ActionCategory[] => (!typed.trim() || plainAppOpen('desktop_launch_app', { executable: typed.trim() }) ? [] : ['execute_command']);
 
+/** What the turn's desk held before a call: whether a run place was open, the line typed since the last Enter, and whether it can be read. */
+interface DeskBefore { place: boolean; typed: string; unread: boolean }
+
+/** Which window a key or typed text goes to, as the machine says (`OwnerWordFrontProbe`): null when it tried and was told nothing. */
+type FrontSeen = { program: string; title: string } | 'blind' | null;
+
+/** The most of a line typed since the last Enter that is kept to be read. Past it the line is not read in full (`unread`). */
+const TYPED_KEPT = 4096;
+
+/** The machine a desktop or clipboard call acts on: another one by its `target`, or this one (''). */
+const machineOf = (params: Record<string, unknown>): string => (typeof params.target === 'string' ? params.target.trim().toLowerCase() : '');
+
+/** A press that pastes: Ctrl+V, Cmd+V, Ctrl+Shift+V (a terminal's paste), Shift+Insert. */
+const pastes = (keys: string[]): boolean =>
+  (keys.includes('v') && keys.some((key) => COMMAND_KEY.test(key)) && !keys.includes('alt')) || (keys.length === 2 && keys.includes('shift') && /^(?:insert|ins)$/.test(keys.find((key) => key !== 'shift') ?? ''));
+
+/** A press that copies or cuts: what is on the clipboard after it is not known here. (In a terminal Ctrl+C also drops the line.) */
+const copies = (keys: string[]): boolean => (keys.some((key) => /^[cx]$/.test(key)) && keys.some((key) => COMMAND_KEY.test(key))) || (keys.length === 2 && keys.some((key) => CTRL.test(key)) && /^(?:insert|ins)$/.test(keys.find((key) => !CTRL.test(key)) ?? ''));
+
+/** A press that moves the cursor in the line or calls back an earlier one (the arrows, Home, End, Ctrl+R): what Enter then runs cannot be told from what was typed. */
+const editsLine = (keys: string[]): boolean => keys.some((key) => /^(?:up|down|left|right|arrowup|arrowdown|arrowleft|arrowright|home|end|pageup|pagedown)$/.test(key)) || (keys.length === 2 && keys.includes('r') && keys.some((key) => CTRL.test(key)));
+
+/** A press that brings another window forward: Alt+Tab, Cmd+Tab, Win+Tab, Win with a number. What is typed after goes elsewhere. */
+const switchesWindow = (keys: string[]): boolean =>
+  (keys.includes('tab') && keys.some((key) => key === 'alt' || /^(?:cmd|command|meta)$/.test(key) || SYSTEM_KEY.test(key))) || (keys.length === 2 && keys.some((key) => SYSTEM_KEY.test(key)) && keys.some((key) => /^\d$/.test(key)));
+
+/**
+ * Moves the turn's desk on by one call and says what it held before: the line
+ * typed since the last Enter (bounded by `TYPED_KEPT`), whether a run place
+ * is open, and whether the line can be read. A click, a drag, an app opened or
+ * a window brought forward (a focus tool, Alt+Tab) starts a new line; so does
+ * Escape, and Ctrl+C (in a terminal it drops the line). Typing into a named
+ * element clicks it first. A paste adds what the turn put on the clipboard
+ * itself (`set_clipboard`, on the same machine), and otherwise leaves the line
+ * unread, as does a key that moves the cursor or calls back an earlier line.
+ * Backspace takes off the last letter.
+ */
+function stepDesk(toolName: string, params: Record<string, unknown>): DeskBefore | null {
+  const loop = held.getStore()?.marks;
+  if (!loop) return null;
+  const desk = deskOf(loop);
+  const before: DeskBefore = { place: desk.place, typed: desk.typed, unread: desk.unread };
+  const fresh = (): void => { desk.place = false; desk.typed = ''; desk.unread = false; };
+  const add = (text: string, unread = false): void => {
+    const next = desk.typed + text;
+    desk.unread ||= unread || next.length > TYPED_KEPT;
+    desk.typed = next.slice(0, TYPED_KEPT);
+  };
+  if (/^desktop_(?:click|pointer|launch_app|focus_window)$/.test(toolName)) {
+    fresh();
+    return before;
+  }
+  if (toolName === 'desktop_type') {
+    const text = typeof params.text === 'string' ? params.text : '';
+    if (typeof params.element_id === 'number') fresh();
+    const lines = text.split(/\r\n|[\r\n]/);
+    if (lines.length === 1) { add(text); return before; }
+    // A line break is Enter: what comes after the last one starts the next line.
+    desk.place = false;
+    desk.typed = '';
+    desk.unread = false;
+    add(lines.at(-1) ?? '');
+    return before;
+  }
+  if (toolName !== 'desktop_press_keys') return before;
+  const keys = keysHeld(params);
+  if (opensRunPlace(keys)) { fresh(); desk.place = true; return before; }
+  if (opensTerminal(keys) || switchesWindow(keys)) { fresh(); desk.front = false; return before; }
+  if (keys.some((key) => key === 'escape' || key === 'esc')) { fresh(); return before; }
+  if (pressesEnter(keys)) { fresh(); return before; }
+  if (copies(keys)) {
+    desk.clip = null;
+    if (keys.includes('c') && keys.some((key) => CTRL.test(key))) fresh();
+    return before;
+  }
+  if (pastes(keys)) {
+    const clip = desk.clip !== null && desk.clip.target === machineOf(params) ? desk.clip.text : null;
+    if (clip === null) add('', true);
+    else {
+      // A pasted line break is Enter, as a typed one is.
+      const lines = clip.split(/\r\n|[\r\n]/);
+      if (lines.length === 1) add(clip);
+      else { desk.typed = ''; desk.unread = false; add(lines.at(-1) ?? ''); }
+    }
+    return before;
+  }
+  if (editsLine(keys)) { desk.unread = true; return before; }
+  if (keys.length === 1 && /^(?:backspace|bs)$/.test(keys[0]!)) desk.typed = desk.typed.slice(0, -1);
+  return before;
+}
+
+/**
+ * The lines a call sends with Enter, from what the desk held before it: what
+ * was typed since the last Enter and this call's text up to each line break,
+ * or the whole line for an Enter pressed (also Ctrl+M, Ctrl+J). A paste that
+ * holds a line break sends what comes before it. Null when the call sends no
+ * line. `unread` says the first line holds what cannot be read here.
+ */
+function linesSent(toolName: string, params: Record<string, unknown>, before: DeskBefore | null, clip: Desk['clip']): { lines: string[]; unread: boolean } | null {
+  const prior = before && !(toolName === 'desktop_type' && typeof params.element_id === 'number') ? before : { place: false, typed: '', unread: false };
+  if (toolName === 'desktop_type') {
+    const text = typeof params.text === 'string' ? params.text : '';
+    const lines = (prior.typed + text).split(/\r\n|[\r\n]/);
+    if (lines.length === 1) return null;
+    return { lines: lines.slice(0, -1).map((line) => line.slice(0, TYPED_KEPT)), unread: prior.unread || lines[0]!.length > TYPED_KEPT };
+  }
+  if (toolName !== 'desktop_press_keys') return null;
+  const keys = keysHeld(params);
+  if (pressesEnter(keys)) return { lines: [prior.typed], unread: prior.unread };
+  if (pastes(keys) && clip !== null && clip.target === machineOf(params)) {
+    const lines = (prior.typed + clip.text).split(/\r\n|[\r\n]/);
+    if (lines.length > 1) return { lines: lines.slice(0, -1).map((line) => line.slice(0, TYPED_KEPT)), unread: prior.unread };
+  }
+  return null;
+}
+
+/** Terminals `runsWhatIsTyped` does not name: what is typed into them is run as a shell's line. */
+const MORE_TERMINALS = /^(?:windows terminal|mintty|putty|kitty|ghostty|rio|foot|tabby|terminology|mobaxterm|termius|qterminal|lxterminal|mate-terminal|urxvt|rxvt|guake|tilda|yakuake|ptyxis|kgx|cool-retro-term|blackbox|waveterm)$/;
+/** Apps that may hold a terminal the window's name does not tell of: code editors with one built in. */
+const MAY_HOLD_A_TERMINAL = /^(?:code|code - insiders|code-insiders|codium|vscodium|cursor|windsurf|zed|sublime_text|idea|idea64|pycharm|pycharm64|webstorm|webstorm64|goland|goland64|clion|clion64|rider|rider64|phpstorm|phpstorm64|rubymine|rustrover|datagrip|android studio|studio64|fleet|nvim-qt|gvim|emacs)$/;
+
+const windowProgram = (program: string): string => (program.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.(?:exe|app)$/, '').trim();
+
+/**
+ * Where a line sent with Enter goes, to read it as a command or not:
+ *
+ *   - `shell`: a shell, a terminal or a script host (`runsWhatIsTyped` and
+ *     `MORE_TERMINALS`), or a run place (Win+R, Spotlight). The line is read
+ *     as the shell tool's command is.
+ *   - `maybe`: it cannot be known. The machine cannot say which window is in
+ *     front (a Mac, screen awareness off, no answer), and the window is not the
+ *     app this turn opened; or it is a code editor that may hold a terminal.
+ *     The line is read only program by program, so prose that names a delete
+ *     goes ahead.
+ *   - `no`: another app, which runs nothing typed into it.
+ */
+function lineGoesTo(front: FrontSeen, before: DeskBefore | null, desk: Desk | null): 'shell' | 'maybe' | 'no' {
+  if (before?.place) return 'shell';
+  const program = front && front !== 'blind' ? front.program : desk?.front === true && desk.launched !== null ? desk.launched : null;
+  if (program === null) return 'maybe';
+  const title = front && front !== 'blind' ? front.title : '';
+  if (front && front !== 'blind' && isRunPlace(front)) return 'shell';
+  if (runsWhatIsTyped(program, title) || MORE_TERMINALS.test(windowProgram(program))) return 'shell';
+  return MAY_HOLD_A_TERMINAL.test(windowProgram(program)) ? 'maybe' : 'no';
+}
+
+/** The line read for each call that sent one into a shell, by the call's arguments: the question about a guard names what it lowers (`callGuards`). */
+const linesRead = new WeakMap<Record<string, unknown>, string>();
+
+/**
+ * What the lines a call sends with Enter do, read as the shell tool's command
+ * is (`callDeletesOrPays`, `commandGuards`) where they go into a shell, and
+ * program by program where that cannot be known (`lineGoesTo`). Text typed
+ * with no Enter after it runs nothing, and nothing is read in an app that runs
+ * nothing typed. `unread`: the line goes into a shell and holds what cannot be
+ * read here (an unknown paste, a moved cursor, past `TYPED_KEPT`). The machine
+ * is asked which window is in front only for a line that reads as one of
+ * these, or one that cannot be read.
+ */
+async function typedLineDoes(
+  toolName: string,
+  params: Record<string, unknown>,
+  before: DeskBefore | null,
+  desk: Desk | null,
+  lookFront: () => Promise<FrontSeen>,
+): Promise<{ deletesOrPays: boolean; guards: GuardKind[]; unread: boolean }> {
+  const none = { deletesOrPays: false, guards: [], unread: false };
+  const sent = linesSent(toolName, params, before, desk?.clip ?? null);
+  if (!sent) return none;
+  const line = sent.lines.join('\n');
+  // Under cmd or a POSIX shell alike: the window may be on another machine.
+  const asShell = { deletes: commandDeletes(line, 'any'), pays: commandPays(line, 'any'), guards: commandGuards(line, 'any') };
+  if (!asShell.deletes && !asShell.pays && asShell.guards.length === 0 && !sent.unread) return none;
+  const goes = lineGoesTo(await lookFront(), before, desk);
+  if (goes === 'no') return none;
+  linesRead.set(params, line);
+  if (goes === 'shell') return { deletesOrPays: asShell.deletes || asShell.pays, guards: asShell.guards, unread: sent.unread };
+  return { deletesOrPays: commandDeletesByProgram(line) || asShell.pays, guards: asShell.guards, unread: false };
+}
+
 /**
  * What a key press, typed text, or a browser click, key or typing sends or
  * runs, read from where it lands, as `ui_act` is read by its control's
@@ -3441,7 +3630,7 @@ const runPlaceRuns = (typed: string): ActionCategory[] => (!typed.trim() || plai
  *     browser typing with `submit` on a chat page: a send;
  *   - Enter (also Ctrl+M, Ctrl+J), or text typed, into a window whose
  *     program is a shell, a terminal or a script host (`runsWhatIsTyped`): a
- *     command;
+ *     command (what the line does is read before, by `typedLineDoes`);
  *   - Ctrl+Alt+T: a command; the Start menu (Win, Ctrl+Esc), Win+R,
  *     Spotlight or Alt+F2, or the Run dialog or Spotlight in front, then
  *     typed text and Enter or a click: what was typed is an app opened when
@@ -3453,48 +3642,24 @@ const runPlaceRuns = (typed: string): ActionCategory[] => (!typed.trim() || plai
  *     (the owner's decision taken by the coordinator, 27 November 2026). Text
  *     typed with no line break is never held for this.
  */
-async function uiReads(toolName: string, params: Record<string, unknown>, outside: boolean): Promise<ActionCategory[] | 'blind'> {
+async function uiReads(toolName: string, params: Record<string, unknown>, outside: boolean, before: DeskBefore | null, lookFront: () => Promise<FrontSeen>): Promise<ActionCategory[] | 'blind'> {
   const loop = held.getStore()?.marks;
   const desk = loop ? deskOf(loop) : null;
-  if (/^desktop_(?:click|pointer)$/.test(toolName)) {
-    // A click while a run place holds typed text sends it, as its OK button or Enter does.
-    const sent = desk?.place ? runPlaceRuns(desk.typed) : [];
-    if (desk) { desk.place = false; desk.typed = ''; }
-    return sent;
-  }
-  if (/^desktop_(?:launch_app|focus_window)$/.test(toolName)) {
-    if (desk) { desk.place = false; desk.typed = ''; }
-    return [];
-  }
+  // A click while a run place holds typed text sends it, as its OK button or Enter does.
+  if (/^desktop_(?:click|pointer)$/.test(toolName)) return before?.place ? runPlaceRuns(before.typed) : [];
+  if (/^desktop_(?:launch_app|focus_window)$/.test(toolName)) return [];
   if (toolName === 'desktop_press_keys' || toolName === 'desktop_type') {
     const keys = toolName === 'desktop_press_keys' ? keysHeld(params) : [];
     const text = toolName === 'desktop_type' && typeof params.text === 'string' ? params.text : '';
-    if (opensRunPlace(keys)) {
-      if (desk) { desk.place = true; desk.typed = ''; }
-      return [];
-    }
+    if (opensRunPlace(keys)) return [];
     if (opensTerminal(keys)) return ['execute_command'];
     const enter = pressesEnter(keys) || /[\r\n]/.test(text);
     const altS = keys.length === 2 && keys.includes('alt') && keys.includes('s');
     // What this Enter sends: what was typed since the last one, up to the line break.
-    const typed = (desk?.typed ?? '') + text.split(/[\r\n]/)[0];
-    if (desk) {
-      if (keys.some((key) => key === 'escape' || key === 'esc')) { desk.place = false; desk.typed = ''; }
-      else if (!enter) desk.typed += text;
-    }
-    if (enter && desk) {
-      const place = desk.place;
-      desk.place = false;
-      desk.typed = text.split(/[\r\n]/).pop() ?? '';
-      if (place && typed.trim()) return runPlaceRuns(typed);
-    }
+    const typed = (before?.typed ?? '') + text.split(/[\r\n]/)[0];
+    if (enter && before?.place && typed.trim()) return runPlaceRuns(typed);
     if (!outside || (toolName === 'desktop_press_keys' && !enter && !altS)) return [];
-    let front: Awaited<ReturnType<OwnerWordFrontProbe>> = frontProbe ? null : 'blind';
-    try {
-      if (frontProbe) front = await frontProbe(toolName, params);
-    } catch {
-      front = null;
-    }
+    const front = await lookFront();
     if (front === null || front === 'blind') {
       if (!enter && !altS) return [];
       const own = desk?.front === true && desk.launched !== null ? desk.launched : null;
@@ -3608,7 +3773,8 @@ export function currentOwnerTurn(own?: ReadonlySet<string>): OwnerTurn | null {
  *     send their words did not ask for and no change to what guards the
  *     machine. It is not asked about.
  *   - `ask`: it is inside such a turn and it does read as a delete or a
- *     payment. It is asked about, also where the product's ordinary rules
+ *     payment, also a line typed into a terminal and sent with Enter
+ *     (`typedLineDoes`). It is asked about, also where the product's ordinary rules
  *     would have let it run: a command that deletes ran unasked in a turn that
  *     had read nothing, and "a delete is asked about" has to be true.
  *   - `unseen`: it is a raw click on a screen that can be read and was not,
@@ -3617,6 +3783,10 @@ export function currentOwnerTurn(own?: ReadonlySet<string>): OwnerTurn | null {
  *     what is there.
  *   - `blind`: it is a raw click where nothing can look, in a turn that
  *     holds outside content of another kind than an app it opened.
+ *   - `unread-line`: the turn has read outside content, and the call sends
+ *     with Enter a line into a terminal that cannot be read here: pasted from
+ *     a clipboard the turn did not fill, edited with the cursor or called
+ *     back, or longer than is kept (`typedLineDoes`).
  *   - `unasked-send`: the turn has read outside content, the call is a send,
  *     and the owner's words did not ask for one.
  *   - `unasked-settings`: the turn has read outside content, and the call
@@ -3637,7 +3807,7 @@ export function currentOwnerTurn(own?: ReadonlySet<string>): OwnerTurn | null {
  * the product otherwise asks `currentOwnerTurn`. A function that answers
  * true stands for a turn that has read nothing.
  */
-export type OwnerWord = 'go' | 'ask' | 'unseen' | 'blind' | `unasked-${OwnerAct}` | 'unnamed' | 'stranger';
+export type OwnerWord = 'go' | 'ask' | 'unseen' | 'blind' | 'unread-line' | `unasked-${OwnerAct}` | 'unnamed' | 'stranger';
 
 const CLEAN: OwnerTurn = { outside: false, covers: [], words: '' };
 
@@ -3675,9 +3845,26 @@ export async function ownerWord(
   if (!told) return null;
   const now = told === true ? CLEAN : told;
   if (gate.unclassified) return null;
+  // The desk moves on before anything is answered, so a call asked about still counts in what is typed after it.
+  const loop = held.getStore()?.marks;
+  const desk = loop ? deskOf(loop) : null;
+  const clip = desk?.clip ?? null;
+  const before = stepDesk(toolName, params);
   if (callDeletesOrPays(toolName, params, gate.categories)) return 'ask';
   /** Whether the product's guard for outside content is on for one of these kinds: off means off. */
   const governs = (...categories: ActionCategory[]): boolean => !guard || (guard.enabled && categories.some((category) => guard.governed_categories.includes(category)));
+  // Which window a key goes to, asked of the machine at most once for the call.
+  let front: Promise<FrontSeen> | null = null;
+  const lookFront = (): Promise<FrontSeen> => (front ??= frontProbe
+    ? frontProbe(toolName, params).then((seen) => seen, () => null)
+    : Promise.resolve('blind'));
+  // A line sent with Enter into a shell is a command (owner, 21 Dec 2026): a delete or a payment in it is asked
+  // about as the shell tool's would be, and so, after outside content, is a guard it lowers or a line that
+  // cannot be read.
+  const typed = await typedLineDoes(toolName, params, before, desk ? { ...desk, clip } : null, lookFront);
+  if (typed.deletesOrPays) return 'ask';
+  if (now.outside && typed.guards.length > 0 && governs('modify_settings', 'execute_command')) return 'unasked-settings';
+  if (typed.unread && (now.beyond ?? now.outside) && governs('execute_command')) return 'unread-line';
   let reads: readonly ActionCategory[] = gate.categories;
   if (rawPress(toolName, params)) {
     // Space or Enter: the focused control is read as a click's place is, and only a named delete or payment there is asked
@@ -3706,7 +3893,7 @@ export async function ownerWord(
     }
   }
   // A key, typed text or a browser click: what it sends or runs is read from where it lands.
-  const landed = await uiReads(toolName, params, now.outside);
+  const landed = await uiReads(toolName, params, now.outside, before, lookFront);
   if (landed === 'blind') {
     if ((now.beyond ?? now.outside) && governs('control_app')) return 'blind';
   } else {
@@ -3750,6 +3937,9 @@ export const OWNER_WORD_ASKS_REASON = 'a delete or a payment is always asked abo
 
 /** And for a raw click on a screen that could not be read first. */
 export const OWNER_WORD_UNSEEN_REASON = 'the screen could not be read to see what this click lands on, so it is asked about';
+
+/** And for Enter in a terminal on a line that cannot be read in full (pasted, edited or too long), after outside content was read. */
+export const OWNER_WORD_UNREAD_LINE_REASON = 'this turn has read content you did not write, and this runs a line in a terminal that cannot be read here (it was pasted, edited or is too long), so it is asked about';
 
 /** And for a raw click where nothing can look, after outside content was read. */
 export const OWNER_WORD_BLIND_REASON = 'this turn has read content you did not write, and what this click or key lands on cannot be read here, so it is asked about';
@@ -3804,7 +3994,7 @@ export function ownerWordGuardReason(kinds: readonly GuardKind[]): string {
  */
 export function ownerWordAskedAfterOutside(reason: string): boolean {
   const said = reason.replace(/^[\w.-]+: /, '');
-  const fixed = [OWNER_WORD_BLIND_REASON, OWNER_WORD_UNNAMED_REASON, OWNER_WORD_STRANGER_REASON, ...(Object.keys(ACT_SAID) as OwnerAct[]).map(ownerWordUnaskedReason)];
+  const fixed = [OWNER_WORD_BLIND_REASON, OWNER_WORD_UNREAD_LINE_REASON, OWNER_WORD_UNNAMED_REASON, OWNER_WORD_STRANGER_REASON, ...(Object.keys(ACT_SAID) as OwnerAct[]).map(ownerWordUnaskedReason)];
   return fixed.includes(said) || ownerWordGuardsLowered(reason) !== null;
 }
 
@@ -3823,7 +4013,8 @@ export function ownerWordGuardsLowered(reason: string): string | null {
 /** The guards a call changes, for the question it brings: a settings call's, or a command's. */
 function callGuards(toolName: string, params: Record<string, unknown>): GuardKind[] {
   const command = callCommand(toolName, params);
-  return [...new Set([...settingGuards(params), ...(command ? commandGuards(command, commandShell(params)) : [])])];
+  const line = linesRead.get(params);
+  return [...new Set([...settingGuards(params), ...(command ? commandGuards(command, commandShell(params)) : []), ...(line ? commandGuards(line, 'any') : [])])];
 }
 
 /** The reason a word asks with, or null when it does not ask. For a change of a guard, the call says which. */
@@ -3834,6 +4025,7 @@ export function ownerWordAsks(word: OwnerWord | null, call?: { toolName: string;
     case 'ask': return OWNER_WORD_ASKS_REASON;
     case 'unseen': return OWNER_WORD_UNSEEN_REASON;
     case 'blind': return OWNER_WORD_BLIND_REASON;
+    case 'unread-line': return OWNER_WORD_UNREAD_LINE_REASON;
     case 'unnamed': return OWNER_WORD_UNNAMED_REASON;
     case 'stranger': return OWNER_WORD_STRANGER_REASON;
     default: return ownerWordUnaskedReason(word.slice('unasked-'.length) as OwnerAct);
