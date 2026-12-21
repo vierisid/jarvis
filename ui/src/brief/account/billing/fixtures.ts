@@ -24,6 +24,13 @@ export const BILLING_EXAMPLES = [
   "multiple-prices",
   "undated-charge",
   "long-history",
+  "lifetime",
+  "lifetime-ended",
+  "lifetime-addons",
+  "double-base",
+  "double-base-ending",
+  "double-base-past-due",
+  "stranded",
 ] as const;
 export type BillingExample = (typeof BILLING_EXAMPLES)[number];
 export const BILLING_NOW = Date.parse("2026-10-13T12:00:00Z");
@@ -77,6 +84,10 @@ export function makeBillingFixture(
       invoiceNumber: `PREVIEW-${i + 1}`,
       invoiceUrl: `https://billing.example.test/invoice/${i}`,
       invoicePdfUrl: `https://billing.example.test/invoice/${i}.pdf`,
+      invoiceLinks: {
+        hosted: `https://billing.example.test/?invoice=preview-${i}&kind=hosted`,
+        pdf: `https://billing.example.test/?invoice=preview-${i}&kind=pdf`,
+      },
     })),
   };
   const fixture: BillingFixture = {
@@ -205,6 +216,106 @@ export function makeBillingFixture(
         currency: "EUR",
         interval: "year",
       });
+      break;
+    case "lifetime":
+    case "lifetime-ended": {
+      // An AppSumo lifetime plan: no period, no renewal, nothing at Stripe.
+      const active = example === "lifetime";
+      summary.subscription = {
+        ...summary.subscription!,
+        status: active ? "active" : "canceled",
+        currentPeriodStart: null,
+        currentPeriodEnd: null,
+      };
+      summary.lifetime = active
+        ? { active, tier: 2, changePlanUrl: "https://appsumo.example.test/account/products/" }
+        : { active, tier: null, changePlanUrl: null };
+      summary.stripeManageable = false;
+      summary.paymentMethods = [];
+      break;
+    }
+    case "lifetime-addons":
+      // A lifetime plan in use with Stripe add-ons stacked on it: no warning.
+      summary.subscription = {
+        ...summary.subscription!,
+        currentPeriodStart: null,
+        currentPeriodEnd: null,
+      };
+      summary.lifetime = {
+        active: true,
+        tier: 2,
+        changePlanUrl: "https://appsumo.example.test/account/products/",
+      };
+      summary.stripeManageable = true;
+      summary.stripeBase = false;
+      // The add-ons' own renewal: the only thing this account is charged.
+      summary.upcomingInvoice = {
+        amountDueCents: 1500,
+        currency: "EUR",
+        date: "2026-11-01T12:00:00Z",
+      };
+      summary.coexistence = {
+        base: "lifetime",
+        lifetime: { tier: 2, state: "in_use" },
+        stripeBaseRenewal: null,
+        stripeAddOns: true,
+        stranded: false,
+      };
+      break;
+    case "double-base":
+    case "double-base-ending":
+    case "double-base-past-due": {
+      // A Stripe base in use, the lifetime plan on hold: `lifetime` describes
+      // the plan in use, so it is null.
+      const ending = example === "double-base-ending";
+      const pastDue = example === "double-base-past-due";
+      if (ending) summary.subscription!.cancelAtPeriodEnd = true;
+      if (pastDue) {
+        summary.subscription!.status = "past_due";
+        summary.subscription!.graceUntil = "2026-10-20T12:00:00Z";
+      }
+      summary.lifetime = null;
+      summary.stripeManageable = true;
+      summary.stripeBase = true;
+      summary.coexistence = {
+        base: "stripe",
+        lifetime: { tier: 2, state: "on_hold" },
+        stripeBaseRenewal: {
+          status: pastDue ? "past_due" : "active",
+          renews: !ending && !pastDue,
+          cancelAtPeriodEnd: ending,
+          cancelAt: null,
+          currentPeriodEnd: summary.subscription!.currentPeriodEnd,
+          endsAt: ending ? summary.subscription!.currentPeriodEnd : null,
+          base: summary.plans[0]!,
+          addOns: [{ key: "tokens", name: "Extra tokens" }],
+          addOnsAlsoEnd: true,
+        },
+        stripeAddOns: true,
+        stranded: false,
+      };
+      break;
+    }
+    case "stranded":
+      // Stripe add-ons with no base left (the lifetime plan ended).
+      summary.plans = [
+        {
+          key: "tokens",
+          name: "Extra tokens",
+          quantity: 1,
+          prices: [{ unitAmount: 1500, currency: "EUR", interval: "month" }],
+        },
+      ];
+      summary.lifetime = null;
+      summary.stripeManageable = true;
+      summary.stripeBase = false;
+      summary.coexistence = {
+        base: "none",
+        lifetime: null,
+        stripeBaseRenewal: null,
+        stripeAddOns: true,
+        stranded: true,
+      };
       break;
     case "undated-charge":
       summary.subscription!.currentPeriodEnd = null;

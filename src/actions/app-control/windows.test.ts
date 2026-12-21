@@ -115,6 +115,14 @@ describe('WindowsAppController fallback', () => {
     expect(cmd).not.toContain('-Command');
   });
 
+  test('frontApp names the program in front by its process name (review4 D2)', async () => {
+    const { ctrl, calls } = controller(() => ({ stdout: '{"app":"KeePass","title":"Vault"}' }));
+    expect(await ctrl.frontApp()).toEqual({ app: 'KeePass', title: 'Vault' });
+    expect(calls[0]!.cmd).toContain('front-app');
+    const none = controller(() => ({ stdout: '{"app":"","title":""}' }));
+    expect(await none.ctrl.frontApp()).toBeNull();
+  });
+
   test('getActiveWindow parses the script JSON', async () => {
     const { ctrl } = controller(() => ({ stdout: windowJson }));
     const win = await ctrl.getActiveWindow();
@@ -236,6 +244,27 @@ describe('desktop.ps1 script asset', () => {
     expect(script).toContain('[Console]::In.ReadToEnd()');
     expect(script).toContain('[Console]::Error.WriteLine');
     expect(script).toContain('exit 1');
+  });
+
+  // review3 B4: a Store app's top-level window belongs to ApplicationFrameHost.
+  // The never-watch list names the program inside it, as the desktop app's
+  // whereAppOf does, so front-app and list-windows must name that one.
+  test('front-app and list-windows name a Store app by the program its frame hosts (review3 B4)', () => {
+    const block = (cmd: string): string => {
+      const start = script.indexOf(`'${cmd}' {`);
+      expect(start).toBeGreaterThan(-1);
+      const next = script.indexOf("\n    '", start + 1);
+      return script.slice(start, next);
+    };
+    for (const cmd of ['front-app', 'list-windows']) {
+      const body = block(cmd);
+      expect(body).toMatch(/Get-Process -Id \$\w+\.appPid\b/);
+      expect(body).not.toMatch(/Get-Process -Id \$\w+\.pid\b/);
+    }
+    // The hosted program: the first child window of another process.
+    expect(script).toMatch(/static extern bool EnumChildWindows\(/);
+    expect(script).toMatch(/"ApplicationFrameHost", StringComparison\.OrdinalIgnoreCase/);
+    expect(script).toContain('$parts = $Line -split "`t", 9');
   });
 
   const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major'], {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { compileSkill } from './compiler.ts';
-import { parseInteractionEvent, redactInteraction, looksSecret, SkillRecorder, type RawInteraction } from './recorder.ts';
+import { compileSkill, onlyLeftOut } from './compiler.ts';
+import { LEFT_OUT_NOTE, parseInteractionEvent, redactInteraction, looksSecret, SkillRecorder, type RawInteraction } from './recorder.ts';
 import type { SemanticRef } from '../structural/types.ts';
 
 function ref(role: string, name: string, sig = ''): SemanticRef {
@@ -82,6 +82,55 @@ describe('parseInteractionEvent', () => {
     const r = parseInteractionEvent({ action: 'set_value', ref: goodRef, secure: true })!;
     expect(r.secure).toBe(true);
     expect(r.value).toBeUndefined();
+  });
+
+  it('a named key or a shortcut is a step of its own, with no element', () => {
+    const keys = parseInteractionEvent({ action: 'press_keys', value: 'ctrl,c', app: 'notepad', win: { id: '0x1a', pid: 100, w: 900, h: 700 } })!;
+    expect(keys).toMatchObject({ action: 'press_keys', value: 'ctrl,c', app: 'notepad', win: { id: '0x1a', pid: 100, w: 900, h: 700 } });
+    expect(keys.ref).toBeUndefined();
+    expect(keys.pt).toBeUndefined();
+  });
+
+  it('a click carries the window it was in, the place in it, and what was held down', () => {
+    const win = { id: '0x2b', pid: 200, w: 1200, h: 800 };
+    const click = parseInteractionEvent({ action: 'click', ref: goodRef, win, pt: { x: 300, y: 420 }, mods: 'shift' })!;
+    expect(click).toMatchObject({ win, pt: { x: 300, y: 420 }, mods: 'shift' });
+    // A window that is not named as the sidecar names one is not kept, and neither is a place without it.
+    for (const bad of [{ id: 'excel', pid: 200, w: 1, h: 1 }, { id: '0x2b', pid: 0, w: 1, h: 1 }, { id: '0x2b', pid: 200, w: 0, h: 1 }, 'window', null]) {
+      const got = parseInteractionEvent({ action: 'click', ref: goodRef, win: bad, pt: { x: 3, y: 4 } })!;
+      expect(got.win).toBeUndefined();
+      expect(got.pt).toBeUndefined();
+    }
+    expect(parseInteractionEvent({ action: 'click', ref: goodRef, win, pt: { x: 1.5, y: 4 } })!.pt).toBeUndefined();
+    // What was held down is only the keys that change other keys: never a text.
+    expect(parseInteractionEvent({ action: 'click', ref: goodRef, win, pt: { x: 3, y: 4 }, mods: 'ctrl,c' })!.mods).toBeUndefined();
+    // The click itself is kept either way: the compiler replays by element.
+    expect(parseInteractionEvent({ action: 'click', ref: goodRef, win: 'window' })!.action).toBe('click');
+  });
+});
+
+describe('a recording that is watched as it goes', () => {
+  it('each interaction is heard once it is kept, already redacted, with the count', () => {
+    const rec = new SkillRecorder();
+    const heard: string[] = [];
+    const unhear = rec.onPush((interaction, count) => { heard.push(`${count}: ${interaction.action} ${interaction.value ?? ''}`.trim()); });
+    // Nothing is heard of what arrives while nothing is recording.
+    rec.push({ action: 'press_keys', value: 'enter', ts: 1 }, 1);
+    rec.start('r', 0, 60_000);
+    rec.push({ action: 'press_keys', value: 'ctrl,c', ts: 2 }, 2);
+    rec.push({ action: 'set_value', ref: { role: 'Edit', name: 'Password', path: [], ordinal: 0, sig: 'p' }, value: 'hunter2', ts: 3 }, 3);
+    expect(heard).toEqual(['1: press_keys ctrl,c', '2: set_value {{REDACTED}}']);
+    unhear();
+    rec.push({ action: 'press_keys', value: 'enter', ts: 4 }, 4);
+    expect(heard.length).toBe(2);
+  });
+
+  it('a listener that throws does not lose the step', () => {
+    const rec = new SkillRecorder();
+    rec.onPush(() => { throw new Error('the watcher broke'); });
+    rec.start('r', 0, 60_000);
+    rec.push({ action: 'press_keys', value: 'enter', ts: 1 }, 1);
+    expect(rec.current()!.interactions.length).toBe(1);
   });
 });
 
@@ -197,5 +246,38 @@ describe('compileSkill', () => {
       { name: 'x' },
     );
     expect(skill.params.map((p) => p.name)).toEqual(['item', 'item_2']);
+  });
+});
+
+// review3 S2 (owner, 11 Dec 2026): a step done in a never-watched app or site
+// reaches the brain only as a placeholder that says one was left out.
+describe('a step left out as never-watched', () => {
+  it('is kept as a placeholder with nothing of the place in it', () => {
+    const got = parseInteractionEvent({
+      action: 'left_out', ts: 7, surface: 'desktop', app: 'keepass', title: 'Vault', value: 'x',
+      ref: { role: 'Button', name: 'Copy', path: [], ordinal: 0, sig: 'a' }, win: { id: '0x1', pid: 1, w: 10, h: 10 }, pt: { x: 1, y: 1 },
+    });
+    expect(got).toEqual({ action: 'left_out', ts: 7, surface: 'desktop' });
+  });
+
+  it('compiles to one step that does nothing and says so', () => {
+    const ref = { role: 'Button', name: 'Send', path: [], ordinal: 0, sig: 's' };
+    const skill = compileSkill([
+      { action: 'left_out', ts: 1, surface: 'desktop' },
+      { action: 'click', ref, ts: 2, app: 'outlook', surface: 'desktop' },
+    ], { name: 'x' });
+    expect(skill.steps[0]).toEqual({ action: 'wait', surface: 'desktop', ms: 0, leftOut: true, note: LEFT_OUT_NOTE });
+    expect(skill.steps[1]!.action).toBe('click');
+    expect(LEFT_OUT_NOTE).toBe('a step in an app on the never-watch list was left out');
+  });
+});
+
+// review8 R5: a skill made only of placeholders is not a skill (both savers ask this).
+describe('onlyLeftOut', () => {
+  it('is true only when every step is a placeholder', () => {
+    const left = compileSkill([{ action: 'left_out', ts: 1 }, { action: 'left_out', ts: 2 }], { name: 'x' }).steps;
+    expect(onlyLeftOut(left)).toBe(true);
+    expect(onlyLeftOut([...left, { action: 'press_keys', value: 'enter' }])).toBe(false);
+    expect(onlyLeftOut([])).toBe(false);
   });
 });

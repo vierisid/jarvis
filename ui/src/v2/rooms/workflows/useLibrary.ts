@@ -1,7 +1,7 @@
 import { useWorkflowRequest } from "./WorkflowEditorEnvironment";
 /**
  * Hook for the Library tab. Fetches the catalog (curated community pieces
- * Jarvis users can install), tracks per-piece "installing" / "uninstalling"
+ * Pillow users can install), tracks per-piece "installing" / "uninstalling"
  * state, exposes install + uninstall mutations.
  *
  * On a MANAGED install (`managed: true` -- a host installed the whole catalog
@@ -29,7 +29,7 @@ export interface LibraryEntry {
   iconUrl: string | null;
   /**
    * Trust tier:
-   *   "verified"  -- hand-reviewed + smoke-tested by a Jarvis maintainer.
+   *   "verified"  -- hand-reviewed + smoke-tested by a Pillow maintainer.
    *   "community" -- pulled from npm under the @activepieces/piece-* prefix
    *                  but not individually reviewed. Runs in the engine
    *                  sandbox; user opts in with explicit eyes.

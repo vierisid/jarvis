@@ -51,23 +51,43 @@ import "sync"
 // "stop() never blocks" would be wrong; what it never does is wait for a
 // callback. What the invalidation buys, stated exactly:
 //
-//	after stop() returns, NO callback invocation can begin.
+//	after stop() returns, NO dispatch can be claimed, so every callback that
+//	runs after stop() returned was claimed before it and is in the count
+//	invalidate() reported.
 //
 // That is a real guarantee rather than a narrowed window, because claim() and
 // invalidate() take the same mutex: a dispatch goroutine either takes its claim
-// before the invalidation and runs, or finds the registration gone and returns
-// without calling fn at all. There is no gap between "checked the flag" and
-// "called fn" for an invalidation to slip into -- which is exactly what a bare
+// before the invalidation, or finds the registration gone and returns without
+// calling fn at all. There is no gap between "checked the flag" and "took the
+// claim" for an invalidation to slip into -- which is exactly what a bare
 // atomic bool would have left open.
 //
-// What it does NOT buy, and callers should know: a callback already executing
-// inside fn() when stop() is called runs to completion. That is the half you
-// cannot have without waiting, so invalidate() reports how many were in flight
-// and the backends log it rather than quietly implying otherwise.
+// The claim is the moment a callback begins. It is NOT a promise about fn's
+// first instruction: claim() releases the mutex before fn is called, so a
+// goroutine can claim, be descheduled, and execute fn's first line after
+// invalidate() has returned. No design that does not wait can order fn's first
+// instruction against invalidate() returning -- holding the mutex across fn
+// would deadlock a callback that re-enters the registry -- so that ordering is
+// not claimed. A test that asserted it failed 1 round in 2000 on Windows CI,
+// and that was the test being wrong, not this code.
+//
+// What it does NOT buy, and callers should know: a callback claimed before
+// stop() is called runs to completion, possibly starting fn only after stop()
+// returned. That is the half you cannot have without waiting, so invalidate()
+// reports how many were claimed and the backends log it rather than quietly
+// implying otherwise.
 type hotkeyDispatch struct {
 	mu      sync.Mutex
 	next    uint64
 	entries map[uint64]*hotkeyEntry
+
+	// Test seams, nil in production. beforeClaim runs in the dispatch
+	// goroutine before it claims; afterClaim runs after the claim with its
+	// result, before fn when it succeeded. They let a test park a dispatch at
+	// either side of the claim and invalidate there, instead of hoping the
+	// scheduler lands on it.
+	beforeClaim func()
+	afterClaim  func(claimed bool)
 }
 
 type hotkeyEntry struct {
@@ -126,24 +146,30 @@ func (d *hotkeyDispatch) claim(id uint64) (fn func(), release func(), ok bool) {
 
 // dispatch runs a press: a goroutine that CLAIMS FIRST and only then calls fn.
 //
-// The claim is inside the goroutine, and that placement is the guarantee. An
-// earlier version claimed on the caller's thread and then started a goroutine
-// to run fn, on the reasoning that a burst of presses on a stopped hotkey
-// should not cost a goroutine each and that the in-flight count would be
-// settled by the time dispatch returned. Both of those are true and neither is
-// worth what it cost: between the claim and the goroutine's first instruction
-// there is nothing but the scheduler, so invalidate() could return -- stop()
-// could return, and the caller could start tearing down -- while fn had not yet
-// begun. A test of 2000 rounds found the callback beginning late in 2000 of
-// them. That is the #587 defect with extra steps.
+// The claim is inside the goroutine. An earlier version claimed on the
+// caller's thread and then started a goroutine to run fn, so that a burst of
+// presses on a stopped hotkey would not cost a goroutine each. Its guarantee
+// was the same in kind as this one -- a claim taken before invalidate is
+// counted and may start fn after stop() returned -- and its fault was size,
+// not kind:
 //
-// Claiming here instead makes it structural: fn only ever runs behind a
-// successful claim, claim contends for the same mutex as invalidate, and a
-// claim after invalidate is refused. There is no interleaving left in which a
-// callback begins after stop() returned. The cost is one short-lived goroutine
-// per press on an already-stopped hotkey, which for a human-rate event is not a
-// cost, and in exchange invalidate's count now means "entered fn" rather than
-// "was going to".
+//   - The window was a whole goroutine start rather than a few instructions,
+//     so fn began after invalidate returned in 2000 of 2000 test rounds instead
+//     of the odd one.
+//   - The count over-reported. Every press dispatched before stop() was
+//     counted as in flight even though its goroutine had not run, so the
+//     backends' "stopped while N callback(s) were dispatched" log named
+//     callbacks that could have been dropped.
+//
+// Claiming here instead: fn only ever runs behind a successful claim, claim
+// contends for the same mutex as invalidate, and a claim after invalidate is
+// refused, so a press whose goroutine has not claimed by the time stop() runs
+// is dropped rather than run, and is not counted. What remains is the few
+// instructions between claim() unlocking and fn starting: a callback claimed
+// there is counted by invalidate and may start fn just after stop() returned
+// (see the type comment for why no non-waiting design can close that). The
+// cost is one short-lived goroutine per press on an already-stopped hotkey,
+// which for a human-rate event is not a cost.
 //
 // The callback needs its own goroutine regardless. On linux this is called on
 // the listener's locked OS thread inside jarvisHotkeyRun's event drain, and on
@@ -152,7 +178,13 @@ func (d *hotkeyDispatch) claim(id uint64) (fn func(), release func(), ok bool) {
 // service it.
 func (d *hotkeyDispatch) dispatch(id uint64) {
 	go func() {
+		if d.beforeClaim != nil {
+			d.beforeClaim()
+		}
 		fn, release, ok := d.claim(id)
+		if d.afterClaim != nil {
+			d.afterClaim(ok)
+		}
 		if !ok {
 			return
 		}

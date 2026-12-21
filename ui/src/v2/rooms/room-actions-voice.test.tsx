@@ -249,25 +249,6 @@ test("Tasks completes the pinned task, not the first by that name", async () => 
   expect(posts).toEqual(["PATCH /api/vault/commitments/t2"]);
 });
 
-test("Settings refuses a voice change with no voice, rather than set the voice \"undefined\"", async () => {
-  const { SettingsRoomBody } = await import("./settings/SettingsRoom");
-  const bodies: string[] = [];
-  // Nothing loads (404): the room renders with no config, and still takes actions.
-  const { dispatch, posts } = await mountRoom(React.createElement(SettingsRoomBody, { mode: "expanded" }), null);
-  const stub = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if ((init?.method ?? "GET") !== "GET") bodies.push(String(init?.body));
-    return stub(input, init);
-  }) as typeof fetch;
-  expect(await send(dispatch, "settings", "set_tts_voice", {})).toBe(false);
-  expect(await send(dispatch, "settings", "set_tts_voice", { voice: "  " })).toBe(false);
-  expect(posts).toEqual([]);
-  // Not vacuous: a real voice is sent.
-  expect(await send(dispatch, "settings", "set_tts_voice", { voice: "en-GB-Ryan" })).toBe(true);
-  expect(posts.filter((p) => p.endsWith("/api/config/tts"))).toHaveLength(1);
-  expect(bodies.some((b) => b.includes('"voice":"en-GB-Ryan"'))).toBe(true);
-});
-
 test("the dashboard ties an action it answers to the socket it came on (#1010)", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../../hooks/useWebSocket.ts", import.meta.url), "utf8");

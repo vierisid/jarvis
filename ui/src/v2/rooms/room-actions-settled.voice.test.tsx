@@ -139,10 +139,6 @@ const ARGS: Record<string, Record<string, unknown>> = {
   "settings/enable_discord": {},
   "settings/disable_discord": {},
   "settings/set_stt_provider": { provider: "groq" },
-  "settings/enable_tts": {},
-  "settings/disable_tts": {},
-  "settings/set_tts_provider": { provider: "edge" },
-  "settings/set_tts_voice": { voice: "en-US-AriaNeural" },
   "settings/restart_daemon": {},
   "settings/replay_onboarding": { scope: "tutorial" },
   "tasks/create_task": { title: "Water plants" },
@@ -174,10 +170,6 @@ const WRITES: Record<string, string> = {
   "settings/enable_discord": "POST /api/config/channels",
   "settings/disable_discord": "POST /api/config/channels",
   "settings/set_stt_provider": "POST /api/config/stt",
-  "settings/enable_tts": "POST /api/config/tts",
-  "settings/disable_tts": "POST /api/config/tts",
-  "settings/set_tts_provider": "POST /api/config/tts",
-  "settings/set_tts_voice": "POST /api/config/tts",
   "settings/restart_daemon": "POST /api/system/autostart/restart",
   "settings/replay_onboarding": "POST /api/onboarding/reset",
   "tasks/create_task": "POST /api/vault/commitments",
@@ -204,7 +196,7 @@ const sideEffecting = () => Object.entries(table.ROOM_ACTIONS).flatMap(([room, a
 test("every side-effecting action but spawn_agent is covered here", () => {
   // agents/spawn_agent has its own (AgentsRoom.voice.test.tsx, #991).
   expect(Object.keys(ARGS).sort()).toEqual(sideEffecting().filter((a) => a !== "agents/spawn_agent").sort());
-  expect(Object.keys(ARGS).length).toBe(30);
+  expect(Object.keys(ARGS).length).toBe(26);
 });
 
 for (const room of ["settings", "tasks", "workspaces", "content", "memory", "goals", "calendar", "workflows"]) {

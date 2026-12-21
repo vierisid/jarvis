@@ -149,7 +149,7 @@ func parseKeyspec(spec string) (hotkeySpec, error) {
 	// string header per token -- roughly 16x the input. The spec arrives over
 	// the daemon RPC, whose read limit is 10 MiB, and no real keyspec is
 	// anywhere near this. The daemon truncates the value in its own log line
-	// for the same reason (describeValue in src/config/pebble-hotkeys.ts).
+	// for the same reason (describeValue in src/config/pebble-hotkeys.ts, removed from the brain 8 Dec 2026).
 	if len(spec) > maxKeyspecLen {
 		return hotkeySpec{}, fmt.Errorf("hotkey spec is %d bytes; the limit is %d", len(spec), maxKeyspecLen)
 	}

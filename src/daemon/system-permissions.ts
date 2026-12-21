@@ -41,7 +41,22 @@ export interface PermissionRow {
   name: string;
   status: PermissionStatus;
   grant: PermissionGrantMode;
+  /**
+   * Per app, for a permission macOS gives app by app (automation: one answer
+   * per supported browser). Absent for the others, and dropped rather than
+   * guessed at when the sidecar sends something this build cannot read.
+   */
+  apps?: PermissionApp[];
 }
+
+/** One app's answer for a permission given app by app. */
+export type PermissionAppStatus = 'granted' | 'denied' | 'undetermined' | 'not_running' | 'unknown';
+export interface PermissionApp {
+  name: string;
+  status: PermissionAppStatus;
+}
+
+const APP_STATUSES: readonly string[] = ['granted', 'denied', 'undetermined', 'not_running', 'unknown'];
 
 /**
  * Why there is no answer. Each is a different sentence on screen, which is the
@@ -105,17 +120,18 @@ export type PermissionRequestResult =
 /**
  * The permissions this product asks about, and nothing else.
  *
- * Deliberately does NOT include Automation or Files & Folders, which the old
- * screen listed. Their TCC panes are EMPTY until the app has already tried the
- * thing they gate, so there is nothing to pre-grant and a link there shows the
- * user a list Jarvis is not in. macOS prompts for both in the moment, which is
- * the only time they can be granted.
+ * Automation is asked of each supported browser with macOS's own dialog
+ * (AEDeterminePermissionToAutomateTarget in the sidecar), so it can be granted
+ * here and not only in the moment: it lets the notch show which site the
+ * browser in front is on. Files & Folders is still left out: its TCC pane is
+ * EMPTY until the app has already tried the thing it gates, so there is
+ * nothing to pre-grant, and macOS prompts for it in the moment.
  *
  * Checked here as well as in the sidecar. The name selects a System Settings
  * deep link that the sidecar hands to `open`, and defence in depth on the
  * pathway from an HTTP body to a process launch is cheap.
  */
-export const PERMISSION_NAMES = ['notifications', 'microphone', 'screen', 'accessibility'] as const;
+export const PERMISSION_NAMES = ['notifications', 'microphone', 'screen', 'accessibility', 'automation'] as const;
 export type PermissionName = (typeof PERMISSION_NAMES)[number];
 
 export function isPermissionName(value: unknown): value is PermissionName {
@@ -257,9 +273,26 @@ function parseRows(value: unknown): PermissionRow[] | null {
     if (typeof name !== 'string' || typeof status !== 'string' || typeof grant !== 'string') return null;
     if (!['granted', 'denied', 'undetermined', 'na'].includes(status)) return null;
     if (!['prompt', 'pane', 'none'].includes(grant)) return null;
-    rows.push({ name, status: status as PermissionStatus, grant: grant as PermissionGrantMode });
+    const row: PermissionRow = { name, status: status as PermissionStatus, grant: grant as PermissionGrantMode };
+    const apps = parseApps((entry as Record<string, unknown>).apps);
+    if (apps) row.apps = apps;
+    rows.push(row);
   }
   return rows;
+}
+
+/** The per-app answers of a row, or undefined when absent or unreadable: a
+ *  detail, so an odd one is dropped, never the whole report. */
+function parseApps(value: unknown): PermissionApp[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const apps: PermissionApp[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') return undefined;
+    const { name, status } = entry as Record<string, unknown>;
+    if (typeof name !== 'string' || typeof status !== 'string' || !APP_STATUSES.includes(status)) return undefined;
+    apps.push({ name, status: status as PermissionAppStatus });
+  }
+  return apps;
 }
 
 /** Read the machine's permission state. */

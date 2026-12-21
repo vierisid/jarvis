@@ -121,8 +121,8 @@ describe('resolveSkillEffect', () => {
       { name: 'password', type: 'string', description: '', required: true },
       { name: 'code', type: 'string', description: '', required: true, secret: true },
     ] });
-    const e = resolveSkillEffect(s, { username: 'vieri', password: 'hunter2', code: '123456' });
-    expect(e.intent).toContain('"vieri" into "Username"');
+    const e = resolveSkillEffect(s, { username: 'robin', password: 'hunter2', code: '123456' });
+    expect(e.intent).toContain('"robin" into "Username"');
     expect(e.intent).toContain('[secret] into "Password"');
     expect(e.intent).toContain('[secret] into "Code"');
     expect(e.intent).not.toContain('hunter2');

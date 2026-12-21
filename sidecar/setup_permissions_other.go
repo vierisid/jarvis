@@ -21,6 +21,12 @@ func setupPermissionStatuses() (notif, mic, screen, ax string) {
 
 func setupRequestPermission(string) {}
 
+// setupAutomationStatus: Apple events are macOS's alone.
+func setupAutomationStatus() (string, []permissionApp) { return "na", nil }
+
+// setupAskAutomation: nothing to ask here.
+func setupAskAutomation() bool { return false }
+
 // setupOpenPane deep-links the Windows microphone privacy page; there is no
 // pane to open elsewhere.
 func setupOpenPane(name string) error {

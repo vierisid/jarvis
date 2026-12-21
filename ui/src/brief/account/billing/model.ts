@@ -1,4 +1,7 @@
-import type { BillingSummary } from "../../../v2/billing/billing-view";
+import type {
+  BillingCoexistence,
+  BillingSummary,
+} from "../../../v2/billing/billing-view";
 import type { HostedMeter } from "../../../v2/rooms/usage/hosted-budget";
 
 const record = (v: unknown): v is Record<string, unknown> =>
@@ -71,6 +74,17 @@ export function readableSummary(value: unknown): BillingSummary | null {
       invoiceNumber: text(p.invoiceNumber) ? p.invoiceNumber : null,
       invoiceUrl: externalUrl(p.invoiceUrl, true),
       invoicePdfUrl: externalUrl(p.invoicePdfUrl, true),
+      // The deep links on the account page, the same rule as the other links
+      // from `links`; both or neither.
+      invoiceLinks:
+        record(p.invoiceLinks) &&
+        externalUrl(p.invoiceLinks.hosted) &&
+        externalUrl(p.invoiceLinks.pdf)
+          ? {
+              hosted: p.invoiceLinks.hosted as string,
+              pdf: p.invoiceLinks.pdf as string,
+            }
+          : null,
     });
   }
   let subscription: BillingSummary["subscription"] = null;
@@ -113,6 +127,22 @@ export function readableSummary(value: unknown): BillingSummary | null {
       });
     }
   }
+  // Additive fields (2026-12-15); absent from an older daemon or control plane.
+  // A malformed lifetime reads as none, the same as the daemon's parser.
+  const life = value.lifetime;
+  const lifetime: BillingSummary["lifetime"] =
+    record(life) && typeof life.active === "boolean"
+      ? life.active
+        ? {
+            active: true,
+            tier:
+              finite(life.tier) && Number.isInteger(life.tier)
+                ? life.tier
+                : null,
+            changePlanUrl: externalUrl(life.changePlanUrl, true),
+          }
+        : { active: false, tier: null, changePlanUrl: null }
+      : null;
   const next = value.upcomingInvoice;
   const upcomingInvoice =
     record(next) && finite(next.amountDueCents) && currency(next.currency)
@@ -132,8 +162,95 @@ export function readableSummary(value: unknown): BillingSummary | null {
     plans,
     payments,
     subscription,
+    lifetime,
+    stripeManageable: value.stripeManageable === true,
+    // Additive (2026-12-16). Not a boolean = a control plane that predates it,
+    // which keeps the rule stripeManageable alone decided.
+    stripeBase:
+      typeof value.stripeBase === "boolean" ? value.stripeBase : null,
+    coexistence: readableCoexistence(value.coexistence),
     paymentMethods,
     upcomingInvoice,
+  };
+}
+
+/**
+ * `coexistence` (2026-12-16), part by part like the daemon's parser: a
+ * malformed part reads as absent and never costs the rest of the summary.
+ */
+function readableCoexistence(value: unknown): BillingCoexistence | null {
+  if (!record(value)) return null;
+  const life = value.lifetime;
+  const r = value.stripeBaseRenewal;
+  let stripeBaseRenewal: BillingCoexistence["stripeBaseRenewal"] = null;
+  if (record(r) && typeof r.renews === "boolean") {
+    const addOns = Array.isArray(r.addOns)
+      ? r.addOns.flatMap((a) =>
+          record(a) && text(a.name) && a.name.trim()
+            ? [{ key: text(a.key) ? a.key : "", name: a.name }]
+            : [],
+        )
+      : [];
+    const b = r.base;
+    const prices =
+      record(b) && Array.isArray(b.prices)
+        ? b.prices.flatMap((p) =>
+            record(p) &&
+            finite(p.unitAmount) &&
+            currency(p.currency) &&
+            text(p.interval) &&
+            p.interval
+              ? [
+                  {
+                    unitAmount: p.unitAmount,
+                    currency: p.currency.toUpperCase(),
+                    interval: p.interval,
+                  },
+                ]
+              : [],
+          )
+        : [];
+    stripeBaseRenewal = {
+      status: text(r.status) ? r.status : "",
+      renews: r.renews,
+      cancelAtPeriodEnd: r.cancelAtPeriodEnd === true,
+      cancelAt: date(r.cancelAt),
+      currentPeriodEnd: date(r.currentPeriodEnd),
+      endsAt: r.renews ? null : date(r.endsAt),
+      base:
+        record(b) && text(b.name) && b.name.trim()
+          ? {
+              key: text(b.key) ? b.key : "",
+              name: b.name,
+              quantity:
+                finite(b.quantity) && b.quantity >= 1 ? b.quantity : 1,
+              prices,
+            }
+          : null,
+      addOns,
+      addOnsAlsoEnd: r.addOnsAlsoEnd === true && addOns.length > 0,
+    };
+  }
+  return {
+    base:
+      value.base === "stripe" ||
+      value.base === "lifetime" ||
+      value.base === "none"
+        ? value.base
+        : null,
+    lifetime:
+      record(life) && (life.state === "in_use" || life.state === "on_hold")
+        ? {
+            tier:
+              finite(life.tier) && Number.isInteger(life.tier)
+                ? life.tier
+                : null,
+            state: life.state,
+          }
+        : null,
+    stripeBaseRenewal,
+    stripeAddOns: value.stripeAddOns === true,
+    stranded: value.stranded === true,
   };
 }
 
@@ -189,5 +306,14 @@ export function readableMeter(value: unknown): HostedMeter | null {
           contact: text(restriction.contact) ? restriction.contact : null,
         }
       : null,
+    // Optional: a control plane that predates it sends none, and the label
+    // then reads "Current window" (hosted-budget.ts sessionLabel).
+    sessionHours:
+      finite(value.sessionHours) &&
+      Number.isInteger(value.sessionHours) &&
+      value.sessionHours >= 1 &&
+      value.sessionHours <= 24
+        ? value.sessionHours
+        : null,
   };
 }

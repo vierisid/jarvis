@@ -53,6 +53,22 @@ var relaunchRestored = func(exe string) error {
 	return err
 }
 
+// pendingEntry is the install-directory entry this process runs as, which is
+// what the update that installed it swapped and kept a copy of: pillow.exe,
+// or on Windows jarvis.exe when an updater from before the rename installed
+// this version (it swapped jarvis.exe and kept jarvis.exe.old). A seam for
+// tests, which cannot run under the Windows names.
+var pendingEntry = func() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return update.EntryOf("")
+	}
+	if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+		exe = resolved
+	}
+	return update.EntryOf(exe)
+}
+
 // checkPendingUpdate runs early at startup. It returns true when it rolled
 // back and launched the previous version, in which case this process exits.
 func checkPendingUpdate() bool {
@@ -79,17 +95,18 @@ func checkPendingUpdate() bool {
 		return false
 	}
 	clearPendingUpdate()
-	if !update.HasOld(p.InstallDir) {
+	entry := pendingEntry()
+	if !update.HasOldEntry(p.InstallDir, entry) {
 		log.Printf("[update] sidecar %s never reached the brain, but there is no previous version to restore", p.To)
 		return false
 	}
 	log.Printf("[update] sidecar %s started %d times without reaching the brain; restoring %s", p.To, p.Starts, p.From)
-	if err := update.Rollback(p.InstallDir); err != nil {
+	if err := update.RollbackEntry(p.InstallDir, entry); err != nil {
 		log.Printf("[update] restoring %s failed: %v", p.From, err)
 		return false
 	}
 	_ = update.RefreshRegistration(p.InstallDir, p.From)
-	if err := relaunchRestored(update.ExecutableIn(p.InstallDir)); err != nil {
+	if err := relaunchRestored(update.ExecutableForEntry(p.InstallDir, entry)); err != nil {
 		log.Printf("[update] could not start the restored sidecar %s: %v", p.From, err)
 		return false
 	}

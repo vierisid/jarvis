@@ -38,6 +38,7 @@
 .bl-plan__meta { padding: 0 17px 14px; font-size: 12.5px; color: var(--ink3); line-height: 1.55; }
 .bl-plan__meta b { color: var(--ink2); font-weight: 600; }
 .bl-plan__act { display: flex; gap: 8px; padding: 12px 17px; border-top: 1px solid var(--rule); background: var(--panel2); flex-wrap: wrap; }
+.bl-plan__note { flex-basis: 100%; font-size: 12.5px; color: var(--ink3); line-height: 1.55; }
 
 /* buttons shared by the plan card + modal + banner */
 .bl-btn {
@@ -95,6 +96,14 @@
 .bl-bnr.danger .bi { background: color-mix(in srgb, var(--listen) 14%, transparent); color: var(--listen-tx); }
 .bl-bnr.neutral { background: var(--panel2); border-bottom-color: var(--rule); }
 .bl-bnr.neutral .bi { background: var(--panel); color: var(--ink2); }
+
+/* The same banner inside the Billing tab (a lifetime plan beside Stripe): a
+   card of its own rather than a strip across the top of the app. */
+.bl-bnr--card { border: 1px solid var(--rule); border-radius: 13px 3px 13px 13px; margin: 4px 0 14px; flex-wrap: wrap; }
+.bl-bnr--card .ba { display: flex; flex-wrap: wrap; gap: 8px; }
+.bl-bnr--card.warn { border-color: color-mix(in srgb, var(--hold) 28%, var(--rule)); }
+.bl-bnr--card.danger { border-color: color-mix(in srgb, var(--listen) 26%, var(--rule)); }
+.bl-plan__held { margin-top: -8px; }
 
 /* ── live billing page (Settings → Billing) ── */
 .bl-soon__act { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; justify-content: center; }

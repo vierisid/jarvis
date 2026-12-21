@@ -133,7 +133,7 @@ test("renders the six approved accessible fields without fabricating account ide
   expect(field("Full name").disabled).toBe(true);
   expect(field("Full name").getAttribute("aria-describedby")).toBeTruthy();
   expect(field("Role").tagName).toBe("TEXTAREA");
-  expect(field("What should Jarvis call you?").value).toBe("Alex");
+  expect(field("What should Pillow call you?").value).toBe("Alex");
   expect(button("Save changes").disabled).toBe(true);
 });
 test("typing submits only the changed canonical answer and remount reads saved values", async () => {
@@ -272,7 +272,7 @@ for (const example of ["save-failure", "lost-response"] as const)
   });
 for (const [label, questionId] of [
   ["Company", "company"],
-  ["What should Jarvis call you?", "preferred_name"],
+  ["What should Pillow call you?", "preferred_name"],
 ])
   test(`${label} retains its element, focus and selection when removing its last newline`, async () => {
     fixture.change({ [questionId!]: "First line\nSecond line" });

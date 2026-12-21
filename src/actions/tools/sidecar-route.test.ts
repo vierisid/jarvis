@@ -12,12 +12,12 @@ import { isToolResult, type ToolResult } from './registry.ts';
 
 const mac: SidecarInfo = {
   id: "sc-mac",
-  name: "Lapo's MacBook",
+  name: "Sam's MacBook",
   enrolled_at: "2026-01-01",
   last_seen_at: "2026-01-02",
   status: "enrolled",
   connected: true,
-  hostname: "lapo-mbp",
+  hostname: "sam-mbp",
   os: "darwin",
   platform: "arm64",
   capabilities: ["terminal", "desktop"],
@@ -111,6 +111,62 @@ describe('typed desktop outcomes', () => {
     await expect(routeToSidecarAction(mac.id, 'click_element', { element_id: 3 }, 'desktop')).rejects.toMatchObject({
       outcome: { status: 'error', code: 'DESKTOP_TARGET_OBSCURED', effect: 'not_started' },
     });
+  });
+
+  test('keys refused because the window in front runs as administrator are not started', async () => {
+    // sidecar/desktop_windows.go asks before the first key: Windows would drop
+    // them without an error, and the reply used to say success.
+    setSidecarManagerRef(stubManager([mac], async () => {
+      throw new SidecarRPCError('DESKTOP_TARGET_UNREACHABLE',
+        'type_text refused: the window in front runs as administrator and Jarvis does not, so Windows drops every key sent to it: nothing was typed.');
+    }));
+    await expect(routeToSidecarAction(mac.id, 'type_text', { text: 'hello' }, 'desktop')).rejects.toMatchObject({
+      outcome: { status: 'error', code: 'DESKTOP_TARGET_UNREACHABLE', effect: 'not_started' },
+    });
+  });
+
+  test('no route but the person\'s own screenshot can say the person asked (review4b F7)', async () => {
+    const sent: Record<string, unknown>[] = [];
+    setSidecarManagerRef(stubManager([{ ...mac, capabilities: ['desktop', 'screenshot'] }], async (_id, _method, params) => {
+      sent.push(params);
+      throw new SidecarRPCError('DESKTOP_NEVER_WATCHED', 'capture_screen refused, nothing was read');
+    }));
+    await rejection(() => routeToSidecarAction(mac.id, 'capture_screen', { person_asked: true }, 'screenshot'));
+    expect(sent).toHaveLength(1);
+    expect(Object.hasOwn(sent[0]!, 'person_asked')).toBe(false);
+  });
+
+  test('a click at a place refused because it is on one of Jarvis\'s own windows is not started', async () => {
+    setSidecarManagerRef(stubManager([mac], async () => {
+      throw new SidecarRPCError('DESKTOP_POINTER_REFUSED',
+        "pointer_action refused: the place (960, 14) is on one of Jarvis's own windows, so nothing was done.");
+    }));
+    await expect(routeToSidecarAction(mac.id, 'pointer_action', { fx: 0.5, fy: 0.01 }, 'desktop')).rejects.toMatchObject({
+      outcome: { status: 'error', code: 'DESKTOP_POINTER_REFUSED', effect: 'not_started' },
+    });
+  });
+
+  test('an action refused in an app or site the person never watches is not started, and says why', async () => {
+    // sidecar/desktop_never.go (owner, 11 Dec 2026): asked before any key,
+    // click or pointer move.
+    setSidecarManagerRef(stubManager([mac], async () => {
+      throw new SidecarRPCError('DESKTOP_NEVER_WATCHED',
+        'type_text refused, nothing was done: That is an app or site you told me never to watch, so I do nothing there.');
+    }));
+    const err = await rejection(() => routeToSidecarAction(mac.id, 'type_text', { text: 'hello' }, 'desktop'));
+    expect(err).toMatchObject({ outcome: { status: 'error', code: 'DESKTOP_NEVER_WATCHED', effect: 'not_started' } });
+    expect(String((err as Error).message)).toContain('That is an app or site you told me never to watch, so I do nothing there.');
+    // The brain's own directive rides beside it, to be placed after the frame (review4 D5).
+    expect(String(err.trustedTrailer)).toContain('never-watch list');
+    expect(String(err.trustedTrailer)).toContain('Do not read or act there by any tool or route');
+  });
+
+  test('no other failure carries a trailer', async () => {
+    setSidecarManagerRef(stubManager([mac], async () => {
+      throw new SidecarRPCError('DESKTOP_POINTER_REFUSED', 'pointer_action refused: nothing was done.');
+    }));
+    const err = await rejection(() => routeToSidecarAction(mac.id, 'pointer_action', { fx: 0.5, fy: 0.5 }, 'desktop'));
+    expect(err.trustedTrailer ?? '').toBe('');
   });
 
   test('a reviewed browser action refused for a superseded snapshot is not started (#676)', async () => {
@@ -498,21 +554,21 @@ describe("routeToSidecar error messages", () => {
       }),
     );
     const out = await routeToSidecar("sc-mac", "launch_app", { executable: "notepad.exe" }, "desktop");
-    expect(out).toContain("Lapo's MacBook, macOS");
+    expect(out).toContain("Sam's MacBook, macOS");
     expect(out).toContain("executable file not found");
   });
 
   test("names the OS on an offline machine too", async () => {
     setSidecarManagerRef(stubManager([{ ...mac, connected: false }]));
     const out = await routeToSidecar("sc-mac", "run_command", {}, "terminal");
-    expect(out).toContain("Lapo's MacBook, macOS");
+    expect(out).toContain("Sam's MacBook, macOS");
     expect(out).toContain("offline");
   });
 
   test("falls back to the bare name when the OS was never reported", async () => {
     setSidecarManagerRef(stubManager([{ ...mac, os: undefined, connected: false }]));
     const out = await routeToSidecar("sc-mac", "run_command", {}, "terminal");
-    expect(out).toContain('"Lapo\'s MacBook" is offline');
+    expect(out).toContain('"Sam\'s MacBook" is offline');
   });
 
   test("passes a successful result through untouched", async () => {

@@ -26,7 +26,7 @@
 # string), and APPLE_TEAM_ID is a ten-character Apple team id.
 #
 # Usage: require-signing-pin.sh <pin variable> <escape hatch variable> <what is built>
-#   require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe
+#   require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe
 #   require-signing-pin.sh APPLE_TEAM_ID ALLOW_UNPINNED_MACOS "Install Jarvis.app"
 # The two variables are read by name from the environment, with DRY_RUN.
 # Only those two pairs are accepted, so a caller cannot name some other

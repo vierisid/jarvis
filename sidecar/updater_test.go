@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -69,7 +70,11 @@ func newFakeUpdater(t *testing.T, running string, mode update.Mode) *fakeUpdater
 		return nil
 	}
 	u.verifyPM = func(string) error { return nil }
-	u.moveAside = moveRunningExeAside
+	// The real moveRunningExeAside renames u.exe on Windows (elsewhere it
+	// does nothing). u.exe here is a made-up path, so on Windows the real one
+	// failed every package-manager update before the package manager ran.
+	// The tests that care how a move aside goes set their own.
+	u.moveAside = func(string) (func() error, error) { return func() error { return nil }, nil }
 	u.verBin = func(string) (string, error) { return "", errors.New("unset") }
 	u.now = time.Now
 	u.markPending = func(string, string, string) error { return nil }
@@ -112,6 +117,17 @@ func (f *fakeUpdater) waitSettled(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for the updater")
 	}
+}
+
+// waitHandedOff waits for the hand-off: the restarting state that settles
+// the updater is emitted just before handOff runs, on the updater's goroutine.
+func waitHandedOff(t *testing.T, f *fakeUpdater) {
+	t.Helper()
+	waitUntil(t, func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return len(f.handedOff) > 0
+	})
 }
 
 // waitUntil polls cond: OnAck's registry check runs on its own goroutine.
@@ -243,6 +259,7 @@ func TestUpdaterNativeApplyHandsOffToInstalledBinary(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	f.waitSettled(t)
+	waitHandedOff(t, f)
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -302,6 +319,20 @@ func writePayload(t *testing.T, dir, content string) string {
 	return exe
 }
 
+// writeStagedPayload is writePayload for a staged package's bin/, where the
+// Windows binary keeps the package's name (jarvis.exe) rather than the
+// installed one (pillow.exe).
+func writeStagedPayload(t *testing.T, stagedBin, content string) {
+	t.Helper()
+	exe := update.PayloadIn(stagedBin)
+	if err := os.MkdirAll(filepath.Dir(exe), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, []byte(content), 0755); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // payloadEntryIn is the top-level entry Swap replaces in dir: the binary, or
 // Jarvis.app on darwin.
 func payloadEntryIn(t *testing.T, dir string) string {
@@ -335,7 +366,7 @@ func handOffFailsAfterSwap(t *testing.T, afterSwap func(dir string)) (f *fakeUpd
 	live = writePayload(t, mode.InstallDir, "old")
 	f.install = func(_ context.Context, _ *update.Release, dir string, _ func(string)) error {
 		staged := t.TempDir()
-		writePayload(t, staged, "new")
+		writeStagedPayload(t, staged, "new")
 		if err := update.Swap(staged, dir); err != nil {
 			return err
 		}
@@ -437,6 +468,7 @@ func TestUpdaterPackageManagerApply(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	f.waitSettled(t)
+	waitHandedOff(t, f)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.pmArgs) != 1 || strings.Join(f.pmArgs[0], " ") != "bun add -g @usejarvis/sidecar@0.10.0" {
@@ -463,8 +495,13 @@ func TestUpdaterPackageManagerFailureGivesCommand(t *testing.T) {
 	if s.Phase != updatePhaseFailed || !strings.Contains(s.Error, "EACCES") {
 		t.Fatalf("state = %+v, want failed with the npm error", s)
 	}
-	if s.ManualCommand != "npm install -g @usejarvis/sidecar@0.10.0" {
-		t.Errorf("manual command = %q", s.ManualCommand)
+	want := "npm install -g @usejarvis/sidecar@0.10.0"
+	if runtime.GOOS == "windows" {
+		// Windows keeps the running exe locked inside the package tree.
+		want = "Quit Jarvis first, then run: " + want
+	}
+	if s.ManualCommand != want {
+		t.Errorf("manual command = %q, want %q", s.ManualCommand, want)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -632,6 +669,8 @@ func TestUpdaterCooldownAfterFailure(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	f.waitSettled(t)
+	// The failed state is announced before the busy flag is let go.
+	waitUntil(t, func() bool { return !f.applying.Load() })
 	if err := f.Start(""); err == nil {
 		t.Fatal("retry right after a failure was accepted")
 	}

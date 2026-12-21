@@ -18,6 +18,7 @@
  * cause recursion).
  */
 
+import { ownerWord, type OwnerWordGuard } from '../../authority/owner-word.ts';
 import type { ActionCategory } from '../../roles/authority.ts';
 import { APPROVAL_LABEL_DELIVERY_MAX_CHARS, approvalLabelAlteration, type ApprovalDelivery } from '../../authority/approval-delivery.ts';
 import type { ApprovalManager } from '../../authority/approval.ts';
@@ -37,6 +38,8 @@ export interface RequestApprovalDeps {
   getCurrentAgent: () => { id: string; name: string } | null;
   /** Override the wait timeout (mostly for tests). */
   timeoutMs?: number;
+  /** The product's guard for outside content as it is set now (authority/taint-gating.ts). Not given: as on. */
+  taintGating?: () => OwnerWordGuard | null;
 }
 
 export function createRequestApprovalTool(deps: RequestApprovalDeps): ToolDefinition {
@@ -112,6 +115,19 @@ export function createRequestApprovalTool(deps: RequestApprovalDeps): ToolDefini
         return (
           `[ERROR] Invalid action_category '${category}'. ` +
           `Valid values: ${Array.from(VALID_CATEGORIES).join(', ')}.`
+        );
+      }
+
+      // Saying it is the approval (authority/owner-word.ts): in a turn the
+      // owner started on the notch, a delete or a payment is asked about, and
+      // after outside content was read so is a send their words did not ask
+      // for and a change to what guards the machine. Anything else was
+      // approved by their asking, so nothing is raised. One function says
+      // which, here as for a tool call.
+      if (await ownerWord('request_approval', params, { categories: [category] }, undefined, deps.taintGating?.()) === 'go') {
+        return (
+          `[APPROVED] The user asked for this directly, and that is their approval for: ${intent}\n` +
+          `Proceed with the action now. Do not ask for confirmation again.`
         );
       }
 

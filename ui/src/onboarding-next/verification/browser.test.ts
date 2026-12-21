@@ -7,7 +7,7 @@ import type { Row } from './report';
 
 const candidate = { revision: 'a'.repeat(40), tree: 'b'.repeat(40), dirty: false };
 const testCase = requiredCases().find(c => c.kind === 'keyboard' && c.view === 'welcome' && c.theme === 'light')!;
-const primary = { path: 'scene/0', name: 'Set up Jarvis' };
+const primary = { path: 'scene/0', name: 'Set up Pillow' };
 const secondary = { path: 'scene/1', name: "I'll do this later" };
 const focused = (control: typeof primary) => ({ ...control, inside: true, visible: true, indicator: true, tag: 'BUTTON' });
 const outside = { path: null, name: '', inside: false, visible: true, indicator: false, tag: 'BODY' };
@@ -48,15 +48,15 @@ async function run(forward: Focus[], reverse: Focus[] = forward, controls = [pri
 test('an enabled primary button omitted from Tab order fails the keyboard row', async () => {
   const { row, observation } = await run([focused(secondary), outside]);
   expect(row.outcome).toBe('failed');
-  expect(row.reason).toContain('forward traversal missed enabled controls: Set up Jarvis');
-  expect(row.reason).toContain('reverse traversal missed enabled controls: Set up Jarvis');
+  expect(row.reason).toContain('forward traversal missed enabled controls: Set up Pillow');
+  expect(row.reason).toContain('reverse traversal missed enabled controls: Set up Pillow');
   expect(observation.errors).not.toEqual([]);
 });
 
 test('forward coverage cannot hide an unreachable control in reverse traversal', async () => {
   const { row } = await run([focused(primary), focused(secondary), outside], [focused(secondary), outside]);
   expect(row.outcome).toBe('failed');
-  expect(row.reason).toContain('reverse traversal missed enabled controls: Set up Jarvis');
+  expect(row.reason).toContain('reverse traversal missed enabled controls: Set up Pillow');
   expect(row.reason).not.toContain('forward traversal missed');
 });
 
@@ -64,7 +64,7 @@ test('same-name controls must each be visited by element identity', async () => 
   const other = { ...secondary, name: primary.name };
   const { row } = await run([focused(other), outside], undefined, [primary, other]);
   expect(row.outcome).toBe('failed');
-  expect(row.reason).toContain('Set up Jarvis (scene/0)');
+  expect(row.reason).toContain('Set up Pillow (scene/0)');
 });
 
 test('complete traversal passes and records both directions with element identity', async () => {

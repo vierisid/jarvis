@@ -104,7 +104,7 @@ function Sidebar({ shell, data, rail, narrow, id, illustrative }: {
     </BriefTooltip>;
   };
   return <aside className="brief-sidebar" ref={sidebarRef} aria-label="Workspace navigation" inert={illustrative}>
-      <div className="brief-sidebar-brand" role="img" aria-label="usejarvis">
+      <div className="brief-sidebar-brand" role="img" aria-label="Pillow">
         <span className="brief-sidebar-brand__mark" aria-hidden="true"><BriefBrand /></span>
         <span className="brief-sidebar-brand__word" ref={wordRef} aria-hidden="true"><BriefBrand /></span>
       </div>

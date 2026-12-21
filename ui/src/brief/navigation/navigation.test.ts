@@ -89,7 +89,7 @@ test("room-only commands use a ready Brief room; action-bearing commands retain 
 });
 
 test("deep-linked Settings tabs accept canonical names only and do not affect unrelated rooms", () => {
-  for (const tab of ["general", "profile", "llm", "channels", "voice", "integrations", "billing", "sidecar"])
+  for (const tab of ["general", "profile", "llm", "channels", "integrations", "billing", "sidecar"])
     for (const mode of ["room", "panel"]) expect(settingsTabFromHref(`https://fixture.invalid/?settingsTab=${tab}#/_${mode}_settings`)).toBe(tab as any);
   for (const href of ["/?settingsTab=models#/_room_settings", "/?settingsTab=sidecar#/_room_authority", "/?settingsTab=voice#/brief/settings"])
     expect(settingsTabFromHref(href)).toBeNull();

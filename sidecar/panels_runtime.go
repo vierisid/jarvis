@@ -46,12 +46,13 @@ func uiSync(wv webview.WebView, fn func()) {
 // panelImpl wraps a single webview window and the channel used to control it.
 type panelImpl struct {
 	spec       PanelSpec
-	wvVal      atomic.Value  // webview.WebView; set once by the runner goroutine, read by close-watcher / hotkey / service methods
-	ready      chan struct{} // closed once wv is set + flags applied
-	done       chan struct{} // closed when Run() returns
-	following  atomic.Bool   // when true, cursor-tracker actively moves window
-	followStop chan struct{} // closed by Close()/Stop() to halt the tracker
-	hotkeyStop func()        // unregister + stop the hotkey listener
+	wvMu       sync.RWMutex    // guards wv; see setWV/loadWV/clearWV/fireSummon
+	wv         webview.WebView // set once by the runner goroutine, cleared at teardown
+	ready      chan struct{}   // closed once wv is set + flags applied
+	done       chan struct{}   // closed when Run() returns
+	following  atomic.Bool     // when true, cursor-tracker actively moves window
+	followStop chan struct{}   // closed by Close()/Stop() to halt the tracker
+	hotkeyStop func()          // unregister + stop the hotkey listener
 	// createFailed is set, before ready is closed, when the webview could not
 	// be created, so Spawn can report the failure instead of an id for a window
 	// that will never exist. Read only after <-ready.
@@ -66,12 +67,31 @@ type panelImpl struct {
 // setWV / loadWV guard the webview handle, which is written once by the runner
 // goroutine and read concurrently by the close-watcher, the hotkey listener, and
 // the service methods (Close/Focus/SetInteractiveRegions/...). loadWV returns
-// nil until the runner has assigned it. Callers must snapshot once and reuse the
-// local, not call loadWV twice in a nil-check + use.
-func (p *panelImpl) setWV(wv webview.WebView) { p.wvVal.Store(wv) }
+// nil until the runner has assigned it and again once teardown has cleared it.
+// Callers must snapshot once and reuse the local, not call loadWV twice in a
+// nil-check + use.
+func (p *panelImpl) setWV(wv webview.WebView) {
+	p.wvMu.Lock()
+	p.wv = wv
+	p.wvMu.Unlock()
+}
+
 func (p *panelImpl) loadWV() webview.WebView {
-	wv, _ := p.wvVal.Load().(webview.WebView)
-	return wv
+	p.wvMu.RLock()
+	defer p.wvMu.RUnlock()
+	return p.wv
+}
+
+// clearWV drops the handle at teardown, before the hotkey is stopped and the
+// engine destroyed. It takes the write lock, so from the moment it returns
+// a summon callback that was claimed before the hotkey was invalidated (#587:
+// such a callback may still start after stop() returns) finds nothing to
+// dispatch to, and none is between loading the handle and queuing work on it
+// (fireSummon holds the read lock across both).
+func (p *panelImpl) clearWV() {
+	p.wvMu.Lock()
+	p.wv = nil
+	p.wvMu.Unlock()
 }
 
 // panelService is the cross-platform PanelService implementation. The actual
@@ -96,6 +116,12 @@ func NewPanelService() PanelService {
 // take several seconds, and the answer matters: it is how the brain learns
 // whether its first-run dashboard really opened.
 const spawnReadyWait = 10 * time.Second
+
+// panelLoopWait is how long a window's creation waits for the app's own loop
+// where it has to (macOS). The tray is up within a moment of the start; this
+// is for a start that is slow, not for one that never comes. Under
+// spawnReadyWait, so a caller hears "not made" from the creation itself.
+const panelLoopWait = 8 * time.Second
 
 // deleteIf removes id's entry only while it still belongs to handle, so a panel
 // tearing down late cannot remove a newer panel that has since taken its id.
@@ -199,9 +225,11 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 		var wv webview.WebView
 		stopReveal := func() {}
 		stopCloseWatch := func() {}
+		stopNotch := func() {}
 		defer func() {
 			stopCloseWatch()
 			stopReveal()
+			stopNotch()
 			if wv != nil && !panelSharedLoop {
 				wv.Destroy()
 			}
@@ -220,9 +248,35 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 				impl.hotkeyStop()
 			}
 		}()
+		// Declared after the hotkey stop so it runs BEFORE it: a summon
+		// callback claimed before the invalidation can still start after
+		// hotkeyStop returns (#587), and by then it must find no webview to
+		// dispatch to. The registry entry is deliberately NOT removed here:
+		// Spawn treats a live entry as "this id is taken", and freeing it before
+		// hotkeyStop would let a same-id respawn register the summon key while
+		// this panel still holds the grab.
+		defer impl.clearWV()
 
+		// The loop this window will live under has to be there first. On macOS
+		// it is not, for a moment at every start: the client connects before
+		// the tray is set up, and a brain that asks for a window as soon as it
+		// is connected (the notch) got one made on this goroutine with no app
+		// delegate set. The engine then starts an app loop of its own, off the
+		// main thread, and AppKit ends the process for it (the second run on a
+		// Mac, 19 November 2026). Waited out, bounded; without the loop the
+		// window is not made, and the caller is told so.
+		if !panelLoopReady() {
+			log.Printf("[panels] spawn(%s): the app's own loop is not up; the window was not made", spec.ID)
+			impl.createFailed = true
+			s.reg.deleteIf(spec.ID, impl)
+			close(impl.ready)
+			return
+		}
 		log.Printf("[panels] spawn(%s): creating webview", spec.ID)
 		debug := false
+		if platformBeforeWebview != nil {
+			platformBeforeWebview()
+		}
 		wv = newPanelWebview(debug)
 		if wv == nil {
 			log.Printf("[panels] spawn(%s): could not create the webview — no display, webview runtime missing, or its init failed", spec.ID)
@@ -321,6 +375,30 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 				} else {
 					log.Printf("[panels] spawn(%s): positioned at saved (%d,%d)", spec.ID, spec.Bounds.X, spec.Bounds.Y)
 				}
+			} else if spec.Center && w > 0 && h > 0 {
+				// The middle of the display the person works on (panels_centre.go).
+				sw, sh := platformGetScreenSize()
+				if platformPrimaryScreenSize != nil {
+					sw, sh = platformPrimaryScreenSize()
+				}
+				// The size the window really has on this screen, where the
+				// system says it: on a scaled display that is more than what
+				// was asked for, and the middle is the middle of that.
+				cw, ch := w, h
+				if _, _, rw, rh, err := platformGetWindowRect(handle); err == nil && rw > 0 && rh > 0 {
+					cw, ch = rw, rh
+				}
+				if sw > 0 && sh > 0 {
+					x, y := panelCentred(sw, sh, cw, ch)
+					if err := platformMoveWindowKeepZOrder(handle, x, y); err != nil {
+						log.Printf("[panels] spawn(%s): move to the middle: %v", spec.ID, err)
+					}
+				}
+			}
+			if spec.Notch {
+				// Top centre of the main display, cut to nothing until the page
+				// reports its outline, and watched for the fullscreen rule.
+				platformNotchSetUp(handle, impl.done)
 			}
 
 			// JS-callable bindings: page calls these directly via webview, no
@@ -335,6 +413,9 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 				return s.SetClickThrough(panelID, ct)
 			}); err != nil {
 				log.Printf("[panels] spawn(%s): Bind(__sidecar_set_clickthrough) failed: %v", spec.ID, err)
+			}
+			if spec.Notch {
+				stopNotch = bindNotch(wv, handle)
 			}
 
 			// Reveal the (hidden) panel once its page has loaded, with a timeout
@@ -371,6 +452,14 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 					default:
 					}
 					if panelShown.CompareAndSwap(false, true) {
+						if spec.Notch {
+							// The notch never takes the keyboard by appearing.
+							platformNotchReveal(earlyHandle)
+							if panelTracksReveal {
+								wv.Eval(panelRevealedScript)
+							}
+							return
+						}
 						_ = platformSetWindowVisible(earlyHandle, true)
 						_ = platformFocusWindow(earlyHandle)
 						if panelTracksReveal {
@@ -449,6 +538,12 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 				wv.Init("window.__jarvisOpensExternally = true;")
 			}
 
+			// The notch window stays on the brain's page: a navigation away
+			// from its origin is refused (notch_nav.go). Before the first one.
+			if spec.Notch {
+				installNotchNavGuard(wv, spec.URL)
+			}
+
 			if spec.URL != "" {
 				wv.Navigate(spec.URL)
 				log.Printf("[panels] spawn(%s): navigated to %s", spec.ID, redactPanelURL(spec.URL))
@@ -485,29 +580,7 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 		// callback in the page so the user can summon/dismiss from any app.
 		if spec.SummonHotkey != "" {
 			panelID := spec.ID
-			onFire := func() {
-				e, ok := s.reg.get(panelID)
-				if !ok {
-					return
-				}
-				p, ok := e.handle.(*panelImpl)
-				if !ok {
-					return
-				}
-				wv := p.loadWV()
-				if wv == nil {
-					return
-				}
-				wasFollowing := p.following.Load()
-				p.following.Store(!wasFollowing)
-				wv.Dispatch(func() {
-					if wasFollowing {
-						wv.Eval("if (window.__pebble_summon) window.__pebble_summon();")
-					} else {
-						wv.Eval("if (window.__pebble_dismiss) window.__pebble_dismiss();")
-					}
-				})
-			}
+			onFire := func() { s.fireSummon(panelID) }
 			stop, err := startHotkeyListener(spec.SummonHotkey, onFire)
 			if err != nil {
 				log.Printf("[panels] spawn(%s): hotkey %q not registered: %v", spec.ID, spec.SummonHotkey, err)
@@ -743,6 +816,47 @@ func (s *panelService) Spawn(spec PanelSpec) (PanelID, error) {
 	}
 
 	return spec.ID, nil
+}
+
+// fireSummon is a panel's summon-hotkey callback: toggle cursor-follow and tell
+// the page. It tolerates every stage of teardown, because a callback claimed
+// before the hotkey was stopped may run after it (#587): no registry entry, no
+// webview (cleared before hotkeyStop), or a queued closure that only reaches
+// the loop while the engine is being destroyed (impl.done is closed before
+// Destroy, so it returns).
+func (s *panelService) fireSummon(panelID PanelID) {
+	e, ok := s.reg.get(panelID)
+	if !ok {
+		return
+	}
+	p, ok := e.handle.(*panelImpl)
+	if !ok {
+		return
+	}
+	// The read lock is held across Dispatch on purpose: Dispatch only queues
+	// (PostMessage / g_idle_add / dispatch_async), so it is short, and holding
+	// it is what orders this whole call before clearWV returns.
+	p.wvMu.RLock()
+	defer p.wvMu.RUnlock()
+	wv := p.wv
+	if wv == nil {
+		return
+	}
+	wasFollowing := p.following.Load()
+	p.following.Store(!wasFollowing)
+	done := p.done
+	wv.Dispatch(func() {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		if wasFollowing {
+			wv.Eval("if (window.__pebble_summon) window.__pebble_summon();")
+		} else {
+			wv.Eval("if (window.__pebble_dismiss) window.__pebble_dismiss();")
+		}
+	})
 }
 
 func (s *panelService) Close(id PanelID) error {

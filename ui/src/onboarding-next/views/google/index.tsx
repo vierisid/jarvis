@@ -59,7 +59,7 @@ export function GoogleView({ model, onConnect, onCancel, onBack, onSkip, onConti
   const account = connected || waiting ? connection.accountLabel : undefined;
   const access = connected
     ? connection.grantedAccessSummary.trim() || "Granted access details are unavailable."
-    : "Connect Gmail and Calendar to give Jarvis context for your day and the routines you want to automate.";
+    : "Connect Gmail and Calendar to give Pillow context for your day and the routines you want to automate.";
   const progress = model.progress;
   const showProgress = progress && Number.isInteger(progress.current) && Number.isInteger(progress.total)
     && progress.current >= 1 && progress.current <= progress.total && progress.total <= 20;
@@ -74,7 +74,7 @@ export function GoogleView({ model, onConnect, onCancel, onBack, onSkip, onConti
           <p>{showProgress ? `Step ${progress.current} of ${progress.total} · Connect` : "Connect"}</p>
         </div>
         <h1 id={headingId}>Connect your everyday tools.</h1>
-        <p className="on-google__intro">Give Jarvis context from Gmail and Calendar. You can connect more tools later.</p>
+        <p className="on-google__intro">Give Pillow context from Gmail and Calendar. You can connect more tools later.</p>
 
         <div className="on-google__service" data-state={connection.state}>
           <span className="on-google__icon" aria-hidden="true"><CalendarDays size={18} strokeWidth={1.5} /></span>

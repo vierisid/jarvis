@@ -638,6 +638,18 @@ if (mode === "installer-digests") {
   const smUps = (jobs["sign-macos"]?.steps ?? []).filter(isUpload).map((st) => st.with?.name);
   if (JSON.stringify(smUps) !== JSON.stringify(["installer-darwin"]))
     out.push("sign-macos: uploads " + JSON.stringify(smUps) + ", not installer-darwin alone");
+  // The Windows rename (15 Dec 2026): both releases ship Pillow-Setup.exe and
+  // Jarvis-Setup.exe, the name the website and the dashboard link to, and the
+  // copy is checked against the digest of what sign-windows signed.
+  for (const name of ["Publish versioned release", "Update installer-latest"]) {
+    const st = findStep("publish", (s) => s.name === name);
+    const files = String(st?.with?.files ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+    for (const f of ["release/Pillow-Setup.exe", "release/Jarvis-Setup.exe"])
+      if (!files.includes(f)) out.push("publish: " + name + " does not ship " + f);
+  }
+  const stage = findStep("publish", (s) => s.name === "Stage release assets");
+  if (stage?.env?.SHA_WIN32_X64 !== "${{ needs.sign-windows.outputs.sha256 }}")
+    out.push("publish: Stage release assets does not check the Jarvis-Setup.exe copy against ${{ needs.sign-windows.outputs.sha256 }}");
   if (out.length) console.log(out.join("\n"));
   process.exit(0);
 }
@@ -1219,7 +1231,7 @@ if (mode === "pins") {
   // #1165: a build that links the publisher CN links the signer key pin
   // too, read from the committed chain by codesign-spki-pins.sh, whenever
   // the CN is set, and checks that the pin reached the binary. build-sidecar.sh
-  // for the sidecar, the Build installer step for Jarvis-Setup.
+  // for the sidecar, the Build installer step for Pillow-Setup.
   const keyPin = (label, text, cnVar) => {
     const L = text.split("\n").map((l) => l.trim());
     const take = L.findIndex((l) => /^SPKI="\$\(.*codesign-spki-pins\.sh"? packaging\/windows\)"$/.test(l));
@@ -3296,7 +3308,13 @@ done
 	MUTANT_MODE=installer-digests
 	MUTANT_FROM="$INSTALLER_WORKFLOW"
 	mutant 'publish checking the Windows installer against the UNSIGNED build digest (#779)' \
-		'          SHA_WIN32_X64: ${{ needs.sign-windows.outputs.sha256 }}' '          SHA_WIN32_X64: ${{ needs.build-windows.outputs.sha256 }}'
+		$'          SHA_WIN32_X64: ${{ needs.sign-windows.outputs.sha256 }}\n          SHA_DARWIN:' $'          SHA_WIN32_X64: ${{ needs.build-windows.outputs.sha256 }}\n          SHA_DARWIN:'
+	mutant 'the Jarvis-Setup.exe copy checked against the UNSIGNED build digest (Windows rename)' \
+		$'          SHA_WIN32_X64: ${{ needs.sign-windows.outputs.sha256 }}\n        run: |' $'          SHA_WIN32_X64: ${{ needs.build-windows.outputs.sha256 }}\n        run: |'
+	mutant 'installer-latest no longer shipping Jarvis-Setup.exe, which the website links (Windows rename)' \
+		$'          files: |\n            release/Pillow-Setup.exe\n            release/Jarvis-Setup.exe\n            release/Install-Jarvis.dmg\n            release/SHA256SUMS\n\n      # The version' $'          files: |\n            release/Pillow-Setup.exe\n            release/Install-Jarvis.dmg\n            release/SHA256SUMS\n\n      # The version'
+	mutant 'the versioned release shipping only the old installer name (Windows rename)' \
+		$'          files: |\n            release/Pillow-Setup.exe\n            release/Jarvis-Setup.exe\n            release/Install-Jarvis.dmg\n            release/SHA256SUMS\n\n      # Rolling' $'          files: |\n            release/Jarvis-Setup.exe\n            release/Install-Jarvis.dmg\n            release/SHA256SUMS\n\n      # Rolling'
 	mutant 'publish not waiting for the signer, so its digest reads empty (#779)' \
 		'    needs: [resolve, sign-windows, verify-windows, sign-macos, verify-macos]' '    needs: [resolve, build-windows, verify-windows, sign-macos, verify-macos]'
 	mutant 'publish checking the DMG against the unsigned app build digest (#870)' \
@@ -3327,7 +3345,7 @@ PUBCHECK="$(YQ_FILE="$INSTALLER_WORKFLOW" yq step publish 'Verify the installers
 if [ -z "$SIGNCHECK" ]; then
 	no "found installer-release.yml sign-windows step 'Verify the installer'"
 else
-	inbox_suite sign-windows "$SIGNCHECK" unsigned Jarvis-Setup.exe yes
+	inbox_suite sign-windows "$SIGNCHECK" unsigned Pillow-Setup.exe yes
 	# The refusal names what was missing.
 	rm -rf "${WORK}/inst" && mkdir -p "${WORK}/inst/rt/unsigned" "${WORK}/inst/cwd"
 	(cd "${WORK}/inst/cwd" && env -i PATH="$PATH" SHA256= RUNNER_TEMP="${WORK}/inst/rt" bash -c "$SIGNCHECK") >"${WORK}/inst.log" 2>&1
@@ -3338,9 +3356,9 @@ if [ -z "$PUBCHECK" ]; then
 else
 	inst_fixture() {
 		rm -rf "${WORK}/ipub" && mkdir -p "${WORK}/ipub/artifacts/installer-win32-x64" "${WORK}/ipub/artifacts/installer-darwin"
-		printf 'signed exe\n' >"${WORK}/ipub/artifacts/installer-win32-x64/Jarvis-Setup.exe"
+		printf 'signed exe\n' >"${WORK}/ipub/artifacts/installer-win32-x64/Pillow-Setup.exe"
 		printf 'dmg\n' >"${WORK}/ipub/artifacts/installer-darwin/Install-Jarvis.dmg"
-		SUM_WIN="$(sha256sum "${WORK}/ipub/artifacts/installer-win32-x64/Jarvis-Setup.exe" | cut -d' ' -f1)"
+		SUM_WIN="$(sha256sum "${WORK}/ipub/artifacts/installer-win32-x64/Pillow-Setup.exe" | cut -d' ' -f1)"
 		SUM_DMG="$(sha256sum "${WORK}/ipub/artifacts/installer-darwin/Install-Jarvis.dmg" | cut -d' ' -f1)"
 	}
 	pub_check() {
@@ -3360,7 +3378,7 @@ else
 	pub_check
 	if [ "$RC" -eq 0 ]; then ok "publish accepts the two installers their jobs hashed"; else no "publish accepts the two installers their jobs hashed" "$(cat "${WORK}/ipub.log")"; fi
 	inst_fixture
-	printf 'unsigned\n' >"${WORK}/ipub/artifacts/installer-win32-x64/Jarvis-Setup.exe"
+	printf 'unsigned\n' >"${WORK}/ipub/artifacts/installer-win32-x64/Pillow-Setup.exe"
 	pub_refused "a Windows installer replaced after signing" "FAILED"
 	inst_fixture
 	printf 'other\n' >"${WORK}/ipub/artifacts/installer-darwin/Install-Jarvis.dmg"
@@ -3369,7 +3387,7 @@ else
 	SUM_DMG=""
 	pub_refused "a DMG with no digest" "::error::no digest was reported for DARWIN"
 	inst_fixture
-	mkdir -p "${WORK}/ipub/artifacts/installer-evil" && printf 'x\n' >"${WORK}/ipub/artifacts/installer-evil/Jarvis-Setup.exe"
+	mkdir -p "${WORK}/ipub/artifacts/installer-evil" && printf 'x\n' >"${WORK}/ipub/artifacts/installer-evil/Pillow-Setup.exe"
 	pub_refused "an extra installer-* artifact" "not exactly the two"
 	inst_fixture
 	rm "${WORK}/ipub/artifacts/installer-darwin/Install-Jarvis.dmg"
@@ -3377,6 +3395,47 @@ else
 	inst_fixture
 	tmp="$SUM_WIN"; SUM_WIN="$SUM_DMG"; SUM_DMG="$tmp"
 	pub_refused "the two digests crossed over" "FAILED"
+fi
+
+# The Windows rename (15 Dec 2026): the installer ships as Pillow-Setup.exe,
+# and Jarvis-Setup.exe, which the website and the dashboard link to, is a copy
+# of the same signed bytes, checked against the signed digest. Executed
+# verbatim.
+STAGE="$(YQ_FILE="$INSTALLER_WORKFLOW" yq step publish 'Stage release assets')" || STAGE=""
+if [ -z "$STAGE" ] || [ -z "$PUBCHECK" ]; then
+	no "found installer-release.yml publish step 'Stage release assets'"
+else
+	stage_run() {
+		(cd "${WORK}/ipub" && env -i PATH="$PATH" SHA_WIN32_X64="$SUM_WIN" INSTALLER_VERSION=1.2.3 bash -c "$STAGE") >"${WORK}/istage.log" 2>&1
+		RC=$?
+	}
+	inst_fixture
+	stage_run
+	if [ "$RC" -eq 0 ] &&
+		cmp -s "${WORK}/ipub/release/Jarvis-Setup.exe" "${WORK}/ipub/artifacts/installer-win32-x64/Pillow-Setup.exe" &&
+		cmp -s "${WORK}/ipub/release/Pillow-Setup.exe" "${WORK}/ipub/artifacts/installer-win32-x64/Pillow-Setup.exe" &&
+		grep -qxF "${SUM_WIN}  Jarvis-Setup.exe" "${WORK}/ipub/release/SHA256SUMS" &&
+		grep -qxF "${SUM_WIN}  Pillow-Setup.exe" "${WORK}/ipub/release/SHA256SUMS"; then
+		ok "publish stages Jarvis-Setup.exe as a byte-identical copy of the signed Pillow-Setup.exe"
+	else
+		no "publish stages Jarvis-Setup.exe as a byte-identical copy of the signed Pillow-Setup.exe" "exit ${RC}: $(cat "${WORK}/istage.log")"
+	fi
+	inst_fixture
+	SUM_WIN="$SUM_DMG"
+	stage_run
+	if [ "$RC" -ne 0 ] && grep -qF "FAILED" "${WORK}/istage.log" && [ ! -e "${WORK}/ipub/release/SHA256SUMS" ]; then
+		ok "publish stages nothing when the installer is not the one sign-windows signed"
+	else
+		no "publish stages nothing when the installer is not the one sign-windows signed" "exit ${RC}: $(cat "${WORK}/istage.log")"
+	fi
+	inst_fixture
+	SUM_WIN=""
+	stage_run
+	if [ "$RC" -ne 0 ]; then
+		ok "publish stages nothing without the signed digest"
+	else
+		no "publish stages nothing without the signed digest" "exit ${RC}: $(cat "${WORK}/istage.log")"
+	fi
 fi
 
 # #870: the macOS signers take the unsigned bundles by digest, then unpack
@@ -3568,7 +3627,7 @@ done
 		$'  verify-windows:\n    needs: [resolve, sign-windows]\n' $'  verify-windows:\n    needs: [resolve, sign-windows]\n    env:\n      CODESIGN_CERT_FILE: /tmp/chain.pem\n' \
 		'the job env sets CODESIGN_CERT_FILE'
 	mutant 'the installer signature check pinning a chain it was handed in its script (#871)' \
-		'          scripts/sign-windows.sh --verify-only "${RUNNER_TEMP}/signed/Jarvis-Setup.exe"' '          CODESIGN_CERT_FILE="${RUNNER_TEMP}/signed/chain.pem" scripts/sign-windows.sh --verify-only "${RUNNER_TEMP}/signed/Jarvis-Setup.exe"' \
+		'          scripts/sign-windows.sh --verify-only "${RUNNER_TEMP}/signed/Pillow-Setup.exe"' '          CODESIGN_CERT_FILE="${RUNNER_TEMP}/signed/chain.pem" scripts/sign-windows.sh --verify-only "${RUNNER_TEMP}/signed/Pillow-Setup.exe"' \
 		'sets CODESIGN_CERT_FILE in its script'
 	mutant 'the installer signature check told another chain through GITHUB_ENV (#871)' \
 		'      - name: Verify the Authenticode signature' $'      - run: echo "CODESIGN_CERT_FILE=/tmp/chain.pem" >> "$GITHUB_ENV"\n      - name: Verify the Authenticode signature' \
@@ -3591,7 +3650,7 @@ if [ -z "$SIDEV" ] || [ -z "$INSTV" ]; then
 	no "found the two post-sign digest checks (verify-sidecar-windows, verify-windows)"
 else
 	inbox_suite verify-sidecar-windows "$SIDEV" signed jarvis.exe no SIDECAR_BIN=jarvis
-	inbox_suite verify-windows "$INSTV" signed Jarvis-Setup.exe no
+	inbox_suite verify-windows "$INSTV" signed Pillow-Setup.exe no
 fi
 
 echo
@@ -3826,17 +3885,17 @@ await Bun.write(process.env.TO, s.replace(process.env.OLD, () => process.env.NEW
 	mutant 'the installer key pin read only on a dry run (#1165)' \
 		$'          if [ -n "${SIGNING_PUBLISHER_CN}" ]; then\n            SPKI=' $'          if [ "${DRY_RUN}" = "true" ]; then\n            SPKI=' \
 		'build-windows: step "Build installer" does not link the signer key pin exactly when ${SIGNING_PUBLISHER_CN} is set'
-	mutant 'the installer not checking the key pin reached Jarvis-Setup.exe (#1165)' \
+	mutant 'the installer not checking the key pin reached Pillow-Setup.exe (#1165)' \
 		'          if [ -n "${SPKI}" ] && ! grep -qF "${SPKI}" /tmp/installer-strings.txt; then' '          if false; then' \
 		'build-windows: step "Build installer" does not check that the signer key pin reached the binary'
 	mutant 'the installer Windows build back to warning on an empty pin (#922)' \
-		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          export CC=' $'          [ -n "${SIGNING_PUBLISHER_CN}" ] || echo "::warning::unpinned"\n          export CC=' \
+		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          export CC=' $'          [ -n "${SIGNING_PUBLISHER_CN}" ] || echo "::warning::unpinned"\n          export CC=' \
 		'build-windows: step "Build installer" does not run require-signing-pin.sh'
 	mutant 'the installer Windows build pin gate told to carry on (#922)' \
-		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          export CC=' $'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe || true\n          export CC=' \
+		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          export CC=' $'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe || true\n          export CC=' \
 		'build-windows: step "Build installer" does not run require-signing-pin.sh'
 	mutant 'the installer Windows build escape hatch fixed to true (#922)' \
-		$'          SIGNING_PUBLISHER_CN: ${{ vars.SIGNING_PUBLISHER_CN }}\n          ALLOW_UNPINNED_WINDOWS: ${{ vars.ALLOW_UNPINNED_WINDOWS }}\n        run: |\n          set -euo pipefail\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          export' $'          SIGNING_PUBLISHER_CN: ${{ vars.SIGNING_PUBLISHER_CN }}\n          ALLOW_UNPINNED_WINDOWS: "true"\n        run: |\n          set -euo pipefail\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          export' \
+		$'          SIGNING_PUBLISHER_CN: ${{ vars.SIGNING_PUBLISHER_CN }}\n          ALLOW_UNPINNED_WINDOWS: ${{ vars.ALLOW_UNPINNED_WINDOWS }}\n        run: |\n          set -euo pipefail\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          export' $'          SIGNING_PUBLISHER_CN: ${{ vars.SIGNING_PUBLISHER_CN }}\n          ALLOW_UNPINNED_WINDOWS: "true"\n        run: |\n          set -euo pipefail\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          export' \
 		'does not take ALLOW_UNPINNED_WINDOWS from vars.ALLOW_UNPINNED_WINDOWS'
 	mutant 'the installer Windows build told it is a dry run (#922)' \
 		$'  build-windows:\n' $'  build-windows:\n    env:\n      DRY_RUN: "true"\n' \
@@ -3845,28 +3904,28 @@ await Bun.write(process.env.TO, s.replace(process.env.OLD, () => process.env.NEW
 		$'          ../.github/scripts/require-signing-pin.sh APPLE_TEAM_ID ALLOW_UNPINNED_MACOS "Install Jarvis.app"\n' '' \
 		'build-macos: step "Build universal installer app" does not run require-signing-pin.sh'
 	mutant 'the installer signature check verifying before the pin gate (#922)' \
-		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          scripts/sign-windows.sh --verify-only "${RUNNER_TEMP}/signed/Jarvis-Setup.exe"' $'          scripts/sign-windows.sh --verify-only "${RUNNER_TEMP}/signed/Jarvis-Setup.exe"\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe' \
+		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          scripts/sign-windows.sh --verify-only "${RUNNER_TEMP}/signed/Pillow-Setup.exe"' $'          scripts/sign-windows.sh --verify-only "${RUNNER_TEMP}/signed/Pillow-Setup.exe"\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe' \
 		'verify-windows: step "Verify the Authenticode signature" does its work before the pin gate'
 	mutant 'the installer macOS build gated on the Windows hatch (#922)' \
 		'../.github/scripts/require-signing-pin.sh APPLE_TEAM_ID ALLOW_UNPINNED_MACOS "Install Jarvis.app"' '../.github/scripts/require-signing-pin.sh APPLE_TEAM_ID ALLOW_UNPINNED_WINDOWS "Install Jarvis.app"' \
 		'build-macos: step "Build universal installer app" does not run require-signing-pin.sh APPLE_TEAM_ID ALLOW_UNPINNED_MACOS'
 	mutant 'the installer signature check back to warning on an empty CN (#922)' \
-		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          scripts/sign-windows.sh' $'          scripts/sign-windows.sh' \
+		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          scripts/sign-windows.sh' $'          scripts/sign-windows.sh' \
 		'verify-windows: step "Verify the Authenticode signature" does not run require-signing-pin.sh'
 	mutant 'the installer Windows build with errexit turned off before the gate (#922 review)' \
-		$'          set -euo pipefail\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          export CC=' $'          set -euo pipefail\n          set +e\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          export CC=' \
+		$'          set -euo pipefail\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          export CC=' $'          set -euo pipefail\n          set +e\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          export CC=' \
 		'not straight after set -euo pipefail'
 	mutant 'the installer Windows build gate continued onto an || true line (#922 review)' \
-		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          export CC=' $'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe \\\n            || true\n          export CC=' \
+		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          export CC=' $'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe \\\n            || true\n          export CC=' \
 		'build-windows: step "Build installer" does not run require-signing-pin.sh'
 	mutant 'the installer macOS build exporting the hatch in its script (#922 review)' \
 		$'          ../.github/scripts/require-signing-pin.sh APPLE_TEAM_ID ALLOW_UNPINNED_MACOS "Install Jarvis.app"\n' $'          ../.github/scripts/require-signing-pin.sh APPLE_TEAM_ID ALLOW_UNPINNED_MACOS "Install Jarvis.app"\n          export DRY_RUN=true\n' \
 		'assigns what the pin gate reads'
 	mutant 'the installer signature check turning errexit off after the gate (#922 review)' \
-		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          scripts/sign-windows.sh' $'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          set +o errexit\n          scripts/sign-windows.sh' \
+		$'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          scripts/sign-windows.sh' $'          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          set +o errexit\n          scripts/sign-windows.sh' \
 		'turns errexit off'
 	mutant 'the installer signature check without set -e (#922)' \
-		$'        run: |\n          set -euo pipefail\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          scripts/sign-windows.sh' $'        run: |\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Jarvis-Setup.exe\n          scripts/sign-windows.sh' \
+		$'        run: |\n          set -euo pipefail\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          scripts/sign-windows.sh' $'        run: |\n          ../.github/scripts/require-signing-pin.sh SIGNING_PUBLISHER_CN ALLOW_UNPINNED_WINDOWS Pillow-Setup.exe\n          scripts/sign-windows.sh' \
 		'does not start with set -euo pipefail'
 	MUTANT_FROM="$SIDECAR_WORKFLOW"
 	mutant 'the sidecar macOS legs without their escape hatch variable (#922)' \
@@ -4103,7 +4162,7 @@ done
 		$'      - name: Verify the signed DMG digest\n' $'      - run: ../.github/scripts/verify-macos-signature.sh dmg x\n        if: needs.sign-macos.outputs.signed == \'true\'\n        env:\n          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}\n          ALLOW_UNPINNED_MACOS: ${{ vars.ALLOW_UNPINNED_MACOS }}\n      - name: Verify the signed DMG digest\n' \
 		'is not a shasum -a 256 -c'
 	mutant 'the installer team check after an action that can export env (#921)' \
-		$'      - name: Verify the signed DMG digest\n' $'      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0\n      - name: Verify the signed DMG digest\n' \
+		$'      - name: Verify the signed DMG digest\n' $'      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\n      - name: Verify the signed DMG digest\n' \
 		'before the signature check (only checkout and download-artifact)'
 	mutant 'publish not waiting for the macOS check (#921)' \
 		'    needs: [resolve, sign-windows, verify-windows, sign-macos, verify-macos]' '    needs: [resolve, sign-windows, verify-windows, sign-macos]' \

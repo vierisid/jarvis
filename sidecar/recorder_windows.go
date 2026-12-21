@@ -49,6 +49,9 @@ const (
 
 	vkReturnRec = 0x0D
 	vkTabRec    = 0x09
+
+	wmKeyUpRec    = 0x0101
+	wmSysKeyUpRec = 0x0105
 )
 
 // kbdllHookStruct: WH_KEYBOARD_LL callback payload.
@@ -94,8 +97,16 @@ type clickSite struct {
 }
 
 type recorderEvent struct {
-	kind string    // typing_started | commit | flush | click
+	kind string    // typing_started | commit | flush | click | keys | typed | record_end
 	site clickSite // click only; carries the point as well as the windows
+	// click: what was held down with it ("shift"). keys: the named key or
+	// shortcut ("ctrl,c"), never a key that types.
+	keys string
+	// keys: the window that was in front when the key went down.
+	front uintptr
+	// What the hooks were in for when this happened: a recording ("Watch
+	// me"), or the notch watching by itself. A recording comes first.
+	rec, watch bool
 }
 
 type recorderHook struct {
@@ -103,6 +114,22 @@ type recorderHook struct {
 	tid      uint32
 	typed    atomic.Bool // printable keys arrived since the last flush
 	stopOnce sync.Once
+
+	// Why the hooks are in. Either or both. The callbacks read them on every
+	// event, so that a recording that ends while the notch still watches does
+	// not go on being recorded.
+	recording atomic.Bool
+	watching  atomic.Bool
+	// The notch, watching by itself, was told "typed" and has seen no step
+	// since: it is not told again for every letter.
+	watchTyped atomic.Bool
+	// How the worker is reached from outside the callbacks.
+	events chan recorderEvent
+	// The key of the last shortcut that went down and has not come up. A
+	// shortcut held a moment too long repeats itself, and Ctrl + C three
+	// times in one round and once in the next would not look like the same
+	// job. Touched only by the keyboard callback.
+	heldChord uint32
 
 	// downSite is the site sampled at the last left-button press, handed to
 	// the click event emitted at the release. It is not synchronised, and
@@ -207,11 +234,39 @@ var (
 	// through comThread.call touch these.
 	recPendingElem *ole.IDispatch
 	recPendingInfo *recordedElement
+	// The window that was in front when the typing began: what was typed is
+	// told with it, so that the step has a place to be done again.
+	recPendingFront uintptr
+
+	// What the hooks are wanted for, under hookMu: a recording, the notch's
+	// own watching, or both. They are in while either is wanted.
+	hookWantRecord bool
+	hookWantWatch  bool
 )
 
 func init() {
 	inputHookStart = startInputRecording
 	inputHookStop = stopInputRecording
+	notchWatchSet = setNotchWatching
+}
+
+// Flags Windows puts on an event that a program made and no hand did.
+const (
+	llmhfInjected = 0x01
+	llkhfInjected = 0x10
+)
+
+// hookMods reads which modifier keys are down, from inside a hook callback.
+// Four table lookups: nothing that waits.
+func hookMods() watchMods {
+	down := func(vk uintptr) bool {
+		state, _, _ := procGetAsyncKeyState.Call(vk)
+		return state&asyncKeyHeldHi != 0
+	}
+	m := watchMods{Ctrl: down(0x11), Alt: down(0x12), Shift: down(0x10), Win: down(0x5B) || down(0x5C)}
+	// AltGr is the right Alt, which Windows reports with the left Ctrl.
+	m.AltGr = m.Ctrl && down(0xA5)
+	return m
 }
 
 // warmHookProcs resolves every user32 entry point the hook callbacks use,
@@ -232,6 +287,7 @@ func warmHookProcs() error {
 		procGetAncestor,
 		procWindowFromPoint,
 		procGetGUIThreadInfo,
+		procGetAsyncKeyState,
 	} {
 		if err := p.Find(); err != nil {
 			return fmt.Errorf("resolving %s: %w", p.Name, err)
@@ -240,12 +296,191 @@ func warmHookProcs() error {
 	return nil
 }
 
-// startInputRecording installs the hooks. Called under recorderOpMu from
-// handleRecorderStart; hookMu additionally guards activeRecorderHook so a
-// stop that races an in-flight install cannot leave hooks behind.
+// startInputRecording puts the hooks in for a recording. Called under
+// recorderOpMu from handleRecorderStart; hookMu additionally guards
+// activeRecorderHook so a stop that races an in-flight install cannot leave
+// hooks behind.
 func startInputRecording() error {
 	hookMu.Lock()
 	defer hookMu.Unlock()
+	if err := installInputHooks(); err != nil {
+		return err
+	}
+	hookWantRecord = true
+	activeRecorderHook.recording.Store(true)
+	return nil
+}
+
+// setNotchWatching puts the hooks in, or lets them go, for the notch watching
+// by itself. What it sees is told as shapes only (notch_watch.go).
+func setNotchWatching(on bool) error {
+	hookMu.Lock()
+	defer hookMu.Unlock()
+	if !on {
+		hookWantWatch = false
+		if h := activeRecorderHook; h != nil {
+			h.watching.Store(false)
+		}
+		removeInputHooksIfIdle()
+		return nil
+	}
+	if err := installInputHooks(); err != nil {
+		return err
+	}
+	hookWantWatch = true
+	activeRecorderHook.watching.Store(true)
+	return nil
+}
+
+// The two hook procedures are made once, for the life of the program: Go can
+// hand Windows only a fixed number of them (about two thousand), and none is
+// ever given back. Made at every install, two were used up each time the
+// hooks went in, which the notch does at every connect: after about a
+// thousand reconnects the program stopped with "too many callback functions".
+var (
+	recorderProcsOnce sync.Once
+	recorderMouseProc uintptr
+	recorderKeyProc   uintptr
+	// The hook that is in, by the thread that put it in. Windows calls a
+	// low-level hook on the thread that installed it, so the thread says
+	// whose event this is, also for the moment an old pair of hooks is still
+	// coming out while a new pair is in.
+	recorderHooks sync.Map
+)
+
+func recorderProcs() (mouse, key uintptr) {
+	recorderProcsOnce.Do(func() {
+		recorderMouseProc = syscall.NewCallback(recorderMouseHook)
+		recorderKeyProc = syscall.NewCallback(recorderKeyHook)
+	})
+	return recorderMouseProc, recorderKeyProc
+}
+
+func recorderHookHere() *recorderHook {
+	tid, _, _ := procGetCurrentThread.Call()
+	if h, ok := recorderHooks.Load(uint32(tid)); ok {
+		return h.(*recorderHook)
+	}
+	return nil
+}
+
+// enqueue hands an event to the worker.
+func (h *recorderHook) enqueue(e recorderEvent) {
+	select {
+	case h.events <- e:
+	default:
+		// Never block Windows inside a hook; a dropped event is a
+		// missed step the person can re-record, a stall is not.
+	}
+}
+
+func recorderMouseHook(nCode int32, wParam uintptr, lParam uintptr) uintptr {
+	h := recorderHookHere()
+	if h == nil {
+		ret, _, _ := procCallNextHookEx.Call(0, uintptr(nCode), wParam, lParam)
+		return ret
+	}
+	if nCode >= 0 && (wParam == wmLButtonDownRec || wParam == wmLButtonUp) {
+		// One conversion for both buttons: lParam is a real
+		// MSLLHOOKSTRUCT address Windows owns for the duration of the
+		// callback, which is the documented vet exception here.
+		ms := (*msllHookStruct)(unsafe.Pointer(lParam))
+		x, y := int(ms.Pt.X), int(ms.Pt.Y)
+		rec, watch := h.recording.Load(), h.watching.Load()
+		// A click a program made is not something the person did: above
+		// all Jarvis's own, when it does a job again where it can be
+		// seen. Recorded, it would be taken for the person's next round.
+		if ms.Flags&llmhfInjected != 0 {
+			rec, watch = false, false
+		}
+		switch {
+		case !rec && !watch:
+		case wParam == wmLButtonDownRec:
+			// Sample the target at the PRESS, not at the release.
+			// Activation and menu dismissal both happen on the press,
+			// so a site read at the release can already name the window
+			// that replaced the one clicked -- the window revealed
+			// behind a closing menu, or the app that just came up.
+			h.downSite = h.sampleClickSite(x, y)
+			if rec && h.typed.Swap(false) {
+				h.enqueue(recorderEvent{kind: "flush"})
+			}
+		default:
+			site := h.downSite
+			h.downSite = clickSite{}
+			if !pressSiteStillApplies(site.X, site.Y, site.Valid, x, y) {
+				// A drag, or a release whose press we never saw
+				// (recording armed mid-click). Sample here instead, so
+				// the window recorded and the point everything downstream
+				// resolves at describe the same place.
+				site = h.sampleClickSite(x, y)
+			}
+			h.watchTyped.Store(false)
+			h.enqueue(recorderEvent{kind: "click", site: site, keys: watchClickMods(hookMods()), rec: rec, watch: watch})
+		}
+	}
+	ret, _, _ := procCallNextHookEx.Call(0, uintptr(nCode), wParam, lParam)
+	return ret
+}
+
+func recorderKeyHook(nCode int32, wParam uintptr, lParam uintptr) uintptr {
+	h := recorderHookHere()
+	if h == nil {
+		ret, _, _ := procCallNextHookEx.Call(0, uintptr(nCode), wParam, lParam)
+		return ret
+	}
+	if nCode >= 0 && (wParam == wmKeyUpRec || wParam == wmSysKeyUpRec) {
+		if ks := (*kbdllHookStruct)(unsafe.Pointer(lParam)); ks.VkCode == h.heldChord {
+			h.heldChord = 0
+		}
+	}
+	if nCode >= 0 && (wParam == wmKeyDown || wParam == wmSysKeyDown) {
+		ks := (*kbdllHookStruct)(unsafe.Pointer(lParam))
+		rec, watch := h.recording.Load(), h.watching.Load()
+		// Keys a program pressed are not the person's: Jarvis's own, above all.
+		if ks.Flags&llkhfInjected != 0 {
+			rec, watch = false, false
+		}
+		if rec || watch {
+			// Which key it is decides only what kind of thing happened: a
+			// named key or a shortcut is a step and is named; a key that
+			// types is "typing", and which key it was goes no further than
+			// this line (notch_watch.go).
+			mods := hookMods()
+			kind, spec := watchKey(ks.VkCode, mods)
+			if kind == watchKeyStep && (mods.Ctrl || mods.Alt || mods.Win) {
+				if ks.VkCode == h.heldChord {
+					// The same shortcut, still held: it was told when it went down.
+					kind = watchKeyNone
+				}
+				h.heldChord = ks.VkCode
+			}
+			switch kind {
+			case watchKeyStep:
+				if rec && (ks.VkCode == vkReturnRec || ks.VkCode == vkTabRec) && h.typed.Swap(false) {
+					h.enqueue(recorderEvent{kind: "commit"})
+				}
+				h.watchTyped.Store(false)
+				h.enqueue(recorderEvent{kind: "keys", keys: spec, front: win32GetForegroundWindow(), rec: rec, watch: watch})
+			case watchKeyTyped:
+				// Mark that the person is typing into the focused field. The
+				// character itself is not recorded; the committed value is
+				// read from UIA at flush time.
+				if rec && isPrintableVk(ks.VkCode) && !h.typed.Swap(true) {
+					h.enqueue(recorderEvent{kind: "typing_started", front: win32GetForegroundWindow()})
+				}
+				if watch && !rec && !h.watchTyped.Swap(true) {
+					h.enqueue(recorderEvent{kind: "typed", front: win32GetForegroundWindow(), watch: true})
+				}
+			}
+		}
+	}
+	ret, _, _ := procCallNextHookEx.Call(0, uintptr(nCode), wParam, lParam)
+	return ret
+}
+
+// installInputHooks installs the hooks if they are not in. With hookMu held.
+func installInputHooks() error {
 	if activeRecorderHook != nil {
 		return nil
 	}
@@ -254,75 +489,12 @@ func startInputRecording() error {
 		return err
 	}
 
-	h := &recorderHook{stopCh: make(chan struct{})}
 	evCh := make(chan recorderEvent, 64)
+	h := &recorderHook{stopCh: make(chan struct{}), events: evCh}
 
 	go recorderWorker(h, evCh)
 
-	enqueue := func(e recorderEvent) {
-		select {
-		case evCh <- e:
-		default:
-			// Never block Windows inside a hook; a dropped event is a
-			// missed step the person can re-record, a stall is not.
-		}
-	}
-
-	mouseProc := syscall.NewCallback(func(nCode int32, wParam uintptr, lParam uintptr) uintptr {
-		if nCode >= 0 && (wParam == wmLButtonDownRec || wParam == wmLButtonUp) {
-			// One conversion for both buttons: lParam is a real
-			// MSLLHOOKSTRUCT address Windows owns for the duration of the
-			// callback, which is the documented vet exception here.
-			ms := (*msllHookStruct)(unsafe.Pointer(lParam))
-			x, y := int(ms.Pt.X), int(ms.Pt.Y)
-			switch wParam {
-			case wmLButtonDownRec:
-				// Sample the target at the PRESS, not at the release.
-				// Activation and menu dismissal both happen on the press,
-				// so a site read at the release can already name the window
-				// that replaced the one clicked -- the window revealed
-				// behind a closing menu, or the app that just came up.
-				h.downSite = h.sampleClickSite(x, y)
-				if h.typed.Swap(false) {
-					enqueue(recorderEvent{kind: "flush"})
-				}
-			case wmLButtonUp:
-				site := h.downSite
-				h.downSite = clickSite{}
-				if !pressSiteStillApplies(site.X, site.Y, site.Valid, x, y) {
-					// A drag, or a release whose press we never saw
-					// (recording armed mid-click). Sample here instead, so
-					// the window recorded and the point everything downstream
-					// resolves at describe the same place.
-					site = h.sampleClickSite(x, y)
-				}
-				enqueue(recorderEvent{kind: "click", site: site})
-			}
-		}
-		ret, _, _ := procCallNextHookEx.Call(0, uintptr(nCode), wParam, lParam)
-		return ret
-	})
-
-	keyboardProc := syscall.NewCallback(func(nCode int32, wParam uintptr, lParam uintptr) uintptr {
-		if nCode >= 0 && (wParam == wmKeyDown || wParam == wmSysKeyDown) {
-			ks := (*kbdllHookStruct)(unsafe.Pointer(lParam))
-			switch ks.VkCode {
-			case vkReturnRec, vkTabRec:
-				if h.typed.Swap(false) {
-					enqueue(recorderEvent{kind: "commit"})
-				}
-			default:
-				// Mark that the person is typing into the focused field. The
-				// character itself is not recorded; the committed value is
-				// read from UIA at flush time.
-				if isPrintableVk(ks.VkCode) && !h.typed.Swap(true) {
-					enqueue(recorderEvent{kind: "typing_started"})
-				}
-			}
-		}
-		ret, _, _ := procCallNextHookEx.Call(0, uintptr(nCode), wParam, lParam)
-		return ret
-	})
+	mouseProc, keyboardProc := recorderProcs()
 
 	installErr := make(chan error, 1)
 	tidCh := make(chan uint32, 1)
@@ -333,6 +505,9 @@ func startInputRecording() error {
 
 		tid, _, _ := procGetCurrentThread.Call()
 		tidCh <- uint32(tid)
+		// Whose events this thread's hooks carry (recorderHookHere).
+		recorderHooks.Store(uint32(tid), h)
+		defer recorderHooks.Delete(uint32(tid))
 
 		hMod, _, _ := procGetModuleHandleW.Call(0)
 		hMouse, _, eMouse := procSetWindowsHookExW.Call(uintptr(whMouseLL), mouseProc, hMod, 0)
@@ -370,12 +545,29 @@ func startInputRecording() error {
 
 func stopInputRecording() {
 	hookMu.Lock()
+	defer hookMu.Unlock()
+	hookWantRecord = false
+	if h := activeRecorderHook; h != nil {
+		h.recording.Store(false)
+		h.typed.Store(false)
+		// The field that was being typed into is let go, as it is when the
+		// hooks come out: the hooks may stay in now, for the notch.
+		select {
+		case h.events <- recorderEvent{kind: "record_end"}:
+		default:
+		}
+	}
+	removeInputHooksIfIdle()
+}
+
+// removeInputHooksIfIdle takes the hooks out when nothing wants them. With
+// hookMu held.
+func removeInputHooksIfIdle() {
 	h := activeRecorderHook
-	activeRecorderHook = nil
-	hookMu.Unlock()
-	if h == nil {
+	if h == nil || hookWantRecord || hookWantWatch {
 		return
 	}
+	activeRecorderHook = nil
 	h.stopOnce.Do(func() {
 		close(h.stopCh)
 		procPostThreadMsg.Call(uintptr(h.tid), wmQuit, 0, 0)
@@ -403,11 +595,33 @@ func recorderWorker(h *recorderHook, evCh <-chan recorderEvent) {
 			h.reportSlowSamples()
 			switch e.kind {
 			case "typing_started":
-				captureTypingField()
+				// Typing left out as never-watched holds no field, so the
+				// next key starts a capture again, where focus has gone by
+				// then (review8 R7).
+				if captureTypingField(e.front) {
+					h.typed.Store(false)
+				}
 			case "commit", "flush":
 				flushTypingField()
 			case "click":
-				captureClick(e.site)
+				if e.rec {
+					captureClick(e.site, e.keys)
+				} else if e.watch {
+					watchTellClick(e.site, e.keys)
+				}
+			case "keys":
+				if e.rec {
+					recordKeys(e.front, e.keys)
+				} else if e.watch {
+					watchTellKeys(e.front, e.keys)
+				}
+			case "typed":
+				watchTellTyped(e.front)
+			case "record_end":
+				_, _ = comThread.call(func(state *uiaState) (any, error) {
+					releasePendingField()
+					return nil, nil
+				})
 			}
 		}
 	}
@@ -432,12 +646,21 @@ func releasePendingField() {
 	}
 	recPendingElem = nil
 	recPendingInfo = nil
+	recPendingFront = 0
 }
 
 // captureTypingField remembers the keyboard-focused element at the first
 // keystroke, so its committed value can be read later even if focus has
-// moved on by then (Tab, click-away).
-func captureTypingField() {
+// moved on by then (Tab, click-away). It says whether the typing was left out
+// as never-watched (review8 R7: the hook then lets the next key ask again).
+func captureTypingField(front uintptr) (leftOut bool) {
+	// Typing in a never-watched app or site is left out before anything of
+	// it is read (review3 S2): the window in front, or the window that owns
+	// it, and then the field's own program and window.
+	if root := win32RootWindow(front); root != 0 && recorderLeaveOut(neverRootAndOwner(root, win32RootOwnerWindow(root), win32NeverName)...) {
+		return true
+	}
+	var fieldIn [2]string
 	_, err := comThread.call(func(state *uiaState) (any, error) {
 		releasePendingField()
 		rec, err := uiaRecordedElement(state, "focus", 0, 0, clickSite{})
@@ -449,29 +672,39 @@ func captureTypingField() {
 			// window) is never part of a demonstration.
 			return nil, fmt.Errorf("%w: %s", errOwnWindow, ownWindowReason(rec.Pid, rec.HostPid, ownPid, rec.HostKnown))
 		}
+		if notchWhere.HasNever() && desktopNeverAnyOf("record", [2]string{rec.App, rec.Title}) != nil {
+			fieldIn = [2]string{rec.App, rec.Title}
+			return nil, errRecordLeftOut
+		}
 		elem, err := uiaGetFocusedElement(state.automation)
 		if err != nil {
 			return nil, err
 		}
 		recPendingElem = elem
 		recPendingInfo = rec
+		recPendingFront = win32RootWindow(front)
 		return nil, nil
 	})
+	if errors.Is(err, errRecordLeftOut) {
+		return recorderLeaveOutAgain(fieldIn)
+	}
 	if errors.Is(err, errOwnWindow) {
 		// Not a fault, just not a step. Logged anyway, with which of the two
 		// reasons it was: "the recorder ignored my typing" is diagnosed from
 		// this log, and a silent drop is what makes that hard.
 		log.Printf("[recorder] ignored typing: %v", err)
-		return
+		return false
 	}
 	if err != nil {
 		log.Printf("[recorder] capture failed (typing): %v", err)
 	}
+	return false
 }
 
 // flushTypingField emits the pending field as a set_value carrying its
 // current Value-pattern text (none for a secure field).
 func flushTypingField() {
+	var front uintptr
 	val, err := comThread.call(func(state *uiaState) (any, error) {
 		if recPendingElem == nil || recPendingInfo == nil {
 			return nil, nil
@@ -483,6 +716,7 @@ func flushTypingField() {
 				rec.HasVal = true
 			}
 		}
+		front = recPendingFront
 		releasePendingField()
 		return &rec, nil
 	})
@@ -497,13 +731,29 @@ func flushTypingField() {
 	if !ok || rec == nil {
 		return
 	}
+	// The field's window is judged again before its words are sent (review8
+	// R1): at the first key the where-observer may not have read its site.
+	if front != 0 && recorderLeaveOut(neverRootAndOwner(front, win32RootOwnerWindow(front), win32NeverName)...) {
+		return
+	}
+	if recorderLeaveOutAgain([2]string{rec.App, rec.Title}) {
+		return
+	}
 	payload := interactionPayload(rec)
 	payload["action"] = "set_value"
 	if rec.HasVal {
 		payload["value"] = rec.Value
 	}
-	// The value itself is never logged.
-	log.Printf("[recorder] set_value: %s %q (secure=%v, app=%s)", rec.Role, rec.Name, rec.Secure, rec.App)
+	// Which window it was typed in: a step that is done again by place
+	// needs one (notch_watch.go). Never one of Jarvis's own.
+	if front != 0 && !ownWindow(front) {
+		if win, ok := watchWindowOf(front); ok {
+			payload["win"] = win.payload()
+		}
+	}
+	// The value itself is never logged. Nor is the field's name: a name is
+	// something read off the screen (as the Mac's recorder has it).
+	log.Printf("[recorder] set_value: a %s (secure=%v, app=%s)", rec.Role, rec.Secure, rec.App)
 	emitInteraction(payload)
 }
 
@@ -511,12 +761,17 @@ func flushTypingField() {
 // element reflects the just-finished action. site is what the hook recorded
 // about where the click went when it went there; the settle is why that
 // cannot be worked out here instead.
-func captureClick(site clickSite) {
+func captureClick(site clickSite, mods string) {
 	// The point comes from the site, not from the release, so the window
 	// recorded and the point resolved against are the same place. They
 	// differ by at most clickSlopPx, which is enough to land on the
 	// neighbouring control at a window edge.
 	x, y := site.X, site.Y
+	// A click in a never-watched app or site (or in a popup such a window
+	// owns) is left out before anything of it is read (review3 S2).
+	if root := site.HostHwnd; root != 0 && recorderLeaveOut(neverRootAndOwner(root, win32RootOwnerWindow(root), win32NeverName)...) {
+		return
+	}
 	time.Sleep(60 * time.Millisecond)
 	val, err := comThread.call(func(state *uiaState) (any, error) {
 		return uiaRecordedElement(state, "click", x, y, site)
@@ -557,13 +812,57 @@ func captureClick(site clickSite) {
 		// by the time we get here -- so an unreadable host is no longer a
 		// reason to suspect a panel, and treating it as one would drop a
 		// real step and log the wrong cause for it.
-		log.Printf("[recorder] ignored click at %d,%d on Jarvis's own window (%s %q; site: hwnd %#x pid %d)",
-			x, y, rec.Role, rec.Name, site.HostHwnd, site.HostPid)
+		log.Printf("[recorder] ignored click at %d,%d on Jarvis's own window (a %s; site: hwnd %#x pid %d)",
+			x, y, rec.Role, site.HostHwnd, site.HostPid)
+		return
+	}
+	// And by the program and window of the thing clicked.
+	if recorderLeaveOutAgain([2]string{rec.App, rec.Title}) {
 		return
 	}
 	payload := interactionPayload(rec)
 	payload["action"] = "click"
-	log.Printf("[recorder] click: %s %q (app=%s)", rec.Role, rec.Name, rec.App)
+	// Where in its window the click landed, and which window that was: what a
+	// job done several times over is told apart by (notch_watch.go).
+	if win, ok := watchWindowOf(site.HostHwnd); ok {
+		payload["win"] = win.payload()
+		payload["pt"] = map[string]any{"x": site.X - win.left, "y": site.Y - win.top}
+	}
+	if mods != "" {
+		payload["mods"] = mods
+	}
+	// The kind of thing, never its name: the name of a row in a list of mail is
+	// who wrote and about what, and of a file its file name. It was written
+	// into the log, which has a viewer and an export (the audit of 1 December
+	// 2026).
+	log.Printf("[recorder] click: a %s (app=%s)", rec.Role, rec.App)
+	emitInteraction(payload)
+}
+
+// recordKeys tells a named key or a shortcut pressed during a recording: a
+// step of its own, pressed again as it was when the job is done again.
+func recordKeys(front uintptr, keys string) {
+	front = win32RootWindow(front)
+	if front == 0 || ownWindow(front) {
+		// Pressed in one of Jarvis's own windows: not part of what is shown.
+		return
+	}
+	if recorderLeaveOut(neverRootAndOwner(front, win32RootOwnerWindow(front), win32NeverName)...) {
+		return
+	}
+	win, _ := watchWindowOf(front)
+	payload := map[string]any{
+		"surface": "desktop", "ts": time.Now().UnixMilli(), "secure": false,
+		"action": "press_keys", "value": keys,
+	}
+	if win.App != "" {
+		payload["app"] = win.App
+		payload["win"] = win.payload()
+	}
+	if title := win32WindowTitle(front); title != "" {
+		payload["title"] = title
+	}
+	log.Printf("[recorder] press_keys: %s (app=%s)", keys, win.App)
 	emitInteraction(payload)
 }
 

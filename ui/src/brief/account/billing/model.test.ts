@@ -114,6 +114,24 @@ test("untrusted document and action URLs cannot execute or expose embedded crede
   summary.payments[0]!.invoicePdfUrl = "javascript:alert(1)";
   expect(readableSummary(summary)!.payments[0]!.invoicePdfUrl).toBeNull();
 });
+test("invoice deep links are carried when both are http(s), else dropped together", () => {
+  const summary = makeBillingFixture().billing.summary!;
+  expect(readableSummary(summary)!.payments[0]!.invoiceLinks).toEqual(
+    summary.payments[0]!.invoiceLinks,
+  );
+  for (const bad of [
+    { hosted: "javascript:alert(1)", pdf: "https://billing.example.test/" },
+    { hosted: "https://billing.example.test/", pdf: "data:text/html,x" },
+    { hosted: "https://user:pw@billing.example.test/", pdf: "https://billing.example.test/" },
+    { hosted: "https://billing.example.test/" },
+    "https://billing.example.test/",
+    null,
+    undefined,
+  ]) {
+    (summary.payments[0] as unknown as Record<string, unknown>).invoiceLinks = bad;
+    expect(readableSummary(summary)!.payments[0]!.invoiceLinks).toBeNull();
+  }
+});
 test("usage null is unknown, legacy restrictions are optional, invalid readings fail closed", () => {
   const meter = makeBillingFixture("degraded").budget.meter!;
   delete (meter as Partial<typeof meter>).restricted;
@@ -128,4 +146,136 @@ test("usage null is unknown, legacy restrictions are optional, invalid readings 
     { restricted: { reason: "unrecognized" } },
   ])
     expect(readableMeter({ ...meter, ...patch })).toBeNull();
+});
+test("the window length is carried through when it is an integer 1-24, else null", () => {
+  const meter = makeBillingFixture().budget.meter!;
+  const cases: Array<[unknown, number | null]> = [
+    [6, 6],
+    [1, 1],
+    [24, 24],
+    [7, 7],
+    [undefined, null],
+    [null, null],
+    [0, null],
+    [25, null],
+    [2.5, null],
+    ["6", null],
+  ];
+  for (const [raw, expected] of cases)
+    expect(readableMeter({ ...meter, sessionHours: raw })?.sessionHours).toBe(
+      expected,
+    );
+});
+test("lifetime and stripeManageable are read when present, and absent reads as a Stripe plan", () => {
+  const plain = readableSummary(makeBillingFixture().billing.summary)!;
+  expect(plain.lifetime).toBeNull();
+  expect(plain.stripeManageable).toBe(false);
+  const summary = makeBillingFixture("lifetime").billing.summary!;
+  expect(readableSummary(summary)).toMatchObject({
+    lifetime: {
+      active: true,
+      tier: 2,
+      changePlanUrl: "https://appsumo.example.test/account/products/",
+    },
+    stripeManageable: false,
+  });
+  for (const url of [
+    "http://appsumo.example.test/x",
+    "javascript:alert(1)",
+    "https://user:pw@appsumo.example.test/",
+    null,
+  ]) {
+    summary.lifetime = { active: true, tier: 2, changePlanUrl: url };
+    expect(readableSummary(summary)!.lifetime!.changePlanUrl).toBeNull();
+  }
+  summary.lifetime = {
+    active: false,
+    tier: 2,
+    changePlanUrl: "https://appsumo.example.test/x",
+  };
+  expect(readableSummary(summary)!.lifetime).toEqual({
+    active: false,
+    tier: null,
+    changePlanUrl: null,
+  });
+  for (const bad of ["x", 7, {}, { active: "yes" }]) {
+    (summary as unknown as Record<string, unknown>).lifetime = bad;
+    expect(readableSummary(summary)!.lifetime).toBeNull();
+  }
+  summary.stripeManageable = "true" as unknown as boolean;
+  expect(readableSummary(summary)!.stripeManageable).toBe(false);
+});
+
+test("stripeBase and coexistence are read when present, part by part, and absent reads as an older control plane", () => {
+  const plain = readableSummary(makeBillingFixture().billing.summary)!;
+  expect(plain.stripeBase).toBeNull();
+  expect(plain.coexistence).toBeNull();
+  const summary = makeBillingFixture("double-base-ending").billing.summary!;
+  expect(readableSummary(summary)).toMatchObject({
+    lifetime: null,
+    stripeBase: true,
+    coexistence: {
+      base: "stripe",
+      lifetime: { tier: 2, state: "on_hold" },
+      stripeBaseRenewal: {
+        renews: false,
+        endsAt: "2026-11-01T12:00:00Z",
+        base: { name: "Preview plan" },
+        addOns: [{ key: "tokens", name: "Extra tokens" }],
+        addOnsAlsoEnd: true,
+      },
+      stripeAddOns: true,
+      stranded: false,
+    },
+  });
+  // The real daemon parser and this reader agree on the wire shape.
+  const wire = {
+    ...summary,
+    coexistence: { ...summary.coexistence, base: "lifetime" },
+  };
+  const daemon = parseHostedBillingSummary(wire)!;
+  expect(readableSummary(daemon)!.coexistence).toEqual(
+    readableSummary(wire)!.coexistence,
+  );
+  const raw = summary as unknown as Record<string, unknown>;
+  const c = summary.coexistence as unknown as Record<string, unknown>;
+  const read = () => readableSummary(summary)!;
+  for (const bad of ["true", 1, null, undefined]) {
+    raw.stripeBase = bad;
+    expect(read().stripeBase).toBeNull();
+  }
+  raw.stripeBase = false;
+  expect(read().stripeBase).toBe(false);
+  // A malformed part drops alone; the summary never fails over it.
+  c.base = "appsumo";
+  c.lifetime = { tier: 1.5, state: "on_hold" };
+  c.stranded = "yes";
+  expect(read().coexistence).toMatchObject({
+    base: null,
+    lifetime: { tier: null, state: "on_hold" },
+    stranded: false,
+  });
+  c.lifetime = { tier: 2, state: "waiting" };
+  expect(read().coexistence!.lifetime).toBeNull();
+  c.stripeBaseRenewal = {
+    renews: true,
+    endsAt: "2026-11-01T12:00:00Z",
+    base: { key: "b" },
+    addOns: [{ key: "x" }, 7],
+    addOnsAlsoEnd: true,
+  };
+  expect(read().coexistence!.stripeBaseRenewal).toMatchObject({
+    renews: true,
+    endsAt: null,
+    base: null,
+    addOns: [],
+    addOnsAlsoEnd: false,
+  });
+  c.stripeBaseRenewal = { renews: "no" };
+  expect(read().coexistence!.stripeBaseRenewal).toBeNull();
+  for (const bad of ["x", 7, []]) {
+    raw.coexistence = bad;
+    expect(read().coexistence).toBeNull();
+  }
+  expect(read().plans.length).toBe(1);
 });

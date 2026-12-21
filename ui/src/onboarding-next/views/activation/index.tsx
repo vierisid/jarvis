@@ -164,7 +164,7 @@ function ActivationSession({ model, onDraftChange, onIntent, canResolveConnectio
   const notice = localError || model.message || (saved ? model.draft.prompt.trim() ? "This request already has a saved draft workflow. Go back to it to continue."
     : "This request already has a saved draft workflow. Its text isn't stored on this device; go back to the draft to review it."
     : model.phase === "accepted" ? "Your request was accepted. Opening the build…"
-    : busy ? pendingAction.current === "explore" ? "Preparing your goal plan and opening your workspace…" : "Checking your request…" : !available ? "Workflow creation isn’t available yet. You can keep your request and explore Jarvis first." : "");
+    : busy ? pendingAction.current === "explore" ? "Preparing your goal plan and opening your workspace…" : "Checking your request…" : !available ? "Workflow creation isn’t available yet. You can keep your request and explore Pillow first." : "");
   return <section className="on-activation" data-theme={model.theme} data-personalized={personalized || Boolean(model.interview?.goal)} aria-labelledby={`${id}-title`}>
     <div className="on-activation__content">
       {/* Official mark path from the D-line brand asset; geometry is unchanged. */}
@@ -222,7 +222,7 @@ function ActivationSession({ model, onDraftChange, onIntent, canResolveConnectio
             </>}
           </div>)}
         </div>}
-        {!saved && <p className="on-activation__review" id={`${id}-review`}>Jarvis will build the steps. You’ll review the workflow before it runs.</p>}
+        {!saved && <p className="on-activation__review" id={`${id}-review`}>Pillow will build the steps. You’ll review the workflow before it runs.</p>}
         <div className="on-activation__notice" id={`${id}-notice`} role="status" aria-live="polite">{notice}</div>
         {saved ? <button ref={backToDraft} type="button" className="on-activation__create" aria-disabled={busy}
           onClick={() => dispatch({ journeyId: model.journeyId, revision: model.revision, from: "activation", action: "view_draft", to: "result" })}>Back to your draft</button>
@@ -232,7 +232,7 @@ function ActivationSession({ model, onDraftChange, onIntent, canResolveConnectio
           </button>
           <nav className="on-activation__navigation" aria-label="Onboarding navigation">
             <button type="button" aria-disabled={!editable} onClick={() => navigate("back")}>Back to the tour</button>
-            <button type="button" aria-disabled={!editable} onClick={() => navigate("explore")}>Explore Jarvis first</button>
+            <button type="button" aria-disabled={!editable} onClick={() => navigate("explore")}>Explore Pillow first</button>
           </nav>
         </>}
       </form>

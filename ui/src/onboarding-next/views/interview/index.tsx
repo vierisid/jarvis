@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../../v2/ui/Button";
 import "./interview.css";
+import { PillowSymbol, type PillowFace } from "../../../components/brand/Pillow";
 
 export interface InterviewMessage {
   id: string;
@@ -41,6 +42,10 @@ export interface InterviewViewProps {
   onSkip: () => void;
   onContinue: () => void;
 }
+
+// What the old drop said with a colour, the eyes say: thinking they look
+// around, finished or skipped they rest.
+const PEBBLE_FACE: Record<string, PillowFace> = { connecting: "work", thinking: "work", done: "rest", skipped: "rest" };
 
 const PHASE_LABEL = {
   connecting: "Connecting", ready: "Your turn", thinking: "Preparing your reply",
@@ -91,7 +96,7 @@ function InterviewPanel({ model, onDraftChange, onSubmit, onRetry, onSkip, onCon
   // not every streaming fragment, cursor update or confirmed fact increment.
   const completed = model.messages.findLast(message => message.role === "assistant" && !message.streaming);
   const announcement = terminal ? (model.phase === "done" ? `Interview complete. ${factCopy}.` : `Interview skipped. ${factCopy}.`)
-    : sending || latest?.streaming ? "Jarvis is preparing your reply."
+    : sending || latest?.streaming ? "Pillow is preparing your reply."
     : model.phase === "connecting" ? "Connecting to the interview."
     : model.phase === "ready" ? `${model.resumed ? "Interview resumed. " : ""}${completed?.text ?? "Ready for your answer."}` : "";
 
@@ -159,7 +164,7 @@ function InterviewPanel({ model, onDraftChange, onSubmit, onRetry, onSkip, onCon
     <section className="on-interview" data-theme={model.theme} data-phase={sending ? "thinking" : model.phase} data-context={confirmedCount !== null && confirmedCount > 0} aria-labelledby={headingId}>
       <div className="on-interview__layout">
         {!terminal && <header className="on-interview__header">
-          <p>Jarvis · your work, in your words</p>
+          <p>Pillow · your work, in your words</p>
           <span className="on-interview__facts">{factCopy}</span>
           <Button className="on-interview__control on-interview__skip" aria-disabled={locked} onClick={() => {
             skipFocus.current = document.activeElement?.classList.contains("on-interview__skip") ?? false;
@@ -168,15 +173,15 @@ function InterviewPanel({ model, onDraftChange, onSubmit, onRetry, onSkip, onCon
         </header>}
         <div className="on-interview__stage" ref={stageRef} tabIndex={0} role="region" aria-label="Current interview question">
           <div className="on-interview__stage-content">
-            <div className="on-interview__pebble" aria-hidden="true"><span /></div>
+            <div className="on-interview__pebble" aria-hidden="true"><PillowSymbol size={58} soft={false} face={PEBBLE_FACE[sending ? "thinking" : model.phase] ?? "awake"} blink /></div>
             {!terminal && <p className="on-interview__phase">{sending ? "Preparing your next question" : PHASE_LABEL[model.phase]}{model.resumed && <span> · Resumed</span>}</p>}
             <h1 id={headingId} data-reading-anchor={latest ? `message:${latest.id}` : "question"}>
               {model.phase === "done" ? "Got it." : model.phase === "skipped" ? "Interview skipped."
                 : latest?.text || (model.phase === "connecting" ? "Getting ready to chat…" : "Your interview will appear here.")}
             </h1>
             <p className="on-interview__help">{terminal
-              ? model.phase === "skipped" ? "You can tell Jarvis more about your work anytime."
-                : model.farewell?.trim() || (confirmedCount ? "I have plenty to start with. Welcome to Jarvis." : "You’re ready to explore Jarvis.")
+              ? model.phase === "skipped" ? "You can tell Pillow more about your work anytime."
+                : model.farewell?.trim() || (confirmedCount ? "I have plenty to start with. Welcome to Pillow." : "You’re ready to explore Pillow.")
               : "Your answers build your profile and help set up your first goal."}</p>
             {terminal && <>
               <p className="on-interview__facts on-interview__saved">{factCopy}</p>
@@ -197,7 +202,7 @@ function InterviewPanel({ model, onDraftChange, onSubmit, onRetry, onSkip, onCon
           </div>
           <div className="on-interview__composer">
             <label className="on-interview__sr" htmlFor={inputId}>Your written answer</label>
-            <textarea id={inputId} ref={inputRef} rows={1} value={visibleDraft} placeholder={sending ? "Answer sent. Jarvis is thinking…" : "Type your answer"}
+            <textarea id={inputId} ref={inputRef} rows={1} value={visibleDraft} placeholder={sending ? "Answer sent. Pillow is thinking…" : "Type your answer"}
               readOnly={locked || sending || model.phase === "connecting"} aria-describedby={helpId} onChange={event => onDraftChange(event.target.value)}
               onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
               onKeyDown={event => {

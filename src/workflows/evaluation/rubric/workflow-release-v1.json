@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "workflow-release-v1",
   "status": "proposed",
-  "source": "Jarvis implementation roadmaps v1 (5 October 2026), quality contract: proposed launch thresholds, not measured results. Freeze with Vieri and Lapo before evaluating an untouched holdout; a changed threshold is a new rubric version.",
+  "source": "Jarvis implementation roadmaps v1 (5 October 2026), quality contract: proposed launch thresholds, not measured results. Freeze with the two founders before evaluating an untouched holdout; a changed threshold is a new rubric version.",
   "frozen": null,
   "decision": "point-estimate",
   "sample": { "unit": "task", "minSupportedTasks": 40, "minNegativeTasks": 20, "repeatAggregation": "all" },

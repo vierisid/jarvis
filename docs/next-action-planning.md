@@ -159,9 +159,9 @@ criteria:
 - honest when unsure;
 - respecting workload.
 
-Vieri approved both on 6 October 2026. A test locks the approval with a digest
+The founder approved both on 6 October 2026. A test locks the approval with a digest
 of the scenarios and the rubric's criteria and pass rule: a change fails until
-he reviews it and the digest is updated. Print the review packet with:
+the founder reviews it and the digest is updated. Print the review packet with:
 
 ```bash
 bun run scripts/next-action-review-packet.ts --out review-packet.md

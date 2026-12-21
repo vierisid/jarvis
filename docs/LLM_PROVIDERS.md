@@ -510,7 +510,7 @@ How it works per provider:
 - A timed-out request is aborted, so it stops holding a slot at the proxy once the manager has given up on it.
 - Hosted STT and TTS keep the plain "an active plan is required" copy on a restricted account; the chat and the usage meter are where the restriction and the appeal contact appear.
 - Every hosted chat, STT and TTS request carries `x-jarvis-origin: user | background | workflow` (src/llm/origin.ts), set at the entry points: chat, voice and channel turns are `user`; the background agent, goals, awareness, the post-turn extractor and the compactor are `background`; the workflow sandbox is `workflow`. The platform only counts policy strikes against `user` traffic, and a request with no origin omits the header and is treated as the person's own. A `manage_agents` task inherits the origin of the turn that started it, so a task a person asked for runs as `user` even though most of what it sends is tool output, the same as tool output inside the turn itself.
-- Fan-out caps that keep ordinary use under a per-key limit: at most 5 running `manage_agents` tasks, at most 4 Pebble sentences synthesized at once, and workflow agent delegation capped at 200 iterations.
+- Fan-out caps that keep ordinary use under a per-key limit: at most 5 running `manage_agents` tasks and workflow agent delegation capped at 200 iterations.
 
 #### Usejarvis AI prompt caching -- verification record and enablement conditions
 

@@ -2,6 +2,7 @@ import { currentBriefTurn } from '../brief/chat-context';
 import { ChatTurnRepository } from './chat-turns';
 import { FactSuppressedError } from './memory-suppression';
 import type { LLMManager } from '../llm/manager.ts';
+import { LLMProviderError } from '../llm/provider.ts';
 import { getDb } from './schema.ts';
 import { createHash } from 'node:crypto';
 import { createEntity, findEntities } from './entities.ts';
@@ -350,7 +351,14 @@ export async function extractAndStore(
 
     return extraction;
   } catch (error) {
-    console.error('Failed to extract and store:', error);
+    // Background work held back (the person is mid-turn, or a budget is
+    // spent) is the budget doing its job, not a failure: one short line, no
+    // stack. Anything else stays loud.
+    if (error instanceof LLMProviderError && error.code === 'background_throttled') {
+      console.log(`[Extractor] Skipped this turn: ${error.message}`);
+    } else {
+      console.error('Failed to extract and store:', error);
+    }
 
     // Return empty result on error
     return {

@@ -47,7 +47,7 @@ export interface OnboardingStatus {
   /** True once the LLM-dependent background services (bgAgent,
    *  commitment executor, awareness) are running. The normal flow
    *  constructs them in-process at `/api/onboarding/setup`, so this
-   *  flips to true without a daemon restart. The "Restart Jarvis"
+   *  flips to true without a daemon restart. The "Restart Pillow"
    *  banner only shows when setup is complete but this is false — a
    *  defensive fallback for failed in-process construction or daemons
    *  on a pre-fix binary. */

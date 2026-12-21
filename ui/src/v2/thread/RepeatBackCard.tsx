@@ -46,7 +46,7 @@ export function RepeatBackCard({
     >
       <div className="v2-repeatback__attribution">
         <span className="v2-repeatback__attribution-dot" aria-hidden="true" />
-        Jarvis
+        Pillow
         {action ? (
           <span className="v2-repeatback__attribution-tag">&middot; confirm before I do it</span>
         ) : (

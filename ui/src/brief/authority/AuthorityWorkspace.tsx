@@ -156,7 +156,7 @@ function AuthorityBody({ controller }: { controller: AuthorityController }) {
             <p className="brief-authority-legend">
               On asks for approval before these actions, even when the level
               allows them. Off uses the authority level and other rules:
-              overrides, context rules and the approval asked after Jarvis reads
+              overrides, context rules and the approval asked after Pillow reads
               outside content still apply. A rule that says Always allow skips
               this approval for its action, but a matching Deny rule always
               wins over any Allow, whatever order they were added in.
@@ -176,7 +176,7 @@ function AuthorityBody({ controller }: { controller: AuthorityController }) {
                 asking, unless an override or rule allows them.{" "}
                 {state.draft!.default_level >= ASK_FLOOR
                   ? `Turn ${CATEGORY_LABELS[category]} On to be asked first, or raise the level.`
-                  : `Raise the level to at least ${ASK_FLOOR} for Jarvis to ask first.`}
+                  : `Raise the level to at least ${ASK_FLOOR} for Pillow to ask first.`}
               </p>
             ))}
             <div className="brief-authority-categories">

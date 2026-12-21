@@ -184,7 +184,7 @@ function OwnedDashboard({ descriptor, route, retained, integration, legacy, inst
 /** The session ended with edits unsaved: they stay on screen, and this says how to get them saved. */
 function SessionEndedBanner() {
   return <aside className="brief-root brief-session-banner" role="alert">
-    <p><strong>Your session ended.</strong> Your edits are still on this page, and a copy is kept in this tab. Sign in again to save them: reload, then open Jarvis again if asked.</p>
+    <p><strong>Your session ended.</strong> Your edits are still on this page, and a copy is kept in this tab. Sign in again to save them: reload, then open Pillow again if asked.</p>
     <button type="button" onClick={() => window.location.reload()}>Reload and sign in</button>
   </aside>;
 }
@@ -217,7 +217,7 @@ function Workspace({ host, route, retained, open, setOpen, reveal, shellRef, mes
   // off the other list is never read and holds nothing; live approvals are then counted among the notices.
   const settledCount = settledNeedsYouCount(needsCount, { documents: settledDocuments(documents) !== null,
     others: !decisionsOn || (others.rows !== null && !others.failed), humanInputs: !!humanInputs.loaded && !humanInputs.error, notices: owner.isConnected });
-  // Socket closed and the status read failing: Jarvis cannot be reached. Counts read
+  // Socket closed and the status read failing: Pillow cannot be reached. Counts read
   // from before the outage are then stale, so they are hidden rather than shown as current.
   const lost = useConnectionLost(!owner.isConnected && emergency === 'unavailable');
   // Reconnect the socket now instead of after its backoff, and read again what the outage left stale.

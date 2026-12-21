@@ -1611,32 +1611,6 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
     },
 
     /**
-     * Phase C — tutorial narration TTS broadcast. Speaks `text`
-     * through the existing TTS provider so the AppShell's `useVoice`
-     * picks it up via the regular `tts_start` + binary chunks path.
-     * The orb pulses speaking; the tutorial bubble mirrors it.
-     * Synchronous-ish: returns when synthesis completes (so the UI
-     * can advance to listening for the next "next" command).
-     */
-    '/api/onboarding/tutorial/speak': {
-      POST: async (req: Request) => {
-        try {
-          const body = (await readJson(req)) as { text?: string };
-          const text = typeof body.text === 'string' ? body.text.trim() : '';
-          if (!text) return error('Missing text.', 400);
-          if (!ctx.wsService) return error('WS service unavailable.', 503);
-          // Reuse the proactive TTS broadcast — it already wraps with
-          // tts_start (with containsWake flag), streams binary chunks,
-          // and emits tts_end. No new transport.
-          await ctx.wsService.broadcastProactiveVoice(text);
-          return json({ ok: true });
-        } catch (err) {
-          return errorFromException(err);
-        }
-      },
-    },
-
-    /**
      * Atomic Phase A setup endpoint. Saves LLM + STT + TTS config + flips
      * the `onboarding.setup_completed_at` flag in one shot, then hot-
      * reloads the LLM providers and TTS provider so the next chat
@@ -1766,21 +1740,6 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
           if (stt) ctx.config.stt = stt;
           if (tts) ctx.config.tts = tts;
           ctx.config.onboarding = onboarding;
-
-          // 3. Hot-reload the TTS provider when possible so the post-setup
-          //    "Welcome to Jarvis" reply is spoken immediately.
-          if (body.tts) {
-            try {
-              if (ctx.config.tts && ctx.wsService) {
-                const { createTTSProvider } = await import('../comms/voice.ts');
-                const ttsBinding = effectiveTtsForBinding(ctx.config) ?? ctx.config.tts;
-                const provider = createTTSProvider(ttsBinding, usejarvisVoiceCredentials(ctx.config));
-                if (provider) ctx.wsService.setTTSProvider(provider);
-              }
-            } catch (err) {
-              console.warn('[Onboarding] TTS hot-reload skipped:', err);
-            }
-          }
 
           // 4. Bring the LLM-dependent services (bgAgent, commitment
           //    executor, awareness) online in-process. Without this the
@@ -2134,7 +2093,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
      */
     '/api/billing': {
       GET: async (req: Request) => {
-        const { readHostedBillingConfig, readHostedBilling, billingLinks } = await import('./hosted-billing.ts');
+        const { readHostedBillingConfig, readHostedBilling, billingLinks, withInvoiceLinks } = await import('./hosted-billing.ts');
         const cfg = readHostedBillingConfig(ctx.config);
         if (!cfg) {
           const { isHostedInstall } = await import('./usejarvis-ai.ts');
@@ -2146,8 +2105,10 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
         const fresh = new URL(req.url).searchParams.get('fresh') === '1';
         const summary = await readHostedBilling(ctx.config, { fresh });
         const links = billingLinks(cfg.pageUrl);
+        // Each invoice opens through the account page's deep link, which fetches
+        // a fresh one: the stored links expire about a month after the charge.
         return summary
-          ? json({ ok: true, summary, links })
+          ? json({ ok: true, summary: withInvoiceLinks(summary, cfg.pageUrl), links })
           : json({ ok: false, error: 'Billing is unavailable right now', links });
       },
     },
@@ -2181,7 +2142,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
       GET: async () => {
         const { hasUsejarvisAi } = await import('./usejarvis-ai.ts');
         if (!hasUsejarvisAi(ctx.config)) {
-          return error('Usejarvis AI is only available on hosted installs.', 503);
+          return error('Pillow AI is only available on hosted installs.', 503);
         }
         try {
           const { UsejarvisAIProvider } = await import('../llm/usejarvis.ts');
@@ -2200,10 +2161,10 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
           // CDN/proxy error page can echo the hosted base_url hostname this
           // surface deliberately hides — the detail stays in the server log.
           console.warn(
-            '[LLM] Usejarvis AI catalog fetch failed:',
+            '[LLM] Pillow AI catalog fetch failed:',
             err instanceof Error ? err.message : err,
           );
-          return json({ ok: false, error: 'Usejarvis AI catalog unavailable', models: [] });
+          return json({ ok: false, error: 'Pillow AI catalog unavailable', models: [] });
         }
       },
     },
@@ -3201,6 +3162,40 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
       },
     },
 
+    /**
+     * Hosting's collab doorbell: the team changed (docs/peers/README.md,
+     * "Managed mode"). HOSTED ONLY, and PUBLIC for the same reasons as the
+     * Google doorbell above: under `/api/webhooks/`, two segments, so it
+     * cannot be taken for the workflow ingress at `/api/webhooks/:flowId`.
+     *
+     * The HMAC over the exact body, keyed by `usejarvis_collab.doorbell_secret`,
+     * compared by bytes in constant time; then `{event: "roster_changed", at}`,
+     * with `at` no more than five minutes off and newer than the last ring
+     * taken (a replay is a 409). The body carries no data, so a
+     * forged one could only cause an early read of the roster. Hosting rings
+     * again until it gets a 2xx: an accepted ring is answered at once, and the
+     * roster read and the engine's sync happen after (src/peers/managed.ts).
+     */
+    '/api/webhooks/usejarvis/collab': {
+      POST: async (req: Request) => {
+        const { MANAGED_DOORBELL_MAX_BYTES, checkManagedDoorbell, readManagedCollab, ringManagedDoorbell } = await import('../peers/managed.ts');
+        // The block as it stands now: a rotated doorbell secret lands with SIGHUP.
+        const managed = readManagedCollab(ctx.config);
+        if (!managed) return error('not configured', 404);
+        const read = await readBoundedText(req, MANAGED_DOORBELL_MAX_BYTES);
+        if (!read.ok) return read.reason === 'too_large' ? error('body too large', 413) : error('bad body', 400);
+        const { INSTANCE_SIGNATURE_HEADER } = await import('../integrations/google-signature.ts');
+        const verdict = checkManagedDoorbell(managed.doorbellSecret, read.text, req.headers.get(INSTANCE_SIGNATURE_HEADER));
+        if (verdict === 'bad_signature') return error('bad signature', 401);
+        if (verdict === 'bad_body') return error('bad body', 400);
+        if (verdict === 'stale') return error('stale', 400);
+        // The same ring again, or an older one: taken already. Hosting sends a new moment with every ring.
+        if (verdict === 'replayed') return error('replayed', 409);
+        // Nothing listens while the notch is off: accepted all the same, the roster is read when it starts.
+        return json({ ok: true, rung: ringManagedDoorbell() });
+      },
+    },
+
     '/api/auth/google/disconnect': {
       POST: async () => {
         try {
@@ -3444,7 +3439,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
               return json({ ok: false, message: `Unknown STT provider: ${String(body.provider)}` }, 400);
             }
             if (body.provider === 'usejarvis' && !hasUsejarvisAi(ctx.config)) {
-              return json({ ok: false, message: 'Usejarvis AI transcription is only available on hosted installs.' }, 400);
+              return json({ ok: false, message: 'Pillow AI transcription is only available on hosted installs.' }, 400);
             }
           }
           // The hosted credentials never live in cfg.stt — a 'usejarvis'
@@ -3547,7 +3542,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
               return json({ ok: false, error: `Unknown TTS provider: ${String(body.provider)}` }, 400);
             }
             if (body.provider === 'usejarvis' && !hasUsejarvisAi(ctx.config)) {
-              return json({ ok: false, error: 'The Usejarvis AI voice is only available on hosted installs; pick edge, elevenlabs or sarvam.' }, 400);
+              return json({ ok: false, error: 'The Pillow AI voice is only available on hosted installs; pick edge, elevenlabs or sarvam.' }, 400);
             }
           }
           const { mergeTTSConfig } = await import('./config-merge.ts');
@@ -3560,28 +3555,6 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
           const merged = mergeTTSConfig(ctx.config.tts, body);
           persistUserPatch('tts', body);
           ctx.config.tts = merged;
-
-          // Hot-reload TTS provider if wsService available
-          if (ctx.wsService && merged) {
-            const { createTTSProvider } = await import('../comms/voice.ts');
-            // Bind through the routing view: a hosted user who never chose a
-            // provider must get the included voice, not the DEFAULT_CONFIG
-            // 'edge' fill that `merged` carries. ctx.config.tts is already
-            // the post-save value (assigned above).
-            const ttsBinding = effectiveTtsForBinding(ctx.config) ?? merged;
-            const provider = createTTSProvider(ttsBinding, usejarvisVoiceCredentials(ctx.config));
-            // Always publish the result — including null. Leaving the previous
-            // provider live after a save that yields none (disabled, or a
-            // provider missing its key) keeps a stale voice speaking while the
-            // response claims the new config applied.
-            ctx.wsService.setTTSProvider(provider);
-            if (!provider) {
-              const reason = merged.enabled === false
-                ? 'TTS config saved; speech is off.'
-                : 'TTS config saved, but no voice is active yet (the selected provider has no usable credentials).';
-              return json({ ok: true, message: reason });
-            }
-          }
 
           return json({ ok: true, message: 'TTS config saved.' });
         } catch (err) {
@@ -3751,13 +3724,13 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
           } else if (body.provider === 'usejarvis') {
             // Hosted preview: no key in the body — the factory gets the
             // system-owned proxy credentials as its separate argument below.
-            if (!hasUsejarvisAi(ctx.config)) return error('Usejarvis AI is not available on this install.', 400);
+            if (!hasUsejarvisAi(ctx.config)) return error('Pillow AI is not available on this install.', 400);
             if (typeof body.voice === 'string' && body.voice) {
               // Reject Edge neural names outright instead of letting the
               // factory silently preview 'alloy' — the sample the user hears
               // must be the voice they asked for.
               if (/Neural$/i.test(body.voice)) {
-                return error(`"${body.voice}" is an Edge TTS voice — Usejarvis AI uses OpenAI-style voices (e.g. alloy).`, 400);
+                return error(`"${body.voice}" is an Edge TTS voice - Pillow AI uses OpenAI-style voices (e.g. alloy).`, 400);
               }
               cfg.voice = body.voice;
             }

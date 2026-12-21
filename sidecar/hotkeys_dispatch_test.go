@@ -60,60 +60,122 @@ func TestHotkeyDispatchDoesNotFireAfterInvalidate(t *testing.T) {
 	}
 }
 
-// THE guarantee, and the one a weaker design passes the tests above without
-// providing: after invalidate returns, no callback may BEGIN.
+// THE guarantee: after invalidate returns, no dispatch can be claimed, so any
+// callback that runs after it returned was claimed before it and is in the
+// count it reported.
 //
-// "Begin", not "be dispatched". The defect in #587 is a callback starting after
-// stop() returned and the caller began tearing down what it touches, so a
-// design where the press is claimed but fn has merely been made runnable has
-// not fixed it -- it has moved the window from "a scheduling delay" to "a
-// scheduling delay", and nothing orders a fresh goroutine's first instruction
-// against invalidate returning.
+// An earlier version of this test asserted something stronger -- that fn's
+// first instruction never runs after invalidate returns -- and failed 1 round
+// in 2000 on Windows CI (runs 50041331572, 50289217393). That ordering cannot
+// be had without waiting: claim() unlocks before fn is called, so a goroutine
+// can claim, lose its CPU, and run fn's first line after invalidate returned.
+// invalidate counts that claim, which is exactly what the backends log. The
+// interleaving is forced deterministically in
+// TestHotkeyDispatchClaimedBeforeInvalidateIsCountedAndRuns below; this stress
+// test checks the real guarantee under whatever interleavings the scheduler
+// produces.
 //
-// That is why the claim is taken INSIDE the dispatched goroutine. It makes the
-// guarantee structural: fn can only run behind a successful claim, a claim
-// contends for the same mutex as the invalidation, and a claim after the
-// invalidation is refused. So there is no interleaving in which fn begins late.
-//
-// This test fails against the claim-on-the-caller's-thread variant -- measured,
-// not assumed -- which is exactly why it is here.
+// With the entry deleted under the same mutex claim takes, this cannot fail by
+// construction; it is a guard against a regression to an unlocked flag, and the
+// seam tests are the ones that pin the interleavings. So 200 rounds, not 2000.
 func TestHotkeyDispatchNoCallbackBeginsAfterInvalidateReturns(t *testing.T) {
-	// Many rounds: the bad variant loses this by a scheduling race, so one
-	// round would be a coin flip. A correct implementation cannot fail it at
-	// any count.
-	const rounds = 2000
-	var beganLate atomic.Int64
+	const rounds = 200
+	var uncounted atomic.Int64
 
-	// Each round gets its own dispatcher and its own flag, so a straggler from
-	// round i is still measured against round i's invalidation. That is what
-	// lets the rounds run back to back with no per-round wait -- waiting for a
-	// callback that correctly never runs would cost a timeout every round.
+	// Each round gets its own dispatcher and its own state, so a straggler from
+	// round i is still measured against round i's invalidation.
 	for i := 0; i < rounds; i++ {
 		var d hotkeyDispatch
 		invalidated := new(atomic.Bool)
+		reported := new(atomic.Int64)
 		id := d.register(func() {
-			// If invalidate has already returned, this callback began too late
-			// and the guarantee is broken.
-			if invalidated.Load() {
-				beganLate.Add(1)
+			// Running after invalidate returned is allowed only for a claim
+			// that invalidate saw. One it did not count would mean a claim
+			// succeeded after the registration was gone: the #587 defect.
+			if invalidated.Load() && reported.Load() == 0 {
+				uncounted.Add(1)
 			}
 		})
 
 		d.dispatch(id)
-		d.invalidate(id)
-		// Any fn that begins from here on is a violation. The flag is set with
-		// no work in between, so the observed window is as tight as it can be:
-		// a missed detection is possible, a false one is not.
+		n := d.invalidate(id)
+		// reported is published before invalidated, so a callback that sees
+		// invalidated also sees the count.
+		reported.Store(int64(n))
 		invalidated.Store(true)
 	}
 
-	// Let every goroutine spawned above get its turn and be refused. Bounded
-	// and generous: a correct implementation has nothing to do here, and the
-	// broken variant is already caught by the flag rather than by timing.
-	time.Sleep(500 * time.Millisecond)
+	// Let every goroutine spawned above get its turn. A correct implementation
+	// has nothing to report here whatever the timing.
+	time.Sleep(200 * time.Millisecond)
 
-	if n := beganLate.Load(); n != 0 {
-		t.Errorf("a callback began after invalidate() returned in %d of %d rounds; stop() told the caller the hotkey was gone and then ran it anyway, which is the #587 defect", n, rounds)
+	if n := uncounted.Load(); n != 0 {
+		t.Errorf("a callback ran after invalidate() returned without being counted as in flight in %d of %d rounds; a claim succeeded after the hotkey was gone, which is the #587 defect", n, rounds)
+	}
+}
+
+// A press whose goroutine has not claimed yet when invalidate runs must never
+// reach fn. Forced, not hoped for: the dispatch is parked before its claim.
+func TestHotkeyDispatchUnclaimedAtInvalidateNeverRuns(t *testing.T) {
+	var d hotkeyDispatch
+	parked := make(chan struct{})
+	resume := make(chan struct{})
+	result := make(chan bool, 1)
+	d.beforeClaim = func() {
+		close(parked)
+		<-resume
+	}
+	d.afterClaim = func(claimed bool) { result <- claimed }
+	var ran atomic.Bool
+	id := d.register(func() { ran.Store(true) })
+
+	d.dispatch(id)
+	<-parked
+	if n := d.invalidate(id); n != 0 {
+		t.Errorf("invalidate counted %d in flight for a dispatch that had not claimed, want 0", n)
+	}
+	close(resume)
+	select {
+	case claimed := <-result:
+		if claimed {
+			t.Fatal("a dispatch claimed after invalidate returned; the registration was supposed to be gone")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the parked dispatch never reached its claim")
+	}
+	// afterClaim(false) is followed only by a return, so fn cannot run now.
+	if ran.Load() {
+		t.Fatal("a dispatch that had not claimed when invalidate returned still ran its callback")
+	}
+}
+
+// The case the old stress test misread as a defect: a dispatch that claimed
+// before invalidate may start fn after invalidate returned. That is allowed,
+// and invalidate must have counted it.
+func TestHotkeyDispatchClaimedBeforeInvalidateIsCountedAndRuns(t *testing.T) {
+	var d hotkeyDispatch
+	parked := make(chan struct{})
+	resume := make(chan struct{})
+	d.afterClaim = func(claimed bool) {
+		if !claimed {
+			t.Error("a dispatch on a live registration was refused")
+		}
+		close(parked)
+		<-resume
+	}
+	ran := make(chan struct{})
+	id := d.register(func() { close(ran) })
+
+	d.dispatch(id)
+	<-parked
+	if n := d.invalidate(id); n != 1 {
+		t.Errorf("invalidate counted %d in flight with one dispatch claimed and parked before fn, want 1", n)
+	}
+	close(resume)
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a dispatch claimed before invalidate never ran; a claimed callback runs to completion")
 	}
 }
 

@@ -64,6 +64,9 @@ describe('background agent trigger', () => {
     ['spawn a background agent to compare laptops', 'compare laptops'],
     ['Hey Jarvis, in the background, summarize my inbox', 'summarize my inbox'],
     ['Okay, please, in the background: summarize my inbox', 'summarize my inbox'],
+    // The product's new name opens it too (R2).
+    ['Pillow, in the background, summarize my inbox', 'summarize my inbox'],
+    ['Hey Pillow, in the background, summarize my inbox', 'summarize my inbox'],
   ])('starts an agent for "%s"', (said, task) => {
     expect(parseBackgroundTask(said)).toBe(task);
   });
@@ -72,6 +75,14 @@ describe('background agent trigger', () => {
     // The wake path hands over what follows the LAST "jarvis".
     expect(parseBackgroundTask(wakeCommandFrom('keep Jarvis in the background while I work'))).toBeNull();
     expect(parseBackgroundTask(wakeCommandFrom('ok Jarvis, in the background, compare laptops'))).toBe('compare laptops');
+  });
+
+  // The spoken opener went with the voice (nothing outside these tests calls parseBackgroundTask now): the
+  // dashboard must not tell a person to say what nothing hears.
+  test('the dashboard does not tell a person to say something to start an agent', () => {
+    const room = readFileSync(new URL('../../ui/src/v2/rooms/agentStrip/AgentStripRoom.tsx', import.meta.url), 'utf8');
+    expect(room).toContain('agent-strip__empty-line');
+    expect(room).not.toMatch(/\bSay "|in the background(?:…|\.\.\.)/);
   });
 
   test('a trigger with nothing after it is not a command', () => {
@@ -152,17 +163,17 @@ describe('in-panel navigation', () => {
   });
 
   test('switches the tab of the open panel', () => {
-    expect(planInPanelAction('switch to the voice tab', lookups(['settings'])))
-      .toMatchObject({ kind: 'switch_tab', tab: 'voice', target: { key: 'settings' } });
+    expect(planInPanelAction('switch to the channels tab', lookups(['settings'])))
+      .toMatchObject({ kind: 'switch_tab', tab: 'channels', target: { key: 'settings' } });
   });
 
   test('a room named after the tab picks that panel, with or without "window"', () => {
     // The hint used to be one letter ("s"), and "window" tripped the browser check.
-    for (const said of ['go to the voice tab in settings', 'go to the voice tab in the settings window']) {
+    for (const said of ['go to the channels tab in settings', 'go to the channels tab in the settings window']) {
       expect(planInPanelAction(said, lookups(['settings', 'agents'])))
-        .toMatchObject({ kind: 'switch_tab', tab: 'voice', target: { key: 'settings' } });
+        .toMatchObject({ kind: 'switch_tab', tab: 'channels', target: { key: 'settings' } });
     }
-    expect(planInPanelAction('go to the voice tab in chrome', lookups(['settings']))).toBeNull();
+    expect(planInPanelAction('go to the channels tab in chrome', lookups(['settings']))).toBeNull();
   });
 });
 
@@ -203,21 +214,21 @@ describe('in-panel navigation names only tabs the room has (#933)', () => {
   });
 
   test('without a room named, the open panel that has the tab is the one switched', () => {
-    // Agents is the most recent, and has no voice tab. This used to send
+    // Agents is the most recent, and has no channels tab. This used to send
     // "voice" to Agents and say "Switched Agents to voice."
-    expect(planInPanelAction('switch to the voice tab', lookups(['settings', 'agents'])))
-      .toMatchObject({ kind: 'switch_tab', tab: 'voice', target: { key: 'settings' } });
-    expect(planInPanelAction('switch to the voice tab', lookups(['agents']))).toBeNull();
+    expect(planInPanelAction('switch to the channels tab', lookups(['settings', 'agents'])))
+      .toMatchObject({ kind: 'switch_tab', tab: 'channels', target: { key: 'settings' } });
+    expect(planInPanelAction('switch to the channels tab', lookups(['agents']))).toBeNull();
     // Shared tab names go to the most recent room that has them.
     expect(planInPanelAction('switch to the constellation tab', lookups(['memory', 'goals'])))
       .toMatchObject({ kind: 'switch_tab', tab: 'constellation', target: { key: 'goals' } });
   });
 
   test('a room named outright that lacks the tab is answered, not switched', () => {
-    expect(planInPanelAction('switch to the voice tab in agents', lookups(['agents', 'settings'])))
-      .toEqual({ kind: 'say', text: "Agents doesn't have a voice tab." });
+    expect(planInPanelAction('switch to the channels tab in agents', lookups(['agents', 'settings'])))
+      .toEqual({ kind: 'say', text: "Agents doesn't have a channels tab." });
     // Workflows has no tab handler at all.
-    expect(planInPanelAction('switch to the voice tab in the workflows window', lookups(['workflows'])))
+    expect(planInPanelAction('switch to the channels tab in the workflows window', lookups(['workflows'])))
       .toEqual({ kind: 'say', text: "Workflows doesn't have tabs I can switch." });
     // But a phrase that is no room's tab may be a place inside the room, so
     // the model gets it rather than a refusal.
@@ -308,6 +319,7 @@ describe('window management', () => {
     expect(planWindowAction('expand it', open)).toMatchObject({ kind: 'window', action: 'maximized', target: { key: 'settings' } });
     expect(planWindowAction('maximize', open)).toMatchObject({ kind: 'window', action: 'maximized' });
     expect(planWindowAction('Jarvis, go full screen please.', open)).toMatchObject({ kind: 'window', action: 'maximized' });
+    expect(planWindowAction('Pillow, maximize', open)).toMatchObject({ kind: 'window', action: 'maximized' });
     expect(planWindowAction('put it away', open)).toMatchObject({ kind: 'window', action: 'minimized' });
     expect(planWindowAction('where did it go?', open)).toMatchObject({ kind: 'window', action: 'focus' });
     expect(planWindowAction('make it smaller', open)).toMatchObject({ kind: 'window', action: 'normal' });
@@ -487,73 +499,6 @@ describe('closing background agents', () => {
       const plan = planSubPebbleClose(said, running);
       expect(plan?.kind === 'close_one' || plan?.kind === 'close_all' ? plan.reply : '').toMatch(/^Hid /);
     }
-  });
-});
-
-describe('the daemon uses these plans', () => {
-  // Extracting the decisions made it possible to bypass them with every test
-  // here green: an inline regex left in index.ts would be what actually runs.
-  const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
-
-  test('each fast path asks pebble-intents.ts', () => {
-    expect(src).toContain('parseSettingsIntent(userText)');
-    expect(src).toContain('planInPanelAction(userText, panelLookups(sidecarId))');
-    expect(src).toContain('planSubPebbleClose(userText, cands)');
-    expect(src).toContain('parseBackgroundTask(userText)');
-    expect(src).toContain('planWindowAction(lower, panelLookups(sidecarId))');
-  });
-
-  test('hiding a background agent speaks the plan\'s reply, never "Closed" (#934)', () => {
-    expect(src).toContain('await speakConfirmation(sidecarId, reply, ctrl);');
-    expect(src).toContain('await speakConfirmation(sidecarId, plan.reply, ctrl);');
-    expect(src).not.toContain('Closed the ${label} background agent.');
-    expect(src).not.toContain('Closed all ${plan.count} background');
-    expect(src).toContain("running: task.status === 'running'");
-  });
-
-  test('a tab switch waits for the room and reports what it said (#933)', () => {
-    expect(src).toContain('await wsService.requestRoomAction({');
-    expect(src).toContain('tabSwitchReply(target.title, tabRaw, outcome)');
-    // A turn cancelled during the wait says nothing.
-    const wait = src.indexOf('await wsService.requestRoomAction({');
-    const reply = src.indexOf('tabSwitchReply(target.title, tabRaw, outcome)');
-    expect(src.slice(wait, reply)).toContain('if (ctrl.cancelled) return true;');
-    expect(src).not.toContain('`Switched ${target.title} to ${tabRaw}.`');
-  });
-
-  test('opening a room by voice resolves the alias with findRoomKey (#933)', () => {
-    // The inline copy's escape never escaped anything (a broken character
-    // class and replacement). No alias has a regex metacharacter, so it never
-    // fired; this keeps the one correct copy the only one.
-    expect(src).toContain('const key = findRoomKey(tail);');
-    expect(src).not.toContain('orderedAliases');
-  });
-
-  // #932: "in the background, X" has no model and no gesture in front of it,
-  // so it must reach the spawn through the shared, gated entry and nothing
-  // that skips it.
-  // #963: a spoken stop raises a card through the stop sink, and never calls
-  // the stop itself.
-  test('a spoken stop asks for a card and stops nothing directly', () => {
-    expect(src).toContain('orchestrator.requestTerminationApproval(agentId, stopCall(agentId, cand.id))');
-    expect(src).not.toContain('terminatePersistentAgent(');
-    expect(src).not.toContain('.terminateAgent(');
-    expect(src).not.toContain('cancelAgentTasks(');
-    expect(src).not.toMatch(/\btm\??\.cancel\(/);
-  });
-
-  test('the background fast path spawns only through startPersistentAgent', () => {
-    expect(src).toContain('await startPersistentAgent(deps, { specialist: specialistId, task });');
-    expect(src).toContain('await speakConfirmation(sidecarId, backgroundRefusalReply(err), ctrl);');
-    expect(src).not.toContain('spawnPersistentAgent(');
-    expect(src).not.toContain('spawnSubAgent(');
-    expect(src).not.toContain('taskManagerLocal.launch(');
-  });
-
-  test('no copy of the old patterns is left behind', () => {
-    expect(src).not.toContain('in the background[,:]?');
-    expect(src).not.toContain('voice (?:output|response)?');
-    expect(src).not.toContain('tryParseWindowAction');
   });
 });
 

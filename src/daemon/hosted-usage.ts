@@ -8,7 +8,7 @@ import type { HostedRestriction } from '../util/hosted-error.ts';
  *
  * ## Why not straight from the proxy
  *
- * The 6-hour window IS readable here — `/key/info` carries spend, max_budget
+ * The session window IS readable here: `/key/info` carries spend, max_budget
  * and the reset, and the provider already reads it for budget copy. The WEEK is
  * not: its allowance comes from plan grants this instance does not hold, and
  * weekly spend lives in the control plane's rollups. Reading one window from
@@ -30,7 +30,7 @@ import type { HostedRestriction } from '../util/hosted-error.ts';
 export interface HostedUsageMeter {
   entitled: boolean;
   blocked: boolean;
-  /** % of the 6h window used, or null when the control plane could not read
+  /** % of the short (session) window used, or null when the control plane could not read
    * the proxy. Never render this as 0 — "unknown" and "empty" differ. */
   sessionPct: number | null;
   /** % of the weekly window used. */
@@ -44,6 +44,36 @@ export interface HostedUsageMeter {
    * place the two can be told apart.
    */
   restricted: HostedRestriction | null;
+  /**
+   * The short window's length in hours (control plane: docs/LLM.md "Serving
+   * the meter to an INSTANCE"), an integer 1-24, or null when the control plane
+   * did not say: an older one sends no such field. Optional so a meter built
+   * without it (tests, an older reading) still types.
+   */
+  sessionHours?: number | null;
+}
+
+/** The field, validated: an integer 1-24, anything else null. */
+export function readSessionHours(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= 24 ? raw : null;
+}
+
+/**
+ * "6-hour window" when the control plane says how long the window is, else
+ * "Current window". The hosting dashboard's rule (apps/dashboard/src/usage.ts
+ * sessionLabel), so the two never name one window differently. The room keeps
+ * its own copy (ui/src/v2/rooms/usage/hosted-budget.ts); usage-contract.test.ts
+ * holds the two together.
+ */
+export function sessionLabel(meter: Pick<HostedUsageMeter, 'sessionHours'>): string {
+  const hours = readSessionHours(meter.sessionHours);
+  return hours === null ? 'Current window' : `${hours}-hour window`;
+}
+
+/** The window inside a sentence: "this 6-hour window", or "the current window". */
+export function sessionPhrase(meter: Pick<HostedUsageMeter, 'sessionHours'>): string {
+  const label = sessionLabel(meter);
+  return label === 'Current window' ? 'the current window' : `this ${label}`;
 }
 
 /**
@@ -184,6 +214,7 @@ export function makeHostedUsageReader(
             sessionResetsAt: parsed.sessionResetsAt,
             weekResetsAt: parsed.weekResetsAt,
             restricted: parseRestriction((parsed as { restricted?: unknown }).restricted),
+            sessionHours: readSessionHours((parsed as { sessionHours?: unknown }).sessionHours),
           };
           if (typeof parsed.entitled !== 'boolean') {
             // Not fatal — the three checked fields are all present — but it is

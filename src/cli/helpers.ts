@@ -7,6 +7,7 @@
 
 import * as readline from 'node:readline';
 import { createReadStream, openSync, closeSync, readFileSync, existsSync } from 'node:fs';
+import { PILLOW_BANNER, PILLOW_BANNER_LINE } from '../util/banner.ts';
 
 // ── ANSI Colors ──────────────────────────────────────────────────────
 
@@ -300,17 +301,11 @@ export function printStep(current: number, total: number, title: string): void {
 }
 
 /**
- * Print the JARVIS ASCII banner.
+ * Print the Pillow banner (the word is drawn in src/util/banner.ts).
  */
 export function printBanner(): void {
-  console.log(c.cyan(`
-     ██╗ █████╗ ██████╗ ██╗   ██╗██╗███████╗
-     ██║██╔══██╗██╔══██╗██║   ██║██║██╔════╝
-     ██║███████║██████╔╝██║   ██║██║███████╗
-██   ██║██╔══██║██╔══██╗╚██╗ ██╔╝██║╚════██║
-╚█████╔╝██║  ██║██║  ██║ ╚████╔╝ ██║███████║
- ╚════╝ ╚═╝  ╚═╝╚═╝  ╚═╝  ╚═══╝  ╚═╝╚══════╝`));
-  console.log(c.dim('  Just A Rather Very Intelligent System\n'));
+  console.log(c.cyan(`\n${PILLOW_BANNER}`));
+  console.log(c.dim(`  ${PILLOW_BANNER_LINE}\n`));
 }
 
 /**

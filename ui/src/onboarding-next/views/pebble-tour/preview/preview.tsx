@@ -28,7 +28,7 @@ function Conversation() {
     <h2>What are we moving forward?</h2>
     <div className="demo-compose">
       <span>Sample conversation · nothing will be sent</span>
-      <textarea data-pebble-focus aria-label="Unsent sample draft" rows={1} placeholder="Ask Jarvis…" value={draft} onChange={event => setDraft(event.target.value)} />
+      <textarea data-pebble-focus aria-label="Unsent sample draft" rows={1} placeholder="Ask Pillow…" value={draft} onChange={event => setDraft(event.target.value)} />
     </div>
   </div>;
 }

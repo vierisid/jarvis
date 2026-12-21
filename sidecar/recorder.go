@@ -62,6 +62,17 @@ var (
 	// recorderPebble is the overlay used as the indicator; nil when the
 	// pebble capability is off, in which case only the notification shows.
 	recorderPebble PebbleService
+
+	// recorderQuiet: this recording was started from the notch ("Watch me"),
+	// which shows that it is watching on its own line for as long as it does.
+	// The pebble's line and the two notifications are left out: they would
+	// say the same thing twice, in two places. Under recorderOpMu.
+	recorderQuiet bool
+
+	// recorderLeftOutRun: the last step of this recording was left out as
+	// never-watched and its placeholder has been sent, so the next one left
+	// out adds none. Under recorderMu.
+	recorderLeftOutRun bool
 )
 
 // setRecorderSender wires the observer event channel to the recorder. Called
@@ -123,6 +134,10 @@ func ownWindowReason(elemPid, hostPid, ownPid uint32, hostKnown bool) string {
 	}
 	return "not one of Jarvis's own windows"
 }
+
+// errRecordLeftOut: the step is in a never-watched app or site, and is left
+// out of the recording (review3 S2).
+var errRecordLeftOut = errors.New("the step is in an app or site the person never watches")
 
 // errClickUnattributable marks a click the recorder deliberately did not
 // record because it could not say, without guessing, which control received
@@ -466,12 +481,98 @@ func recorderEmit(eventType string, payload map[string]any) {
 // done brain-side at push time; the sidecar marks secure fields via `secure`
 // and never includes their value.
 func emitInteraction(payload map[string]any) {
+	recorderMu.Lock()
+	recorderLeftOutRun = false
+	recorderMu.Unlock()
 	recorderEmit("ui_interaction", payload)
+}
+
+// recorderLeaveOut says whether a step about to be recorded is in an app, or
+// on a site, the person never watches (review3 S2, owner 11 Dec 2026): any
+// of the names its place could have (an app and a title each, as the other
+// never checks name them) is on the list. Such a step is not read and not
+// sent: no title, no field value, no place. In its stead the brain is told
+// once, for each run of steps left out, that a step was left out there, so
+// the recording shows the gap. Nothing on the list: false at no cost.
+func recorderLeaveOut(named ...[2]string) bool {
+	if !notchWhere.HasNever() {
+		return false
+	}
+	// A site on the list is matched by the window's title once the
+	// where-observer has read that window's site, which it does a moment
+	// after the window comes in front (review8 R1). A browser step is held
+	// until then, and left out if that does not come.
+	if !recorderSiteKnown(named) {
+		deadline := time.Now().Add(recorderSiteWait)
+		for !recorderSiteKnown(named) {
+			if time.Now().After(deadline) {
+				log.Printf("[recorder] the site of a browser window was not known in time; the step is left out")
+				return recorderLeftOut()
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	return recorderJudge(named)
+}
+
+// recorderSiteKnown: no name is a browser window, or one that is has its
+// site known (a popup is known by the window that owns it).
+func recorderSiteKnown(named [][2]string) bool {
+	browser := false
+	for _, n := range named {
+		if !notchIsBrowser(n[0]) {
+			continue
+		}
+		browser = true
+		if notchWhere.SiteKnown(n[0], n[1]) {
+			return true
+		}
+	}
+	return !browser
+}
+
+// recorderLeaveOutAgain is recorderLeaveOut for a step judged again after it
+// was read (the clicked element's own program and window, a field's): the
+// first judge already waited for the site, and a name read from the element
+// (a window's full title) need not be the where-observer's.
+func recorderLeaveOutAgain(named ...[2]string) bool {
+	if !notchWhere.HasNever() {
+		return false
+	}
+	return recorderJudge(named)
+}
+
+// recorderSiteWait is the longest a browser step is held for the
+// where-observer to read its window's site (review8 R1).
+var recorderSiteWait = 2 * time.Second
+
+func recorderJudge(named [][2]string) bool {
+	if desktopNeverAnyOf("record", named...) == nil {
+		return false
+	}
+	return recorderLeftOut()
+}
+
+// recorderLeftOut sends the placeholder for a step left out, once for each
+// run of them, and is always true.
+func recorderLeftOut() bool {
+	recorderMu.Lock()
+	first := !recorderLeftOutRun
+	recorderLeftOutRun = true
+	recorderMu.Unlock()
+	if first {
+		log.Printf("[recorder] left out a step in a never-watched app or site")
+		recorderEmit("ui_interaction", map[string]any{"action": "left_out", "surface": "desktop", "ts": time.Now().UnixMilli()})
+	}
+	return true
 }
 
 // recorderIndicator shows or clears the visible recording state. Runs under
 // recorderOpMu; the pebble calls are cheap and the notification is async.
 func recorderIndicator(on bool, capDur time.Duration) {
+	if recorderQuiet {
+		return
+	}
 	if on {
 		if recorderPebble != nil {
 			_ = recorderPebble.SetText("Recording a skill")
@@ -534,6 +635,10 @@ func handleRecorderStart(params map[string]any) (*RPCResult, error) {
 		return nil, fmt.Errorf("could not install the input hook: %w", err)
 	}
 	recorderActive = true
+	recorderQuiet, _ = params["quiet"].(bool)
+	recorderMu.Lock()
+	recorderLeftOutRun = false
+	recorderMu.Unlock()
 	recorderTimer = time.AfterFunc(capDur, func() { stopRecording("cap") })
 	recorderIndicator(true, capDur)
 	log.Printf("[recorder] recording started (cap %s)", capDur)
@@ -562,6 +667,7 @@ func stopRecording(reason string) {
 		inputHookStop()
 	}
 	recorderIndicator(false, 0)
+	recorderQuiet = false
 	log.Printf("[recorder] recording stopped (%s)", reason)
 	recorderEmit("ui_recording", map[string]any{"state": "stopped", "reason": reason, "ts": time.Now().UnixMilli()})
 }

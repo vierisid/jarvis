@@ -579,8 +579,8 @@ function UnresolvedApprovalCard({
         <span className="v2-auth__pending-tool">{approval.tool_name}</span>
         <span className="v2-auth__pending-cat">
           {interrupted
-            ? "Approved, then Jarvis stopped mid-run. It may have happened: check, then close."
-            : "Approved, then Jarvis stopped before it ran. Nothing happened."}
+            ? "Approved, then Pillow stopped mid-run. It may have happened: check, then close."
+            : "Approved, then Pillow stopped before it ran. Nothing happened."}
         </span>
       </div>
       <div className="v2-auth__pending-actions">

@@ -167,11 +167,11 @@ describe('a hosted failure keeps its authored detail on the conv tier', () => {
   afterEach(() => closeDb());
 
   test('the stream error event carries the code and the hosted detail', async () => {
-    const detail = 'Usejarvis AI is restricted on this account for a usage-policy violation. To appeal, contact support@x.test.';
+    const detail = 'Pillow AI is restricted on this account for a usage-policy violation. To appeal, contact support@x.test.';
     // Only the hosted provider may carry it (LLMManager drops any other's).
     const hosted = Object.assign(new UsejarvisAIProvider('https://llm.usejarvis.test', 'sk-uj-test'), {
       async *stream() {
-        yield { type: 'error' as const, error: 'Usejarvis AI API error (401): x', code: 'restricted' as const, hosted_detail: detail };
+        yield { type: 'error' as const, error: 'Pillow AI API error (401): x', code: 'restricted' as const, hosted_detail: detail };
       },
     });
     const llm = new LLMManager();

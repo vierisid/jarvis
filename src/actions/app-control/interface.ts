@@ -6,6 +6,8 @@ export type WindowInfo = {
   className: string;
   bounds: { x: number; y: number; width: number; height: number };
   focused: boolean;
+  /** The program the window belongs to, by its process name, where the controller reads it (the "never watch" list, review4b F6). */
+  app?: string;
 };
 
 export type UIElement = {
@@ -44,6 +46,12 @@ export interface AppController {
 
   // Optional extended operations
   launchApp?(executable: string, args?: string): Promise<object>;
+  /**
+   * The program keys and words go to now, by its process name, and its top
+   * window's title: what the "never watch" list is asked about on the local
+   * path (review4 D2). Null when nothing is in front.
+   */
+  frontApp?(): Promise<{ app: string; title: string } | null>;
   closeWindow?(pid: number): Promise<void>;
   dragElement?(from: UIElement, to: UIElement): Promise<void>;
 }

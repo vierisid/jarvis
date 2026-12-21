@@ -439,7 +439,7 @@ describe("buildVariableRows", () => {
       // must surface the clipboard payload (content/length), not the static one.
       const onEventCatalog: PieceCatalogEntry = {
         name: "@jarvispieces/piece-jarvis-trigger",
-        displayName: "Jarvis Trigger",
+        displayName: "Pillow Trigger",
         description: "",
         actions: [],
         triggers: [
@@ -502,7 +502,7 @@ describe("buildVariableRows", () => {
     test("on_event trigger falls back to static sampleData when eventType isn't set", () => {
       const onEventCatalog: PieceCatalogEntry = {
         name: "@jarvispieces/piece-jarvis-trigger",
-        displayName: "Jarvis Trigger",
+        displayName: "Pillow Trigger",
         description: "",
         actions: [],
         triggers: [

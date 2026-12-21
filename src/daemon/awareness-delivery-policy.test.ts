@@ -29,14 +29,13 @@ import { screenIssueKey } from '../failures/interruptions';
 
 const suggestion: Suggestion = { id: 'opportunity-one', type: 'automation', title: 'Review invoices', body: 'Three observed episodes.', triggerCaptureId: 'capture-one', context: {} };
 function fixture(flag: string | undefined = '1', accepted = 1) {
-  const messages: WSMessage[] = [], calls = { research: 0, reactor: 0, coalescer: 0, voice: 0, desktop: 0, channels: 0 };
+  const messages: WSMessage[] = [], calls = { research: 0, reactor: 0, coalescer: 0, desktop: 0, channels: 0 };
   const eventBus = new WorkflowEventBus();
   const deps: AwarenessDeliveryDependencies = {
     sockets: {
       getServer: () => ({ getClientCount: () => accepted, broadcastWithReceipt: message => { messages.push(message); return accepted; } }),
       broadcastAwarenessEvent: event => { messages.push({ type: 'notification', payload: { source: 'awareness_event', event }, timestamp: event.timestamp }); },
       broadcastNotification: text => { messages.push({ type: 'chat', payload: { text }, timestamp: Date.now() }); },
-      broadcastProactiveVoice: async () => { calls.voice++; return 1; },
     },
     channels: { getManager: () => ({ listChannels: () => ['telegram'] }),
       broadcastToAll: async () => { calls.channels++; },
@@ -64,7 +63,7 @@ for (const type of ['error_detected', 'struggle_detected', 'stuck_detected', 'su
     f.policy.handleEvent(input); await Bun.sleep(0);
     expect(observed).toEqual([{ ...input.data, _timestamp: 1234 }]);
     expect(f.messages).toHaveLength(1); expect(f.messages[0]!.type).toBe('notification');
-    expect(f.calls).toEqual({ research: 0, reactor: 0, coalescer: 0, voice: 0, desktop: 0, channels: 0 });
+    expect(f.calls).toEqual({ research: 0, reactor: 0, coalescer: 0, desktop: 0, channels: 0 });
   });
 }
 
@@ -73,7 +72,7 @@ for (const accepted of [0, 1]) test(`quiet opportunity transport with ${accepted
   expect(await f.policy.deliverOpportunity(suggestion)).toBe(accepted ? 'websocket' : null);
   expect(f.messages).toHaveLength(1);
   expect(f.messages[0]).toMatchObject({ type: 'notification', payload: { source: 'awareness_event', event: { type: 'suggestion_ready', data: { id: suggestion.id, opportunityId: suggestion.id } } } });
-  expect(f.calls).toEqual({ research: 0, reactor: 0, coalescer: 0, voice: 0, desktop: 0, channels: 0 });
+  expect(f.calls).toEqual({ research: 0, reactor: 0, coalescer: 0, desktop: 0, channels: 0 });
 });
 
 test('quiet opportunity event is published once; outbox delivery does not republish it', async () => {
@@ -90,7 +89,7 @@ for (const flag of [undefined, '0', 'true', 'yes']) test(`flag ${String(flag)} k
   // Pass undefined explicitly: fixture's default is quiet for all other tests.
   const policy = new AwarenessDeliveryPolicy(f.deps, flag);
   policy.handleEvent(event('error_detected')); await Bun.sleep(0);
-  expect(f.calls.reactor).toBe(1); expect(f.calls.research).toBe(1); expect(f.calls.voice).toBe(1); expect(f.calls.desktop).toBe(1);
+  expect(f.calls.reactor).toBe(1); expect(f.calls.research).toBe(1); expect(f.calls.desktop).toBe(1);
   expect(f.messages.some(m => m.type === 'chat')).toBe(true);
 });
 
@@ -140,7 +139,7 @@ async function waitFor(check: () => boolean) { for (let i = 0; i < 100 && !check
 
 for (const quiet of [false, true]) test(`governed approval, emergency and execution failure remain visible with chat closed (quiet=${quiet})`, async () => {
   const ws = new WebSocketService(0, { setDelegationCallback() {} } as any), connection = await connect(ws);
-  const f = fixture(quiet ? '1' : '0'); ws.broadcastProactiveVoice = async () => { f.calls.voice++; return 1; }; f.deps.sockets = ws;
+  const f = fixture(quiet ? '1' : '0'); f.deps.sockets = ws;
   try {
     // This client opens no conversation and subscribes to no chat stream.
     await f.policy.deliverOpportunity(suggestion);
@@ -173,7 +172,7 @@ test('offline quiet delivery retains its durable inbox and retries the same iden
     expect(offline.messages).toHaveLength(1); expect(offline.calls.channels).toBe(0);
     await worker.stop(); closeWorkflowDb(); initWorkflowDb(path);
     const ws = new WebSocketService(0, { setDelegationCallback() {} } as any); connection = await connect(ws);
-    const online = fixture(); ws.broadcastProactiveVoice = async () => { online.calls.voice++; return 1; }; online.deps.sockets = ws;
+    const online = fixture(); online.deps.sockets = ws;
     const workflowEvents: unknown[] = []; online.eventBus.subscribe('awareness.suggestion_ready', e => { workflowEvents.push(e); });
     worker = new OpportunityDelivery(s => online.policy.deliverOpportunity(s), () => now);
     await worker.flush(); expect(getOpportunityMetrics().delivered).toBe(0);
@@ -184,7 +183,7 @@ test('offline quiet delivery retains its durable inbox and retries the same iden
     expect(connection.received.some(m => m.type === 'chat' || m.type.startsWith('tts_') || m.type === 'brief_chat_audio')).toBe(false);
     expect(getRecentSuggestions()[0]).toMatchObject({ id: item.id, delivered: 1, delivery_channel: 'websocket' });
     expect(getOpportunityMetrics().delivered).toBe(1); expect(workflowEvents).toHaveLength(0);
-    expect(online.calls.voice).toBe(0); expect(online.calls.desktop).toBe(0);
+    expect(online.calls.desktop).toBe(0);
   } finally { await worker?.stop(); connection?.close(); closeWorkflowDb(); rmSync(directory, { recursive: true, force: true }); }
 });
 
@@ -233,7 +232,7 @@ test('F11 review R1: quiet error suggestions preserve evidence without promising
     expect(response.status).toBe(200);
     expect(await response.json()).toContainEqual(expect.objectContaining({ id: saved.id, body: saved.body }));
     expect(f.messages.some(m => m.type === 'chat')).toBe(false);
-    expect(f.calls).toEqual({ research: 0, reactor: 0, coalescer: 0, voice: 0, desktop: 0, channels: 0 });
+    expect(f.calls).toEqual({ research: 0, reactor: 0, coalescer: 0, desktop: 0, channels: 0 });
   } finally { await service.stop(); closeWorkflowDb(); }
 });
 
@@ -243,14 +242,14 @@ for (const accepted of [true, false]) test(`F11 review R2: injected desktop rece
   // policy cannot launch a real notification while this regression runs.
   const script = `
     import { AwarenessDeliveryPolicy } from ${JSON.stringify(new URL('./awareness-delivery-policy.ts', import.meta.url).href)};
-    const calls = { native: 0, desktop: 0, receipt: 0, channels: 0, voice: 0 };
+    const calls = { native: 0, desktop: 0, receipt: 0, channels: 0 };
     Bun.spawnSync = Bun.spawn = () => { calls.native++; throw new Error('Native notification forbidden in fixture'); };
     let release;
     const acceptedReceipt = new Promise(resolve => { release = resolve; });
     let receiptArgs;
     const policy = new AwarenessDeliveryPolicy({
       sockets: { getServer: () => ({ getClientCount: () => 0, broadcastWithReceipt: () => 0 }),
-        broadcastAwarenessEvent() {}, broadcastNotification() {}, broadcastProactiveVoice: async () => { calls.voice++; } },
+        broadcastAwarenessEvent() {}, broadcastNotification() {} },
       channels: { getManager: () => ({ listChannels: () => ['telegram'] }), broadcastToAll: async () => {},
         tryBroadcastToChannels: async () => { calls.channels++; return { delivered: [], failed: [{ channel: 'telegram', error: 'offline' }], unknown: [] }; } },
       desktop: () => { calls.desktop++; return true; },
@@ -269,7 +268,7 @@ for (const accepted of [true, false]) test(`F11 review R2: injected desktop rece
   const [output, errors, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   expect({ exit, errors }).toEqual({ exit: 0, errors: '' });
   const result = JSON.parse(output.trim().split('RESULT:')[1]!);
-  expect(result.calls).toEqual({ native: 0, desktop: 0, receipt: 1, channels: 1, voice: 0 });
+  expect(result.calls).toEqual({ native: 0, desktop: 0, receipt: 1, channels: 1 });
   expect(result.pendingBeforeReceipt).toBe(true);
   expect(result.receiptArgs).toEqual([`JARVIS: ${suggestion.title}`, suggestion.body, { urgency: 'critical', expireMs: 30000 }]);
   expect(result.result).toBe(accepted ? 'desktop' : null);
@@ -286,11 +285,11 @@ test('researched help that finishes after awareness is turned off is not shown, 
     const policy = new AwarenessDeliveryPolicy(f.deps, '0');
     policy.handleEvent({ type, data: { appName: 'Terminal', errorText: 'Synthetic screen error', appCategory: 'terminal', compositeScore: 0.9, ocrPreview: 'Synthetic screen content' }, timestamp: 1 });
     expect(typeof finish).toBe('function');
-    const before = [...priorities], desktop = f.calls.desktop, voice = f.calls.voice;
+    const before = [...priorities], desktop = f.calls.desktop;
     try {
       setScreenCaptureEnabledSource(() => false);
       finish('A synthetic solution long enough to announce.'); await Bun.sleep(0); await Bun.sleep(0);
-      expect({ type, priorities, desktop: f.calls.desktop, voice: f.calls.voice }).toEqual({ type, priorities: before, desktop, voice });
+      expect({ type, priorities, desktop: f.calls.desktop }).toEqual({ type, priorities: before, desktop });
     } finally { setScreenCaptureEnabledSource(null); }
   }
 });
@@ -340,18 +339,18 @@ test('an awareness event that arrives after awareness was turned off is dropped:
       policy.handleEvent(event(type)); await Bun.sleep(0);
     } finally { setScreenCaptureEnabledSource(null); }
     expect({ type, accepted, calls: f.calls, messages: f.messages, observed })
-      .toEqual({ type, accepted, calls: { research: 0, reactor: 0, coalescer: 0, voice: 0, desktop: 0, channels: 0 }, messages: [], observed: [] });
+      .toEqual({ type, accepted, calls: { research: 0, reactor: 0, coalescer: 0, desktop: 0, channels: 0 }, messages: [], observed: [] });
   }
 });
 
-test('legacy voice and channel delivery ask the switch at each sentence and retry', async () => {
+test('channel delivery asks the switch at each retry', async () => {
   const { setScreenCaptureEnabledSource } = await import('../actions/tools/desktop-guard');
   const checks: Array<() => boolean> = [];
   let urgent = 0;
   const keep = (options?: { shouldContinue?: () => boolean }) => { if (options?.shouldContinue) checks.push(options.shouldContinue); };
   for (const accepted of [0, 1]) {
     const f = fixture('0', accepted);
-    f.deps.sockets = { ...f.deps.sockets, broadcastProactiveVoice: async (_text: string, options?: { shouldContinue?: () => boolean }) => { keep(options); return 1; },
+    f.deps.sockets = { ...f.deps.sockets,
       // An urgent notification is also echoed to the channels (WebSocketService.broadcastNotification).
       broadcastNotification: (_text: string, priority: string, delivery?: { shouldContinue?: () => boolean }) => { if (priority === 'urgent') { urgent++; keep(delivery); } } };
     f.deps.channels = { ...f.deps.channels, broadcastToAll: async (_text: string, _send?: unknown, delivery?: { shouldContinue?: () => boolean }) => { keep(delivery); } };
@@ -361,10 +360,10 @@ test('legacy voice and channel delivery ask the switch at each sentence and retr
     await Bun.sleep(0); await Bun.sleep(0);
     if (accepted) await policy.deliverOpportunity(suggestion);
   }
-  // No clients: the suggestion goes to the channels, the researched fix is spoken and echoed;
-  // with clients: the suggestion and the researched fix are spoken and echoed, the opportunity spoken.
+  // No clients: the suggestion goes to the channels, the researched fix is echoed;
+  // with clients: the suggestion and the researched fix are echoed. Nothing is spoken.
   expect(urgent).toBe(3);
-  expect(checks).toHaveLength(8);
+  expect(checks).toHaveLength(4);
   expect(checks.every(check => check())).toBe(true);
   try {
     setScreenCaptureEnabledSource(() => false);

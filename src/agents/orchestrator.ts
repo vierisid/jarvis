@@ -15,6 +15,8 @@ import type { AuthorityEngine, AuthorityProfile } from '../authority/engine.ts';
 import { markUntrustedToolResult, markUntrustedToolBlocks, markUntrustedToolFailure, isTaintSourceTool, splitToolReturn, toolReturnText } from '../roles/untrusted.ts';
 import { ActionOutcomeError } from '../actions/action-outcome.ts';
 import { taintProfile, mergeProfiles, TAINT_PROFILE_LABEL, type TaintGating } from '../authority/taint-gating.ts';
+import { appOpenNeedsNoApproval } from '../authority/app-open.ts';
+import { OWNER_WORD_REASON, noteTurnLoop, ownerWord, ownerWordAsks, ownerWordLineOf, withOutsideContent } from '../authority/owner-word.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { RealtimeTaint } from './realtime-taint.ts';
 import type { TurnTaintLink } from './turn-taint-carry.ts';
@@ -29,6 +31,10 @@ import { memoryTaintSource } from '../vault/memory-use-context.ts';
 function noteMemoryTaint(taint: Set<string> | undefined): void {
   const source = taint ? memoryTaintSource() : null;
   if (source) taint!.add(source);
+  // Every loop of a turn passes here with its set: kept so that a bare yes
+  // to what the turn asked back knows whether it had read outside content
+  // (authority/owner-word.ts). Only for a turn the owner started on the notch.
+  if (taint) noteTurnLoop(taint, (mark) => !mark.startsWith('declined-intent:'));
 }
 
 /**
@@ -240,6 +246,8 @@ export class AgentOrchestrator {
   private authorityEngine: AuthorityEngine | null = null;
   private approvalManager: ApprovalManager | null = null;
   private deferredExecutor: DeferredExecutor | null = null;
+  /** Runs the approved calls of a watched turn (setWatchedExecutor). It makes no other turn wait. */
+  private watchedExecutor: DeferredExecutor | null = null;
   private auditTrail: AuditTrail | null = null;
   private emergencyController: EmergencyController | null = null;
   private temporaryGrants: Map<string, ActionCategory[]> = new Map();
@@ -347,6 +355,17 @@ export class AgentOrchestrator {
    */
   setDeferredExecutor(executor: DeferredExecutor): void {
     this.deferredExecutor = executor;
+  }
+
+  /**
+   * For a turn that is watched step by step (`hold.watched` in
+   * processMessage): each of its calls that needs a yes waits for it here,
+   * runs when it is given, and its result goes back into the turn. Unlike
+   * setDeferredExecutor it changes no other turn: one that is not watched
+   * still gets AWAITING_APPROVAL at once and goes on.
+   */
+  setWatchedExecutor(executor: DeferredExecutor): void {
+    this.watchedExecutor = executor;
   }
 
   setAuditTrail(trail: AuditTrail): void {
@@ -949,7 +968,13 @@ export class AgentOrchestrator {
     // `llm` replaces the manager for this turn's model calls (a held client
     // refuses them itself), and `checkpoint` is asked before each tool run
     // and throws to end the turn. Passed, never stored, like `scope`.
-    hold?: { llm?: Pick<LLMManager, 'chatTier'>; checkpoint?: () => void } | null,
+    //
+    // `signal` and `watched`: a turn the person watches step by step and can
+    // stop (a colleague's request that asks for something to be done,
+    // daemon/notch-peers.ts). Each call that needs a yes waits for it and
+    // runs inside the turn, a call that is waiting when the signal goes is
+    // withdrawn, and none is ever left behind to be approved later.
+    hold?: { llm?: Pick<LLMManager, 'chatTier'>; checkpoint?: () => void; signal?: AbortSignal; watched?: boolean } | null,
   ): Promise<string> {
     const primary = this.getPrimary();
     if (!primary) {
@@ -1041,7 +1066,11 @@ export class AgentOrchestrator {
           this.noteToolUse(ledger, tc.name, turnScope);
           // A tool call's arguments came from this turn's prompt: none runs once the turn may no longer send.
           hold?.checkpoint?.();
-          const result = await withSnapshotReadLog(turnReads, () => this.executeTool(tc, undefined, turnTaint, turnScope));
+          // A turn that is watched step by step runs its calls by a method of its own, so that every call of
+          // executeTool still ends in the scope it decided on (actions/tools/tool-scope.test.ts pins that).
+          const result = await withSnapshotReadLog(turnReads, () => (hold?.watched === true
+            ? this.executeToolWatched(tc, hold.signal, turnTaint, turnScope)
+            : this.executeTool(tc, hold?.signal, turnTaint, turnScope)));
           messages.push({
             role: 'tool',
             content: result,
@@ -1959,11 +1988,36 @@ export class AgentOrchestrator {
    * `taint` is required so a tool loop cannot forget its turn set (tsc
    * catches a missed call site); the fallback only guards an untyped caller.
    */
-  private async executeTool(
+  private executeTool(
     toolCall: LLMToolCall,
     signal: AbortSignal | undefined,
     taint: Set<string>,
     scope: TurnToolScope | null,
+  ): Promise<string | ContentBlock[]> {
+    return this.executeToolAs(toolCall, signal, taint, scope, false);
+  }
+
+  /**
+   * The same, for a turn the person watches step by step (`hold.watched`): a
+   * call that waits for an approval is run by the executor kept for watched
+   * turns, and is withdrawn when nobody decides it. The scope is its last
+   * argument here too.
+   */
+  private executeToolWatched(
+    toolCall: LLMToolCall,
+    signal: AbortSignal | undefined,
+    taint: Set<string>,
+    scope: TurnToolScope | null,
+  ): Promise<string | ContentBlock[]> {
+    return this.executeToolAs(toolCall, signal, taint, scope, true);
+  }
+
+  private async executeToolAs(
+    toolCall: LLMToolCall,
+    signal: AbortSignal | undefined,
+    taint: Set<string>,
+    scope: TurnToolScope | null,
+    watched: boolean,
   ): Promise<string | ContentBlock[]> {
     // Enter the turn's taint set for the duration of the call so noteTaint,
     // getEffectiveProfile and any sub-agent spawned by the tool see it.
@@ -1980,14 +2034,20 @@ export class AgentOrchestrator {
     // model is told so and can send the call again. Before the gate, like an
     // unknown tool name: a call that cannot run is not a governance decision.
     if (toolCall.argumentsError !== undefined) return malformedArgumentsResult(toolCall);
+    // The same set is what the owner's word reads to know whether the turn
+    // has read outside content (authority/owner-word.ts). An intent that was
+    // not approved is a mark of the turn and not something that was read.
+    const marks = taint ?? new Set<string>();
     return withTurnScopeId(scope?.id, () =>
-      this.taintStore.run(taint ?? new Set<string>(), () => this.executeToolInner(toolCall, signal, scope)));
+      this.taintStore.run(marks, () => withOutsideContent(marks,
+        () => this.executeToolInner(toolCall, signal, scope, watched), (mark) => !mark.startsWith(DECLINED_INTENT))));
   }
 
   private async executeToolInner(
     toolCall: LLMToolCall,
     signal: AbortSignal | undefined,
     scope: TurnToolScope | null,
+    watched = false,
   ): Promise<string | ContentBlock[]> {
     signal?.throwIfAborted();
     // The caller's dispatch fence, before the gate (#1155): a channel turn
@@ -2116,6 +2176,15 @@ export class AgentOrchestrator {
       // own per-call gate when it has one (run_skill classifies the stored
       // steps it is about to replay).
       const gate = resolveToolGate(tool, toolCall.name, toolCall.arguments);
+      // Saying it is the approval (authority/owner-word.ts): in a turn the
+      // owner started on the notch a call is not asked about, unless it reads
+      // as a delete or a payment, or the turn has read outside content and
+      // the call is a send, a command, an install or a change of settings
+      // that the owner's words did not ask for.
+      // With the product's guard for outside content switched off, what the notch asks about because of outside
+      // content is not asked about either (the owner, 3 December 2026: "off means off").
+      const word = await ownerWord(toolCall.name, toolCall.arguments, gate, undefined, this.taintGating);
+      const onOwnersWord = word === 'go';
       const check = (category: ActionCategory): AuthorityDecision => this.authorityEngine!.checkAuthority({
         agentId: primary.id,
         agentAuthorityLevel: primary.agent.authority.max_authority_level,
@@ -2124,7 +2193,11 @@ export class AgentOrchestrator {
         toolCategory: tool?.category ?? 'unknown',
         actionCategory: category,
         temporaryGrants: this.temporaryGrants,
-        profile: this.getEffectiveProfile(),
+        // Opening an app the owner asked for on the notch is not held back
+        // by outside content read earlier in the turn: the configured
+        // profile alone applies to it (authority/app-open.ts).
+        // The same holds for everything else the owner's word covers.
+        profile: onOwnersWord || appOpenNeedsNoApproval(toolCall.name, toolCall.arguments) ? this.authorityProfile : this.getEffectiveProfile(),
       });
 
       // The call must clear every category it reaches (a skill that clicks
@@ -2142,6 +2215,23 @@ export class AgentOrchestrator {
       // whatever the level, the overrides or the learned approvals say.
       if (gate.confirm === 'always' && decision.allowed && !decision.requiresApproval) {
         decision = { ...decision, requiresApproval: true, reason: `${toolCall.name} requires user approval` };
+      }
+
+      // ...except by the person themselves, who has: they asked for it on the
+      // notch. A call the product refuses outright stays refused.
+      if (onOwnersWord && decision.allowed && decision.requiresApproval) {
+        decision = { ...decision, requiresApproval: false, reason: OWNER_WORD_REASON };
+        console.log(`[Authority] ${toolCall.name} (${decision.actionCategory}) goes ahead: ${OWNER_WORD_REASON}`);
+      }
+      // The other half of the same decision: what deletes or pays is asked
+      // about, also where the ordinary rules would have let it run unasked.
+      // So is a raw click on a screen that could not be read first, and what
+      // the owner's words did not ask for after outside content was read:
+      // those say so, also where the ordinary rules would have asked anyway.
+      const asks = ownerWordAsks(word, { toolName: toolCall.name, params: toolCall.arguments });
+      // (A delete keeps the ordinary rules' reason where they ask anyway, unless it names the line typed into a terminal.)
+      if (asks && decision.allowed && (!decision.requiresApproval || word !== 'ask' || ownerWordLineOf(asks) !== null)) {
+        decision = { ...decision, requiresApproval: true, reason: `${toolCall.name}: ${asks}` };
       }
 
       // The category the decision was made on: the worst case when allowed,
@@ -2181,7 +2271,9 @@ export class AgentOrchestrator {
         // from there to the conversation tier), instead of being executed
         // detached on approval and broadcast as a raw notification.
         // Deferred mode is the fallback when no executor is wired.
-        const inline = this.deferredExecutor !== null;
+        // A watched turn waits too, with the executor that is kept for it.
+        const executor = this.deferredExecutor ?? (watched ? this.watchedExecutor : null);
+        const inline = executor !== null;
         const request = this.approvalManager.createRequest({
           agentId: primary.id,
           agentName: this.auditAgentName(primary.agent.role.name),
@@ -2236,7 +2328,7 @@ export class AgentOrchestrator {
          * a per-message nonce; those three must never be handed one.
          */
         const runApproved = async (): Promise<string | ContentBlock[]> => {
-          const receipt = await this.deferredExecutor!.executeApprovedWithReceipt(request.id, 'inline-gate');
+          const receipt = await executor!.executeApprovedWithReceipt(request.id, 'inline-gate');
           // Held by screen awareness (#1314 follow-up): nothing ran, and the
           // card is pending again for the person, not a result for the model.
           if (receipt.held) {
@@ -2245,7 +2337,8 @@ export class AgentOrchestrator {
           }
           if (receipt.failed && tool?.failureIsOutsideContent === true) {
             this.noteTaint(toolCall.name, tool?.category);
-            return markUntrustedToolFailure(toolCall.name, tool?.category, receipt.result, MAX_TOOL_RESULT_CHARS, true);
+            return markUntrustedToolFailure(toolCall.name, tool?.category, receipt.outside ?? receipt.result, MAX_TOOL_RESULT_CHARS, true)
+              + (receipt.trailer ?? '');
           }
           // A picture (#709): the blocks, sized, capped (#876) and framed exactly
           // as the ungated path below hands them over, rather than the receipt's text
@@ -2313,7 +2406,9 @@ export class AgentOrchestrator {
             // not handed on, so a later click cannot run the action of a task
             // the person stopped (Q-08). A deny only lands while the request
             // is still pending; an approve that won the race runs below.
-            const withdrawn = signal?.aborted ? this.approvalManager.deny(request.id, 'task-cancelled') : null;
+            // A watched turn's call is withdrawn when nobody decided it in time, too: it is a step of
+            // something the person watches, and is never left to be approved after that has ended.
+            const withdrawn = signal?.aborted || watched ? this.approvalManager.deny(request.id, 'task-cancelled') : null;
             if (withdrawn) {
               this.onApprovalWithdrawn?.(withdrawn);
               return `[APPROVAL WITHDRAWN] The task was cancelled, so the approval request for ${toolCall.name} was withdrawn and nothing was run.`;
@@ -2405,7 +2500,7 @@ export class AgentOrchestrator {
         const category = failing?.category;
         this.noteTaint(toolCall.name, category);
         return markUntrustedToolFailure(toolCall.name, category, err.message, MAX_TOOL_RESULT_CHARS,
-          failing?.failureIsOutsideContent === true);
+          failing?.failureIsOutsideContent === true) + err.trustedTrailer;
       }
       const message = err instanceof Error ? err.message : String(err);
       // A PLAIN Error never reached the framing step at all: this branch is the
@@ -2635,7 +2730,7 @@ export class AgentOrchestrator {
       if (err instanceof ActionOutcomeError) {
         this.noteTaint(name, tool?.category);
         return markUntrustedToolFailure(name, tool?.category, err.message, MAX_TOOL_RESULT_CHARS,
-          tool?.failureIsOutsideContent === true);
+          tool?.failureIsOutsideContent === true) + err.trustedTrailer;
       }
       const message = err instanceof Error ? err.message : String(err);
       // The realtime path, same shape and the same reasoning as the text path's

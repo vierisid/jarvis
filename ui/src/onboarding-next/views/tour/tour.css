@@ -36,7 +36,8 @@
 .on-tour__quiet { color: var(--on-tour-muted); background: transparent; }
 .on-tour__skip { justify-self: start; margin-inline-start: -12px; }
 .on-tour__quiet:hover:not([aria-disabled="true"]) { background: var(--on-tour-hover); color: var(--on-tour-text); }
-.on-tour__primary { background: var(--on-tour-button); color: var(--on-tour-button-text); }
+/* Pillow: the one main button is citron, its text citron ink. */
+.on-tour__primary { background: #D6FF5C; color: #1B2400; }
 .on-tour__primary:hover:not([aria-disabled="true"]) { opacity: .87; }
 .on-tour__card button:active:not([aria-disabled="true"]) { opacity: .7; }
 .on-tour__card button[aria-disabled="true"] { opacity: .45; cursor: default; }

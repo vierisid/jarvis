@@ -66,7 +66,7 @@ export function badgeLabel(value: number | undefined): string | null {
   return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value > 99 ? "99+" : String(value) : null;
 }
 export function connectionLabel(data: BriefNavigationData): string {
-  const subject = data.hosting === "hosted" ? "Hosted brain" : "Jarvis";
+  const subject = data.hosting === "hosted" ? "Hosted brain" : "Pillow";
   return data.connection === "connected" ? `${subject} connected` : data.connection === "reconnecting" ? `${subject} reconnecting`
     : data.connection === "offline" ? `${subject} offline` : "Connection status unavailable";
 }

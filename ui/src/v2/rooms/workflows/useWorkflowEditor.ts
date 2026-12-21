@@ -94,7 +94,7 @@ export interface FlowStepNode {
     /**
      * Schedule triggers: the zone a person picked for this step. The brain
      * uses `input.timezone` only while it equals this; otherwise the schedule
-     * runs in Jarvis's zone. Written by `withStepInput` (tree.ts).
+     * runs in Pillow's zone. Written by `withStepInput` (tree.ts).
      */
     chosenTimezone?: string;
     /**
@@ -210,7 +210,7 @@ export interface PieceCatalogActionOrTrigger {
   /**
    * Optional declared output for the action or trigger. Used by the
    * variable picker to surface field-level rows even before the step has
-   * been run. Actions populate `outputSample` (Jarvis extension to AP);
+   * been run. Actions populate `outputSample` (Pillow extension to AP);
    * triggers populate the upstream-native `sampleData`. The picker reads
    * either -- both carry the same kind of JSON shape.
    */
@@ -1710,7 +1710,7 @@ export function collectValidationGaps(steps: FlatStep[], catalog: PieceCatalogEn
       if (empty(cron)) add('cron_expression', 'Schedule: choose an execution time');
       else { try { if (typeof cron !== 'string') throw Error('Use a cron expression'); validateCronExpression(cron); }
         catch (error) { add('cron_expression', `Schedule: ${(error as Error).message}`); } }
-      // No zone means Jarvis's, and a zone nobody chose is not used, so neither
+      // No zone means Pillow's, and a zone nobody chose is not used, so neither
       // blocks; a zone a person chose must be real.
       const chosen = chosenScheduleZone(step.settings);
       if (chosen !== undefined) {

@@ -123,6 +123,8 @@ function parseWindowLine(line: string): WindowInfo | null {
       height: parseInt(parts[5]!, 10) || 0,
     },
     focused: parts[1] === '1',
+    // The line's class field is the process name (desktop.applescript windowLine).
+    ...(parts[6] ? { app: parts[6] } : {}),
   };
 }
 
@@ -157,6 +159,11 @@ export class MacAppController implements AppController {
     const info = parseWindowLine(line);
     if (!info) throw new Error(`Could not parse active window info: ${line.slice(0, 200)}`);
     return info;
+  }
+
+  async frontApp(): Promise<{ app: string; title: string } | null> {
+    const [app = '', title = ''] = (await this.runScript('front-app')).replace(/\r?\n$/, '').split('\t');
+    return app.trim() ? { app: app.trim(), title } : null;
   }
 
   async getWindowTree(_pid: number): Promise<UIElement[]> {

@@ -203,17 +203,6 @@ describe("the pebble's tab switch hears only its own sidecar's panels (#1026)", 
     await answer(anonymous, idSentTo(anonymous), true);
     expect(await pending).toBe('accepted');
   });
-
-  test('the pebble names its sidecar when it asks', () => {
-    const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
-    const start = src.indexOf('const tryHandleInPanelAction = async (');
-    const end = src.indexOf('tabSwitchReply(target.title, tabRaw, outcome)', start);
-    expect(start).toBeGreaterThan(0);
-    expect(end).toBeGreaterThan(start);
-    const body = src.slice(start, end);
-    const call = body.slice(body.indexOf('await wsService.requestRoomAction({'));
-    expect(call.slice(0, call.indexOf(');') + 2)).toContain('}, undefined, { sidecar: sidecarId });');
-  });
 });
 
 // #965: the dashboard's own voice paths (the classifier and the realtime nav
@@ -280,7 +269,7 @@ describe('dashboard voice room actions report what the room did (#965)', () => {
     const { svc } = setup();
     const gone = client();
     const t0 = Date.now();
-    expect(await svc.requestRoomAction({ room: 'settings', action: 'enable_tts' }, 60_000, { client: gone.ws as never }))
+    expect(await svc.requestRoomAction({ room: 'settings', action: 'enable_telegram' }, 60_000, { client: gone.ws as never }))
       .toBe('unreached');
     expect(Date.now() - t0).toBeLessThan(1000);
     expect(gone.sent).toEqual([]);
@@ -316,7 +305,7 @@ describe('dashboard voice room actions report what the room did (#965)', () => {
     // A side-effecting action is answered once its request has settled
     // (#1015), so a yes is the room saying it is done, not that it started.
     const cases = [
-      [true, 'Turning off text to speech. (Settings says it is done.)'],
+      [true, 'Disabling Telegram. (Settings says it is done.)'],
       [false, "Settings didn't accept that."],
       [null, "I sent that to Settings, but it didn't answer, so I can't tell whether it happened."],
     ] as const;
@@ -325,7 +314,7 @@ describe('dashboard voice room actions report what the room did (#965)', () => {
       shortWait(svc);
       if (accepted !== null) answerWhenSent(speaker, accepted);
       const reply = await internals.executeRealtimeNavTool(
-        'dashboard_room_action', { room: 'settings', action: 'disable_tts', args: {} }, speaker.ws, { taint: new RealtimeTaint() });
+        'dashboard_room_action', { room: 'settings', action: 'disable_telegram', args: {} }, speaker.ws, { taint: new RealtimeTaint() });
       expect(reply).toBe(said);
     }
   });
@@ -561,12 +550,12 @@ describe('dashboard voice room actions report what the room did (#965)', () => {
   test('a dashboard that disconnects while asked gets no_answer at once', async () => {
     const { svc, speaker } = setup();
     const t0 = Date.now();
-    const pending = svc.requestRoomAction({ room: 'settings', action: 'enable_tts' }, 60_000, { client: speaker.ws as never });
+    const pending = svc.requestRoomAction({ room: 'settings', action: 'enable_telegram' }, 60_000, { client: speaker.ws as never });
     (svc as unknown as { roomActionResults: { abandonAnswerer: (ws: unknown) => void } }).roomActionResults.abandonAnswerer(speaker.ws);
     expect(await pending).toBe('no_answer');
     expect(Date.now() - t0).toBeLessThan(1000);
     // Wired to the socket's disconnect: the handler does it.
-    const again = svc.requestRoomAction({ room: 'settings', action: 'enable_tts' }, 60_000, { client: speaker.ws as never });
+    const again = svc.requestRoomAction({ room: 'settings', action: 'enable_telegram' }, 60_000, { client: speaker.ws as never });
     (svc as unknown as { handleClientDisconnect: (ws: unknown) => void }).handleClientDisconnect(speaker.ws);
     expect(await again).toBe('no_answer');
     expect(Date.now() - t0).toBeLessThan(1000);
@@ -586,7 +575,7 @@ describe('dashboard voice room actions report what the room did (#965)', () => {
     let waited = -1;
     (svc as unknown as { requestRoomAction: (a: unknown, t: number) => Promise<string> }).requestRoomAction =
       async (_a, t) => { waited = t; return 'no_answer'; };
-    await internals.executeRealtimeNavTool('dashboard_room_action', { room: 'settings', action: 'enable_tts' }, speaker.ws, { taint: new RealtimeTaint() });
+    await internals.executeRealtimeNavTool('dashboard_room_action', { room: 'settings', action: 'enable_telegram' }, speaker.ws, { taint: new RealtimeTaint() });
     expect(waited).toBeGreaterThan(0);
     expect(waited).toBeLessThan(TOOL_RESULT_GRACE_MS);
   });
@@ -778,7 +767,7 @@ describe('a side-effecting room action runs on one dashboard only (#974)', () =>
     ['tasks', 'create_task', { title: 'Pay rent', when: 'tomorrow' }],
     ['agents', 'spawn_agent', { specialist: 'research', task: 'look' }],
     ['workspaces', 'create_project', { name: 'demo' }],
-    ['settings', 'enable_tts', {}],
+    ['settings', 'enable_telegram', {}],
   ] as const;
 
   test('the realtime tool sends a side-effecting action, and its navigation, to the speaker alone', async () => {

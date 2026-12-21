@@ -8,9 +8,10 @@
  * inline on the event.
  */
 
+import { captureMayBeKept } from './capture-guard.ts';
 import { AWARENESS_OFF_MESSAGE, awarenessHeldLlm, awarenessHistoryVisible } from './history-guard.ts';
 import type { Service, ServiceStatus } from '../daemon/services.ts';
-import type { JarvisConfig, AwarenessConfig } from '../config/types.ts';
+import { DEFAULT_CONFIG, type JarvisConfig, type AwarenessConfig } from '../config/types.ts';
 import type { LLMManager } from '../llm/manager.ts';
 import type { AwarenessEvent, LiveContext, DailyReport, Suggestion, SessionSummary, WeeklyReport, BehavioralInsight } from './types.ts';
 import type { SuggestionType, SuggestionRow } from './types.ts';
@@ -37,11 +38,33 @@ import {
 } from '../vault/awareness.ts';
 import { createObservation } from '../vault/observations.ts';
 import { getUpcoming } from '../vault/commitments.ts';
-import { generateId } from '../vault/schema.ts';
+import { generateId, getDb } from '../vault/schema.ts';
+import { VisionLedger } from './vision-ledger.ts';
+import type { Database } from 'bun:sqlite';
 import { pruneOpportunityObservations } from '../vault/opportunity-observations.ts';
 import { OpportunityDelivery, type DeliverOpportunity } from './opportunity-delivery.ts';
 import { screenIssueKey } from '../failures/interruptions.ts';
 import { isDesktopEnabled } from '../actions/tools/desktop-guard.ts';
+
+let visionLedgerFailureSaid = false;
+
+/**
+ * The vision calls kept in the database (AW1); none when it is not open yet
+ * (tests). Any other failure (the database busy at start, a full disk, read
+ * only) is said once: the cooldowns and the daily cap then live in memory
+ * only, and a restart can buy a look again (review 7 V7).
+ */
+export function visionLedger(db: () => Database = getDb): VisionLedger | null {
+  try { return new VisionLedger(db); } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/not initialized/i.test(msg) && !visionLedgerFailureSaid) {
+      visionLedgerFailureSaid = true;
+      console.error(`[Awareness] the vision call ledger could not be made (${msg}); vision cooldowns and the daily cap are kept in memory only until a restart.`);
+    }
+    return null;
+  }
+}
+
 export class AwarenessService implements Service {
   name = 'awareness';
   private _status: ServiceStatus = 'stopped';
@@ -93,7 +116,9 @@ export class AwarenessService implements Service {
     this.intelligence = new AwarenessIntelligence(
       awarenessHeldLlm(llm),
       cfg.cloud_vision_enabled ? cfg.cloud_vision_cooldown_ms : Infinity,
-      cfg.cloud_vision_enabled ? cfg.cloud_vision_ambient_cooldown_ms : Infinity
+      cfg.cloud_vision_enabled ? cfg.cloud_vision_ambient_cooldown_ms : Infinity,
+      visionLedger(),
+      cfg.cloud_vision_daily_cap ?? DEFAULT_CONFIG.awareness?.cloud_vision_daily_cap ?? Infinity,
     );
     this.suggestionEngine = new SuggestionEngine(cfg.suggestion_rate_limit_ms, {
       googleAuth: googleAuth ?? null,
@@ -288,6 +313,9 @@ export class AwarenessService implements Service {
     // desktop.enabled: false covers the desktop observers too (#905): what
     // the sidecar captures is dropped unread, as with awareness off.
     if (!isDesktopEnabled()) return;
+    // Not kept while that machine looks away, never watches this app, or
+    // Jarvis is asleep (awareness/capture-guard.ts).
+    if (!captureMayBeKept(sidecarId, event)) return;
 
     try {
       switch (event.event_type) {
@@ -319,6 +347,12 @@ export class AwarenessService implements Service {
 
   private async handleScreenCapture(sidecarId: string, event: SidecarEvent): Promise<void> {
     const payload = event.payload as Record<string, unknown>;
+    // Jarvis itself in front: no picture, only this mark. Its time is paused
+    // (ContextTracker.pauseFor), not an app, a session change or idle.
+    if (payload.own_front === true) {
+      this.contextTracker.pauseFor(event.timestamp, sidecarId);
+      return;
+    }
     const pixelChangePct = (payload.pixel_change_pct as number) ?? 0;
     const captureId = String(payload.capture_id ?? generateId());
     const imagePath = String(payload.image_path ?? '');
@@ -505,16 +539,18 @@ export class AwarenessService implements Service {
               context,
               String(struggleEvent.data.appCategory ?? 'general'),
               (struggleEvent.data.signals as Array<{ name: string; score: number; detail: string }>) ?? [],
-              String(struggleEvent.data.ocrPreview ?? context.ocrText.slice(0, 500))
+              String(struggleEvent.data.ocrPreview ?? context.ocrText.slice(0, 500)),
+              escalation.token,
             );
           } else if (escalation.kind === 'delta') {
             cloudAnalysis = await this.intelligence.analyzeDelta(
               base64,
               context,
-              previousContext
+              previousContext,
+              escalation.token,
             );
           } else {
-            cloudAnalysis = await this.intelligence.analyzeGeneral(base64, context);
+            cloudAnalysis = await this.intelligence.analyzeGeneral(base64, context, escalation.token);
           }
         }
       }

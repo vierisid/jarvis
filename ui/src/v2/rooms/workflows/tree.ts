@@ -194,7 +194,7 @@ export function nextStepName(root: FlowStepNode): string {
  * A step's settings with one input key set. Picking a schedule trigger's
  * `timezone` here is a person choosing it, so it is recorded in
  * `settings.chosenTimezone`: the brain uses a schedule's own zone only when
- * that record matches it, and a pre-filled default otherwise means Jarvis's
+ * that record matches it, and a pre-filled default otherwise means Pillow's
  * zone (src/workflows/runner/triggers/schedule-zone.ts).
  */
 export function withStepInput(

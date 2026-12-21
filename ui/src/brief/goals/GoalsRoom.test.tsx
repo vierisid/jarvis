@@ -116,7 +116,7 @@ test("approved path, shared segments, and absence of removed headings", async ()
   for (const removed of [
     "Archive",
     "Wednesday",
-    "Tell Jarvis",
+    "Tell Pillow",
     "Test workflow",
   ])
     expect(host.textContent).not.toContain(removed);

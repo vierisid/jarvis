@@ -79,14 +79,96 @@ export interface HostedBillingPayment {
   currency: string;
   paidAt: string;
   invoiceNumber: string | null;
-  /** https only; opened in the system browser. */
+  /**
+   * Stripe's own links, https only. They EXPIRE about 30 days after the charge
+   * (control plane: docs/BILLING.md "Invoice links expire"), so nothing opens
+   * them: `invoiceLinks` is what the Invoice and PDF buttons open. Kept because
+   * the wire shape is pinned, and because their presence marks an invoice.
+   */
   invoiceUrl: string | null;
   invoicePdfUrl: string | null;
+  /**
+   * The account page's deep links to this payment's invoice and its PDF, which
+   * fetch a fresh link each time (see `invoiceLink`). Set by `withInvoiceLinks`
+   * for an invoice, null for anything else (a refund, a plain payment); absent
+   * straight out of the parser.
+   */
+  invoiceLinks?: InvoiceLinks | null;
+}
+
+/**
+ * An AppSumo lifetime plan (control plane: docs/APPSUMO.md "Brain", docs/BILLING.md
+ * summary). Never the license key. `tier` and `changePlanUrl` are null when the
+ * plan has ended (`active: false`); `changePlanUrl` is AppSumo's own page, https
+ * only.
+ */
+export interface HostedBillingLifetime {
+  active: boolean;
+  tier: number | null;
+  changePlanUrl: string | null;
+}
+
+/**
+ * Which base is in use when a lifetime plan and Stripe meet (control plane:
+ * docs/BILLING.md "Wire contract", `coexistence`; docs/APPSUMO.md "Lifetime
+ * plan beside Stripe"). Stripe wins the base; add-ons always stack. Never
+ * stored there either: recomputed from the live subscriptions on every read.
+ */
+export interface HostedBillingCoexistence {
+  /** Where the base in use comes from; `none` = not entitled. null when unrecognised. */
+  base: 'stripe' | 'lifetime' | 'none' | null;
+  /** The live lifetime plan: `in_use`, or `on_hold` while a Stripe base is in use. */
+  lifetime: { tier: number | null; state: 'in_use' | 'on_hold' } | null;
+  /** The newest live Stripe subscription holding a base, or null. */
+  stripeBaseRenewal: HostedBillingStripeBaseRenewal | null;
+  /** A live Stripe subscription holds add-ons (stacked on the base in use, or stranded). */
+  stripeAddOns: boolean;
+  /** Live Stripe add-ons with no base: not entitled ("add-ons need a hosting plan"). */
+  stranded: boolean;
+}
+
+export interface HostedBillingStripeBaseRenewal {
+  status: string;
+  /** Active or trialing with no cancel scheduled. */
+  renews: boolean;
+  cancelAtPeriodEnd: boolean;
+  cancelAt: string | null;
+  currentPeriodEnd: string | null;
+  /** When it stops being the base (the date a lifetime plan on hold takes over); null while it renews. */
+  endsAt: string | null;
+  /** Its hosting plan; null for a legacy subscription with no items. */
+  base: HostedBillingPlan | null;
+  /** Add-ons on this SAME subscription. */
+  addOns: Array<{ key: string; name: string }>;
+  /** Stopping its renewal ends those add-ons too. */
+  addOnsAlsoEnd: boolean;
 }
 
 export interface HostedBillingSummary {
   account: { email: string };
+  /** The pinned shape (F-24): a lifetime plan is described by `lifetime` beside it. */
   subscription: HostedBillingSubscription | null;
+  /**
+   * Set for an AppSumo lifetime plan, null otherwise, and null from a control
+   * plane that predates the field (2026-12-15), which reads as a Stripe plan.
+   */
+  lifetime: HostedBillingLifetime | null;
+  /**
+   * A Stripe subscription the portal can act on exists (active, trialing or
+   * past_due). Stripe actions are offered when `lifetime === null ||
+   * stripeManageable`. False when absent, which with `lifetime` absent too
+   * still offers them, as before the field existed.
+   */
+  stripeManageable: boolean;
+  /**
+   * A live Stripe subscription holds a BASE (a hosting plan), so a lifetime plan
+   * beside it is on hold. False for Stripe add-ons stacked on a lifetime plan.
+   * null from a control plane that predates it (2026-12-16): the UI then keeps
+   * the rule it had before, which `stripeManageable` alone decides.
+   */
+  stripeBase: boolean | null;
+  /** The coexistence detail, null when absent (older control plane) or unreadable. */
+  coexistence: HostedBillingCoexistence | null;
   plans: HostedBillingPlan[];
   upcomingInvoice: HostedBillingUpcomingInvoice | null;
   /** null = the control plane could not read the card processor right now. */
@@ -160,6 +242,60 @@ export function billingLinks(pageUrl: string): BillingLinks {
   };
 }
 
+/** What `?kind=` asks the account page for: the hosted invoice page, or its PDF. */
+export type InvoiceKind = 'hosted' | 'pdf';
+
+export interface InvoiceLinks {
+  hosted: string;
+  pdf: string;
+}
+
+/**
+ * The account page's read-only deep link to one payment's invoice:
+ * `<page_url>?invoice=<payment id>&kind=hosted|pdf` (control plane:
+ * docs/BILLING.md "Changes: deep links into the portal"). The page checks the
+ * payment is the signed-in user's, fetches a fresh link from the card
+ * processor and replaces itself with it, or says there is none. Stripe's stored
+ * links expire about a month after each charge, so this is the only invoice
+ * link that keeps working. Keeps the page's own query, like `billingLinks`.
+ */
+export function invoiceLink(pageUrl: string, paymentId: string, kind: InvoiceKind): string {
+  const u = new URL(pageUrl);
+  u.searchParams.set('invoice', paymentId);
+  u.searchParams.set('kind', kind);
+  return u.toString();
+}
+
+/**
+ * A payment that has an invoice to open: it carries an invoice number or either
+ * stored link, and it is not a refund (gross below zero), which reverses an
+ * invoice and has none of its own. The id must be uuid-shaped: the account page
+ * ignores any other `invoice=` (hosting apps/dashboard/src/billing-action.ts
+ * invoiceRequestFrom), so a button for one would land on the plain billing page
+ * with no word why. That also rules out the parser's stand-in key for a payment
+ * the control plane sent no id for.
+ */
+const PAYMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isInvoicePayment(p: HostedBillingPayment): boolean {
+  if (!PAYMENT_ID.test(p.id)) return false;
+  if (p.amountCents + p.taxCents < 0) return false;
+  return p.invoiceNumber !== null || p.invoiceUrl !== null || p.invoicePdfUrl !== null;
+}
+
+/** The summary with each payment's `invoiceLinks` set: the deep links for an invoice, null otherwise. */
+export function withInvoiceLinks(summary: HostedBillingSummary, pageUrl: string): HostedBillingSummary {
+  return {
+    ...summary,
+    payments: summary.payments.map((p) => ({
+      ...p,
+      invoiceLinks: isInvoicePayment(p)
+        ? { hosted: invoiceLink(pageUrl, p.id, 'hosted'), pdf: invoiceLink(pageUrl, p.id, 'pdf') }
+        : null,
+    })),
+  };
+}
+
 // ── Parsing ─────────────────────────────────────────────────────────────────
 //
 // Validated, not trusted: a field we do not recognise must read as absent rather
@@ -204,6 +340,71 @@ function parseSubscription(v: unknown): HostedBillingSubscription | null {
     cancelAt: date(v.cancelAt),
     graceUntil: date(v.graceUntil),
     startedAt: date(v.startedAt),
+  };
+}
+
+function parseLifetime(v: unknown): HostedBillingLifetime | null {
+  if (!isObj(v) || typeof v.active !== 'boolean') return null;
+  // Only a live plan has a tier and a change-plan page; the contract says so,
+  // and an ended plan must not offer a way to change it.
+  if (!v.active) return { active: false, tier: null, changePlanUrl: null };
+  const tier = num(v.tier);
+  return {
+    active: true,
+    tier: tier !== null && Number.isInteger(tier) ? tier : null,
+    changePlanUrl: httpsOrNull(v.changePlanUrl),
+  };
+}
+
+const COEXIST_BASES = ['stripe', 'lifetime', 'none'] as const;
+const LIFETIME_STATES = ['in_use', 'on_hold'] as const;
+
+function parseStripeBaseRenewal(v: unknown): HostedBillingStripeBaseRenewal | null {
+  // `renews` is what every banner turns on: without it there is nothing to say.
+  if (!isObj(v) || typeof v.renews !== 'boolean') return null;
+  const addOns = Array.isArray(v.addOns)
+    ? v.addOns.flatMap((a): Array<{ key: string; name: string }> =>
+        isObj(a) && typeof a.name === 'string' && a.name.trim()
+          ? [{ key: typeof a.key === 'string' ? a.key : '', name: a.name }]
+          : [],
+      )
+    : [];
+  // The plan the banners name: a nameless one reads as none (the Brief reader's rule too).
+  const base = parsePlan(v.base);
+  return {
+    status: typeof v.status === 'string' ? v.status : '',
+    renews: v.renews,
+    cancelAtPeriodEnd: v.cancelAtPeriodEnd === true,
+    cancelAt: date(v.cancelAt),
+    currentPeriodEnd: date(v.currentPeriodEnd),
+    endsAt: v.renews ? null : date(v.endsAt),
+    base: base && base.name.trim() ? { ...base, quantity: base.quantity >= 1 ? base.quantity : 1 } : null,
+    addOns,
+    // Only add-ons we can name can be said to end.
+    addOnsAlsoEnd: v.addOnsAlsoEnd === true && addOns.length > 0,
+  };
+}
+
+/**
+ * Each part on its own: a malformed part reads as absent and the rest stays,
+ * and the summary never fails over it (it is additive, display-only).
+ */
+function parseCoexistence(v: unknown): HostedBillingCoexistence | null {
+  if (!isObj(v)) return null;
+  const life = v.lifetime;
+  const tier = isObj(life) ? num(life.tier) : null;
+  return {
+    base: COEXIST_BASES.find((b) => b === v.base) ?? null,
+    lifetime:
+      isObj(life) && LIFETIME_STATES.some((st) => st === life.state)
+        ? {
+            tier: tier !== null && Number.isInteger(tier) ? tier : null,
+            state: life.state as 'in_use' | 'on_hold',
+          }
+        : null,
+    stripeBaseRenewal: parseStripeBaseRenewal(v.stripeBaseRenewal),
+    stripeAddOns: v.stripeAddOns === true,
+    stranded: v.stranded === true,
   };
 }
 
@@ -256,6 +457,10 @@ export function parseHostedBillingSummary(raw: unknown): HostedBillingSummary | 
   return {
     account: { email: isObj(raw.account) && typeof raw.account.email === 'string' ? raw.account.email : '' },
     subscription: parseSubscription(raw.subscription),
+    lifetime: parseLifetime(raw.lifetime),
+    stripeManageable: raw.stripeManageable === true,
+    stripeBase: typeof raw.stripeBase === 'boolean' ? raw.stripeBase : null,
+    coexistence: parseCoexistence(raw.coexistence),
     plans: compact(raw.plans, parsePlan),
     upcomingInvoice: parseUpcoming(raw.upcomingInvoice),
     paymentMethods: raw.paymentMethods == null ? null : compact(raw.paymentMethods, parsePaymentMethod),

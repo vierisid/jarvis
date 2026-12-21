@@ -1,7 +1,7 @@
 import { CONNECTION_PROVIDER_NAMES, connectionProviderForPiece, isConnectionProvider, type ConnectionProvider } from '../../../../../src/integrations/connection-providers';
 import { ManagedConnectionRow, type RowState } from '../../integrations/ManagedConnectionRow';
 /**
- * Connections panel: list `app_connection` rows + registered Jarvis sources,
+ * Connections panel: list `app_connection` rows + registered Pillow sources,
  * add / delete connections. Renders inline below the workflows list when the
  * "Connections" tab is active.
  *
@@ -506,7 +506,7 @@ const GOOGLE_WRITE_PIECES: Record<string, string> = {
 
 /**
  * An OAuth piece reached from a setup action that has no browser connection in
- * Jarvis (hosted providers get ManagedConnectionRow instead). This form only
+ * Pillow (hosted providers get ManagedConnectionRow instead). This form only
  * stores pasted credentials; there is no universal piece OAuth broker. Only
  * Google is connected from Settings > Integrations, and that grant is
  * read-only Gmail and Calendar on hosted and self-hosted alike.
@@ -520,8 +520,8 @@ export function OAuthSetupGuide({ pieceName, onAdministratorSetup, onOpenIntegra
       ? <p>Connect Google in Settings, under Integrations. That connection grants read-only Gmail and Calendar access, so {googleRead} steps that send, change or delete need an administrator credential instead.</p>
       : googleWrite
         ? <p>The Google connection in Settings grants read-only Gmail and Calendar access. It cannot authorize {sheets ? 'writing to Google Sheets' : 'Google Drive'}.</p>
-        : <p>This connector has no browser sign-in in Jarvis. Installing a connector does not connect an account.</p>}
-    {googleRead ? null : <p>Keep your workflow as a draft. Whoever administers this Jarvis can save an authorized credential for this connector here; then refresh and select it.</p>}
+        : <p>This connector has no browser sign-in in Pillow. Installing a connector does not connect an account.</p>}
+    {googleRead ? null : <p>Keep your workflow as a draft. Whoever administers this Pillow can save an authorized credential for this connector here; then refresh and select it.</p>}
     {sheets ? <p>For spreadsheet writes, that credential needs a Google OAuth grant with Sheets write access and access to the destination spreadsheet. A Gmail or Calendar grant is not sufficient.</p> : null}
     <div className="wf-conn__form-actions">
       {googleRead ? <Button variant="primary" size="sm" onClick={onOpenIntegrations}>Open Integrations</Button> : null}

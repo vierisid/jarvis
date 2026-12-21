@@ -10,14 +10,14 @@ import './getting-started.css';
 
 const steps: Record<GettingStartedId, { title: string; detail: string; room: BriefRoute['room'] }> = {
   goal: { title: 'Review your goal and key results', detail: 'Check that the plan reflects what you want to achieve.', room: 'goals' },
-  authority: { title: 'Choose your default authority level', detail: 'Decide how much Jarvis can do. Keeping it low is a valid choice.', room: 'authority' },
+  authority: { title: 'Choose your default authority level', detail: 'Decide how much Pillow can do. Keeping it low is a valid choice.', room: 'authority' },
   'governed-actions': { title: 'Choose which actions need approval', detail: 'Review Governed actions, including messages, files and purchases.', room: 'authority' },
   connections: { title: 'Check your connected workspace', detail: 'Review your device and connect only the services you need.', room: 'connected-workspace' },
   profile: { title: 'Make your profile yours', detail: 'Review the interview notes and add any missing preferences.', room: 'profile' },
-  memory: { title: 'Explore what Jarvis remembers', detail: 'Review saved context. Correct or forget anything that is wrong.', room: 'memory' },
+  memory: { title: 'Explore what Pillow remembers', detail: 'Review saved context. Correct or forget anything that is wrong.', room: 'memory' },
   workflow: { title: 'Review your first workflow', detail: 'Check its steps and connections, or create one if you skipped it.', room: 'all-workflows' },
   approvals: { title: 'Find where decisions wait for you', detail: 'Open Needs you to see where you review and approve work.', room: 'needs-you' },
-  opportunities: { title: 'Discover your opportunities', detail: 'See where Jarvis brings routines worth turning into workflows.', room: 'opportunities' },
+  opportunities: { title: 'Discover your opportunities', detail: 'See where Pillow brings routines worth turning into workflows.', room: 'opportunities' },
   preferences: { title: 'Set your dashboard preferences', detail: 'Choose your appearance and review the available voice settings.', room: 'settings' },
 };
 
@@ -105,7 +105,7 @@ export function GettingStarted({ journey, navigate, goalId, compact = false, wai
   const count = state?.completed.length ?? 0;
   const id = GETTING_STARTED_IDS.find(id => !state?.completed.includes(id));
   const open = () => { if (id && journey.start(id)) navigate({ room: steps[id].room, selection: id === 'goal' && goalId ? { goalId } : {} }); };
-  if (state && (state.hidden || compact && !expanded) && !error) return <div className="brief-setup-resume"><BriefButton variant="text" icon={<ArrowRight size={16} />} disabled={busy} onClick={() => { if (state.hidden) void journey.save({ hidden: false }); setExpanded(true); }}>Continue setting up Jarvis · {count}/10</BriefButton></div>;
+  if (state && (state.hidden || compact && !expanded) && !error) return <div className="brief-setup-resume"><BriefButton variant="text" icon={<ArrowRight size={16} />} disabled={busy} onClick={() => { if (state.hidden) void journey.save({ hidden: false }); setExpanded(true); }}>Continue setting up Pillow · {count}/10</BriefButton></div>;
   return <div className="brief-setup-sequence">
     {!state ? <section className="brief-today-decision brief-today-decision--fallback" aria-busy={!error || undefined}><h2 className="brief-type-hero-heading">{error ? 'Setup actions unavailable.' : 'Loading your next setup action…'}</h2></section>
       : id ? <SetupPaper key={id} id={id} count={count} disabled={busy || !!error} open={open} />
@@ -126,12 +126,12 @@ const guidance: Record<GettingStartedId, string> = {
   goal: 'Open your objective, read its key results and follow the milestones that lead to it.',
   authority: 'Review the default level and what it permits. Choose the amount of control that feels right for you.',
   'governed-actions': 'Find Governed actions. Check the approval rules for sending messages, changing files and spending money.',
-  connections: 'Check which devices are online and which services Jarvis can reach. Add a connection only when you need it.',
+  connections: 'Check which devices are online and which services Pillow can reach. Add a connection only when you need it.',
   profile: 'Read the context saved from your interview. Edit your preferences and save any corrections.',
-  memory: 'Browse the context Jarvis has saved. Open an item to inspect its source or correct it.',
+  memory: 'Browse the context Pillow has saved. Open an item to inspect its source or correct it.',
   workflow: 'Open your workflow in the library and review its steps. It can stay a draft while you make it yours.',
   approvals: 'This is where work waits for your decision. An empty queue means there is nothing to approve yet.',
-  opportunities: 'Jarvis brings useful routines here for your review. You decide which ones should become workflows.',
+  opportunities: 'Pillow brings useful routines here for your review. You decide which ones should become workflows.',
   preferences: 'Choose light or dark appearance and review the voice options available to your workspace.',
 };
 function SetupPaper({ id, count, disabled, open }: { id: GettingStartedId; count: number; disabled: boolean; open(): void }) {

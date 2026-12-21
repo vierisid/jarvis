@@ -1,7 +1,13 @@
-/** Real daemon and sidecar acceptance. No fixtures or model substitutions. */
+/**
+ * Real daemon and sidecar acceptance. No fixtures, and no model is substituted
+ * by this script. One exception exists and is opt-in: with the notch's dev gate
+ * open and no model set up, a script can be loaded into a stand-in model
+ * (src/llm/scripted.ts). The brain says so in its log when that happens.
+ */
 import { mkdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve, join } from 'node:path';
+import { devEnv } from './dev-env.ts';
 
 const args = process.argv.slice(2);
 if (args.includes('--help')) {
@@ -23,20 +29,15 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Use a p
 const home = join(root, 'home'), data = join(root, 'data'), tmp = join(root, 'tmp');
 for (const path of [home, data, tmp]) mkdirSync(path, { recursive: true, mode: 0o700 });
 // Do not inherit credentials or an existing hosted instance's environment.
-const env: Record<string, string> = { PATH: process.env.PATH ?? '', HOME: home, TMPDIR: tmp,
-  LANG: process.env.LANG ?? 'C.UTF-8', JARVIS_HOME: data, JARVIS_SECRETS_DIR: data,
-  JARVIS_PORT: String(port), JARVIS_PUBLIC_URL: `http://localhost:${port}`, JARVIS_LOCAL_INTEGRATION: '1' };
-for (const key of ['TZ', 'SystemRoot', 'SYSTEMROOT', 'WSL_INTEROP', 'WSL_DISTRO_NAME']) if (process.env[key]) env[key] = process.env[key]!;
-for (const key of [
-  'NAVIGATION_COMPATIBILITY', 'RECONCILIATION', 'ONBOARDING', 'CONVERSATIONS', 'CHAT_TRANSPORT', 'CHAT_STATE',
-  'CHAT_ATTACHMENTS', 'CHAT_PROGRESS', 'WORKFLOW_COMPOSITION', 'COMPOSITION_INGREDIENTS', 'PREPARED_OPPORTUNITIES',
-  'OPPORTUNITY_ACTIVATION', 'QUIET_AWARENESS', 'DECISIONS', 'DECISION_EDITS', 'RECOMMENDATIONS', 'GOAL_MEASUREMENTS',
-  'OUTCOMES', 'MEMORY_STREAM', 'MEMORY_USAGE', 'MEMORY_FORGET', 'WORKFLOW_REMOVAL', 'WORKFLOW_CONTEXT', 'CONNECTIONS', 'PROFILE_SETTINGS',
-]) env[`JARVIS_BRIEF_${key}`] = '1';
+const env = devEnv(process.env, { home, data, tmp }, port);
 const enroll = args.includes('--enroll');
 const command = enroll ? [process.execPath, '--no-env-file', 'run', 'bin/jarvis.ts', 'enroll', option('--enroll', '')]
   : [process.execPath, '--no-env-file', 'run', 'bin/jarvis.ts', 'start', '--no-open'];
 console.error(`Jarvis development data: ${root}\nBrain: http://localhost:${port}\n${enroll ? 'Enrollment uses this same isolated vault.' : 'Enroll from a second terminal using the same --data-dir and --port, plus --enroll "local-acceptance".'}`);
 const child = Bun.spawn(command, { cwd: resolve(import.meta.dir, '../..'), env, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => child.kill(signal));
+// A closed terminal hangs this launcher up. The daemon does not end on a
+// hang-up, so it outlived the launcher, kept the port, and had no terminal
+// left to stop it from. It is told to stop as it is on Ctrl-C.
+process.on('SIGHUP', () => child.kill('SIGTERM'));
 process.exit(await child.exited);

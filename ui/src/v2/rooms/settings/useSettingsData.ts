@@ -49,7 +49,7 @@ export const LLM_PROVIDER_KIND_LABELS: Record<LLMProviderKind, string> = {
   openai_compatible: "OpenAI-compatible",
   litellm: "LiteLLM",
   omniroute: "OmniRoute",
-  usejarvis_ai: "Usejarvis AI",
+  usejarvis_ai: "Pillow AI",
 };
 
 /**
@@ -237,7 +237,7 @@ export interface ChannelConfig {
 
 export interface STTConfig {
   provider: string;
-  /** True on hosted installs: the "Usejarvis AI (included)" option applies. */
+  /** True on hosted installs: the "Pillow AI (included)" option applies. */
   usejarvis_available?: boolean;
   /** ISO-639-1 hint for the Whisper-shaped providers; '' = auto-detect. */
   language?: string;
@@ -251,7 +251,7 @@ export interface STTConfig {
 export interface TTSConfig {
   enabled: boolean;
   provider: string;
-  /** True on hosted installs: the "Usejarvis AI (included)" option applies. */
+  /** True on hosted installs: the "Pillow AI (included)" option applies. */
   usejarvis_available?: boolean;
   /** Microsoft refused this install's last Edge TTS request (region not served). */
   edge_unavailable?: boolean;
@@ -377,7 +377,7 @@ export interface GoogleStatus {
   /** The scopes the grant holds, short names ("gmail.readonly"). */
   scopes: string[];
   /**
-   * #957: Jarvis's Google connection may send mail: the grant holds gmail.send
+   * #957: Pillow's Google connection may send mail: the grant holds gmail.send
    * and, hosted, the system config allows it. Every send still asks first.
    */
   can_send?: boolean;

@@ -16,7 +16,8 @@ import { closeDb, getDb, initDatabase } from '../vault/schema.ts';
 import { getMessages, getRecentConversation } from '../vault/conversations.ts';
 import { LLMManager } from '../llm/manager.ts';
 import type { LLMMessage, LLMOptions, LLMProvider, LLMResponse, LLMStreamEvent } from '../llm/provider.ts';
-import { ConvOrchestrator, PEBBLE_VOICE_ROUTING_NOTE, SITE_CHAT_ROUTING_NOTE } from '../agents/conv/conv-orchestrator.ts';
+import { ConvOrchestrator, OWNER_DIRECT_ROUTING_NOTE, OWNER_SHOWN_ROUTING_NOTE, PEBBLE_VOICE_ROUTING_NOTE, SITE_CHAT_ROUTING_NOTE } from '../agents/conv/conv-orchestrator.ts';
+import { inTurnOf } from '../authority/standing-fixture.ts';
 import { TaskDispatcher } from '../agents/conv/task-dispatcher.ts';
 import { TaskRegistry } from '../agents/conv/task-registry.ts';
 import { AgentService } from './agent-service.ts';
@@ -244,47 +245,43 @@ describe('#927: Pebble turns are kept as a conversation', () => {
   });
 });
 
-describe('#927: the Pebble response cycle stores what it finished', () => {
-  // index.ts's response cycle is one closure inside the daemon's startup, so
-  // its wiring is pinned from source, as pebble-confirmation.test.ts does.
-  // Whitespace-tolerant, so a reformat does not break the pin while a changed
-  // condition or argument still does.
-  const src = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
-  const start = src.indexOf('const runResponseCycleTurn = async (');
-  const end = src.indexOf('audioSessions.onComplete(', start);
-  const cycle = src.slice(start, end);
-  const RECORD = /if\s*\(\s*!streamFailed\s*&&\s*!ctrl\.cancelled\s*\)\s*agentService\.recordPebbleExchange\(\s*opts\?\.historyText\s*\?\?\s*userText\s*,\s*fullText\s*,?\s*\)/;
+describe('the router hears that a turn from the notch is authorised by the owner\'s asking', () => {
+  beforeEach(() => { initDatabase(':memory:'); });
+  afterEach(() => { closeDb(); });
 
-  test('the cycle is where the pin looks', () => {
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    expect(cycle).toMatch(/agentService\.streamMessage\(\s*userText\s*,\s*PEBBLE_CHANNEL\s*,/);
+  /** One turn through the agent, as the turn store hands it over. */
+  async function scoped(agent: AgentService, requestId: string, origin: 'typed' | 'spoken' | 'shown' | null = null): Promise<void> {
+    const input = { conversationId: 'c', turnId: 't', requestId, text: 'open chrome', history: [], contextKey: 'k', signal: new AbortController().signal };
+    // As the turn store runs it: inside the turn's context, with the standing the notch gave it, if any.
+    await inTurnOf(origin, async () => {
+      const { stream } = agent.streamMessage(input.text, 'websocket', undefined, null, input.contextKey, input);
+      for await (const _ of stream) { /* drain */ }
+    }, { requestId });
+  }
+
+  test('a turn started on the notch gives the router the fixed note; a dashboard turn does not', async () => {
+    const notch = convAgent();
+    await scoped(notch.agent, 'notch-spoken-1', 'spoken');
+    expect(systemText(routerCall(notch.provider))).toContain(OWNER_DIRECT_ROUTING_NOTE);
+    expect(systemText(routerCall(notch.provider))).not.toContain(OWNER_SHOWN_ROUTING_NOTE);
+    const dashboard = convAgent();
+    await scoped(dashboard.agent, '5b0c7c1e-0000-4000-8000-000000000000');
+    expect(systemText(routerCall(dashboard.provider))).not.toContain(OWNER_DIRECT_ROUTING_NOTE);
   });
 
-  test('a finished, unfailed, undismissed turn is stored, through the agent, before the turn hands off', () => {
-    const m = RECORD.exec(cycle);
-    expect(m).not.toBeNull();
-    const call = m!.index;
-    // Exactly one store in the cycle, and no direct (mode-blind) one.
-    expect(cycle.match(/recordPebbleExchange\(/g)?.length).toBe(1);
-    // After the stream loop has drained, not inside it.
-    expect(call).toBeGreaterThan(cycle.search(/for\s+await\s*\(\s*const\s+event\s+of\s+stream\s*\)/));
-    expect(call).toBeLessThan(cycle.search(/void\s+onComplete\(\s*fullText\s*\)/));
+  test('a turn that only names its id the way the notch does is told nothing', async () => {
+    const named = convAgent();
+    await scoped(named.agent, 'notch-spoken-1');
+    expect(systemText(routerCall(named.provider))).not.toContain(OWNER_DIRECT_ROUTING_NOTE);
+    expect(systemText(routerCall(named.provider))).not.toContain(OWNER_SHOWN_ROUTING_NOTE);
   });
 
-  test('a region-capture turn is stored as what the user said, not the image framing', () => {
-    const regionCall = src.search(/await\s+runResponseCycle\(\s*sidecarId\s*,\s*promptText\s*,\s*ctrl\s*,\s*\{/);
-    expect(regionCall).toBeGreaterThan(-1);
-    const args = src.slice(regionCall, src.indexOf('});', regionCall));
-    expect(args).toMatch(/historyText\s*:\s*userText\b/);
-    // promptText is the framed one; userText is the spoken text it wraps.
-    expect(src).toMatch(/const\s+promptText\s*=\s*`\$\{userText\}\\n\\n\(I've attached a screenshot/);
-  });
-
-  test('a stream error marks the turn failed, so the fallback line is never stored', () => {
-    const errBranch = cycle.search(/event\.type\s*===\s*'error'/);
-    expect(errBranch).toBeGreaterThan(-1);
-    const branch = cycle.slice(errBranch, cycle.indexOf('break;', errBranch));
-    expect(branch).toMatch(/streamFailed\s*=\s*true/);
+  test('a turn whose words the notch wrote gets the one line, and nothing about authorization', async () => {
+    const shown = convAgent();
+    await scoped(shown.agent, 'notch-typed-1', 'shown');
+    expect(systemText(routerCall(shown.provider))).toContain(OWNER_SHOWN_ROUTING_NOTE);
+    expect(systemText(routerCall(shown.provider))).not.toContain(OWNER_DIRECT_ROUTING_NOTE);
+    expect(OWNER_SHOWN_ROUTING_NOTE).not.toMatch(/authoriz|approval|delegate it now/i);
+    expect(OWNER_SHOWN_ROUTING_NOTE).toContain('one short sentence');
   });
 });

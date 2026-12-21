@@ -60,7 +60,7 @@ export function ScheduleEditor({
   const time = simple ?? { ...DEFAULT_TIME, mode: "daily" as const, days: [] };
   const stored = typeof input["timezone"] === "string" ? (input["timezone"] as string) : "";
   // The picker shows the zone the schedule really runs in: a stored zone nobody
-  // chose is not used (schedule-zone.ts), so it reads as the Jarvis default.
+  // chose is not used (schedule-zone.ts), so it reads as the Pillow default.
   const zone = chosenZoneOf({ input, ...(chosenTimezone !== undefined ? { chosenTimezone } : {}) }) ?? "";
   const zones = useMemo(() => (stored && !timeZones().includes(stored) ? [stored, ...timeZones()] : timeZones()), [stored]);
   const words = cron ? cronToWords(cron) : null;
@@ -133,10 +133,10 @@ export function ScheduleEditor({
       <label className="wf-props__field">
         <span className="wf-props__field-label">Timezone</span>
         <select value={zone} onChange={(e) => onSetInput("timezone", e.target.value)} aria-label="Timezone">
-          <option value="">Jarvis default</option>
+          <option value="">Pillow default</option>
           {zones.map((z) => <option key={z} value={z}>{z}</option>)}
         </select>
-        {stored && !zone ? <span className="wf-props__field-help">{stored} is saved but nobody picked it, so this runs in the Jarvis default. Pick it to use it.</span> : null}
+        {stored && !zone ? <span className="wf-props__field-help">{stored} is saved but nobody picked it, so this runs in the Pillow default. Pick it to use it.</span> : null}
       </label>
 
       <p className="wf-props__hint" role="status">

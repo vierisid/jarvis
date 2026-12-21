@@ -12,7 +12,13 @@ export type ActionFailure = {
 export type ActionOutcome = { status: 'succeeded'; verification?: ActionVerification } | ActionFailure;
 
 export class ActionOutcomeError extends Error {
-  constructor(public readonly outcome: ActionFailure) {
+  /**
+   * `trustedTrailer` is repo-authored text a model must OBEY, which the model
+   * boundary places after the frame drawn around `message` (as
+   * `withTrustedTrailer` does for a return). Only trusted code sets it: an
+   * outcome that arrived over the wire is a plain object and carries none.
+   */
+  constructor(public readonly outcome: ActionFailure, public readonly trustedTrailer = '') {
     // An outcome can arrive over the wire with an empty message. Falling back
     // to the code keeps every consumer -- a durable record, a model-visible
     // tool result, a failed step -- from reporting a failure as blank text.

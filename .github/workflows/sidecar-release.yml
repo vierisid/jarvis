@@ -318,7 +318,7 @@ jobs:
           SETUP: ${{ matrix.setup }}
           OUT: ${{ env.SIDECAR_BIN }}
           # The self-updater verifies the payloads it installs exactly as
-          # Jarvis-Setup does (internal/update), so it carries the same pins:
+          # Pillow-Setup does (internal/update), so it carries the same pins:
           # the Developer ID team on macOS. Empty fails a real run unless
           # ALLOW_UNPINNED_MACOS is exactly true; a dry run warns (#922).
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
@@ -336,8 +336,8 @@ jobs:
         working-directory: sidecar
         run: |
           set -euo pipefail
-          swiftc -O -target arm64-apple-macos11  -o /tmp/ocr-helper-arm64 helpers/ocr-helper.swift
-          swiftc -O -target x86_64-apple-macos11 -o /tmp/ocr-helper-amd64 helpers/ocr-helper.swift
+          swiftc -O -target arm64-apple-macos12  -o /tmp/ocr-helper-arm64 helpers/ocr-helper.swift
+          swiftc -O -target x86_64-apple-macos12 -o /tmp/ocr-helper-amd64 helpers/ocr-helper.swift
           mkdir -p helpers
           lipo -create -output helpers/ocr-helper /tmp/ocr-helper-arm64 /tmp/ocr-helper-amd64
           lipo -info helpers/ocr-helper
@@ -900,7 +900,7 @@ jobs:
           SETUP: windows-cross
           OUT: ${{ env.SIDECAR_BIN }}.exe
           # The self-updater verifies the payloads it installs exactly as
-          # Jarvis-Setup does (internal/update), so it carries the same pin:
+          # Pillow-Setup does (internal/update), so it carries the same pin:
           # the Authenticode publisher. Empty fails a real run unless
           # ALLOW_UNPINNED_WINDOWS is exactly true; a dry run warns (#922).
           SIGNING_PUBLISHER_CN: ${{ vars.SIGNING_PUBLISHER_CN }}

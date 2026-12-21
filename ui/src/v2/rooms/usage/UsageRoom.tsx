@@ -6,7 +6,7 @@ import { RoomShell } from "../RoomShell";
 import { MultiSelectDropdown } from "./MultiSelectDropdown";
 import { useUsageData, type UsageGroupBy, type UsagePeriod, type UsageRawRow } from "./useUsageData";
 import { useHostedBudget } from "./useHostedBudget";
-import { bannerFor, formatResetIn, meterTone } from "./hosted-budget";
+import { bannerFor, formatResetIn, meterTone, sessionLabel } from "./hosted-budget";
 import "./UsageRoom.css";
 
 const PERIOD_LABELS: Record<UsagePeriod, string> = {
@@ -119,7 +119,7 @@ function FilterBar({ data }: { data: ReturnType<typeof useUsageData> }) {
  * telemetry misses nothing but prices nothing either — and presenting them as
  * one strip would invite exactly that comparison.
  */
-function HostedBudgetStrip() {
+export function HostedBudgetStrip() {
   const { state, meter, readAt } = useHostedBudget();
   // Re-rendered on every completed read — including a failed one, which is the
   // case that matters: a control-plane outage keeps the last good meter on
@@ -142,7 +142,7 @@ function HostedBudgetStrip() {
       {meter.entitled && (
         <div className="rk-usage__meters">
           <Meter
-            label="6-hour window"
+            label={sessionLabel(meter)}
             value={meter.sessionPct}
             tone={meterTone(meter.sessionPct)}
             note={formatResetIn(meter.sessionResetsAt, now)}

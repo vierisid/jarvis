@@ -157,6 +157,52 @@ export function approvalNeedsClick(request: Pick<ApprovalRequest, 'context'>): b
 }
 
 /**
+ * True when approving the request spends money. A payment is approved with a
+ * click on the dashboard, where the whole of it is on screen, and nowhere
+ * else: not by a key, a spoken yes, a notification button or a chat reply.
+ * Denying it is allowed from anywhere.
+ */
+export function approvalIsPayment(request: Pick<ApprovalRequest, 'action_category'>): boolean {
+  return request.action_category === 'make_payment';
+}
+
+/**
+ * Why a request can be approved on the dashboard only, or null when any
+ * surface that can show it whole may approve it. The one place the rule is
+ * written: the decision function, the toast, the chat card, the notch and
+ * the executor's own check all ask here.
+ */
+export function approvalDashboardOnly(request: Pick<ApprovalRequest, 'context' | 'action_category'>): 'click_only' | 'payment' | null {
+  // A payment first: one that is also an action on screen (a click on "Pay
+  // now") is still a payment, and what may approve an action on screen may
+  // not approve it.
+  if (approvalIsPayment(request)) return 'payment';
+  if (approvalNeedsClick(request)) return 'click_only';
+  return null;
+}
+
+/** The decider the notch signs its answers with (daemon/approval-decision.ts). */
+export const NOTCH_DECIDER = 'notch';
+
+/**
+ * Whether `decidedBy` may approve this request. The dashboard may approve
+ * anything. Every other surface is refused what the dashboard alone may
+ * approve, with one exception: the notch may approve what has to be reviewed
+ * on screen, because it is on that screen and shows the request whole, with
+ * the exact action under a sentence that says what it does
+ * (src/notch/approvals.ts). Never a payment. The decision function and the
+ * executor both ask here.
+ */
+export function approvalDecidableBy(
+  request: Pick<ApprovalRequest, 'context' | 'action_category'>,
+  decidedBy: string | null | undefined,
+): boolean {
+  if (decidedBy === DASHBOARD_DECIDER) return true;
+  const only = approvalDashboardOnly(request);
+  return only === null || (only === 'click_only' && decidedBy === NOTCH_DECIDER);
+}
+
+/**
  * The card sentence a gated tool wrote into the request context, if any.
  *
  * Never for `request_approval`: its `context` is the model's own `context`

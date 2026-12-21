@@ -129,7 +129,7 @@ export type ChannelConfig = {
 /**
  * Stored-conversation housekeeping (#1167).
  *
- * SYSTEM-owned, like `pebble:` and `tools:`: read from config.yaml and NOT in
+ * SYSTEM-owned, like `tools:`: read from config.yaml and NOT in
  * USER_OWNED_SECTIONS. Deliberately not a key of the user-owned `channels`
  * section: that section is stored in the DB with the bot tokens, and a
  * partial `channels:` block in config.yaml is imported over the whole
@@ -252,35 +252,6 @@ export type TTSConfig = {
 };
 
 /**
- * The pebble overlay's global hotkeys (#563).
- *
- * SYSTEM-owned: read from config.yaml and deliberately NOT in
- * USER_OWNED_SECTIONS, so the file is authoritative (loadConfig deep-merges the
- * file over DEFAULT_CONFIG and discards only the listed user-owned sections; an
- * unlisted top-level section survives, the same way the system-owned `tools:`
- * section does). There is no DEFAULT_CONFIG entry either, on the
- * `daemon.drain_deadline_ms` precedent: absent must stay distinguishable from
- * "set to the default", and the defaults are applied where the value is
- * consumed - PEBBLE_DEFAULT_SUMMON_HOTKEY / PEBBLE_DEFAULT_PALETTE_HOTKEY in
- * src/config/pebble-hotkeys.ts, which is the ONE place the shipped pair is
- * decided.
- *
- * Both are read through `resolvePebbleHotkeys`, never as `config.pebble?.x`:
- * a value that is set to something unusable has to be distinguishable from one
- * that is not set, or a typo silently becomes the default with nothing said.
- *
- * `unknown` rather than `string` on purpose. These come straight out of YAML,
- * where `summon_hotkey: 3` and `summon_hotkey: [a, b]` are as legal as a
- * string, and the reader is what turns any of that into a verdict.
- */
-export type PebbleConfig = {
-  /** Keyspec for the summon hotkey, e.g. "ctrl+shift+space". "", "none" or "off" registers none. */
-  summon_hotkey?: unknown;
-  /** Keyspec for the palette hotkey, e.g. "ctrl+shift+k". "", "none" or "off" registers none. */
-  palette_hotkey?: unknown;
-};
-
-/**
  * The `desktop` settings section. #897 removed `sidecar_port`, `sidecar_path`,
  * `auto_launch`, `tree_depth` and `snapshot_max_elements`: nothing read them
  * (the legacy desktop bridge their names described used hard-coded constants,
@@ -315,6 +286,11 @@ export type AwarenessConfig = {
   cloud_vision_cooldown_ms: number;
   /** Min gap between signal-less "what's on screen now" vision calls. */
   cloud_vision_ambient_cooldown_ms: number;
+  /**
+   * At most this many awareness vision calls in any 24 hours (owner, 11 Dec
+   * 2026, AW3). Past it awareness keeps its local signals and skips the call.
+   */
+  cloud_vision_daily_cap?: number;
   stuck_threshold_ms: number;
   struggle_grace_ms: number;          // min time before struggle fires
   struggle_cooldown_ms: number;       // min gap between struggle detections
@@ -759,6 +735,32 @@ export type JarvisConfig = {
    * integration (ClickUp: `integrations/clickup-connection.ts`); not a secret.
    */
   usejarvis_integrations?: { page_url?: string };
+  /**
+   * Hosted collab (SYSTEM-owned, file-authoritative): written by the hosting
+   * control plane, re-read on SIGHUP, never written by the brain. With the
+   * notch on, its presence turns the peers feature into managed mode: the
+   * engine (the one that comes with Jarvis, or `engine_path`) talks through hosting's relays at `server_url`,
+   * is signed in without a browser through `login_url`, and names the team
+   * from `roster_url` (src/peers/managed.ts, docs/peers/README.md "Managed
+   * mode"). All of it or none: a partial or malformed block is ignored.
+   */
+  usejarvis_collab?: {
+    /** The relays (the engine's COLLAB_SERVER_URL). */
+    server_url?: string;
+    instance_id?: string;
+    /** The authorization page the engine asks to open. Only a URL with exactly this origin and path is forwarded. */
+    authorize_url?: string;
+    /** Where the brain completes that login itself (signed POST). */
+    login_url?: string;
+    /** Where the brain reads its team roster (signed POST). */
+    roster_url?: string;
+    /** 64 hex: signs the login and roster requests. */
+    secret?: string;
+    /** 64 hex: verifies hosting's doorbell (/api/webhooks/usejarvis/collab). */
+    doorbell_secret?: string;
+    /** Another engine program than the one that comes with Jarvis (absolute path). Never downloaded in managed mode. */
+    engine_path?: string;
+  };
   user?: UserConfig;
   onboarding?: OnboardingConfig;
   telemetry?: TelemetryConfig;
@@ -924,8 +926,6 @@ export type JarvisConfig = {
   voice?: VoiceConfig;
   desktop?: DesktopConfig;
   awareness?: AwarenessConfig;
-  /** Pebble overlay hotkeys. SYSTEM-owned; absent means the shipped defaults. */
-  pebble?: PebbleConfig;
   /** Stored-conversation housekeeping. SYSTEM-owned; absent keeps everything. */
   conversations?: ConversationsConfig;
   llm: LLMConfig;
@@ -1007,6 +1007,12 @@ export const DEFAULT_CONFIG: JarvisConfig = {
     cloud_vision_enabled: true,
     cloud_vision_cooldown_ms: 30000,
     cloud_vision_ambient_cooldown_ms: 900000,
+    // A compact vision request is about 280 KB (a 3440x1440 screen), so 30
+    // calls are about 8.4 MB and 30 requests: about half the background
+    // budget's 16 MB a day (BACKGROUND_LIMITS) and an eighth of its 240
+    // requests, leaving the rest for knowledge extraction, summaries and the
+    // notch's own looks.
+    cloud_vision_daily_cap: 30,
     stuck_threshold_ms: 120000,
     struggle_grace_ms: 45000,
     struggle_cooldown_ms: 90000,

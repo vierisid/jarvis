@@ -1,7 +1,7 @@
 /**
  * Desktop Tools — Desktop Automation via Sidecar RPC or Local Execution
  *
- * 9 tools for controlling desktop applications. Each tool accepts a `target`
+ * 10 tools for controlling desktop applications. Each tool accepts a `target`
  * parameter to route to a specific sidecar. Without `target`, executes locally
  * via the platform AppController when available. Respects --no-local-tools flag.
  *
@@ -14,7 +14,10 @@ import { recordActionVerification, observedWindow } from '../action-verification
 import type { AppController, UIElement, WindowInfo } from '../app-control/interface.ts';
 import { getAppController } from '../app-control/interface.ts';
 import type { ToolDefinition, ToolResult } from './registry.ts';
-import { routeToSidecarAction as routeToSidecar, routeToSidecarActionReply, routeScreenshotToSidecar, resolveToolTarget, captureMachineApprovalGuard } from './sidecar-route.ts';
+import { routeToSidecarAction as routeToSidecar, routeToSidecarActionReply, routeScreenshotToSidecar, routeToSidecarPrepared, resolveToolTarget, captureMachineApprovalGuard, lastScreenPicture, getSidecarManager, neverWatchedFailure, NEVER_WATCHED_WORDS, NEVER_READ_WORDS } from './sidecar-route.ts';
+import { neverListForHost } from '../../notch/never-list.ts';
+import { hostname } from 'node:os';
+import { notchAppKey } from '../../notch/where.ts';
 import { withTrustedTrailer } from '../../roles/untrusted.ts';
 import { ActionOutcomeError } from '../action-outcome.ts';
 import { WorkflowCancellationError } from '../../workflows/runtime/cancellation-error.ts';
@@ -101,6 +104,72 @@ function isToolDisabled(): string | null {
 
 function getLocalController(): AppController {
   return localControllerFactory();
+}
+
+let localPlatform: NodeJS.Platform | null = null;
+export function __setLocalPlatformForTests(platform: NodeJS.Platform | null): void {
+  localPlatform = platform;
+}
+
+/**
+ * The list of the desktop app on this machine, on Windows and macOS (review4
+ * D2, review4b F3): heard over notch.where, kept after the desktop app goes,
+ * and only from an enrolled sidecar whose hostname is this host's. Empty
+ * elsewhere, and on Linux, which has no notch.
+ */
+function localNeverList(): string[] {
+  const platform = localPlatform ?? process.platform;
+  if (platform !== 'win32' && platform !== 'darwin') return [];
+  let sidecars: ReadonlyArray<{ id: string; hostname?: string | null }> = [];
+  try {
+    sidecars = getSidecarManager()?.listSidecars() ?? [];
+  } catch {
+    sidecars = [];
+  }
+  return neverListForHost(sidecars, hostname());
+}
+
+/**
+ * The local path's "never watch" check (review4 D2), before any click, key,
+ * word or picture. With a desktop app connected the desktop app refuses
+ * (sidecar/desktop_never.go); with none, the local controller acts on this
+ * machine and asks no one, so this machine's list is asked here. Judged by the
+ * program in front, where keys and words go; a site on the list is not matched
+ * here, as the site in front is not known locally. A program in front that
+ * cannot be told goes ahead, as the desktop app does where it cannot tell
+ * (review4b F4), and that is logged.
+ */
+async function refuseLocalNeverWatched(controller: AppController, method: string, read = false): Promise<void> {
+  const never = localNeverList();
+  if (never.length === 0) return;
+  let front: { app: string; title: string } | null = null;
+  try {
+    front = (await controller.frontApp?.()) ?? null;
+  } catch {
+    front = null;
+  }
+  const app = front ? notchAppKey(front.app) : '';
+  if (!app) {
+    console.log(`[desktop] ${method}: the app in front could not be told, so the never-watch list was not asked`);
+    return;
+  }
+  if (never.includes(app)) {
+    throw neverWatchedFailure(read
+      ? `Error: ${method} refused, nothing was read: ${NEVER_READ_WORDS}`
+      : `Error: ${method} refused, nothing was done: ${NEVER_WATCHED_WORDS}`);
+  }
+}
+
+/** The local check for a picture of the screen, for the builtin capture_screen (review4b F6). */
+export function refuseLocalScreenNeverWatched(method: string): Promise<void> {
+  return refuseLocalNeverWatched(getLocalController(), method, true);
+}
+
+/** A window's title as the local list gives it: none for a program on this machine's list (D1, review4b F6). */
+function localListedTitles(windows: WindowInfo[]): WindowInfo[] {
+  const never = localNeverList();
+  if (never.length === 0) return windows;
+  return windows.map((w) => (w.app && never.includes(notchAppKey(w.app)) ? { ...w, title: '' } : w));
 }
 
 /**
@@ -350,7 +419,7 @@ function formatElementMatches(matches: FlatSnapshotElement[]): string {
 
 export const desktopListWindowsTool: ToolDefinition = {
   name: 'desktop_list_windows',
-  description: 'List all visible windows on the desktop. Returns window titles, PIDs, class names, and positions. Use the PID with other desktop tools to target a specific window.',
+  description: 'List all visible windows on the desktop, front to back. Returns window titles, PIDs, class names, and positions. Use the PID with other desktop tools to target a specific window. One program can own several windows (every folder window belongs to File Explorer): each then has the same PID and its own hwnd, which desktop_focus_window accepts.',
   category: 'desktop',
   parameters: {
     target: {
@@ -364,13 +433,13 @@ export const desktopListWindowsTool: ToolDefinition = {
     if (target) {
       return routeToSidecar(target, 'list_windows', params, 'desktop');
     }
-    return executeLocal(async (controller) => formatWindows(await controller.listWindows()));
+    return executeLocal(async (controller) => formatWindows(localListedTitles(await controller.listWindows())));
   },
 };
 
 export const desktopSnapshotTool: ToolDefinition = {
   name: 'desktop_snapshot',
-  description: 'Get the UI element tree of a window (like browser_snapshot but for desktop apps). Each element has an [id] you can use with desktop_click and desktop_type. If no pid is given, snapshots the active (focused) window.',
+  description: 'Get the UI element tree of a window (like browser_snapshot but for desktop apps). Each element has an [id] you can use with desktop_click and desktop_type. If no pid is given, snapshots the active (focused) window. When a program has several windows, the one read is the one in front (bring another forward with desktop_focus_window and its hwnd first). In the reply, window_minimized true means the window is minimised and lists nothing until it is brought forward; window_elevated true means it runs as administrator and cannot be read or driven at all; truncated true means the window has more elements than one snapshot lists.',
   category: 'desktop',
   parameters: {
     target: {
@@ -449,6 +518,7 @@ export const desktopClickTool: ToolDefinition = {
         return unsupportedAction(action);
       }
       const element = withAction(await confirmedLocalElement(controller, params.element_id as number), action);
+      await refuseLocalNeverWatched(controller, 'click_element');
       await controller.clickElement(element);
       return `Clicked element [${params.element_id}] with action "${action}".`;
     }));
@@ -504,7 +574,7 @@ export const desktopClickTool: ToolDefinition = {
  */
 export const desktopTypeTool: ToolDefinition = {
   name: 'desktop_type',
-  description: 'Type text into a UI element. Optionally provide an element_id to click and focus it first. Without element_id, types into whatever is currently focused.',
+  description: 'Type text into a UI element. Optionally provide an element_id to click and focus it first. Without element_id, types into whatever is currently focused, so bring the window you mean to the front first. A line break in the text is typed as the Enter key, which in a chat app sends the message: see line_break. On Windows the reply names the window that received the text as foreground_pid: check it is the PID you meant, and if it is not, say that the text went to another window. delivery \"unconfirmed\" means that window could not be checked and probably did not receive the text: verify with a snapshot before going on.',
   category: 'desktop',
   failureIsOutsideContent: true,
   parameters: {
@@ -523,6 +593,12 @@ export const desktopTypeTool: ToolDefinition = {
       description: 'Optional [id] of element to click before typing (from desktop_snapshot)',
       required: false,
     },
+    line_break: {
+      type: 'string',
+      description: 'How a line break in the text is typed: "enter" (default) presses Enter, "shift_enter" presses Shift+Enter. In a chat app (WhatsApp, Slack, Teams, Discord) Enter SENDS the message, so text of several lines must use "shift_enter" there, or its first line is sent alone. "shift_enter" is built for Windows; elsewhere text with a line break is refused with it, and is typed one line at a time with desktop_press_keys "shift,enter" between.',
+      required: false,
+      enum: ['enter', 'shift_enter'],
+    },
   },
   execute: async (params) => {
     const target = resolveDesktopTarget(params.target, 'desktop', 'desktop_type');
@@ -531,9 +607,19 @@ export const desktopTypeTool: ToolDefinition = {
     }
     return executeLocal((controller) => serializedLocal(async () => {
       const elementId = params.element_id as number | undefined;
+      // Shift+Enter is typed by the Windows desktop app only. Typed here it
+      // would be a plain Enter, which sends the message in a chat app: the
+      // thing it was asked for to avoid. Refused before the click.
+      if (params.line_break === 'shift_enter' && /[\r\n]/.test(String(params.text ?? ''))) {
+        throw new ActionOutcomeError({ status: 'blocked', code: 'DESKTOP_SOFT_BREAK_UNSUPPORTED', effect: 'not_started',
+          message: 'Error: line_break "shift_enter" needs the Jarvis desktop app on Windows, and this text has a line break in it, so nothing was typed. '
+            + 'Type it one line at a time, pressing shift,enter with desktop_press_keys between the lines.' });
+      }
+      await refuseLocalNeverWatched(controller, 'type_text');
       if (elementId !== undefined) {
         await controller.clickElement(await confirmedLocalElement(controller, elementId));
         await Bun.sleep(100);
+        await refuseLocalNeverWatched(controller, 'type_text');
       }
       const text = params.text as string;
       await controller.typeText(text);
@@ -553,7 +639,7 @@ export const desktopTypeTool: ToolDefinition = {
 
 export const desktopPressKeysTool: ToolDefinition = {
   name: 'desktop_press_keys',
-  description: 'Press a keyboard shortcut or key combination. Keys are pressed simultaneously (e.g., "ctrl,s" for save, "alt,f4" to close). Single keys also work: "enter", "tab", "escape".',
+  description: 'Press a keyboard shortcut or key combination. Keys are pressed simultaneously (e.g., "ctrl,s" for save, "alt,f4" to close). Single keys also work: "enter", "tab", "escape". The keys go to the window in front. On Windows the reply names it as foreground_pid: check it is the PID you meant. delivery "unconfirmed" means that window could not be checked and probably did not receive the keys.',
   category: 'desktop',
   failureIsOutsideContent: true,
   parameters: {
@@ -579,6 +665,7 @@ export const desktopPressKeysTool: ToolDefinition = {
     }
     return executeLocal(async (controller) => {
       const keys = normalizeKeys(params.keys as string);
+      await refuseLocalNeverWatched(controller, 'press_keys');
       await controller.pressKeys(keys);
       return `Pressed keys: ${keys.join('+')}`;
     });
@@ -692,6 +779,8 @@ export const desktopScreenshotTool: ToolDefinition = {
       return routeScreenshotToSidecar(target, params, true);
     }
     return executeLocal(async (controller) => {
+      // Not while a listed app is in front (owner, 11 Dec 2026, D1).
+      await refuseLocalNeverWatched(controller, 'capture_screen', true);
       const buffer = params.pid !== undefined
         ? await controller.captureWindow(params.pid as number)
         : await controller.captureScreen();
@@ -704,7 +793,7 @@ export const desktopScreenshotTool: ToolDefinition = {
 
 export const desktopFocusWindowTool: ToolDefinition = {
   name: 'desktop_focus_window',
-  description: 'Bring a window to the foreground by its PID (from desktop_list_windows). Use this before interacting with a background window.',
+  description: 'Bring a window to the foreground by its PID (from desktop_list_windows). Use this before interacting with a background window. When the program has several windows, pass the hwnd of the one you mean as well; without it the one most recently in front is taken.',
   category: 'desktop',
   parameters: {
     target: {
@@ -716,6 +805,11 @@ export const desktopFocusWindowTool: ToolDefinition = {
       type: 'number',
       description: 'Process ID of the window to focus',
       required: true,
+    },
+    hwnd: {
+      type: 'number',
+      description: 'Optional: the hwnd of one window of that program (from desktop_list_windows), when it has several. Windows only.',
+      required: false,
     },
   },
   execute: async (params) => {
@@ -785,6 +879,130 @@ export const desktopFindElementTool: ToolDefinition = {
   },
 };
 
+/** The actions `desktop_pointer` takes. Pinned to the sidecar's own list by tool-enums.test.ts. */
+export const DESKTOP_POINTER_ACTIONS = ['click', 'double_click', 'right_click', 'scroll_up', 'scroll_down', 'drag'] as const;
+
+/**
+ * A place on the picture as the model gives it: thousandths of the picture's
+ * width or height, 0 at the left or top edge and 1000 at the right or bottom.
+ * Not pixels: a provider often shrinks a picture before the model sees it, and
+ * a pixel read off the smaller one is a different place on the real one. A
+ * share of the picture is the same share of the screen whatever was shrunk.
+ * Null when it is not a place on the picture at all.
+ */
+export function pictureFraction(thousandths: unknown): number | null {
+  if (typeof thousandths !== 'number' || !Number.isFinite(thousandths) || thousandths < 0 || thousandths > 1000) return null;
+  return thousandths / 1000;
+}
+
+/**
+ * A `desktop_pointer` call as the sidecar takes it: the place as fractions of
+ * the main display. `seen` is whether a model was shown that machine's screen
+ * recently enough to have read a place off it. A string is why the call cannot
+ * be made; nothing has been done then.
+ */
+export function pointerRequest(params: Record<string, unknown>, seen: boolean): Record<string, unknown> | string {
+  if (!seen) {
+    return 'there is no recent desktop_screenshot of that screen to read a place off, so nothing was done. '
+      + 'Take a desktop_screenshot, then give x and y as thousandths of that picture.';
+  }
+  const fx = pictureFraction(params.x);
+  const fy = pictureFraction(params.y);
+  if (fx === null || fy === null) {
+    return 'x and y must each be a number from 0 to 1000: thousandths of the last desktop_screenshot, '
+      + '0 at its left or top edge and 1000 at its right or bottom edge (the middle of the picture is 500, 500). Nothing was done.';
+  }
+  const action = typeof params.action === 'string' && params.action ? params.action : 'click';
+  const request: Record<string, unknown> = { action, fx, fy };
+  if (action === 'drag') {
+    const toFx = pictureFraction(params.to_x);
+    const toFy = pictureFraction(params.to_y);
+    if (toFx === null || toFy === null) {
+      return 'a drag needs to_x and to_y, each from 0 to 1000, for where it ends, so nothing was done.';
+    }
+    request.to_fx = toFx;
+    request.to_fy = toFy;
+  }
+  if (action === 'scroll_up' || action === 'scroll_down') {
+    const amount = params.amount ?? 3;
+    if (typeof amount !== 'number' || !Number.isInteger(amount) || amount < 1 || amount > 30) {
+      return 'amount must be a whole number of wheel notches from 1 to 30, so nothing was done.';
+    }
+    request.amount = amount;
+  }
+  return request;
+}
+
+/**
+ * Acting at a place on the screen, for windows that list no element to act on.
+ *
+ * Its success reply is `{success, action, screen_x, screen_y, window_pid}`: our
+ * own words and numbers, nothing the target machine wrote, so like desktop_type
+ * and desktop_press_keys it is not framed by name and declares only that its
+ * failure text may carry outside content. What is at the place is never read
+ * back to the model here; the person who approves it is shown that
+ * (`describe_target`, on the notch's sheet).
+ */
+export const desktopPointerTool: ToolDefinition = {
+  name: 'desktop_pointer',
+  description: 'Click, double-click, right-click, scroll or drag at a place on the screen. For windows whose snapshot lists nothing to act on: a game, a store or launcher page, a canvas, a video. Take a desktop_screenshot first, then say where on that picture: x and y are THOUSANDTHS of the picture, not pixels. x 0 is its left edge and 1000 its right edge; y 0 is its top edge and 1000 its bottom edge; the middle is x 500, y 500; something three quarters of the way across and a tenth of the way down is x 750, y 100. Whenever desktop_snapshot does list the element, use desktop_click with its [id] instead: an [id] is exact, a place read off a picture is not. After acting, take a new desktop_screenshot to see what happened; never assume it worked. Windows only.',
+  category: 'desktop',
+  failureIsOutsideContent: true,
+  parameters: {
+    target: {
+      type: 'string',
+      description: 'Sidecar name or ID to route this command to',
+      required: false,
+    },
+    x: {
+      type: 'number',
+      description: 'How far across the last desktop_screenshot, in thousandths of its width: 0 is the left edge, 500 the middle, 1000 the right edge',
+      required: true,
+    },
+    y: {
+      type: 'number',
+      description: 'How far down the last desktop_screenshot, in thousandths of its height: 0 is the top edge, 500 the middle, 1000 the bottom edge',
+      required: true,
+    },
+    action: {
+      type: 'string',
+      description: 'What to do there (default click). scroll_up and scroll_down turn the wheel over that place; drag presses there and lets go at to_x, to_y.',
+      required: false,
+      enum: [...DESKTOP_POINTER_ACTIONS],
+    },
+    to_x: {
+      type: 'number',
+      description: 'For drag: where it ends, in thousandths of the picture\'s width (0 to 1000)',
+      required: false,
+    },
+    to_y: {
+      type: 'number',
+      description: 'For drag: where it ends, in thousandths of the picture\'s height (0 to 1000)',
+      required: false,
+    },
+    amount: {
+      type: 'number',
+      description: 'For scroll_up and scroll_down: wheel notches, 1 to 30 (default 3; one notch is about three lines)',
+      required: false,
+    },
+  },
+  execute: async (params) => {
+    const refuse = (code: string, message: string): never => {
+      throw new ActionOutcomeError({ status: 'blocked', code, message: `Error: ${message}`, effect: 'not_started' });
+    };
+    const target = resolveDesktopTarget(params.target, 'desktop', 'desktop_pointer');
+    if (!target) {
+      return refuse('DESKTOP_POINTER_UNSUPPORTED', 'desktop_pointer needs the Jarvis desktop app on a Windows computer, and none is connected, so nothing was done.');
+    }
+    // The place is worked out once the machine is known to be there to act
+    // on: a machine that is offline is said to be offline, not to lack a picture.
+    return routeToSidecarPrepared(target, 'pointer_action', 'desktop', (sidecarId) => {
+      const request = pointerRequest(params, lastScreenPicture(sidecarId) !== null);
+      return typeof request === 'string' ? { refuse: request, code: 'DESKTOP_POINTER_PLACE' } : request;
+    });
+  },
+};
+
 /**
  * All desktop tools in a single array — platform-agnostic.
  */
@@ -798,10 +1016,11 @@ export const DESKTOP_TOOLS: ToolDefinition[] = [
   desktopScreenshotTool,
   desktopFocusWindowTool,
   desktopFindElementTool,
+  desktopPointerTool,
 ];
 
 // The approval stays on the device/session the user reviewed. This also refuses
 // a local-to-remote default change; native element guards remain authoritative.
-for (const tool of [desktopClickTool, desktopTypeTool, desktopPressKeysTool, desktopLaunchAppTool, desktopFocusWindowTool]) {
+for (const tool of [desktopClickTool, desktopTypeTool, desktopPressKeysTool, desktopLaunchAppTool, desktopFocusWindowTool, desktopPointerTool]) {
   tool.captureApprovalGuard = params => captureMachineApprovalGuard(params.target, 'desktop', tool.name);
 }

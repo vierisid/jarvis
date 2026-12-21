@@ -44,15 +44,16 @@
 .on-google__service[data-state="connected"] .on-google__connect { color: var(--og-success); }
 .on-google .on-google__back { min-inline-size: 76px; background: var(--og-paper); border-color: var(--og-rule); }
 .on-google .on-google__skip { color: var(--og-muted); }
-.on-google .on-google__continue { inline-size: 116px; margin-inline-start: auto; background: var(--og-ink); color: var(--og-bg); font-weight: 600; }
+/* Pillow: the one main button is citron, its text citron ink. */
+.on-google .on-google__continue { inline-size: 116px; margin-inline-start: auto; background: #D6FF5C; color: #1B2400; font-weight: 600; }
 .on-google .on-google__control:focus-visible { outline: 2px solid var(--og-focus); outline-offset: 3px; }
 .on-google .on-google__control[aria-disabled="true"] { cursor: default; }
 .on-google .on-google__actions [aria-disabled="true"], .on-google__service:not([data-state="connected"]) [aria-disabled="true"] { opacity: .5; }
 .on-google .on-google__control[type="button"]:hover { box-shadow: none; border-color: transparent; background: transparent; }
 .on-google .on-google__control[type="button"]:not([aria-disabled="true"]):hover { background: var(--og-panel); }
 .on-google .on-google__back[type="button"]:hover { border-color: var(--og-rule); background: var(--og-paper); }
-.on-google .on-google__continue[type="button"]:hover { background: var(--og-ink); }
-.on-google .on-google__continue[type="button"]:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--og-ink) 88%, var(--og-bg)); }
+.on-google .on-google__continue[type="button"]:hover { background: #D6FF5C; }
+.on-google .on-google__continue[type="button"]:not([aria-disabled="true"]):hover { background: #EBFF9E; }
 .on-google .on-google__control:not([aria-disabled="true"]):active { border-color: var(--og-focus); }
 .on-google__connection-feedback { min-block-size: 56px; padding-block: 8px; }
 .on-google__connection-feedback p, .on-google__navigation-feedback p { margin: 0; color: var(--og-muted); font-size: 13px; line-height: 20px; }

@@ -27,7 +27,7 @@
  */
 
 import type { ToolDefinition, ToolGate } from './registry.ts';
-import { getSidecarManager, autoTargetForCapability } from './sidecar-route.ts';
+import { getSidecarManager, autoTargetForCapability, DESKTOP_NEVER_WATCHED, NEVER_WATCHED_DIRECTIVE } from './sidecar-route.ts';
 import { DESKTOP_DISABLED_CODE, desktopDisabledError, isDesktopDisabledError, isDesktopEnabled } from './desktop-guard.ts';
 import { captureSurface } from '../../structural/surface.ts';
 import { checkNavigationUrl } from '../browser/url-policy.ts';
@@ -38,7 +38,7 @@ import {
 import { skillIndexLine, stepSurface, type Skill, type SurfaceKind } from '../../skills/types.ts';
 import { resolveSkillEffect } from '../../skills/effects.ts';
 import { getRecorder, type RecordingEndReason } from '../../skills/recorder.ts';
-import { compileSkill } from '../../skills/compiler.ts';
+import { compileSkill, onlyLeftOut } from '../../skills/compiler.ts';
 import { ActionOutcomeError, type ActionFailure } from '../action-outcome.ts';
 import { forCard } from '../../util/card-text.ts';
 
@@ -65,6 +65,10 @@ function sidecarIdFor(target: string): string {
  * skill with browser and desktop steps reaches each through the sidecar that
  * advertises that capability; an explicit target pins both.
  */
+export function skillLiveDeps(explicitTarget?: string): SkillRuntimeDeps {
+  return liveDeps(explicitTarget);
+}
+
 function liveDeps(explicitTarget?: string): SkillRuntimeDeps {
   const manager = getSidecarManager();
   if (!manager) throw new Error('Sidecar system not initialized');
@@ -182,8 +186,8 @@ function skillReachesDesktop(skill: Skill): boolean {
  * string: a workflow step must fail when a skill cannot run or stops part
  * way, and the chat path renders the same message as a tool result.
  */
-function fail(outcome: ActionFailure): never {
-  throw new ActionOutcomeError(outcome);
+function fail(outcome: ActionFailure, trustedTrailer = ''): never {
+  throw new ActionOutcomeError(outcome, trustedTrailer);
 }
 
 function integrityNote(s: Skill): string {
@@ -275,12 +279,16 @@ export const runSkillTool: ToolDefinition = {
     // Anything later ran the earlier steps, and the failed step itself was
     // dispatched once unless its target could not be found.
     const nothingRan = result.failedAt === -1;
+    // A step the desktop app refused as never-watched: the directive too
+    // (review4b F5). Judged by the code the refusal carried, never by the
+    // detail, which can quote a window title or a field value (review3 B3).
+    const never = result.steps.some((s) => !s.ok && s.code === DESKTOP_NEVER_WATCHED);
     fail({
       status: nothingRan ? 'blocked' : 'error',
       code: nothingRan ? 'SKILL_BAD_PARAMS' : 'SKILL_STEP_FAILED',
       effect: nothingRan ? 'not_started' : 'may_have_occurred',
       message: lines.join('\n'),
-    });
+    }, never ? NEVER_WATCHED_DIRECTIVE : '');
   },
 };
 
@@ -468,6 +476,10 @@ export const recordSkillTool: ToolDefinition = {
         name,
         description: params.description as string | undefined,
       });
+      if (onlyLeftOut(compiled.steps)) {
+        recorder.takePending();
+        return 'Everything that was recorded was in apps on the never-watch list, so nothing was saved.';
+      }
       if (compiled.steps.length === 0) {
         recorder.takePending();
         return `Recorded ${session.interactions.length} interactions${ended} but none could be compiled into a step (no element refs). Nothing was saved.`;

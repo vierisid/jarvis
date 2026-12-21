@@ -2,13 +2,14 @@
 
 This is a local copy of `github.com/webview/webview_go` (the pinned version is
 in `UPSTREAM_VERSION`), wired in via a `replace` directive in `sidecar/go.mod`,
-with **seven patches**, all carried by `jarvis.patch`: a Win32 one for the open
+with **eight patches**, all carried by `jarvis.patch`: a Win32 one for the open
 flash, a Cocoa one to create the window on the main thread, a `webview_create`
 check that rejects a half-built engine, a NULL-handle guard in `webview.go`,
 a browser-controller accessor in a file of our own, `jarvis_native.go`, a
 Cocoa and GTK `terminate` that stops the run loop only when a window actually
-owns it, and a win32 destructor that no longer hangs when the create failed
-before its message window existed.
+owns it, a win32 destructor that no longer hangs when the create failed
+before its message window existed, and a win32 user data folder that stays
+where it was when the app's exe was renamed to pillow.exe.
 
 `jarvis.patch` must carry EVERY vendored edit. `vendor-webview.sh` deletes the
 vendor directory and copies pristine upstream over it, keeping only
@@ -269,3 +270,28 @@ The pump now runs only when the message window exists:
 
 A normal teardown always has one, so it behaves as before. The script asserts
 the guard; losing it is a hang, not a build failure.
+
+## The user data folder after the exe rename (win32 `embed`)
+
+Upstream names the WebView2 user data folder after the running exe:
+`%APPDATA%\<exe name>`. The Windows app was renamed from `jarvis.exe` to
+`pillow.exe` (15 Dec 2026), which would have moved every page to a new, empty
+`%APPDATA%\pillow.exe` folder and silently dropped what they keep there (local
+storage, cookies, cache). `embed` now maps `pillow.exe` to the old name:
+
+```cpp
+    const wchar_t *userDataName = currentExeName;
+    if (CompareStringOrdinal(currentExeName, -1, L"pillow.exe", -1, TRUE) ==
+        CSTR_EQUAL) {
+      userDataName = L"jarvis.exe";
+    }
+    ...
+    PathCombineW(userDataFolder, dataPath, userDataName);
+```
+
+The comparison is ordinal (`CompareStringOrdinal`, ignoring case), not by the
+user's locale, so a Turkish dotted or dotless i cannot change the answer.
+Only that one name is mapped: the installer (`Pillow-Setup.exe`) and dev builds
+keep a folder of their own, so two different programs never share one (WebView2
+refuses a second environment on a folder with different options). The script
+asserts both lines; losing either builds green and resets the pages' storage.

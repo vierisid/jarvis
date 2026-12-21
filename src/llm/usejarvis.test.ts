@@ -264,7 +264,7 @@ describe('UsejarvisAIProvider', () => {
     const thrown = await provider.chat([{ role: 'user', content: 'hi' }], { model: 'uj-chat' }).catch((e) => e);
     expect(thrown).toMatchObject({ name: 'LLMProviderError', code: 'content_policy' });
     expect(thrown.retryAfterMs).toBeUndefined();
-    expect(thrown.message).toMatch(/\(400\).*blocked by the Usejarvis AI content policy/);
+    expect(thrown.message).toMatch(/\(400\).*blocked by the Pillow AI content policy/);
 
     const events: Array<{ type: string; code?: string; retry_after_ms?: number }> = [];
     for await (const ev of provider.stream([{ role: 'user', content: 'hi' }], { model: 'uj-chat' })) {
@@ -315,7 +315,7 @@ describe('UsejarvisAIProvider', () => {
       restriction: async () => ({ reason: 'content_policy', contact: 'support@usejarvis.test' }),
     });
     const thrown = await provider.chat([{ role: 'user', content: 'hi' }], { model: 'uj-chat' }).catch((e) => e);
-    expect(thrown.hostedDetail).toBe('Usejarvis AI is restricted on this account for a usage-policy violation. To appeal, contact support@usejarvis.test.');
+    expect(thrown.hostedDetail).toBe('Pillow AI is restricted on this account for a usage-policy violation. To appeal, contact support@usejarvis.test.');
     const events: Array<{ type: string; code?: string; hosted_detail?: string }> = [];
     for await (const ev of provider.stream([{ role: 'user', content: 'hi' }], { model: 'uj-chat' })) events.push(ev as never);
     const err = events.find((e) => e.type === 'error');

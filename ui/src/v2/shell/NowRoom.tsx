@@ -157,7 +157,7 @@ function MemoryWidget() {
   return (<><WHeader label="memory · new" room="memory" />
     <RemoteSection label="Memory" resource={resource} empty={Array.isArray(data) && data.length === 0}>
     {newest ? <Stat n={facts.length} unit={facts.length === 1 ? "fact" : "facts"} sub={<>Newest: {deslug(newest.predicate)} <b>{newest.object}</b> · {newest.basis} · {newest.status}</>} />
-      : loaded ? <Empty>New facts Jarvis learns surface here. <span className="dim">Browse the vault in Memory.</span></Empty> : <Loading />}</RemoteSection></>);
+      : loaded ? <Empty>New facts Pillow learns surface here. <span className="dim">Browse the vault in Memory.</span></Empty> : <Loading />}</RemoteSection></>);
 }
 
 function GoalsWidget() {
@@ -307,7 +307,7 @@ export function WaitingWidget({ live, inbox, failures, connection, onApprove, on
   const { count, state } = inboxSummary(live, inbox, failures, connection);
   const liveIds = new Set(live.approvals.map(a => a.id));
   const saved = (inbox.pending.data ?? []).filter(a => !liveIds.has(a.id));
-  // The tile shows three of each; "Open Jarvis" on an approval notification
+  // The tile shows three of each; "Open Pillow" on an approval notification
   // lands here, so say how many more wait rather than hide them (#1160).
   const hidden = Math.max(0, live.approvals.length - 3) + Math.max(0, saved.length - 3);
   return <>
@@ -376,7 +376,7 @@ const WIDGETS: Record<string, WidgetDef> = {
       const t = taskRows(live);
       return (<><WHeader label="tasks · due" room="tasks" />
         {t.length ? t.map((x) => <Row key={x.id} dot={x.status === "in_progress" ? "var(--speak)" : "var(--faint)"} room="tasks" tm={x.due ? (x.due < Date.now() ? relPast(x.due) : relSoon(x.due)) : ""}>{x.what}</Row>)
-          : <Empty>No open tasks. <span className="dim">Ask Jarvis to track one, or add it in Tasks.</span></Empty>}</>);
+          : <Empty>No open tasks. <span className="dim">Ask Pillow to track one, or add it in Tasks.</span></Empty>}</>);
     },
   },
   "agents-roster": {

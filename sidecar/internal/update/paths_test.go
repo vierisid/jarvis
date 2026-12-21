@@ -9,7 +9,7 @@ import (
 // (CI only runs the Go tests on Linux).
 func TestBundleInstallDir(t *testing.T) {
 	good := filepath.Join("/Applications", "Jarvis.app", "Contents", "MacOS", "jarvis")
-	if dir, err := bundleInstallDir(good); err != nil || dir != "/Applications" {
+	if dir, err := bundleInstallDir(good); err != nil || dir != filepath.Clean("/Applications") {
 		t.Errorf("bundleInstallDir(%q) = %q, %v", good, dir, err)
 	}
 	for _, bad := range []string{

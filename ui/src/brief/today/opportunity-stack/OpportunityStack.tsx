@@ -23,7 +23,7 @@ export function OpportunityStack({ mode, binding, reducedMotion = false }: { mod
   const available = (read.status === "ready" || read.status === "stale" || read.status === "empty") && !stack.duplicate;
   const empty = available && !card;
   const title = stack.duplicate ? "Opportunities need refreshing" : read.status === "loading" ? "Loading opportunities…" : empty ? "Nothing else to review." : "Preparation unavailable";
-  const reason = stack.duplicate ? "The proposal list could not be verified." : empty ? "Jarvis will bring the next useful routine here." : "reason" in read ? read.reason : "";
+  const reason = stack.duplicate ? "The proposal list could not be verified." : empty ? "Pillow will bring the next useful routine here." : "reason" in read ? read.reason : "";
   return <div ref={region} className="brief-opportunity-stack" data-phase={phase} data-reduced={stack.reduced} data-proposal-id={card?.proposal.proposalId}
     onFocusCapture={e => { lastFocus.current = e.target as HTMLElement; }}>
     <div className="brief-opportunity-navigation">

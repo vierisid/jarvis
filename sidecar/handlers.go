@@ -60,6 +60,10 @@ func NewHandlerRegistry(cfg *SidecarConfig, cfgMu sync.Locker, availableCaps []S
 		registry["launch_app"] = handleLaunchApp
 		registry["focus_window"] = handleFocusWindow
 		registry["find_element"] = handleFindElement
+		// Acting at a place on the screen, and saying what is there
+		// (desktop_pointer.go). Windows only for now; elsewhere they refuse.
+		registry["pointer_action"] = handlePointerAction
+		registry["describe_target"] = handleDescribeTarget
 	}
 	if caps[CapBrowser] {
 		// The browser launches lazily on the first browser_* call (headed by
@@ -74,6 +78,11 @@ func NewHandlerRegistry(cfg *SidecarConfig, cfgMu sync.Locker, availableCaps []S
 		registry["browser_scroll"] = makeBrowserScrollHandler(cfg)
 		registry["browser_evaluate"] = makeBrowserEvaluateHandler(cfg)
 		registry["browser_close"] = makeBrowserCloseHandler(cfg)
+		// The notch's own tab, beside the page above: three Google sites and
+		// nothing else, so that a check of the mail never takes the agent's
+		// page (browser_mail_tab.go).
+		registry["mail_tab_navigate"] = makeMailTabNavigateHandler(cfg)
+		registry["mail_tab_evaluate"] = makeMailTabEvaluateHandler(cfg)
 		// Read-only, and note what is missing: no `cfg`. Every handler above
 		// takes one because it may need to find and launch a browser;
 		// browser_element_point answers from a browser that is already running
@@ -114,6 +123,65 @@ func NewHandlerRegistry(cfg *SidecarConfig, cfgMu sync.Locker, availableCaps []S
 		// Region selection (T19) is gated alongside the pebble cap since
 		// it's only useful in the ambient flow.
 		_ = regions // wired via direct closure in client.go (needs sendFn)
+	}
+
+	if caps[CapNotch] {
+		// The window is a panel, so it needs the panel service. Without one
+		// (no windows capability) the switch is still understood and the
+		// reply says there is no surface. Nor is there one off Windows and
+		// macOS, where the window cannot be shaped (owner, 10 Dec 2026).
+		if caps[CapWindows] && panels != nil && notchWindowBuilt {
+			notch.usePanels(panels)
+			registry["notch.spawn"] = makeNotchSpawnHandler(notch, panels, brainURL, panelToken)
+			registry["notch.close"] = makeNotchCloseHandler(notch)
+			registry["notch.push"] = makeNotchPushHandler(notch)
+			registry["notch.open_dashboard"] = makeNotchOpenDashboardHandler(notch)
+		} else {
+			notch.usePanels(nil)
+		}
+		registry["notch.configure"] = makeNotchConfigureHandler(notch)
+		// A page in the person's own browser: where they sign in so that their Jarvis can talk to another's.
+		registry["notch.open_url"] = notchOnly(notch, "notch.open_url", makeNotchOpenURLHandler(openInDefaultBrowser))
+		// "Where is...?": a ring round something on the screen (notch_looker.go).
+		//
+		// What reads the screen or acts on it is answered only while the
+		// switch is on (notchOnly): with it off this program holds none of
+		// what says where it must not look.
+		registry["notch.point"] = notchOnly(notch, "notch.point", makeNotchPointHandler(notchLooker))
+		registry["notch.mark"] = notchOnly(notch, "notch.mark", makeNotchMarkHandler(notchLooker))
+		registry["notch.window"] = notchOnly(notch, "notch.window", makeNotchWindowHandler())
+		// The same window as a picture with a ruler, for a program that says
+		// nothing about itself (notch_shot.go).
+		registry["notch.shot"] = notchOnly(notch, "notch.shot", makeNotchShotHandler())
+		// Pass 10: a thing held to be put somewhere, the notch watching what
+		// the hands do, and doing a step again where it can be seen.
+		registry["notch.hold"] = notchOnly(notch, "notch.hold", makeNotchHoldHandler(notchLooker))
+		// Watching is asked for as the desktop app connects, beside the
+		// switch and not after it, so it is not held to the switch here: the
+		// switch going off ends it (NotchService.Configure).
+		registry["notch.watch"] = makeNotchWatchHandler()
+		registry["notch.act"] = notchOnly(notch, "notch.act", makeNotchActHandler())
+		// Listening to a call, for the one call the person said yes to
+		// (notch_call.go). Stopping is always answered.
+		listen := makeNotchListenHandler(notchCalls)
+		registry["notch.listen"] = func(params map[string]any) (*RPCResult, error) {
+			if on, _ := params["on"].(bool); on && !notch.Enabled() {
+				return nil, fmt.Errorf("notch.listen: %w", errNotchOff)
+			}
+			return listen(params)
+		}
+		// Pass 12, day one: what lies on the desktop and in the documents and
+		// downloads, by name and kind. Only on a desktop app that may read
+		// files at all, and nothing of what is in a file (notch_files.go).
+		if caps[CapFilesystem] {
+			registry["notch.files"] = notchOnly(notch, "notch.files", makeNotchFilesHandler(cfg))
+			registry["notch.file"] = notchOnly(notch, "notch.file", makeNotchFileHandler(cfg))
+			// Files between people's Jarvises: one looked up by what it is
+			// called, and one that arrived put into the downloads
+			// (notch_files_peers.go).
+			registry["notch.find"] = notchOnly(notch, "notch.find", makeNotchFindHandler(cfg))
+			registry["notch.save"] = notchOnly(notch, "notch.save", makeNotchSaveHandler(cfg))
+		}
 	}
 
 	if caps[CapSubPebble] && subPebble != nil {
@@ -237,19 +305,7 @@ func makeRunCommandHandler(cfg *SidecarConfig) RPCHandler {
 // "/home/u/.ssh/id_rsa", a symlink pointing into it, and "C:\USERS\U\.SSH",
 // while leaving "/home/u/.sshfoo" alone.
 func isBlockedPath(filePath string, blockedPaths []string) bool {
-	if len(blockedPaths) == 0 {
-		return false
-	}
-	target := canonicalPath(filePath)
-	for _, bp := range blockedPaths {
-		if strings.TrimSpace(bp) == "" {
-			continue
-		}
-		if pathWithin(target, canonicalPath(bp)) {
-			return true
-		}
-	}
-	return false
+	return blockedPathCheck(blockedPaths)(filePath)
 }
 
 func makeReadFileHandler(cfg *SidecarConfig) RPCHandler {
@@ -390,6 +446,10 @@ func captureScreenBytes() ([]byte, error) {
 // window (#710). Returned before anything is captured.
 const captureWindowUnsupportedCode = "SCREENSHOT_WINDOW_UNSUPPORTED"
 
+// captureScreenForAgent is how capture_screen takes the picture; a var so
+// that a test can see whether it was taken.
+var captureScreenForAgent = captureScreenBytes
+
 func handleCaptureScreen(params map[string]any) (*RPCResult, error) {
 	// There is no window capture here: every platform's capture is the whole
 	// screen. A `pid` used to be ignored, so a request for one window came back
@@ -403,7 +463,15 @@ func handleCaptureScreen(params map[string]any) (*RPCResult, error) {
 			"capture_screen captures the whole screen and cannot capture one window (pid %v), so nothing was captured; "+
 				"call it without pid for the whole screen", pid)}
 	}
-	data, err := captureScreenBytes()
+	// Not while an app or a site the person never watches is in front, by the
+	// rule the look uses (owner, 11 Dec 2026, D1): nothing is captured. The
+	// person's own screenshot (the brain's attachment, person_asked) is theirs,
+	// not the agent's, and is taken (review4b F7); the brain lets no other
+	// caller say so (dispatchToSidecar drops the field).
+	if person, _ := params["person_asked"].(bool); !person && notchWhere.Look() == notchLookNever {
+		return nil, desktopNeverReadRefusal("capture_screen")
+	}
+	data, err := captureScreenForAgent()
 	if err != nil {
 		return nil, err
 	}

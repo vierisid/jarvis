@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Button } from "../../../v2/ui/Button";
 import "./explainer.css";
+import { PillowSymbol } from "../../../components/brand/Pillow";
 
 /** Local structural projection. The optional host owns routing and persistence. */
 export interface ExplainerModel {
@@ -36,14 +37,14 @@ export interface ExplainerCopy {
  */
 export const explainerCopy: Readonly<ExplainerCopy> = {
   title: "Less repetition. More room to build.",
-  description: "With Awareness on, Jarvis looks for multi-step routines you repeat on screen and asks whether to turn one into a workflow. Nothing runs until you say yes.",
+  description: "With Awareness on, Pillow looks for multi-step routines you repeat on screen and asks whether to turn one into a workflow. Nothing runs until you say yes.",
   steps: [
-    { title: "Jarvis notices", description: "The same lead follow-up, repeated over several days." },
-    { title: "A workflow takes shape", description: "Jarvis drafts the steps for you to review." },
+    { title: "Pillow notices", description: "The same lead follow-up, repeated over several days." },
+    { title: "A workflow takes shape", description: "Pillow drafts the steps for you to review." },
     { title: "Your goal moves forward", description: "Less time on follow-ups, more on your next design partner." },
   ],
   alternativeTitle: "Already know what to automate?",
-  alternativeDescription: "Describe it in Workflows. Jarvis builds the steps with you.",
+  alternativeDescription: "Describe it in Workflows. Pillow builds the steps with you.",
 };
 
 /**
@@ -56,17 +57,17 @@ export const explainerCopy: Readonly<ExplainerCopy> = {
  */
 export const explainerCopyWithoutSuggestions: Readonly<ExplainerCopy> = {
   title: "Less repetition. More room to build.",
-  description: "Describe a recurring job in Workflows and Jarvis builds it with you. Nothing runs until you review it.",
+  description: "Describe a recurring job in Workflows and Pillow builds it with you. Nothing runs until you review it.",
   steps: [
     { title: "You describe the job", description: "The same lead follow-up you send every week." },
-    { title: "A workflow takes shape", description: "Jarvis drafts the steps for you to review." },
+    { title: "A workflow takes shape", description: "Pillow drafts the steps for you to review." },
     { title: "Your goal moves forward", description: "Less time on follow-ups, more on your next design partner." },
   ],
-  alternativeTitle: "Want Jarvis to prepare workflows from your routines?",
-  alternativeDescription: "Prepared opportunities are off on this Jarvis for now.",
+  alternativeTitle: "Want Pillow to prepare workflows from your routines?",
+  alternativeDescription: "Prepared opportunities are off on this Pillow for now.",
 };
 /** Small secondary detail for a self-hosted operator. */
-export const SELF_HOSTED_SUGGESTIONS_HINT = "To turn them on, set JARVIS_BRIEF_PREPARED_OPPORTUNITIES=1 and restart Jarvis.";
+export const SELF_HOSTED_SUGGESTIONS_HINT = "To turn them on, set JARVIS_BRIEF_PREPARED_OPPORTUNITIES=1 and restart Pillow.";
 
 export interface ExplainerViewProps {
   model: ExplainerModel;
@@ -83,7 +84,7 @@ export function ExplainerView({ model, onBack, onContinue, copy: copyOverride }:
   return (
     <section className="on-explainer" data-theme={model.theme} aria-labelledby={headingId}>
       <div className="on-explainer__content">
-        <div className="on-explainer__pebble" aria-hidden="true" />
+        <div className="on-explainer__pebble" aria-hidden="true"><PillowSymbol size={56} /></div>
         <h1 id={headingId}>{copy.title}</h1>
         <p className="on-explainer__description">{copy.description}</p>
 

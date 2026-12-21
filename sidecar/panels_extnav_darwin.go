@@ -25,6 +25,8 @@ package main
 // assigns it an autoreleased instance, so we pin that instance to the view (an
 // associated object) — otherwise the pool could drain it, the delegate would go
 // nil, and neither this method nor the engine's file panel would ever fire.
+// When it is already gone by the time we look, a new instance of the engine's
+// class is set and pinned in its place.
 //
 // COMPILE-UNVERIFIED: CGO/ObjC, built only on macOS — it cannot be compiled or
 // run in the Linux dev box and must be checked on a Mac, same caveat as
@@ -105,9 +107,21 @@ static int jarvisInstallPanelExtNav(void* wkwebview) {
         }
 
         // Pin the engine's (weak, autoreleased) delegate to the view's lifetime.
-        // No delegate means nothing to route through, whatever the class has:
-        // say so rather than reporting a hand-off that cannot happen.
+        //
+        // By the time this runs the pool the engine made it in may already
+        // have drained it: the Mac audit of December 2026 logged "no UI
+        // delegate" for every panel, so window.open went nowhere and the
+        // engine's file panel was dead too. Then a fresh one of the engine's
+        // own class is put in its place. The class is stateless (its methods
+        // read nothing off the instance), so a new one is the same delegate:
+        // the file panel and the method added above, both. Only a delegate
+        // that still cannot be set is reported.
         id d = v.UIDelegate;
+        if (!d) {
+            d = [[cls alloc] init];
+            v.UIDelegate = d;
+            d = v.UIDelegate;
+        }
         if (!d) return 2;
         objc_setAssociatedObject(v, &kJarvisPanelDelegateKey, d,
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);

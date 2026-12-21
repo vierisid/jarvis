@@ -1,19 +1,24 @@
 import React, { useState } from "react";
-import { CreditCard, ExternalLink, RefreshCw } from "lucide-react";
+import { AlertTriangle, CreditCard, ExternalLink, Info, RefreshCw } from "lucide-react";
 import type { SettingsHook } from "../useSettingsData";
 import { useBilling } from "../../../billing/useBilling";
 import {
   billingState,
   boldSegments,
+  lifetimeOnHold,
   brandLabel,
   cardExpiresBefore,
   chargedCard,
+  coexistBanner,
   endsAt,
   formatDate,
   formatExpiry,
   formatMoney,
   formatPrice,
-  isHttpsUrl,
+  heldLifetime,
+  invoiceLinksOf,
+  lifetimeView,
+  stripeActionsShown,
   needsAttention,
   nextChargeDate,
   paymentRow,
@@ -70,8 +75,8 @@ export function BillingTab({ onToast }: { data: SettingsHook; onToast: Toast }) 
   if (billing.state === "self") {
     return (
       <Soon
-        title="No bill on this Jarvis"
-        sub="This Jarvis runs on your own machine with your own model keys, so there is nothing to pay for here. Hosted plans and their billing live with usejarvis."
+        title="No bill on this Pillow"
+        sub="This Pillow runs on your own machine with your own model keys, so there is nothing to pay for here. Hosted plans and their billing live with usejarvis."
       />
     );
   }
@@ -85,7 +90,7 @@ export function BillingTab({ onToast }: { data: SettingsHook; onToast: Toast }) 
     return (
       <Soon
         title="Billing isn't connected here"
-        sub="This Jarvis has no link to a usejarvis billing account. If you're on a hosted plan, you can manage billing from your usejarvis account."
+        sub="This Pillow has no link to a usejarvis billing account. If you're on a hosted plan, you can manage billing from your usejarvis account."
       >
         <button className="bl-btn" onClick={billing.refresh}>Check again</button>
       </Soon>
@@ -141,14 +146,43 @@ function Live({
   const now = Date.now();
   const sub = summary.subscription;
   const state = billingState(sub);
-  const chip = STATE_CHIP[state];
-  const total = recurringTotal(summary.plans);
+  // An AppSumo lifetime plan: its own state, no price, no renewal, and Stripe
+  // actions only when a Stripe subscription is live next to it.
+  const lifetime = lifetimeView(summary);
+  const stripe = stripeActionsShown(summary);
+  // A lifetime plan beside Stripe (which base is in use), and a lifetime plan
+  // on hold, which the plan card would otherwise not mention at all.
+  const coexist = coexistBanner(summary, now);
+  const held = heldLifetime(summary);
+  const onHold = lifetimeOnHold(summary);
+  const chip = lifetime ? lifetime.chip : STATE_CHIP[state];
+  const total = lifetime ? null : recurringTotal(summary.plans);
   const next = summary.upcomingInvoice;
   const nextChargeAt = nextChargeDate(summary);
   const charged = chargedCard(summary);
   const payments = showAll ? summary.payments : summary.payments.slice(0, HISTORY_PREVIEW);
 
   const actions = (() => {
+    if (lifetime) {
+      return (
+        <>
+          {/* Ended: nothing to change here, but the account page is where the
+              dashboard offers reactivation (owner, 15 Dec 2026). Not a Stripe action. */}
+          {!lifetime.active && (
+            <button className="bl-btn bl-btn--pri" onClick={() => open(links.page)}>Open billing</button>
+          )}
+          {lifetime.changePlanUrl && (
+            <button className="bl-btn" onClick={() => open(lifetime.changePlanUrl!)}>Change plan on AppSumo</button>
+          )}
+          {lifetime.note && <span className="bl-plan__note">{lifetime.note}</span>}
+          {lifetime.addOns && <span className="bl-plan__note"><Bold text={lifetime.addOns} /></span>}
+          {lifetime.alsoStripe && <span className="bl-plan__note">{lifetime.alsoStripe}</span>}
+          {lifetime.manageStripe && (
+            <button className="bl-btn" onClick={() => open(links.manage)}>Manage Stripe subscription</button>
+          )}
+        </>
+      );
+    }
     switch (state) {
       case "active":
         return (
@@ -159,16 +193,20 @@ function Live({
           </>
         );
       case "canceling":
+        // Beside a lifetime plan on hold, ending loses nothing: resuming is the side road.
         return (
           <>
-            <button className="bl-btn bl-btn--pri" onClick={() => open(links.manage)}>Resume subscription</button>
+            <button className={onHold ? "bl-btn" : "bl-btn bl-btn--pri"} onClick={() => open(links.manage)}>Resume subscription</button>
             <button className="bl-btn" onClick={() => open(links.paymentMethod)}>Update card</button>
           </>
         );
       case "past_due":
         return (
           <>
-            <button className="bl-btn bl-btn--pri" onClick={() => open(links.paymentMethod)}>Update card</button>
+            {/* The coexistence notice above already offers it: once per page. */}
+            {!coexist?.actions.some((x) => x.link === "paymentMethod") && (
+              <button className={onHold ? "bl-btn" : "bl-btn bl-btn--pri"} onClick={() => open(links.paymentMethod)}>Update card</button>
+            )}
             <button className="bl-btn" onClick={() => open(links.manage)}>View invoices</button>
           </>
         );
@@ -180,7 +218,9 @@ function Live({
   })();
 
   const periodRows: Array<[string, string]> = [];
-  if (sub) {
+  // A lifetime plan has no period, renewal or end date to show; it keeps only
+  // "Customer since" below.
+  if (sub && !lifetime) {
     const start = formatDate(sub.currentPeriodStart);
     const end = formatDate(sub.currentPeriodEnd);
     if (start && end) periodRows.push(["Current period", `${start} – ${end}`]);
@@ -199,12 +239,29 @@ function Live({
       const grace = formatDate(sub.graceUntil);
       if (grace && sub.graceUntil && Date.parse(sub.graceUntil) > now) periodRows.push(["Online until", grace]);
     }
+  }
+  if (sub) {
     const since = formatDate(sub.startedAt);
     if (since) periodRows.push(["Customer since", since]);
   }
 
   return (
     <div className="bl-live">
+      {coexist && (
+        <div className={`bl-bnr bl-bnr--card ${coexist.tone}`} role="status">
+          <span className="bi" aria-hidden="true">
+            {coexist.tone === "neutral" ? <Info strokeWidth={1.6} /> : <AlertTriangle strokeWidth={1.6} />}
+          </span>
+          <span className="bm"><Bold text={coexist.message} /></span>
+          {coexist.actions.length > 0 && (
+            <span className="ba">
+              {coexist.actions.map((a, i) => (
+                <button key={a.label} className={i === 0 ? "bl-btn bl-btn--pri" : "bl-btn"} onClick={() => open(links[a.link])}>{a.label}</button>
+              ))}
+            </span>
+          )}
+        </div>
+      )}
       <div className="bl-sublabel" style={{ marginTop: 4 }}>Plan</div>
       <div className="bl-plan">
         <div className="bl-plan__head">
@@ -213,9 +270,11 @@ function Live({
           {total && <span className="bl-plan__price">{formatPrice(total)}</span>}
         </div>
         <div className="bl-plan__meta"><Bold text={planMeta(summary, now)} /></div>
-        <div className="bl-plan__act">{actions}</div>
+        {held && <div className="bl-plan__meta bl-plan__held">{held}</div>}
+        {actions && <div className="bl-plan__act">{actions}</div>}
       </div>
-      {state === "active" && !stale && !needsAttention(summary) && (
+      {/* Not under a coexistence notice: paying for two bases, or add-ons with no base, is not "all good". */}
+      {state === "active" && !stale && !needsAttention(summary) && !coexist && (
         <div className="bl-allgood"><span className="dot" />All good. Nothing needs you.</div>
       )}
 
@@ -226,7 +285,7 @@ function Live({
             {summary.plans.map((p) => (
               <div className="bl-receipt__row" key={p.key || p.name}>
                 <span>{p.quantity > 1 ? `${p.name} × ${p.quantity}` : p.name}</span>
-                <span className="v">{p.prices.length ? p.prices.map((pr) => formatPrice(pr)).join(" · ") : "—"}</span>
+                <span className="v">{lifetime ? "" : p.prices.length ? p.prices.map((pr) => formatPrice(pr)).join(" · ") : "—"}</span>
               </div>
             ))}
           </div>
@@ -252,7 +311,7 @@ function Live({
         {summary.paymentMethods?.length === 0 && (
           <div className="bl-receipt__row">
             <span>No saved payment method</span>
-            <button className="link" onClick={() => open(links.paymentMethod)}>Add one</button>
+            {stripe && <button className="link" onClick={() => open(links.paymentMethod)}>Add one</button>}
           </div>
         )}
         {summary.paymentMethods?.map((m, i) => {
@@ -268,7 +327,7 @@ function Live({
               </span>
               <span className="bl-row-end">
                 {exp && <span className={expiring ? "bl-exp bl-exp--warn" : "bl-exp"}>{expiring ? `Expires ${exp} · before your next charge` : `Expires ${exp}`}</span>}
-                <button className="link" onClick={() => open(links.paymentMethod)}>Update</button>
+                {stripe && <button className="link" onClick={() => open(links.paymentMethod)}>Update</button>}
               </span>
             </div>
           );
@@ -281,6 +340,7 @@ function Live({
         {payments.map((p) => {
           const row = paymentRow(p);
           const date = formatDate(p.paidAt);
+          const invoice = invoiceLinksOf(p);
           return (
             <div className="bl-receipt__row" key={p.id}>
               <span>{date ? `${date} · ` : ""}{row.label}</span>
@@ -289,8 +349,8 @@ function Live({
                   {row.amount}
                   {row.tax && <span className="bl-tax"> incl. {row.tax} tax</span>}
                 </span>
-                {isHttpsUrl(p.invoiceUrl) && <button className="link" onClick={() => open(p.invoiceUrl!)}>Invoice</button>}
-                {isHttpsUrl(p.invoicePdfUrl) && <button className="link" onClick={() => open(p.invoicePdfUrl!)}>PDF</button>}
+                {invoice && <button className="link" onClick={() => open(invoice.hosted)}>Invoice</button>}
+                {invoice && <button className="link" onClick={() => open(invoice.pdf)}>PDF</button>}
               </span>
             </div>
           );
@@ -307,10 +367,12 @@ function Live({
         {summary.account.email && (
           <div className="bl-receipt__row"><span>Billing email</span><span className="v">{summary.account.email}</span></div>
         )}
-        <div className="bl-receipt__row">
-          <span>Invoices, receipts and billing details</span>
-          <button className="link" onClick={() => open(links.manage)}>Manage <ExternalLink size={11} strokeWidth={2} /></button>
-        </div>
+        {stripe && (
+          <div className="bl-receipt__row">
+            <span>Invoices, receipts and billing details</span>
+            <button className="link" onClick={() => open(links.manage)}>Manage <ExternalLink size={11} strokeWidth={2} /></button>
+          </div>
+        )}
       </div>
 
       <div className="bl-foot">

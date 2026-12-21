@@ -123,7 +123,7 @@
 
 /* ───────────────────────── Empty state ───────────────────────── */
 .rk-empty { border: 1px dashed var(--rule); border-radius: var(--corner); padding: 26px; text-align: center; background: var(--panel2); }
-.rk-empty__drop { width: 34px; height: 34px; border-radius: 50% 50% 50% 7px; transform: rotate(45deg); margin: 0 auto 12px; background: var(--panel); border: 1px solid var(--rule); }
+.rk-empty__drop { width: 42px; height: 32px; border-radius: 38% 13% 38% 38% / 50% 17% 50% 50%; margin: 0 auto 12px; background: var(--panel); border: 1px solid var(--rule); }
 .rk-empty__t { font-size: 14px; font-weight: 700; color: var(--ink); }
 .rk-empty__s { font-size: 12.5px; color: var(--ink2); margin: 6px auto 12px; max-width: 44ch; line-height: 1.5; }
 

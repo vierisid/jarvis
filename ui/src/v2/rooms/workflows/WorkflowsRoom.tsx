@@ -149,7 +149,7 @@ export function WorkflowsRoomBody(): React.ReactElement {
       if (created && prompt) {
         setActionMessage({
           tone: "ok",
-          text: `Empty workflow created. To have Jarvis build "${prompt}" for you, ask in chat: "Make a workflow that ${prompt}".`,
+          text: `Empty workflow created. To have Pillow build "${prompt}" for you, ask in chat: "Make a workflow that ${prompt}".`,
         });
         window.setTimeout(() => setActionMessage(null), 6000);
       }
@@ -656,7 +656,7 @@ export function PausedRunCallout({ runId }: { runId: string }): React.ReactEleme
                 {wp.resumeUrl ? (
                   <>POST any JSON body to <code>{wp.resumeUrl}</code> to resume.</>
                 ) : (
-                  <>held while Jarvis is paused; it continues when Jarvis is resumed.</>
+                  <>held while Pillow is paused; it continues when Pillow is resumed.</>
                 )}
               </span>}
             </li>
@@ -674,7 +674,7 @@ function EmptyState({ onCreate }: { onCreate: () => void }): React.ReactElement 
     <div className="wf-empty">
       <p>Your first workflow starts with a conversation.</p>
       <p className="wf-empty__hint">
-        Open Talk and describe a recurring task. Jarvis can draft the steps with you.
+        Open Talk and describe a recurring task. Pillow can draft the steps with you.
         Or start with a blank canvas below.
       </p>
       <Button variant="primary" size="sm" onClick={onCreate}>

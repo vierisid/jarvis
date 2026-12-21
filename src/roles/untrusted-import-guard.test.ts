@@ -94,7 +94,55 @@ describe('the privileges in roles/untrusted.ts stay where they were argued for',
       // F-11 moved the framed legacy awareness prompts out of daemon bootstrap.
       'daemon/awareness-delivery-policy.ts',
       'daemon/event-reactor.ts',
+      // A request from another person's Jarvis that the owner said yes to on
+      // the notch: cut to what the notch lets be said yes to
+      // (PEER_REQUEST_MAX) before it is framed into the prompt of the one
+      // background turn that answers it. That turn starts tainted.
+      'daemon/notch-peers.ts',
       'goals/rhythm.ts',
+      // The notch's call notes: what was heard in a call the owner asked to
+      // have listened to, each line cut and the whole capped
+      // (NOTCH_CALL_WORDS_MAX_CHARS) before it is framed into the prompt
+      // that asks what came out of it. The other side of a call is other
+      // people's speech: it reaches this prompt and nothing else.
+      'notch/call.ts',
+      // What a file that arrived from somebody is, in one sentence: the file's
+      // name and the first part of its text (cut to a fixed length before it
+      // is framed), or its name beside the picture itself, in the prompt of
+      // one bounded question. The answer is one sentence, cut and cleaned,
+      // shown to the owner as it is and never acted on.
+      'notch/drop-gist.ts',
+      // The notch's look around, day one: the beginning of a file from the
+      // owner's desktop, cut to a fixed length before it is framed into the
+      // prompt that asks for one line about each file.
+      'notch/files.ts',
+      // The notch's reading of a sentence the fixed words missed (owner decision
+      // B15): the window's title and the names of what can be clicked in it,
+      // framed into the prompt of one bounded question. Capped before the frame
+      // (intentReadScreen): the title to 120 characters, at most 40 names of 60
+      // each, the question's own marks and control characters stripped. The
+      // answer is a JSON reading, and one that saw the screen never widens what
+      // the owner's words cover.
+      'notch/intent-read.ts',
+      // The notch's mail proposer: a thread, a calendar and the owner's own
+      // mails, each cut to its own limit before it is framed into the prompt.
+      'notch/mail/proposer.ts',
+      // The notch's noticing: the names the window in front gives its things,
+      // each cut and capped in number where the read is parsed
+      // (pointWindow), framed into the prompt that asks whether one thing
+      // there is waiting for the owner.
+      'notch/notice.ts',
+      // Which file a colleague means when they ask for one by what it is
+      // ("the deck"): their words, cut to 200 characters, and the list of
+      // the owner's files that may be meant (at most 40 lines, each cut to
+      // fixed lengths), each framed into the prompt of one bounded
+      // question. The answer is read as numbers of that list and nothing
+      // else, and puts a file in front of the owner: it sends nothing.
+      'notch/people-files.ts',
+      // The notch's "where is": the names of the things in the window in
+      // front, each cut and capped in number where the read is parsed,
+      // framed into the prompt that asks which one answers.
+      'notch/point.ts',
       'roles/prompt-builder.ts',
       'sites/prompt-context.ts',
       // #1155: a forwarded channel message, framed into a turn's history or

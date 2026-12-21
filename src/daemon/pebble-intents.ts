@@ -41,9 +41,11 @@ import { AGENT_TASK_MAX_CHARS, HttpError } from '../actions/tools/agents.ts';
  * Words that may come before a command without making it part of a sentence:
  * a greeting, the wake word, "please", "can you". A command that changes
  * state has to OPEN the utterance after these, so "I don't use groq for
- * transcription" or "I never turn off text to speech" is not one.
+ * transcription" or "I never turn off text to speech" is not one. The
+ * product's name is taken as well as the wake word: the dashboard tells a
+ * person to say "Pillow, in the background..." (AgentStripRoom).
  */
-const LEAD_IN = '^\\s*(?:(?:hey|hi|ok(?:ay)?|so|and|now|please|jarvis|can you|could you)[,.!]?\\s+)*';
+const LEAD_IN = '^\\s*(?:(?:hey|hi|ok(?:ay)?|so|and|now|please|jarvis|pillow|can you|could you)[,.!]?\\s+)*';
 
 // ---------------------------------------------------------------------------
 // Settings: text-to-speech on/off, transcription provider
@@ -322,7 +324,7 @@ export type WindowAction = 'maximized' | 'minimized' | 'normal' | 'close' | 'foc
  * Narrower than LEAD_IN: "can you expand" asks to elaborate as often as to
  * maximize.
  */
-const WINDOW_LEAD_IN = '^(?:(?:hey|ok(?:ay)?|jarvis|please|now)[,.!]?\\s+)*';
+const WINDOW_LEAD_IN = '^(?:(?:hey|ok(?:ay)?|jarvis|pillow|please|now)[,.!]?\\s+)*';
 /** What may close an utterance after the command itself. */
 const TAIL = '[\\s,]*(?:please)?[\\s.!?]*$';
 const PRONOUN = '(?:it|that|this|(?:the|this|that) (?:window|panel))';

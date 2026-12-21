@@ -37,6 +37,7 @@ import { AgentOrchestrator } from '../agents/orchestrator.ts';
 import { loadRole } from '../roles/loader.ts';
 import { ToolRegistry } from '../actions/tools/registry.ts';
 import { scopeSystemNote, type TurnToolScope } from '../actions/tools/tool-scope.ts';
+import { withTurnScopeId } from '../actions/tools/turn-scope-store.ts';
 import { desktopOffSystemNote, screenAwarenessOffSystemNote } from '../actions/tools/desktop-guard.ts';
 import { BUILTIN_TOOLS, browser } from '../actions/tools/builtin.ts';
 import { createDelegateTool, type DelegateToolDeps } from '../actions/tools/delegate.ts';
@@ -91,6 +92,17 @@ import { runWithOrigin } from '../llm/origin.ts';
 import type { ScopedChatInput } from '../brief/chat-transport.ts';
 import { commitmentPromptLine } from '../vault/commitment-text.ts';
 import { TurnTaintCarry, taintCarryKey, type TurnTaintLink } from '../agents/turn-taint-carry.ts';
+import { currentStanding, ownersOwnWords } from '../authority/standing.ts';
+
+/**
+ * What the router is told about a turn from the notch: one of two fixed
+ * sentences, by who wrote the turn's words, or nothing for any other turn.
+ */
+function notchRouting(): { ownerDirect?: true; ownerShown?: true } {
+  const standing = currentStanding();
+  if (!standing) return {};
+  return ownersOwnWords(standing) ? { ownerDirect: true } : { ownerShown: true };
+}
 
 /** Untrusted sources that are someone else's words in the conversation itself: a turn on them teaches nothing. */
 const OTHERS_WORDS = new Set([CHANNEL_GUEST_CONVERSATION_SOURCE, GUEST_MESSAGE_SOURCE, FORWARDED_MESSAGE_SOURCE]);
@@ -395,7 +407,7 @@ export class AgentService implements Service, IAgentService {
       // Note: orchestrator already adds assistant response to history
       // Run extraction and learning in parallel, wait for both to settle
       await Promise.allSettled([
-        this.extractKnowledge(text, fullText).catch((err) =>
+        this.extractKnowledge(text, fullText, scope).catch((err) =>
           console.error('[AgentService] Extraction error:', err instanceof Error ? err.message : err)
         ),
         this.learnFromInteraction(text, fullText, channel).catch((err) =>
@@ -461,6 +473,11 @@ export class AgentService implements Service, IAgentService {
           // The router's own "execute, don't ask" (#927); the panel context
           // above goes to the task tier only.
           ...(channel === PEBBLE_CHANNEL ? { pebbleVoice: true } : {}),
+          // A turn the owner started on the notch: the router is told so in
+          // one fixed sentence (the task tier gets the fuller note as siteContext).
+          // Which sentence is by who wrote the turn's words, read from its
+          // standing (authority/standing.ts): the owner, or the notch for them.
+          ...(conversation ? notchRouting() : {}),
           ...(carry ? { taintCarry: carry } : {}),
         }, taskListener)) {
           if (event.type === 'text') {
@@ -500,7 +517,7 @@ export class AgentService implements Service, IAgentService {
 
     const onComplete = async (fullText: string): Promise<void> => {
       await Promise.allSettled([
-        this.extractKnowledge(text, fullText).catch((err) =>
+        this.extractKnowledge(text, fullText, scope).catch((err) =>
           console.error('[AgentService] Extraction error:', err instanceof Error ? err.message : err)
         ),
         this.learnFromInteraction(text, fullText, channel).catch((err) =>
@@ -582,7 +599,7 @@ export class AgentService implements Service, IAgentService {
 
         const onComplete = async (fullText: string): Promise<void> => {
           await Promise.allSettled([
-            this.extractKnowledge(text, fullText).catch((err) =>
+            this.extractKnowledge(text, fullText, scope).catch((err) =>
               console.error('[AgentService] Extraction error:', err instanceof Error ? err.message : err)
             ),
             this.learnFromInteraction(text, fullText, channel).catch((err) =>
@@ -642,7 +659,7 @@ export class AgentService implements Service, IAgentService {
 
         // Run extraction and learning in parallel (non-blocking but tracked)
         Promise.allSettled([
-          this.extractKnowledge(text, response).catch((err) =>
+          this.extractKnowledge(text, response, scope).catch((err) =>
             console.error('[AgentService] Extraction error:', err instanceof Error ? err.message : err)
           ),
           this.learnFromInteraction(text, response, channel).catch((err) =>
@@ -1484,11 +1501,12 @@ export class AgentService implements Service, IAgentService {
     return context;
   }
 
-  private async extractKnowledge(userMessage: string, assistantResponse: string): Promise<void> {
+  private async extractKnowledge(userMessage: string, assistantResponse: string, scope?: TurnToolScope | null): Promise<void> {
     // Follow-up work, not a new turn: it re-sends text the turn already sent,
     // and tagging it as the person's own would count those words twice
-    // (src/llm/origin.ts).
-    return runWithOrigin('background', () => this.extractKnowledgeFromTurn(userMessage, assistantResponse));
+    // (src/llm/origin.ts). Under the turn's own scope: a commitment it finds
+    // is stamped as the turn's tool row is, so the two are one (#571).
+    return withTurnScopeId(scope?.id, () => runWithOrigin('background', () => this.extractKnowledgeFromTurn(userMessage, assistantResponse)));
   }
 
   private async extractKnowledgeFromTurn(userMessage: string, assistantResponse: string): Promise<void> {

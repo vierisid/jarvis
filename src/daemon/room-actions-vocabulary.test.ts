@@ -176,7 +176,7 @@ describe('the heartbeat actions are not offered (#1033)', () => {
   test('no room carries them out', () => {
     for (const action of HEARTBEAT) expect([action, isRoomAction('settings', action)]).toEqual([action, false]);
     // Not vacuous: the Settings actions that remain still are.
-    expect(isRoomAction('settings', 'set_tts_voice')).toBe(true);
+    expect(isRoomAction('settings', 'set_stt_provider')).toBe(true);
   });
 
   test('neither voice vocabulary nor the acknowledgements name them', async () => {
@@ -187,7 +187,7 @@ describe('the heartbeat actions are not offered (#1033)', () => {
     expect(from).toBeGreaterThan(-1);
     const acks = src.slice(from, src.indexOf('\n}\n', from));
     for (const [where, text] of [['classifier', prompt], ['realtime tool', tool.description], ['acks', acks]] as const) {
-      expect([where, text.includes('set_tts_voice')]).toEqual([where, true]);
+      expect([where, text.includes('set_stt_provider')]).toEqual([where, true]);
       expect([where, /heartbeat/i.test(text)]).toEqual([where, false]);
     }
   });

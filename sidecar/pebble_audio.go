@@ -100,6 +100,10 @@ type AudioCaptureService struct {
 	onChunk   func([]byte)
 }
 
+// audioCaptureDeviceMu: one capture device is made or let go at a time
+// (audioCaptureContext).
+var audioCaptureDeviceMu sync.Mutex
+
 func NewAudioCaptureService() *AudioCaptureService {
 	return &AudioCaptureService{sampleRate: pebbleAudioSampleRate}
 }
@@ -143,15 +147,12 @@ func (s *AudioCaptureService) start(sessionID string, accumulate bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Lazily init the malgo context — first Start spins it up; later
-	// sessions reuse it. The context is closed in Stop() of the service
-	// itself if/when we add a graceful shutdown path, which must uninit it
-	// through onAudioContextThread: WASAPI's uninit calls CoUninitialize on
-	// the calling thread.
+	// One context for the process (audioCaptureContext): a reconnect, which
+	// makes a new service, does not set Core Audio up again. It is never
+	// uninit'd; were it, that would have to be through onAudioContextThread:
+	// WASAPI's uninit calls CoUninitialize on the calling thread.
 	if s.ctx == nil {
-		ctx, err := newAudioContext(func(message string) {
-			log.Printf("[audio] miniaudio: %s", message)
-		})
+		ctx, err := audioCaptureContext()
 		if err != nil {
 			s.active.Store(false)
 			return fmt.Errorf("malgo.InitContext: %w", err)
@@ -189,18 +190,28 @@ func (s *AudioCaptureService) start(sessionID string, accumulate bool) error {
 		}
 	}
 	deviceCallbacks := malgo.DeviceCallbacks{Data: onRecv}
+	// Capture services now share one context; miniaudio does not make
+	// ma_device_init/uninit safe to run at once, so they take turns.
+	audioCaptureDeviceMu.Lock()
 	device, err := malgo.InitDevice(s.ctx.Context, deviceConfig, deviceCallbacks)
+	audioCaptureDeviceMu.Unlock()
 	if err != nil {
 		s.active.Store(false)
 		return fmt.Errorf("malgo.InitDevice: %w", err)
 	}
 	if err := device.Start(); err != nil {
+		audioCaptureDeviceMu.Lock()
 		device.Uninit()
+		audioCaptureDeviceMu.Unlock()
 		s.active.Store(false)
 		return fmt.Errorf("device.Start: %w", err)
 	}
 	s.device = device
-	log.Printf("[audio] capture session %q started (PCM s16 mono %d Hz)", sessionID, rate)
+	// Said off this path: asking the system can take a moment, and the talk
+	// keys wait on this start.
+	go func() {
+		log.Printf("[audio] capture session %q started on %s (PCM s16 mono %d Hz)", sessionID, audioInputName(), rate)
+	}()
 	return nil
 }
 
@@ -216,7 +227,9 @@ func (s *AudioCaptureService) Stop() ([]byte, time.Duration, error) {
 
 	if s.device != nil {
 		_ = s.device.Stop()
+		audioCaptureDeviceMu.Lock()
 		s.device.Uninit()
+		audioCaptureDeviceMu.Unlock()
 		s.device = nil
 	}
 	if s.session == nil {

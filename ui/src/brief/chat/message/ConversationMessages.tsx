@@ -19,7 +19,7 @@ const providerFailureCodes = new Set([
 ]);
 // Where the person fixes each failure (src/brief/chat-failure.ts). Credentials
 // and models are AI settings. Hosted usage and plans are Usage and Billing:
-// the managed Usejarvis AI row in AI settings is read-only. A restriction is
+// the managed Pillow AI row in AI settings is read-only. A restriction is
 // appealed to the contact its message names and a content policy block is
 // changed in the request, so neither links anywhere.
 export const failureLinks: Record<string, { label: string; target: (typeof DESTINATIONS)[keyof typeof DESTINATIONS]["legacy"] }> = {
@@ -85,7 +85,7 @@ function Thread({ binding, panelId, labelledBy, reducedMotion, memory }: {
     try {
       const response = await fetch(`/api/authority/approvals/${encodeURIComponent(approvalId)}/${decision}`, { method: "POST" });
       if (!response.ok) note = ((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? `${decision === "approve" ? "Approve" : "Cancel"} failed: ${response.status}`;
-    } catch { note = "Jarvis could not be reached. Try again."; }
+    } catch { note = "Pillow could not be reached. Try again."; }
     if (mine !== generation.current) return;
     setApprovalNotes(prev => {
       if (note) return { ...prev, [approvalId]: note };
@@ -104,7 +104,7 @@ function Thread({ binding, panelId, labelledBy, reducedMotion, memory }: {
           const { turn, activities, message } = item;
           const expanded = memory.expanded[item.key] ?? running(turn);
           const failed = turn?.state === "failed", cancelled = turn?.state === "cancelled";
-          return <article key={item.key} data-thread-item={item.key} className="brief-assistant-reply" aria-label="Jarvis response" data-running={running(turn)}>
+          return <article key={item.key} data-thread-item={item.key} className="brief-assistant-reply" aria-label="Pillow response" data-running={running(turn)}>
             {activities.length > 0 && <ActivityList activities={activities} turn={turn} expanded={expanded} connected={binding.connected} reduced={reduced}
               toggle={() => { scroll.beforeToggle(viewport.current?.querySelector<HTMLElement>(`[data-thread-item="${CSS.escape(item.key)}"] .brief-activity-toggle`) ?? undefined); memory.expanded[item.key] = !expanded; setVersion(v => v + 1); }}/> }
             {/* Say why the turn waits instead of "working", then the existing dashboard card for it (#1075). */}

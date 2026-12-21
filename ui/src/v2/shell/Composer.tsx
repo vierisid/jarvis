@@ -18,7 +18,7 @@ export interface ComposerProps {
 export function Composer({
   onSubmit,
   onSlash,
-  placeholder = "Ask Jarvis, or press / to summon a tool…",
+  placeholder = "Ask Pillow, or press / to summon a tool…",
   disabled,
   responding = false,
   onStop,
@@ -137,7 +137,7 @@ export function Composer({
             }
           }}
           disabled={disabled}
-          aria-label="Message Jarvis"
+          aria-label="Message Pillow"
         />
         <button
           type="button"

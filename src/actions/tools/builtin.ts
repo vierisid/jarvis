@@ -26,7 +26,7 @@ import type { ApprovalGuard, ToolDefinition, ToolResult } from './registry.ts';
 import type { LLMTool } from '../../llm/provider.ts';
 import {
   routeToSidecar, routeScreenshotToSidecar, routeBrowserReadToSidecar, captureMachineApprovalGuard, autoTargetForCapability, resolveToolTarget, findSidecar, getSidecarManager,
-  routeElementActionToSidecar, remoteSnapshotGeneration, currentSnapshotReader, currentSnapshotReadLog,
+  routeElementActionToSidecar, remoteSnapshotGeneration, currentSnapshotReader, currentSnapshotReadLog, remoteSnapshotSeen,
   type SidecarPageRead,
 } from './sidecar-route.ts';
 import { currentReviewedExecution, type ReviewedExecution, type ReviewedRemoteSnapshot } from './reviewed-call-scope.ts';
@@ -34,7 +34,7 @@ import type { SnapshotReadLog } from './snapshot-read-log.ts';
 import { getMachineScope } from '../machine-scope.ts';
 import { WebappTemplateDelivery, globalWebappTemplateDelivery, usablePageUrl } from './webapp-template-injection.ts';
 import { listSidecarsTool } from './sidecar-list.ts';
-import { DESKTOP_TOOLS, localScreenshotResult } from './desktop.ts';
+import { DESKTOP_TOOLS, localScreenshotResult, refuseLocalScreenNeverWatched } from './desktop.ts';
 import { awaitCaptureTool, awaitCaptureToolOutput, captureViaPrivateFileAsync, CaptureTimeoutError } from '../app-control/capture-file.ts';
 import { sanitizedEnv } from '../../util/subprocess-env.ts';
 import { linuxSystemExe, SystemExeNotFoundError, win32SystemExe } from '../../util/system-exe.ts';
@@ -47,6 +47,26 @@ const terminal = new TerminalExecutor({ timeout: 30000 });
 // Shared browser controller (lazy-connected on first browser tool use)
 export const browser = new BrowserController();
 
+/**
+ * What the browser shows where a call acts, for the owner's word
+ * (authority/owner-word.ts): the page, and what the element the call names
+ * says, from the map the model read (this loop's, for the local browser), or
+ * from the newest snapshot of a browser on another machine. It only reads.
+ */
+setOwnerWordBrowserReader((toolName, params) => {
+  const id = typeof params.element_id === 'number' ? params.element_id : null;
+  const target = resolveBrowserTarget(params, toolName, { quiet: true });
+  if (target) {
+    const sidecar = findSidecar(target, getSidecarManager()?.listSidecars() ?? []);
+    const seen = sidecar ? remoteSnapshotSeen(sidecar.id) : null;
+    return seen ? { page: seen.page, element: id === null ? null : seen.line(id) } : null;
+  }
+  if (isLocalBrowserDisabled() || isNoLocalTools()) return null;
+  const log = currentSnapshotReadLog();
+  const sameMap = log?.localGeneration === undefined || log.localGeneration === browser.snapshotGeneration();
+  return { page: browser.lastKnownPageUrl(), element: id === null || !sameMap ? null : browser.snapshotElementText(id) };
+});
+
 import { isNoLocalTools, LOCAL_DISABLED_MSG, isLocalBrowserDisabled, LOCAL_BROWSER_DISABLED_MSG, getDefaultCwd } from './local-tools-guard.ts';
 import { siteProjectExecOnWrite } from '../../sites/project-exec-paths.ts';
 import {
@@ -56,6 +76,7 @@ import {
 } from './file-path-policy.ts';
 import { forCard, commandForCard, escapedLiteralForCard } from '../../util/card-text.ts';
 import { failedToolResult } from '../progress-context.ts';
+import { setOwnerWordBrowserReader } from '../../authority/owner-word.ts';
 // Re-export for convenience
 export { setNoLocalTools, isNoLocalTools, setDefaultCwd } from './local-tools-guard.ts';
 
@@ -920,6 +941,8 @@ export const captureScreenTool: ToolDefinition = {
       // Compacted when the raw PNG is over the image cap (#711), as the
       // routed branch is.
       // Awaited, not returned: a rejection must land in the catch below (#769).
+      // Not while a program on this machine's never-watch list is in front (D1, review4b F6).
+      await refuseLocalScreenNeverWatched('capture_screen');
       return await localScreenshotResult(await localCaptureScreen(), 'image/png', 'Screenshot captured', false);
     } catch (err) {
       // A canceled run's fence (#803) is a stop, not a capture error: as in
@@ -1273,7 +1296,7 @@ function browserReviewSubject(tool: 'browser_navigate' | 'browser_click' | 'brow
  * would read a live sidecar inventory minutes or hours later, and through an
  * `AsyncLocalStorage` machine scope that is absent on the deferred executor's
  * context, so the two answers could differ with nothing having changed. (The
- * same reasoning `pebble-narration.ts` gives for not calling the router off the
+ * same reasoning `pebble-narration.ts` (since removed) gives for not calling the router off the
  * tool path.) A router that throws degrades to the unbound guard rather than to
  * a dead approval: `execute` will refuse the call itself, with a reason.
  *

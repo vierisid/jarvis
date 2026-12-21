@@ -220,8 +220,9 @@ and `message`.
 
 Per-method refusals are documented beside their methods (see
 `browser_element_point`'s table). These three come from the RPC dispatch itself,
-so any `rpc_request` can produce them -- including `pebble.play_pcm`, which the
-read loop runs inline to keep audio frames in receive order but still runs
+so any `rpc_request` can produce them -- including `pebble.play_pcm` (the
+pebble is being retired; see `browser_element_point` below), which the read
+loop runs inline to keep audio frames in receive order but still runs
 through `runRPCHandler`.
 
 Frames that are not `rpc_request`s are outside this contract, because there is no
@@ -781,6 +782,12 @@ byte-compared by a Bun test.
 A **read-only** answer to one question: for an element id the last snapshot
 minted, where would a click at that id land on the sidecar's screen? It exists
 so the pebble can point at the element a browser action is about to take (#591).
+
+> **Status.** The pebble is being retired: the notch is the desktop interface,
+> the brain no longer spawns the pebble overlay, and the browser narration that
+> pointed it (`pebble.point_at`) was removed from the brain with the pebble's
+> voice loop. The sidecar still serves `browser_element_point` and the pebble
+> methods, so the contract below stays documented until that code is removed.
 
 ### Why an RPC and not a calculation
 

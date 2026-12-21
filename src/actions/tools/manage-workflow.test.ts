@@ -420,7 +420,7 @@ describe("manage_workflow tool", () => {
     });
     const withTargets = createManageWorkflowTool({
       executionTargets: () => [
-        { id: "sc-mac", name: "Lapo's MacBook", os: "darwin", arch: "arm64", connected: true },
+        { id: "sc-mac", name: "Sam's MacBook", os: "darwin", arch: "arm64", connected: true },
       ],
     });
     const published = (await callFrom(withTargets, "publish", { flow: "handmade" })) as {
@@ -452,7 +452,7 @@ describe("manage_workflow tool", () => {
     giveSteps(((await call("create", { name: "fine", empty: true })) as { id: string }).id);
     const withTargets = createManageWorkflowTool({
       executionTargets: () => [
-        { id: "sc-mac", name: "Lapo's MacBook", os: "darwin", connected: true },
+        { id: "sc-mac", name: "Sam's MacBook", os: "darwin", connected: true },
       ],
     });
     const published = (await callFrom(withTargets, "publish", { flow: "fine" })) as { warnings?: string[] };

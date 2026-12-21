@@ -1,6 +1,7 @@
 import type { Server, ServerWebSocket } from 'bun';
 import { markPanelSession } from './panel-session-marker.ts';
 import { debugRpcGate } from '../daemon/debug-rpc-gate.ts';
+import { notchGatedPath } from '../notch/demo-gate.ts';
 import { timingSafeEqual } from 'node:crypto';
 import { isOpenAccessHostAllowed } from './open-access-host.ts';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { isWithin } from '../util/path.ts';
 import type { SidecarManager } from '../sidecar/manager.ts';
 import { PANEL_SESSION_COOKIE } from '../sidecar/panel-sessions.ts';
 import { getCookie } from '../util/cookie.ts';
-import { withSecurityHeaders } from './security-headers.ts';
+import { NOTCH_PAGE_PATHNAME, cspScriptHash, notchPageCsp, withSecurityHeaders } from './security-headers.ts';
 import { rejectsCrossSiteWrite } from './cross-site-guard.ts';
 import { isServiceWorkerScriptRequest, serviceWorkerKillSwitch } from './service-worker-kill-switch.ts';
 import { limitUndeclaredBody, MAX_REQUEST_BODY_BYTES } from '../util/bounded-body.ts';
@@ -105,6 +106,10 @@ const AUTH_ERROR_HTML = await Bun.file(path.join(import.meta.dir, 'auth-error.ht
 
 /** Inline script injected into authed HTML pages — strips ?token= from the hash. */
 const TOKEN_STRIP_SCRIPT = `<script>(function(){var h=location.hash,i=h.indexOf('?');if(i===-1)return;var p=new URLSearchParams(h.slice(i));if(!p.has('token'))return;p.delete('token');var c=h.slice(0,i),r=p.toString();if(r)c+='?'+r;location.replace(location.pathname+location.search+c)})()</script>`;
+/** The token strip's hash, for a page whose policy allows only scripts it names (the notch's). */
+const TOKEN_STRIP_HASH = cspScriptHash(TOKEN_STRIP_SCRIPT.slice('<script>'.length, -'</script>'.length));
+/** The policy the notch's page is served with (security-headers.ts). */
+export const NOTCH_PAGE_CSP = notchPageCsp([TOKEN_STRIP_HASH]);
 
 
 function isPublicRoute(pathname: string, method: string): boolean {
@@ -118,6 +123,9 @@ function isPublicRoute(pathname: string, method: string): boolean {
     // and it is still independently protected by that secret echoed as a
     // header (see api-routes.ts). Without the gate the route does not exist.
     (pathname === '/api/debug/rpc' && debugRpcGate() !== null) ||
+    // The notch's demo endpoint, on the same terms: no session, its own
+    // secret, and absent unless that gate is open (notch/demo-gate.ts).
+    notchGatedPath(pathname) ||
     method === 'OPTIONS'
   );
 }
@@ -645,15 +653,25 @@ export class WebSocketServer {
 
           const file = Bun.file(filePath);
           if (await file.exists()) {
+            // The notch's page is known by the file served, not by how the
+            // path was spelt (//notch.html, /notch.html/, /NOTCH.html on a
+            // case-insensitive disk): any other spelling is sent to the one
+            // that carries its policy.
+            const notchPage = path.basename(filePath).toLowerCase() === NOTCH_PAGE_PATHNAME.slice(1);
+            if (notchPage && pathname !== NOTCH_PAGE_PATHNAME) {
+              return new Response(null, { status: 308, headers: { Location: NOTCH_PAGE_PATHNAME + url.search, 'Cache-Control': 'no-store' } });
+            }
             if (filePath.endsWith('.html')) {
               // The HTML points at content-hashed JS/CSS bundles. Never let a
               // browser or reverse proxy retain an old shell after an update,
               // otherwise newly deployed controls (such as Stop) remain
               // invisible even though the new bundle exists on the server.
-              const headers = {
+              const headers: Record<string, string> = {
                 'Content-Type': 'text/html',
                 'Cache-Control': 'no-store',
               };
+              // The notch's page runs only its own bundle (security-headers.ts).
+              if (notchPage) headers['Content-Security-Policy'] = NOTCH_PAGE_CSP;
               if (!self.insecureOpenAccess) {
                 const html = await file.text();
                 return new Response(injectTokenStrip(html), { headers });
@@ -822,12 +840,9 @@ export class WebSocketServer {
 
           const sidecarId = (ws.data as any)?.sidecar_id as string | undefined;
           if (sidecarId && self.sidecarManager) {
-            // Audio channel: binary frames are mic PCM; route them to the
-            // realtime session (text frames, if any, are control — ignored here).
-            if ((ws.data as any)?.channel === 'audio') {
-              if (message instanceof Buffer) self.sidecarManager.handleAudioFrame(sidecarId, message);
-              return;
-            }
+            // Audio channel: nothing listens to it any more (the Pebble's
+            // realtime voice is gone), so what arrives on it is dropped.
+            if ((ws.data as any)?.channel === 'audio') return;
             self.sidecarManager.handleSidecarMessage(ws, message);
             return;
           }
@@ -1077,7 +1092,7 @@ export class WebSocketServer {
 /**
  * Inject the token-stripping script into an HTML page (right after <head>).
  */
-function injectTokenStrip(html: string): string {
+export function injectTokenStrip(html: string): string {
   const headIdx = html.indexOf('<head>');
   if (headIdx !== -1) {
     return html.slice(0, headIdx + 6) + TOKEN_STRIP_SCRIPT + html.slice(headIdx + 6);

@@ -12,7 +12,14 @@ import (
 
 // payloadEntry is what the darwin package ships under bin/ and what an
 // install directory holds: the whole Jarvis.app bundle.
-const payloadEntry = AppBundleName
+const (
+	payloadEntry   = AppBundleName
+	installedEntry = payloadEntry
+	legacyEntry    = ""
+)
+
+// PayloadIn is the sidecar binary inside a staged package's bin/.
+func PayloadIn(stagedBin string) string { return ExecutableIn(stagedBin) }
 
 // expectedTeamID pins codesign verification to our Developer ID team; stamped
 // at release with

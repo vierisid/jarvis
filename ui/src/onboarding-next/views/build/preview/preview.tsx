@@ -68,7 +68,7 @@ function Preview() {
       <span aria-live="polite">{intents.length} emitted intents</span>
     </header>
     <div className="demo-stage">{exit ? <section className="demo-exit">
-      <h1>{exit.action === "open_result" ? "Verified result handoff" : exit.action === "provide_input" ? "Return to your request" : "Explore Jarvis"}</h1>
+      <h1>{exit.action === "open_result" ? "Verified result handoff" : exit.action === "provide_input" ? "Return to your request" : "Explore Pillow"}</h1>
       <p>{exit.action === "open_result" ? "The host would open this exact saved draft in ON-U-09. This fixture has no real workflow or canvas." : "The host handles this navigation while retaining the request and job."}</p>
       {exit.action === "open_result" && <p>{exit.result.flowId} · {exit.result.versionId} · Disabled</p>}
       <p>{model.prompt}</p><button onClick={() => select("working")}>Restart fixture</button>

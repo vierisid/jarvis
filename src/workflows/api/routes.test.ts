@@ -795,7 +795,7 @@ describe("workflow API: versions", () => {
     // where the same rules run for a composed one.
     const withTargets = createWorkflowRoutes({
       executionTargets: () => [
-        { id: "sc-mac", name: "Lapo's MacBook", os: "darwin", arch: "arm64", connected: true },
+        { id: "sc-mac", name: "Sam's MacBook", os: "darwin", arch: "arm64", connected: true },
       ],
     });
     const post = withTargets["/api/workflows"]?.POST;

@@ -100,6 +100,10 @@ type SidecarClient struct {
 	// is per-connection but the playback service outlives a reconnect (and is
 	// rebuilt by reloadConfig), so the two can't be captured in one closure.
 	wakeSuppress atomic.Pointer[func(playing bool)]
+	// wakeDecide is the current connection's way to act on the brain's word
+	// about listening for its name (pebble_wake.go, wakeHold). Nil when this
+	// connection has no wake listener.
+	wakeDecide atomic.Pointer[func(notchOn bool)]
 }
 
 // installPlayStateHook wires a playback service's state callback. Two jobs on
@@ -162,6 +166,14 @@ func NewSidecarClient(config *SidecarConfig) (*SidecarClient, error) {
 	client.panels = maybeNewPanelService(client.availableCaps)
 	client.pebble = maybeNewPebbleService(client.availableCaps)
 	client.subPebble = maybeNewSubPebbleService(client.availableCaps)
+	// The notch's keys, as the settings have them. Nothing watches the
+	// keyboard for them until the brain has the notch on and its page is up.
+	notch.SetKeyPairs(notchPairsFromSettings(config.Preferences.NotchTalkKeys, config.Preferences.NotchYesKeys, runtime.GOOS))
+	// The apps this machine was told never to watch, and how the list is
+	// saved when the person changes it on the notch.
+	notchWhere.SetNever(config.Preferences.NotchNeverWatch, func(list []string) error {
+		return client.editConfig(func(cfg *SidecarConfig) { cfg.Preferences.NotchNeverWatch = list })
+	})
 	if client.pebble != nil {
 		// Apply the ethereal preference up front (stored on the core; takes
 		// effect whenever the brain spawns the pebble).
@@ -412,19 +424,25 @@ func (c *SidecarClient) SetShutdown(fn func()) { c.shutdown = fn }
 // (e.g. a broken build), the current process is kept alive and the error is
 // reported instead of leaving the user with no sidecar.
 func (c *SidecarClient) Restart() error {
+	return c.RestartWith()
+}
+
+// RestartWith is Restart with variables added to the new process's
+// environment (later entries win).
+func (c *SidecarClient) RestartWith(env ...string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("could not launch a new instance: %v", err)
 	}
-	return c.handOff(exe)
+	return c.handOff(exe, env...)
 }
 
 // handOff is Restart with an explicit executable: a self-update relaunches
 // the binary it just installed, which after a swap is no longer what
 // os.Executable() resolves to (on Linux /proc/self/exe follows the renamed-
 // aside old file).
-func (c *SidecarClient) handOff(exe string) error {
-	cmd, err := relaunchSidecar(exe)
+func (c *SidecarClient) handOff(exe string, env ...string) error {
+	cmd, err := relaunchSidecar(exe, env...)
 	if err != nil {
 		return fmt.Errorf("could not launch a new instance: %v", err)
 	}
@@ -482,6 +500,11 @@ func (c *SidecarClient) reloadConfig() {
 
 	// Re-run preflight checks (capabilities or tools may have changed)
 	c.runPreflight()
+
+	// The notch's keys may have been edited in the file.
+	notch.SetKeyPairs(notchPairsFromSettings(c.config.Preferences.NotchTalkKeys, c.config.Preferences.NotchYesKeys, runtime.GOOS))
+	// And so may the list of apps never to watch.
+	notchWhere.SetNever(c.config.Preferences.NotchNeverWatch, nil)
 
 	// (Re-)init panel service if CapWindows toggled on; tear it down if off.
 	hasWindows := false
@@ -546,6 +569,11 @@ func (c *SidecarClient) reloadConfig() {
 		newCtx, cancel := context.WithCancel(c.obsCtx)
 		c.obsCancel = cancel
 		StartObservers(newCtx, c.config, c.availableCaps, c.sendFn)
+		// The recorder and the notch's own watching send on the observers'
+		// context. The old one was just cancelled: left with it, everything
+		// they tell after a change of settings would be dropped without a
+		// word, until the next connection.
+		setRecorderSender(newCtx, c.sendFn)
 	}
 
 	// Send capabilities update so the brain updates its capabilities list
@@ -635,10 +663,37 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 	// A recording cannot outlive the connection that started it: the brain
 	// owns the session, and without it nothing would ever send recorder_stop.
 	defer stopRecording("disconnect")
+	// Nor can the notch switch: only the brain turns it on, and a brain that
+	// comes back with it off says nothing, so it must fall back to off here.
+	defer notch.Reset("disconnect")
 
 	sendFn := func(ctx context.Context, event SidecarEvent, binaryData []byte) error {
 		return c.sendEvent(ctx, event, binaryData)
 	}
+
+	// Whether to listen for the wake word is the brain's to say, in its
+	// register_ack. Until it has, the listener keeps the microphone closed.
+	wakeHold.Store(wakeUndecided)
+	defer wakeHold.Store(wakeAllowed)
+
+	// The notch's part of this connection (notch_session.go): everything it
+	// says to the brain goes out from one goroutine, in order, and the one
+	// who says it never waits (notch_out.go). Where the person is, what goes
+	// on around them and the look start once the brain has said it has the
+	// notch on (its register_ack), and stop when it says off or this
+	// connection ends. Until a microphone is given below, a hold of the talk
+	// keys is answered "refused".
+	notchSess := newNotchConnSession(ctx, sendFn)
+	defer notchSess.Close()
+
+	// What the notch's page says to the brain goes out on this connection, as
+	// it came. With no connection there is nowhere for it to go.
+	notch.OnMessage(notchSess.SayPage)
+	defer notch.OnMessage(nil)
+	// The dashboard, opened the way the tray opens it. On its own goroutine:
+	// minting the window's access token is a network round trip.
+	notch.OnOpenDashboard(func() { go c.OpenChat() })
+	defer notch.OnOpenDashboard(nil)
 
 	c.mu.Lock()
 	c.obsCtx = ctx // store parent context so reloadConfig can create fresh children
@@ -689,6 +744,44 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 	// The brain's awareness / desktop off switches, applied to the
 	// observers at the source (#1159). Not persisted; see observers_pause.go.
 	c.setConnHandler("observers.set_paused", makeObserversSetPausedHandler())
+	// "Never watch this app", from the notch: the list is this machine's, so
+	// the brain asks and is answered with the list as it now is.
+	c.setConnHandler("notch.never_watch", func(params map[string]any) (*RPCResult, error) {
+		app, _ := params["app"].(string)
+		watch, _ := params["watch"].(bool)
+		// A program's name, or a site with its mark in front ("site:github.com").
+		if notchNeverEntry(app) == "" {
+			return nil, fmt.Errorf("notch.never_watch: missing app")
+		}
+		list, err := notchWhere.NeverWatch(app, watch)
+		if err != nil {
+			return nil, fmt.Errorf("notch.never_watch: the list could not be saved: %w", err)
+		}
+		return &RPCResult{Result: map[string]any{"never": list}}, nil
+	})
+	// The two pairs of keys, from the notch's own settings: asked for with
+	// nothing, changed with a pair for talk, for yes, or both. They are this
+	// machine's, kept in its settings file, and a change holds at once: the
+	// keyboard watch and the hints on the notch follow it without a restart.
+	c.setConnHandler("notch.keys", func(params map[string]any) (*RPCResult, error) {
+		talk, _ := params["talk"].(string)
+		yes, _ := params["yes"].(string)
+		if talk != "" || yes != "" {
+			pairs, err := notchPairsWanted(notch.KeyPairs(), talk, yes)
+			if err != nil {
+				return nil, fmt.Errorf("notch.keys: %w", err)
+			}
+			if err := c.editConfig(func(cfg *SidecarConfig) {
+				cfg.Preferences.NotchTalkKeys = pairs.Talk.String()
+				cfg.Preferences.NotchYesKeys = pairs.Yes.String()
+			}); err != nil {
+				return nil, fmt.Errorf("notch.keys: the keys could not be saved: %w", err)
+			}
+			notch.SetKeyPairs(pairs)
+			log.Printf("[notch] keys changed from the notch: %s to talk, %s for yes", pairs.Talk, pairs.Yes)
+		}
+		return &RPCResult{Result: notchPairsAnswer(notch.KeyPairs(), runtime.GOOS)}, nil
+	})
 	// Bounded by sendUIEvent (#1160) and nothing else: not obsCtx, which the
 	// first update_config cancels (reloadConfig calls c.obsCancel, this
 	// connection's obsCancel), and which would then fail every tap, and
@@ -707,6 +800,9 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 	// pointing). Pebble itself is purely visual.
 	if c.pebble != nil {
 		audioSvc := NewAudioCaptureService()
+		// The capture context is the process's, made now and not at the
+		// first press of the talk keys (audioCaptureContext). No device opens.
+		audioCaptureWarm()
 
 		// Sidecar-native wake-word listener (T16). Always on whenever the
 		// pebble is — no separate config gate, since the pebble is the
@@ -749,6 +845,19 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 		// path (when the daemon dispatches `pebble.start_listening` after
 		// matching a wake phrase that had no trailing command).
 		var sessionInFlight atomic.Bool
+		// A restart for a permission waits while the microphone records
+		// (sidecar_busy.go).
+		defer sidecarBusy.watch(func() string {
+			if sessionInFlight.Load() {
+				return sidecarBusyRecording
+			}
+			return ""
+		})()
+		// Who holds sessionInFlight, for the line that says the notch's talk
+		// keys found the microphone busy. Set after a successful CAS, cleared
+		// before the Store(false).
+		var sessionHolder atomic.Pointer[string]
+		holdMic := func(who string) { sessionHolder.Store(&who) }
 
 		// micRefused is the visible consequence of a mute-blocked mic. An early
 		// return with no feedback reads as a broken hotkey, so say it twice: on
@@ -789,7 +898,9 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 				log.Printf("[audio] session %s skipped — capture already in flight", sessionID)
 				return
 			}
+			holdMic("a voice session (" + source + ")")
 			defer sessionInFlight.Store(false)
+			defer sessionHolder.Store(nil)
 
 			// The turn starts here and ends somewhere in the daemon (STT, then
 			// the LLM, then TTS), so hold ambient screen awareness off on a
@@ -858,6 +969,90 @@ func (c *SidecarClient) connectAndServe(ctx context.Context) error {
 				log.Printf("[audio] streamed session %s to daemon (%d PCM bytes, %.2fs)", sessionID, len(pcm), dur.Seconds())
 			}
 		}
+
+		// The notch's hold-to-talk records on this same microphone, under the
+		// same rules as the capture above: mute is a gate, one recording at a
+		// time, and the wake listener (where it runs at all) gives the device
+		// up for it. It stops when the keys come up, not on silence.
+		notchSess.UseMic(&notchTalkMic{
+			SampleRate: pebbleAudioSampleRate,
+			Muted:      micMuted,
+			Open: func(id string, onChunk func([]byte)) string {
+				if micMuted() {
+					return "muted"
+				}
+				// Not opened before the person was asked (notchMicRefusal).
+				if why := notchMicRefusal(notchMicAccess, notchMicAsk); why != "" {
+					return why
+				}
+				if !sessionInFlight.CompareAndSwap(false, true) {
+					who := "something that did not say"
+					if h := sessionHolder.Load(); h != nil {
+						who = *h
+					}
+					log.Printf("[notch] talk: the microphone is held by %s", who)
+					return "busy"
+				}
+				holdMic("an earlier notch recording")
+				ambientHoldFor(voiceTurnAmbientHold)
+				if wakeListener != nil {
+					wakeListener.Pause()
+				}
+				audioSvc.SetChunkListener(onChunk)
+				if err := audioSvc.Start(id); err != nil {
+					log.Printf("[notch] talk: the microphone could not be opened: %v", err)
+					audioSvc.SetChunkListener(nil)
+					sessionHolder.Store(nil)
+					sessionInFlight.Store(false)
+					if wakeListener != nil {
+						wakeListener.Resume(ctx)
+					}
+					return "error"
+				}
+				return ""
+			},
+			Close: func() ([]byte, time.Duration) {
+				pcm, dur, _ := audioSvc.Stop()
+				audioSvc.SetChunkListener(nil)
+				sessionHolder.Store(nil)
+				sessionInFlight.Store(false)
+				if wakeListener != nil {
+					wakeListener.Resume(ctx)
+				}
+				return pcm, dur
+			},
+		})
+		// Before the listener and the device are torn down below it.
+		defer notchSess.ForgetMic()
+
+		// Listening to a call (notch_call.go): only when the brain asks for
+		// one call, which it does only on the person's yes for that call.
+		// What is heard goes out as its own kind of event, in order, and no
+		// sound is kept on this side or that.
+		notchSess.UseCalls(&notchCallEars{
+			Muted: micMuted,
+			Mic:   func(onChunk func([]byte)) (func(), error) { return notchCallOpen(false, onChunk) },
+			Far:   notchCallFarOpener(),
+		})
+		defer notchSess.ForgetCalls()
+
+		// The brain's word on the wake word, when it comes. No word within a
+		// few seconds is a brain too old to send one: it listens, as it always
+		// did. A brain with the notch on never lets it open.
+		wakeDecide := func(notchOn bool) {
+			if notchOn {
+				wakeHold.Store(wakeForbidden)
+				log.Printf("[wake] the brain has the notch on: not listening for the wake word")
+				return
+			}
+			if wakeHold.CompareAndSwap(wakeUndecided, wakeAllowed) && wakeListener != nil {
+				wakeListener.Resume(ctx)
+			}
+		}
+		c.wakeDecide.Store(&wakeDecide)
+		defer c.wakeDecide.Store(nil)
+		wakeFallback := time.AfterFunc(3*time.Second, func() { wakeDecide(false) })
+		defer wakeFallback.Stop()
 
 		// ── Native realtime voice (gpt-realtime) ──────────────────────────
 		// When the daemon reports realtime is enabled, the summon hotkey
@@ -1350,7 +1545,7 @@ const featureBrowserElemGen = "browser_elem_gen"
 // from a dev build because it must never self-update; a protocol feature is a
 // fact about the code that is running, and withholding it would make the brain
 // refuse a reviewed click on exactly the build a developer is testing.
-var protocolFeatures = []string{featureBrowserElemGen, featureBrowserActionOutcomes}
+var protocolFeatures = []string{featureBrowserElemGen, featureBrowserActionOutcomes, featureBrowserMailTab}
 
 // registrationFeatures is the register `features` list: the updater's, then the
 // protocol's.
@@ -1409,8 +1604,21 @@ func (c *SidecarClient) handleRegisterAck(data []byte) {
 		UpdateSuggested bool   `json:"update_suggested"`
 		Recommended     string `json:"recommended"`
 		Latest          string `json:"latest"`
+		// The brain has the notch on: it does not listen for its name.
+		Notch bool `json:"notch"`
 	}
 	_ = json.Unmarshal(data, &msg)
+	if sess := notchSessionNow.Load(); sess != nil {
+		sess.SetOn(msg.Notch)
+	}
+	if decide := c.wakeDecide.Load(); decide != nil {
+		(*decide)(msg.Notch)
+	} else if msg.Notch {
+		// Before this connection's listener exists: it will find the answer waiting.
+		wakeHold.Store(wakeForbidden)
+	} else {
+		wakeHold.CompareAndSwap(wakeUndecided, wakeAllowed)
+	}
 	if msg.UpdateSuggested {
 		log.Printf("[sidecar] An update is available (this brain recommends sidecar >= %s; running %s). Still compatible.", msg.Recommended, sidecarVersion)
 	}
@@ -1556,6 +1764,22 @@ func (c *SidecarClient) readLoop(ctx context.Context) error {
 			continue
 		}
 
+		// The notch's page must get the brain's messages in the order they were
+		// sent: an "update" that overtook its "show" would update nothing. So
+		// notch.push is handled inline too, for the same reason and at the same
+		// cost as pebble.play_pcm: its work is a JSON encode and a queue append.
+		// It is also kept out of the log below, which it would fill.
+		if req.Method == "notch.push" {
+			c.mu.Lock()
+			push, ok := c.handlers[req.Method]
+			c.mu.Unlock()
+			if ok {
+				result, rpcErr := runRPCHandler(req.Method, push, req.Params)
+				c.sendResult(ctx, req.ID, result, rpcErr)
+				continue
+			}
+		}
+
 		log.Printf("[sidecar] RPC %s: %s", req.ID, req.Method)
 
 		c.mu.Lock()
@@ -1564,6 +1788,13 @@ func (c *SidecarClient) readLoop(ctx context.Context) error {
 		if !ok {
 			c.sendResult(ctx, req.ID, nil, &rpcError{Code: "METHOD_NOT_FOUND", Message: fmt.Sprintf("Unknown method: %s", req.Method)})
 			continue
+		}
+
+		// The notch's switch acts on this connection's session: bound here,
+		// on the read loop, before the handler's goroutine runs
+		// (notch_session.go).
+		if req.Method == "notch.configure" {
+			handler = notchConfigureOnSession(notchSessionNow.Load(), handler)
 		}
 
 		// Run handler in goroutine to not block the read loop
@@ -1581,6 +1812,9 @@ func (c *SidecarClient) readLoop(ctx context.Context) error {
 						method, id, r, debug.Stack())
 				}
 			}()
+			// A restart for a permission waits while one runs (sidecar_busy.go).
+			done := sidecarBusy.rpc(method)
+			defer done()
 			result, rpcErr := runRPCHandler(method, h, params)
 			c.sendResult(ctx, id, result, rpcErr)
 		}(req.ID, req.Method, handler, req.Params)
@@ -1677,6 +1911,11 @@ func runRPCHandler(method string, h RPCHandler, params map[string]any) (result *
 // change is about. What changes is only that a panic inside `sp.Write` becomes
 // a `HANDLER_PANIC` reply instead of the end of the process.
 func (c *SidecarClient) playPCMInline(params map[string]any) (*RPCResult, error) {
+	// With the notch on nothing is spoken: the frame is dropped like any other
+	// that cannot be played, and acknowledged the same way.
+	if notch.Enabled() {
+		return &RPCResult{Result: map[string]any{"ok": true}}, nil
+	}
 	if sp := c.streamPlayer.Load(); sp != nil {
 		if d, ok := params["data"].(string); ok {
 			if pcm, err := base64.StdEncoding.DecodeString(d); err == nil {

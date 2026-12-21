@@ -140,6 +140,39 @@ const STATUS_TEXT: Record<number, string> = {
   501: "Not Implemented", 502: "Bad Gateway",
 };
 
+/** A header line's lower-case name; "" for a line with no colon, which names nothing. */
+function headerName(line: string): string {
+  const colon = line.indexOf(":");
+  return colon < 0 ? "" : line.slice(0, colon).trim().toLowerCase();
+}
+
+/**
+ * `lines` without the headers `names` lists, and without the folded
+ * continuation lines (starting with a space or tab) of a header it drops,
+ * which would otherwise fold into the header before them.
+ *
+ * Only these fixed names go. The names a `Connection` header lists are kept
+ * on purpose, against RFC 9110 7.6.1: honouring `Connection: Content-Length`
+ * or `Connection: Transfer-Encoding` is how a peer gets a proxy to strip the
+ * framing it forwards raw (strip smuggling). Do not "fix" that.
+ */
+function withoutHeaders(lines: string[], names: ReadonlySet<string>): string[] {
+  const kept: string[] = [];
+  let dropping = false;
+  for (const line of lines) {
+    if (/^[ \t]/.test(line)) {
+      if (!dropping) kept.push(line);
+      continue;
+    }
+    dropping = names.has(headerName(line));
+    if (!dropping) kept.push(line);
+  }
+  return kept;
+}
+
+const REQUEST_DROPPED = new Set(["proxy-connection", "proxy-authorization", "connection", "keep-alive"]);
+const RESPONSE_DROPPED = new Set(["connection", "keep-alive", "proxy-connection"]);
+
 /**
  * The request head to send on for an absolute-form request: origin-form
  * request line, no proxy headers, and `Connection: close`, so a client that
@@ -147,9 +180,85 @@ const STATUS_TEXT: Record<number, string> = {
  * would otherwise reach this host).
  */
 export function rewriteHead(method: string, path: string, version: string, headerLines: string[]): string {
-  const dropped = new Set(["proxy-connection", "proxy-authorization", "connection", "keep-alive"]);
-  const kept = headerLines.filter((line) => !dropped.has(line.slice(0, line.indexOf(":")).trim().toLowerCase()));
-  return [`${method} ${path || "/"} ${version}`, ...kept, "Connection: close", "", ""].join("\r\n");
+  return [`${method} ${path || "/"} ${version}`, ...withoutHeaders(headerLines, REQUEST_DROPPED), "Connection: close", "", ""].join("\r\n");
+}
+
+/**
+ * A response head as the client gets it from this proxy: the destination's
+ * own `Connection` and `Keep-Alive` headers replaced by `Connection: close`.
+ * The proxy forwards one request per client connection and closes it after
+ * the answer, and a server that does not keep a connection open must say so
+ * (RFC 9112 9.6). Bun.serve does not echo the close it was sent, so without
+ * this a pooling client (Bun's fetch) kept the connection and sent its next
+ * request into one the proxy was closing: ECONNRESET, a failed step.
+ * `head` is everything before the empty line; its lines may end in a bare LF,
+ * which clients accept, and come out ending in CRLF.
+ */
+export function rewriteResponseHead(head: string): string {
+  const [statusLine = "", ...headerLines] = head.split(/\r?\n/);
+  return [statusLine, ...withoutHeaders(headerLines, RESPONSE_DROPPED), "Connection: close", "", ""].join("\r\n");
+}
+
+/** A status line `pipeClosingResponse` rewrites after; anything else passes raw. */
+const STATUS_LINE = /^HTTP\/1\.[01] (\d{3})(?: [^\r\n]*)?\r?$/;
+
+/**
+ * Pipes a plain http answer to the client with its final head rewritten by
+ * `rewriteResponseHead`. A head ends at the first empty line, CRLF or bare LF.
+ * An interim 1xx head (100 Continue, 103) passes as it is and the next head is
+ * read; a 101 and its bytes pass as they are. Bytes that do not start with a
+ * status line pass raw, unrewritten: the proxy does not judge the answer.
+ * A head past MAX_HEAD_BYTES, or an upstream that closes before its head
+ * ended, is answered 502 (as the request side answers 431), not a bare reset.
+ * Returns whether the relay owns the client's end: until the head has
+ * passed (an upstream close or error then becomes this 502) and after the
+ * 502, the caller must not reset the client.
+ */
+function pipeClosingResponse(upstream: Socket, client: Socket, host: string): () => boolean {
+  let buffered = Buffer.alloc(0);
+  let piped = false;
+  let answered = false;
+  const fail = (message: string): void => {
+    if (piped || answered) return;
+    answered = true;
+    upstream.off("data", onData);
+    respond(client, 502, STATUS_TEXT[502]!, `Jarvis egress proxy: ${message}`, false);
+    upstream.destroy();
+  };
+  const passRest = (): void => {
+    piped = true;
+    upstream.off("data", onData);
+    if (buffered.length > 0) client.write(buffered);
+    upstream.pipe(client);
+  };
+  const onData = (chunk: Buffer): void => {
+    buffered = Buffer.concat([buffered, chunk]);
+    for (;;) {
+      const text = buffered.toString("latin1");
+      const lineEnd = text.indexOf("\n");
+      if (lineEnd !== -1 && !STATUS_LINE.test(text.slice(0, lineEnd))) return passRest();
+      const end = /\r?\n\r?\n/.exec(text);
+      if (!end) {
+        if (buffered.length > MAX_HEAD_BYTES) fail(`response head from ${host} too large`);
+        return;
+      }
+      const head = text.slice(0, end.index);
+      const status = Number(STATUS_LINE.exec(head.slice(0, lineEnd))![1]);
+      if (status >= 100 && status < 200 && status !== 101) {
+        client.write(buffered.subarray(0, end.index + end[0].length));
+        buffered = buffered.subarray(end.index + end[0].length);
+        continue;
+      }
+      if (status !== 101) {
+        client.write(rewriteResponseHead(head), "latin1");
+        buffered = buffered.subarray(end.index + end[0].length);
+      }
+      return passRest();
+    }
+  };
+  upstream.on("data", onData);
+  upstream.once("close", () => fail(`${host} closed the connection before its response head ended`));
+  return () => answered || !piped;
 }
 
 export async function startEgressProxy(opts: EgressProxyOptions): Promise<EgressProxy> {
@@ -225,26 +334,36 @@ export async function startEgressProxy(opts: EgressProxyOptions): Promise<Egress
     sockets.add(upstream);
     upstream.on("close", () => sockets.delete(upstream));
     let connected = false;
+    // Whether the plain-http response relay owns the client's end (its head
+    // has not passed yet, or the relay answered 502): then the upstream's
+    // close or error must not reset the client.
+    let relayOwnsClient = (): boolean => false;
     const connectTimer = setTimeout(() => upstream.destroy(new Error("connect timed out")), CONNECT_TIMEOUT_MS);
     connectTimer.unref?.();
     upstream.on("error", (err) => {
       clearTimeout(connectTimer);
       if (!connected) respond(client, 502, STATUS_TEXT[502]!, `Jarvis egress proxy: could not connect to ${parsed.host}:${parsed.port}: ${(err as NodeJS.ErrnoException).code ?? err.message}`, false);
-      else client.destroy();
+      else if (!relayOwnsClient()) client.destroy();
     });
     upstream.once("connect", () => {
       clearTimeout(connectTimer);
       connected = true;
       if (method === "CONNECT") {
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (rest.length > 0) upstream.write(rest);
       } else {
-        upstream.write(rewriteHead(method, parsed.path, version, headerLines));
+        // The head and the body bytes that came with it in ONE write. In one
+        // set of local probes Bun.serve (1.4.2, 1.4.4) left a few connections
+        // in tens of thousands unanswered when a `Connection: close` head and
+        // its body arrived in two writes; a later probe of 60,000 saw none,
+        // so the rate is unconfirmed. One write costs nothing either way.
+        upstream.write(Buffer.concat([Buffer.from(rewriteHead(method, parsed.path, version, headerLines), "latin1"), rest]));
       }
-      if (rest.length > 0) upstream.write(rest);
       client.pipe(upstream);
-      upstream.pipe(client);
+      if (method === "CONNECT") upstream.pipe(client);
+      else relayOwnsClient = pipeClosingResponse(upstream, client, parsed.host);
       client.on("close", () => upstream.destroy());
-      upstream.on("close", () => client.destroy());
+      upstream.on("close", () => { if (!relayOwnsClient()) client.destroy(); });
       client.resume();
     });
   };

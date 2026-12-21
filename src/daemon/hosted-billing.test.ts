@@ -5,9 +5,11 @@ import {
   BILLING_CACHE_MS,
   BILLING_FRESH_MIN_MS,
   billingLinks,
+  invoiceLink,
   makeHostedBillingReader,
   parseHostedBillingSummary,
   readHostedBillingConfig,
+  withInvoiceLinks,
 } from './hosted-billing.ts';
 
 const SECRET = 'a'.repeat(64);
@@ -89,6 +91,89 @@ describe('hosted billing config', () => {
   });
 });
 
+describe('invoice deep links', () => {
+  test('carry the payment id and kind on the account page, encoded, keeping its own query', () => {
+    const hosted = new URL(invoiceLink('https://app.example/billing?ref=brain', 'a&b c#d', 'hosted'));
+    expect(hosted.origin + hosted.pathname).toBe('https://app.example/billing');
+    expect(hosted.searchParams.get('ref')).toBe('brain');
+    expect(hosted.searchParams.get('invoice')).toBe('a&b c#d');
+    expect(hosted.searchParams.get('kind')).toBe('hosted');
+    expect(hosted.hash).toBe('');
+    expect(invoiceLink('https://app.example/billing', 'p1', 'pdf')).toBe(
+      'https://app.example/billing?invoice=p1&kind=pdf',
+    );
+    // One value each, even if the page URL already named one.
+    const again = new URL(invoiceLink('https://app.example/billing?invoice=old&kind=x', 'p2', 'hosted'));
+    expect(again.searchParams.getAll('invoice')).toEqual(['p2']);
+    expect(again.searchParams.getAll('kind')).toEqual(['hosted']);
+  });
+
+  test('every invoice payment gets both links, whether or not Stripe links were stored; refunds and plain payments none', () => {
+    const base = { amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z' };
+    const id = (n: number) => `0000000${n}-aaaa-4bbb-8ccc-${String(n).padStart(12, 'd')}`;
+    const s = parseHostedBillingSummary({
+      ...SUMMARY,
+      payments: [
+        { ...base, id: id(1), invoiceNumber: 'AB-1' },
+        { ...base, id: id(2), invoicePdfUrl: 'https://pay.stripe.com/x/pdf' },
+        { ...base, id: id(3), invoiceUrl: 'https://invoice.stripe.com/i/x' },
+        { ...base, id: id(4), amountCents: 0, taxCents: 0, invoiceNumber: 'AB-0' },
+        { ...base, id: id(5) },
+        { ...base, id: id(6), amountCents: -833, taxCents: -166, invoiceNumber: 'AB-1' },
+        // No id from the control plane: nothing the page could look up.
+        { ...base, invoiceNumber: 'AB-2' },
+      ],
+    })!;
+    const links = withInvoiceLinks(s, 'https://app.example/billing').payments.map((p) => p.invoiceLinks);
+    const link = (id: string) => ({
+      hosted: `https://app.example/billing?invoice=${id}&kind=hosted`,
+      pdf: `https://app.example/billing?invoice=${id}&kind=pdf`,
+    });
+    expect(links).toEqual([link(id(1)), link(id(2)), link(id(3)), link(id(4)), null, null, null]);
+    // The stored links are kept as sent, and the parsed summary is not changed.
+    expect(s.payments[1]?.invoicePdfUrl).toBe('https://pay.stripe.com/x/pdf');
+    expect(s.payments[0]?.invoiceLinks).toBeUndefined();
+  });
+
+  test('only a uuid-shaped payment id gets links, the only id the account page looks up', () => {
+    const base = { amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z', invoiceNumber: 'AB-1' };
+    const ids = [
+      '3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b',
+      '3F2B8C1E-9A4D-4E7F-B6A5-0C1D2E3F4A5B',
+      'pay-1',
+      '3f2b8c1e9a4d4e7fb6a50c1d2e3f4a5b',
+      '{3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b}',
+      '3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b&kind=pdf',
+      '------------------------------------',
+      '',
+    ];
+    const s = parseHostedBillingSummary({ ...SUMMARY, payments: ids.map((id) => ({ ...base, id })) })!;
+    expect(withInvoiceLinks(s, 'https://app.example/billing').payments.map((p) => p.invoiceLinks !== null)).toEqual([
+      true, true, false, false, false, false, false, false,
+    ]);
+  });
+
+  test('invoiceLinks sent by the control plane are ignored: only the brain builds them, from page_url', () => {
+    const forged = { hosted: 'https://evil.example/x', pdf: 'https://evil.example/y' };
+    const base = { amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z', invoiceLinks: forged };
+    const s = parseHostedBillingSummary({
+      ...SUMMARY,
+      payments: [
+        { ...base, id: '3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b', invoiceNumber: 'AB-1' },
+        { ...base, id: '4f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b' },
+      ],
+    })!;
+    expect(s.payments.map((p) => p.invoiceLinks)).toEqual([undefined, undefined]);
+    expect(withInvoiceLinks(s, 'https://app.example/billing').payments.map((p) => p.invoiceLinks)).toEqual([
+      {
+        hosted: 'https://app.example/billing?invoice=3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b&kind=hosted',
+        pdf: 'https://app.example/billing?invoice=3f2b8c1e-9a4d-4e7f-b6a5-0c1d2e3f4a5b&kind=pdf',
+      },
+      null,
+    ]);
+  });
+});
+
 describe('billing summary parsing', () => {
   test("today's control-plane shape parses, with later fields defaulted rather than undefined", () => {
     const s = parseHostedBillingSummary(SUMMARY)!;
@@ -135,6 +220,137 @@ describe('billing summary parsing', () => {
     })!;
     expect(s.payments[0]?.invoiceUrl).toBeNull();
     expect(s.payments[0]?.invoicePdfUrl).toBeNull();
+  });
+
+  test('an older control plane sends no lifetime: it reads as a Stripe plan, not manageable, subscription unchanged', () => {
+    const s = parseHostedBillingSummary(SUMMARY)!;
+    expect(s.lifetime).toBeNull();
+    expect(s.stripeManageable).toBe(false);
+  });
+
+  test('a lifetime plan parses beside the pinned subscription, whose shape stays as it was', () => {
+    const lifetime = { active: true, tier: 2, changePlanUrl: 'https://appsumo.com/account/products/' };
+    const s = parseHostedBillingSummary({ ...SUMMARY, lifetime, stripeManageable: true })!;
+    expect(s.lifetime).toEqual(lifetime);
+    expect(s.stripeManageable).toBe(true);
+    expect(Object.keys(s.subscription!).sort()).toEqual([
+      'cancelAt',
+      'cancelAtPeriodEnd',
+      'currentPeriodEnd',
+      'currentPeriodStart',
+      'graceUntil',
+      'startedAt',
+      'status',
+    ]);
+  });
+
+  test('a lifetime plan keeps only what it may show: https change-plan pages, integer tiers, nothing once ended', () => {
+    const read = (lifetime: unknown, stripeManageable?: unknown) =>
+      parseHostedBillingSummary({ ...SUMMARY, lifetime, stripeManageable });
+    const live = { active: true, tier: 2, changePlanUrl: 'https://appsumo.com/x' };
+    expect(read({ ...live, changePlanUrl: 'http://appsumo.com/x' })?.lifetime).toEqual({ ...live, changePlanUrl: null });
+    expect(read({ ...live, changePlanUrl: 'javascript:alert(1)' })?.lifetime?.changePlanUrl).toBeNull();
+    expect(read({ ...live, changePlanUrl: null })?.lifetime?.changePlanUrl).toBeNull();
+    expect(read({ ...live, tier: 1.5 })?.lifetime?.tier).toBeNull();
+    expect(read({ ...live, tier: '2' })?.lifetime?.tier).toBeNull();
+    // Ended: the contract sends nulls; anything else is not offered either.
+    expect(read({ active: false, tier: 2, changePlanUrl: 'https://appsumo.com/x' })?.lifetime).toEqual({
+      active: false,
+      tier: null,
+      changePlanUrl: null,
+    });
+    // Malformed reads as none rather than as an invented plan.
+    for (const bad of ['lifetime', 7, [], {}, { active: 'yes' }]) expect(read(bad)?.lifetime).toBeNull();
+    for (const notTrue of [undefined, null, 'true', 1, false]) expect(read(null, notTrue)?.stripeManageable).toBe(false);
+  });
+
+  /** The coexistence fields as the control plane sends them (docs/BILLING.md "Wire contract"). */
+  const COEXIST = {
+    base: 'stripe',
+    lifetime: { tier: 2, state: 'on_hold' },
+    stripeBaseRenewal: {
+      status: 'active',
+      renews: true,
+      cancelAtPeriodEnd: false,
+      cancelAt: null,
+      currentPeriodEnd: '2026-11-01T00:00:00.000Z',
+      endsAt: null,
+      base: { key: 'base', name: 'Base', quantity: 1, prices: [{ interval: 'month', unitAmount: 999, currency: 'usd' }] },
+      addOns: [{ key: 'tokens', name: 'Tokens' }],
+      addOnsAlsoEnd: true,
+    },
+    stripeAddOns: true,
+    stranded: false,
+  };
+
+  test('an older control plane sends no stripeBase or coexistence: both read as unknown (null), not as false', () => {
+    const s = parseHostedBillingSummary(SUMMARY)!;
+    expect(s.stripeBase).toBeNull();
+    expect(s.coexistence).toBeNull();
+  });
+
+  test('stripeBase and coexistence parse beside lifetime, the subscription shape unchanged', () => {
+    const s = parseHostedBillingSummary({ ...SUMMARY, lifetime: null, stripeManageable: true, stripeBase: true, coexistence: COEXIST })!;
+    expect(s.stripeBase).toBe(true);
+    expect(s.coexistence).toEqual({
+      base: 'stripe',
+      lifetime: { tier: 2, state: 'on_hold' },
+      stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal },
+      stripeAddOns: true,
+      stranded: false,
+    });
+    expect(parseHostedBillingSummary({ ...SUMMARY, stripeBase: false })!.stripeBase).toBe(false);
+    expect(Object.keys(s.subscription!)).not.toContain('coexistence');
+  });
+
+  test('a malformed coexistence part reads as absent and the rest of it, and the summary, stays', () => {
+    const read = (coexistence: unknown, stripeBase: unknown = true) =>
+      parseHostedBillingSummary({ ...SUMMARY, stripeBase, coexistence });
+    for (const bad of ['x', 7, [], null]) expect(read(bad)!.coexistence).toBeNull();
+    for (const notBool of ['true', 1, null, undefined]) {
+      expect(parseHostedBillingSummary({ ...SUMMARY, stripeBase: notBool, coexistence: COEXIST })!.stripeBase).toBeNull();
+    }
+    // Unknown base, unknown lifetime state, a lifetime that is not an object.
+    expect(read({ ...COEXIST, base: 'appsumo' })!.coexistence!.base).toBeNull();
+    expect(read({ ...COEXIST, lifetime: { tier: 2, state: 'paused' } })!.coexistence!.lifetime).toBeNull();
+    expect(read({ ...COEXIST, lifetime: 'on_hold' })!.coexistence!.lifetime).toBeNull();
+    // A tier that is not an integer reads as none; the state stays.
+    for (const tier of [1.5, '2', null]) {
+      expect(read({ ...COEXIST, lifetime: { tier, state: 'on_hold' } })!.coexistence!.lifetime).toEqual({ tier: null, state: 'on_hold' });
+    }
+    // A renewal without `renews` is dropped whole; the other parts stay.
+    const noRenews = read({ ...COEXIST, stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, renews: 'yes' } })!.coexistence!;
+    expect(noRenews.stripeBaseRenewal).toBeNull();
+    expect(noRenews.lifetime).toEqual({ tier: 2, state: 'on_hold' });
+    // Inside the renewal: bad dates, a nameless base, nameless add-ons drop alone.
+    const r = read({
+      ...COEXIST,
+      stripeBaseRenewal: {
+        ...COEXIST.stripeBaseRenewal,
+        renews: false,
+        cancelAtPeriodEnd: 'true',
+        currentPeriodEnd: 'soon',
+        endsAt: 'not a date',
+        base: { key: 'base' },
+        addOns: [{ key: 'disk' }, 'tokens', { key: 'tokens', name: 'Tokens' }],
+      },
+    })!.coexistence!.stripeBaseRenewal!;
+    expect(r).toMatchObject({ renews: false, cancelAtPeriodEnd: false, currentPeriodEnd: null, endsAt: null, base: null });
+    expect(r.addOns).toEqual([{ key: 'tokens', name: 'Tokens' }]);
+    expect(r.addOnsAlsoEnd).toBe(true);
+    // A blank base name reads as no base; a quantity below 1 reads as 1 (the Brief reader's rules).
+    const base = (b: unknown) =>
+      read({ ...COEXIST, stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, base: b } })!.coexistence!.stripeBaseRenewal!.base;
+    expect(base({ key: 'base', name: '  ', quantity: 1, prices: [] })).toBeNull();
+    expect(base({ key: 'base', name: 'Base', quantity: 0, prices: [] })?.quantity).toBe(1);
+    // addOnsAlsoEnd needs add-ons it can name; a renewing base has no end date.
+    const noAddOns = read({ ...COEXIST, stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, addOns: 'Tokens' } })!;
+    expect(noAddOns.coexistence!.stripeBaseRenewal!.addOnsAlsoEnd).toBe(false);
+    const renewingEnd = read({ ...COEXIST, stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, endsAt: '2026-11-01T00:00:00.000Z' } })!;
+    expect(renewingEnd.coexistence!.stripeBaseRenewal!.endsAt).toBeNull();
+    // Flags are true only when the wire says true.
+    const flags = read({ ...COEXIST, stripeAddOns: 'true', stranded: 1 })!.coexistence!;
+    expect([flags.stripeAddOns, flags.stranded]).toEqual([false, false]);
   });
 
   test('null payment methods stay NULL (unavailable), not an empty list (none saved)', () => {

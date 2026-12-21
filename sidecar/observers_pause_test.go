@@ -59,6 +59,11 @@ func TestPausedScreenObserverTakesNoScreenshot(t *testing.T) {
 	t.Cleanup(func() { observerCaptureScreen, observerActiveWindow = prevCap, prevWin })
 	observerCaptureScreen = func() ([]byte, error) { shots.Add(1); return nil, errors.New("test: no screen") }
 	observerActiveWindow = func() (string, string) { windows.Add(1); return "App", "Secret title" }
+	// Jarvis itself is not in front: the real question waits for the Mac's
+	// main thread, which a test binary never runs.
+	prevOwn := observerOwnFront
+	t.Cleanup(func() { observerOwnFront = prevOwn })
+	observerOwnFront = func() bool { return false }
 	send := func(context.Context, SidecarEvent, []byte) error {
 		t.Error("a paused observer sent an event")
 		return nil

@@ -11,12 +11,13 @@ export type AuthorityDecisionType = 'allowed' | 'denied' | 'approval_required';
 /**
  * The resolution channel for an approval decision. `click` is the
  * dashboard card path; `voice` is the spoken-yes/no path; `chat` a reply in
- * Telegram or Discord; `notification` a desktop toast button; `system` is
+ * Telegram or Discord; `notification` a desktop toast button; `notch` a yes
+ * given on the desktop notch (docs/notch/README.md); `system` is
  * for automatic decisions (heartbeat-driven cleanup, expired requests, an
  * emergency Kill, etc.). `null` is allowed for backward compatibility with
  * rows written before this column existed.
  */
-export type ResolutionChannel = 'click' | 'voice' | 'chat' | 'notification' | 'system';
+export type ResolutionChannel = 'click' | 'voice' | 'chat' | 'notification' | 'notch' | 'system';
 
 /**
  * How a side effect ended, written on the row that settles it:
@@ -24,7 +25,8 @@ export type ResolutionChannel = 'click' | 'voice' | 'chat' | 'notification' | 's
  * denied before anything ran, `unknown` may have run, and `dispatched` was
  * handed to its provider with the receipt still to come.
  */
-export type AuditOutcome = 'succeeded' | 'failed' | 'not_started' | 'unknown' | 'dispatched';
+/** `undone`: it was done and has been taken back since (the notch's own actions, src/notch/actions.ts). */
+export type AuditOutcome = 'succeeded' | 'failed' | 'not_started' | 'unknown' | 'dispatched' | 'undone';
 
 export type AuditEntry = {
   id: string;

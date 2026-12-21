@@ -65,9 +65,15 @@ try {
     $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
     if ($null -eq $result) { Fail "RecognizeAsync returned null" }
 
-    $text = if ($null -eq $result.Text) { "" } else { $result.Text }
+    # One line of text per recognized line, as the macOS helper and tesseract
+    # give it: $result.Text joins the lines with spaces, and the brain reads
+    # the text by lines (which line an error is on, which are Jarvis's own log).
+    $text = (@($result.Lines | ForEach-Object { $_.Text }) -join "`n")
 
-    @{ text = $text } | ConvertTo-Json -Compress
+    # Base64 of the UTF-8 bytes, not the text itself: Windows PowerShell 5.1
+    # writes a redirected stdout in the console's code page, which loses every
+    # character outside it and turns curly quotes into plain ones.
+    [Console]::Out.Write([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($text)))
 }
 catch {
     Fail "$($_.Exception.Message)"

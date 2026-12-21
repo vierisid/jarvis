@@ -69,7 +69,7 @@ export function SidecarTab({
   };
 
   const handleRevoke = async (id: string, name: string) => {
-    if (!await confirmDialog(`Revoke sidecar "${name}"? It will lose access to Jarvis.`)) return;
+    if (!await confirmDialog(`Revoke sidecar "${name}"? It will lose access to Pillow.`)) return;
     const r = await data.revokeSidecar(id);
     onToast(r.message, r.ok ? "ok" : "warn");
   };
@@ -109,7 +109,7 @@ export function SidecarTab({
             <div>
               <h3 className="v2-set__section-title">Add a device</h3>
               <div className="v2-set__section-sub">
-                Install Jarvis on the new device and sign in with your account — it enrolls itself
+                Install Pillow on the new device and sign in with your account — it enrolls itself
                 and appears below. There is no token to copy.
               </div>
             </div>
@@ -121,7 +121,7 @@ export function SidecarTab({
           <div>
             <h3 className="v2-set__section-title">Enroll a new sidecar</h3>
             <div className="v2-set__section-sub">
-              Run the resulting token on the target machine to extend Jarvis there.
+              Run the resulting token on the target machine to extend Pillow there.
             </div>
           </div>
         </div>

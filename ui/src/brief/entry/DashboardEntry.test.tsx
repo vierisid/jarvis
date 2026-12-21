@@ -163,7 +163,7 @@ test("motion specimen stays isolated and unmounts without live side effects", as
   await mount("http://localhost:4381/?brief=preview&specimen=motion#/_brief_preview");
   expect(host.textContent).toContain("Motion with a purpose.");
   await click("Toggle make room");
-  expect(host.querySelector('input[placeholder="Ask Jarvis…"]')?.closest('[aria-hidden]')?.getAttribute('aria-hidden')).toBe("false");
+  expect(host.querySelector('input[placeholder="Ask Pillow…"]')?.closest('[aria-hidden]')?.getAttribute('aria-hidden')).toBe("false");
   expect(network).toEqual([]); expect(connections).toBe(0); expect(gates).toBe(0);
   await route("http://localhost:4381/#/");
   expect(connections).toBe(1);

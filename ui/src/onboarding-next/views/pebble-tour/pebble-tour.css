@@ -26,8 +26,9 @@
 .on-pebble-tour__actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .on-pebble-tour__actions button { min-height: 44px; border: 0; border-radius: 10px 0 10px 10px; padding: 10px 14px; background: transparent; color: var(--on-pt-muted); font: inherit; font-size: 14px; cursor: pointer; }
 .on-pebble-tour__actions button:hover { background: var(--on-pt-canvas); color: var(--on-pt-ink); }
-.on-pebble-tour__actions .on-pebble-tour__primary { margin-left: auto; padding: 12px 24px; background: var(--on-pt-ink); color: var(--on-pt-surface); font-weight: 600; }
-.on-pebble-tour__actions .on-pebble-tour__primary:hover { background: var(--on-pt-ink); color: var(--on-pt-surface); opacity: .9; }
+/* Pillow: the one main button is citron, its text citron ink. */
+.on-pebble-tour__actions .on-pebble-tour__primary { margin-left: auto; padding: 12px 24px; background: #D6FF5C; color: #1B2400; font-weight: 600; }
+.on-pebble-tour__actions .on-pebble-tour__primary:hover { background: #EBFF9E; color: #1B2400; }
 .on-pebble-tour button[aria-disabled="true"] { opacity: .5; cursor: default; }
 .on-pebble-tour :focus-visible { outline: 2px solid var(--on-pt-focus); outline-offset: 4px; }
 /* Reserve a real row below the shell when its single-pane layout would otherwise

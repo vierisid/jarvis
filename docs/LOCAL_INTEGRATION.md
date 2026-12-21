@@ -9,6 +9,7 @@ local machine:
   model replies.
 
 Neither one is a release check, and neither enables anything in production builds.
+The notch has its own launcher on top of `dev:local`: see [docs/notch/DEVELOPING.md](notch/DEVELOPING.md).
 `bun run dev` is still the hot-reload daemon for the ordinary UI.
 
 ## Real daemon with a sidecar
@@ -53,7 +54,7 @@ Reuse the data directory to resume. Use a new one to start onboarding over.
 
 ### Windows sidecar bundle
 
-Build `jarvis.exe` from this checkout. The Windows cross-build from Linux or WSL is
+Build `pillow.exe` from this checkout. The Windows cross-build from Linux or WSL is
 described in [sidecar/README.md](../sidecar/README.md#cross-compilation). The result
 is a local unsigned binary.
 
@@ -63,7 +64,7 @@ normal user folder, for example `C:\Users\<you>\JarvisLocalAcceptance`:
 ```
 JarvisLocalAcceptance\
   start-sidecar.cmd     copy of scripts/integration/start-sidecar.cmd
-  bin\jarvis.exe
+  bin\pillow.exe
 ```
 
 Then run:
@@ -73,12 +74,12 @@ Then run:
 ```
 
 - On the first launch the helper asks for the enrollment token and starts
-  `jarvis.exe --token <token>`. Later launches find the saved
+  `pillow.exe --token <token>`. Later launches find the saved
   `profile\.jarvis\sidecar.yaml` and start without asking.
 - It sets `USERPROFILE` to the bundle's `profile\` folder for its child only, and
   starts the sidecar with `bin\` as its working directory. A separate profile does
   not reset Windows permission grants.
-- `start-sidecar.cmd --check` only runs `jarvis.exe --version`.
+- `start-sidecar.cmd --check` only runs `pillow.exe --version`.
 - It is a batch file, so the PowerShell execution policy does not matter, and it
   changes no policy.
 

@@ -279,14 +279,6 @@ ${switchTabSpec('settings')}
 - "set_stt_provider" — args: { "provider": "openai"|"groq"|"sarvam"|"local"|"usejarvis" }
    matches "use groq for transcription", "set stt to local whisper",
    "switch transcription to usejarvis" (the hosted plan's included STT)
-- "enable_tts" — args: {}    matches "turn on TTS", "enable text to speech"
-- "disable_tts" — args: {}   matches "turn off TTS", "disable text to speech"
-- "set_tts_provider" — args: { "provider": "edge"|"elevenlabs"|"sarvam" }
-   matches "use elevenlabs for tts", "switch tts to edge"
-- "set_tts_voice" — args: { "voice": string }
-   matches "change the voice to aria", "set the tts voice to Guy"
-   The "voice" is the voice ID — for edge it looks like "en-US-AriaNeural";
-   for elevenlabs it's the elevenlabs voice_id; for sarvam it's the speaker name.
 - "restart_daemon" — args: {}
    matches "restart jarvis", "restart the daemon", "apply the changes"
    Confirmation required — disconnects the WebSocket briefly. Voice should
@@ -482,12 +474,6 @@ Transcript: "use gpt-5.4 for openai"
 Transcript: "enable telegram"
 {"verb":"update","object":null,"args":{},"impact":"write","confidence":0.95,"room_action":{"room":"settings","action":"enable_telegram","args":{}}}
 
-Transcript: "turn off TTS"
-{"verb":"update","object":null,"args":{},"impact":"write","confidence":0.95,"room_action":{"room":"settings","action":"disable_tts","args":{}}}
-
-Transcript: "use elevenlabs for tts"
-{"verb":"update","object":null,"args":{},"impact":"write","confidence":0.94,"room_action":{"room":"settings","action":"set_tts_provider","args":{"provider":"elevenlabs"}}}
-
 Transcript: "restart jarvis"
 {"verb":"run","object":null,"args":{},"impact":"write","confidence":0.93,"room_action":{"room":"settings","action":"restart_daemon","args":{}}}
 
@@ -496,9 +482,6 @@ Transcript: "replay onboarding"
 
 Transcript: "redo the tutorial"
 {"verb":"run","object":null,"args":{},"impact":"write","confidence":0.93,"room_action":{"room":"settings","action":"replay_onboarding","args":{"scope":"tutorial"}}}
-
-Transcript: "go to settings and disable TTS"
-{"verb":"update","object":null,"args":{},"impact":"write","confidence":0.95,"room_action":{"room":"settings","action":"disable_tts","args":{}}}
 
 Transcript: "in the tasks room, complete the oauth task"
 {"verb":"update","object":null,"args":{},"impact":"write","confidence":0.93,"room_action":{"room":"tasks","action":"complete_task","args":{"name":"oauth"}}}

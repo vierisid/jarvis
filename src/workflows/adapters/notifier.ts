@@ -14,7 +14,9 @@
  *                  reports the failure -- the user asked for it by name.
  *   "telegram"  -> ChannelService.broadcastToChannels(['telegram']).
  *   "discord"   -> same idea on Discord.
- *   "voice"     -> TTS over the dashboard WS, when `sendVoice` is wired.
+ *   "voice"     -> nothing is spoken any more (the notch replaced the voice):
+ *                  a step that still names it is delivered as "dashboard",
+ *                  and the log says so.
  *   "dashboard" -> stored for the dashboard's unread list (when `recordDashboard`
  *                  is wired), then broadcast to open dashboards as a live toast.
  *                  Stored means delivered: it is there on the next visit even
@@ -24,7 +26,7 @@
  * Each request returns which channels delivered, which failed, and which
  * may have taken the message without confirming it (`unknown`, Q-19: a
  * timeout or a dropped connection after sending). Delivered means a surface
- * accepted it: a dashboard socket, a channel, a desktop toast, spoken audio.
+ * accepted it: a dashboard socket, a channel, a desktop toast.
  * A surface with nobody to show it to reports failed, never delivered. This
  * adapter never throws on partial failure, so workflows can branch on the
  * result; the governed notify step fails only when nothing was sent anywhere.
@@ -60,15 +62,6 @@ export interface NotifierDeps {
    * `'unknown'` when the sender timed out and the toast may already be up.
    */
   sendDesktop?: (title: string, body: string) => Promise<boolean | 'unknown'>;
-  /**
-   * Optional voice / TTS surface. When provided, `jarvis-notify` calls with
-   * `channels: ["voice"]` synthesize speech and broadcast the audio to
-   * connected dashboard websockets. The daemon's `WebSocketService` exposes
-   * `broadcastProactiveVoice` for this. Missing means "TTS not configured"
-   * and the channel reports as failed with a clear message. Resolves whether
-   * anything was spoken.
-   */
-  sendVoice?: (text: string) => Promise<boolean>;
   /**
    * Returns the set of *external* channel names currently configured AND
    * connected (e.g. `{"telegram"}` on a Jarvis with only telegram wired).
@@ -127,7 +120,7 @@ export class JarvisNotifierAdapter implements PieceNotifier {
     }
 
     // M8 channels (telegram, discord, signal, etc.)
-    const m8Channels = Array.from(expanded).filter((c) => c !== "dashboard" && c !== "voice" && c !== "desktop");
+    const m8Channels = Array.from(expanded).filter((c) => c !== "dashboard" && c !== "desktop");
     if (m8Channels.length > 0) {
       let started = false;
       try {
@@ -141,19 +134,6 @@ export class JarvisNotifierAdapter implements PieceNotifier {
         // The router reports each channel itself. If it threw anyway, any of
         // them may already have sent: never report those as not sent.
         for (const c of m8Channels) (started ? unknown : failed).push({ channel: c, error: errorMessage(e) });
-      }
-    }
-
-    // Voice -- TTS through the daemon's `broadcastProactiveVoice` when the
-    // dep is wired. Speaks the message to every connected dashboard client
-    // through the same WS path the awareness suggestions use. Falls back to
-    // a clear failure when TTS isn't configured.
-    if (expanded.has("voice")) {
-      if (!this.deps.sendVoice) {
-        failed.push({ channel: "voice", error: "voice channel not wired (TTS provider not configured)" });
-      } else {
-        await this.surface("voice", () => this.deps.sendVoice!(input.message),
-          "nothing was spoken because voice plays only in an open dashboard, and none was open", { delivered, failed, unknown });
       }
     }
 
@@ -221,6 +201,11 @@ function expandChannels(requested: PieceNotifyChannel[], deps: NotifierDeps): Se
         out.add("telegram");
         out.add("discord");
       }
+    } else if (c === "voice") {
+      // Spoken notifications are gone. A stored workflow that still asks for
+      // voice gets the dashboard notification instead, never a silent drop.
+      console.log('[notify] the "voice" channel no longer speaks; delivering to the dashboard instead');
+      out.add("dashboard");
     } else {
       out.add(c);
     }

@@ -2,6 +2,7 @@
 dist/
 /jarvis
 /jarvis.exe
+/pillow.exe
 /jarvis-test
 /jarvis-test.exe
 /sidecar
@@ -28,6 +29,7 @@ helpers/ocr-helper
 # Installer build output (make build-installer / manifest-installer)
 jarvis-setup
 jarvis-setup.exe
+Pillow-Setup.exe
 installer/rsrc_windows_amd64.syso
 
 # Generated resource scripts (version substituted from VERSION)

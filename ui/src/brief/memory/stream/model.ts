@@ -246,7 +246,7 @@ export function sourceWords(label: string): string {
 }
 const BASIS_WORDS: Record<string, string> = {
   confirmed: "Confirmed by you",
-  reported: "Reported to Jarvis",
+  reported: "Reported to Pillow",
   observed: "Observed",
   inferred: "Inferred",
   unspecified: "Basis not recorded",

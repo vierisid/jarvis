@@ -244,7 +244,7 @@ interface ScheduleSettings {
  *
  * The zone follows the trigger manager (src/workflows/runner/triggers/manager.ts):
  * both schedule names run in their stored zone only when a person chose it, and
- * otherwise in Jarvis's zone, shown as no zone. The catalog piece's hourly and
+ * otherwise in Pillow's zone, shown as no zone. The catalog piece's hourly and
  * every-few-minutes triggers report UTC whatever is stored, so only a chosen UTC
  * is used for them.
  */

@@ -270,7 +270,7 @@ const NEXT: Record<RecoveryStep, string> = {
   appeal_restriction: 'Contact support to appeal, or use your own AI provider.',
   fix_step: 'Fix the step, then run it again.',
   // A hosted provider reports an inactive plan as auth too (#1317), so the plan is named beside the key.
-  check_ai_settings: 'Check the AI provider key in AI settings, or your plan in Billing if you use Jarvis AI, then run it again.',
+  check_ai_settings: 'Check the AI provider key in AI settings, or your plan in Billing if you use Pillow AI, then run it again.',
   handle_less_data: 'Change the workflow to handle less data per run, for example fewer items or smaller results, then run it again.',
 };
 const next = (...steps: RecoveryStep[]) => steps.map(step => ({ step, label: NEXT[step] }));

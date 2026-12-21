@@ -84,11 +84,13 @@ test('engine drafts eligible deals, isolates a failure, skips reply and emits on
   const f=await fixture();deals=[salesFixtureDeal(),salesFixtureDeal(2),salesFixtureDeal(3)];options={failContact:'1',replied:['person2@example.net'],pageTwoReply:true};const before=[drafts.length,notifications.length];
   expect((await f.run()).status).toBe('SUCCEEDED');expect(drafts.length).toBe(before[0]!+1);expect(notifications.length).toBe(before[1]!+1);expect(notifications.at(-1)).toContain('1 need review');expect(notifications.at(-1)).toContain('1 skipped for replies');
 },60_000);
+/** A run's status, with the failed step's error when it did not succeed, so a failure says why. */
+const outcome=(r:{status:string;failedStep:{errorMessage?:string}|null})=>r.status==='SUCCEEDED'?r.status:`${r.status}: ${r.failedStep?.errorMessage ?? "no failed step recorded"}`;
 test('engine retries, concurrent runs and database reopen do not repeat daily drafts',async()=>{
-  const f=await fixture(),n=drafts.length;expect((await f.run()).status).toBe('SUCCEEDED');
-  expect((await Promise.all([f.run(),f.run()])).every(r=>r.status==='SUCCEEDED')).toBe(true);expect(drafts.length).toBe(n+1);
+  const f=await fixture(),n=drafts.length;expect(outcome(await f.run())).toBe('SUCCEEDED');
+  expect((await Promise.all([f.run(),f.run()])).map(outcome)).toEqual(['SUCCEEDED','SUCCEEDED']);expect(drafts.length).toBe(n+1);
   closeWorkflowDb();initWorkflowDb(join(dir,'fixture.db'));setEncryptionKey(Buffer.alloc(32,78));configureWorkflowReadiness({pieces:catalog});
-  expect((await f.run()).status).toBe('SUCCEEDED');expect(drafts.length).toBe(n+1);
+  expect(outcome(await f.run())).toBe('SUCCEEDED');expect(drafts.length).toBe(n+1);
 },60_000);
 test('engine uncertain draft is reported and subsequent attempts remain fenced',async()=>{
   const f=await fixture(),n=drafts.length;options={unknownDraft:true};expect((await f.run()).status).toBe('SUCCEEDED');expect(notifications.at(-1)).toContain('1 uncertain');

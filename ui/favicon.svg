@@ -1,10 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- usejarvis brand mark: the "drop" — a disc with a squared top-right
-       corner. Ink on light, paper on dark (follows the OS colour scheme,
-       since a favicon can't read the app's data-theme). Brand Book III. -->
-  <style>
-    path { fill: #13161A; }
-    @media (prefers-color-scheme: dark) { path { fill: #EEF1F4; } }
-  </style>
-  <path d="M29 3 L29 16 A13 13 0 1 1 16 3 Z" />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7.5" fill="#14171B"/><g transform="translate(5.120 7.731) scale(0.2176)"><path d="M38 0H87A13 13 0 0 1 100 13V38A38 38 0 0 1 62 76H38A38 38 0 0 1 0 38A38 38 0 0 1 38 0Z" fill="#D6FF5C"/><rect x="35.2" y="25.68" width="12.6" height="24.64" rx="6.3" fill="#0B0D10"/><rect x="52.2" y="25.68" width="12.6" height="24.64" rx="6.3" fill="#0B0D10"/></g></svg>

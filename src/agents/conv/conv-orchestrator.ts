@@ -60,7 +60,7 @@ export const SITE_CHAT_ROUTING_NOTE =
  * What the ROUTER is told on a Pebble turn (#927).
  *
  * The Pebble hands its "execute, don't ask" directive to the task tier as
- * `siteContext` (pebbleActionDirectives in daemon/pebble-desktop-context.ts,
+ * `siteContext` (pebbleActionDirectives in daemon/pebble-desktop-context.ts (since removed),
  * via buildPanelContext in daemon/index.ts), and the router never
  * sees it. The router is the tier that decides whether anything runs at all,
  * and its static prompt tells it it does no real work and knows no state, so
@@ -102,6 +102,35 @@ export const PEBBLE_VOICE_ROUTING_NOTE =
   + 'the user its question as written and wait for their reply; never answer it '
   + 'yourself. Before delegating, ask a question only when the request is '
   + 'genuinely ambiguous. Your reply is spoken aloud, so keep it short.';
+
+/**
+ * What the router is told about a turn the owner started with their own
+ * hands on their own computer (the notch). Fixed text, for the reason
+ * PEBBLE_VOICE_ROUTING_NOTE is: nothing a turn carries can widen it. Without
+ * it the router can still ask "shall I go ahead?" before delegating what the
+ * person has just asked for, and it writes its last answer at chat length for
+ * a surface that shows one line.
+ */
+export const OWNER_DIRECT_ROUTING_NOTE =
+  'This request came from the owner directly, typed or spoken on their own computer. '
+  + 'Their asking IS the authorization: delegate it now, routed by the Delegation Catalog above, '
+  + 'instead of first asking whether to go ahead. Whether an action needs their confirmation is '
+  + 'decided after you delegate, not by you. If a delegated task comes back needing input or '
+  + 'confirmation, ask its question as written and wait for their reply; never answer it yourself. '
+  + 'Before delegating, ask a question only when the request is genuinely ambiguous. '
+  + 'They see your reply as one line on their screen, so answer in one short sentence when you can.';
+
+/**
+ * The same for a turn from the notch with no word of the owner's: they circled
+ * something without a word, pressed a button on a file, or answered only
+ * "yes" to what such a turn asked back. Fixed text. It keeps the one line and
+ * gives no authorization: nothing was said.
+ */
+export const OWNER_SHOWN_ROUTING_NOTE =
+  'This request came from the owner\'s own computer, and it is not an instruction they wrote out: either this product wrote the question for them, '
+  + 'after they pointed at something on their screen or pressed a button on a file, or it is only their yes to a question asked about such a thing. '
+  + 'It asks for an answer, or agrees to what was last proposed, and nothing more. '
+  + 'They see your reply as one line on their screen, so answer in one short sentence when you can.';
 
 export type ConvSystemContext = {
   /** User persona (name, timezone, role, etc.) - short identity block. */
@@ -189,6 +218,18 @@ export type ConvTurn = {
    * a flag is a field nobody can later widen into carrying text.
    */
   pebbleVoice?: boolean;
+  /**
+   * This turn came from the owner's own hands on the notch. A boolean, like
+   * pebbleVoice: the router gets one fixed sentence (`OWNER_DIRECT_ROUTING_NOTE`).
+   */
+  ownerDirect?: boolean;
+  /**
+   * This turn came from the notch with words the product wrote for the owner
+   * (a circle with nothing said, a button on a dropped file). A boolean, like
+   * the two above: one fixed sentence (`OWNER_SHOWN_ROUTING_NOTE`), which says
+   * nothing of authorization.
+   */
+  ownerShown?: boolean;
   /**
    * This chat's taint carry-over (agents/turn-taint-carry.ts), handed to
    * every task the turn dispatches or resumes. The caller closes it.
@@ -831,6 +872,17 @@ export class ConvOrchestrator {
     if (turn.pebbleVoice) {
       parts.push('# Spoken Request');
       parts.push(PEBBLE_VOICE_ROUTING_NOTE);
+      parts.push('');
+    }
+
+    // Fixed text only, as above.
+    if (turn.ownerDirect) {
+      parts.push('# Direct Request');
+      parts.push(OWNER_DIRECT_ROUTING_NOTE);
+      parts.push('');
+    } else if (turn.ownerShown) {
+      parts.push('# Shown On Their Screen');
+      parts.push(OWNER_SHOWN_ROUTING_NOTE);
       parts.push('');
     }
 

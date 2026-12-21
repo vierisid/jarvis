@@ -185,7 +185,7 @@ function BuildSession({ model, onIntent, reducedMotion = false }: BuildViewProps
         {terminal && current?.outcome !== "succeeded" && !reference && <button className="on-build__primary" aria-disabled={!permitted("retry")} onClick={() => dispatch("retry")}>Retry build</button>}
         {(!terminal || !reference || openError) && <button aria-disabled={!permitted("resume")} onClick={() => dispatch("resume")}>{pending === "resume" ? "Checking status…" : "Check status"}</button>}
         {!terminal && current && <button aria-disabled={!permitted("cancel")} onClick={() => dispatch("cancel")}>{cancelling ? "Cancellation requested" : "Cancel build"}</button>}
-        {(terminal || current?.outcome === "needs_input") && <button className="on-build__text" aria-disabled={!permitted("explore")} onClick={() => dispatch("explore")}>Explore Jarvis</button>}
+        {(terminal || current?.outcome === "needs_input") && <button className="on-build__text" aria-disabled={!permitted("explore")} onClick={() => dispatch("explore")}>Explore Pillow</button>}
       </div>
       <div className="on-build__request">
         <button className="on-build__text" aria-expanded={requestOpen} aria-controls={id + "-request"} onClick={() => setRequestOpen(open => !open)}>{requestOpen ? "Hide your request" : "View your request"}<span aria-hidden="true">{requestOpen ? "−" : "+"}</span></button>

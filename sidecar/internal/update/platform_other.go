@@ -9,13 +9,21 @@ import (
 	"runtime"
 )
 
-// payloadEntry is the bare binary the linux packages ship under bin/.
-const payloadEntry = "jarvis"
+// payloadEntry is the bare binary the linux packages ship under bin/, and
+// what an install directory holds under the same name.
+const (
+	payloadEntry   = "jarvis"
+	installedEntry = payloadEntry
+	legacyEntry    = ""
+)
 
 // ExecutableIn is the sidecar binary inside an install directory.
 func ExecutableIn(installDir string) string {
 	return filepath.Join(installDir, payloadEntry)
 }
+
+// PayloadIn is the sidecar binary inside a staged package's bin/.
+func PayloadIn(stagedBin string) string { return ExecutableIn(stagedBin) }
 
 // CheckPayloadLayout rejects a package missing the binary.
 func CheckPayloadLayout(stagedBin, version string) error {

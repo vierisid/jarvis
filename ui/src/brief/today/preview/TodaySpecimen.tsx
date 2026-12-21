@@ -120,5 +120,5 @@ function Conversation() {
   const [draft, setDraft] = useState("");
   return <><div className="sample-conversation-tabs">General</div><div className="sample-conversation-thread"><h2 className="brief-type-section-heading">What are we moving forward?</h2></div>
     <div className="sample-conversation-suggestions"><BriefButton size="sm" variant="secondary" onClick={() => setDraft("Prepare my next call with Jordan.")}>Prepare a call</BriefButton><BriefButton size="sm" variant="secondary" onClick={() => setDraft("Review the follow-up workflow.")}>Review a workflow</BriefButton></div>
-    <textarea className="sample-conversation-input" aria-label="Conversation draft" data-pebble-focus rows={2} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Ask Jarvis…" /></>;
+    <textarea className="sample-conversation-input" aria-label="Conversation draft" data-pebble-focus rows={2} value={draft} onChange={e => setDraft(e.target.value)} placeholder="Ask Pillow…" /></>;
 }

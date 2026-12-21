@@ -28,7 +28,7 @@ export function BriefWorkflowActivation({ draft, onContinue }: {
     try {
       if (review) await draft.openDraft();
       await onContinue();
-    } catch { setError('Couldn’t open Jarvis. Your task and draft are kept. Try again.'); }
+    } catch { setError('Couldn’t open Pillow. Your task and draft are kept. Try again.'); }
     finally { handoff.current = false; setLeaving(false); }
   };
   return <form className="obw-activation" onSubmit={event => {
@@ -36,7 +36,7 @@ export function BriefWorkflowActivation({ draft, onContinue }: {
     if (ready) void leave(true); else void draft.prepare();
   }}>
     <label htmlFor={id}>What’s one task you keep doing?</label>
-    <p className="obw-activation__intro" id={`${id}-help`}>Describe the repetition. Jarvis can help turn it into your first workflow.</p>
+    <p className="obw-activation__intro" id={`${id}-help`}>Describe the repetition. Pillow can help turn it into your first workflow.</p>
     <textarea id={id} ref={input} data-onboarding-target={ONBOARDING_TARGETS.workflows.id}
       value={state.routine} onChange={event => draft.setRoutine(event.target.value)}
       placeholder="Every week, I…" rows={3} maxLength={2000} disabled={busy || pending || ready}
@@ -54,9 +54,9 @@ export function BriefWorkflowActivation({ draft, onContinue }: {
       : pending && !state.error ? state.job ? 'Preparing your draft…' : 'Your request is saved. Check its result to continue.' : ''}</p>
     {(error || state.error) && <p className="obw-activation__error" role="alert">{error || state.error}</p>}
     <button className="obw-btn obw-btn-pri" type="submit" disabled={busy || !enabled || !state.routine.trim()}>
-      {leaving ? 'Opening Jarvis…' : state.busy ? 'Preparing your draft…' : ready ? 'Review draft'
+      {leaving ? 'Opening Pillow…' : state.busy ? 'Preparing your draft…' : ready ? 'Review draft'
         : pending ? 'Check request' : state.job ? 'Retry draft' : 'Prepare draft'}
     </button>
-    <button className="obw-skip" type="button" disabled={busy} onClick={() => void leave(false)}>Explore Jarvis first</button>
+    <button className="obw-skip" type="button" disabled={busy} onClick={() => void leave(false)}>Explore Pillow first</button>
   </form>;
 }

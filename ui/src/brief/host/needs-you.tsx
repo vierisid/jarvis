@@ -83,7 +83,7 @@ export function plainDecisionTitle(row: Pick<QueuedDecision, 'title' | 'state' |
 }
 
 /** The workflow a row came from, when the server named it. */
-export const workflowLabel = (row: Pick<QueuedDecision, 'review' | 'workflow'>) => row.review?.workflowName ?? (row.workflow ? 'Workflow request' : 'Jarvis request');
+export const workflowLabel = (row: Pick<QueuedDecision, 'review' | 'workflow'>) => row.review?.workflowName ?? (row.workflow ? 'Workflow request' : 'Pillow request');
 /** When the request was raised: the run start for permission cards, else the row's own time. */
 export const askedAt = (row: Pick<QueuedDecision, 'review' | 'createdAt'>) => row.review?.requestedAt ?? (row.createdAt || null);
 
@@ -100,7 +100,7 @@ export type NeedsYouState = {
   count: number;
   /** `count` once every source is read, else null: the only number an all-clear may be drawn from. */
   settled: number | null;
-  /** Jarvis cannot be reached: the counts are from before the outage, so they are not shown. */
+  /** Pillow cannot be reached: the counts are from before the outage, so they are not shown. */
   lost: boolean;
   others: QueuedDecision[] | null; failed: boolean; reload(): void; clear(): void; inbox: ReactNode;
 };

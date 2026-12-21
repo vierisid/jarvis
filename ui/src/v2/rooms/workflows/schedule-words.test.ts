@@ -109,7 +109,7 @@ describe("the catalog schedule piece reads like the built-in one", () => {
     expect(catalog("every_day", { hour_of_the_day: 8, run_on_weekends: false, timezone: "UTC" })).toBe("Every weekday at 8:00 (UTC)");
     expect(catalog("every_week", { day_of_the_week: 1, hour_of_the_day: 8, timezone: "UTC" })).toBe("Every Monday at 8:00 (UTC)");
   });
-  test("a stored zone nobody chose is not shown: the manager runs it in Jarvis's zone", () => {
+  test("a stored zone nobody chose is not shown: the manager runs it in Pillow's zone", () => {
     const unchosen = (triggerName: string, input: Record<string, unknown>) => describeSchedule({ pieceName: "@activepieces/piece-schedule", triggerName, input });
     expect(unchosen("every_day", { hour_of_the_day: 9, run_on_weekends: true, timezone: "UTC" })).toBe("Every day at 9:00");
     expect(unchosen("cron_expression", { cronExpression: "0 9 * * 1-5", timezone: "UTC" })).toBe("Every weekday at 9:00");

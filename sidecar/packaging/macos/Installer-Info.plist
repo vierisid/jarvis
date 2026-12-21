@@ -21,7 +21,7 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>11.0</string>
+	<string>12.0</string>
 	<!-- Regular Dock app (unlike the sidecar's LSUIElement menu-bar agent):
 	     an installer the user double-clicked should be visible and quittable. -->
 	<key>NSHighResolutionCapable</key>

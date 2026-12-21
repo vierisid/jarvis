@@ -11,7 +11,7 @@ test('built-in schedules expose missing, malformed and invalid zone/policy field
   }
 });
 test('zone gaps agree with server readiness: only a chosen zone is checked', () => {
-  // No zone, or an empty one, means Jarvis's configured zone.
+  // No zone, or an empty one, means Pillow's configured zone.
   expect(gaps({ cron_expression: '0 9 * * *' })).toEqual([]);
   expect(gaps({ cron_expression: '0 9 * * *', timezone: '' })).toEqual([]);
   // A zone nobody chose is not used by the scheduler, so it does not block publishing.

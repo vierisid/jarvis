@@ -99,6 +99,34 @@ describe('GET /api/billing', () => {
     expect(body.links.cancel).toBe('https://app.example/billing?action=cancel');
   });
 
+  it('gives each invoice the account page deep links instead of the expiring stored ones', async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          account: { email: 'o@e.com' },
+          subscription: null,
+          plans: [],
+          paymentMethods: [],
+          payments: [
+            { id: '11111111-2222-4333-8444-555555555555', amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z',
+              invoiceNumber: 'AB-1', invoiceUrl: 'https://invoice.stripe.com/i/x', invoicePdfUrl: null },
+            { id: '11111111-2222-4333-8444-666666666666', amountCents: -833, taxCents: -166, currency: 'usd', paidAt: '2026-09-02T00:00:00.000Z',
+              invoiceNumber: null, invoiceUrl: null, invoicePdfUrl: null },
+          ],
+        }),
+        { status: 200 },
+      )) as unknown as typeof fetch;
+    const res = await handlerFor({ usejarvis_billing: billingBlock() } as Partial<JarvisConfig>)(req());
+    const body = (await res.json()) as { summary: { payments: Array<{ invoiceLinks: unknown }> } };
+    expect(body.summary.payments.map((p) => p.invoiceLinks)).toEqual([
+      {
+        hosted: 'https://app.example/billing?invoice=11111111-2222-4333-8444-555555555555&kind=hosted',
+        pdf: 'https://app.example/billing?invoice=11111111-2222-4333-8444-555555555555&kind=pdf',
+      },
+      null,
+    ]);
+  });
+
   it('never echoes the endpoint, instance id or secret — on success or failure', async () => {
     for (const reply of [
       async () => {

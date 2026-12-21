@@ -1,5 +1,10 @@
 # Pebble global hotkeys
 
+> **No longer used by the brain (8 December 2026).** The notch replaced the
+> pebble that followed the cursor: the brain no longer sends `pebble.spawn`, so
+> these hotkeys are never registered, and `pebble:` in `config.yaml` is
+> ignored. The page is kept for the sidecar code that still implements them.
+
 Two global hotkeys reach the pebble:
 
 - **summon** - `Ctrl+Shift+Space`. Toggles listening and shows the bubble, the
@@ -18,7 +23,7 @@ pebble:
 ```
 
 The defaults live in exactly one place - `PEBBLE_DEFAULT_SUMMON_HOTKEY` and
-`PEBBLE_DEFAULT_PALETTE_HOTKEY` in `src/config/pebble-hotkeys.ts`. The
+`PEBBLE_DEFAULT_PALETTE_HOTKEY` in `src/config/pebble-hotkeys.ts` (since deleted). The
 resolution path is per-platform capable (it is handed the connecting sidecar's
 OS, so a hosted brain on a Linux VPS resolves for the Mac that actually has the
 keyboard), but the override table is empty: one pair ships to all three.
@@ -516,6 +521,14 @@ permission we would like to stop depending on - it observes every keystroke on
 the machine, which is a real cost for a product that already has an
 awareness/OCR trust story to defend, and the system disables a tap whose callback
 is slow (`kCGEventTapDisabledByTimeout`).
+
+That verdict is for a hotkey a registered key can express, and it stands. The
+notch's keys are a different case and do use a tap on macOS (and a low-level
+hook on Windows): they are pairs of modifiers that are held and let go, which
+no registered hotkey can say, and Esc has to be kept from the app in front
+while the notch has something on. They exist only while the notch is up, and
+what they may look at is narrower than "every
+keystroke": see "The keys" in `docs/notch/README.md`.
 
 ### Layout-aware key names on macOS
 

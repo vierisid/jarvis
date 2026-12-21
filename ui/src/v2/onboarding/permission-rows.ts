@@ -47,6 +47,8 @@ export interface PermCopy {
   body: string;
   /** Key into the wizard's inline SVG map. */
   glyph: string;
+  /** The list's name in System Settings, when it is not the label. */
+  paneName?: string;
   /**
    * A permission whose absence breaks a feature SILENTLY, with no prompt to
    * rescue the user later. That is the whole reason this screen exists, and
@@ -58,12 +60,16 @@ export interface PermCopy {
 /**
  * Row copy, by the name the sidecar reports.
  *
- * WHAT IS NOT HERE, deliberately: Automation and "Files & Folders", both of
- * which the old screen listed. Neither can be pre-granted at all - their TCC
- * panes are EMPTY until the app has already tried the thing they gate, so the
- * link showed the user a list Jarvis was not in and could not be added to.
- * macOS prompts for both in the moment, which is the only time they can be
- * answered. (The old "Files & Folders" row also pointed at Privacy_AllFiles,
+ * Automation is here as an ordinary row with an Allow button: the desktop app
+ * asks macOS with its own dialog, once for each supported browser that is
+ * open, so it can be granted from this screen. It is never required: without
+ * it the notch shows the browser's name instead of the site.
+ *
+ * WHAT IS NOT HERE, deliberately: "Files & Folders", which the old screen
+ * listed. It cannot be pre-granted at all - its TCC pane is EMPTY until the
+ * app has already tried the thing it gates, so the link showed the user a
+ * list Pillow was not in and could not be added to. macOS prompts for it in
+ * the moment, which is the only time it can be answered. (The old "Files & Folders" row also pointed at Privacy_AllFiles,
  * which is Full Disk Access: a far broader grant than the row described.)
  *
  * REQUIRED means silent failure, not importance. Accessibility and Screen
@@ -78,25 +84,32 @@ export const PERM_COPY: Record<string, PermCopy> = {
     label: "Accessibility",
     glyph: "access",
     required: true,
-    body: "Keyboard shortcuts and desktop control, so Jarvis can operate your apps as part of a workflow. Enable this in macOS Settings; action approval rules are separate in Authority.",
+    body: "Keyboard shortcuts and desktop control, so Pillow can operate your apps as part of a workflow. Enable this in macOS Settings; action approval rules are separate in Authority.",
   },
   screen: {
     label: "Screen Recording",
     glyph: "screen",
     required: true,
-    body: "Screen context for Awareness, so Jarvis can notice repeated work and suggest routines worth turning into workflows.",
+    body: "Screen context for Awareness, so Pillow can notice repeated work and suggest routines worth turning into workflows.",
   },
   microphone: {
     label: "Microphone",
     glyph: "mic",
     required: false,
-    body: "Optional voice commands and the wake word. The onboarding interview uses written answers. Jarvis will ask again when you use voice.",
+    body: "Optional voice commands and the wake word. The onboarding interview uses written answers. Pillow will ask again when you use voice.",
+  },
+  automation: {
+    label: "Browsers",
+    paneName: "Automation",
+    glyph: "auto",
+    required: false,
+    body: "Lets the notch show which site you are on in your browser. macOS asks once for each browser that is open.",
   },
   notifications: {
     label: "Notifications",
     glyph: "bell",
     required: false,
-    body: "Letting Jarvis reach you when something needs a decision.",
+    body: "Letting Pillow reach you when something needs a decision.",
   },
 };
 
@@ -124,6 +137,13 @@ export interface DisplayRow extends PermCopy {
    * and a dot that never changes colour is worse than no dot.
    */
   hasState: boolean;
+  /**
+   * Nothing can be done until the person does something elsewhere: the
+   * Automation row with no supported browser open (macOS can ask only an app
+   * that is running). Says what, in place of a button that would ask nobody,
+   * and does not hold up "that's everything".
+   */
+  waitingFor?: string;
 }
 
 /**
@@ -134,7 +154,7 @@ export interface DisplayRow extends PermCopy {
  * order the sidecar reports them in - the report's order is a wire contract,
  * this one is an editorial judgement about attention.
  */
-const DISPLAY_ORDER = ["accessibility", "screen", "microphone", "notifications"];
+const DISPLAY_ORDER = ["accessibility", "screen", "microphone", "automation", "notifications"];
 
 export function displayRows(report: PermReport): DisplayRow[] {
   if (!report.available) return [];
@@ -150,19 +170,30 @@ export function displayRows(report: PermReport): DisplayRow[] {
     // heard of.
     if (!row || !copy) continue;
 
-    const actionable = row.grant !== "none";
+    // Automation: with no supported browser open there is nobody to ask; a
+    // browser that was refused is never asked again by macOS, so the row
+    // offers its switch in System Settings instead (the desktop app opens
+    // that list when asked for a refused row).
+    const noBrowser = name === "automation" && row.status !== "granted" && row.status !== "denied"
+      && (row.apps ?? []).length > 0 && (row.apps ?? []).every((a) => a.status === "not_running");
+    // A browser refused, and none open still waiting to be asked: only the
+    // switch in System Settings is left. With one waiting, Allow asks it.
+    const waitingToAsk = (row.apps ?? []).some((a) => a.status === "undetermined");
+    const grant: PermGrant = name === "automation" && row.status === "denied" && row.grant === "prompt" && !waitingToAsk ? "pane" : row.grant;
+    const actionable = grant !== "none" && !noBrowser;
     const hasState = row.status !== "na";
     // Nothing to show and nothing to do. This is every row on Linux, and three
     // of the four on Windows.
-    if (!actionable && !hasState) continue;
+    if (!actionable && !hasState && !noBrowser) continue;
 
     rows.push({
       ...copy,
       name,
       status: row.status,
-      grant: row.grant,
+      grant,
       actionable,
       hasState,
+      ...(noBrowser ? { waitingFor: "Open a browser first" } : {}),
       // A row with no readable state cannot be "required": the screen would be
       // asserting something is missing when it cannot tell.
       required: copy.required && hasState,
@@ -184,7 +215,7 @@ export function displayRows(report: PermReport): DisplayRow[] {
  * no DOM harness to be tested in.
  */
 export function requestFeedback(result: PermRequestResult | null, label: string): string | null {
-  if (!result) return "Jarvis sent an answer this page couldn't read.";
+  if (!result) return "Pillow sent an answer this page couldn't read.";
 
   if (!result.available) {
     const copy = unavailableCopy(result.reason);
@@ -197,10 +228,28 @@ export function requestFeedback(result: PermRequestResult | null, label: string)
   if (result.grant === "pane" && !result.paneOpened) {
     const where = `System Settings \u203A Privacy & Security \u203A ${label}`;
     return result.paneError
-      ? `Jarvis couldn't open ${where} (${result.paneError}). Open it yourself.`
-      : `Jarvis couldn't open ${where}. Open it yourself.`;
+      ? `Pillow couldn't open ${where} (${result.paneError}). Open it yourself.`
+      : `Pillow couldn't open ${where}. Open it yourself.`;
   }
   return null;
+}
+
+/**
+ * The rows the screen asks for by itself as soon as it can, with no click:
+ * Automation, which the owner wants working by default. macOS still shows its
+ * own window and the person still answers it; this only spares the click
+ * that would open it. Only while a browser is open and has not been asked
+ * (an app that is not running cannot be asked), and only on a machine that
+ * can hold a grant (bundled). Never a browser already answered: macOS does
+ * not ask again after a refusal, and the asking skips those.
+ */
+export function autoRequestable(report: PermReport | null): string[] {
+  if (!report || !report.available || report.platform !== "darwin" || report.bundled === false) return [];
+  const row = report.permissions.find((p) => p.name === "automation");
+  // By browser, not by the row: with one refused and another open and not
+  // yet asked, the row reads "denied" and the other is still asked.
+  if (!row || row.grant !== "prompt" || row.status === "granted" || row.status === "na") return [];
+  return row.apps?.some((a) => a.status === "undetermined") ? ["automation"] : [];
 }
 
 /** The required rows still not granted. Drives the summary line, not a block:
@@ -212,7 +261,7 @@ export function outstandingRequired(rows: DisplayRow[]): DisplayRow[] {
 
 /** True once nothing on screen is left to do. */
 export function allSettled(rows: DisplayRow[]): boolean {
-  return rows.every((r) => !r.hasState || r.status === "granted");
+  return rows.every((r) => !r.hasState || r.status === "granted" || r.waitingFor !== undefined);
 }
 
 /**
@@ -232,7 +281,7 @@ export function unavailableCopy(reason: PermUnavailable): { title: string; body:
     case "offline":
       return {
         title: "The desktop app isn't connected right now.",
-        body: "It is optional for now. Jarvis works from this page without it, and you can connect it later. Open it any time and this page will catch up on its own.",
+        body: "It is optional for now. Pillow works from this page without it, and you can connect it later. Open it any time and this page will catch up on its own.",
       };
     case "refused":
       return {
@@ -242,28 +291,28 @@ export function unavailableCopy(reason: PermUnavailable): { title: string; body:
     case "unsupported":
       return {
         title: "Your desktop app is older than this screen.",
-        body: "Update Jarvis on this machine to grant permissions from here. Until then, the desktop app asks for what it needs as it goes.",
+        body: "Update Pillow on this machine to grant permissions from here. Until then, the desktop app asks for what it needs as it goes.",
       };
     case "ambiguous":
       return {
         title: "More than one machine is connected.",
-        body: "Permissions belong to one computer, and this page can't tell which one you're at. Open Jarvis on that machine and run through setup there.",
+        body: "Permissions belong to one computer, and this page can't tell which one you're at. Open Pillow on that machine and run through setup there.",
       };
     case "errored":
       return {
         title: "The desktop app hit an error.",
-        body: "It answered, but could not finish checking. Its message is below. You can carry on, since Jarvis asks for what it needs as it goes, or reopen it and try again.",
+        body: "It answered, but could not finish checking. Its message is below. You can carry on, since Pillow asks for what it needs as it goes, or reopen it and try again.",
       };
     case "unreachable":
       return {
         title: "The desktop app didn't answer.",
-        body: "It may have just quit or gone to sleep. You can carry on — Jarvis asks for what it needs as it goes — or reopen it and come back.",
+        body: "It may have just quit or gone to sleep. You can carry on — Pillow asks for what it needs as it goes — or reopen it and come back.",
       };
     case "no_sidecar":
     default:
       return {
         title: "The desktop app is optional for now.",
-        body: "This page isn't connected to a Jarvis desktop app, so there's nothing on this computer to grant yet. You can connect it later, on the machine you want Jarvis to act on.",
+        body: "This page isn't connected to a Pillow desktop app, so there's nothing on this computer to grant yet. You can connect it later, on the machine you want Pillow to act on.",
       };
   }
 }

@@ -49,7 +49,7 @@ export interface TriggerKindMeta {
  *   - schedule / webhook: built-in primitives the trigger manager
  *     understands as a pieceName (no triggerName -- there's only one
  *     mode per primitive).
- *   - event: the Jarvis-side `@jarvispieces/piece-jarvis-trigger`
+ *   - event: the Pillow-side `@jarvispieces/piece-jarvis-trigger`
  *     piece's `on_event` trigger. Pulls events from the workflow event
  *     bus; the user picks which event type via a dedicated dropdown
  *     (powered by `WORKFLOW_EVENT_TYPES`).
@@ -79,7 +79,7 @@ export const TRIGGER_KINDS: ReadonlyArray<TriggerKindMeta> = [
   {
     kind: "event",
     label: "Event",
-    description: "Fire on a Jarvis event (clipboard, email, awareness, ...)",
+    description: "Fire on a Pillow event (clipboard, email, awareness, ...)",
     pieceName: "@jarvispieces/piece-jarvis-trigger",
     triggerName: "on_event",
   },

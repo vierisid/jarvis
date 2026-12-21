@@ -57,12 +57,12 @@ test("a pending Brief approval shows the existing approval card, decided through
   // Another turn's pending approval, known to both F-04 and the dashboard list, must not show on this turn.
   store.applyEvent({ ...event(2, { kind: "approval", approvalId: "other-turn", status: "pending" }), turnId: "turn-b", requestId: "request-b" }, 10);
   let approvals = [
-    { id: "approval-1", intent: "On this Jarvis host, run: make deploy", intentReason: "execute_command requires user approval", category: "execute_command", impact: "write" as const },
+    { id: "approval-1", intent: "On this Pillow host, run: make deploy", intentReason: "execute_command requires user approval", category: "execute_command", impact: "write" as const },
     { id: "other-turn", intent: "Delete the archive", intentReason: "", category: "file_delete", impact: "destructive" as const },
   ];
   const owner = (): MessageOwner => ({ status: { mode: "scoped", connected: true, progressEnabled: true }, state: store.getSnapshot(), client: { store }, approvals });
   const calls: string[] = [];
-  let reply: Response = Response.json({ error: "Jarvis is paused. Resume it to approve." }, { status: 409 });
+  let reply: Response = Response.json({ error: "Pillow is paused. Resume it to approve." }, { status: 409 });
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string, init?: RequestInit) => { calls.push(`${init?.method ?? "GET"} ${input}`); return reply; }) as unknown as typeof fetch;
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
@@ -72,15 +72,15 @@ test("a pending Brief approval shows the existing approval card, decided through
     expect(host.textContent).toContain("Waiting for your approval");
     const cards = host.querySelectorAll(".v2-approval");
     expect(cards).toHaveLength(1);
-    expect(cards[0]!.getAttribute("aria-label")).toBe("Approval required: On this Jarvis host, run: make deploy");
+    expect(cards[0]!.getAttribute("aria-label")).toBe("Approval required: On this Pillow host, run: make deploy");
     expect(host.textContent).toContain("execute_command requires user approval");
     expect(host.textContent).not.toContain("Delete the archive");
     const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>(".v2-approval button")].find(node => node.textContent?.includes(label))!;
-    // A refused approve (Jarvis paused) keeps the card and says why, as the dashboard does.
+    // A refused approve (Pillow paused) keeps the card and says why, as the dashboard does.
     await React.act(async () => { button("approve").click(); await Promise.resolve(); });
     await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(calls).toEqual(["POST /api/authority/approvals/approval-1/approve"]);
-    expect(host.querySelector(".v2-approval__note")?.textContent).toBe("Jarvis is paused. Resume it to approve.");
+    expect(host.querySelector(".v2-approval__note")?.textContent).toBe("Pillow is paused. Resume it to approve.");
     reply = Response.json({ ok: true });
     await React.act(async () => { button("Cancel").click(); await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(calls.at(-1)).toBe("POST /api/authority/approvals/approval-1/deny");
@@ -89,7 +89,7 @@ test("a pending Brief approval shows the existing approval card, decided through
     // An unreachable daemon is said on the card, not swallowed.
     globalThis.fetch = (async () => { throw new TypeError("offline"); }) as unknown as typeof fetch;
     await React.act(async () => { button("approve").click(); await new Promise(resolve => setTimeout(resolve, 0)); });
-    expect(host.querySelector(".v2-approval__note")?.textContent).toBe("Jarvis could not be reached. Try again.");
+    expect(host.querySelector(".v2-approval__note")?.textContent).toBe("Pillow could not be reached. Try again.");
     globalThis.fetch = (async (input: string, init?: RequestInit) => { calls.push(`${init?.method ?? "GET"} ${input}`); return reply; }) as unknown as typeof fetch;
     // A fixture owner renders the card but never decides anything.
     await render("fixture");
@@ -102,7 +102,7 @@ test("a pending Brief approval shows the existing approval card, decided through
     expect(host.textContent).toContain("Waiting for your approval");
     expect(host.querySelectorAll(".v2-approval")).toHaveLength(0);
     // Settled: the line and the card both go.
-    approvals = [{ id: "approval-1", intent: "On this Jarvis host, run: make deploy", intentReason: "", category: "execute_command", impact: "write" }];
+    approvals = [{ id: "approval-1", intent: "On this Pillow host, run: make deploy", intentReason: "", category: "execute_command", impact: "write" }];
     store.applyEvent(event(3, { kind: "approval", approvalId: "approval-1", status: "approved" }), 10);
     await render();
     expect(host.textContent).not.toContain("Waiting for your approval");

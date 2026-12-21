@@ -55,6 +55,12 @@ export type SkillStep = {
   fallback?: 'skip';
   /** wait only: milliseconds. */
   ms?: number;
+  /**
+   * wait only: a placeholder for a step done in an app or on a site on the
+   * never-watch list, which was left out of the recording (review3 S2). A
+   * run stops here rather than do the steps after it without it.
+   */
+  leftOut?: true;
   /** Human-readable label for logs/UI. */
   note?: string;
 };

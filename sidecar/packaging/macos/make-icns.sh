@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build AppIcon.icns from AppIcon.png (1024x1024) using the macOS toolchain.
-# Run on a Mac — needs sips + iconutil, both built in. The committed AppIcon.png
-# is rasterized from AppIcon.svg; regenerate it with any SVG renderer if you edit
-# the source.
+# Run on a Mac - needs sips + iconutil, both built in. The committed AppIcon.png
+# is made by ../icons/make-icons.sh from the Pillow drop render; run that again
+# if the drop changes.
 set -euo pipefail
 cd "$(dirname "$0")"
 

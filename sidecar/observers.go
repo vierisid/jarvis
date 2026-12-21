@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
+	"os"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -190,7 +192,8 @@ func (o *ClipboardObserver) Run(ctx context.Context, send EventSender) {
 		o.mu.Lock()
 		o.lastContent = initial
 		o.mu.Unlock()
-		log.Printf("[clipboard] Initial content: %q", truncate(initial, 50))
+		// How much, never what: a log is a plain file, and what a person copied is theirs.
+		log.Printf("[clipboard] Initial content: %d characters", len([]rune(initial)))
 	}
 
 	log.Printf("[clipboard] Monitoring clipboard (every %s)", o.pollInterval)
@@ -261,6 +264,8 @@ var (
 	readClipboardContent  = platformClipboardRead
 	observerCaptureScreen = captureScreenBytes
 	observerActiveWindow  = platformGetActiveWindow
+	// Whether the window in front is this program's own (own_front_*.go).
+	observerOwnFront = platformOwnFront
 )
 
 // ── Screen Observer ──────────────────────────────────────────────────
@@ -281,7 +286,15 @@ type ScreenObserver struct {
 	// captureTTL is the local retention floor for saved screenshots; <= 0
 	// disables the sidecar-side sweep (the brain may still clean).
 	captureTTL time.Duration
+	// notAllowedSaid is set once the log has said the system does not let
+	// this program see the screen. Only the capture loop touches it.
+	notAllowedSaid bool
 }
+
+// errScreenNotAllowed is a platform's answer when the system has not given
+// this program leave to see the screen, and it therefore did not try
+// (platform_darwin.go). A try that the system refuses is a different error.
+var errScreenNotAllowed = errors.New("the Screen Recording permission is not given (System Settings, Privacy & Security, Screen & System Audio Recording; Jarvis has to be started again after it is)")
 
 func NewScreenObserver(cfg *SidecarConfig, ocrAvailable bool) *ScreenObserver {
 	return &ScreenObserver{
@@ -346,11 +359,29 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 	if screenObservationHeld() {
 		return
 	}
+	// Jarvis's own window in front (the desktop app, a panel, the notch) is
+	// not somewhere the person went: no picture, no event, so the brain sees
+	// no app switch and no new session (owner decision AW4, 11 Dec 2026).
+	// Asked of the system by process, here and again after the capture.
+	if observerOwnFront() {
+		o.sendOwnFront(ctx, send)
+		return
+	}
 	imageData, err := observerCaptureScreen()
 	if err != nil {
+		// Not allowed is a state, not a failure of this try: said once, not
+		// every time the screen is looked at for nothing.
+		if errors.Is(err, errScreenNotAllowed) {
+			if !o.notAllowedSaid {
+				o.notAllowedSaid = true
+				log.Printf("[screen] %v. No picture of the screen is taken until then", err)
+			}
+			return
+		}
 		log.Printf("[screen] Capture failed: %v", err)
 		return
 	}
+	o.notAllowedSaid = false
 	if len(imageData) == 0 {
 		return
 	}
@@ -395,6 +426,23 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 
 	appName, windowTitle := observerActiveWindow()
 
+	// The observer read the window in front by itself, a moment after the
+	// check at the top. If what it found is an app the person said never to
+	// watch, or a bank, the capture that was just made is not kept and
+	// nothing is said about it (notch_where.go).
+	if notchWhere.Refuses(appName, windowTitle) {
+		if imagePath != "" {
+			_ = os.Remove(imagePath)
+		}
+		log.Printf("[screen] capture #%d dropped: looking away", captureId)
+		return
+	}
+	if observerOwnFront() {
+		_ = os.Remove(imagePath)
+		o.sendOwnFront(ctx, send)
+		return
+	}
+
 	log.Printf("[screen] Change detected (%.1f%%), capture #%d (%d bytes, ocr %dms, %d chars)",
 		changePct*100, captureId, len(imageData), ocrDurationMs, len(ocrText))
 
@@ -423,6 +471,22 @@ func (o *ScreenObserver) capture(ctx context.Context, send EventSender) {
 	}
 	if err := send(ctx, event, nil); err != nil {
 		log.Printf("[screen] Failed to send event: %v", err)
+	}
+}
+
+// sendOwnFront tells the brain Jarvis's own window is in front, instead of
+// a capture: no picture, no app, no text. The brain pauses its clocks for that
+// time, so it is not idle, a session's end or time stuck (review 7 V4/V5).
+func (o *ScreenObserver) sendOwnFront(ctx context.Context, send EventSender) {
+	event := SidecarEvent{
+		Type:      "sidecar_event",
+		EventType: "screen_capture",
+		Timestamp: time.Now().UnixMilli(),
+		Priority:  "normal",
+		Payload:   map[string]any{"own_front": true},
+	}
+	if err := send(ctx, event, nil); err != nil {
+		log.Printf("[screen] Failed to send own_front: %v", err)
 	}
 }
 
@@ -469,6 +533,7 @@ type WindowObserver struct {
 	lastApp          string
 	lastWindow       string
 	sameWindowSince  time.Time
+	ownSince         time.Time // when Jarvis's own window came to the front; zero when it is not
 	mu               sync.Mutex
 }
 
@@ -501,9 +566,32 @@ func (o *WindowObserver) poll(ctx context.Context, send EventSender) {
 	if screenObserversPaused.Load() {
 		return
 	}
+	// Looking away (notch_where.go): the title of a window nobody is to read
+	// is not read out either.
+	if notchWhere.Look() != notchLooking {
+		return
+	}
+	// Jarvis's own window is not a change of window (AW4, as in capture),
+	// and its time is paused, not time in the window before it (review 7
+	// V4): on return the same-window clock goes on from where it was.
+	if observerOwnFront() {
+		o.mu.Lock()
+		if o.ownSince.IsZero() {
+			o.ownSince = time.Now()
+		}
+		o.mu.Unlock()
+		return
+	}
 	appName, windowTitle := observerActiveWindow()
+	if notchWhere.Refuses(appName, windowTitle) {
+		return
+	}
 
 	o.mu.Lock()
+	if !o.ownSince.IsZero() {
+		o.sameWindowSince = o.sameWindowSince.Add(time.Since(o.ownSince))
+		o.ownSince = time.Time{}
+	}
 	prevApp := o.lastApp
 	prevWindow := o.lastWindow
 	changed := appName != o.lastApp || windowTitle != o.lastWindow

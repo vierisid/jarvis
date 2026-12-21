@@ -103,10 +103,10 @@ export function OpportunitiesSpecimen() {
                 status: "ready",
                 data: {
                   ...UNKNOWN_NAVIGATION,
-                  workspaceName: "Vieri’s workspace",
+                  workspaceName: "Robin’s workspace",
                   connection: "connected",
                   account: {
-                    name: "Vieri Balboni",
+                    name: "Robin Hale",
                     plan: { status: "ready", data: "Pro plan" },
                   },
                   badges: {

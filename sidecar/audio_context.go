@@ -1,8 +1,10 @@
 package main
 
 import (
+	"log"
 	"runtime"
 	"sync"
+	"time"
 
 	"github.com/gen2brain/malgo"
 )
@@ -53,4 +55,56 @@ func newAudioContext(onLog func(message string)) (*malgo.AllocatedContext, error
 		ctx, err = malgo.InitContext(nil, malgo.ContextConfig{}, onLog)
 	})
 	return ctx, err
+}
+
+// The microphone's context, one for the whole process.
+//
+// Each connection to the brain made its capture service afresh, and each
+// service its own context: every reconnect ran miniaudio's whole Core Audio
+// set-up again on the first recording (and kept the old context, which is
+// never let go). On a real Mac (17 December 2026) the first press of the
+// talk keys after a reconnect then spent 2.0 s opening the microphone and
+// recorded nothing of a 1.94 s hold. A context opens no device and does not
+// switch the microphone's light on: it is kept, and made ahead of the first
+// recording (audioCaptureWarm). Each recording still opens its own device and
+// closes it when it ends.
+var audioCapture struct {
+	mu  sync.Mutex
+	ctx *malgo.AllocatedContext
+	// What makes it. Replaced by tests.
+	init func() (*malgo.AllocatedContext, error)
+}
+
+// audioCaptureContext is the process's capture context, made the first time
+// it is asked for. A failure is not kept: the next ask tries again.
+func audioCaptureContext() (*malgo.AllocatedContext, error) {
+	audioCapture.mu.Lock()
+	defer audioCapture.mu.Unlock()
+	if audioCapture.ctx != nil {
+		return audioCapture.ctx, nil
+	}
+	init := audioCapture.init
+	if init == nil {
+		init = func() (*malgo.AllocatedContext, error) {
+			return newAudioContext(func(message string) { log.Printf("[audio] miniaudio: %s", message) })
+		}
+	}
+	started := time.Now()
+	ctx, err := init()
+	if err != nil {
+		return nil, err
+	}
+	audioCapture.ctx = ctx
+	log.Printf("[audio] capture context ready in %d ms (kept for the life of the process)", time.Since(started).Milliseconds())
+	return ctx, nil
+}
+
+// audioCaptureWarm makes the capture context now, off the caller's way, so
+// the first recording does not wait for it. It opens no device.
+func audioCaptureWarm() {
+	go func() {
+		if _, err := audioCaptureContext(); err != nil {
+			log.Printf("[audio] capture context could not be made ahead: %v", err)
+		}
+	}()
 }

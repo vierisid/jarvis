@@ -150,7 +150,7 @@ interface ActionResult {
  * Authority Room data hook — polls 8 endpoints independently + exposes
  * write actions for approve/deny, config mutations, learning accept/
  * dismiss, emergency state changes, and the new quick-override (voice
- * "grant Jarvis email access" path).
+ * "grant Pillow email access" path).
  *
  * Designed so failures in any one endpoint don't block the others —
  * the Room renders partial data when, say, learning suggestions fail
@@ -184,7 +184,7 @@ export function useAuthorityData() {
       const resp = await fetch(`/api/authority/approvals/${encodeURIComponent(id)}/approve`, {
         method: "POST",
       });
-      // A refusal says why (Jarvis paused, the card already decided); show that, not the status code.
+      // A refusal says why (Pillow paused, the card already decided); show that, not the status code.
       if (!resp.ok) {
         const body = (await resp.json().catch(() => null)) as { error?: string } | null;
         throw new Error(body?.error ?? `HTTP ${resp.status}`);

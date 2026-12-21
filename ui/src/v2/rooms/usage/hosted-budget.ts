@@ -23,6 +23,22 @@ export interface HostedMeter {
     reason: "content_policy" | "account_suspended" | "account_banned";
     contact: string | null;
   } | null;
+  /** The short window's length in hours (an integer 1-24), or null/absent
+   *  from a control plane that predates it. Label it with sessionLabel. */
+  sessionHours?: number | null;
+}
+
+/**
+ * "6-hour window" when the meter says how long the window is, else "Current
+ * window": the hosting dashboard's rule (apps/dashboard/src/usage.ts
+ * sessionLabel). The daemon keeps its own copy for the OS notification
+ * (src/daemon/hosted-usage.ts); usage-contract.test.ts holds the two together.
+ */
+export function sessionLabel(meter: Pick<HostedMeter, "sessionHours">): string {
+  const h = meter.sessionHours;
+  return typeof h === "number" && Number.isInteger(h) && h >= 1 && h <= 24
+    ? `${h}-hour window`
+    : "Current window";
 }
 
 /** Where a window turns from information into a warning. Matches the daemon's
@@ -100,10 +116,10 @@ export function bannerFor(meter: HostedMeter | null): MeterBanner | null {
   if (meter.restricted) {
     const why =
       meter.restricted.reason === "account_banned"
-        ? "Usejarvis AI is no longer available on this account."
+        ? "Pillow AI is no longer available on this account."
         : meter.restricted.reason === "account_suspended"
-          ? "Usejarvis AI is unavailable while this account is suspended."
-          : "Usejarvis AI is restricted on this account for a usage-policy violation.";
+          ? "Pillow AI is unavailable while this account is suspended."
+          : "Pillow AI is restricted on this account for a usage-policy violation.";
     // Same cleaning as restrictionCopy (src/util/hosted-error.ts); usage-contract.test.ts pins the two together.
     const contact = (meter.restricted.contact ?? "").replace(/\p{Cf}/gu, "").replace(/[\p{Cc}\p{Zl}\p{Zp}<>]/gu, " ")
       .replace(/\s+/g, " ").trim().slice(0, 200);
@@ -120,7 +136,10 @@ export function bannerFor(meter: HostedMeter | null): MeterBanner | null {
     };
   }
   const hot: string[] = [];
-  if (meter.sessionPct !== null && meter.sessionPct >= WARN_PCT) hot.push("this 6-hour window");
+  if (meter.sessionPct !== null && meter.sessionPct >= WARN_PCT) {
+    const label = sessionLabel(meter);
+    hot.push(label === "Current window" ? "the current window" : `this ${label}`);
+  }
   if (meter.weekPct >= WARN_PCT) hot.push("this week");
   if (hot.length === 0) return null;
   return { tone: "hold", text: `You have used over ${WARN_PCT}% of your included AI usage for ${hot.join(" and ")}.` };

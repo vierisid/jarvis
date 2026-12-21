@@ -183,7 +183,7 @@ function RunOutcomes({ request }: { request: HumanRequest }) {
     const href = '/?brief=1' + briefHash({ room: 'workflow-runs', selection: { flowId: request.flowId, runId: run.runId, ...(run.versionId ? { versionId: run.versionId } : {}) } });
     const status = run.status === 'SUCCEEDED' ? 'Workflow completed.'
       // Under a global pause a waiting or queued run does not continue: say why.
-      : emergency === 'paused' && ['PAUSED', 'QUEUED'].includes(run.status) ? 'Global emergency pause is holding this workflow. Saved responses will continue after you resume Jarvis.'
+      : emergency === 'paused' && ['PAUSED', 'QUEUED'].includes(run.status) ? 'Global emergency pause is holding this workflow. Saved responses will continue after you resume Pillow.'
       : run.status === 'PAUSED' ? 'Workflow is waiting.'
       : ['QUEUED', 'RUNNING'].includes(run.status) ? 'Workflow is continuing.'
       : run.status === 'STOPPED' ? 'Workflow was stopped.'

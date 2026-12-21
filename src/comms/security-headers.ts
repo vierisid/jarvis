@@ -12,10 +12,44 @@
  * needs.
  *
  * Deliberately no script-src / default-src policy here: that needs its own
- * pass over the bundle so it cannot break the UI.
+ * pass over the bundle so it cannot break the UI. The notch's page has had
+ * that pass and carries its own (notchPageCsp below).
  *
  * A header the route (or a proxied dev server) already set is left alone.
  */
+/**
+ * The notch's page (ui/notch.html, src/notch/routes.ts NOTCH_PAGE_PATH) gets
+ * a full policy of its own (owner, 10 Dec 2026, R8-2): the window that holds
+ * the native bridge runs only its own bundle. What the built page loads:
+ * its script and stylesheet from this origin; the fonts and the CSS noise as
+ * data: URLs inside that stylesheet; app icons and the installed card's mark
+ * as data: PNGs; fetches to this origin only (the drop upload and the
+ * sign-in HEAD). No WebSocket, worker, frame, media or other site. The
+ * only inline script is the server's own token strip, allowed by its hash.
+ * The desktop app's injected bridge (webview Init/Bind/Eval) is not page
+ * script and is not governed by this.
+ */
+export const NOTCH_PAGE_PATHNAME = '/notch.html';
+
+/** The CSP source for an inline script's exact text. */
+export function cspScriptHash(source: string): string {
+  return `'sha256-${new Bun.CryptoHasher('sha256').update(source).digest('base64')}'`;
+}
+
+export function notchPageCsp(inlineScriptHashes: readonly string[]): string {
+  return [
+    "default-src 'none'",
+    `script-src 'self'${inlineScriptHashes.map((h) => ` ${h}`).join('')}`,
+    "style-src 'self'",
+    "font-src 'self' data:",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+  ].join('; ');
+}
+
 const FRAMING: ReadonlyArray<readonly [string, string]> = [
   ['Content-Security-Policy', "frame-ancestors 'self'"],
   ['X-Frame-Options', 'SAMEORIGIN'],

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { isDevToolsEnabled } from "../devtools";
+import { PillowSymbol, type PillowFace } from "../../components/brand/Pillow";
 import "./SystemStates.css";
 
 /* ═══════════════════ System states · Monochrome Lab ═══════════════════
@@ -28,13 +29,11 @@ const IDown = () => (
 
 // ── the drop (carries the mood) ────────────────────────────────────────────
 type DropState = "muted" | "think" | "hold" | "done";
+// The mood is in the eyes, as the brand draws it: working they look around,
+// done they rest. Out of reach it rests too, and dims.
+const DROP_FACE: Record<DropState, PillowFace> = { muted: "rest", think: "work", hold: "awake", done: "rest" };
 function SystemDrop({ state, size = 54 }: { state: DropState; size?: number }) {
-  return (
-    <span className={`sys-drop ${state}`} style={{ width: size, height: size }} aria-hidden="true">
-      <span className="in" />
-      {state === "think" && <span className="ring" />}
-    </span>
-  );
+  return <PillowSymbol className={`sys-drop ${state}`} size={size} soft={false} face={DROP_FACE[state]} blink={state === "hold"} />;
 }
 
 const BLOOM: Record<TakeoverKind, string> = { offline: "n", updating: "w", crash: "a", quota: "a" };
@@ -80,7 +79,7 @@ function TakeoverBody({ kind, on, data }: { kind: TakeoverKind; on: TakeoverHand
       <div className="sys-wrap">
         {head}
         <h2 className="sys-h2">Can't reach your daemon.</h2>
-        <div className="sys-sub">The dashboard lost its connection to the Jarvis runtime on this machine. Retrying automatically.</div>
+        <div className="sys-sub">The dashboard lost its connection to the Pillow runtime on this machine. Retrying automatically.</div>
         <div className="sys-statuslist">
           <div className="sr ok"><span className="si"><IChk /></span><span><b>Nothing is lost</b>, your work is saved</span></div>
           <div className="sr wait"><span className="si"><ISpin /></span><span>Reconnecting every few seconds…</span></div>
@@ -102,7 +101,7 @@ function TakeoverBody({ kind, on, data }: { kind: TakeoverKind; on: TakeoverHand
         <h2 className="sys-h2">Updating to {v}</h2>
         <div className="sys-sub">This takes a few seconds. You can leave it running.</div>
         <div className="sys-pbar run"><i /></div>
-        <div className="sys-fine">Don't close Jarvis while it updates.</div>
+        <div className="sys-fine">Don't close Pillow while it updates.</div>
       </div>
     );
   }
@@ -111,10 +110,10 @@ function TakeoverBody({ kind, on, data }: { kind: TakeoverKind; on: TakeoverHand
     return (
       <div className="sys-wrap">
         {head}
-        <h2 className="sys-h2">Jarvis stopped unexpectedly.</h2>
+        <h2 className="sys-h2">Pillow stopped unexpectedly.</h2>
         <div className="sys-sub">We recovered your session, so you won't lose your place. Reopen to pick up where you left off.</div>
         <div className="sys-btnrow">
-          <button className="sys-btn sys-btn--pri" onClick={on.onReopen}>Reopen Jarvis</button>
+          <button className="sys-btn sys-btn--pri" onClick={on.onReopen}>Reopen Pillow</button>
           <button className="sys-btn sys-btn--ghost" onClick={on.onSendReport}>Send a report</button>
         </div>
         <div className="sys-fine">A report helps us fix it. It never includes your screen or file contents, only what crashed.</div>
@@ -162,8 +161,8 @@ export function SystemTakeoverContent({
 
 const TAKEOVER_LABEL: Record<TakeoverKind, string> = {
   offline: "Can't reach your brain",
-  updating: "Updating Jarvis",
-  crash: "Jarvis stopped unexpectedly",
+  updating: "Updating Pillow",
+  crash: "Pillow stopped unexpectedly",
   quota: "Out of tokens this month",
 };
 
@@ -209,7 +208,7 @@ export function UpdateBanner({ version, on = {} }: { version?: string; on?: Bann
   return (
     <div className="sys-bnr info" role="status">
       <span className="bi"><IDown /></span>
-      <span className="bm"><b>Jarvis {v} is ready.</b> Restart to get the latest, or keep working and update later.</span>
+      <span className="bm"><b>Pillow {v} is ready.</b> Restart to get the latest, or keep working and update later.</span>
       <span className="ba">
         <button className="sys-sbtn pri" onClick={on.onRestartUpdate}>Restart &amp; update</button>
         <button className="sys-sbtn" onClick={on.onLater}>Later</button>
@@ -222,7 +221,7 @@ export function ProviderBusyBanner() {
   return (
     <div className="sys-bnr warn" role="status" aria-live="polite">
       <span className="bi"><span className="ratespin"><ISpin /></span></span>
-      <span className="bm"><b>The model provider is busy.</b> Jarvis is retrying, this usually clears in a few seconds.</span>
+      <span className="bm"><b>The model provider is busy.</b> Pillow is retrying, this usually clears in a few seconds.</span>
     </div>
   );
 }

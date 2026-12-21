@@ -69,17 +69,17 @@ test("long valid input remains intact", async () => {
 test("clicks and keyboard submit in the same turn emit once; resolved delivery does not acknowledge a job", async () => {
   await mount({}, { onIntent: async intent => { intents.push(intent); } });
   const create = button("Create my workflow"); await act(async () => { create.click(); create.click(); input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true })); });
-  await click("Explore Jarvis first"); await click("Back to the tour");
+  await click("Explore Pillow first"); await click("Back to the tour");
   expect(intents.length).toBe(1); expect(button("Checking your request…").getAttribute("aria-disabled")).toBe("true");
 });
 test("explore wins a same-turn race with create and retains the request", async () => {
-  await mount(); await act(async () => { button("Explore Jarvis first").click(); button("Create my workflow").click(); });
+  await mount(); await act(async () => { button("Explore Pillow first").click(); button("Create my workflow").click(); });
   expect(intents).toEqual([{ journeyId: "j-1", revision: 1, from: "activation", action: "explore", to: "exited", draft: props.model.draft }]);
 });
 test("back and explore remain available with an absent provider, and return keeps the draft", async () => {
   await mount({ availability: "unsupported" }); await click("Create my workflow"); expect(intents).toEqual([]);
   const draft = props.model.draft; await click("Back to the tour"); expect(intents[0]?.action).toBe("back");
-  await render({ revision: 2 }); await click("Explore Jarvis first"); expect(intents[1]?.action).toBe("explore"); expect(input().value).toBe(draft.prompt);
+  await render({ revision: 2 }); await click("Explore Pillow first"); expect(intents[1]?.action).toBe("explore"); expect(input().value).toBe(draft.prompt);
 });
 test("returned validation preserves the original request and allows an edited resubmission with a new identity", async () => {
   await mount(); await click("Create my workflow"); const first = intents[0]!;
@@ -128,7 +128,7 @@ test("Create locks reference removal immediately, before React commits the pendi
 test.each(["throw", "reject"] as const)("%s submission retries the exact identity/body and prevents unsafe edits or exit", async failure => {
   await mount({}, { onIntent: intent => { intents.push(intent); if (failure === "throw") throw new Error("secret"); return Promise.reject(new Error("secret")); } });
   await click("Create my workflow"); expect(input().readOnly).toBe(true); expect(host.textContent).not.toContain("secret");
-  await click("Weekly update"); await click("Explore Jarvis first"); await click("Back to the tour"); expect(intents.length).toBe(1);
+  await click("Weekly update"); await click("Explore Pillow first"); await click("Back to the tour"); expect(intents.length).toBe(1);
   props.onIntent = intent => { intents.push(intent); }; await render(); await click("Retry same request"); expect(intents[1]).toEqual(intents[0]);
 });
 test("authoritative pending request restores the same identity on remount", async () => {
@@ -148,7 +148,7 @@ test("a different journey ignores an old failure and receives fresh entry focus"
   expect(input().value).toBe("New journey"); expect(document.activeElement).toBe(input()); expect(input().readOnly).toBe(false);
 });
 test.each(["checking", "submitting", "accepted"] as const)("%s cannot resubmit or leave", async phase => {
-  await mount({ phase }); await click("Checking your request…"); await click("Explore Jarvis first"); await key({ ctrlKey: true }); expect(intents).toEqual([]);
+  await mount({ phase }); await click("Checking your request…"); await click("Explore Pillow first"); await key({ ctrlKey: true }); expect(intents).toEqual([]);
 });
 test("Enter writes lines; IME and held shortcut do not submit", async () => {
   await mount(); expect((await key()).defaultPrevented).toBe(false);
@@ -217,7 +217,7 @@ test("a request with a saved draft is read-only and offers only the way back to 
   await mount({ savedDraft: true, draft: { prompt: "Every Monday, summarise my sales.", contextRefs: [], answers: {} } }, { onDraftChange: () => { edits++; } });
   expect(input().readOnly).toBe(true);
   expect(input().value).toBe("Every Monday, summarise my sales.");
-  for (const name of ["Create my workflow", "Retry same request", "Back to the tour", "Explore Jarvis first", ...examples.map(e => e.label)]) expect(() => button(name)).toThrow();
+  for (const name of ["Create my workflow", "Retry same request", "Back to the tour", "Explore Pillow first", ...examples.map(e => e.label)]) expect(() => button(name)).toThrow();
   expect(document.activeElement).toBe(button("Back to your draft"));
   await act(async () => { input().value = "Changed"; input().dispatchEvent(new Event("input", { bubbles: true })); });
   expect(edits).toBe(0);

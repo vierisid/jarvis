@@ -32,7 +32,7 @@
 .on-result__feedback { font-size:14px; color:var(--on-r-muted); max-width:480px; }
 .on-result__actions { display:flex; flex-wrap:wrap; gap:10px; margin-left:auto; }
 .on-result :is(.on-result__header,.on-result__review,.on-result__footer) button { min-height:44px; padding:10px 16px; border:1px solid var(--on-r-line); border-radius:8px 0 8px 8px; color:var(--on-r-ink); background:var(--on-r-card); font:500 14px/1.5 'Familjen Grotesk',system-ui,sans-serif; cursor:pointer; }
-.on-result :is(.on-result__header,.on-result__review,.on-result__footer) button.on-result__primary { color:var(--on-r-card); background:var(--on-r-ink); border-color:var(--on-r-ink); }
+.on-result :is(.on-result__header,.on-result__review,.on-result__footer) button.on-result__primary { color:#1B2400; background:#D6FF5C; border-color:#D6FF5C; }
 .on-result :is(.on-result__header,.on-result__review,.on-result__footer) button:disabled { cursor:default; opacity:.5; }
 .on-result :is(.on-result__header,.on-result__review,.on-result__footer) button:focus-visible,.on-result summary:focus-visible { outline:2px solid var(--on-r-focus); outline-offset:3px; }
 .on-result h1:focus { outline:none; }

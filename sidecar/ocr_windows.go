@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -53,24 +52,19 @@ func platformOCR(imagePath string) (OCRResult, error) {
 		return OCRResult{}, fmt.Errorf("powershell ocr: %s", msg)
 	}
 
-	var result struct {
-		Text string `json:"text"`
-	}
-	// OCR text can contain raw control bytes that PowerShell's ConvertTo-Json
-	// leaves unescaped, producing invalid JSON — sanitize before decoding. Never
-	// log the raw output: it is the user's screen contents.
-	clean := sanitizeOCRJSON(stdout.Bytes())
-	if err := json.Unmarshal(clean, &result); err != nil {
+	// The script prints the text's UTF-8 bytes as base64 (ocr_common.go says
+	// why). Never log the raw output: it is the user's screen contents.
+	text, err := decodeWindowsOCROutput(stdout.Bytes())
+	if err != nil {
 		// Surface stderr too — strict-mode failures may print there even on exit 0.
-		details := strings.TrimSpace(stderr.String())
-		if details != "" {
-			return OCRResult{}, fmt.Errorf("decode ocr output (%s): %w", details, err)
+		if details := strings.TrimSpace(stderr.String()); details != "" {
+			return OCRResult{}, fmt.Errorf("%w (%s)", err, details)
 		}
-		return OCRResult{}, fmt.Errorf("decode ocr output: %w (%d bytes)", err, len(clean))
+		return OCRResult{}, err
 	}
 
 	return OCRResult{
-		Text:       result.Text,
+		Text:       text,
 		DurationMs: time.Since(start).Milliseconds(),
 	}, nil
 }

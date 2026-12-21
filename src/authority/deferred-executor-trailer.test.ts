@@ -60,6 +60,26 @@ describe('a trusted trailer survives the approval executor (#708)', () => {
     expect(mgr.getRequest(req.id)!.execution_result).not.toContain(TRAILER.trim());
   });
 
+  test('a refusal carrying a trusted trailer hands it over separately too (review4 D5)', async () => {
+    const { neverWatchedFailure, NEVER_WATCHED_DIRECTIVE } = await import('../actions/tools/sidecar-route.ts');
+    const mgr = new ApprovalManager();
+    const req = mgr.createRequest({ agentId: 'a1', agentName: 'PA', toolName: 'refused_type', toolArguments: {},
+      actionCategory: 'read_data', urgency: 'normal', reason: 'test', context: '' });
+    mgr.approve(req.id, 'dashboard');
+    const r = new ToolRegistry();
+    r.register({ name: 'refused_type', category: 'general', description: 'synthetic', parameters: {},
+      execute: async () => { throw neverWatchedFailure('Error [box]: type_text refused, nothing was done'); } });
+    const ex = new DeferredExecutor(mgr, new AuditTrail());
+    ex.setToolRegistry(r);
+    const receipt = await ex.executeApprovedWithReceipt(req.id);
+    expect(receipt.failed).toBe(true);
+    expect(receipt.outside).toBe('Error executing refused_type: Error [box]: type_text refused, nothing was done');
+    expect(receipt.trailer).toBe(NEVER_WATCHED_DIRECTIVE);
+    expect(receipt.result).toBe(receipt.outside! + NEVER_WATCHED_DIRECTIVE);
+    // The row keeps the refusal without the directive, as a return's row does (#829).
+    expect(mgr.getRequest(req.id)!.execution_result).not.toContain('never-watch list');
+  });
+
   test('a tool returning nothing is still a committed receipt, stored as before (#829 review)', async () => {
     // Storing `split.outside` for every return made an undefined one throw in
     // the bound, after the tool had run: a committed effect recorded as failed.

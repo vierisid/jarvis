@@ -20,7 +20,11 @@ import (
 )
 
 const (
-	sidecarExeName   = update.WindowsExeName
+	sidecarExeName = update.WindowsExeName
+	// legacyExeName is the app's name in installs from before the rename. A
+	// running one is stopped like pillow.exe, and the install is moved off it
+	// after the swap (update.MigrateLegacyExe).
+	legacyExeName    = update.LegacyWindowsExeName
 	uninstallKeyPath = update.UninstallKeyPath
 
 	trayWindowClass = "JarvisSidecarTray"
@@ -60,9 +64,11 @@ func detectInstalled() (installedSidecar, error) {
 	}
 	if base := os.Getenv("LOCALAPPDATA"); base != "" {
 		dir := filepath.Join(base, "Programs", "Jarvis")
-		if v, err := update.InstalledBinaryVersion(dir); err == nil {
-			inst.Version, inst.InstallDir = v, dir
-			return inst, nil
+		for _, exe := range []string{sidecarExeName, legacyExeName} {
+			if v, err := update.BinaryVersion(filepath.Join(dir, exe)); err == nil {
+				inst.Version, inst.InstallDir = v, dir
+				return inst, nil
+			}
 		}
 	}
 	inst.PackageManager = sidecarPackageManager()
@@ -131,14 +137,23 @@ func stopRunningSidecar(inst installedSidecar, silent bool) error {
 	// no path filter, so this necessarily targets the image name — and NOT
 	// `STATUS eq RUNNING`, which would exclude the "not responding" process
 	// this fallback exists to kill.
+	// Both names: an install from before the rename runs as jarvis.exe. One
+	// of the two finds no process, which taskkill reports as an error, so
+	// the verdict is whether the tray window is gone.
 	logf("sidecar did not stop gracefully — terminating it")
-	kill := exec.Command("taskkill", "/IM", sidecarExeName, "/F")
-	hideSubprocessWindow(kill)
-	if out, err := kill.CombinedOutput(); err != nil {
-		return fmt.Errorf("taskkill: %v — %s", err, strings.TrimSpace(string(out)))
+	var failures []string
+	for _, name := range []string{sidecarExeName, legacyExeName} {
+		kill := exec.Command("taskkill", "/IM", name, "/F")
+		hideSubprocessWindow(kill)
+		if out, err := kill.CombinedOutput(); err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %v — %s", name, err, strings.TrimSpace(string(out))))
+		}
 	}
 	time.Sleep(700 * time.Millisecond)
 	if findTrayWindow() != 0 {
+		if len(failures) > 0 {
+			return fmt.Errorf("sidecar still running after taskkill (%s)", strings.Join(failures, "; "))
+		}
 		return fmt.Errorf("sidecar still running after taskkill")
 	}
 	return nil
@@ -157,7 +172,25 @@ func findTrayWindow() uintptr {
 // Windows: the sidecar's onboarding wizard would only re-ask the autostart
 // question the installer already settled (there's no TCC equivalent here).
 func launchInstalled(installDir, _ string, _ bool) error {
-	return exec.Command(filepath.Join(installDir, sidecarExeName)).Start()
+	return exec.Command(launchTarget(installDir)).Start()
+}
+
+// launchTarget is pillow.exe, or jarvis.exe when an install from before the
+// rename is already current and so was not touched (it moves itself to
+// pillow.exe once it runs).
+func launchTarget(installDir string) string {
+	exe := filepath.Join(installDir, sidecarExeName)
+	if _, err := os.Stat(exe); err != nil {
+		if legacy := filepath.Join(installDir, legacyExeName); fileExists(legacy) {
+			return legacy
+		}
+	}
+	return exe
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }
 
 // applyAutostart registers/removes the installed exe as a login item — the

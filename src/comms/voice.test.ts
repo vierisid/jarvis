@@ -601,7 +601,7 @@ describe('UsejarvisSTT.transcribe', () => {
   test('throws with status on HTTP error', async () => {
     const stt = new UsejarvisSTT('https://llm.usejarvis.host', 'sk-uj-not-real');
     globalThis.fetch = mock(async () => new Response('no active plan', { status: 403 })) as any;
-    await expect(stt.transcribe(makeWavBuffer())).rejects.toThrow(/Usejarvis AI STT error \(403\)/);
+    await expect(stt.transcribe(makeWavBuffer())).rejects.toThrow(/Pillow AI STT error \(403\)/);
   });
 
   test('throws when the response carries no text field', async () => {
@@ -611,7 +611,7 @@ describe('UsejarvisSTT.transcribe', () => {
         headers: { 'content-type': 'application/json' },
       })
     ) as any;
-    await expect(stt.transcribe(makeWavBuffer())).rejects.toThrow('Usejarvis AI STT returned no transcript');
+    await expect(stt.transcribe(makeWavBuffer())).rejects.toThrow('Pillow AI STT returned no transcript');
   });
 });
 
@@ -696,7 +696,7 @@ describe('UsejarvisTTS', () => {
   test('throws with status on HTTP error', async () => {
     const tts = new UsejarvisTTS('https://llm.usejarvis.host', 'sk-uj-not-real');
     globalThis.fetch = mock(async () => new Response('budget exceeded', { status: 429 })) as any;
-    await expect(tts.synthesize('hi')).rejects.toThrow(/Usejarvis AI TTS error \(429\)/);
+    await expect(tts.synthesize('hi')).rejects.toThrow(/Pillow AI TTS error \(429\)/);
   });
 
   // A 200 that isn't audio is the same class as the STT no-transcript branch:
@@ -906,7 +906,7 @@ describe('UsejarvisSTT non-JSON 200', () => {
     const err = await stt.transcribe(makeWavBuffer()).then(() => null, (e: Error) => e);
     expect(err).toBeInstanceOf(Error);
     expect(err!.message).toContain('non-JSON body');
-    expect(err!.message).toContain('Usejarvis AI STT');
+    expect(err!.message).toContain('Pillow AI STT');
     expect(err!.message).not.toContain(key);
   });
 });

@@ -67,17 +67,106 @@ let sidecarManager: SidecarManager | null = null;
  * moved to look (`desktop_pointer_target_linux_test.go` pins that nothing was
  * clicked), on Windows it has not (uia_element_guard_windows_test.go).
  *
+ * `DESKTOP_TARGET_UNREACHABLE` is typed text or keys refused before the first
+ * key: the window in front runs as administrator and the sidecar does not
+ * (Windows drops keys sent across that line without an error); or it is one of
+ * Jarvis's own windows; or a line break was asked to be typed with Shift+Enter
+ * on a system where that is not built. (`keysBlockedError`,
+ * `keysIntoOwnWindowError`, `softBreakUnsupportedError` in
+ * sidecar/desktop_reach.go; when an element was clicked first the same refusal
+ * carries no code, since something was done. `desktop_reach_test.go` pins both
+ * halves, and `desktop_wiring_test.go` that the handlers ask before they type.)
+ *
+ * `DESKTOP_POINTER_REFUSED` is a click, scroll or drag at a place on the screen
+ * refused before any button went down or the wheel turned: a request the
+ * sidecar could not read, a place on one of Jarvis's own windows or on a window
+ * that runs as administrator, or a system the action is not built for. The
+ * first look is before the pointer moves; the last one is with the pointer
+ * already there, so that refusal has moved the pointer and pressed nothing
+ * (`pointerPlaceFree`, `pointerPress`; `desktop_wiring_test.go` pins the order).
+ *
  * `BROWSER_SNAPSHOT_SUPERSEDED` (#676) is a reviewed browser click, type or
  * hover refused because the element map is no longer on the generation the
  * call was reviewed against, or because the generation it carried was
  * unreadable. `refuseStaleElement` (sidecar/browser_snapshot.go) returns it
  * before its first CDP command; `browser_elem_gen_test.go` pins that nothing
  * reached the browser.
+ *
+ * `DESKTOP_NEVER_WATCHED` is a click, keys, words or a pointer action refused
+ * because the window they would go to is of an app, or shows a site, the
+ * person said never to watch (owner, 11 Dec 2026). The sidecar asks before any
+ * input (`sidecar/desktop_never.go`); its message is the reason to report.
  */
+export const DESKTOP_NEVER_WATCHED = 'DESKTOP_NEVER_WATCHED';
+/** The desktop app's own sentence for it (sidecar/desktop_never.go), for the brain's local path to say the same. */
+export const NEVER_WATCHED_WORDS = 'That is an app or site you told me never to watch, so I do nothing there.';
+/** The same for a read (owner, 11 Dec 2026, D1). */
+export const NEVER_READ_WORDS = 'That is an app or site you told me never to watch, so I read nothing there.';
+
+/**
+ * What the model is told to do about a `DESKTOP_NEVER_WATCHED` refusal, in the
+ * brain's own words (review4 D5). The sidecar's sentence reaches the model
+ * inside a frame whose preamble says not to follow it; this goes after the
+ * frame, as `launchDirective` does for desktop_launch_app (#708).
+ */
+export const NEVER_WATCHED_DIRECTIVE = '\n\n[never watch] The person put that app or site on their never-watch list. '
+  + 'Do not read or act there by any tool or route: do not retry, do not bring it forward and try again, do not '
+  + 'reach it with a command, a screenshot or the clipboard. Tell the user it is on their never-watch list and stop.';
+
+/** The typed failure for an action refused in a never-watched app or site, with the directive. */
+export function neverWatchedFailure(message: string): ActionOutcomeError {
+  return new ActionOutcomeError({ status: 'error', code: DESKTOP_NEVER_WATCHED, message, effect: 'not_started' }, NEVER_WATCHED_DIRECTIVE);
+}
+
+/**
+ * Whether an error from a route that talks to a desktop app directly (ui_*,
+ * the structural surface) is its never-watch refusal (review4b F5), so that
+ * the route can hand it on with the directive.
+ */
+export function isNeverWatchedError(err: unknown): boolean {
+  return (err instanceof SidecarRPCError && err.code === DESKTOP_NEVER_WATCHED)
+    || (err instanceof ActionOutcomeError && err.outcome.code === DESKTOP_NEVER_WATCHED);
+}
+
 const NOT_STARTED_RPC_CODES = new Set([
-  'DESKTOP_INVALID_KEYS', 'DESKTOP_STALE_ELEMENT', 'DESKTOP_TARGET_OBSCURED', 'BROWSER_SNAPSHOT_SUPERSEDED',
-  'BROWSER_ACTION_REFUSED',
+  'DESKTOP_INVALID_KEYS', 'DESKTOP_STALE_ELEMENT', 'DESKTOP_TARGET_OBSCURED', 'DESKTOP_TARGET_UNREACHABLE',
+  'DESKTOP_POINTER_REFUSED', 'BROWSER_SNAPSHOT_SUPERSEDED', 'BROWSER_ACTION_REFUSED', 'DESKTOP_NEVER_WATCHED',
 ]);
+
+/**
+ * How long a picture of a screen stays good for reading a place off it. The
+ * screen moves on; a place read off an old picture is a place in the past.
+ */
+export const SCREEN_PICTURE_MAX_AGE_MS = 3 * 60_000;
+
+/**
+ * The size of the picture of each machine's screen that a model was last
+ * shown, by canonical sidecar id. `desktop_pointer` needs it: the model reads a
+ * place off that picture in the picture's own pixels, and the picture is often
+ * smaller than the screen, so the place is sent on as a fraction of it.
+ */
+const screenPictures = new Map<string, { width: number; height: number; at: number }>();
+
+function screenPictureKey(target: string): string {
+  const sidecar = sidecarManager ? findSidecar(target, sidecarManager.listSidecars()) : null;
+  return sidecar?.id ?? target;
+}
+
+export function rememberScreenPicture(target: string, width: number, height: number, now: number = Date.now()): void {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return;
+  screenPictures.set(screenPictureKey(target), { width, height, at: now });
+}
+
+/** The picture last shown of that machine's screen, or null when there is none recent enough. */
+export function lastScreenPicture(target: string, now: number = Date.now()): { width: number; height: number } | null {
+  const picture = screenPictures.get(screenPictureKey(target));
+  if (!picture || now - picture.at > SCREEN_PICTURE_MAX_AGE_MS) return null;
+  return { width: picture.width, height: picture.height };
+}
+
+export function forgetScreenPictures(): void {
+  screenPictures.clear();
+}
 
 /**
  * Inject the sidecar manager at startup. Called once from the daemon.
@@ -501,7 +590,10 @@ async function dispatchToSidecar(
   const fail = (status: ActionFailure['status'], code: string, message: string,
     effect: ActionFailure['effect'] = 'not_started'): SidecarDispatch => {
     failedToolResult(undefined);
-    if (typedErrors) throw new ActionOutcomeError({ status, code, message, effect });
+    if (typedErrors) {
+      if (code === DESKTOP_NEVER_WATCHED) throw neverWatchedFailure(message);
+      throw new ActionOutcomeError({ status, code, message, effect });
+    }
     return { kind: 'message', text: message, code };
   };
   if (!sidecarManager) {
@@ -552,8 +644,12 @@ async function dispatchToSidecar(
     return fail('blocked', 'SIDECAR_TOO_OLD_FOR_BROWSER_OUTCOMES',
       'This sidecar cannot report typed browser action outcomes. Update it before running this approved action. Nothing was dispatched.');
   }
-  const sent = { ...params, ...(pre?.kind === 'send' ? pre.extra : {}),
+  const sent: Record<string, unknown> = { ...params, ...(pre?.kind === 'send' ? pre.extra : {}),
     ...(browserOutcome ? { action_outcome: true } : {}) };
+  // Only the person's own screenshot (brief/attachments.ts, which does not come
+  // through here) may say the person asked: an agent's or a workflow's call
+  // cannot pass the never-watch list by saying so (review4b F7).
+  delete sent.person_asked;
 
   try {
     const result = await sidecarManager.dispatchRPC(sidecar.id, method, sent);
@@ -681,6 +777,24 @@ export function routeToSidecarAction(target: string, method: string,
 }
 
 /**
+ * A desktop action whose arguments can only be worked out once the machine is
+ * known: `prepare` is given the machine's canonical id, after every check that
+ * it can be reached and before anything is sent, and answers with what to send
+ * or with why nothing can be. A refusal is `not_started`.
+ */
+export async function routeToSidecarPrepared(target: string, method: string, capability: SidecarCapability,
+  prepare: (sidecarId: string) => Record<string, unknown> | { refuse: string; code: string }): Promise<string> {
+  const out = await dispatchToSidecar(target, method, {}, capability, true, (sidecar) => {
+    const made = prepare(sidecar.id);
+    return typeof made.refuse === 'string' && typeof made.code === 'string'
+      ? { kind: 'refuse', code: made.code, message: `Error: ${made.refuse}` }
+      : { kind: 'send', extra: made as Record<string, unknown> };
+  });
+  if (out.kind === 'message') return out.text;
+  return typeof out.result === 'string' ? out.result : JSON.stringify(out.result, null, 2);
+}
+
+/**
  * `routeToSidecarAction`, also handing back the reply it rendered, for a
  * caller that decides something from the reply's STRUCTURE (#708) rather than
  * by parsing the display text. `text` is byte for byte what
@@ -794,6 +908,9 @@ export async function routeScreenshotToSidecar(
   };
   const capture = async (extra: Record<string, unknown>): Promise<SidecarImage | string> => {
     const out = await dispatchToSidecar(target, 'capture_screen', { ...params, ...extra }, 'screenshot', typedErrors);
+    // Untyped too (the builtin capture_screen): a never-watched refusal goes up
+    // typed, with the directive (review4b F5).
+    if (out.kind === 'message' && out.code === DESKTOP_NEVER_WATCHED) throw neverWatchedFailure(out.text);
     if (out.kind === 'message') return out.text;
     return readSidecarImage(out.result)
       ?? fail('SIDECAR_NO_IMAGE', 'Error: the sidecar answered capture_screen without an image a model provider would accept, so there is nothing to look at. Try again; if it keeps happening the sidecar may need updating.');
@@ -816,6 +933,8 @@ export async function routeScreenshotToSidecar(
     && (image.origWidth !== image.width || image.origHeight !== image.height)
     ? `, downscaled from ${image.origWidth}x${image.origHeight} to fit` : '';
   const size = image.width && image.height ? ` (${image.width}x${image.height}${shrunk})` : '';
+  // What the model is about to see, so that a place it reads off it can be found on the screen.
+  if (image.width && image.height) rememberScreenPicture(target, image.width, image.height);
   return { content: [{ type: 'text', text: `Screenshot captured${size}.` }, imageBlock(image)] };
 }
 
@@ -928,6 +1047,63 @@ function recordRemoteSnapshotGeneration(key: string, gen: string): void {
 }
 
 /**
+ * What the newest remote snapshot each reader took showed for each element,
+ * as the line the snapshot text gives it (`[12] button "Send" aria-label=...`),
+ * and the page it was on. For the owner's word (authority/owner-word.ts),
+ * which reads a browser click by the name of what it presses, as `ui_act` is
+ * read, and may only add a question by it. The lines are read after the LAST
+ * header of the element list, which the page's own text (printed before it,
+ * and the only part that keeps its line breaks) cannot come after. Capped
+ * like the generations; a restart clears it.
+ */
+const remoteSnapshotElements = new Map<string, { page: string | null; lines: Map<number, readonly string[]> }>();
+
+function recordRemoteSnapshotElements(key: string, text: unknown, pageUrl: string | null): void {
+  remoteSnapshotElements.delete(key);
+  if (typeof text !== 'string') return;
+  // The header as a line of its own: an element's line starts with its [id], so no text of one is a header.
+  const all = text.split('\n');
+  let header = -1;
+  for (let i = all.length - 1; i >= 0; i -= 1) if (all[i]!.startsWith('--- Interactive Elements (')) { header = i; break; }
+  const lines = new Map<number, readonly string[]>();
+  if (header >= 0) {
+    for (const line of all.slice(header + 1)) {
+      const match = /^\[(\d+)\]\s+(.*)$/.exec(line);
+      if (match) lines.set(Number(match[1]), elementSays(match[2]!));
+    }
+  }
+  remoteSnapshotElements.set(key, { page: pageUrl, lines });
+  while (remoteSnapshotElements.size > REMOTE_SNAPSHOT_GENERATIONS_CAP) {
+    const oldest = remoteSnapshotElements.keys().next().value;
+    if (oldest === undefined) break;
+    remoteSnapshotElements.delete(oldest);
+  }
+}
+
+/**
+ * What an element's line says, each thing on its own: every quoted piece of
+ * the line but its link (its text, aria-label, name, placeholder, and
+ * anything a page put inside one of them), the words of its test id, and a
+ * submit button as "Submit". More pieces can only find more: a label that
+ * hides "Send" inside another attribute is still read.
+ */
+function elementSays(line: string): readonly string[] {
+  const withoutLink = line.replace(/\bhref="(?:[^"\\]|\\.)*"/g, '');
+  const said = withoutLink.split('"').slice(1).map((piece) => piece.replace(/\\(.)/g, '$1').trim())
+    .filter((piece) => piece !== '' && !/^[\w-]+=$/.test(piece) && !/^\s*[\w-]+=\s*$/.test(piece));
+  const testId = /\bdata-testid="([^"]*)"/.exec(line)?.[1];
+  if (testId) said.push(testId.replace(/[-_]+/g, ' '), ...testId.split(/[-_\s]+/));
+  if (/\btype="submit"/i.test(line)) said.push('Submit');
+  return said.map((piece) => piece.slice(0, 200)).slice(0, 24);
+}
+
+/** What the newest snapshot this reader took on that sidecar showed: its page, and what each element says. Null: none was taken. */
+export function remoteSnapshotSeen(sidecarId: string): { page: string | null; line(elementId: number): readonly string[] | null } | null {
+  const seen = remoteSnapshotElements.get(readerKey(sidecarId));
+  return seen ? { page: seen.page, line: (elementId) => seen.lines.get(elementId) ?? null } : null;
+}
+
+/**
  * Drop every generation recorded for a template-delivery scope's reader, on
  * every sidecar (#879). Called when a sub-agent run settles: its scope id is
  * per spawn, so nothing reads those keys again except an approved call the
@@ -939,6 +1115,14 @@ export function forgetSnapshotReader(scopeId: string): void {
   for (const key of [...remoteSnapshotGenerations.keys()]) {
     if (key.endsWith(suffix)) remoteSnapshotGenerations.delete(key);
   }
+  for (const key of [...remoteSnapshotElements.keys()]) {
+    if (key.endsWith(suffix)) remoteSnapshotElements.delete(key);
+  }
+}
+
+/** Test seam: how many readers' element records are kept. */
+export function remoteSnapshotElementsCount(): number {
+  return remoteSnapshotElements.size;
 }
 
 /** Test seam: how many generations are recorded. */
@@ -1013,6 +1197,7 @@ export function remoteSnapshotGeneration(sidecarId: string): string | null {
 /** Test seam: forget every recorded generation. */
 export function resetRemoteSnapshotGenerations(): void {
   remoteSnapshotGenerations.clear();
+  remoteSnapshotElements.clear();
 }
 
 /**
@@ -1085,6 +1270,7 @@ export async function routeBrowserReadToSidecar(
   recordActionVerification(method, observedPage(read.pageUrl, documentId));
   if (elemGen) recordRemoteSnapshotGeneration(readerKey(out.sidecarId), elemGen);
   else remoteSnapshotGenerations.delete(readerKey(out.sidecarId));
+  recordRemoteSnapshotElements(readerKey(out.sidecarId), read.text, read.pageUrl);
   // The loop's own record too (#827). A read without a generation is kept as
   // null rather than deleted, so a card in this loop does not fall back to the
   // shared record -- which may name a map some other loop filled since.

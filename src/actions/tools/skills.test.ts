@@ -336,6 +336,17 @@ describe('skill tools', () => {
       expect(calls[3]!.params).toEqual({ element_id: 1, action: 'set_value', value: 'taxi 12' });
     });
 
+    // review8 R5: a recording made only of steps left out as never-watched is not saved.
+    test('a recording of only never-watched steps is not saved, and says why', async () => {
+      setSidecarManagerRef(fakeManager([]));
+      await recordSkillTool.execute({ action: 'start' });
+      getRecorder().push({ action: 'left_out', ts: 1, surface: 'desktop' });
+      const out = String(await recordSkillTool.execute({ action: 'stop', name: 'vault-copy' }));
+      expect(out).toBe('Everything that was recorded was in apps on the never-watch list, so nothing was saved.');
+      expect(getSkillByName('vault-copy')).toBeNull();
+      expect(getRecorder().pending()).toBeNull();
+    });
+
     test('a sidecar-side end (cap) closes the brain session so stop reports it', async () => {
       const calls: Call[] = [];
       setSidecarManagerRef(fakeManager(calls));

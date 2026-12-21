@@ -250,7 +250,7 @@ export function useLiveThread() {
       method: "POST",
     });
     if (!resp.ok) {
-      // Refused (Jarvis paused, say): the card stays and shows the reason.
+      // Refused (Pillow paused, say): the card stays and shows the reason.
       const body = (await resp.json().catch(() => null)) as { error?: string } | null;
       const reason = body?.error ?? `approve failed: ${resp.status}`;
       setApprovalNotes((prev) => ({ ...prev, [id]: reason }));

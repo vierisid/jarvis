@@ -143,7 +143,7 @@ export function createDomainPorts(scopeId: string, http: HostTransport, storage:
         const accepted = d.kind === 'intent' && Array.isArray(d.supportedActions) && d.supportedActions.includes('mark_done');
         const subject = document?.kind === 'email' ? document.subject : document?.kind === 'calendar' ? document.title : d.title;
         const body = document?.kind === 'email' ? document.body : document?.kind === 'calendar' ? document.description : accepted ? 'Open Needs you to mark this step done, or to say you are not doing it.' : 'Open Needs you to review this decision and its available actions.';
-        data.push({ paper: { decision: d, title: d.title, summary: d.title, description: accepted ? 'You accepted this step. Tell Jarvis when it is done.' : d.kind === 'intent' ? 'A proposed next step needs your review.' : 'A decision needs your review.',
+        data.push({ paper: { decision: d, title: d.title, summary: d.title, description: accepted ? 'You accepted this step. Tell Pillow when it is done.' : d.kind === 'intent' ? 'A proposed next step needs your review.' : 'A decision needs your review.',
           reviewLabel: accepted ? 'Finish step' : 'Review decision', document: { subject, paragraphs: [body], ...(document?.kind === 'email' ? { recipient: document.to.join(', ') } : {}) },
           actionLabels: { ...(doc.actions.includes('approve') ? { approve: 'Approve' } : {}), ...(doc.actions.includes('keep_draft') ? { keep_draft: 'Keep draft' } : {}), ...(doc.actions.includes('reject') ? { reject: 'Reject' } : {}) },
           approveResult: 'permission_granted', queueCount: rows.length }, document, generation: doc.generation, editable: doc.editable,

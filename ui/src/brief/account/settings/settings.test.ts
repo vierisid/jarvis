@@ -106,7 +106,7 @@ for (const example of ["restart-required", "apply-failure"] as const)
     expect(f.controller.snapshot().phase).toBe("saved");
     expect(f.controller.snapshot().message).toContain(
       example === "restart-required"
-        ? "Restart Jarvis"
+        ? "Restart Pillow"
         : "could not be applied",
     );
     await f.controller.save();
@@ -345,7 +345,7 @@ test("restart notice survives failed and recovered polling without resubmission"
   expect(c.snapshot().availability).toBe("stale");
   f.failReads(false);
   await c.refresh();
-  expect(c.snapshot().message).toContain("Restart Jarvis");
+  expect(c.snapshot().message).toContain("Restart Pillow");
   await c.selectVoice(next);
   expect(f.writes).toHaveLength(1);
   f.change(third);

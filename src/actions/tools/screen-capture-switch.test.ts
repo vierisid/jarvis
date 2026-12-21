@@ -12,7 +12,6 @@ import { UI_TOOLS } from './ui.ts';
 import { assertDesktopAllowed, bindScreenCaptureSwitch, setDesktopEnabledSource, setScreenCaptureEnabledSource, withoutDisabledDesktopTools,
   SCREEN_CAPTURE_DISABLED_CODE, SCREEN_CAPTURE_DISABLED_MESSAGE, desktopRefusal, screenAwarenessOffSystemNote, withoutScreenText } from './desktop-guard.ts';
 import { switchedOffCard, workflowToolSwitchRefusal } from '../../workflows/runtime/workflow-ui-tools.ts';
-import { fetchPebbleScreenshot } from '../../daemon/pebble-desktop-context.ts';
 
 afterEach(() => { setScreenCaptureEnabledSource(null); setDesktopEnabledSource(null); });
 const all = [...BUILTIN_TOOLS, ...[...DESKTOP_TOOLS, ...UI_TOOLS].filter(t => !BUILTIN_TOOLS.some(b => b.name === t.name))];
@@ -36,13 +35,6 @@ test('awareness off refuses and hides the screenshot tools, and keeps actions th
   // Read live: turning it back on offers them again.
   config.awareness.enabled = true;
   expect(withoutDisabledDesktopTools(all).map(t => t.name)).toContain('capture_screen');
-});
-
-test('the pebble takes no screenshot while awareness is off', async () => {
-  setScreenCaptureEnabledSource(() => false);
-  let dispatched = 0;
-  expect(await fetchPebbleScreenshot(async () => { dispatched++; return {}; }, 'pc')).toBeNull();
-  expect(dispatched).toBe(0);
 });
 
 test('a workflow cannot be composed or enabled around a tool its switch has turned off', () => {

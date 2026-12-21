@@ -68,7 +68,7 @@ export function JarvisSpeechItem({
   return (
     <article className="v2-item v2-item--speech">
       <Meta
-        who="Jarvis"
+        who="Pillow"
         whoClass="v2-item__who--jarvis"
         tag={isSpeaking ? "speaking" : undefined}
         time={item.t}
@@ -90,9 +90,9 @@ export function JarvisThoughtItem({
   item: Extract<ThreadItem, { kind: "jarvis-thought" }>;
 }) {
   return (
-    <article className="v2-item v2-item--thought" aria-label="Jarvis thought">
+    <article className="v2-item v2-item--thought" aria-label="Pillow thought">
       <Meta
-        who="Jarvis"
+        who="Pillow"
         whoClass="v2-item__who--jarvis"
         tag="thinking"
         time={item.t}

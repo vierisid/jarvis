@@ -20,9 +20,9 @@ BEGIN
             VALUE "CompanyName",      "Usejarvis Inc."
             VALUE "FileDescription",  "JARVIS Installer"
             VALUE "FileVersion",      "__VERSION__"
-            VALUE "InternalName",     "jarvis-setup"
+            VALUE "InternalName",     "pillow-setup"
             VALUE "LegalCopyright",   "Copyright (C) Usejarvis Inc."
-            VALUE "OriginalFilename", "Jarvis-Setup.exe"
+            VALUE "OriginalFilename", "Pillow-Setup.exe"
             VALUE "ProductName",      "JARVIS"
             VALUE "ProductVersion",   "__VERSION__"
         END

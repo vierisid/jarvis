@@ -102,7 +102,7 @@ async function requestBox(): Promise<HTMLTextAreaElement> {
  * handoff is pending -- so the wrong element could satisfy the assertions that
  * follow and only a later null would give it away.
  */
-const COMPOSER = 'textarea[aria-label="Message Jarvis"]';
+const COMPOSER = 'textarea[aria-label="Message Pillow"]';
 async function composerBox(): Promise<HTMLTextAreaElement> {
   await actUntil("the Talk composer", () => host.querySelector(COMPOSER) !== null, 1_000);
   return host.querySelector<HTMLTextAreaElement>(COMPOSER)!;
@@ -130,11 +130,11 @@ describe("first workflow activation", () => {
     expect(requests[0]).toContain("any missing details or connections");
   });
 
-  test("Explore Jarvis first skips without fabricating a workflow request", async () => {
+  test("Explore Pillow first skips without fabricating a workflow request", async () => {
     const requests: Array<string | undefined> = [];
     await mount(<WorkflowActivation onContinue={(prompt) => { requests.push(prompt); }} />);
     await click("Competitor brief");
-    await click("Explore Jarvis first");
+    await click("Explore Pillow first");
     expect(requests).toEqual([undefined]);
   });
 
@@ -308,7 +308,7 @@ test("a skip that saves but cannot load the dashboard says so, and retrying work
     // Settled: an error is showing and the button is usable again.
     await actUntil("the skip to settle", () =>
       /Skip saved|Couldn't save the skip|Couldn't reach the daemon/.test(host.textContent ?? "") && later()?.disabled === false);
-    expect(host.textContent).toContain("Skip saved, but Jarvis couldn't load your dashboard");
+    expect(host.textContent).toContain("Skip saved, but Pillow couldn't load your dashboard");
     expect(host.textContent).not.toContain("Couldn't save the skip");
     expect(statusReads).toBe(4); // the initial read, then all three refresh attempts
     failRefresh = false;

@@ -48,6 +48,8 @@ import { markUntrustedToolResult, markUntrustedToolBlocks, markUntrustedToolFail
 import { ActionOutcomeError } from '../actions/action-outcome.ts';
 import { mergeProfiles, taintProfile, type TaintGating } from '../authority/taint-gating.ts';
 import { runAsActingAgent } from './acting-agent.ts';
+import { appOpenNeedsNoApproval } from '../authority/app-open.ts';
+import { OWNER_WORD_REASON, currentOwnerTurn, ownerWord, ownerWordAsks, withOutsideContent } from '../authority/owner-word.ts';
 
 const MAX_TOOL_ITERATIONS = 100; // Lower than primary's 200 — sub-agents should be focused
 const MAX_TOOL_RESULT_CHARS = 6000;
@@ -514,9 +516,19 @@ async function executeTool(
     const toolCategory = tool?.category ?? 'unknown';
     const gate = resolveToolGate(tool, toolCall.name, toolCall.arguments);
     const actionCategory = gate.actionCategory;
+    // Saying it is the approval (authority/owner-word.ts): a helper working
+    // on something the owner asked for on the notch is not stopped for a yes
+    // either, unless the call reads as a delete or a payment, or outside
+    // content was read (by this run, or by the turn it was started in) and
+    // the owner's words did not ask for the act. Never inside a workflow's
+    // governed run, which has its own review.
+    // (Inside this run's own reads, as its tools run: the app it opened, the
+    // window in front and what it typed are kept on this run's desk.)
+    const word = governedTools ? null : await withOutsideContent(taint, () => ownerWord(toolCall.name, toolCall.arguments, gate, () => currentOwnerTurn(taint), taintGating));
+    const onOwnersWord = word === 'go';
 
     // Mandatory confirmation is refused unless a workflow can park this guarded browser call for review.
-    if (gate.confirm === 'always' && !(governedTools && workflowUiReview(tool, toolCall.name, toolCall.arguments))) {
+    if (gate.confirm === 'always' && !onOwnersWord && !(governedTools && workflowUiReview(tool, toolCall.name, toolCall.arguments))) {
       auditTrail?.log({
         agent_id: agent.id,
         agent_name: agent.agent.role.name,
@@ -536,7 +548,9 @@ async function executeTool(
       toolCategory,
       actionCategory: category,
       temporaryGrants: temporaryGrants ?? new Map(),
-      profile: profile ?? null,
+      // Opening an app the owner asked for on the notch is not held back by
+      // outside content, here as in the turn itself (authority/app-open.ts).
+      profile: onOwnersWord || appOpenNeedsNoApproval(toolCall.name, toolCall.arguments) ? (authorityCtx.profile ?? null) : (profile ?? null),
     });
     // The same substitution the orchestrator makes: a gated call whose worst
     // case is above this agent's level, when the agent clears the tool's
@@ -569,12 +583,21 @@ async function executeTool(
       return { text: `[AUTHORITY DENIED] ${toolCall.name}: ${decision.reason}`, failed: true };
     }
 
-    if (decision.requiresApproval || gate.confirm === 'always') {
+    if (onOwnersWord) {
+      // Allowed, and asked for by the owner: it runs like any allowed call.
+      console.log(`[Authority] ${toolCall.name} (${actionCategory}) goes ahead in a helper: ${OWNER_WORD_REASON}`);
+    } else if (decision.requiresApproval || gate.confirm === 'always' || ownerWordAsks(word) !== null) {
+      // (`ask`: a delete or a payment in something the owner asked for on the
+      // notch; `unseen`: a raw click on a screen that could not be read; the
+      // others: what the owner's words did not ask for, after outside content.
+      // A helper cannot hold the question, so it is refused here and the agent
+      // that can ask does it.)
       if (!governedTools) {
         // Nobody can hold the approval, so the call is refused. The row says
         // approval was required and nothing ran.
         audit('approval_required', false);
-        return { text: `[AUTHORITY DENIED] ${toolCall.name} requires user approval. Sub-agents cannot request approvals directly.`, failed: true };
+        const why = ownerWordAsks(word, { toolName: toolCall.name, params: toolCall.arguments });
+        return { text: `[AUTHORITY DENIED] ${toolCall.name} requires user approval${why ? ` (${why})` : ''}. Sub-agents cannot request approvals directly.`, failed: true };
       }
       // The dispatch judges the call with the same identity the gate did,
       // runs it under its own durable record and audits that dispatch; the
@@ -599,7 +622,11 @@ async function executeTool(
   }
 
   try {
-    const raw = await registry.execute(toolCall.name, toolCall.arguments);
+    // What this run has read goes with the call, so that a helper it starts,
+    // or a request for approval it makes, knows of it (authority/owner-word.ts).
+    const raw = authorityCtx
+      ? await withOutsideContent(authorityCtx.taint, () => registry.execute(toolCall.name, toolCall.arguments))
+      : await registry.execute(toolCall.name, toolCall.arguments);
     const category = registry.get(toolCall.name)?.category;
     if (authorityCtx && isTaintSourceTool(toolCall.name, category)) authorityCtx.taint.add(toolCall.name);
     audit?.('allowed', true);
@@ -622,7 +649,7 @@ async function executeTool(
       const category = failing?.category;
       if (authorityCtx && isTaintSourceTool(toolCall.name, category)) authorityCtx.taint.add(toolCall.name);
       return { text: markUntrustedToolFailure(toolCall.name, category, err.message, MAX_TOOL_RESULT_CHARS,
-        failing?.failureIsOutsideContent === true), failed: true };
+        failing?.failureIsOutsideContent === true) + err.trustedTrailer, failed: true };
     }
     const message = err instanceof Error ? err.message : String(err);
     // And the same for a plain Error on a tool that declares its failures as

@@ -75,6 +75,6 @@ function samples(scenario: string, long: boolean) {
     approval: { ...second.decision.approval!, approvalId: "fixture-approval-investor" } };
   second.title = "Investor update"; second.summary = "Your investor update\nis ready to review.";
   second.description = "Share this week’s progress with your investors."; second.reviewLabel = "Review investor update";
-  second.document = { recipient: "Investors", subject: "This week at Jarvis", paragraphs: ["Two more design partners joined this week.", "Next, we’re preparing their first workflows."] };
+  second.document = { recipient: "Investors", subject: "This week at Pillow", paragraphs: ["Two more design partners joined this week.", "Next, we’re preparing their first workflows."] };
   return scenario === "invitation" || scenario === "unknown" ? [first] : [first, second];
 }

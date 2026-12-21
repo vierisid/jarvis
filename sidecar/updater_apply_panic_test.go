@@ -165,7 +165,7 @@ func TestUpdaterNativeApplyPanicAfterSwapRollsBack(t *testing.T) {
 	f.published["0.10.0"] = true
 	f.install = func(_ context.Context, _ *update.Release, dir string, _ func(string)) error {
 		staged := t.TempDir()
-		if err := os.WriteFile(filepath.Join(staged, filepath.Base(live)), []byte("new"), 0755); err != nil {
+		if err := os.WriteFile(filepath.Join(staged, filepath.Base(update.PayloadIn(staged))), []byte("new"), 0755); err != nil {
 			return err
 		}
 		return update.Swap(staged, dir)
@@ -303,7 +303,7 @@ func TestUpdaterNativeApplyPanicReportsAFailedRollback(t *testing.T) {
 	f.published["0.10.0"] = true
 	f.install = func(_ context.Context, _ *update.Release, dir string, _ func(string)) error {
 		staged := t.TempDir()
-		if err := os.WriteFile(filepath.Join(staged, filepath.Base(live)), []byte("new"), 0755); err != nil {
+		if err := os.WriteFile(filepath.Join(staged, filepath.Base(update.PayloadIn(staged))), []byte("new"), 0755); err != nil {
 			return err
 		}
 		return update.Swap(staged, dir)
@@ -336,7 +336,7 @@ func TestUpdaterNativeHandOffPanicRollsBack(t *testing.T) {
 	f.published["0.10.0"] = true
 	f.install = func(_ context.Context, _ *update.Release, dir string, _ func(string)) error {
 		staged := t.TempDir()
-		if err := os.WriteFile(filepath.Join(staged, filepath.Base(live)), []byte("new"), 0755); err != nil {
+		if err := os.WriteFile(filepath.Join(staged, filepath.Base(update.PayloadIn(staged))), []byte("new"), 0755); err != nil {
 			return err
 		}
 		return update.Swap(staged, dir)

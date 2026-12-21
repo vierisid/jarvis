@@ -56,7 +56,6 @@ export const notifyAction = createAction({
           { value: "dashboard", label: "Dashboard" },
           { value: "telegram", label: "Telegram" },
           { value: "discord", label: "Discord" },
-          { value: "voice", label: "Voice (TTS)" },
           { value: "desktop", label: "Desktop notification" },
         ],
       },

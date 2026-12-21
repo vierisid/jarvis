@@ -58,6 +58,7 @@ const OK_REPORT = {
     { name: 'microphone', status: 'granted', grant: 'prompt' },
     { name: 'screen', status: 'denied', grant: 'pane' },
     { name: 'accessibility', status: 'denied', grant: 'pane' },
+    { name: 'automation', status: 'undetermined', grant: 'prompt', apps: [{ name: 'Google Chrome', status: 'undetermined' }, { name: 'Safari', status: 'not_running' }] },
   ],
 };
 
@@ -250,15 +251,53 @@ describe('requestSystemPermission', () => {
   });
 });
 
+describe('the automation row', () => {
+  test('comes through with each browser answer', async () => {
+    const host = fakeHost({ connected: [MAC], dispatch: async () => OK_REPORT });
+    const res = await readSystemPermissions(host, null);
+    if (!res.available) throw new Error('expected a report');
+    const row = res.permissions.find((p) => p.name === 'automation');
+    expect(row).toEqual({ name: 'automation', status: 'undetermined', grant: 'prompt',
+      apps: [{ name: 'Google Chrome', status: 'undetermined' }, { name: 'Safari', status: 'not_running' }] });
+    expect(res.permissions.find((p) => p.name === 'screen')?.apps).toBeUndefined();
+  });
+
+  test('an unreadable apps list is dropped, not the report', async () => {
+    const permissions = [
+      ...OK_REPORT.permissions.slice(0, 4),
+      { name: 'automation', status: 'granted', grant: 'prompt', apps: [{ name: 'Arc', status: 'sideways' }] },
+    ];
+    const host = fakeHost({ connected: [MAC], dispatch: async () => ({ ...OK_REPORT, permissions }) });
+    const res = await readSystemPermissions(host, null);
+    if (!res.available) throw new Error('expected a report');
+    const row = res.permissions.find((p) => p.name === 'automation');
+    expect(row).toEqual({ name: 'automation', status: 'granted', grant: 'prompt' });
+  });
+
+  test('can be requested', async () => {
+    const host = fakeHost({
+      connected: [MAC],
+      dispatch: async () => ({ name: 'automation', grant: 'prompt', pane_opened: false, permissions: OK_REPORT.permissions }),
+    });
+    const res = await requestSystemPermission(host, null, 'automation');
+    expect(res.available).toBe(true);
+    expect(host.calls.at(-1)).toMatchObject({ method: 'system.request_permission' });
+  });
+});
+
 describe('isPermissionName', () => {
-  test('accepts exactly the four rows the product asks about', () => {
+  test('accepts exactly the rows the product asks about', () => {
     for (const name of PERMISSION_NAMES) expect(isPermissionName(name)).toBe(true);
   });
 
-  test('rejects everything else, including the two rows this change removed', () => {
-    // Automation and Files & Folders were on the old screen and could never
-    // work: their TCC panes are empty until the app has already asked.
-    for (const bad of ['automation', 'files', 'full_disk', '', 'SCREEN', 'screen ', null, 42, {}]) {
+  test('accepts automation, which macOS now asks about with its own dialog', () => {
+    expect(isPermissionName('automation')).toBe(true);
+  });
+
+  test('rejects everything else, including Files & Folders', () => {
+    // Files & Folders was on the old screen and could never work: its TCC
+    // pane is empty until the app has already asked.
+    for (const bad of ['files', 'full_disk', '', 'Automation', 'SCREEN', 'screen ', null, 42, {}]) {
       expect(isPermissionName(bad)).toBe(false);
     }
   });

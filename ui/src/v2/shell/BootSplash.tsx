@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { PillowSymbol, PillowWord } from "../../components/brand/Pillow";
 import "./BootSplash.css";
 
 /* ═══════════════════ Cold-start splash ═══════════════════
@@ -45,10 +46,10 @@ function pickVariant(): VariantId | null {
   return chosen;
 }
 
-const Drop = ({ ring }: { ring?: boolean }) => (
-  <div className="ldrop"><span className="in" />{ring && <span className="ring" />}</div>
-);
-const Word = () => <div className="lword"><span className="u">use</span>jarvis</div>;
+// The mark is the brand's own: the rendered drop, and under it the word with
+// plain l (beside the symbol the eyes live in the drop).
+const Drop = () => <div className="ldrop"><PillowSymbol soft blink /></div>;
+const Word = () => <div className="lword"><PillowWord plain /></div>;
 
 export function BootSplash() {
   // Lazy state init, not useMemo: pickVariant is impure (Math.random +
@@ -105,7 +106,7 @@ export function BootSplash() {
   const statusText = blocked ? "still mounting the vault…" : st.length ? st[Math.min(statusIdx, st.length - 1)] : "";
 
   return (
-    <div className={`jboot ${out ? "out" : ""}`} role="status" aria-label="Starting Jarvis" aria-live="polite">
+    <div className={`jboot ${out ? "out" : ""}`} role="status" aria-label="Starting Pillow" aria-live="polite">
       {variant === "summon" && (
         <div className="lstage st-summon">
           <div className="dropwrap"><div className="lbloom" /><Drop /></div>
@@ -141,7 +142,7 @@ export function BootSplash() {
           <div className="dropwrap">
             <span className="pmark m-mem">Mem</span><span className="pmark m-awr">Awr</span>
             <span className="pmark m-act">Act</span><span className="pmark m-orc">Orc</span>
-            <div className="lbloom" /><Drop ring />
+            <div className="lbloom" /><Drop />
           </div>
           <Word />
           <div className="lstat">{statusText}</div>

@@ -8,6 +8,7 @@ import {
   recordUsage,
   queryUsage,
   listUsageDistinctValues,
+  localDateSql,
 } from './usage.ts';
 import type { Tier } from './tiers.ts';
 
@@ -258,5 +259,39 @@ describe('recordUsage resilience', () => {
     }
     expect(warnings.length).toBe(1);
     expect(String(warnings[0]![0])).toContain('Failed to record usage');
+  });
+});
+
+// Review 3 H3: the day buckets follow the process zone (the owner's, set at
+// daemon start), which SQLite's 'localtime' does not see.
+describe('usage day buckets', () => {
+  it('count days in the process zone, across a change of the clock', () => {
+    const was = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      closeDb();
+      const db = initDatabase(':memory:');
+      setUsageDatabase(() => db);
+      const at = [
+        Date.UTC(2026, 11, 10, 3, 0), // 9 Dec, 22:00 in New York (winter, UTC-5)
+        Date.UTC(2026, 11, 10, 6, 0), // 10 Dec, 01:00 in New York
+        Date.UTC(2026, 6, 10, 3, 30), // 9 Jul, 23:30 in New York (summer, UTC-4)
+        Date.UTC(2026, 6, 10, 4, 30), // 10 Jul, 00:30 in New York
+      ];
+      for (const ts of at) {
+        recordUsage({ tier: 'low', resolved_tier: 'low', subsystem: 's', provider: 'p', model: 'm', input_tokens: 1, output_tokens: 1, latency_ms: 1 });
+        db.run('UPDATE llm_usage SET ts = ? WHERE id = (SELECT MAX(id) FROM llm_usage)', [ts]);
+      }
+      const r = queryUsage({ fromMs: Date.UTC(2026, 5, 1), toMs: Date.UTC(2026, 11, 31) }, 'date');
+      expect(r.rows.map((row) => [row.key, row.calls])).toEqual([
+        ['2026-12-10', 1], ['2026-12-09', 1], ['2026-07-10', 1], ['2026-07-09', 1],
+      ]);
+      // An hour-wide window right on the clock change still splits at midnight.
+      expect(localDateSql(Date.UTC(2026, 2, 8, 6, 30), Date.UTC(2026, 2, 8, 7, 30))).toContain('CASE WHEN ts < ');
+    } finally {
+      closeDb();
+      setUsageDatabase(() => null);
+      if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+    }
   });
 });

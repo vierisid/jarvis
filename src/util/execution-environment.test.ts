@@ -18,7 +18,7 @@ import {
 
 const mac: ExecutionTarget = {
   id: "sc-mac",
-  name: "Lapo's MacBook",
+  name: "Sam's MacBook",
   os: "darwin",
   arch: "arm64",
   connected: true,
@@ -119,11 +119,11 @@ describe("findOsConflicts", () => {
   });
 
   test("flags OS-bound paths", () => {
-    expect(findOsConflicts("C:\\Users\\lapo\\notes.txt", families("macos"))).not.toEqual([]);
+    expect(findOsConflicts("C:\\Users\\sam\\notes.txt", families("macos"))).not.toEqual([]);
     expect(findOsConflicts("%APPDATA%\\jarvis", families("linux"))).not.toEqual([]);
     expect(findOsConflicts("/Applications/Notes.app", families("windows"))).not.toEqual([]);
     expect(findOsConflicts("~/Library/Logs", families("linux"))).not.toEqual([]);
-    expect(findOsConflicts("/home/dev/notes.txt", families("macos"))).not.toEqual([]);
+    expect(findOsConflicts("/home/user/notes.txt", families("macos"))).not.toEqual([]);
   });
 
   test("cross-platform syntax is judged against every family it runs on", () => {
@@ -155,7 +155,7 @@ describe("findOsConflicts: precision on realistic commands", () => {
     ["echo 'explorer of the data lake'", "macos"],
     ["echo notepad > names.txt", "macos"],
     ["git pull && bun test", "macos"],
-    ["ls /Users/lapo/Documents", "macos"],
+    ["ls /Users/sam/Documents", "macos"],
     ["open https://example.com", "macos"],
     ["cat notes.md | pbcopy", "macos"],
     ["python script.py --reg add", "windows"],
@@ -211,7 +211,7 @@ describe("appEquivalentHints", () => {
 describe("renderExecutionEnvironment", () => {
   test("lists every machine with its OS, arch and reachability", () => {
     const text = renderExecutionEnvironment([mac, win, linuxHost]).join("\n");
-    expect(text).toContain("Lapo's MacBook");
+    expect(text).toContain("Sam's MacBook");
     expect(text).toContain("macOS, arm64");
     expect(text).toContain("Desk PC");
     expect(text).toContain("OFFLINE");

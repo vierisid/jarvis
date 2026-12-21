@@ -77,7 +77,8 @@ end tell`
 		isFG := strings.TrimSpace(parts[7]) == "true"
 
 		windows = append(windows, map[string]any{
-			"title":         title,
+			// A window the person never watches is listed without its title (D1).
+			"title":         neverBlankTitle(procName, title),
 			"pid":           pid,
 			"process_name":  procName,
 			"left":          left,
@@ -133,6 +134,10 @@ func handleGetWindowTree(params map[string]any) (*RPCResult, error) {
 		depth = int(v)
 	}
 
+	// Not a window the person never watches (owner, 11 Dec 2026, D1).
+	if err := desktopNeverReadPid("get_window_tree", pid); err != nil {
+		return nil, err
+	}
 	tree, err := walkDarwinTree(pid, depth, jxaWalkTimeout)
 	if err != nil {
 		return nil, err
@@ -159,6 +164,60 @@ const desktopPlatformName = "macOS"
 // desktopPointerTargetChecked: dispatchPointer does not check the window under
 // the pointer (see dispatchPointer), and a click's reply says so.
 const desktopPointerTargetChecked = false
+
+// desktopNeverAt and desktopNeverInFront: the "never watch" checks of the
+// shared click and type paths (desktop_element_action.go, desktop_never.go).
+var (
+	desktopNeverAt      = desktopNeverAtMac
+	desktopNeverInFront = desktopNeverInFrontMac
+)
+
+// desktopNeverAtMac refuses a click at a place whose window is of an app, or
+// shows a site, the person never watches: the window there now, named as
+// notch.act names it (macActPlatform.AppAt), and also the topmost ordinary
+// window there (what is drawn on top may be another program's overlay the
+// mouse passes through) and the element's own program (pid), review4 D8a.
+// Jarvis's own windows are passed over, as they are by the click itself.
+func desktopNeverAtMac(method string, x, y, pid int) error {
+	var named [][2]string
+	if under, ok := macWinAt(lookPoint{X: x, Y: y}); ok {
+		named = append(named, [2]string{under.App, under.Title})
+	}
+	if under, ok := macWinAtOrdinary(lookPoint{X: x, Y: y}); ok {
+		named = append(named, [2]string{under.App, under.Title})
+	}
+	if pid > 0 {
+		if app := macAppName(pid); app != "" {
+			named = append(named, [2]string{app, ""})
+		}
+	}
+	return desktopNeverAnyOf(method, named...)
+}
+
+// desktopNeverReadPid refuses a read of a program's window when the person
+// never watches it (D1): named as the where-observer names it, with the
+// title of its top window when it is the app in front (a site is known only
+// there).
+func desktopNeverReadPid(method string, pid int) error {
+	app := macAppName(pid)
+	title := ""
+	if front, top, own, ok := macFrontApp(); ok && !own && front == app {
+		title = top
+	}
+	return desktopNeverRead(method, app, title)
+}
+
+// desktopNeverInFrontMac is the check for keys and words: they go to the
+// frontmost application, which is what is judged (review4 D3), whatever its
+// windows; the window in front only when that cannot be read.
+func desktopNeverInFrontMac(method string) error {
+	return desktopNeverForKeys(method, func() (string, string, bool, bool) {
+		return macFrontApp()
+	}, func() (string, string, bool) {
+		front, ok := macWinFront()
+		return front.App, front.Title, ok
+	})
+}
 
 // walkDarwinTree runs the JXA accessibility walk for one process. Ids are
 // indices in this walk's depth-first order, so the snapshot and the read-back
@@ -306,6 +365,10 @@ func handlePressKeys(params map[string]any) (*RPCResult, error) {
 		return nil, fmt.Errorf("missing required parameter: keys")
 	}
 
+	// Not in an app or on a site the person never watches (desktop_never.go).
+	if err := desktopNeverInFront("press_keys"); err != nil {
+		return nil, err
+	}
 	script := convertKeysToOsascript(keys)
 	if _, err := runOsascript(script, 5*time.Second); err != nil {
 		return nil, fmt.Errorf("press_keys failed: %w", err)

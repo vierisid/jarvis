@@ -445,7 +445,7 @@ describe("schedule time zone: pre-filled vs chosen", () => {
   const scheduleStep = (pieceName: string, settings: Record<string, unknown> = {}): FlowStepNode =>
     ({ name: "trigger", type: "PIECE_TRIGGER", settings: { pieceName, triggerName: "every_day", input: {}, ...settings } });
 
-  test("a new schedule step is pre-filled with the zone the catalog gives (Jarvis's), not marked chosen", () => {
+  test("a new schedule step is pre-filled with the zone the catalog gives (Pillow's), not marked chosen", () => {
     const input = applySchemaDefaults({}, zoneSchema);
     expect(input).toEqual({ timezone: "Europe/Rome" });
     const step = scheduleStep("@activepieces/piece-schedule", { input });

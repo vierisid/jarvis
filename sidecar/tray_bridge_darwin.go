@@ -7,6 +7,11 @@ package main
 
 import "C"
 
+import (
+	"log"
+	"os"
+)
+
 //export goTrayClose
 func goTrayClose() {
 	// Runs on the Cocoa main thread; do the shutdown (client.Stop closes the WS +
@@ -85,8 +90,14 @@ func goTrayWaiting() {
 	}
 }
 
+//export goTrayWillTerminate
+func goTrayWillTerminate() {
+	log.Printf("[sidecar] macOS is ending Jarvis (pid %d): a Quit & Reopen after a permission, Quit from the Dock or Activity Monitor, or a log out", os.Getpid())
+}
+
 //export goTrayReopen
 func goTrayReopen() {
+	log.Printf("[sidecar] macOS opened Jarvis again while it runs (pid %d): the app was launched a second time, or a Quit & Reopen found it still running", os.Getpid())
 	// Cocoa main thread (reopen event); the handler opens a panel (mint token +
 	// spawn webview), so run it off-thread like the menu actions.
 	if trayOnReopenDarwin != nil {

@@ -11,8 +11,7 @@ needs once it's no longer borrowing its parent process's permissions.
 |---|---|
 | `Info.plist` | Bundle manifest — `com.jarvis.sidecar`, `LSUIElement` (menu-bar agent, no Dock icon), WebView access to self-hosted HTTP brains, and mic + AppleEvents usage strings. `__VERSION__` is filled in by the Makefile. |
 | `entitlements.plist` | Hardened-runtime entitlements (mic, AppleEvents) applied when the bundle is Developer ID-signed for notarization. |
-| `AppIcon.svg` | Vector source for the app icon (Monochrome Lab: ink tile, paper drop). |
-| `AppIcon.png` | 1024×1024 raster of the SVG (committed so the icon step needs only Mac built-ins). |
+| `AppIcon.png` | 1024x1024 app icon (Pillow: the citron drop on an ink tile), made by `../icons/make-icons.sh` from the brand render and committed so the icon step needs only Mac built-ins. |
 | `make-icns.sh` | `AppIcon.png` → `AppIcon.icns` via `sips` + `iconutil` (run on a Mac). |
 
 ## Build (on a Mac — cgo needs the macOS SDK)
@@ -70,9 +69,10 @@ As a bundle the sidecar prompts for its own permissions the first time it needs
 them — grant these in System Settings › Privacy & Security:
 
 - **Notifications** — requested on launch (`requestAuthorization`).
-- **Microphone** — voice + wake word (`NSMicrophoneUsageDescription`).
+- **Microphone** - the notch's talk keys and listening to a call (`NSMicrophoneUsageDescription`).
 - **Screen Recording** — ambient screen awareness (prompted at runtime, no plist key).
-- **Accessibility** — the pebble's global hotkeys (prompted at runtime). Without it the key monitor installs and never fires; the sidecar log says so at registration. The bindings are configurable, so this file deliberately does not name them (see docs/PEBBLE_HOTKEYS.md).
+- **Accessibility** - the older pebble's global hotkeys, being retired now that the notch is the desktop interface (prompted at runtime). Without it the key monitor installs and never fires; the sidecar log says so at registration. The bindings are configurable, so this file deliberately does not name them (see docs/PEBBLE_HOTKEYS.md).
+  On the notch it is needed for drawing round a thing, "where is" and keeping Esc from the app in front. The two key pairs (talk and yes) work without it: they are read from the keyboard's state, which needs no permission (docs/notch/README.md, "The keys").
 
 ## How it's launched
 

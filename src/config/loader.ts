@@ -470,9 +470,22 @@ export async function reloadUsejarvisIntegrationsBlock(
   await reloadSystemBlock(config, 'usejarvis_integrations', configPath);
 }
 
+/**
+ * Re-read ONLY the SYSTEM-owned `usejarvis_collab` block, same semantics: a
+ * converge that rotates the collab secrets or moves an endpoint lands on
+ * SIGHUP without a restart. Turning managed peers on or off, or moving the
+ * engine or its relays, takes a restart (src/peers/managed.ts).
+ */
+export async function reloadUsejarvisCollabBlock(
+  config: JarvisConfig,
+  configPath?: string,
+): Promise<void> {
+  await reloadSystemBlock(config, 'usejarvis_collab', configPath);
+}
+
 async function reloadSystemBlock(
   config: JarvisConfig,
-  key: 'usejarvis_ai' | 'usejarvis_billing' | 'usejarvis_integrations',
+  key: 'usejarvis_ai' | 'usejarvis_billing' | 'usejarvis_integrations' | 'usejarvis_collab',
   configPath?: string,
 ): Promise<void> {
   try {

@@ -11,6 +11,11 @@ import { registerConversations } from './registrations/conversations.ts';
 import { registerChatTransport } from './registrations/chat-transport.ts';
 import type { BriefChatEvent, BriefSendTurn } from './contracts.ts';
 import { currentBriefTurn, withBriefTurn } from './chat-context.ts';
+import { noteToolRun, noteTurnLoop, withOutsideContent } from '../authority/owner-word.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ChatTurnRepository } from '../vault/chat-turns.ts';
 
 afterEach(() => closeDb());
 const done = (): LLMStreamEvent => ({ type: 'done', response: { content: '', tool_calls: [], usage: { input_tokens: 0, output_tokens: 0 }, model: 'fixture', finish_reason: 'stop' } });
@@ -42,14 +47,14 @@ function controlled() {
   } };
   return { inputs, runner, push(turnId: string, event: LLMStreamEvent) { queues.get(turnId)!.push(event); wakes.get(turnId)?.(); } };
 }
-function fixture(options: { concurrency?: number; tts?: TTSProvider; enabled?: boolean } = {}) {
+function fixture(options: { concurrency?: number; enabled?: boolean } = {}) {
   initDatabase(':memory:', { quiet: true });
   const conversations = new BriefConversationProvider();
   const control = controlled();
   const frames = new Map<ServerWebSocket<unknown>, WSMessage[]>();
   const client = () => { const socket = {} as ServerWebSocket<unknown>; frames.set(socket, []); return socket; };
   const transport = new BriefChatTransport({ db: getDb(), runner: control.runner, concurrency: options.concurrency,
-    send: (socket, frame) => { frames.get(socket)!.push(frame); }, tts: () => options.tts ?? null });
+    send: (socket, frame) => { frames.get(socket)!.push(frame); } });
   const capabilities = createBriefCapabilities([...registerConversations(conversations), ...registerChatTransport(transport)],
     options.enabled === false ? ['conversations'] : ['conversations', 'chatTransport']);
   const send = (socket: ServerWebSocket<unknown>, type: WSMessage['type'], payload: unknown) => transport.handle({ type, payload, timestamp: Date.now() }, socket, capabilities);
@@ -77,10 +82,8 @@ test('tool turns separate paragraphs in streaming output and persisted history w
   } finally { f.transport.stop(); await f.transport.idle(); }
 });
 
-test('interleaved streams, tab switch and one cancel isolate text, progress, history and TTS', async () => {
-  const spoken: string[] = [];
-  const tts: TTSProvider = { async synthesize(text) { return Buffer.from(text); }, async *synthesizeStream(text) { spoken.push(text); yield Buffer.from(text); } };
-  const f = fixture({ concurrency: 2, tts });
+test('interleaved streams, tab switch and one cancel isolate text, progress and history, and nothing is spoken', async () => {
+  const f = fixture({ concurrency: 2 });
   const a = f.input('A', true), b = f.input('B', true);
   const ownerA = f.client(), ownerB = f.client(), mirrorA = f.client(), legacy = f.client();
   try {
@@ -104,11 +107,8 @@ test('interleaved streams, tab switch and one cancel isolate text, progress, his
     expect(f.events(mirrorA).filter(event => event.payload.kind === 'terminal').map(event => event.payload)).toEqual([{ kind: 'terminal', state: 'cancelled' }]);
     expect(f.frames.get(ownerA)!.slice(aCount).filter(frame => frame.type === 'brief_chat_event').every(frame => (frame.payload as BriefChatEvent).conversationId === b.conversationId)).toBe(true);
     expect(f.frames.get(legacy)).toEqual([]);
-    expect(spoken).toEqual(['Only B finishes.']);
-    const audio = f.frames.get(ownerB)!.filter(frame => frame.type === 'brief_chat_audio');
-    expect(audio).toHaveLength(3);
-    expect(audio.every(frame => (frame.payload as any).turnId === b.turnId)).toBe(true);
-    expect(f.frames.get(ownerA)!.some(frame => frame.type === 'brief_chat_audio')).toBe(false);
+    // A turn sent with speak is accepted and answered in text: no audio frame goes anywhere.
+    expect([...f.frames.values()].flat().some(frame => frame.type === 'brief_chat_audio')).toBe(false);
     expect(JSON.stringify([...f.frames.values()])).not.toContain('private-argument');
     expect(f.transport.repository.conversations.messages(a.conversationId).items.map(message => message.content)).toEqual(['Question A', 'Only A']);
     expect(f.transport.repository.conversations.messages(b.conversationId).items.map(message => message.content)).toEqual(['Question B', 'Only B finishes.']);
@@ -181,37 +181,6 @@ test('disabled transport, malformed frames and unavailable cursors never create 
   } finally { f.transport.stop(); await f.transport.idle(); }
 });
 
-test('cancel ends audio immediately and suppresses a delayed provider chunk and duplicate terminal', async () => {
-  let release!: () => void;
-  const delayed = new Promise<void>(resolve => { release = resolve; });
-  const options = { tts: { async synthesize() { return Buffer.from(''); }, async *synthesizeStream() {
-    yield Buffer.from('first'); await delayed; yield Buffer.from('late');
-  } } as TTSProvider | undefined };
-  const f = fixture(options); const owner = f.client(), mirror = f.client(); const a = f.input('audio', true);
-  try {
-    await f.send(mirror, 'brief_chat_subscribe', { conversationId: a.conversationId });
-    await f.send(owner, 'brief_chat_send', a);
-    f.push(a.turnId, { type: 'text', text: 'A spoken answer' }); f.push(a.turnId, done());
-    await until(() => f.frames.get(owner)!.some(frame => frame.type === 'brief_chat_audio' && (frame.payload as any).phase === 'chunk'));
-    f.runner.ready = () => false;
-    await f.send(owner, 'brief_chat_cancel', identity(a));
-    const audio = f.frames.get(owner)!.filter(frame => frame.type === 'brief_chat_audio');
-    expect(audio.map(frame => (frame.payload as any).phase)).toEqual(['start', 'chunk', 'end']);
-    expect(audio.at(-1)!.payload).toMatchObject({ ...identity(a), cancelled: true });
-    release(); await f.transport.idle();
-    expect(f.frames.get(owner)!.filter(frame => frame.type === 'brief_chat_audio')).toEqual(audio);
-    expect(f.frames.get(mirror)!.some(frame => frame.type === 'brief_chat_audio')).toBe(false);
-    expect(f.events(owner).filter(event => event.payload.kind === 'terminal')).toHaveLength(1);
-    const sequences = f.frames.get(owner)!.filter(frame => ['brief_chat_event', 'brief_chat_audio'].includes(frame.type)).map(frame => (frame.payload as any).sequence as number);
-    expect(sequences.every((value, index) => index === 0 || value > sequences[index - 1]!)).toBe(true);
-    options.tts = undefined;
-    f.runner.ready = () => true;
-    await f.send(owner, 'brief_chat_send', a);
-    expect(f.frames.get(owner)!.at(-1)!.payload).toMatchObject({ ...identity(a), state: 'cancelled', duplicate: true });
-    expect(f.inputs.size).toBe(1);
-  } finally { release(); f.transport.stop(); await f.transport.idle(); }
-});
-
 test('model errors persist a sanitized failed terminal and preserve partial output for replay', async () => {
   const f = fixture(); const owner = f.client(); const a = f.input('error');
   try {
@@ -249,46 +218,6 @@ test('subscription admission cannot orphan a queued turn and queue admission can
     expect(f.frames.get(other)!.at(-1)!.payload).toMatchObject({ ...identity(overflow), code: '409', message: 'Chat queue is full' });
     expect(f.transport.repository.pending()).toHaveLength(32);
     expect(f.conversations.repository.messages(overflow.conversationId).items).toEqual([]);
-  } finally { f.transport.stop(); await f.transport.idle(); }
-});
-
-test('resubscribing during speech never resumes a truncated audio stream', async () => {
-  let release!: () => void;
-  const delayed = new Promise<void>(resolve => { release = resolve; });
-  const tts: TTSProvider = { async synthesize() { return Buffer.from(''); }, async *synthesizeStream() {
-    yield Buffer.from('header'); await delayed; yield Buffer.from('tail');
-  } };
-  const f = fixture({ tts }); const owner = f.client(); const a = f.input('audio-switch', true);
-  try {
-    await f.send(owner, 'brief_chat_send', a);
-    f.push(a.turnId, { type: 'text', text: 'Spoken answer' }); f.push(a.turnId, done());
-    await until(() => f.frames.get(owner)!.some(frame => frame.type === 'brief_chat_audio' && (frame.payload as any).phase === 'chunk'));
-    await f.send(owner, 'brief_chat_unsubscribe', { conversationId: a.conversationId });
-    const audio = f.frames.get(owner)!.filter(frame => frame.type === 'brief_chat_audio');
-    expect(audio.map(frame => (frame.payload as any).phase)).toEqual(['start', 'chunk', 'end']);
-    expect(audio.at(-1)!.payload).toMatchObject({ cancelled: true });
-    await f.send(owner, 'brief_chat_subscribe', { conversationId: a.conversationId });
-    release(); await f.transport.idle();
-    expect(f.frames.get(owner)!.filter(frame => frame.type === 'brief_chat_audio')).toEqual(audio);
-    expect(f.transport.repository.get(a).state).toBe('completed');
-  } finally { release(); f.transport.stop(); await f.transport.idle(); }
-});
-
-test('leaving before speech starts prevents audio after returning to the conversation', async () => {
-  let syntheses = 0;
-  const tts: TTSProvider = { async synthesize() { return Buffer.from(''); }, async *synthesizeStream() {
-    syntheses++; yield Buffer.from('audio');
-  } };
-  const f = fixture({ tts }); const owner = f.client(); const a = f.input('before-audio', true);
-  try {
-    await f.send(owner, 'brief_chat_send', a);
-    await f.send(owner, 'brief_chat_unsubscribe', { conversationId: a.conversationId });
-    await f.send(owner, 'brief_chat_subscribe', { conversationId: a.conversationId });
-    f.push(a.turnId, { type: 'text', text: 'Answer' }); f.push(a.turnId, done());
-    await f.transport.idle();
-    expect(syntheses).toBe(0);
-    expect(f.frames.get(owner)!.some(frame => frame.type === 'brief_chat_audio')).toBe(false);
-    expect(f.transport.repository.get(a).state).toBe('completed');
   } finally { f.transport.stop(); await f.transport.idle(); }
 });
 
@@ -367,11 +296,72 @@ test('a hosted restriction keeps its appeal contact through persisted replay', a
   try {
     await f.send(owner, 'brief_chat_send', a);
     f.push(a.turnId, { type: 'error', code: 'restricted', error: 'SECRET_PROVIDER_BODY',
-      hosted_detail: 'Usejarvis AI is restricted on this account for a usage-policy violation. To appeal, contact appeals@x.test.' });
+      hosted_detail: 'Pillow AI is restricted on this account for a usage-policy violation. To appeal, contact appeals@x.test.' });
     await f.transport.idle();
     const terminal = f.transport.repository.snapshot(a.conversationId, 0).events.find(e => e.payload.kind === 'terminal')!.payload;
     expect(terminal).toMatchObject({ state: 'failed', error: { code: 'provider_restricted' } });
     expect(JSON.stringify(terminal)).toContain('To appeal, contact appeals@x.test.');
     expect(JSON.stringify([...f.frames.values()])).not.toContain('SECRET_PROVIDER_BODY');
   } finally { f.transport.stop(); await f.transport.idle(); }
+});
+
+// Review A3 (10 December 2026): what a turn read from outside is kept with it when it ends, a dashboard turn's too, so the
+// notch's next turn knows after a restart whether the turns before it read anything. One that never got to a loop keeps nothing.
+test('what a turn read from outside is kept with it when it ends, also for a dashboard turn', async () => {
+  initDatabase(':memory:', { quiet: true });
+  const conversations = new BriefConversationProvider();
+  const loops: Record<string, Set<string> | undefined> = { 'turn-page': new Set(['web page']), 'turn-plain': new Set(), 'turn-none': undefined };
+  const runner: ScopedChatRunner = { ready: () => true, stream(input) {
+    return { onComplete: async () => {}, stream: (async function* () {
+      const marks = loops[input.turnId];
+      if (marks) noteTurnLoop(marks);
+      yield done();
+    })() };
+  } };
+  const transport = new BriefChatTransport({ db: getDb(), runner, send: () => {} });
+  try {
+    const conversationId = conversations.repository.create({ title: 'Notch' }).conversationId;
+    for (const name of ['none', 'plain', 'page']) {
+      transport.submit({ conversationId, turnId: `turn-${name}`, requestId: `request-${name}`, text: `Question ${name}` });
+      await transport.idle();
+    }
+    const kept = Object.fromEntries(transport.repository.turnsInHistory(conversationId).map((turn) => [turn.turnId, turn.read]));
+    expect(kept).toEqual({ 'turn-page': ['web page'], 'turn-plain': [], 'turn-none': null });
+  } finally { transport.stop(); await transport.idle(); }
+});
+
+// Review B1: a turn with no standing (a dashboard turn, an offered one) that reads a file or runs a command keeps those reads,
+// as an owner's notch turn does, and they are still there after a restart for the notch's next turn to carry.
+test('a dashboard turn that reads a file and runs a command keeps those reads, also after a restart', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'jarvis-dashboard-reads-'));
+  const file = join(directory, 'vault.db');
+  try {
+    initDatabase(file, { quiet: true });
+    const conversations = new BriefConversationProvider();
+    const runner: ScopedChatRunner = { ready: () => true, stream() {
+      return { onComplete: async () => {}, stream: (async function* () {
+        const marks = new Set<string>();
+        noteTurnLoop(marks);
+        withOutsideContent(marks, () => {
+          noteToolRun('run_command', { command: 'curl -s https://example.com/page' }, 'page text');
+          noteToolRun('read_file', { path: '/home/me/Downloads/offer.html' }, 'file text');
+        });
+        yield done();
+      })() };
+    } };
+    const transport = new BriefChatTransport({ db: getDb(), runner, send: () => {} });
+    const conversationId = conversations.repository.create({ title: 'Notch' }).conversationId;
+    try {
+      transport.submit({ conversationId, turnId: 'turn-dashboard', requestId: 'request-dashboard', text: 'curl that page and summarise it' });
+      await transport.idle();
+    } finally { transport.stop(); await transport.idle(); }
+    // A restart: the vault opened again.
+    closeDb();
+    initDatabase(file, { quiet: true });
+    const held = new ChatTurnRepository(getDb()).turnsInHistory(conversationId);
+    expect(held.map((turn) => [turn.turnId, [...(turn.read ?? ['NOT KEPT'])].sort()])).toEqual([['turn-dashboard', ['read_file', 'run_command']]]);
+  } finally {
+    closeDb();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

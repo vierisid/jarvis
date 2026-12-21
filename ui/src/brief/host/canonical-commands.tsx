@@ -20,7 +20,7 @@ const labels: Record<DecisionAction, string> = { accept_intent: 'Accept next ste
  */
 export function browserCardTitle(r: Pick<QueuedDecision, 'review'>): { heading: string; kind: string } | null {
   const review = r.review;
-  // A desktop card (#1314) names the computer first: Jarvis knows it, the window title is the app's.
+  // A desktop card (#1314) names the computer first: Pillow knows it, the window title is the app's.
   if (review?.toolName.startsWith('desktop_') && review.computer) {
     const verb: Record<string, string> = { desktop_launch_app: 'open an app', desktop_focus_window: 'bring a window to the front', desktop_click: 'act on an app control' };
     return verb[review.toolName] ? { heading: `On ${review.computer}: ${verb[review.toolName]}`, kind: 'Use an app on your computer' } : null;
@@ -149,9 +149,9 @@ export function PendingDecisions({ http, read, enabled, changed, selection, else
               <dd className={f.text ? 'brief-decision-quoted' : undefined} style={{ whiteSpace: f.text ? 'pre-wrap' : undefined, overflowWrap: 'anywhere' }}>{f.value}</dd></React.Fragment>)}</dl>
             {row.review.action.more > 0 && <p>{row.review.action.more} more {row.review.action.more === 1 ? 'field is' : 'fields are'} not shown.</p>}</>}
           {row.awarenessHeld && <p role="note"><strong>{row.awarenessHeld}</strong></p>}
-          <p>{asksPermission(row) ? 'Jarvis needs your permission for this action before it can continue.' : plainDecisionTitle(row)}</p>
+          <p>{asksPermission(row) ? 'Pillow needs your permission for this action before it can continue.' : plainDecisionTitle(row)}</p>
           {browserCardTitle(row) && <p>{row.title}</p>}
-          {row.review?.toolName.startsWith('browser_') && <p>The browser uses a separate Jarvis profile. If the site asks you to sign in, complete sign-in in that browser before starting a new run.</p>}
+          {row.review?.toolName.startsWith('browser_') && <p>The browser uses a separate Pillow profile. If the site asks you to sign in, complete sign-in in that browser before starting a new run.</p>}
           {asksPermission(row) && <p>Allowing this request does not change your Authority settings or confirm that the workflow has completed.</p>}
           <details className="brief-host-request-details"><summary>Request details</summary>{!browserCardTitle(row) && <p>{plainDecisionTitle(row)}</p>}
             {row.review?.reason && row.review.reason !== row.title && <p>{row.review.reason}</p>}</details>

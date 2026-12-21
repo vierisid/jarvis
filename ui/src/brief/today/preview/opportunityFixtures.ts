@@ -4,7 +4,7 @@ import type { OpportunityBinding, OpportunityCard, OpportunityRequest, Opportuni
 export function opportunityCards(): OpportunityCard[] {
   return [
     { title: "Call prep, ready to run.", observation: "Emails and notes searched before 4 sales calls.", automation: "Context and questions, ready before every call.", goalTitle: "Win 10 design partners", rationale: "Know what each prospect needs to say yes." },
-    { title: "Your competitor brief is ready.", observation: "The same 3 sites, 3 Tuesdays in a row.", automation: "Read 3 sites → compare → save a weekly brief.", goalTitle: "Win 10 design partners", rationale: "Answer ‘why Jarvis?’ on your next pilot call." },
+    { title: "Your competitor brief is ready.", observation: "The same 3 sites, 3 Tuesdays in a row.", automation: "Read 3 sites → compare → save a weekly brief.", goalTitle: "Win 10 design partners", rationale: "Answer ‘why Pillow?’ on your next pilot call." },
     { title: "Your Friday update, prepared.", observation: "The same Friday investor update routine.", automation: "Gather progress → draft your weekly update.", goalTitle: "Keep investors informed", rationale: "Share your progress every week." },
   ].map((copy, index) => ({ ...copy, proposal: {
     proposalId: `fixture-opportunity-${index}`, revision: "v1", state: "ready", readiness: { state: "ready", checkedAt: Date.now() },

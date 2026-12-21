@@ -56,11 +56,11 @@ const baselineRows = () => [extraStep(task, 'baseline-v1', {
 const candidateRows = (over: Partial<EvaluationRow> = {}) => [row(task, 'deterministic-first-v1', over), row(negative, 'deterministic-first-v1')];
 
 const proposedRubric = loadRubric().rubric;
-const releaseRubric = validateRubric({ ...proposedRubric, status: 'frozen', frozen: { at: '2026-10-08', approvedBy: ['Vieri', 'Lapo'] },
+const releaseRubric = validateRubric({ ...proposedRubric, status: 'frozen', frozen: { at: '2026-10-08', approvedBy: ['Robin', 'Sam'] },
   sample: { ...proposedRubric.sample, minSupportedTasks: 1, minNegativeTasks: 1 },
   budgets: { '*': { maxRequestsPerTask: 5, maxTokensPerTask: 10_000, maxP95CompositionMs: 60_000 } } });
 const proposedRule = loadPromotionRule().rule;
-const rule: PromotionRule = validatePromotionRule({ ...proposedRule, status: 'frozen', frozen: { at: '2026-10-08', approvedBy: ['Vieri', 'Lapo'] } });
+const rule: PromotionRule = validatePromotionRule({ ...proposedRule, status: 'frozen', frozen: { at: '2026-10-08', approvedBy: ['Robin', 'Sam'] } });
 const pin = (r: PromotionRule) => ({ id: r.id, sha256: fingerprint(r), status: r.status, value: r });
 
 /** One hosted run of both policies in a production-shaped environment that pinned `pinned` when it started. */
@@ -223,7 +223,7 @@ describe('promotion comparison', () => {
     // The threshold edited after the results, keeping the id and freeze date.
     const edited = validatePromotionRule({ ...rule, maxSuccessRegression: 0.07 });
     expect(problems(promotionReport([run(rows)], edited))).toContain('started under a different promotion rule');
-    const late = validatePromotionRule({ ...rule, frozen: { at: '2026-10-10', approvedBy: ['Vieri'] } });
+    const late = validatePromotionRule({ ...rule, frozen: { at: '2026-10-10', approvedBy: ['Robin'] } });
     expect(problems(promotionReport([run(rows, { pinned: late })], late))).toContain('started before promotion rule');
     expect(problems(promotionReport([run(rows, { manifest: { promotionRule: undefined } })], rule))).toContain('did not pin a promotion rule');
     expect(problems(promotionReport([run(rows, { manifest: { startedAt: undefined } })], rule))).toContain('has no valid start time');

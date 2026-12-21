@@ -16,6 +16,9 @@ const (
 	CapWindows    SidecarCapability = "windows"
 	CapPebble     SidecarCapability = "pebble"
 	CapSubPebble  SidecarCapability = "sub_pebble"
+	// CapNotch says this build understands notch.*. It hosts nothing until the
+	// brain sends notch.configure (notch.go).
+	CapNotch SidecarCapability = "notch"
 	// Host-sensing observers (moved out of the brain in the ambient/pebble
 	// model — the sidecar is the agent that runs on the user's machine, so all
 	// machine-level observation lives here and streams to the brain).
@@ -188,6 +191,16 @@ type PreferencesConfig struct {
 	// Style
 	EtherealPebble      bool `yaml:"ethereal_pebble"`       // fade the pebble out while idle, pop it back on activity
 	EtherealIdleSeconds int  `yaml:"ethereal_idle_seconds"` // idle time before the pebble fades out (default 5)
+	// The notch's keys: the pair of modifier keys held to talk and the pair
+	// tapped for yes, each written like "ctrl+meta". Empty means this
+	// system's own default. They matter only while the brain has the notch on.
+	NotchTalkKeys string `yaml:"notch_talk_keys,omitempty"`
+	NotchYesKeys  string `yaml:"notch_yes_keys,omitempty"`
+	// The apps the person told Jarvis never to watch, by program name
+	// ("steam", "notepad"). Kept on this machine and checked here, before
+	// anything is captured (notch_where.go). It matters only while the brain
+	// has the notch on.
+	NotchNeverWatch []string `yaml:"notch_never_watch,omitempty"`
 }
 
 type TerminalConfig struct {

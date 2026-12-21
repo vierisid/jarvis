@@ -51,7 +51,7 @@ test('Today shows the unplanned interview goal notice, and drops it once the ser
   }
 });
 
-test('Today shows the workspace\'s one Needs you count, waits for every source before an all-clear, hides it while Jarvis is lost, and never polls decisions itself', async () => {
+test('Today shows the workspace\'s one Needs you count, waits for every source before an all-clear, hides it while Pillow is lost, and never polls decisions itself', async () => {
   const provider = { readiness: () => 'ready' as const };
   const caps = new BriefCapabilities([{ id: 'reconciliation', provider }, { id: 'decisions', provider }, { id: 'profileSettings', provider }], ['reconciliation', 'decisions', 'profileSettings']).snapshot();
   const row = { decisionId: 'approval:a', revision: 'r', state: 'pending', kind: 'permission', title: 'Send report', supportedActions: [] };
@@ -75,7 +75,7 @@ test('Today shows the workspace\'s one Needs you count, waits for every source b
   reconciliation.start();
   try {
     await render({ count: 2, settled: null, lost: false });
-    const more = () => [...host.querySelectorAll('button')].find(b => b.textContent?.includes('Continue setting up Jarvis'));
+    const more = () => [...host.querySelectorAll('button')].find(b => b.textContent?.includes('Continue setting up Pillow'));
     expect(await until(() => !!more())).toBe(true);
     await React.act(async () => more()!.click());
     // A source is still unread: the button shows what is known, the all-clear line waits.
@@ -86,7 +86,7 @@ test('Today shows the workspace\'s one Needs you count, waits for every source b
     expect(text()).toContain('Review 2 requests'); expect(text()).toContain('2 items need you.');
     await render({ count: 0, settled: 0, lost: false });
     expect(text()).not.toMatch(/Review \d+ request/); expect(text()).toContain('Nothing needs you right now.');
-    // Jarvis cannot be reached: the counts are from before the outage, so Today shows none, like the badge.
+    // Pillow cannot be reached: the counts are from before the outage, so Today shows none, like the badge.
     await render({ count: 2, settled: 2, lost: true });
     expect(text()).not.toMatch(/Review \d+ request/); expect(text()).not.toContain('items need you'); expect(text()).not.toContain('Nothing needs you');
     // Today's document read is the only decision read: it takes the other decisions from the workspace, not from a poll of its own.

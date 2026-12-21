@@ -108,7 +108,7 @@ describe('#884: each channel sender has a conversation of their own', () => {
 
   test('the owner\'s private thread is titled by role, whatever their name', async () => {
     const { agent } = classicAgent();
-    await service(agent, [1001])({ ...telegram(1001, 'hi', true), from: 'kuroi' });
+    await service(agent, [1001])({ ...telegram(1001, 'hi', true), from: 'robin' });
     const row = getDb().query(`SELECT t.title FROM conversations c JOIN conversation_tabs t ON t.conversation_id = c.id
       WHERE c.sender = ?`).get(conversationSender(telegram(1001, '', true))!) as { title: string };
     expect(row.title).toMatch(/^Telegram - you, \d{4}-\d{2}-\d{2}$/);

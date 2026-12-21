@@ -1,5 +1,5 @@
 /**
- * A workflow described as a job Jarvis does, in plain English.
+ * A workflow described as a job Pillow does, in plain English.
  *
  * Built from the step graph alone (no model call), so the same graph always
  * reads the same. The trigger comes first, then the steps in order as short
@@ -121,13 +121,13 @@ class Summarizer {
     if (kind === "webhook") return "When a webhook receives data";
     if (kind === "event") {
       const eventType = step.settings?.input?.["eventType"];
-      return typeof eventType === "string" && eventType ? `When a ${humanizeId(eventType)} event happens` : "When a Jarvis event happens";
+      return typeof eventType === "string" && eventType ? `When a ${humanizeId(eventType)} event happens` : "When a Pillow event happens";
     }
     const piece = this.piece(step);
     const what = piece?.triggers.find((t) => t.name === step.settings?.triggerName)?.displayName;
     const pieceLabel = piece?.displayName ?? (step.settings?.pieceName ? humanizePieceName(step.settings.pieceName) : "");
     if (what && pieceLabel) return `When ${lowerFirst(oneLine(what))} in ${pieceLabel}`;
-    return pieceLabel ? `When something happens in ${pieceLabel}` : "When something outside Jarvis starts it";
+    return pieceLabel ? `When something happens in ${pieceLabel}` : "When something outside Pillow starts it";
   }
 
   private notifyPhrase(step: FlowStepNode): string {

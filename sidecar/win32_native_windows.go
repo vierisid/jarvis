@@ -70,6 +70,10 @@ func enumWindowsCallback(hwnd uintptr, _ uintptr) uintptr {
 	if visible == 0 {
 		return 1 // continue enumeration
 	}
+	// The notch is not a window anyone opened (win32_reach_windows.go).
+	if ownOverlayWindow(hwnd) {
+		return 1
+	}
 
 	var titleBuf [256]uint16
 	procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&titleBuf[0])), uintptr(len(titleBuf)))
@@ -154,15 +158,33 @@ func windowsForPid(pid int) []windowInfo {
 	return out
 }
 
-// focusWindowNative restores (if minimized) and foregrounds the topmost
-// window of pid. Returns the focused window, or an error naming what exists
+// focusWindowNative restores (if minimized) and foregrounds a window of pid:
+// the one named by hwnd when one is given, else the one a person means
+// (pickWindowOfPid). Returns the focused window, or an error naming what exists
 // instead so the model can correct itself.
-func focusWindowNative(pid int) (*windowInfo, error) {
+func focusWindowNative(pid int, hwnd uintptr) (*windowInfo, error) {
 	wins := windowsForPid(pid)
 	if len(wins) == 0 {
 		return nil, fmt.Errorf("no visible window for PID %d — %s", pid, windowInventoryHint())
 	}
-	w := wins[0]
+	want := hwnd
+	if want == 0 {
+		want = topWindowOfPid(pid)
+	}
+	var w windowInfo
+	found := false
+	for _, candidate := range wins {
+		if candidate.Hwnd == want {
+			w, found = candidate, true
+			break
+		}
+	}
+	if !found {
+		if hwnd != 0 {
+			return nil, fmt.Errorf("PID %d has no visible window with hwnd %d — %s", pid, hwnd, windowInventoryHint())
+		}
+		w = wins[0]
+	}
 
 	const SW_RESTORE = 9
 	if minimized, _, _ := procIsIconic.Call(w.Hwnd); minimized != 0 {
@@ -328,6 +350,19 @@ func keyEventsForRune(dst []kbdInput, r rune) []kbdInput {
 	return dst
 }
 
+// softBreakEvents is a line break that does not send: Shift+Enter. In a chat
+// app (WhatsApp, Slack, Teams) a plain Enter sends the message, so the first
+// line of a two-line message went out alone the moment its line break was
+// typed. Shift+Enter is a new line in all of them.
+func softBreakEvents(dst []kbdInput) []kbdInput {
+	return append(dst,
+		kbdInput{inputType: inputKeyboard, vk: vkShift},
+		kbdInput{inputType: inputKeyboard, vk: vkReturn},
+		kbdInput{inputType: inputKeyboard, vk: vkReturn, flags: keyeventfKeyUp},
+		kbdInput{inputType: inputKeyboard, vk: vkShift, flags: keyeventfKeyUp},
+	)
+}
+
 // typeTextNative types arbitrary text into the focused window as Unicode
 // key events. No SendKeys metacharacters, no escaping, full Unicode
 // (surrogate pairs included).
@@ -338,7 +373,9 @@ func keyEventsForRune(dst []kbdInput, r rune) []kbdInput {
 // is a UTF-16 surrogate pair, and Windows expects both halves to arrive in
 // the same SendInput call. Splitting one across two calls is how an emoji
 // turns into a pair of replacement characters.
-func typeTextNative(text string) error {
+//
+// softBreak types each line break as Shift+Enter instead of Enter.
+func typeTextNative(text string, softBreak bool) error {
 	const chunkTarget = 256
 
 	inputs := make([]kbdInput, 0, chunkTarget+4)
@@ -355,7 +392,11 @@ func typeTextNative(text string) error {
 
 	var events []kbdInput
 	for _, r := range text {
-		events = keyEventsForRune(events[:0], r)
+		if softBreak && r == '\n' {
+			events = softBreakEvents(events[:0])
+		} else {
+			events = keyEventsForRune(events[:0], r)
+		}
 		if len(events) == 0 {
 			continue
 		}
@@ -503,6 +544,15 @@ func pressKeysNative(keys string) error {
 		}
 	}
 
+	// Held with Ctrl, Alt or Win, a letter or a digit is a key and not a sign
+	// (keys_plain.go).
+	shortcut := false
+	for _, part := range parts {
+		if shortcutMods[strings.ToLower(strings.TrimSpace(part))] {
+			shortcut = true
+		}
+	}
+
 	for _, part := range parts {
 		raw := strings.TrimSpace(part)
 		if raw == "" {
@@ -511,6 +561,12 @@ func pressKeysNative(keys string) error {
 		if vk, ok := modifierKeys[strings.ToLower(raw)]; ok {
 			addMod(vk)
 			continue
+		}
+		if shortcut {
+			if vk, ok := plainKeyVk(raw); ok {
+				mains = append(mains, vk)
+				continue
+			}
 		}
 		vk, implied, err := resolveVk(raw)
 		if err != nil {

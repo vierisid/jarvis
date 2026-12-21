@@ -96,7 +96,7 @@ export function RoutineRequestsPanel({ onReview }: { onReview: (flowId: string) 
     {off && <p role="status">{off}</p>}
     {error && <p role="alert">{error}</p>}
     {!page ? !error && !off && <p role="status">Loading routine requests…</p> : page.suggestions.length === 0 ?
-      <div><p>{offset > 0 ? "No older requests." : "No routine requests yet. Proposals appear here when Jarvis notices recurring work."}</p>
+      <div><p>{offset > 0 ? "No older requests." : "No routine requests yet. Proposals appear here when Pillow notices recurring work."}</p>
         {offset > 0 && <Button size="sm" onClick={() => changePage(Math.max(0, offset - 100))}>Newer requests</Button>}
       </div> :
       <div className="wf-routines__layout">

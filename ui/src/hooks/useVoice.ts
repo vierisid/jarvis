@@ -298,6 +298,9 @@ export type UseVoiceReturn = {
    *  (and, when `containsStop`, a spoken stop phrase). */
   handleTTSContainsWake: (containsStop?: boolean) => void;
   handleTTSEnd: (requestId?: string, bargeIn?: boolean, cancelled?: boolean) => void;
+  /** A chat turn ended (done or cancelled). Nothing is spoken any more, so a
+   *  voice turn's `processing` ends here rather than on a tts_end. */
+  handleTurnEnd: () => void;
   /** `requestId`: the failed turn, when it was not a text turn this tab sent; ignored unless this hook started it. */
   handleError: (message?: string, requestId?: string) => void;
   /** Realtime session closed server-side — stop the mic, return to idle.
@@ -1139,6 +1142,15 @@ export function useVoice({ wsRef, wakeWordEnabled = true, nativeWakeActive = fal
     // Otherwise playNextTTSChunk will transition when queue drains
   }, [settleVoiceState]);
 
+  // Nothing is spoken back (the notch replaced the voice), so no tts_end comes
+  // after a voice turn: the turn's own end settles the orb. Only `processing`
+  // is left; a new recording already under way is not touched.
+  const handleTurnEnd = useCallback(() => {
+    if (voiceStateRef.current !== "processing") return;
+    if (ttsPlayingRef.current || ttsQueueRef.current.length > 0) return;
+    settleVoiceState();
+  }, [settleVoiceState]);
+
   const cancelTTS = useCallback((scope: "clip" | "everything" = "clip") => {
     // A 'clip' cancel (a barge-in, the speaking timeout) names what is
     // playing, so the daemon stops that and not a chat turn left open beside
@@ -1669,6 +1681,7 @@ export function useVoice({ wsRef, wakeWordEnabled = true, nativeWakeActive = fal
     handleTTSStart,
     handleTTSContainsWake,
     handleTTSEnd,
+    handleTurnEnd,
     handleError,
     handleRealtimeClosed,
     handleRealtimeError,

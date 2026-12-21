@@ -78,7 +78,10 @@ export class BriefAttachmentProvider {
       throw new ConversationRequestError('Screenshot capture is unavailable on the selected device', 409);
     }
     let result: unknown;
-    try { result = await this.sidecar!.dispatchRPC(deviceId, 'capture_screen', { compact: true, max_width: 1600, jpeg_quality: 80 }, { initial: 5_000, max: 5_000 }); }
+    // person_asked: the person's own act, not the agent's, so the desktop app's
+    // never-watch list does not hold it back (review4b F7). Only this call says
+    // so: the agent's routes drop the field (sidecar-route.ts dispatchToSidecar).
+    try { result = await this.sidecar!.dispatchRPC(deviceId, 'capture_screen', { compact: true, max_width: 1600, jpeg_quality: 80, person_asked: true }, { initial: 5_000, max: 5_000 }); }
     catch { throw new ConversationRequestError('Screenshot capture failed or permission was denied; check the selected device', 409); }
     const binary = (result as { _binary?: { data?: unknown; mime_type?: unknown } })?._binary;
     if (!binary || typeof binary.data !== 'string' || binary.data.length > Math.ceil(limits.fileBytes / 3) * 4

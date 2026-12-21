@@ -19,6 +19,7 @@ func resetPermissionSample(t *testing.T) {
 	permSampleRows = nil
 	permSampleAt = time.Time{}
 	permSampleMu.Unlock()
+	automationReads.forget()
 }
 
 // stubStatuses swaps in a fake reader for the length of one test.
@@ -122,11 +123,14 @@ func TestNonDarwinReportsNoApplicablePermissions(t *testing.T) {
 
 // The one openable pane off macOS. Windows has no readable status for it, so
 // the row exists purely to carry the link - losing the grant mode would lose
-// the row.
+// the row. macOS asks for the microphone with its own prompt.
 func TestWindowsMicrophoneKeepsItsPane(t *testing.T) {
 	want := grantNone
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "windows":
 		want = grantPane
+	case "darwin":
+		want = grantPrompt
 	}
 	if got := setupPermissionGrant("microphone"); got != want {
 		t.Errorf("microphone grant on %s = %q, want %q", runtime.GOOS, got, want)
@@ -137,7 +141,7 @@ func TestRequestRejectsUnknownNames(t *testing.T) {
 	// A name selects a TCC prompt and a System Settings deep link, and it
 	// arrives in an RPC params map. Anything outside the fixed set must be
 	// refused before it reaches setupOpenPane.
-	for _, name := range []string{"", "files", "automation", "../../etc", "SCREEN", "screen "} {
+	for _, name := range []string{"", "files", "Automation", "../../etc", "SCREEN", "screen "} {
 		if knownPermission(name) {
 			t.Errorf("knownPermission(%q) = true, want false", name)
 		}
@@ -246,5 +250,158 @@ func TestSampleTTLIsShortEnoughToWatch(t *testing.T) {
 	// or above the poll interval would make a grant take two polls to appear.
 	if permSampleTTL >= time.Second {
 		t.Errorf("permSampleTTL = %v; too long for a row to turn green as the user watches", permSampleTTL)
+	}
+}
+
+func TestAutomationRowStatusFromTheBrowsers(t *testing.T) {
+	app := func(status string) permissionApp { return permissionApp{Name: "x", Status: status} }
+	cases := []struct {
+		apps []permissionApp
+		want string
+	}{
+		{nil, "undetermined"},
+		{[]permissionApp{app("not_running"), app("not_running")}, "undetermined"},
+		{[]permissionApp{app("granted"), app("not_running")}, "granted"},
+		{[]permissionApp{app("granted"), app("undetermined")}, "undetermined"},
+		{[]permissionApp{app("granted"), app("denied")}, "denied"},
+		{[]permissionApp{app("unknown")}, "undetermined"},
+	}
+	for _, c := range cases {
+		if got := automationRowStatus(c.apps); got != c.want {
+			t.Errorf("%v: %q, want %q", c.apps, got, c.want)
+		}
+	}
+}
+
+// The automation row carries each browser's answer beside the three keys the
+// brain reads; the other rows carry no apps key at all.
+func TestAutomationRowCarriesItsApps(t *testing.T) {
+	stubStatuses(t, func() (string, string, string, string) { return "na", "na", "na", "na" })
+	prev := readAutomationStatus
+	readAutomationStatus = func() (string, []permissionApp) {
+		return "denied", []permissionApp{{Name: "Google Chrome", Status: "denied"}, {Name: "Safari", Status: "not_running"}}
+	}
+	automationReads.forget()
+	t.Cleanup(func() { readAutomationStatus = prev; automationReads.forget() })
+
+	blob, err := json.Marshal(buildPermissionsReport(time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Permissions []map[string]any `json:"permissions"`
+	}
+	if err := json.Unmarshal(blob, &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range got.Permissions {
+		_, hasApps := row["apps"]
+		if row["name"] != "automation" {
+			if hasApps {
+				t.Errorf("%v carries apps", row["name"])
+			}
+			continue
+		}
+		if row["status"] != "denied" || row["grant"] == nil || !hasApps {
+			t.Fatalf("automation row %v", row)
+		}
+		apps := row["apps"].([]any)
+		if len(apps) != 2 || apps[0].(map[string]any)["name"] != "Google Chrome" {
+			t.Fatalf("apps %v", apps)
+		}
+	}
+	if setupPlatform != "darwin" && setupPermissionGrant("automation") != grantNone {
+		t.Errorf("automation can only be asked for on a Mac")
+	}
+}
+
+// A browser that holds macOS's question holds up neither the report nor the
+// pollers behind it: a late read gives the last answer, and only one read is
+// ever in flight.
+func TestAutomationReadsHaveADeadlineAndACache(t *testing.T) {
+	var c automationReadCache
+	prev := readAutomationStatus
+	t.Cleanup(func() { readAutomationStatus = prev })
+	var mu sync.Mutex
+	reads := 0
+	gate := make(chan struct{})
+	readAutomationStatus = func() (string, []permissionApp) {
+		mu.Lock()
+		reads++
+		mu.Unlock()
+		<-gate
+		return "granted", []permissionApp{{Name: "Safari", Status: "granted"}}
+	}
+	start := time.Now()
+	if status, _ := c.get(time.Now()); status != "undetermined" {
+		t.Fatalf("a late first read: %q, want undetermined", status)
+	}
+	if took := time.Since(start); took > automationReadDeadline+500*time.Millisecond {
+		t.Fatalf("the late read held the caller %v", took)
+	}
+	// Still in flight: a second caller does not start another read.
+	c.get(time.Now())
+	close(gate)
+	// Once it lands, it is the answer, and it is kept for the TTL.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if status, _ := c.get(time.Now()); status == "granted" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the read never landed")
+		}
+	}
+	c.get(time.Now())
+	mu.Lock()
+	defer mu.Unlock()
+	if reads != 1 {
+		t.Fatalf("%d reads, want 1", reads)
+	}
+}
+
+func TestAutomationIsAskedByDefaultOnceForEachOpenBrowser(t *testing.T) {
+	asked := map[string]bool{}
+	apps := []permissionApp{{Name: "Google Chrome", Status: "undetermined"}, {Name: "Safari", Status: "not_running"}, {Name: "Arc", Status: "granted"}}
+	if got := automationToAsk(apps, asked); len(got) != 1 || got[0] != "Google Chrome" {
+		t.Fatalf("first look: %v", got)
+	}
+	// A round that did not start (one already running) marks nothing, so
+	// the browser is asked on a later look.
+	if got := automationToAsk(apps, asked); len(got) != 1 {
+		t.Fatalf("not marked, so still to ask: %v", got)
+	}
+	asked["Google Chrome"] = true
+	if got := automationToAsk(apps, asked); len(got) != 0 {
+		t.Fatalf("asked again: %v", got)
+	}
+	// Safari is opened later: it is asked when it shows up.
+	apps[1].Status = "undetermined"
+	if got := automationToAsk(apps, asked); len(got) != 1 || got[0] != "Safari" {
+		t.Fatalf("a browser opened later: %v", got)
+	}
+}
+
+func TestAutomationNeedsPaneOnlyWhenNobodyIsLeftToAsk(t *testing.T) {
+	if !automationNeedsPane([]permissionApp{{Status: "denied"}, {Status: "not_running"}}) {
+		t.Fatal("a refusal and nobody to ask: the pane")
+	}
+	if automationNeedsPane([]permissionApp{{Status: "denied"}, {Status: "undetermined"}}) {
+		t.Fatal("one refused, one open and unasked: ask first")
+	}
+	if automationNeedsPane([]permissionApp{{Status: "granted"}}) || automationNeedsPane(nil) {
+		t.Fatal("nothing refused")
+	}
+}
+
+func TestAutomationNoBrowser(t *testing.T) {
+	if automationNoBrowser(nil) {
+		t.Fatal("nothing known is not \"no browser\"")
+	}
+	if !automationNoBrowser([]permissionApp{{Status: "not_running"}, {Status: "not_running"}}) {
+		t.Fatal("all closed")
+	}
+	if automationNoBrowser([]permissionApp{{Status: "not_running"}, {Status: "denied"}}) {
+		t.Fatal("one open")
 	}
 }

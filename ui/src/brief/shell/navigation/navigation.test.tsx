@@ -69,7 +69,7 @@ test("unavailable and stale reads never invent healthy connection, plan or zero 
   const stale = navigationData({ source: "live", state: { status: "stale", data: { ...binding.view.state.data, connection: "connected" }, reason: "Offline" } });
   expect(stale.connection).toBe("unknown"); expect(stale.badges).toEqual({}); expect(stale.account.plan.status).toBe("unavailable");
   expect(connectionLabel(stale)).toBe("Connection status unavailable");
-  expect(connectionLabel({ ...stale, hosting: "self", connection: "connected" })).toBe("Jarvis connected");
+  expect(connectionLabel({ ...stale, hosting: "self", connection: "connected" })).toBe("Pillow connected");
 });
 
 test("actual billing names are retained; outages and self-hosted are distinct", () => {
@@ -215,7 +215,7 @@ test("the connection indicator names its state in visible text and shape, not co
   binding = { ...binding, view: { source: "fixture", state: { status: "ready", data: { ...(binding.view.state as any).data, connection: "offline", hosting: "self" } } } } as BriefNavigationBinding;
   await render();
   const status = host.querySelector<HTMLButtonElement>(".brief-connection")!;
-  expect(status.getAttribute("aria-label")).toBe("Jarvis offline. Open connected workspace");
+  expect(status.getAttribute("aria-label")).toBe("Pillow offline. Open connected workspace");
   expect(status.querySelector(".brief-connection-text")?.textContent).toBe("Offline");
   expect(status.querySelector(".brief-connection-dot")?.getAttribute("data-state")).toBe("offline");
   expect(connectionWord("connected")).toBe("");

@@ -33,7 +33,7 @@ test('#957: connecting is read-only unless the owner ticks sending, and the gran
 test('#957: the connected account says what is true in each state', async () => {
   const readOnly = await render({ status: 'connected', is_authenticated: true, managed: false, scopes: ['gmail.readonly', 'calendar.readonly'], can_send: false, token_expiry: null });
   try {
-    expect(readOnly.host.textContent).toContain('Read-only: Jarvis does not send mail or edit events from this account.');
+    expect(readOnly.host.textContent).toContain('Read-only: Pillow does not send mail or edit events from this account.');
     expect([...readOnly.host.querySelectorAll('button')].map(b => b.textContent)).toContain('Allow sending mail');
     expect(readOnly.host.textContent).not.toContain('never sends');
   } finally { await readOnly.done(); }
@@ -45,11 +45,11 @@ test('#957: the connected account says what is true in each state', async () => 
   } finally { await sending.done(); }
   const hosted = await render({ status: 'connected', is_authenticated: true, managed: true, connect_url: 'https://example.test/account', scopes: [], can_send: false, send_available: false, token_expiry: null });
   try {
-    expect(hosted.host.textContent).toContain('connected, read-only. Jarvis does not send mail or edit events from this account.');
+    expect(hosted.host.textContent).toContain('connected, read-only. Pillow does not send mail or edit events from this account.');
     expect(hosted.host.textContent).toContain('not turned on for this instance');
   } finally { await hosted.done(); }
   const hostedSend = await render({ status: 'connected', is_authenticated: true, managed: true, connect_url: 'https://example.test/account', scopes: [], can_send: true, send_available: true, token_expiry: null });
   try {
-    expect(hostedSend.host.textContent).toContain('Jarvis can send mail from this account, and every send waits for your approval on a card first.');
+    expect(hostedSend.host.textContent).toContain('Pillow can send mail from this account, and every send waits for your approval on a card first.');
   } finally { await hostedSend.done(); }
 });

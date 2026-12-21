@@ -38,7 +38,7 @@ export const OPPORTUNITY_TIMING = { acknowledge: 520, dismiss: 360, exit: 160, e
 
 /** An operator setting, not a fault: self-hosted installs leave preparation off
  * until JARVIS_BRIEF_PREPARED_OPPORTUNITIES=1 (it spends background model calls). */
-export const OPPORTUNITIES_OFF_REASON = "Prepared opportunities are off on this Jarvis. Set JARVIS_BRIEF_PREPARED_OPPORTUNITIES=1 and restart to turn them on.";
+export const OPPORTUNITIES_OFF_REASON = "Prepared opportunities are off on this Pillow. Set JARVIS_BRIEF_PREPARED_OPPORTUNITIES=1 and restart to turn them on.";
 export function opportunitiesOff(capabilities: unknown): boolean {
   const value = (capabilities as { capabilities?: Record<string, { supported?: unknown; reason?: unknown }> } | null | undefined)?.capabilities?.preparedOpportunities;
   return value?.supported === true && value.reason === "disabled";

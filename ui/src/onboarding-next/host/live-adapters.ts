@@ -202,7 +202,7 @@ export function createLiveOnboardingAdapters(ports: LiveOnboardingPorts): Config
         && c.journey.buildHistory?.some(h => h.buildRequestId === pending.request.requestId)) {
         // The server has fenced this attempt and confirmed there is no draft.
         store(c).save('activation', { prompt: data!.prompt, contextRefs: data!.contextRefs, answers: data!.answers });
-        activationFeedback = { message: 'The workflow wasn’t created. Edit your request and try again, or explore Jarvis first.' };
+        activationFeedback = { message: 'The workflow wasn’t created. Edit your request and try again, or explore Pillow first.' };
         activationRevision++;
       }
       if (c.journey.interviewState === 'done' && ports.readInterviewFacts) {

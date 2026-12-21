@@ -49,6 +49,9 @@ type PanelSpec struct {
 	Transparent   bool        `json:"transparent"`
 	Resizable     bool        `json:"resizable"`
 	MultiInstance bool        `json:"multi_instance"`
+	// Center puts the window in the middle of the display the person works
+	// on, when no place was given for it (panels_centre.go).
+	Center bool `json:"center"`
 	// FollowCursor turns on the sidecar-side cursor-tracking goroutine
 	// that polls platformGetCursorPos() at ~60fps and moves the window
 	// to (cursor + offset). The page can pause tracking via the
@@ -80,6 +83,10 @@ type PanelSpec struct {
 	// transform; the sidecar feeds cursor positions to the page via
 	// __pebble_set_cursor invoked through wv.Eval at ~60fps.
 	Fullscreen bool `json:"fullscreen"`
+	// Notch marks the one panel that hosts the notch (notch_host.go). It is set
+	// only by this app, never decoded from a request: it changes how the window
+	// is placed, shaped, shown and given the keyboard.
+	Notch bool `json:"-"`
 }
 
 // PanelService manages the lifecycle of native panel windows.

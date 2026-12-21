@@ -203,7 +203,7 @@ jarvis enroll "my-desktop"    # paste the token into the desktop sidecar app
 ```
 
 Browsers treat `localhost` as a secure context, so the dashboard at
-`http://localhost:3142` gets microphone access (voice, wake word), clipboard,
+`http://localhost:3142` gets microphone access (voice), clipboard,
 and every other gated API without a certificate. Enrollment recognizes
 loopback and mints plain `ws://localhost:3142` tokens. Everything works.
 
@@ -234,7 +234,7 @@ What does NOT work from a `http://192.168.x.x` dashboard is anything the
 browser gates behind secure contexts. That is browser policy and cannot be
 polyfilled:
 
-- **No microphone**: voice input and wake word are unavailable.
+- **No microphone**: voice input is unavailable.
 - **Clipboard**: copy buttons fall back to select-and-copy manually.
 
 ### Getting the full experience on a LAN
@@ -1179,6 +1179,30 @@ container, not only builds:
 ```json
 { "dns": ["192.168.1.1"] }
 ```
+
+## Day-to-day commands
+
+These are commands of the **brain CLI**:
+
+```bash
+jarvis status              # Check the running brain
+jarvis doctor              # Check environment and connectivity
+jarvis logs -f             # Follow the log written by jarvis start -d
+jarvis restart             # Restart the brain with the same mode (-d or not), port and options
+jarvis stop                # Stop the brain
+jarvis autostart           # Install a login service on Linux or macOS
+jarvis autostart --status  # Inspect that service
+jarvis update              # Update a Bun global or install-script installation
+jarvis export --out jarvis-backup.tar  # Complete backup: data, keys, installed apps. Written 0600, keep it private
+jarvis restore jarvis-backup.tar       # Restore a backup (stop the brain first)
+jarvis enroll "<name>"     # Mint an enrolment token for a desktop app
+jarvis sidecars            # List the enrolled desktop apps
+jarvis uninstall           # Remove the brain AND delete all its data in ~/.jarvis
+```
+
+> **Warning:** `jarvis uninstall` deletes `~/.jarvis` (or `JARVIS_HOME`): memory, conversations, workflows, and stored credentials. This includes developer checkouts, where the checkout itself is left in place. Run `jarvis export` first if you might want the data back. The archive holds your keys, so keep it private (see [backup and restore](#backup-and-restore)). It does not remove desktop apps. In Docker it is refused; remove the container (and optionally the `jarvis-data` volume) on the host instead.
+
+`jarvis start -d` writes to `~/.jarvis/logs/jarvis.log`. For a service or container, use `journalctl` or `docker logs jarvis`, respectively. See [running under systemd](#running-under-systemd) and [logs](#logs) for service lifecycle, updates, and logging. Docker images and developer checkouts are updated outside `jarvis update`.
 
 ## Quick reference
 

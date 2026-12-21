@@ -88,6 +88,26 @@ usejarvis_billing:
   summary and nothing else. Every change is a link to `page_url` with an
   `?action=` (`manage`, `payment-method`, `change-plan`, `cancel`), opened in
   the system browser where the user's own account session authorizes it.
+- **Invoices open through `page_url` too.** Each invoice's Invoice and PDF
+  buttons open `page_url?invoice=<payment id>&kind=hosted|pdf` (read-only;
+  `invoiceLink` in `daemon/hosted-billing.ts`), where the account page fetches
+  a fresh link. The summary's stored `invoiceUrl` / `invoicePdfUrl` expire
+  about 30 days after the charge, so they are no longer opened.
+- **A lifetime plan beside Stripe.** The summary's `stripeBase` and
+  `coexistence` say which base is in use (Stripe wins the base; add-ons
+  stack). The Billing page warns about paying twice only when a Stripe BASE
+  sits beside a lifetime plan on hold: amber while it renews, amber with
+  "Update card" when its payment failed (the lifetime plan takes over if it
+  lapses), neutral once its end is scheduled (the lifetime plan takes over
+  then). Add-ons on a lifetime plan show with their next charge and no
+  warning; add-ons with no base at all get a red "need a hosting plan"
+  notice. The lifetime plan on hold stays in sight on the plan card. Stop
+  renewal needs the account session, so those actions open `page_url`.
+- **The top-of-app banner follows.** With a lifetime plan on hold, an ending
+  Stripe base shows no "canceled" banner (nothing is lost), and a failed
+  Stripe payment never says Pillow stops (the lifetime plan takes over).
+- **Older control planes** send neither field: the page keeps the older rule
+  (`stripeManageable` alone).
 - **File-authoritative** like `usejarvis_ai`: re-read on SIGHUP and
   `POST /api/config/reload` (`reloadUsejarvisBillingBlock`).
 - `GET /api/billing` serves the parsed summary and the links to the UI, and
@@ -98,6 +118,30 @@ usejarvis_billing:
 `page_url` is the account page where a person connects a hosted integration
 (an https URL without credentials, or it is ignored). Not a secret. Re-read
 on SIGHUP and `POST /api/config/reload` (`reloadUsejarvisIntegrationsBlock`).
+
+### The `usejarvis_collab` block (hosted installs only)
+
+Written by the hosting control plane. It turns on the peers feature
+(docs/peers/README.md, "Managed mode") in managed mode:
+
+```yaml
+usejarvis_collab:
+  server_url: https://collab.usejarvis.dev                            # the relays
+  instance_id: <uuid>
+  authorize_url: https://app.usejarvis.dev/api/collab/oauth/authorize # the engine asks to open this
+  login_url: https://app.usejarvis.dev/api/collab/instance/authorize  # signed POST, the brain completes the login
+  roster_url: https://app.usejarvis.dev/api/collab/instance/roster    # signed POST, the team's names
+  secret: <64 hex>                                                    # signs login and roster requests
+  doorbell_secret: <64 hex>                                           # verifies POST /api/webhooks/usejarvis/collab
+  engine_path: /opt/collab/collab-jarvis                              # optional: another engine than the one that comes with Jarvis
+```
+
+- **All of it or none** (`readManagedCollab` in `src/peers/managed.ts`): a
+  partial or malformed block is ignored and nothing of the peers runs.
+- **File-authoritative**: re-read on SIGHUP and `POST /api/config/reload`
+  (`reloadUsejarvisCollabBlock`). The secrets and URLs are read live; turning
+  managed mode on or off, or a new `server_url` or `engine_path`, needs a
+  restart.
 
 All user-owned sections (personality, voice, stt/tts, authority, channels,
 onboarding, ... — see `USER_OWNED_SECTIONS` in `types.ts`) persist to the
@@ -218,7 +262,7 @@ continuity with the rest of the daemon's own settings, not because a top-level
 section would be dropped: `loadConfig` deep-merges the parsed file over
 `DEFAULT_CONFIG` and discards only the sections listed in
 `USER_OWNED_SECTIONS`, so an UNLISTED top-level key survives (that is how the
-system-owned `tools:` and `pebble:` sections reach the runtime). None has an
+system-owned `tools:` section reaches the runtime). None has an
 entry in `DEFAULT_CONFIG`, but for two different reasons. For the two
 `log_file_*` keys it is the `drain_deadline_ms` rule: absent has to stay
 distinguishable from "set to the default", and the fallback is applied where the
@@ -226,37 +270,12 @@ value is consumed. For `allow_process_inspection` there is simply nothing to
 default to - the loader resolves it to a real boolean on every load, so absent
 and an explicit `false` are the same thing by the time anything reads it.
 
-### `pebble`
+### `pebble` (no longer read)
 
-The pebble overlay's two global hotkeys. SYSTEM-owned, so `config.yaml` is
-authoritative: `pebble` is deliberately absent from `USER_OWNED_SECTIONS`, and
-it survives the load as an unlisted top-level section (see the note above).
-
-```typescript
-pebble?: {
-  summon_hotkey?: unknown;   // e.g. "ctrl+shift+space"; "", "none" or "off" registers none
-  palette_hotkey?: unknown;  // e.g. "ctrl+shift+k"
-}
-```
-
-Both are typed `unknown` because they arrive straight from YAML, where
-`summon_hotkey: 3` is as legal as a string. Read them through
-`resolvePebbleHotkeys` in `src/config/pebble-hotkeys.ts`, never as
-`config.pebble?.summon_hotkey`: the reader returns a four-state verdict
-(`absent` / `valid` / `disabled` / `invalid`) so a value that is set to
-something unusable stays distinguishable from one that is not set, and gets
-reported instead of silently becoming the default.
-
-No `DEFAULT_CONFIG` entry, same reasoning as `drain_deadline_ms`. The shipped
-defaults live in exactly one place - `PEBBLE_DEFAULT_SUMMON_HOTKEY` and
-`PEBBLE_DEFAULT_PALETTE_HOTKEY` - and are the same on all three platforms;
-the resolver takes the connecting sidecar's OS so a per-platform default would
-be a table entry rather than new plumbing.
-
-Unlike `daemon.port`, an unusable value here does NOT abort startup: it is
-logged as an error and the default is used, because a mistyped hotkey must not
-stop the daemon booting. Full grammar and the macOS caveats:
-[docs/PEBBLE_HOTKEYS.md](../../docs/PEBBLE_HOTKEYS.md).
+The pebble overlay's two global hotkeys (`summon_hotkey`, `palette_hotkey`)
+were read here until 8 December 2026. The notch replaced the pebble that
+followed the cursor, and the brain no longer spawns it, so a `pebble:` block
+in `config.yaml` is ignored.
 
 ### `llm`
 

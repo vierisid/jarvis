@@ -22,7 +22,7 @@ const text = () => host.textContent ?? '';
 test('the banner appears only after the grace period and clears on recovery', async () => {
   await show(true); expect(text()).toBe('');
   await wait(60);
-  expect(text()).toContain('Jarvis is not reachable. Your work is safe; this page will reconnect on its own.');
+  expect(text()).toContain('Pillow is not reachable. Your work is safe; this page will reconnect on its own.');
   expect(host.querySelector('[role="status"]')).not.toBeNull();
   await show(false); expect(text()).toBe('');
 });

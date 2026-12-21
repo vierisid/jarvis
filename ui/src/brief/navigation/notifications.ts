@@ -34,7 +34,7 @@ export function dashboardAttentionSnapshot(connected: boolean, items: readonly N
   return connected ? { status: "ready", items: dashboardAttentionItems(items, isBriefCapabilityEnabled(capabilities, "decisions")) } : { status: "unavailable" };
 }
 
-/** The notice the dashboard toasts: the newest unread one Jarvis sent on its own, never a client warning. */
+/** The notice the dashboard toasts: the newest unread one Pillow sent on its own, never a client warning. */
 export const dashboardToastNotice = (items: readonly NotificationItem[]): NotificationItem | undefined =>
   items.find(item => item.kind === "system" && item.proactive === true && item.unread);
 

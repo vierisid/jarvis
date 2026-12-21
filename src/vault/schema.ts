@@ -206,7 +206,8 @@ function createTables(db: Database): void {
       completed_at INTEGER,
       result TEXT,
       sort_order INTEGER DEFAULT 0,
-      scope_id TEXT
+      scope_id TEXT,
+      started_at INTEGER
     )
   `);
 
@@ -220,6 +221,12 @@ function createTables(db: Database): void {
   // daemon/commitment-executor.ts for why the executor does not yet RUN under
   // it and what that would take.
   try { db.run('ALTER TABLE commitments ADD COLUMN scope_id TEXT'); } catch {}
+
+  // Migration: when the executor took this commitment to run it. Set once, in
+  // the same statement that decides who runs it (claimCommitmentRun), so a
+  // commitment is run at most once: not after it was closed or cancelled, and
+  // not a second time after a crash in the middle of its run.
+  try { db.run('ALTER TABLE commitments ADD COLUMN started_at INTEGER'); } catch {}
 
   db.run(`
     CREATE INDEX IF NOT EXISTS idx_commitments_status ON commitments(status)
@@ -962,20 +969,6 @@ function createTables(db: Database): void {
       value TEXT NOT NULL,
       updated_at INTEGER NOT NULL DEFAULT (unixepoch())
     )
-  `);
-
-  // Backfill for the first-run dashboard intro (src/sidecar/first-run.ts): a
-  // brain that has ALREADY had a sidecar connect is not a first run, so pre-set
-  // the flag rather than popping an unannounced window on an established
-  // install's next connect. A fresh brain has an empty sidecars table, inserts
-  // nothing, and lets the first real connection claim the intro. Runs at DB
-  // open — before any connection can be served — and INSERT OR IGNORE keeps it
-  // idempotent across daemon restarts. Must stay after the sidecars table above
-  // so the subquery resolves.
-  db.run(`
-    INSERT OR IGNORE INTO settings (key, value)
-    SELECT 'sidecar.dashboard_intro_shown', '1'
-    WHERE EXISTS (SELECT 1 FROM sidecars WHERE last_seen_at IS NOT NULL)
   `);
 
   // Documents table: vault-stored documents created by JARVIS

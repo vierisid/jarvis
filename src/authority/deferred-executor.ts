@@ -4,7 +4,7 @@
 
 import { collectActionVerification, verificationSummary, type ActionVerification } from '../actions/action-verification';
 import { isToolResult, type ToolRegistry } from '../actions/tools/registry.ts';
-import { guardedApprovalWrite, executionState, approvalIntentFromContext, approvalNeedsClick, approvalPrincipal, DASHBOARD_DECIDER, type ApprovalManager, type ApprovalRequest } from './approval.ts';
+import { guardedApprovalWrite, executionState, approvalDecidableBy, approvalIntentFromContext, approvalIsPayment, approvalNeedsClick, approvalPrincipal, DASHBOARD_DECIDER, type ApprovalManager, type ApprovalRequest } from './approval.ts';
 import { ABOVE_LEVEL_SUBSTITUTION, resolveToolGate, severityRank, substituteAboveLevel } from './tool-action-map.ts';
 import { combineDecisions, type AuthorityEngine } from './engine.ts';
 import type { ToolDefinition } from '../actions/tools/registry.ts';
@@ -21,6 +21,7 @@ import { withoutTemplateDelivery } from '../actions/tools/template-delivery-scop
 import { runAsReviewed } from '../actions/tools/reviewed-call-scope.ts';
 import { runAsApproved } from './approved-action-scope.ts';
 import { approvalHeldByAwareness, AWARENESS_HELD_APPROVAL_MESSAGE } from './approval-provenance.ts';
+import { ownerWordDeferredCheck } from './owner-word.ts';
 
 // Defined next to substituteAboveLevel, which writes it; re-exported here,
 // where the approval learner reads it.
@@ -289,8 +290,15 @@ export class DeferredExecutor {
       // A card that must be reviewed on screen was approved somewhere that
       // could not show it: a chat reply, a toast, a voice "yes" (Q-08). Every
       // decision surface refuses such an approve; this holds below them all.
-      if (approvalNeedsClick(request) && request.decided_by !== DASHBOARD_DECIDER) {
+      // The one other surface that can show it is the notch, which is on the
+      // screen the action happens on (approvalDecidableBy).
+      if (approvalNeedsClick(request) && !approvalDecidableBy(request, request.decided_by)) {
         return this.refuse(request, `Approved action ${request.tool_name} was NOT executed: it must be reviewed and approved on the dashboard, and it was approved from ${request.decided_by ?? 'an unknown surface'}. Ask for it again and approve it on the dashboard.`);
+      }
+      // The same for a payment: it is approved on the dashboard and nowhere
+      // else, and this holds below every surface that should have refused.
+      if (approvalIsPayment(request) && request.decided_by !== DASHBOARD_DECIDER) {
+        return this.refuse(request, `Approved action ${request.tool_name} was NOT executed: it is a payment, which is approved on the dashboard only, and it was approved from ${request.decided_by ?? 'an unknown surface'}. Ask for it again and approve it on the dashboard.`);
       }
       const permissions = this.permissionsRefusal(request, registry.get(request.tool_name), args);
       if (permissions) {
@@ -345,6 +353,10 @@ export class DeferredExecutor {
       // with pending ones (authority/approval.ts). A reviewed UI call such as
       // navigate would be refused above anyway, its binding gone with the old
       // process; `browser_snapshot` is not one, and is why the demotion exists.
+      // A key or typed text asked about on the owner's word is held to the window as it was when asked: typed into
+      // since, the line it would send may not be the one the question showed (authority/owner-word.ts).
+      const moved = ownerWordDeferredCheck(request.tool_name, args, request.reason ?? '');
+      if (moved) return this.refuse(request, `Approved action ${request.tool_name} was NOT executed: ${moved}`);
       const dispatch = () => registry.execute(request.tool_name, args);
       // Inside the approval it bought (#932, #963): a lifecycle sink this
       // call reaches (spawn, terminate) reads the scope instead of raising a
@@ -478,8 +490,13 @@ export class DeferredExecutor {
         this.approvalManager.markExecuted(requestId, receipt, 'failed');
         this.logReceipt(request, true, null, 'failed');
       }
-      this.onResult?.(requestId, request, errorStr);
-      return { claimed: true, result: errorStr, failed: true };
+      // A refusal can carry the brain's own directive (review4 D5): handed over
+      // separately, as a return's trailer is, and kept off the row (#829).
+      const trailer = err instanceof ActionOutcomeError ? err.trustedTrailer : '';
+      this.onResult?.(requestId, request, errorStr + trailer);
+      return trailer
+        ? { claimed: true, result: errorStr + trailer, outside: errorStr, trailer, failed: true }
+        : { claimed: true, result: errorStr, failed: true };
     }
   }
 

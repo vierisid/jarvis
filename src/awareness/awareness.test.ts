@@ -279,6 +279,23 @@ describe('ContextTracker', () => {
     expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
   });
 
+  // Review 3 B1: the strong words that end in ':' or '!' never matched, since
+  // a closing \b after them needs a letter or digit next.
+  for (const [word, text] of [
+    ['TypeError:', 'TypeError: foo is not a function'],
+    ['ReferenceError:', 'ReferenceError: bar is not defined'],
+    ['SyntaxError:', 'SyntaxError: Unexpected token }'],
+    ['RangeError:', 'RangeError: Maximum call size exceeded'],
+    ['npm ERR!', 'npm ERR! code ELIFECYCLE'],
+  ] as const) {
+    test(`detects ${word} on its own`, () => {
+      const tracker = new ContextTracker(testConfig);
+      const r = tracker.processCapture('cap-1', `$ node app.js\n${text}\n$`, 'bash - Terminal');
+      const fired = r.events.find(e => e.type === 'error_detected');
+      expect(fired?.data.errorText).toBe(word);
+    });
+  }
+
   test('detects stuck state', () => {
     const tracker = new ContextTracker(testConfig);
 
@@ -750,6 +767,94 @@ describe('Vision tier downgrade is only for a real refusal', () => {
   });
 });
 
+describe('Awareness vision sends a compact screenshot', () => {
+  const ctx = (): ScreenContext => ({
+    captureId: 'c', timestamp: Date.now(), appName: 'Terminal', windowTitle: 'w',
+    url: null, filePath: null, ocrText: 'text', sessionId: 's',
+    isSignificantChange: false, isAppSwitch: false,
+  });
+
+  // Windows test, 11 Dec 2026: each awareness vision call carried the full
+  // PNG capture, about 1.5 MB of request (and over 2 MB, refused as
+  // request_size, for a busier screen), so 11 calls used up the 16 MB of the
+  // day's background budget. It goes as the daemon's compact screenshot does
+  // (SCREENSHOT_COMPACT: at most 1600 wide, JPEG).
+  test('every analysis sends the capture downscaled as JPEG', async () => {
+    const { encodePng, noiseRgbRows } = await import('../actions/app-control/fixtures/png.ts');
+    const { decodePng } = await import('../actions/app-control/image-compact.ts');
+    const png = encodePng(3200, 300, 2, 8, noiseRgbRows(3200, 300));
+    const base64 = Buffer.from(png).toString('base64');
+    const sent: Array<{ media_type: string; data: string }> = [];
+    const llm = {
+      chatTier: async (_tier: string, _sub: string, messages: Array<{ content: Array<{ type: string; source?: { media_type: string; data: string } }> }>) => {
+        for (const b of messages[0]!.content) if (b.type === 'image') sent.push(b.source!);
+        return { content: 'ok' };
+      },
+    };
+    const i = new AwarenessIntelligence(llm as never, 0, 0);
+    await i.analyzeGeneral(base64, ctx());
+    await i.analyzeDelta(base64, ctx(), null);
+    await i.analyzeStruggle(base64, ctx(), 'terminal', [], 'text');
+    expect(sent).toHaveLength(3);
+    for (const image of sent) {
+      expect(image.media_type).toBe('image/jpeg');
+      const jpeg = Buffer.from(image.data, 'base64');
+      // SOF0: height at +5, width at +7 (big-endian).
+      const sof = jpeg.indexOf(Buffer.from([0xff, 0xc0]));
+      expect(jpeg.readUInt16BE(sof + 7)).toBe(1600);
+      expect(jpeg.readUInt16BE(sof + 5)).toBe(150);
+    }
+    expect((await decodePng(png)).width).toBe(3200);
+  });
+
+  // Review W7: on flat, text-like content JPEG can be bigger than the PNG, and
+  // then compacting would spend more of the budget, not less.
+  test('a small flat capture whose JPEG would be bigger goes as the PNG', async () => {
+    const { encodePng } = await import('../actions/app-control/fixtures/png.ts');
+    const w = 1280, h = 720;
+    const rows = Array.from({ length: h }, (_, y) => {
+      const row = new Uint8Array(w * 3).fill(255);
+      for (let x = 0; x < w; x++) if (y % 18 < 12 && x % 9 < 6 && (x * 7 + y * 3) % 4 === 0) row.fill(0, x * 3, x * 3 + 3);
+      return row;
+    });
+    const png = Buffer.from(encodePng(w, h, 2, 8, rows)).toString('base64');
+    const sent: Array<{ media_type: string; data: string }> = [];
+    const llm = {
+      chatTier: async (_tier: string, _sub: string, messages: Array<{ content: Array<{ type: string; source?: { media_type: string; data: string } }> }>) => {
+        for (const b of messages[0]!.content) if (b.type === 'image') sent.push(b.source!);
+        return { content: 'ok' };
+      },
+    };
+    await new AwarenessIntelligence(llm as never, 0, 0).analyzeGeneral(png, ctx());
+    expect(sent[0]!.media_type).toBe('image/png');
+    expect(sent[0]!.data).toBe(png);
+  });
+
+  test('which image goes: the smaller, unless the original is over what a request may carry', async () => {
+    const { pickScreenImage } = await import('./intelligence.ts');
+    const small = { width: 1280, height: 720 };
+    expect(pickScreenImage('p'.repeat(1000), 'j'.repeat(500), small)).toBe('jpeg');
+    expect(pickScreenImage('p'.repeat(500), 'j'.repeat(1000), small)).toBe('original');
+    // Over the 2 MB a background request may be: the compacted one, even if larger.
+    expect(pickScreenImage('p'.repeat(2_100_000), 'j'.repeat(2_200_000), small)).toBe('jpeg');
+    // A side over what providers take: the compacted one.
+    expect(pickScreenImage('p'.repeat(500), 'j'.repeat(1000), { width: 9000, height: 100 })).toBe('jpeg');
+  });
+
+  test('a capture that cannot be compacted still goes as it is', async () => {
+    const sent: string[] = [];
+    const llm = {
+      chatTier: async (_tier: string, _sub: string, messages: Array<{ content: Array<{ type: string; source?: { media_type: string } }> }>) => {
+        for (const b of messages[0]!.content) if (b.type === 'image') sent.push(b.source!.media_type);
+        return { content: 'ok' };
+      },
+    };
+    const i = new AwarenessIntelligence(llm as never, 0, 0);
+    expect(await i.analyzeGeneral('aGk=', ctx())).toBe('ok');
+    expect(sent).toEqual(['image/png']);
+  });
+});
+
 describe('ContextTracker — stuck fires once per episode', () => {
   beforeEach(() => initDatabase(':memory:'));
 
@@ -783,6 +888,240 @@ describe('ContextTracker — stuck fires once per episode', () => {
     // Then stalls again — that is a fresh episode and must be reported.
     const { events } = tracker.processCapture('c4', 'the user typed something', 'Player — VLC', t0 + 6000);
     expect(events.some(e => e.type === 'stuck_detected')).toBe(true);
+  });
+});
+
+describe('ContextTracker - an error on screen fires once', () => {
+  beforeEach(() => initDatabase(':memory:'));
+
+  const terminal = (error: string, tail = '') =>
+    `$ bun test\n${error}\n    at run (src/app.ts:12:5)\n${tail}`;
+
+  // Windows test, 11 Dec 2026: a terminal with one failure on it stayed in
+  // front, and error_detected came back every 30 s for as long as it did. Each
+  // one is a vision call with a full screenshot, which used up the day's
+  // background budget in about 20 minutes.
+  test('the same error still on screen does not fire again, however long it stays', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    let fired = 0;
+    for (let n = 0; n < 12; n++) {
+      const { events } = tracker.processCapture(`c${n}`, terminal('Error: x is undefined'), 'bash - Terminal', t0 + n * 45_000);
+      fired += events.filter(e => e.type === 'error_detected').length;
+    }
+    expect(fired).toBe(1);
+  });
+
+  test('a different error is a new one', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bash - Terminal', t0);
+    const { events } = tracker.processCapture('c2', terminal('Error: y is not defined'), 'bash - Terminal', t0 + 45_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  test('an error that went away and came back is a new one', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bash - Terminal', t0);
+    tracker.processCapture('c2', '$ clear\n$ bun test\n12 pass', 'bash - Terminal', t0 + 15_000);
+    const { events } = tracker.processCapture('c3', terminal('Error: x is undefined'), 'bash - Terminal', t0 + 45_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  test('a capture whose text could not be read does not end the error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bash - Terminal', t0);
+    tracker.processCapture('c2', '', 'bash - Terminal', t0 + 15_000);
+    const { events } = tracker.processCapture('c3', terminal('Error: x is undefined'), 'bash - Terminal', t0 + 45_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  // Owner decision AW2 (11 Dec 2026): in the Windows test a mail subject with
+  // "error" in it, on a screen with a clock elsewhere ("at ... 15:58"), was
+  // taken for an error. A weak word needs its confirmation next to it.
+  test('a weak error word with its confirmation far away on the screen is not an error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const screen = 'Inbox\nSoluzione apt build error homeserver\nPromotions\nSocial\nUpdates\nmeeting at noon, 15:58';
+    const r = tracker.processCapture('c1', screen, 'Inbox - Mail');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  test('a weak error word with its confirmation on the next line is an error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const r = tracker.processCapture('c1', 'Inbox\nrequest failed\n    at run (src/app.ts:12:5)\nPromotions', 'bash - Terminal');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  test('a weak error word with its confirmation on the same line or the line before is an error', () => {
+    for (const screen of ['$ make\nbuild error, exit code 2\n$', '$ make\nexit code 2\nbuild error\n$']) {
+      const r = new ContextTracker(testConfig).processCapture('c1', screen, 'bash - Terminal');
+      expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
+    }
+  });
+
+  // Review 3 B2: strong and weak error lines are one set per capture.
+  test('a new weak error below a strong one fires', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    const strong = 'TypeError: foo is not a function\nat run (src/a.ts:1:1)';
+    tracker.processCapture('c1', strong, 'bash - Terminal', t0);
+    const { events } = tracker.processCapture('c2', `${strong}\n$ retry\nrequest failed\nat go (src/b.ts:3:1)`, 'bash - Terminal', t0 + 45_000);
+    const fired = events.filter(e => e.type === 'error_detected');
+    expect(fired.map(e => e.data.errorText)).toEqual(['failed']);
+  });
+
+  test('an old weak error does not fire again when the strong one above it scrolls away', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    const weak = 'request failed\nat go (src/b.ts:3:1)';
+    tracker.processCapture('c1', `TypeError: foo is not a function\nat run (src/a.ts:1:1)\n${weak}`, 'bash - Terminal', t0);
+    const { events } = tracker.processCapture('c2', `$ ls\n${weak}`, 'bash - Terminal', t0 + 45_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  // Review 7 V2: real runners put the stack frame several lines below the
+  // message. bun test output as OCR gives it (indentation gone, so the caret
+  // line is a bare '^'), and a Node error the terminal soft-wrapped.
+  test('bun test output with the frame lines below the message is an error', () => {
+    const screen = [
+      'src/x.test.ts:', '1 | import { test, expect } from \'bun:test\';', '2 | test(\'adds\', () => {',
+      '3 | expect(1 + 1).toEqual(3);', '^', 'error: expect(received).toEqual(expected)',
+      'Expected: 3', 'Received: 2', 'at <anonymous> (/home/user/x/src/x.test.ts:3:17)',
+      '(fail) adds [0.21ms]', '0 pass', '1 fail',
+    ].join('\n');
+    const r = new ContextTracker(testConfig).processCapture('c1', screen, 'bash - Terminal');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  test('a soft-wrapped Node error with its frames lines below is an error', () => {
+    const screen = [
+      '$ node server.js',
+      'Error: connect to the database at db.internal port 5432 was refused because the',
+      'server is not accepting connections right now, please check',
+      'the configuration',
+      'at Socket.connect (/home/user/app/node_modules/pg/lib/conn.js:88:10)',
+      'at main (/home/user/app/server.js:12:3)',
+    ].join('\n');
+    const r = new ContextTracker(testConfig).processCapture('c1', screen, 'bash - Terminal');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  // Review 7 V3: in a mail list "failed" confirmed itself, and "that ... 15:58"
+  // or "Chat 15:58" passed for a stack frame.
+  // Review 7b X4: no confirmation may be the weak word's own text, and a
+  // capital FAIL confirms only within 3 lines.
+  // CI on the stack (awareness-delivery-policy F11 R1): review 7 V3 made FAIL
+  // capitals-only, so a lowercase "failed" no longer confirmed another weak
+  // word on its line. "failed" may not confirm itself, but it does confirm a
+  // weak word that labels the same line ("Error: ...").
+  test('a terminal line with Error and failed on it is an error', () => {
+    const r = new ContextTracker(testConfig).processCapture('c1', 'Error: connection failed while compiling synthetic project', 'Build', Date.now(),
+      { appName: 'Terminal' });
+    expect(r.events.filter(e => e.type === 'error_detected').map(e => e.data.errorText)).toEqual(['Error']);
+  });
+
+  test('a lowercase failed confirms a line label on its own line only', () => {
+    const r = new ContextTracker(testConfig).processCapture('c1', 'Error: invoice 42\nAnna 08:01\nsync failed again', 'Inbox - Mail');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  test('a weak word inside a confirming phrase does not confirm itself', () => {
+    for (const [screen, title] of [
+      ['#general\nMarco: tried to open the shared folder, permission denied lol\nAnna: :(', 'general - Slack'],
+      ['Inbox\nRe: compilation failed on my laptop too\nPromotions', 'Inbox - Mail'],
+    ] as const) {
+      const r = new ContextTracker(testConfig).processCapture('c1', screen, title);
+      expect(r.events.filter(e => e.type === 'error_detected').map(e => e.data.errorText)).toEqual([]);
+    }
+  });
+
+  // Review 7b X5: `throw ` marks source code, not an error on screen.
+  test('source code with throw near an error word is not an error', () => {
+    const code = [
+      'try {', 'await save(doc);', '} catch (error) {', 'console.error(\'save failed\', error);',
+      'throw new SaveError(\'could not save\');', '}',
+    ].join('\n');
+    const r = new ContextTracker(testConfig).processCapture('c1', code, 'store.ts - Visual Studio Code');
+    expect(r.events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  test('a capital FAIL confirms within 3 lines, not further', () => {
+    const near = 'we hit a timeout on the vendor API again\nok\nCI is red, FAIL on main';
+    const far = 'we hit a timeout on the vendor API again\nok\nlooking\nstill\nCI is red, FAIL on main';
+    expect(new ContextTracker(testConfig).processCapture('c1', near, 'dev - Slack').events.some(e => e.type === 'error_detected')).toBe(true);
+    expect(new ContextTracker(testConfig).processCapture('c1', far, 'dev - Slack').events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  test('mail list rows are not errors', () => {
+    const rows = [
+      'Mail Delivery Subsystem\nMail delivery failed: returning message to sender\nyesterday',
+      'PayPal\nYour payment failed\n14:02',
+      'Sam\nbuild error on the home server\nLooks like that package broke 15:58',
+      'Sync error report\nTeam Chat 15:58',
+      'Inbox\nSoluzione apt build error homeserver\nmeeting at noon, 15:58\nOnline 5 people',
+    ];
+    for (const row of [...rows, rows.join('\n')]) {
+      const r = new ContextTracker(testConfig).processCapture('c1', `Inbox\n${row}\nPromotions`, 'Inbox - Mail');
+      expect(r.events.filter(e => e.type === 'error_detected').map(e => e.data.errorContext)).toEqual([]);
+    }
+  });
+
+  // Review W4: a rerun that fails differently prints its error below the
+  // first one, which stays in the scrollback.
+  test('a new error below an old one still on screen fires', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bash - Terminal', t0);
+    const both = `${terminal('Error: x is undefined')}\n${terminal('Error: y is not defined')}`;
+    const second = tracker.processCapture('c2', both, 'bash - Terminal', t0 + 45_000);
+    const fired = second.events.filter(e => e.type === 'error_detected');
+    expect(fired).toHaveLength(1);
+    expect(String(fired[0]!.data.errorContext)).toContain('y is not defined');
+    const third = tracker.processCapture('c3', both, 'bash - Terminal', t0 + 90_000);
+    expect(third.events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  // Review W5: terminals retitle themselves with the running command.
+  test('the error goes away in the same app even when the title changed', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bun test - Terminal', t0);
+    tracker.processCapture('c2', '$ clear\n$ ls\nsrc package.json', 'bash - Terminal', t0 + 15_000);
+    const { events } = tracker.processCapture('c3', terminal('Error: x is undefined'), 'bun test - Terminal', t0 + 60_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(true);
+  });
+
+  // Review W6: OCR reads a digit or a letter differently from one capture to
+  // the next.
+  test('OCR jitter in the digits or spacing of the line is not a new error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', 'Error: request failed after 3 tries\n    at run (src/app.ts:12:5)', 'bash - Terminal', t0);
+    const { events } = tracker.processCapture('c2', 'Error:  request  failed after 8 tries\n    at run (src/app.ts:12:5)', 'bash - Terminal', t0 + 45_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(false);
+  });
+
+  test('what changes elsewhere on the screen does not make it a new error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    let fired = 0;
+    for (let n = 0; n < 6; n++) {
+      const screen = `${terminal('Error: x is undefined')}\nspinner ${'|/-\\'[n % 4]} ${n * 15}s elapsed\n${'other line '.repeat(n)}`;
+      const { events } = tracker.processCapture(`c${n}`, screen, 'bash - Terminal', t0 + n * 45_000);
+      fired += events.filter(e => e.type === 'error_detected').length;
+    }
+    expect(fired).toBe(1);
+  });
+
+  test('looking at another window and back is not a new error', () => {
+    const tracker = new ContextTracker(testConfig);
+    const t0 = Date.now();
+    tracker.processCapture('c1', terminal('Error: x is undefined'), 'bash - Terminal', t0);
+    tracker.processCapture('c2', 'Inbox (3) - Mail', 'Inbox - Mail', t0 + 15_000);
+    const { events } = tracker.processCapture('c3', terminal('Error: x is undefined'), 'bash - Terminal', t0 + 60_000);
+    expect(events.some(e => e.type === 'error_detected')).toBe(false);
   });
 });
 

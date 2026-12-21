@@ -124,7 +124,7 @@ export function createDataRooms(host: { scopeId: string; transport: HostTranspor
     const g = useBriefProjection(goalRead), d = useBriefProjection(decisionRead), o = useBriefProjection(opportunityRead), outcome = useBriefProjection(outcomes), rec = useBriefProjection(recommendations);
     const decisionSnapshot = todayDecisionSnapshot(d);
     // The workspace's one count, shared with the sidebar badge and the room. Alone (no workspace around it)
-    // only the document decisions are known, so there is no all-clear. Like the badge, it is hidden while Jarvis cannot be reached.
+    // only the document decisions are known, so there is no all-clear. Like the badge, it is hidden while Pillow cannot be reached.
     const shared = useContext(NeedsYouContext);
     const waiting = shared ? (shared.lost ? 0 : shared.count) : documentDecisionCount(d.data);
     // The Getting started all-clear (#1340) reads the same count, and only once every source is read.

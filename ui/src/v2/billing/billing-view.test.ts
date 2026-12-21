@@ -2,6 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import {
   bannerFor,
   billingRecheckDue,
+  coexistBanner,
+  formatDate,
+  heldLifetime,
+  heldTakeover,
+  knowsStripeBase,
+  lifetimeOnHold,
   billingState,
   billingTabVisible,
   SELF_HOSTED_RECHECK_MS,
@@ -13,14 +19,18 @@ import {
   endsAt,
   formatExpiry,
   formatMoney,
-  isHttpsUrl,
+  invoiceLinksOf,
+  lifetimeView,
+  stripeActionsShown,
   needsAttention,
   nextChargeDate,
   paymentRow,
   planMeta,
   planTitle,
   recurringTotal,
+  type BillingCoexistence,
   type BillingPaymentMethod,
+  type BillingStripeBaseRenewal,
   type BillingSubscription,
   type BillingSummary,
 } from './billing-view.ts';
@@ -87,10 +97,6 @@ describe('classifying GET /api/billing', () => {
     const evil = { ...LINKS, cancel: 'javascript:alert(1)' };
     expect(classifyBillingResponse(200, { ok: true, summary: summary(), links: evil }).kind).toBe('failed');
     expect(classifyBillingResponse(200, { ok: false, links: evil })).toEqual({ kind: 'unavailable', links: null });
-    expect(isHttpsUrl('https://invoice.stripe.com/i/x')).toBe(true);
-    expect(isHttpsUrl('javascript:alert(1)')).toBe(false);
-    expect(isHttpsUrl('http://x')).toBe(false);
-    expect(isHttpsUrl(null)).toBe(false);
   });
 
   test('unavailable keeps the links so the user still has a way to their account', () => {
@@ -223,6 +229,395 @@ describe('the charged card and attention', () => {
   });
 });
 
+describe('a lifetime plan (AppSumo)', () => {
+  const life = (active = true, changePlanUrl: string | null = 'https://appsumo.com/account/products/') =>
+    active ? { active, tier: 2, changePlanUrl } : { active, tier: null, changePlanUrl: null };
+
+  test('Stripe actions show for a Stripe plan, or a lifetime plan with a live Stripe subscription, never otherwise', () => {
+    expect(stripeActionsShown(summary())).toBe(true);
+    // An older daemon sends neither field.
+    expect(stripeActionsShown(summary({ lifetime: undefined, stripeManageable: undefined }))).toBe(true);
+    expect(stripeActionsShown(summary({ lifetime: null, stripeManageable: false }))).toBe(true);
+    expect(stripeActionsShown(summary({ lifetime: life(), stripeManageable: false }))).toBe(false);
+    expect(stripeActionsShown(summary({ lifetime: life() }))).toBe(false);
+    expect(stripeActionsShown(summary({ lifetime: life(false), stripeManageable: false }))).toBe(false);
+    expect(stripeActionsShown(summary({ lifetime: life(), stripeManageable: true }))).toBe(true);
+  });
+
+  test('active: a Lifetime state that never renews, with the AppSumo change-plan page when there is one', () => {
+    const s = summary({ lifetime: life(), stripeManageable: false });
+    expect(lifetimeView(s)).toEqual({
+      active: true,
+      chip: { tone: 'ok', label: 'Lifetime' },
+      changePlanUrl: 'https://appsumo.com/account/products/',
+      note: null,
+      alsoStripe: null,
+      addOns: null,
+      manageStripe: false,
+    });
+    expect(planMeta(s, NOW)).toBe('Lifetime plan from AppSumo · never renews');
+    expect(lifetimeView(summary({ lifetime: life(true, null) }))).toMatchObject({
+      changePlanUrl: null,
+      note: 'Plan changes happen in your AppSumo account.',
+    });
+    // https only, checked here too.
+    expect(lifetimeView(summary({ lifetime: life(true, 'http://appsumo.com/x') }))).toMatchObject({
+      changePlanUrl: null,
+      note: 'Plan changes happen in your AppSumo account.',
+    });
+    expect(lifetimeView(summary({ lifetime: life(true, 'javascript:alert(1)') }))?.changePlanUrl).toBeNull();
+    expect(lifetimeView(summary())).toBeNull();
+  });
+
+  test('ended: says so, and offers nothing to change', () => {
+    const s = summary({ subscription: sub({ status: 'canceled', currentPeriodEnd: null }), lifetime: life(false) });
+    expect(lifetimeView(s)).toEqual({
+      active: false,
+      chip: { tone: 'neutral', label: 'Ended' },
+      changePlanUrl: null,
+      note: null,
+      alsoStripe: null,
+      addOns: null,
+      manageStripe: false,
+    });
+    expect(planMeta(s, NOW)).toBe('Lifetime plan ended');
+  });
+
+  test('with a live Stripe subscription too, from a control plane that predates stripeBase: the lifetime card stays, plus the line about the Stripe one', () => {
+    const v = lifetimeView(summary({ lifetime: life(), stripeManageable: true }))!;
+    expect(v.chip.label).toBe('Lifetime');
+    expect(v.alsoStripe).toBe(
+      "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both.",
+    );
+    expect(v.manageStripe).toBe(true);
+    expect(v.addOns).toBeNull();
+    // stripeBase null reads the same as absent.
+    expect(lifetimeView(summary({ lifetime: life(), stripeManageable: true, stripeBase: null }))!.alsoStripe).toBe(v.alsoStripe);
+  });
+
+  test('no renewal, no next charge, no card worry, no Stripe banner', () => {
+    const s = summary({
+      lifetime: life(),
+      paymentMethods: [],
+      upcomingInvoice: { amountDueCents: 999, currency: 'usd', date: '2026-10-01T00:00:00.000Z' },
+    });
+    expect(nextChargeDate(s)).toBeNull();
+    expect(needsAttention(s)).toBe(false);
+    expect(planMeta(s, NOW)).not.toContain('Renews');
+    expect(bannerFor({ ...s, subscription: sub({ status: 'past_due' }) }, NOW)).toBeNull();
+    // A live Stripe subscription next to it keeps its banner.
+    expect(bannerFor({ ...s, stripeManageable: true, subscription: sub({ status: 'past_due' }) }, NOW)?.action.link).toBe(
+      'paymentMethod',
+    );
+  });
+});
+
+describe('a lifetime plan beside Stripe (coexistence)', () => {
+  const life = { active: true, tier: 2, changePlanUrl: 'https://appsumo.com/account/products/' };
+  const basePlan = { key: 'base', name: 'Base', quantity: 1, prices: [{ interval: 'month', unitAmount: 999, currency: 'usd' }] };
+  const renewal = (over: Partial<BillingStripeBaseRenewal> = {}): BillingStripeBaseRenewal => ({
+    status: 'active',
+    renews: true,
+    cancelAtPeriodEnd: false,
+    cancelAt: null,
+    currentPeriodEnd: '2026-10-01T00:00:00.000Z',
+    endsAt: null,
+    base: basePlan,
+    addOns: [],
+    addOnsAlsoEnd: false,
+    ...over,
+  });
+  const coexist = (over: Partial<BillingCoexistence> = {}): BillingCoexistence => ({
+    base: 'stripe',
+    lifetime: { tier: 2, state: 'on_hold' },
+    stripeBaseRenewal: renewal(),
+    stripeAddOns: false,
+    stranded: false,
+    ...over,
+  });
+  const ENDS = '2026-10-01T00:00:00.000Z';
+  const GRACE = '2026-09-20T00:00:00.000Z';
+  /** A Stripe base in use, the lifetime plan on hold: `lifetime` is null (it describes the plan in use). */
+  const doubleBase = (over: Partial<BillingCoexistence> = {}, sOver: Partial<BillingSummary> = {}) =>
+    summary({ lifetime: null, stripeManageable: true, stripeBase: true, coexistence: coexist(over), ...sOver });
+  /** The base set to end at the period end (what hosting sends after Stop renewal). */
+  const ending = (rOver: Partial<BillingStripeBaseRenewal> = {}, over: Partial<BillingCoexistence> = {}) =>
+    doubleBase(
+      { stripeBaseRenewal: renewal({ renews: false, cancelAtPeriodEnd: true, endsAt: ENDS, ...rOver }), ...over },
+      { subscription: sub({ cancelAtPeriodEnd: true }) },
+    );
+  /** The Stripe base's payment failed, within grace: live, so still the base, retried by Stripe. */
+  const pastDue = (rOver: Partial<BillingStripeBaseRenewal> = {}) =>
+    doubleBase(
+      { stripeBaseRenewal: renewal({ status: 'past_due', renews: false, ...rOver }) },
+      { subscription: sub({ status: 'past_due', graceUntil: GRACE }) },
+    );
+  /** The lifetime plan in use, Stripe add-ons stacked on it; the summary's preview is their renewal. */
+  const lifetimeAddOns = (sOver: Partial<BillingSummary> = {}) =>
+    summary({
+      subscription: sub({ currentPeriodStart: null, currentPeriodEnd: null }),
+      lifetime: life,
+      stripeManageable: true,
+      stripeBase: false,
+      coexistence: coexist({ base: 'lifetime', lifetime: { tier: 2, state: 'in_use' }, stripeBaseRenewal: null, stripeAddOns: true }),
+      ...sOver,
+    });
+
+  test('lifetime only, from a current control plane: no line, no Stripe action, no banner', () => {
+    const s = summary({
+      lifetime: life,
+      stripeManageable: false,
+      stripeBase: false,
+      coexistence: coexist({ base: 'lifetime', lifetime: { tier: 2, state: 'in_use' }, stripeBaseRenewal: null }),
+      upcomingInvoice: { amountDueCents: 999, currency: 'usd', date: ENDS },
+    });
+    expect(lifetimeView(s)).toMatchObject({ alsoStripe: null, addOns: null, manageStripe: false });
+    expect(coexistBanner(s, NOW)).toBeNull();
+    expect(heldLifetime(s)).toBeNull();
+    expect(lifetimeOnHold(s)).toBe(false);
+    expect(stripeActionsShown(s)).toBe(false);
+    // A preview with no Stripe add-ons is nothing this plan is charged.
+    expect(nextChargeDate(s)).toBeNull();
+  });
+
+  test('lifetime + Stripe add-ons only: the lifetime card, the add-ons line and Manage Stripe subscription, NO warning', () => {
+    const s = lifetimeAddOns();
+    const v = lifetimeView(s)!;
+    expect(v.chip.label).toBe('Lifetime');
+    expect(v.alsoStripe).toBeNull();
+    // No preview, no interval known: no cadence is claimed.
+    expect(v.addOns).toBe('Plus add-ons, billed through Stripe.');
+    expect(v.manageStripe).toBe(true);
+    expect(coexistBanner(s, NOW)).toBeNull();
+    expect(heldLifetime(s)).toBeNull();
+    // Update card and the portal stay: Stripe bills those add-ons.
+    expect(stripeActionsShown(s)).toBe(true);
+    expect(planMeta(s, NOW)).toBe('Lifetime plan from AppSumo · never renews');
+  });
+
+  test("lifetime + Stripe add-ons: the add-ons' next charge from the preview, and its card-expiry warning", () => {
+    const next = { amountDueCents: 1500, currency: 'usd', date: ENDS };
+    const s = lifetimeAddOns({ upcomingInvoice: next, paymentMethods: [card({ expMonth: 12, expYear: 2027 })] });
+    expect(lifetimeView(s)!.addOns).toBe(
+      `Plus add-ons billed through Stripe · next charge **${formatMoney(1500, 'usd')}** on **${formatDate(ENDS)}**`,
+    );
+    expect(nextChargeDate(s)).toBe(ENDS);
+    expect(needsAttention(s)).toBe(false);
+    // The charged card runs out before the add-ons renew.
+    expect(needsAttention({ ...s, paymentMethods: [card({ expMonth: 8, expYear: 2026 })] })).toBe(true);
+    // An undated preview keeps the plain line.
+    expect(lifetimeView({ ...s, upcomingInvoice: { ...next, date: null } })!.addOns).toBe('Plus add-ons, billed through Stripe.');
+  });
+
+  test('a Stripe base Stripe still retries past its grace (stripeBase false, no add-ons): a warning and the portal', () => {
+    const s = lifetimeAddOns({
+      coexistence: coexist({ base: 'lifetime', lifetime: { tier: 2, state: 'in_use' }, stripeBaseRenewal: null, stripeAddOns: false }),
+    });
+    expect(lifetimeView(s)).toMatchObject({
+      alsoStripe: "Stripe is still trying to charge you for a subscription. Cancel it if you don't need it.",
+      addOns: null,
+      manageStripe: true,
+    });
+    expect(coexistBanner(s, NOW)).toBeNull();
+  });
+
+  test('defensive: a lifetime card beside stripeBase with coexistence.lifetime (hosting never sends both) keeps the paying-twice line', () => {
+    const both = summary({ lifetime: life, stripeManageable: true, stripeBase: true, coexistence: coexist() });
+    expect(lifetimeView(both)).toMatchObject({
+      alsoStripe: "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both.",
+      manageStripe: true,
+    });
+    expect(lifetimeView({ ...both, coexistence: coexist({ lifetime: null }) })!.alsoStripe).not.toContain('billed for both');
+  });
+
+  test('Stripe base renewing, lifetime on hold: amber, names the plan and the tier, opens the billing page', () => {
+    const s = doubleBase();
+    expect(lifetimeOnHold(s)).toBe(true);
+    expect(coexistBanner(s, NOW)).toEqual({
+      tone: 'warn',
+      message:
+        "You're paying for **Base**, so your lifetime Tier 2 plan is on hold. To use the lifetime plan instead, stop the renewal of Base; the lifetime plan takes over when the current period ends.",
+      actions: [{ label: 'Manage renewal', link: 'page' }],
+    });
+    // The Stripe plan's own card and actions stay as they are.
+    expect(lifetimeView(s)).toBeNull();
+    expect(stripeActionsShown(s)).toBe(true);
+    expect(planMeta(s, NOW)).toContain('Renews');
+    expect(bannerFor(s, NOW)).toBeNull();
+  });
+
+  test('amber names add-ons that end with the base when addOnsAlsoEnd, and only then', () => {
+    const one = coexistBanner(doubleBase({ stripeBaseRenewal: renewal({ addOns: [{ key: 't', name: 'Tokens' }], addOnsAlsoEnd: true }) }), NOW)!;
+    expect(one.message).toEndWith(' Stopping it also ends the add-ons on the same Stripe subscription (Tokens).');
+    const three = coexistBanner(
+      doubleBase({
+        stripeBaseRenewal: renewal({
+          addOns: [{ key: 'd', name: 'Disk' }, { key: 's', name: 'Seats' }, { key: 't', name: 'Tokens' }],
+          addOnsAlsoEnd: true,
+        }),
+      }),
+      NOW,
+    )!;
+    expect(three.message).toContain('(Disk, Seats and Tokens)');
+    const keep = coexistBanner(doubleBase({ stripeBaseRenewal: renewal({ addOns: [{ key: 't', name: 'Tokens' }], addOnsAlsoEnd: false }) }), NOW)!;
+    expect(keep.message).not.toContain('Tokens');
+  });
+
+  test('amber without a tier, a base name or the renewal part still warns, in plain words', () => {
+    expect(coexistBanner(doubleBase({ lifetime: { tier: null, state: 'on_hold' }, stripeBaseRenewal: renewal({ base: null }) }), NOW)!.message).toBe(
+      "You're paying for **your Stripe plan**, so your lifetime plan is on hold. To use the lifetime plan instead, stop the renewal of your Stripe plan; the lifetime plan takes over when the current period ends.",
+    );
+    expect(coexistBanner(doubleBase({ stripeBaseRenewal: null }), NOW)!.tone).toBe('warn');
+  });
+
+  test('Stripe base set to end: neutral, the lifetime plan takes over on its date, no action, and the card agrees', () => {
+    const s = ending();
+    expect(coexistBanner(s, NOW)).toEqual({
+      tone: 'neutral',
+      message: `Your lifetime Tier 2 plan takes over on **${formatDate(ENDS)}**.`,
+      actions: [],
+    });
+    // The card no longer says "you keep everything until then": nothing is lost.
+    expect(planMeta(s, NOW)).toBe(`Ends **${formatDate(ENDS)}** · your lifetime plan takes over then`);
+    // The shell banner does not announce a loss of access that will not happen.
+    expect(bannerFor(s, NOW)).toBeNull();
+    // A plain Stripe cancel still gets both as before.
+    const plain = { ...s, coexistence: null, stripeBase: false };
+    expect(bannerFor(plain, NOW)?.message).toContain('canceled');
+    expect(planMeta(plain, NOW)).toContain('you keep everything until then');
+  });
+
+  test('neutral also for a cancel set for a date (cancelAt), and names add-ons ending then without a pronoun', () => {
+    expect(coexistBanner(ending({ cancelAtPeriodEnd: false, cancelAt: ENDS }), NOW)!.tone).toBe('neutral');
+    expect(coexistBanner(ending({ addOns: [{ key: 't', name: 'Tokens' }], addOnsAlsoEnd: true }), NOW)!.message).toBe(
+      `Your lifetime Tier 2 plan takes over on **${formatDate(ENDS)}**. The add-ons on the same Stripe subscription (Tokens) end then too.`,
+    );
+    // No end date on the wire: the subscription's own end, the date the card shows.
+    expect(coexistBanner(ending({ endsAt: null }), NOW)!.message).toBe(`Your lifetime Tier 2 plan takes over on **${formatDate(ENDS)}**.`);
+    expect(coexistBanner(ending({ endsAt: '2026-09-01T00:00:00.000Z' }), NOW)!.message).toBe(
+      'Your lifetime Tier 2 plan takes over when **Base** ends.',
+    );
+    // No date anywhere: the plan is named instead.
+    const undated = (rOver: Partial<BillingStripeBaseRenewal>) =>
+      coexistBanner({ ...ending(rOver), subscription: sub({ cancelAtPeriodEnd: true, currentPeriodEnd: null }) }, NOW)!.message;
+    expect(undated({ endsAt: null })).toBe('Your lifetime Tier 2 plan takes over when **Base** ends.');
+    // A nameless base, add-ons ending: nothing points back at the lifetime plan.
+    expect(undated({ base: null, endsAt: null, addOns: [{ key: 't', name: 'Tokens' }], addOnsAlsoEnd: true })).toBe(
+      'Your lifetime Tier 2 plan takes over when **your Stripe plan** ends. The add-ons on the same Stripe subscription (Tokens) end then too.',
+    );
+  });
+
+  test('past_due Stripe base beside a lifetime plan on hold: amber, a failed payment, both ways out, and nothing says Pillow stops', () => {
+    const s = pastDue({ addOns: [{ key: 't', name: 'Tokens' }], addOnsAlsoEnd: true });
+    expect(coexistBanner(s, NOW)).toEqual({
+      tone: 'warn',
+      message:
+        `**A payment for Base failed.** Your lifetime Tier 2 plan is on hold; if the payment stays unpaid, it takes over when the grace period ends on ${formatDate(GRACE)}. ` +
+        "Update your card to keep Base, or stop its renewal if you don't need it. Stopping it also ends the add-ons on the same Stripe subscription (Tokens).",
+      actions: [
+        { label: 'Update card', link: 'paymentMethod' },
+        { label: 'Manage renewal', link: 'page' },
+      ],
+    });
+    // Not "set to end": nothing is scheduled, and Stripe keeps retrying.
+    expect(coexistBanner(s, NOW)!.message).not.toContain('takes over on');
+    const top = bannerFor(s, NOW)!;
+    expect(top.tone).toBe('warn');
+    expect(top.message).not.toContain('Pillow');
+    expect(top.message).toContain('your lifetime plan takes over');
+    expect(top.action.link).toBe('paymentMethod');
+    expect(planMeta(s, NOW)).toBe(`Payment failed · your lifetime plan takes over if it stays unpaid after **${formatDate(GRACE)}**`);
+    // Grace gone or unknown: no date, still no claim that Pillow stops.
+    const noGrace = { ...s, subscription: sub({ status: 'past_due', graceUntil: null }) };
+    expect(coexistBanner(noGrace, NOW)!.message).toContain('when the grace period ends. ');
+    expect(planMeta(noGrace, NOW)).toBe('Payment failed · your lifetime plan takes over if it stays unpaid');
+    expect(bannerFor(noGrace, NOW)!.message).not.toContain('Pillow');
+    // A plain past_due Stripe plan keeps its copy.
+    const plain = { ...s, coexistence: null, stripeBase: false };
+    expect(bannerFor(plain, NOW)!.message).toContain('to keep Pillow running');
+  });
+
+  test('past_due with its renewal already stopped: one message everywhere, the lifetime plan takes over on the date', () => {
+    const s = doubleBase(
+      { stripeBaseRenewal: renewal({ status: 'past_due', renews: false, cancelAtPeriodEnd: true, endsAt: ENDS }) },
+      { subscription: sub({ status: 'past_due', cancelAtPeriodEnd: true, graceUntil: GRACE }) },
+    );
+    expect(coexistBanner(s, NOW)!.tone).toBe('neutral');
+    expect(coexistBanner(s, NOW)!.message).toBe(`Your lifetime Tier 2 plan takes over on **${formatDate(ENDS)}**.`);
+    // No "update it to keep that plan" beside a plan the user stopped.
+    expect(bannerFor(s, NOW)).toBeNull();
+    expect(planMeta(s, NOW)).toBe(`Payment failed · ends **${formatDate(ENDS)}** · your lifetime plan takes over then`);
+    expect(heldTakeover(s)).toEqual({ at: ENDS });
+  });
+
+  test('an unreadable renewal part on a canceling subscription falls back to the subscription: neutral, like the card', () => {
+    const s = doubleBase({ stripeBaseRenewal: null }, { subscription: sub({ cancelAtPeriodEnd: true }) });
+    expect(heldTakeover(s)).toEqual({ at: ENDS });
+    expect(coexistBanner(s, NOW)).toEqual({
+      tone: 'neutral',
+      message: `Your lifetime Tier 2 plan takes over on **${formatDate(ENDS)}**.`,
+      actions: [],
+    });
+    expect(planMeta(s, NOW)).toBe(`Ends **${formatDate(ENDS)}** · your lifetime plan takes over then`);
+    // A cancel set for a date, read from the subscription.
+    const at = '2026-09-25T00:00:00.000Z';
+    expect(heldTakeover(doubleBase({ stripeBaseRenewal: null }, { subscription: sub({ cancelAt: at }) }))).toEqual({ at });
+    // Unreadable and renewing: still amber.
+    expect(coexistBanner(doubleBase({ stripeBaseRenewal: null }), NOW)!.tone).toBe('warn');
+  });
+
+  test('stripeBase false with coexistence unreadable: no "still trying to charge you" line', () => {
+    const s = lifetimeAddOns({ coexistence: null });
+    expect(lifetimeView(s)).toMatchObject({ alsoStripe: null, addOns: null, manageStripe: true });
+  });
+
+  test('stranded add-ons: red, a hosting plan is needed, opens the billing page', () => {
+    const s = summary({
+      lifetime: null,
+      stripeManageable: true,
+      stripeBase: false,
+      coexistence: coexist({ base: 'none', lifetime: null, stripeBaseRenewal: null, stripeAddOns: true, stranded: true }),
+    });
+    expect(coexistBanner(s, NOW)).toEqual({
+      tone: 'danger',
+      message: "**Your add-ons need a hosting plan.** Add one on your account's billing page to bring Pillow back.",
+      actions: [{ label: 'Add a hosting plan', link: 'page' }],
+    });
+  });
+
+  test('a lifetime plan on hold stays visible even though `lifetime` is null, in a short line', () => {
+    expect(heldLifetime(doubleBase())).toBe('Lifetime Tier 2 plan from AppSumo: on hold.');
+    expect(heldLifetime(doubleBase({ lifetime: { tier: null, state: 'on_hold' } }))).toBe('Lifetime plan from AppSumo: on hold.');
+    expect(heldLifetime(doubleBase({ lifetime: { tier: 2, state: 'in_use' } }))).toBeNull();
+    expect(heldLifetime(lifetimeAddOns())).toBeNull();
+  });
+
+  test('Stripe only, from a current control plane: nothing new', () => {
+    const s = summary({ lifetime: null, stripeManageable: true, stripeBase: true, coexistence: coexist({ lifetime: null }) });
+    expect(coexistBanner(s, NOW)).toBeNull();
+    expect(heldLifetime(s)).toBeNull();
+    expect(lifetimeView(s)).toBeNull();
+    expect(stripeActionsShown(s)).toBe(true);
+  });
+
+  test("an older control plane (no stripeBase, no coexistence): today's behaviour exactly", () => {
+    const old = summary({ lifetime: life, stripeManageable: true, upcomingInvoice: { amountDueCents: 1, currency: 'usd', date: ENDS } });
+    expect(knowsStripeBase(old)).toBe(false);
+    expect(lifetimeView(old)).toMatchObject({
+      alsoStripe: "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both.",
+      addOns: null,
+      manageStripe: true,
+    });
+    expect(nextChargeDate(old)).toBeNull();
+    expect(lifetimeView(summary({ lifetime: life, stripeManageable: false }))).toMatchObject({ alsoStripe: null, manageStripe: false });
+    expect(coexistBanner(old, NOW)).toBeNull();
+    expect(heldLifetime(old)).toBeNull();
+    expect(coexistBanner(summary(), NOW)).toBeNull();
+    // Coexistence without stripeBase (a half-read summary) never invents a double base.
+    expect(coexistBanner(summary({ coexistence: coexist() }), NOW)).toBeNull();
+  });
+});
+
 describe('money and cards', () => {
   test('money is formatted in the processor currency and its own exponent; an unknown code does not throw', () => {
     expect(formatMoney(999, 'usd')).toContain('9.99');
@@ -271,6 +666,21 @@ describe('money and cards', () => {
     expect(refund.refund).toBe(true);
     expect(refund.label).toBe('Refund');
     expect(refund.tax).toBeNull();
+  });
+
+  test('Invoice and PDF open the deep links, for every payment that has them, and never for a refund', () => {
+    const links = { hosted: 'https://app.example/billing?invoice=1&kind=hosted', pdf: 'https://app.example/billing?invoice=1&kind=pdf' };
+    const p = { id: '1', amountCents: 833, taxCents: 166, currency: 'usd', paidAt: '2026-09-01T00:00:00.000Z', invoiceNumber: 'AB-1', invoiceUrl: null, invoicePdfUrl: null, invoiceLinks: links };
+    expect(invoiceLinksOf(p)).toEqual(links);
+    // The stored Stripe links are never what opens, even when they are there.
+    expect(invoiceLinksOf({ ...p, invoiceUrl: 'https://invoice.stripe.com/i/x', invoicePdfUrl: 'https://pay.stripe.com/x' })).toEqual(links);
+    expect(invoiceLinksOf({ ...p, invoiceUrl: 'https://invoice.stripe.com/i/x', invoiceLinks: null })).toBeNull();
+    // An older daemon sends no deep links.
+    const { invoiceLinks: _l, ...older } = p;
+    expect(invoiceLinksOf(older)).toBeNull();
+    expect(invoiceLinksOf({ ...p, amountCents: -833, taxCents: -166 })).toBeNull();
+    expect(invoiceLinksOf({ ...p, invoiceLinks: { ...links, pdf: 'javascript:alert(1)' } })).toBeNull();
+    expect(invoiceLinksOf({ ...p, invoiceLinks: { ...links, hosted: 7 as unknown as string } })).toBeNull();
   });
 
   test('bold markers split into segments', () => {

@@ -46,7 +46,7 @@ type PebbleSpec struct {
 	//
 	// There is NO default here: the sidecar registers exactly what it is given
 	// and empty means "no global hotkey". The default lives on the daemon side
-	// (PEBBLE_DEFAULT_SUMMON_HOTKEY in src/config/pebble-hotkeys.ts, overridable
+	// (PEBBLE_DEFAULT_SUMMON_HOTKEY in src/config/pebble-hotkeys.ts, removed from the brain 8 Dec 2026, overridable
 	// via `pebble.summon_hotkey` in config.yaml), because that is where the
 	// user's config is read. Naming a default in this comment was wrong even
 	// before #563 moved it.

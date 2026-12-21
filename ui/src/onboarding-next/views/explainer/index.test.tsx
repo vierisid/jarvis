@@ -60,7 +60,7 @@ describe("ON-U-02 optional explainer", () => {
     await mount();
     expect(host.querySelector("ol")?.getAttribute("aria-label")).toBe("From repetition to your goal");
     expect(Array.from(host.querySelectorAll("li h2")).map(el => el.textContent)).toEqual([
-      "Jarvis notices", "A workflow takes shape", "Your goal moves forward",
+      "Pillow notices", "A workflow takes shape", "Your goal moves forward",
     ]);
     expect(host.textContent).toContain("With Awareness on");
     expect(host.textContent).toContain("Describe it in Workflows.");
@@ -72,7 +72,7 @@ describe("ON-U-02 optional explainer", () => {
     const text = [explainerCopy.description, ...explainerCopy.steps.flatMap(s => [s.title, s.description])].join(" ");
     expect(explainerCopy.description).toContain("Nothing runs until you say yes");
     // Prepared opportunities draft before asking, so the "on" copy must not promise nothing is drafted or built first.
-    expect(text).not.toMatch(/nothing is (?:built|drafted)|say yes and Jarvis drafts/i);
+    expect(text).not.toMatch(/nothing is (?:built|drafted)|say yes and Pillow drafts/i);
     expect(text).toMatch(/for you to review/);
     // Research/reading contexts are excluded by the routine classifier, so they cannot be the example.
     expect(text).not.toMatch(/\b(?:research|reading)\b/i);
@@ -83,11 +83,11 @@ describe("ON-U-02 optional explainer", () => {
     expect(host.textContent).toContain("looks for multi-step routines you repeat on screen and asks whether to turn one into a workflow");
     expect(host.textContent).not.toContain("JARVIS_BRIEF_PREPARED_OPPORTUNITIES");
   });
-  test.each(["off", "self", undefined] as const)("with suggestions %p, does not promise Jarvis will ask to turn routines into workflows", async suggestions => {
+  test.each(["off", "self", undefined] as const)("with suggestions %p, does not promise Pillow will ask to turn routines into workflows", async suggestions => {
     await mount({ suggestions });
-    expect(host.textContent).not.toMatch(/asks whether to turn|looks for multi-step routines|Jarvis notices/);
-    expect(host.textContent).toContain("Describe a recurring job in Workflows and Jarvis builds it with you.");
-    expect(host.textContent).toContain("Prepared opportunities are off on this Jarvis");
+    expect(host.textContent).not.toMatch(/asks whether to turn|looks for multi-step routines|Pillow notices/);
+    expect(host.textContent).toContain("Describe a recurring job in Workflows and Pillow builds it with you.");
+    expect(host.textContent).toContain("Prepared opportunities are off on this Pillow");
     // With Awareness on, a routine question can still arrive, so the copy must not say suggestions are off.
     expect(host.textContent).not.toMatch(/suggestions are off/i);
     expect(Array.from(host.querySelectorAll("li h2")).map(el => el.textContent)).toEqual(["You describe the job", "A workflow takes shape", "Your goal moves forward"]);
@@ -96,7 +96,7 @@ describe("ON-U-02 optional explainer", () => {
   });
   test("names the operator setting only on a self-hosted install", async () => {
     await mount({ suggestions: "self" });
-    expect(host.querySelector(".on-explainer__hint")?.textContent).toBe("To turn them on, set JARVIS_BRIEF_PREPARED_OPPORTUNITIES=1 and restart Jarvis.");
+    expect(host.querySelector(".on-explainer__hint")?.textContent).toBe("To turn them on, set JARVIS_BRIEF_PREPARED_OPPORTUNITIES=1 and restart Pillow.");
     await mount({ suggestions: "off" });
     expect(host.querySelector(".on-explainer__hint")).toBeNull();
     expect(host.textContent).not.toContain("JARVIS_BRIEF_PREPARED_OPPORTUNITIES");

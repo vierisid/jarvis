@@ -117,6 +117,20 @@ test('screenshot requires explicit confirmation and available capability; retry 
   await expect(f.provider.capture(f.a, 'screen', 'different-device', true)).rejects.toThrow('identity');
 });
 
+test('the person\'s own screenshot is theirs, not the agent\'s: it asks the desktop app past the never-watch list (review4b F7)', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const sidecar = {
+    getSidecar: () => ({ connected: true, capabilities: ['screenshot'], unavailable_capabilities: [] }),
+    async dispatchRPC(_id: string, _method: string, params: Record<string, unknown>) {
+      sent.push(params);
+      return { _binary: { data: fixturePng().toString('base64'), mime_type: 'image/png' } };
+    },
+  } as unknown as Pick<SidecarManager, 'getSidecar' | 'dispatchRPC'>;
+  const f = fixture(sidecar);
+  await f.provider.capture(f.a, 'mine', 'device', true);
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.person_asked).toBe(true);
+});
 
 test('a mixed invalid batch rolls back the earlier bindings and all canonical message writes', async () => {
   const f = fixture(); await f.upload('first');

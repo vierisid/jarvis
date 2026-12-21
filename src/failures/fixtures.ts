@@ -91,7 +91,7 @@ export const DIAGNOSIS_FIXTURES: DiagnosisFixture[] = [
     subject: step, expect: { category: 'cancelled', effect: 'none', next: ['run_again_when_resumed', 'open_details'] } },
   // Waiting does not lift these two, so they are not told to wait for a limit to reset.
   { name: 'content policy: the hosted platform blocked the request',
-    evidence: { source: 'provider', code: 'content_policy', message: 'blocked by the Usejarvis AI content policy' },
+    evidence: { source: 'provider', code: 'content_policy', message: 'blocked by the Pillow AI content policy' },
     subject: chat, expect: { category: 'provider_limit', effect: 'none', next: ['change_request', 'open_details'] } },
   { name: 'restricted: hosted AI is restricted on this account, from a workflow step',
     evidence: { source: 'provider', code: 'restricted', message: 'restricted for a usage-policy violation' },
