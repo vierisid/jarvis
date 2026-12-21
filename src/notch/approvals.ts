@@ -48,7 +48,7 @@ import { approvalIntentParts, boundedApprovalLabel, toastColumns, toastLookAlike
 import { approvalDashboardOnly, approvalIntentFromContext, approvalNeedsClick, executionState } from '../authority/approval.ts';
 import type { ApprovalRequest } from '../authority/approval.ts';
 import { approvalIsWatched } from '../authority/approval-provenance.ts';
-import { ownerWordAskedAboutSend, ownerWordAskedAfterOutside, ownerWordGuardsLowered } from '../authority/owner-word.ts';
+import { ownerWordAskedAboutSend, ownerWordAskedAfterOutside, ownerWordGuardsLowered, ownerWordLineOf } from '../authority/owner-word.ts';
 import type { ApprovalDecisionOutcome } from '../daemon/approval-decision.ts';
 import { impactFromCategory } from '../roles/authority.ts';
 import { notchAskedHow, type NotchActions } from './actions.ts';
@@ -207,6 +207,9 @@ export function notchApprovalExact(request: ApprovalRequest): string[] {
   } catch { /* arguments that are not an object are shown as they are */
     lines.push(request.tool_arguments);
   }
+  // A key or typed text that sends a line into a terminal: the line it runs, which its arguments (often a bare Enter) do not show.
+  const line = ownerWordLineOf(request.reason ?? '');
+  if (line !== null) lines.push(`runs in the terminal: ${line}`);
   return lines;
 }
 

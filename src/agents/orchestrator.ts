@@ -16,7 +16,7 @@ import { markUntrustedToolResult, markUntrustedToolBlocks, markUntrustedToolFail
 import { ActionOutcomeError } from '../actions/action-outcome.ts';
 import { taintProfile, mergeProfiles, TAINT_PROFILE_LABEL, type TaintGating } from '../authority/taint-gating.ts';
 import { appOpenNeedsNoApproval } from '../authority/app-open.ts';
-import { OWNER_WORD_REASON, noteTurnLoop, ownerWord, ownerWordAsks, withOutsideContent } from '../authority/owner-word.ts';
+import { OWNER_WORD_REASON, noteTurnLoop, ownerWord, ownerWordAsks, ownerWordLineOf, withOutsideContent } from '../authority/owner-word.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { RealtimeTaint } from './realtime-taint.ts';
 import type { TurnTaintLink } from './turn-taint-carry.ts';
@@ -2229,7 +2229,8 @@ export class AgentOrchestrator {
       // the owner's words did not ask for after outside content was read:
       // those say so, also where the ordinary rules would have asked anyway.
       const asks = ownerWordAsks(word, { toolName: toolCall.name, params: toolCall.arguments });
-      if (asks && decision.allowed && (!decision.requiresApproval || word !== 'ask')) {
+      // (A delete keeps the ordinary rules' reason where they ask anyway, unless it names the line typed into a terminal.)
+      if (asks && decision.allowed && (!decision.requiresApproval || word !== 'ask' || ownerWordLineOf(asks) !== null)) {
         decision = { ...decision, requiresApproval: true, reason: `${toolCall.name}: ${asks}` };
       }
 

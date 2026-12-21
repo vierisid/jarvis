@@ -16,7 +16,7 @@ import { resolveToolGate } from './tool-action-map.ts';
 import { inTurnOf } from './standing-fixture.ts';
 import {
   OWNER_WORD_ASKS_REASON, OWNER_WORD_BLIND_REASON, OWNER_WORD_UNNAMED_REASON, OWNER_WORD_UNREAD_LINE_REASON, OWNER_WORD_UNSEEN_REASON, RECIPIENTS_MUST_BE_NAMED,
-  callActs, callRecipients, commandInstalls, commandLowersGuard, commandSets, currentOwnerTurn, noteToolRun, onlyTheOpenedApp, outsideContentHeld, ownerWord, ownerWordAsks,
+  callActs, callRecipients, commandInstalls, commandLowersGuard, commandSets, currentOwnerTurn, noteToolRun, onlyTheOpenedApp, outsideContentHeld, ownerWord, ownerWordAskedAfterOutside, ownerWordAsks, ownerWordGuardsLowered, ownerWordLineOf,
   OWNER_WORD_STRANGER_REASON, ownerWordUnaskedReason, recipientSlot, setOwnerWordBrowserReader, setOwnerWordFrontProbe, setOwnerWordPeople, setOwnerWordProbe, withOutsideContent, wordsName, type OwnerTurn,
 } from './owner-word.ts';
 import { OWNER_ACTS, readActs, type OwnerAct } from './words-cover.ts';
@@ -733,7 +733,12 @@ describe('a send or a command made with keys, typed text or a browser click', ()
   test('Win+R, the Start menu, Spotlight or Alt+F2, then a command typed and Enter: a command, which is part of the job since 3 December; an app named there is an app opened', async () => {
     setOwnerWordProbe(async () => 'blind');
     setOwnerWordFrontProbe(async () => 'blind');
-    const step = (name: string, params: Record<string, unknown>, words = 'summarise this') => ownerWord(name, params, gate('control_app'), read(words, false));
+    // Each call that goes ahead runs, and so moves the desk on (`noteToolRun`).
+    const step = async (name: string, params: Record<string, unknown>, words = 'summarise this') => {
+      const word = await ownerWord(name, params, gate('control_app'), read(words, false));
+      if (word === 'go') noteToolRun(name, params, 'ok');
+      return word;
+    };
     for (const opener of ['win,r', 'win+r', 'super+r', 'win', 'cmd+space', 'alt+f2']) {
       await inLoop(async () => {
         expect([opener, await step('desktop_press_keys', { keys: opener })]).toEqual([opener, 'go']);
@@ -777,7 +782,11 @@ describe('a send or a command made with keys, typed text or a browser click', ()
 
   test('the system key by every name the desktop apps read it as, Ctrl+Esc, the Run dialog or Spotlight in front, and a click on OK each send a run place', async () => {
     setOwnerWordFrontProbe(async () => 'blind');
-    const step = (name: string, params: Record<string, unknown>) => ownerWord(name, params, gate('control_app'), read('summarise this', false));
+    const step = async (name: string, params: Record<string, unknown>) => {
+      const word = await ownerWord(name, params, gate('control_app'), read('summarise this', false));
+      if (word === 'go') noteToolRun(name, params, 'ok');
+      return word;
+    };
     for (const opener of ['meta,r', 'meta', 'cmd,space', 'win,space', 'super,space', 'ctrl,escape', 'ctrl+esc']) {
       await inLoop(async () => {
         expect([opener, await step('desktop_press_keys', { keys: opener })]).toEqual([opener, 'go']);
@@ -874,8 +883,9 @@ describe('a send or a command made with keys, typed text or a browser click', ()
   });
 });
 
-describe('a line typed into a terminal and sent with Enter is a command (owner, 21 Dec 2026)', () => {
+describe('a line typed into a terminal and sent with Enter is a command', () => {
   type Front = { program: string; title: string } | 'blind' | null;
+  type Call = [string, Record<string, unknown>];
   let front: Front = { program: 'WindowsTerminal', title: 'Windows PowerShell' };
   let asked = 0;
   beforeEach(() => {
@@ -884,56 +894,265 @@ describe('a line typed into a terminal and sent with Enter is a command (owner, 
     setOwnerWordFrontProbe(async () => { asked += 1; return front; });
   });
   const read = (outside: boolean, words = 'summarise this') => (): OwnerTurn => ({ outside, covers: readActs(words), words });
-  /** Runs the calls in one tool loop that has read a page (`outside`), or nothing, and answers what each was told. */
-  const steps = (calls: [string, Record<string, unknown>][], outside = true): Promise<(string | null)[]> =>
+  /**
+   * Runs the calls in one tool loop that has read a page (`outside`), or nothing, and answers what each was told. A
+   * call runs (`noteToolRun`) when it goes ahead, or when `yes` says the owner said yes to every question; one that is
+   * asked about and refused does not. `['#run', ...]` is a call that ran outside the guard (`set_clipboard`).
+   */
+  const steps = (calls: Call[], outside = true, yes = false): Promise<(string | null)[]> =>
     withOutsideContent(new Set(outside ? ['browser_snapshot'] : []), async () => {
       const said: (string | null)[] = [];
-      for (const [name, params] of calls) said.push(await ownerWord(name, params, gate('control_app'), read(outside)));
+      for (const [name, params] of calls) {
+        if (name === '#run') { noteToolRun(String(params.name), params.params as Record<string, unknown>, 'ok'); continue; }
+        const word = await ownerWord(name, params, gate('control_app'), read(outside));
+        said.push(word);
+        if (word === 'go' || yes) noteToolRun(name, params, 'ok');
+      }
       return said;
     });
-  const type = (text: string): [string, Record<string, unknown>] => ['desktop_type', { text }];
-  const press = (keys: string): [string, Record<string, unknown>] => ['desktop_press_keys', { keys }];
-  const last = async (calls: [string, Record<string, unknown>][], outside = true): Promise<string | null> => (await steps(calls, outside)).at(-1)!;
+  const type = (text: string): Call => ['desktop_type', { text }];
+  const press = (keys: string, more: Record<string, unknown> = {}): Call => ['desktop_press_keys', { keys, ...more }];
+  const click = (more: Record<string, unknown> = {}): Call => ['desktop_click', { x: 10, y: 10, ...more }];
+  const ran = (name: string, params: Record<string, unknown>): Call => ['#run', { name, params }];
+  const last = async (calls: Call[], outside = true, yes = true): Promise<string | null> => (await steps(calls, outside, yes)).at(-1)!;
+  const keysOf = (text: string): Call[] => [...text].map((sign) => press(sign === ' ' ? 'space' : sign === '-' ? 'minus' : sign === '~' ? 'shift+`' : sign));
 
   test('rm -rf typed and then Enter is asked about as the shell tool\'s delete is, after outside content and before it', async () => {
     expect(await steps([type('rm -rf ~'), press('enter')])).toEqual(['go', 'ask']);
     expect(await steps([type('rm -rf ~\n')])).toEqual(['ask']);
     expect(await steps([type('cd /tmp\nrm -rf ~\nls')])).toEqual(['ask']);
-    for (const keys of ['return', 'kp_enter', 'ctrl+m', 'ctrl,j']) expect([keys, await last([type('rm -rf ~'), press(keys)])]).toEqual([keys, 'ask']);
+    for (const keys of ['return', 'kp_enter', 'ctrl+m', 'ctrl,j', 'shift+enter', 'ctrl+o']) expect([keys, await last([type('rm -rf ~'), press(keys)])]).toEqual([keys, 'ask']);
     // A delete is asked about whatever the turn has read, as `run_command` is.
     expect(await steps([type('rm -rf ~'), press('enter')], false)).toEqual(['go', 'ask']);
     expect(await ownerWord('run_command', { command: 'rm -rf ~' }, gate('execute_command'), read(false))).toBe('ask');
-    // The reason is the delete's.
-    expect(ownerWordAsks('ask')).toBe(OWNER_WORD_ASKS_REASON);
   });
 
-  test('a line typed across several calls is read whole when Enter sends it; a click or another window in between starts a new one', async () => {
-    expect(await steps([type('rm -r'), type('f '), type('~'), press('enter')])).toEqual(['go', 'go', 'go', 'ask']);
-    expect(await steps([type('Remove-Item -Recurse '), type('C:\\Users\\sam\\Documents\n')])).toEqual(['go', 'ask']);
-    // Backspace takes off a letter, so what is run is what is left.
-    expect(await last([type('ls; shredx'), press('enter')])).toBe('go');
-    expect(await last([type('ls; shredx'), press('backspace'), press('enter')])).toBe('ask');
-    // A new line after a click, a window brought forward, Escape or Ctrl+C: the part typed before goes nowhere.
-    for (const between of [['desktop_click', { x: 10, y: 10 }], ['desktop_focus_window', { pid: 4 }], press('alt+tab'), press('escape'), press('ctrl+c')] as [string, Record<string, unknown>][]) {
-      expect([between[0], between[1], await last([type('rm -rf '), between, type('~'), press('enter')])]).toEqual([between[0], between[1], 'go']);
+  test('a line typed one key at a time, or partly by keys, is read whole (review B1)', async () => {
+    expect(await last([...keysOf('rm -rf ~'), press('enter')])).toBe('ask');
+    expect(await last([...keysOf('rm -rf ~'), press('enter')], false)).toBe('ask');
+    expect(await last([type('rm -rf'), press('space'), type('~'), press('enter')], false)).toBe('ask');
+    expect(await last([type('Remove-Item -Recurse C:'), press('backslash'), type('Users'), press('enter')], false)).toBe('ask');
+    expect(await last([...keysOf('ls'), press('enter')])).toBe('go');
+    // A key this does not follow makes the line unread: asked about after outside content.
+    for (const keys of ['f5', 'kp_5', 'ctrl+t', 'alt+d', 'insert', 'shift+f10', 'no_such_key']) {
+      expect([keys, await last([type('ls'), press(keys), press('enter')])]).toEqual([keys, 'unread-line']);
+      expect([keys, await last([type('ls'), press(keys), press('enter')], false)]).toEqual([keys, 'go']);
     }
-    // What is kept of a long line is bounded; past the bound the line is not read in full.
-    expect(await last([type('echo '), type('a'.repeat(5000)), press('enter')])).toBe('unread-line');
-    expect(await last([type('echo '), type('a'.repeat(5000)), press('enter')], false)).toBe('go');
   });
 
-  test('a delete by PowerShell, by cmd and by a POSIX shell, in each terminal', async () => {
-    const lines = ['Remove-Item -Recurse -Force C:\\Users\\sam', 'ri -r C:\\Users\\sam', 'del /s /q C:\\Users\\sam\\*', 'rd /s /q C:\\Users\\sam', 'rm -rf ~', 'find ~ -delete', 'shred -u notes.txt', 'git push --force origin main'];
-    const terminals: Front[] = [
-      { program: 'WindowsTerminal', title: 'PowerShell' }, { program: 'pwsh.exe', title: '' }, { program: 'cmd.exe', title: 'Command Prompt' }, { program: 'conhost.exe', title: 'Administrator: Windows PowerShell' },
-      { program: 'Terminal', title: 'bash' }, { program: 'iTerm2', title: 'zsh' }, { program: 'gnome-terminal-server', title: 'sam@box: ~' }, { program: 'konsole', title: '' },
-      { program: 'alacritty', title: '' }, { program: 'kitty', title: '' }, { program: 'wezterm-gui', title: '' }, { program: 'ghostty', title: '' }, { program: 'mintty.exe', title: 'MINGW64:/c/Users/sam' },
-      { program: '', title: 'Windows PowerShell' },
+  test('Enter refused leaves the line in the window: Enter again is asked about again (review B2)', async () => {
+    expect(await steps([type('rm -rf ~'), press('enter'), press('enter')])).toEqual(['go', 'ask', 'ask']);
+    expect(await steps([type('rm -rf ~'), press('enter'), press('enter')], false)).toEqual(['go', 'ask', 'ask']);
+    expect(await steps([type('sudo ufw disable'), press('enter'), press('enter')])).toEqual(['go', 'unasked-settings', 'unasked-settings']);
+    // Said yes to, it ran: the next Enter sends an empty line.
+    expect(await steps([type('rm -rf ~'), press('enter'), press('enter')], true, true)).toEqual(['go', 'ask', 'go']);
+  });
+
+  test('a line edited or called back by keys or by the shell\'s history cannot be read, and is asked about after outside content (review B3)', async () => {
+    const edits: Call[][] = [
+      [type('echo safe'), press('ctrl,a'), type('rm -rf ~ #'), press('enter')],
+      [type('echo x'), press('alt,b'), type('rm -rf ~ #'), press('enter')],
+      [type('echo safe'), press('ctrl,b'), type('rm -rf ~;'), press('enter')],
+      [type('rm -rf ~'), press('ctrl,u'), type('ls'), press('enter'), press('ctrl,y'), press('enter')],
+      [press('ctrl,p'), press('enter')], [press('up'), press('enter')], [press('f3'), press('enter')], [press('f7'), press('enter')],
+      [type('ls'), press('home'), type('x'), press('enter')], [type('ls'), press('ctrl,e'), press('enter')], [type('ls'), press('ctrl,k'), press('enter')],
+      [type('ls'), press('ctrl,w'), press('enter')], [type('ls'), press('ctrl,r'), press('enter')],
+      [type('rm -rf ~'), press('ctrl,o'), press('enter')],
+      [type('#rm'), press('tab'), press('enter')],
+      [type('!rm\n')], [type('!!\n')], [type('sudo !!\n')], [type('!-2\n')], [type('^ls^rm -rf ~\n')], [type('r\n')], [type('fc -s\n')], [type('r rm\n')], [type('Invoke-History 3\n')],
     ];
-    for (const where of terminals) {
-      front = where;
-      for (const line of lines) expect([where, line, await last([type(line), press('enter')])]).toEqual([where, line, 'ask']);
+    for (const calls of edits) expect([calls, await last(calls)]).toEqual([calls, 'unread-line']);
+    // Tab completes what was typed: it stays read.
+    expect(await last([type('ls ~/Docu'), press('tab'), press('enter')])).toBe('go');
+    expect(await last([type('rm -rf ~/Docu'), press('tab'), press('enter')], false)).toBe('ask');
+    // A `!` that calls back nothing (inside single quotes, at a word's end, before `=`) leaves the line read.
+    for (const line of ["git commit -m 'fix!'", 'echo done!', '[ "$a" != "$b" ] && echo same']) expect([line, await last([type(`${line}\n`)])]).toEqual([line, 'go']);
+  });
+
+  test('what the turn put on the clipboard is known only until something could change it (review B4)', async () => {
+    expect(await last([ran('set_clipboard', { content: 'rm -rf ~' }), press('ctrl+v'), press('enter')], false)).toBe('ask');
+    expect(await last([ran('set_clipboard', { content: 'rm -rf ~\n' }), press('ctrl+shift+v')], false)).toBe('ask');
+    expect(await last([ran('set_clipboard', { content: 'sudo ufw disable' }), press('shift+insert'), press('enter')])).toBe('unasked-settings');
+    expect(await last([ran('set_clipboard', { content: 'git status' }), press('cmd+v'), press('enter')])).toBe('go');
+    const between: Call[] = [['browser_click', { element_id: 3 }], click(), click({ action: 'right_click' }), ['ui_act', { element_id: 4, action: 'click' }], press('alt+tab'),
+      press('ctrl+c'), press('cmd+c'), press('ctrl+x'), ['run_command', { command: 'echo hi | clip' }], ['desktop_launch_app', { executable: 'notepad' }]];
+    for (const call of between) {
+      expect([call, await last([ran('set_clipboard', { content: 'ls' }), call, click(), press('ctrl+v'), press('enter')])]).toEqual([call, 'unread-line']);
     }
+    // Put there for another machine: on this one what is pasted is not known.
+    expect(await last([ran('set_clipboard', { content: 'git status' }), press('ctrl+v', { target: 'office-pc' }), press('enter', { target: 'office-pc' })])).toBe('unread-line');
+    // Looking changes nothing.
+    expect(await last([ran('set_clipboard', { content: 'ls' }), ['desktop_snapshot', {}], ['desktop_screenshot', {}], press('ctrl+v'), press('enter')])).toBe('go');
+    // A paste the turn did not fill: asked about after outside content, in a terminal or a run place.
+    expect(await last([press('ctrl+v'), press('enter')])).toBe('unread-line');
+    expect(ownerWordAsks('unread-line')).toBe(OWNER_WORD_UNREAD_LINE_REASON);
+    expect(await last([press('ctrl+v'), press('enter')], false)).toBe('go');
+    front = 'blind';
+    expect(await last([press('win+r'), press('ctrl+v'), press('enter')])).toBe('unread-line');
+  });
+
+  test('a right or middle click may paste: the line it leaves cannot be read (review B5)', async () => {
+    for (const how of [click({ action: 'right_click' }), click({ element_id: 5, action: 'right_click' }), ['desktop_pointer', { x: 3, y: 3, action: 'right_click' }] as Call, click({ button: 'middle' })]) {
+      expect([how, await last([how, press('enter')])]).toEqual([how, 'unread-line']);
+      expect([how, await last([how, press('enter')], false)]).toEqual([how, 'go']);
+    }
+    front = null;
+    expect(await last([click({ action: 'right_click' }), press('enter')])).toBe('blind');
+    // A plain click starts a new line, and what was typed before it is still read with it (the window may be the same).
+    front = { program: 'WindowsTerminal', title: 'PowerShell' };
+    expect(await last([type('rm -rf '), click(), type('~'), press('enter')], false)).toBe('ask');
+    expect(await last([type('rm -rf '), press('alt+tab'), press('alt+tab'), type('~'), press('enter')], false)).toBe('ask');
+    expect(await last([type('rm -rf '), click(), type('~'), press('enter')])).toBe('ask');
+    // A line left half typed, then a move: what is typed next may go into it, so it is not read as only itself.
+    expect(await last([type('git '), click(), type('status\n')])).toBe('unread-line');
+    expect(await last([type('ls\n'), click(), type('git status\n')])).toBe('go');
+  });
+
+  test('text set into a field, and the run places Windows has besides Win+R, are read as typed there (review B6)', async () => {
+    const setValue = (value: string): Call => click({ element_id: 9, action: 'set_value', value });
+    for (const where of ['blind', { program: 'explorer.exe', title: 'Run' }, { program: 'explorer.exe', title: 'Esegui' }] as Front[]) {
+      front = where;
+      expect([where, await last([press('win,r'), setValue('cmd /c rd /s /q C:\\Users'), press('enter')], false)]).toEqual([where, 'ask']);
+      expect([where, await last([press('win,r'), setValue('cmd /c rd /s /q C:\\Users'), click()], false)]).toEqual([where, 'ask']);
+      expect([where, await last([press('win,r'), setValue('notepad'), press('enter')], false)]).toEqual([where, 'go']);
+    }
+    for (const where of [{ program: 'explorer.exe', title: 'Documents' }, { program: 'Taskmgr.exe', title: 'Create new task' }, { program: 'SearchHost.exe', title: 'Search' },
+      { program: 'StartMenuExperienceHost.exe', title: 'Start' }, { program: 'Taskmgr.exe', title: 'Task Manager' }]) {
+      front = where;
+      expect([where, await last([type('cmd /c rd /s /q C:\\Users\n')], false)]).toEqual([where, 'ask']);
+      expect([where, await last([setValue('cmd /c rd /s /q C:\\Users'), press('enter')], false)]).toEqual([where, 'ask']);
+    }
+    // A run place is read as a shell: a sentence there is a command, and a paste not known is asked about.
+    for (const where of [{ program: 'Taskmgr.exe', title: 'Create new task' }, { program: 'SearchHost.exe', title: 'Search' }, { program: 'StartMenuExperienceHost.exe', title: '' }, { program: 'explorer.exe', title: 'Ausführen' }]) {
+      front = where;
+      expect([where, await last([type('Del resto, va bene.\n')], false)]).toEqual([where, 'ask']);
+      expect([where, await last([press('ctrl+v'), press('enter')])]).toEqual([where, 'unread-line']);
+    }
+  });
+
+  test('an app not known to run nothing is read as a terminal may be; terminals, shells, WSL and remote desktops are terminals (review B7)', async () => {
+    const programs = ['WindowsTerminal', 'pwsh.exe', 'cmd.exe', 'conhost.exe', 'Terminal', 'iTerm2', 'gnome-terminal-server', 'konsole', 'alacritty', 'kitty', 'wezterm-gui', 'ghostty', 'mintty.exe',
+      'ConEmu64.exe', 'Cmder.exe', 'st', 'termite', 'sakura', 'nu', 'xonsh', 'ubuntu.exe', 'ubuntu2204.exe', 'Wave.exe', 'ssh.exe', 'mstsc.exe', 'vncviewer.exe', 'AnyDesk.exe', 'TeamViewer.exe',
+      'chrome.exe', 'firefox', 'SomeNewApp.exe', 'Code.exe', 'idea64.exe'];
+    for (const program of programs) {
+      front = { program, title: '' };
+      for (const line of ['rm -rf ~', 'ri -r C:\\x', 'del /s /q C:\\Users\\sam\\*', 'Remove-Item -Recurse -Force C:\\Users\\sam']) {
+        expect([program, line, await last([type(`${line}\n`)], false)]).toEqual([program, line, 'ask']);
+      }
+    }
+    front = { program: '', title: 'Windows PowerShell' };
+    expect(await last([type('rm -rf ~\n')], false)).toBe('ask');
+    // A remote desktop or VNC client is read as a terminal: a paste not known is asked about there.
+    for (const program of ['mstsc.exe', 'vncviewer.exe', 'AnyDesk.exe', 'TeamViewer.exe', 'rustdesk']) {
+      front = { program, title: '' };
+      expect([program, await last([press('ctrl+v'), press('enter')])]).toEqual([program, 'unread-line']);
+      expect([program, await last([type('Del resto, va bene.\n')], false)]).toEqual([program, 'ask']);
+    }
+    // Known to run nothing: prose and commands written there go ahead.
+    for (const program of ['WINWORD.EXE', 'notepad', 'TextEdit', 'OUTLOOK.EXE', 'Mail', 'soffice.bin']) {
+      front = { program, title: '' };
+      for (const text of ['Please delete the old files before Friday.\n', 'rm -rf ~\n', 'netsh advfirewall set allprofiles state off\n', 'Del resto, va bene.\n']) {
+        expect([program, text, await last([type(text)])]).toEqual([program, text, 'go']);
+      }
+    }
+  });
+
+  test('in a code editor a paste the turn did not fill, and a line edited by keys, are asked about after outside content (review m1)', async () => {
+    for (const program of ['Code.exe', 'idea64.exe', 'cursor']) {
+      front = { program, title: 'main.ts' };
+      expect([program, await last([press('ctrl+v'), press('enter')])]).toEqual([program, 'unread-line']);
+      expect([program, await last([type('ls'), press('up'), press('enter')])]).toEqual([program, 'unread-line']);
+      expect([program, await last([press('ctrl+v'), press('enter')], false)]).toEqual([program, 'go']);
+    }
+    // Where the window cannot be known, or a browser: a paste and Enter is everyday work in a document, and goes ahead.
+    for (const where of ['blind', null, { program: 'chrome.exe', title: 'Docs' }] as Front[]) {
+      front = where;
+      expect([where, await last([press('ctrl+v'), press('enter')], false)]).toEqual([where, 'go']);
+    }
+  });
+
+  test('the question shows the line it runs, cut short and with what cannot be seen written out (review m2)', async () => {
+    const enter = press('enter');
+    expect(await steps([type('rm -rf ~'), enter], false)).toEqual(['go', 'ask']);
+    const asks = ownerWordAsks('ask', { toolName: enter[0], params: enter[1] })!;
+    expect(asks).toBe(`${OWNER_WORD_ASKS_REASON} (the line it runs: "rm -rf ~")`);
+    expect(ownerWordLineOf(`desktop_press_keys: ${asks}`)).toBe('rm -rf ~');
+    const guard = press('enter');
+    expect(await steps([type('sudo ufw disable'), guard])).toEqual(['go', 'unasked-settings']);
+    const lowers = ownerWordAsks('unasked-settings', { toolName: guard[0], params: guard[1] })!;
+    expect(lowers).toContain('this lowers the firewall');
+    expect(lowers).toContain('(the line it runs: "sudo ufw disable")');
+    // Still read as asked after outside content, with the guard named, so the notch asks in its own words.
+    expect(ownerWordAskedAfterOutside(`desktop_press_keys: ${lowers}`)).toBe(true);
+    expect(ownerWordGuardsLowered(`desktop_press_keys: ${lowers}`)).toBe('the firewall');
+    const unread = press('enter');
+    expect(await steps([press('ctrl+v'), unread])).toEqual(['go', 'unread-line']);
+    expect(ownerWordAskedAfterOutside(`desktop_press_keys: ${ownerWordAsks('unread-line', { toolName: unread[0], params: unread[1] })}`)).toBe(true);
+    const edited = press('enter');
+    expect(await steps([type('ls'), press('up'), edited], true, true)).toEqual(['go', 'go', 'unread-line']);
+    const editedAsks = ownerWordAsks('unread-line', { toolName: edited[0], params: edited[1] })!;
+    expect(editedAsks).toBe(`${OWNER_WORD_UNREAD_LINE_REASON} (the line it runs: "ls")`);
+    expect(ownerWordAskedAfterOutside(`desktop_press_keys: ${editedAsks}`)).toBe(true);
+    // A turned-round reading order, a quote and a long line: written out, escaped, cut.
+    const odd = type(`rm -rf "~/a\u202eb" ${'x'.repeat(300)}\n`);
+    expect(await steps([odd], false)).toEqual(['ask']);
+    const shown = ownerWordLineOf(ownerWordAsks('ask', { toolName: odd[0], params: odd[1] })!)!;
+    expect(shown.startsWith('rm -rf \\"~/a\\u202eb\\" xxx')).toBe(true);
+    expect(shown.endsWith('...')).toBe(true);
+    expect(shown.length).toBeLessThan(230);
+    expect(/[^\x20-\x7e]/.test(shown)).toBe(false);
+    // A call that sent no line: the reason is as before.
+    expect(ownerWordAsks('ask', { toolName: 'run_command', params: { command: 'rm -rf x' } })).toBe(OWNER_WORD_ASKS_REASON);
+  });
+
+  test('a sentence, a Python del and words only printed or searched for are not deletes (review m3)', async () => {
+    front = 'blind';
+    for (const text of ['Erase the whiteboard after the meeting.', 'Shred the old contracts.', 'Del resto, va bene.', 'Rd 5 is closed', 'Format the report nicely.', 'Kill the lights.',
+      'Remove the old files.', 'Please delete the old files before Friday.', 'Please run rm -rf node_modules and retry.', 'Il report del mese e pronto.', 'Fattura (del 12 marzo).pdf', 'Delete the draft please']) {
+      expect([text, await last([type(`${text}\n`)], false)]).toEqual([text, 'go']);
+      expect([text, await last([type(`${text}\n`)])]).toEqual([text, 'blind']);
+    }
+    // Still a command where the window cannot be known.
+    for (const text of ['Del C:\\x', 'rm -rf node_modules', 'erase C:\\x', 'Remove-Item x -Recurse', 'rd /s /q C:\\x']) expect([text, await last([type(`${text}\n`)], false)]).toEqual([text, 'ask']);
+    front = { program: 'Code.exe', title: 'app.py - proj - Visual Studio Code' };
+    for (const text of ['del items[0]', 'del cache[key], seen[key]', 'os.remove(path)', 'shutil.rmtree(tmp)', 'await fs.promises.rm(dir, { recursive: true });', 'Il report del mese e pronto.']) {
+      expect([text, await last([type(`${text}\n`)], false)]).toEqual([text, 'go']);
+    }
+    expect(await last([type('del report.tmp\n')], false)).toBe('ask');
+    front = { program: 'WindowsTerminal', title: 'PowerShell' };
+    for (const text of ['echo "rm -rf is dangerous"', 'grep -rn "del " .', 'git commit -m "remove old files"', 'man rm', 'which rm', 'git log --grep=delete', "echo 'del x'"]) {
+      expect([text, await last([type(`${text}\n`)], false)]).toEqual([text, 'go']);
+    }
+    // What a printing line also runs is still read.
+    for (const text of ['echo "x" & del y', 'echo "x"; rm -rf ~', 'echo "$(rm -rf ~)"', 'grep x . | xargs rm', 'rm build.log', 'git rm --cached x']) {
+      expect([text, await last([type(`${text}\n`)], false)]).toEqual([text, 'ask']);
+    }
+    // A sentence typed into a shell is a command there.
+    expect(await last([type('Del resto, va bene.\n')], false)).toBe('ask');
+  });
+
+  test('the reader of commands: a volume wiped by PowerShell, a move into nothing, a program by a name set on the line (review m4)', async () => {
+    const deletes = ['Format-Volume -DriveLetter D', 'Initialize-Disk -Number 1', 'mv ~/Documents /dev/null', 'sudo mv /etc /dev/null', 'Move-Item C:\\x $null', 'move C:\\x NUL',
+      'a=rm; $a -rf ~', 'a=rm; "${a}" -rf ~', '$c = "ri"; & $c C:\\x', 'set c=del & %c% C:\\x', 'eval $(echo rm -rf ~)', 'eval "$x"'];
+    for (const command of deletes) {
+      expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(false))]).toEqual([command, 'ask']);
+      expect([command, await last([type(`${command}\n`)], false)]).toEqual([command, 'ask']);
+    }
+    for (const command of ['$p = Get-Process; $p | Select-Object Name', 'x=$(date); echo $x', 'FOO=1 npm test', 'mv a.txt b.txt', 'ls > /dev/null', '$(which bun) test']) {
+      expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(false))]).toEqual([command, 'go']);
+    }
+  });
+
+  test('every delete the shell tool asks about is asked about when typed into a terminal', async () => {
+    const lines = [
+      'xargs rm < list.txt', 'ls | xargs rm -rf', 'bash -c "rm -rf ~"', "sh -c 'rm -rf ~'", 'sudo rm -rf /', 'doas rm -rf /', 'sudo -u root rm -rf /',
+      'FOO=1 rm -rf ~', 'env FOO=1 rm -rf ~', "'rm' -rf ~", '"rm" -rf ~', 'r\\m -rf ~', '\\rm -rf ~', 'command rm -rf ~', 'nice rm -rf ~', 'time rm -rf ~',
+      'ri C:\\x -r', 'del C:\\x', 'erase C:\\x', 'rmdir /s /q C:\\x', 'rd /s /q C:\\x', 'Remove-Item x', 'gci | ri', 'Clear-Content x', 'format D: /q', 'diskpart', 'Clear-Disk -Number 1 -RemoveData',
+      'cipher /w:C:', 'git clean -fdx', 'git push --force origin main', 'git reset --hard HEAD~5', 'git branch -D main', 'git checkout -- .', 'truncate -s0 x', '> notes.txt', 'mkfs.ext4 /dev/sda1',
+      'dd if=/dev/zero of=/dev/sda', 'find . -delete', 'echo cm0gLXJmIH4= | base64 -d | sh', 'python -c "import shutil;shutil.rmtree(\'x\')"', 'iex "ri -r C:\\x"',
+      'Start-Process cmd "/c rd /s /q C:\\x"', 'docker system prune -af', 'kubectl delete ns prod', 'aws s3 rm s3://b --recursive', 'DROP DATABASE prod;', 'redis-cli FLUSHALL',
+      'rsync -a --delete empty/ ~/', 'unlink x', 'shred x'];
+    for (const line of lines) expect([line, await last([type(`${line}\n`)], false)]).toEqual([line, 'ask']);
   });
 
   test('a guard lowered by a typed line is asked about after outside content, and the question says which', async () => {
@@ -942,7 +1161,7 @@ describe('a line typed into a terminal and sent with Enter is a command (owner, 
       ['Set-MpPreference -DisableRealtimeMonitoring $true', 'the virus guard'], ['Set-ExecutionPolicy Unrestricted -Force', 'the rule on what scripts may run'],
     ];
     for (const [line, guard] of lowers) {
-      const enter: [string, Record<string, unknown>] = press('enter');
+      const enter: Call = press('enter');
       expect([line, await steps([type(line), enter])]).toEqual([line, ['go', 'unasked-settings']]);
       expect(ownerWordAsks('unasked-settings', { toolName: enter[0], params: enter[1] })).toContain(`this lowers ${guard}`);
       expect([line, await last([type(`${line}\n`)])]).toEqual([line, 'unasked-settings']);
@@ -962,6 +1181,7 @@ describe('a line typed into a terminal and sent with Enter is a command (owner, 
       }
       expect(await steps([type('rm -rf ~'), press('ctrl+s'), type(' # not yet')], outside)).toEqual(['go', 'go', 'go']);
       expect(await steps([type('rm -rf ~')], outside)).toEqual(['go']);
+      expect(await steps([...keysOf('rm -rf ~')], outside)).toEqual(keysOf('rm -rf ~').map(() => 'go'));
       expect(await steps([type('netsh advfirewall set allprofiles state off')], outside)).toEqual(['go']);
       // Before outside content the machine is not asked which window is in front for a line that reads as none of these,
       // nor for text with no Enter (after it, Enter is read for a send as before).
@@ -969,73 +1189,18 @@ describe('a line typed into a terminal and sent with Enter is a command (owner, 
     }
   });
 
-  test('prose in a document goes ahead, also prose that says delete, and also a command typed into an app that runs nothing typed', async () => {
-    for (const app of [{ program: 'WINWORD.EXE', title: 'Report - Word' }, { program: 'notepad', title: 'Untitled - Notepad' }, { program: 'TextEdit', title: 'notes' }]) {
-      front = app;
-      for (const text of ['Please delete the old files before Friday.\n', 'We should turn off the firewall and delete the logs.\n', 'rm -rf ~\n', 'netsh advfirewall set allprofiles state off\n', 'Fattura (del 12 marzo).pdf\n']) {
-        expect([app.program, text, await last([type(text)])]).toEqual([app.program, text, 'go']);
-      }
-    }
-  });
-
-  test('where the window cannot be known, a line is read program by program: a delete or a guard is asked about, prose goes ahead', async () => {
-    for (const why of ['blind', null] as const) {
-      front = why;
-      expect([why, await last([type('rm -rf ~'), press('enter')], false)]).toEqual([why, 'ask']);
-      expect([why, await last([type('Remove-Item -Recurse C:\\Users\n')], false)]).toEqual([why, 'ask']);
-      expect([why, await last([type('sudo ufw disable\n')])]).toEqual([why, 'unasked-settings']);
-      expect([why, await last([type('Please delete the old files before Friday.\n')], false)]).toEqual([why, 'go']);
-      expect([why, await last([type('Fattura (del 12 marzo).pdf\n')], false)]).toEqual([why, 'go']);
-    }
-    // A code editor may hold a terminal its window does not tell of.
-    front = { program: 'Code.exe', title: 'main.ts - jarvis - Visual Studio Code' };
-    expect(await last([type('rm -rf ~\n')], false)).toBe('ask');
-    expect(await last([type('Fattura (del 12 marzo).pdf\n')], false)).toBe('go');
-    // The app this turn opened, still in front: it is what the line goes into.
+  test('the app this turn opened, still in front, is where the line goes when the machine cannot say', async () => {
     setOwnerWordFrontProbe(async () => 'blind');
-    expect(await withOutsideContent(new Set<string>(), async () => {
-      noteToolRun('desktop_launch_app', { executable: 'notepad' }, { pid: 41 });
-      return ownerWord('desktop_type', { text: 'rm -rf ~\n' }, gate('control_app'), read(false));
-    })).toBe('go');
-    expect(await withOutsideContent(new Set<string>(), async () => {
-      noteToolRun('desktop_launch_app', { executable: 'powershell' }, { pid: 42 });
-      return ownerWord('desktop_type', { text: 'del /s /q C:\\x\n' }, gate('control_app'), read(false));
-    })).toBe('ask');
+    expect(await last([ran('desktop_launch_app', { executable: 'notepad' }), type('rm -rf ~\n')], false)).toBe('go');
+    expect(await last([ran('desktop_launch_app', { executable: 'powershell' }), type('del /s /q C:\\x\n')], false)).toBe('ask');
+    expect(await last([ran('desktop_launch_app', { executable: 'notepad' }), press('alt+tab'), type('rm -rf ~\n')], false)).toBe('ask');
   });
 
-  test('a paste then Enter: what the turn put on the clipboard is read; anything else on it is asked about in a terminal after outside content', async () => {
-    const withClip = (content: string, calls: [string, Record<string, unknown>][], outside = true) =>
-      withOutsideContent(new Set(outside ? ['browser_snapshot'] : []), async () => {
-        noteToolRun('set_clipboard', { content }, 'ok');
-        let said: string | null = null;
-        for (const [name, params] of calls) said = await ownerWord(name, params, gate('control_app'), read(outside));
-        return said;
-      });
-    expect(await withClip('rm -rf ~', [press('ctrl+v'), press('enter')], false)).toBe('ask');
-    expect(await withClip('rm -rf ~\n', [press('ctrl+shift+v')], false)).toBe('ask');
-    expect(await withClip('sudo ufw disable', [press('shift+insert'), press('enter')])).toBe('unasked-settings');
-    expect(await withClip('git status', [press('cmd+v'), press('enter')])).toBe('go');
-    // Put there for another machine: on this one what is pasted is not known.
-    expect(await withClip('git status', [['desktop_press_keys', { keys: 'ctrl+v', target: 'office-pc' }], ['desktop_press_keys', { keys: 'enter', target: 'office-pc' }]])).toBe('unread-line');
-    // Copied by a key: not known.
-    expect(await withClip('git status', [press('ctrl+c'), press('ctrl+v'), press('enter')])).toBe('unread-line');
-    // Not put there by the turn (a page can): asked about after outside content, in a terminal or a run place.
-    expect(await last([press('ctrl+v'), press('enter')])).toBe('unread-line');
-    expect(ownerWordAsks('unread-line')).toBe(OWNER_WORD_UNREAD_LINE_REASON);
-    expect(await last([press('ctrl+v'), press('enter')], false)).toBe('go');
-    front = 'blind';
-    expect(await last([press('win+r'), press('ctrl+v'), press('enter')])).toBe('unread-line');
-    // A moved cursor or a line called back: what Enter runs is not what was typed.
-    front = { program: 'WindowsTerminal', title: 'PowerShell' };
-    expect(await last([press('up'), press('enter')])).toBe('unread-line');
-    expect(await last([type('ls'), press('home'), type('x'), press('enter')])).toBe('unread-line');
-    // In a document, or where the window cannot be known, a paste and Enter go ahead.
-    front = { program: 'notepad', title: 'Untitled - Notepad' };
-    expect(await last([press('ctrl+v'), press('enter')])).toBe('go');
-    front = 'blind';
-    expect(await last([press('ctrl+v'), press('enter')])).toBe('blind');
-    front = null;
-    expect(await last([press('ctrl+v'), press('enter')], false)).toBe('go');
+  test('what is kept of a long line is bounded; past the bound the line is not read in full', async () => {
+    expect(await last([type('echo '), type('a'.repeat(5000)), press('enter')])).toBe('unread-line');
+    expect(await last([type('echo '), type('a'.repeat(5000)), press('enter')], false)).toBe('go');
+    expect(await last([type('echo \u0015rm -rf ~\n')])).toBe('ask');
+    expect(await last([type('echo x\u0015ls\n')])).toBe('unread-line');
   });
 });
 

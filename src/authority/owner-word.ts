@@ -245,6 +245,8 @@ const DELETES: readonly RegExp[] = [
   /\bpacman\s+-R/,
   /\b(?:reg(?:\.exe)?\s+delete)\b/i,
   /\b(?:format(?:\.com)?\s+[a-z]:|diskpart\b|mkfs(?:\.\w+)?\b|wipefs\b|cipher\s+\/w\b|vssadmin\s+delete\b|wevtutil\s+cl\b)/i,
+  // PowerShell's wipe of a volume or a disk.
+  /\b(?:Format-Volume|Initialize-Disk|Reset-PhysicalDisk)\b/i,
   /\b(?:DROP\s+(?:TABLE|DATABASE|SCHEMA|INDEX|VIEW)|TRUNCATE\s+TABLE|DELETE\s+FROM)\b/i,
   // A script given on the command line that removes files.
   /\b(?:os\.(?:remove|unlink|rmdir|removedirs)|shutil\.rmtree|(?:fs|fsPromises|promises)\.(?:rm|rmdir|unlink)(?:Sync)?|unlinkSync|rmSync|rmdirSync|File\.Delete|Directory\.Delete|FileUtils\.rm\w*)\b/,
@@ -276,9 +278,45 @@ function pushThrowsAway(command: string): boolean {
 
 export function commandDeletes(command: unknown, shell: CommandShell = localShell()): boolean {
   if (typeof command !== 'string' || !command.trim()) return false;
+  // A program this cannot name: it is held to be a delete.
+  if (deletesBeyondPrograms(command)) return true;
   const read = readCommand(command, shell);
   // The common words that delete, read in the line without the here-documents that are only data (a RUNBOOK written to a file).
   return textDeletes(withoutData(command, read)) || readDeletes(read);
+}
+
+/**
+ * Whether a line deletes in a way the reader of programs does not follow:
+ * a file or a folder moved into nothing (`mv ~/Documents /dev/null`,
+ * `Move-Item x $null`), a command found by a name set on the same line
+ * (`a=rm; $a -rf ~`, `$c = 'ri'; & $c x`, `set c=del & %c% x`), and `eval`
+ * of anything expanded (`eval $(...)`, `eval "$x"`), whose program is not
+ * known. Read part by part (split where a command may start), so the time
+ * grows with the line's length.
+ */
+function deletesBeyondPrograms(command: string): boolean {
+  const parts = command.split(/[;&|\n(]|\b(?:then|do|else)\s/).map((part) => part.trim()).filter(Boolean);
+  if (parts.some((part) => /^(?:sudo\s+)?(?:mv|move|Move-Item|mi)(?:\.exe)?\s.*\s(?:\/dev\/null|NUL:?|\$null)\s*\)?$/i.test(part))) return true;
+  if (parts.some((part) => /^eval\s.*[$`]/.test(part))) return true;
+  // A POSIX shell runs `$a` where a command starts; PowerShell only runs `& $a` (or `. $a`); cmd runs `%a%`.
+  const posix = new Set([...command.matchAll(/(?:^|[;&|\s(])([A-Za-z_]\w*)=(?!=)/g)].map((found) => found[1]!));
+  const powershell = new Set([...command.matchAll(/\$([A-Za-z_]\w*)\s*=(?!=)/g)].map((found) => found[1]!.toLowerCase()));
+  const cmd = new Set([...command.matchAll(/\bset\s+"?([A-Za-z_]\w*)=/gi)].map((found) => found[1]!.toLowerCase()));
+  if (posix.size + powershell.size + cmd.size === 0) return false;
+  // `&` splits a part, so PowerShell's call operator is found as the start of the part after it: read from the line itself.
+  for (const found of command.matchAll(/(?:^|[;|\n(]|&&|\|\|)\s*(?:(&|\.)\s*)?("?\$\{?([A-Za-z_]\w*)\}?"?|%([A-Za-z_]\w*)%)(?=\s|$|[;&|)])/g)) {
+    const [, call, , variable, percent] = found;
+    if (variable !== undefined && !call && posix.has(variable)) return true;
+    if (variable !== undefined && call && powershell.has(variable.toLowerCase())) return true;
+    if (percent !== undefined && cmd.has(percent.toLowerCase())) return true;
+  }
+  // cmd's `&` between commands: `set c=del & %c% x`.
+  for (const found of command.matchAll(/&\s*(?:(&|\.)\s+)?(?:\$([A-Za-z_]\w*)|%([A-Za-z_]\w*)%)(?=\s|$)/g)) {
+    const [, , variable, percent] = found;
+    if (variable !== undefined && powershell.has(variable.toLowerCase())) return true;
+    if (percent !== undefined && cmd.has(percent.toLowerCase())) return true;
+  }
+  return false;
 }
 
 /**
@@ -3123,8 +3161,11 @@ const alsoRead = new WeakMap<ReadonlySet<string>, Set<string>>();
  */
 interface Desk {
   pids: Set<number>; launched: string | null; front: boolean; place: boolean; typed: string;
-  /** The line typed since the last Enter holds what cannot be read here: an unknown paste, a moved cursor, more than `TYPED_KEPT`. */
+  /** The line typed since the last Enter holds what cannot be read here (`deskMove`). */
   unread: boolean;
+  /** A line was left unsent where focus moved away, and what was typed before the last move (`deskMove`). */
+  left: boolean;
+  carried: string;
   /** What the turn put on the clipboard with set_clipboard, and on which machine; null when it is not known. */
   clip: { target: string; text: string } | null;
 }
@@ -3132,7 +3173,7 @@ const desks = new WeakMap<ReadonlySet<string>, Desk>();
 function deskOf(marks: ReadonlySet<string>): Desk {
   let desk = desks.get(marks);
   if (!desk) {
-    desk = { pids: new Set(), launched: null, front: false, place: false, typed: '', unread: false, clip: null };
+    desk = { pids: new Set(), launched: null, front: false, place: false, typed: '', unread: false, left: false, carried: '', clip: null };
     desks.set(marks, desk);
   }
   return desk;
@@ -3224,6 +3265,9 @@ export function noteToolRun(name: string, params: Record<string, unknown>, resul
     };
     if (READ_BY_THE_BOUNDARY.has(name) || commandText(name, params) || READ_BY_ACTION.get(name)?.has(String(params.action ?? '')) === true) add(name);
     const desk = deskOf(marks);
+    // The line typed, the run place and the clipboard move on only by a call that ran: one asked about and refused
+    // left the window as it was.
+    stepDesk(desk, name, params);
     if (name === 'desktop_launch_app') {
       for (const pid of pidsIn(result)) desk.pids.add(pid);
       const program = typeof params.executable === 'string' ? params.executable.split(/[\\/]/).pop()!.replace(/\.(?:exe|app)$/i, '') : '';
@@ -3245,9 +3289,6 @@ export function noteToolRun(name: string, params: Record<string, unknown>, resul
     } else if (name.startsWith('browser_')) {
       // A page was worked in: the browser may be in front now.
       desk.front = false;
-    } else if (name === 'set_clipboard') {
-      // What a paste puts in a terminal is then known, on the machine it was put on.
-      desk.clip = typeof params.content === 'string' ? { target: machineOf(params), text: params.content } : null;
     }
   } catch {
     // It only reads; a tool that ran is never failed by it.
@@ -3426,9 +3467,16 @@ function opensRunPlace(keys: string[]): boolean {
 /** A press that opens a terminal: Ctrl+Alt+T. Starting a shell is a command by another name, as for an app. */
 const opensTerminal = (keys: string[]): boolean => keys.length === 3 && keys.includes('t') && keys.includes('alt') && keys.some((key) => CTRL.test(key));
 
-/** A window that is a run place itself: the Run dialog, Spotlight. */
-const isRunPlace = (front: { program: string; title: string }): boolean =>
-  (/^explorer(?:\.exe)?$/i.test(front.program) && /^run$/i.test(front.title.trim())) || /spotlight/i.test(front.program);
+/**
+ * A window that is a run place itself, where what is typed is run: the Run dialog (by its title in the languages
+ * Windows ships most), Task Manager's "Create new task", the Start menu's search, Spotlight and the launchers like it.
+ */
+const RUN_TITLE = /^(?:run|esegui|ausf(?:ü|u)hren|ex(?:é|e)cuter|ejecutar|executar|uitvoeren|uruchamianie|create new task|crea nuova attivit(?:à|a)|neuen task erstellen|cr(?:é|e)er une t(?:â|a)che)$/i;
+const isRunPlace = (front: { program: string; title: string }): boolean => {
+  const program = windowProgram(front.program);
+  if (/^(?:explorer|taskmgr|rundll32)$/.test(program)) return RUN_TITLE.test(front.title.trim());
+  return /^(?:spotlight|searchhost|searchapp|searchui|startmenuexperiencehost|raycast|alfred|krunner|ulauncher|albert|rofi|wofi|dmenu|fuzzel)$/.test(program) || /spotlight/i.test(front.program);
+};
 
 /** What is run when a run place is sent: an app named as a person names one is an app opened, anything else a command. */
 const runPlaceRuns = (typed: string): ActionCategory[] => (!typed.trim() || plainAppOpen('desktop_launch_app', { executable: typed.trim() }) ? [] : ['execute_command']);
@@ -3449,148 +3497,332 @@ const machineOf = (params: Record<string, unknown>): string => (typeof params.ta
 const pastes = (keys: string[]): boolean =>
   (keys.includes('v') && keys.some((key) => COMMAND_KEY.test(key)) && !keys.includes('alt')) || (keys.length === 2 && keys.includes('shift') && /^(?:insert|ins)$/.test(keys.find((key) => key !== 'shift') ?? ''));
 
-/** A press that copies or cuts: what is on the clipboard after it is not known here. (In a terminal Ctrl+C also drops the line.) */
+/** A press that copies or cuts: what is on the clipboard after it is not known here. */
 const copies = (keys: string[]): boolean => (keys.some((key) => /^[cx]$/.test(key)) && keys.some((key) => COMMAND_KEY.test(key))) || (keys.length === 2 && keys.some((key) => CTRL.test(key)) && /^(?:insert|ins)$/.test(keys.find((key) => !CTRL.test(key)) ?? ''));
 
-/** A press that moves the cursor in the line or calls back an earlier one (the arrows, Home, End, Ctrl+R): what Enter then runs cannot be told from what was typed. */
-const editsLine = (keys: string[]): boolean => keys.some((key) => /^(?:up|down|left|right|arrowup|arrowdown|arrowleft|arrowright|home|end|pageup|pagedown)$/.test(key)) || (keys.length === 2 && keys.includes('r') && keys.some((key) => CTRL.test(key)));
-
-/** A press that brings another window forward: Alt+Tab, Cmd+Tab, Win+Tab, Win with a number. What is typed after goes elsewhere. */
+/** A press that brings another window forward: Alt+Tab, Cmd+Tab, Win+Tab, Win with a number. */
 const switchesWindow = (keys: string[]): boolean =>
   (keys.includes('tab') && keys.some((key) => key === 'alt' || /^(?:cmd|command|meta)$/.test(key) || SYSTEM_KEY.test(key))) || (keys.length === 2 && keys.some((key) => SYSTEM_KEY.test(key)) && keys.some((key) => /^\d$/.test(key)));
 
+/** The keys that type a sign by their name, as the desktop tools take them. */
+const NAMED_SIGN: Readonly<Record<string, string>> = {
+  space: ' ', spacebar: ' ', minus: '-', hyphen: '-', dash: '-', equal: '=', equals: '=', plus: '+', comma: ',', period: '.', dot: '.', slash: '/', backslash: '\\',
+  semicolon: ';', colon: ':', quote: "'", apostrophe: "'", quotedbl: '"', backquote: '`', grave: '`', tilde: '~', bracketleft: '[', bracketright: ']', braceleft: '{', braceright: '}',
+  parenleft: '(', parenright: ')', exclam: '!', exclamation: '!', at: '@', numbersign: '#', hash: '#', dollar: '$', percent: '%', caret: '^', asciicircum: '^', ampersand: '&',
+  asterisk: '*', underscore: '_', bar: '|', pipe: '|', less: '<', greater: '>', question: '?', oem_minus: '-', oem_plus: '=', oem_comma: ',', oem_period: '.',
+};
+/** What Shift does to a sign on a US keyboard. */
+const SHIFTED: Readonly<Record<string, string>> = { '1': '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^', '7': '&', '8': '*', '9': '(', '0': ')', '-': '_', '=': '+', '[': '{', ']': '}', '\\': '|', ';': ':', "'": '"', ',': '<', '.': '>', '/': '?', '`': '~' };
+
+/** The sign a press types, alone or with Shift; null for a press that types none (or one not known here). */
+function signOf(keys: string[]): string | null {
+  const rest = keys.filter((key) => key !== 'shift');
+  if (rest.length !== 1 || keys.length - rest.length > 1) return null;
+  const key = rest[0]!;
+  const sign = key.length === 1 ? key : NAMED_SIGN[key] ?? null;
+  if (sign === null) return null;
+  if (keys.length === 1) return sign;
+  return /^[a-z]$/.test(sign) ? sign.toUpperCase() : SHIFTED[sign] ?? null;
+}
+
+/** A press that holds only Shift, Ctrl, Alt, Cmd or the system key: it changes nothing by itself (the system key alone opens the Start menu, read before). */
+const onlyModifiers = (keys: string[]): boolean => keys.length > 0 && keys.every((key) => /^(?:shift|ctrl|control|alt|option|cmd|command|meta|lshift|rshift|lctrl|rctrl|lalt|ralt)$/.test(key));
+
+/** Calls that change nothing on the screen or the clipboard: they only look. */
+const ONLY_LOOKS = new Set(['desktop_snapshot', 'desktop_screenshot', 'desktop_list_windows', 'desktop_find_element', 'capture_screen', 'get_clipboard', 'browser_snapshot', 'browser_screenshot', 'ui_snapshot']);
+
+/** A click that may paste: a right click (a Windows console, PuTTY, mintty paste on it) or a middle click (X11's selection). */
+const clickMayPaste = (params: Record<string, unknown>): boolean => params.action === 'right_click' || params.button === 'right' || params.button === 'middle' || params.action === 'middle_click';
+
+/** The value a call writes into a field as a whole: a desktop click or a ui_act with `set_value`. */
+const valueSet = (toolName: string, params: Record<string, unknown>): string | null =>
+  (toolName === 'desktop_click' || toolName === 'ui_act') && params.action === 'set_value' ? (typeof params.value === 'string' ? params.value : String(params.value ?? '')) : null;
+
+/** The desk's line, what the clipboard holds as far as it is known, and whether a line was left half typed in some window. */
+interface DeskLine {
+  place: boolean;
+  typed: string;
+  unread: boolean;
+  /** A line was left unsent where focus moved away: it may still be in a window this turn comes back to. */
+  left: boolean;
+  /** What was typed before the last move of focus, unsent: it may be the start of the line sent next. */
+  carried: string;
+  clip: { target: string; text: string } | null;
+}
+
+/** A line sent with Enter (or a run place's OK), what may have stood before it, and whether it can be read here. */
+interface LineSent { line: string; carried: string; unread: boolean }
+
 /**
- * Moves the turn's desk on by one call and says what it held before: the line
- * typed since the last Enter (bounded by `TYPED_KEPT`), whether a run place
- * is open, and whether the line can be read. A click, a drag, an app opened or
- * a window brought forward (a focus tool, Alt+Tab) starts a new line; so does
- * Escape, and Ctrl+C (in a terminal it drops the line). Typing into a named
- * element clicks it first. A paste adds what the turn put on the clipboard
- * itself (`set_clipboard`, on the same machine), and otherwise leaves the line
- * unread, as does a key that moves the cursor or calls back an earlier line.
- * Backspace takes off the last letter.
+ * What one call does to the turn's desk, worked out without changing it: the
+ * desk after the call (`next`) and the lines the call sends (`sent`). The
+ * desk is moved only after the call ran (`noteToolRun`), so a call that was
+ * asked about and refused leaves the line where it was, as the window does.
+ *
+ * Anything this cannot follow makes the line unread, never read and safe:
+ *   - typed text, a key that types one sign (alone or with Shift), a paste of
+ *     what the turn itself put on the clipboard (`set_clipboard`, on the same
+ *     machine, with nothing since that could change it), and Backspace are
+ *     followed; Tab is followed, except after `#` (PowerShell's history);
+ *   - Enter (also Ctrl+M, Ctrl+J) sends the line; a run place's OK too;
+ *   - every other key or chord (the arrows, Home, End, Ctrl+A, E, K, U, W,
+ *     Y, P, R, O, Alt with anything, the function keys, names not known
+ *     here), any other paste, a right or middle click (it may paste), and a
+ *     control sign in typed text make the line unread;
+ *   - a click, a drag, a window brought forward, an app opened or a browser
+ *     worked in may move the focus: the line starts again, what was typed
+ *     before is carried (it may still be in the window come back to), and
+ *     once a line was left that way every later move makes the next line
+ *     unread;
+ *   - a value set into a field (`set_value`) is the line, in a run place too;
+ *   - every call but these and the ones that only look (`ONLY_LOOKS`) may
+ *     change the clipboard: what it holds is then not known.
  */
-function stepDesk(toolName: string, params: Record<string, unknown>): DeskBefore | null {
-  const loop = held.getStore()?.marks;
-  if (!loop) return null;
-  const desk = deskOf(loop);
-  const before: DeskBefore = { place: desk.place, typed: desk.typed, unread: desk.unread };
-  const fresh = (): void => { desk.place = false; desk.typed = ''; desk.unread = false; };
-  const add = (text: string, unread = false): void => {
-    const next = desk.typed + text;
-    desk.unread ||= unread || next.length > TYPED_KEPT;
-    desk.typed = next.slice(0, TYPED_KEPT);
+function deskMove(now: DeskLine, toolName: string, params: Record<string, unknown>): { next: DeskLine; sent: LineSent[] } {
+  const next: DeskLine = { ...now };
+  const sent: LineSent[] = [];
+  const add = (text: string): void => {
+    // A control sign other than Tab (Ctrl+U sent as text, an escape sequence) does what this does not follow.
+    if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(text)) next.unread = true;
+    const joined = next.typed + text;
+    if (joined.length > TYPED_KEPT) next.unread = true;
+    next.typed = joined.slice(0, TYPED_KEPT);
   };
-  if (/^desktop_(?:click|pointer|launch_app|focus_window)$/.test(toolName)) {
-    fresh();
-    return before;
+  const send = (): void => {
+    sent.push({ line: next.typed, carried: next.carried, unread: next.unread });
+    next.typed = '';
+    next.carried = '';
+    next.unread = false;
+    next.place = false;
+  };
+  const addLines = (text: string): void => {
+    const lines = text.split(/\r\n|[\r\n]/);
+    lines.forEach((line, at) => {
+      add(line);
+      if (at < lines.length - 1) send();
+    });
+  };
+  const moveFocus = (): void => {
+    if (next.typed !== '' || next.unread) {
+      next.left = true;
+      next.carried = (next.carried + next.typed).slice(-TYPED_KEPT);
+    }
+    next.typed = '';
+    next.place = false;
+    next.unread = next.left;
+  };
+  const fresh = (): void => { next.typed = ''; next.carried = ''; next.unread = false; next.place = false; };
+
+  if (toolName === 'set_clipboard') {
+    next.clip = typeof params.content === 'string' ? { target: machineOf(params), text: params.content } : null;
+    return { next, sent };
+  }
+  if (ONLY_LOOKS.has(toolName)) return { next, sent };
+  if (toolName !== 'desktop_type' && toolName !== 'desktop_press_keys') next.clip = null;
+
+  const value = valueSet(toolName, params);
+  if (value !== null) {
+    const place = now.place;
+    moveFocus();
+    next.place = place;
+    add(value.replace(/\r\n|[\r\n]/g, ' '));
+    return { next, sent };
+  }
+  if (/^desktop_(?:click|pointer)$/.test(toolName) || toolName === 'ui_act' || toolName === 'browser_click') {
+    // A plain click while a run place holds a line presses its OK, as Enter does.
+    if (now.place && now.typed.trim() && !clickMayPaste(params) && toolName !== 'browser_click') send();
+    moveFocus();
+    if (clickMayPaste(params)) next.unread = true;
+    return { next, sent };
+  }
+  if (/^desktop_(?:launch_app|focus_window)$/.test(toolName) || (toolName.startsWith('browser_') && !ONLY_LOOKS.has(toolName))) {
+    moveFocus();
+    return { next, sent };
   }
   if (toolName === 'desktop_type') {
-    const text = typeof params.text === 'string' ? params.text : '';
-    if (typeof params.element_id === 'number') fresh();
-    const lines = text.split(/\r\n|[\r\n]/);
-    if (lines.length === 1) { add(text); return before; }
-    // A line break is Enter: what comes after the last one starts the next line.
-    desk.place = false;
-    desk.typed = '';
-    desk.unread = false;
-    add(lines.at(-1) ?? '');
-    return before;
+    if (typeof params.element_id === 'number') moveFocus();
+    addLines(typeof params.text === 'string' ? params.text : '');
+    return { next, sent };
   }
-  if (toolName !== 'desktop_press_keys') return before;
+  if (toolName !== 'desktop_press_keys') return { next, sent };
   const keys = keysHeld(params);
-  if (opensRunPlace(keys)) { fresh(); desk.place = true; return before; }
-  if (opensTerminal(keys) || switchesWindow(keys)) { fresh(); desk.front = false; return before; }
-  if (keys.some((key) => key === 'escape' || key === 'esc')) { fresh(); return before; }
-  if (pressesEnter(keys)) { fresh(); return before; }
+  if (keys.length === 0) return { next, sent };
+  if (opensRunPlace(keys)) {
+    moveFocus();
+    // The run place opens empty, or with its last line chosen, which what is typed replaces.
+    fresh();
+    next.place = true;
+    return { next, sent };
+  }
+  if (opensTerminal(keys)) { moveFocus(); fresh(); return { next, sent }; }
+  if (switchesWindow(keys)) { moveFocus(); next.clip = null; return { next, sent }; }
+  // Ctrl+O in bash runs the line and calls back the next one from the history.
+  if (pressesEnter(keys) || (keys.length === 2 && keys.includes('o') && keys.some((key) => CTRL.test(key)))) {
+    send();
+    // What it calls back is the next line, which this cannot see.
+    if (!pressesEnter(keys)) next.unread = true;
+    return { next, sent };
+  }
+  if (keys.length === 1 && (keys[0] === 'escape' || keys[0] === 'esc')) {
+    // Escape closes a run place; in a shell it may clear the line or start a key of its own.
+    if (now.place) fresh();
+    else next.unread = true;
+    return { next, sent };
+  }
   if (copies(keys)) {
-    desk.clip = null;
-    if (keys.includes('c') && keys.some((key) => CTRL.test(key))) fresh();
-    return before;
+    next.clip = null;
+    // Ctrl+C or Ctrl+X in a shell drops the line or starts a key of its own; in an app it copies. Not known which.
+    if (keys.some((key) => CTRL.test(key))) next.unread = true;
+    return { next, sent };
   }
   if (pastes(keys)) {
-    const clip = desk.clip !== null && desk.clip.target === machineOf(params) ? desk.clip.text : null;
-    if (clip === null) add('', true);
-    else {
-      // A pasted line break is Enter, as a typed one is.
-      const lines = clip.split(/\r\n|[\r\n]/);
-      if (lines.length === 1) add(clip);
-      else { desk.typed = ''; desk.unread = false; add(lines.at(-1) ?? ''); }
-    }
-    return before;
+    const clip = now.clip !== null && now.clip.target === machineOf(params) ? now.clip.text : null;
+    if (clip === null) next.unread = true;
+    else addLines(clip);
+    return { next, sent };
   }
-  if (editsLine(keys)) { desk.unread = true; return before; }
-  if (keys.length === 1 && /^(?:backspace|bs)$/.test(keys[0]!)) desk.typed = desk.typed.slice(0, -1);
-  return before;
+  if (keys.length === 1 && /^(?:backspace|bs)$/.test(keys[0]!)) {
+    if (next.typed === '') next.unread ||= next.carried !== '';
+    next.typed = next.typed.slice(0, -1);
+    return { next, sent };
+  }
+  if (keys.length === 1 && keys[0] === 'tab') {
+    if (/^\s*#/.test(next.typed)) next.unread = true;
+    return { next, sent };
+  }
+  const sign = signOf(keys);
+  if (sign !== null) { add(sign); return { next, sent }; }
+  if (onlyModifiers(keys)) return { next, sent };
+  next.unread = true;
+  return { next, sent };
+}
+
+const lineOf = (desk: Desk | null): DeskLine => (desk
+  ? { place: desk.place, typed: desk.typed, unread: desk.unread, left: desk.left, carried: desk.carried, clip: desk.clip }
+  : { place: false, typed: '', unread: false, left: false, carried: '', clip: null });
+
+/** Moves the turn's desk on by a call that ran (`noteToolRun`). */
+function stepDesk(desk: Desk, toolName: string, params: Record<string, unknown>): void {
+  const { next } = deskMove(lineOf(desk), toolName, params);
+  Object.assign(desk, next);
+  // A window brought forward by a key: the app this turn opened may no longer be in front.
+  if (toolName === 'desktop_press_keys') {
+    const keys = keysHeld(params);
+    if (switchesWindow(keys) || opensTerminal(keys) || opensRunPlace(keys)) desk.front = false;
+  }
 }
 
 /**
- * The lines a call sends with Enter, from what the desk held before it: what
- * was typed since the last Enter and this call's text up to each line break,
- * or the whole line for an Enter pressed (also Ctrl+M, Ctrl+J). A paste that
- * holds a line break sends what comes before it. Null when the call sends no
- * line. `unread` says the first line holds what cannot be read here.
+ * A line that runs what this cannot see: a line called back from the shell's
+ * history (`!!`, `!rm`, `!-2`, `^old^new`, zsh's and PowerShell's `r`, `fc`,
+ * `Invoke-History`), or a command found by a name that was set on the same
+ * line (`a=rm; $a -rf ~`).
  */
-function linesSent(toolName: string, params: Record<string, unknown>, before: DeskBefore | null, clip: Desk['clip']): { lines: string[]; unread: boolean } | null {
-  const prior = before && !(toolName === 'desktop_type' && typeof params.element_id === 'number') ? before : { place: false, typed: '', unread: false };
-  if (toolName === 'desktop_type') {
-    const text = typeof params.text === 'string' ? params.text : '';
-    const lines = (prior.typed + text).split(/\r\n|[\r\n]/);
-    if (lines.length === 1) return null;
-    return { lines: lines.slice(0, -1).map((line) => line.slice(0, TYPED_KEPT)), unread: prior.unread || lines[0]!.length > TYPED_KEPT };
-  }
-  if (toolName !== 'desktop_press_keys') return null;
-  const keys = keysHeld(params);
-  if (pressesEnter(keys)) return { lines: [prior.typed], unread: prior.unread };
-  if (pastes(keys) && clip !== null && clip.target === machineOf(params)) {
-    const lines = (prior.typed + clip.text).split(/\r\n|[\r\n]/);
-    if (lines.length > 1) return { lines: lines.slice(0, -1).map((line) => line.slice(0, TYPED_KEPT)), unread: prior.unread };
-  }
-  return null;
+function runsFromHistory(line: string): boolean {
+  const bare = line.replace(/'[^']*'/g, "''");
+  return /(?:^|[^\\])!(?=[!$\-\w?#{])/.test(bare) || /^\s*\^[^^\s]+\^/.test(line)
+    || /^\s*(?:r|fc|ihy|Invoke-History|history\s+-s)(?:\s|$)/i.test(line);
 }
 
 /** Terminals `runsWhatIsTyped` does not name: what is typed into them is run as a shell's line. */
-const MORE_TERMINALS = /^(?:windows terminal|mintty|putty|kitty|ghostty|rio|foot|tabby|terminology|mobaxterm|termius|qterminal|lxterminal|mate-terminal|urxvt|rxvt|guake|tilda|yakuake|ptyxis|kgx|cool-retro-term|blackbox|waveterm)$/;
+const MORE_TERMINALS = /^(?:windows terminal|windowsterminal|mintty|putty|kitty|ghostty|rio|foot|tabby|terminology|mobaxterm|termius|qterminal|lxterminal|mate-terminal|urxvt|rxvt|guake|tilda|yakuake|ptyxis|kgx|cool-retro-term|blackbox|wave|waveterm|conemu|conemu64|cmder|st|st-256color|termite|sakura|roxterm|eterm|aterm|nu|xonsh|elvish|nushell|ubuntu[\d.]*|debian|kali|opensuse[\w.-]*|sles[\w.-]*|fedoraremix|alpine|oracle\w*|archlinux|ssh|plink|mosh|telnet)$/;
+/** Programs that type into another machine (remote desktop, VNC, remote support): what they are sent may reach that machine's shell. */
+const REMOTE_SCREENS = /^(?:mstsc|msrdc|microsoft remote desktop|windows app|remote desktop connection|rdpclient|vncviewer|tvnviewer|realvnc|tigervnc|vinagre|krdc|remmina|anydesk|teamviewer|rustdesk|parsec|nomachine|nxplayer|screen sharing|chrome remote desktop|splashtop|jump desktop|royal tsx|royalts|mremoteng)$/;
 /** Apps that may hold a terminal the window's name does not tell of: code editors with one built in. */
-const MAY_HOLD_A_TERMINAL = /^(?:code|code - insiders|code-insiders|codium|vscodium|cursor|windsurf|zed|sublime_text|idea|idea64|pycharm|pycharm64|webstorm|webstorm64|goland|goland64|clion|clion64|rider|rider64|phpstorm|phpstorm64|rubymine|rustrover|datagrip|android studio|studio64|fleet|nvim-qt|gvim|emacs)$/;
+const MAY_HOLD_A_TERMINAL = /^(?:code|code - insiders|code-insiders|codium|vscodium|cursor|windsurf|zed|sublime_text|idea|idea64|pycharm|pycharm64|webstorm|webstorm64|goland|goland64|clion|clion64|rider|rider64|phpstorm|phpstorm64|rubymine|rustrover|datagrip|android studio|studio64|fleet|nvim-qt|gvim|emacs|devenv|eclipse|spyder|positron)$/;
+/** Apps known to run nothing typed into them: word processors, text editors, mail and chat clients, viewers. Every app not named here or above is not known (`maybe`). */
+const RUNS_NOTHING = /^(?:winword|excel|powerpnt|onenote|msaccess|mspub|visio|soffice|soffice\.bin|libreoffice|swriter|scalc|simpress|pages|numbers|keynote|notepad|notepad\+\+|wordpad|write|textedit|gedit|gnome-text-editor|kate|kwrite|mousepad|xed|pluma|leafpad|featherpad|bbedit|coteditor|typora|obsidian|notion|evernote|joplin|outlook|olk|hxoutlook|thunderbird|mail|spark|mailspring|evolution|geary|kmail|postbox|slack|teams|ms-teams|discord|telegram|whatsapp|signal|skype|zoom|messages|messenger|wechat|element|mattermost|viber|acrobat|acrord32|preview|evince|okular|sumatrapdf|mspaint|paint|photos|calculator|calc|figma|photoshop|illustrator)$/;
 
 const windowProgram = (program: string): string => (program.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.(?:exe|app)$/, '').trim();
+
+/** Terminals that run only a POSIX shell (a Mac's and Linux's): `del` and `rd` are no commands there. */
+const POSIX_TERMINAL = /^(?:terminal|iterm|iterm2|gnome-terminal|gnome-terminal-server|konsole|alacritty|kitty|xterm|uxterm|xfce4-terminal|tilix|terminator|ghostty|foot|ptyxis|kgx|bash|sh|zsh|fish|dash|ksh|tmux|screen)$/;
+
+type LineGoes = 'shell' | 'editor' | 'maybe' | 'no';
 
 /**
  * Where a line sent with Enter goes, to read it as a command or not:
  *
- *   - `shell`: a shell, a terminal or a script host (`runsWhatIsTyped` and
- *     `MORE_TERMINALS`), or a run place (Win+R, Spotlight). The line is read
- *     as the shell tool's command is.
- *   - `maybe`: it cannot be known. The machine cannot say which window is in
- *     front (a Mac, screen awareness off, no answer), and the window is not the
- *     app this turn opened; or it is a code editor that may hold a terminal.
- *     The line is read only program by program, so prose that names a delete
- *     goes ahead.
- *   - `no`: another app, which runs nothing typed into it.
+ *   - `shell`: a shell, a terminal or a script host (`runsWhatIsTyped`,
+ *     `MORE_TERMINALS`), a remote desktop or VNC client (`REMOTE_SCREENS`:
+ *     what it is sent may reach the other machine's shell), or a run place
+ *     (`isRunPlace`, or one this turn opened with Win+R and the like). The
+ *     whole line is read as the shell tool's command is.
+ *   - `editor`: a code editor that may hold a terminal (`MAY_HOLD_A_TERMINAL`).
+ *     Read as a shell's line, except a sentence and a Python `del`; a line
+ *     that cannot be read is asked about as in a shell.
+ *   - `maybe`: the window cannot be known (a Mac, Linux, screen awareness
+ *     off, no answer, and it is not the app this turn opened), or it is an
+ *     app not known here (a browser, which can hold a terminal in a page,
+ *     File Explorer's address bar). Read as an editor's line; a line that
+ *     cannot be read goes ahead (a paste and Enter in a document is everyday
+ *     work).
+ *   - `no`: an app known to run nothing typed into it (`RUNS_NOTHING`).
  */
-function lineGoesTo(front: FrontSeen, before: DeskBefore | null, desk: Desk | null): 'shell' | 'maybe' | 'no' {
-  if (before?.place) return 'shell';
-  const program = front && front !== 'blind' ? front.program : desk?.front === true && desk.launched !== null ? desk.launched : null;
-  if (program === null) return 'maybe';
-  const title = front && front !== 'blind' ? front.title : '';
-  if (front && front !== 'blind' && isRunPlace(front)) return 'shell';
-  if (runsWhatIsTyped(program, title) || MORE_TERMINALS.test(windowProgram(program))) return 'shell';
-  return MAY_HOLD_A_TERMINAL.test(windowProgram(program)) ? 'maybe' : 'no';
+function lineGoesTo(front: FrontSeen, before: DeskBefore | null, desk: Desk | null): { goes: LineGoes; posixOnly: boolean } {
+  if (before?.place) return { goes: 'shell', posixOnly: false };
+  const seen = front && front !== 'blind' ? front : null;
+  const program = seen ? seen.program : desk?.front === true && desk.launched !== null ? desk.launched : null;
+  if (program === null) return { goes: 'maybe', posixOnly: false };
+  const name = windowProgram(program);
+  if (seen && isRunPlace(seen)) return { goes: 'shell', posixOnly: false };
+  if (runsWhatIsTyped(program, seen?.title ?? '') || MORE_TERMINALS.test(name) || REMOTE_SCREENS.test(name)) return { goes: 'shell', posixOnly: POSIX_TERMINAL.test(name) };
+  if (MAY_HOLD_A_TERMINAL.test(name)) return { goes: 'editor', posixOnly: false };
+  return { goes: RUNS_NOTHING.test(name) ? 'no' : 'maybe', posixOnly: false };
 }
 
-/** The line read for each call that sent one into a shell, by the call's arguments: the question about a guard names what it lowers (`callGuards`). */
+/**
+ * A sentence, not a command: a capitalised first word, then words (at least
+ * three in all, or ending as a sentence ends), with no option (`-r`, `/s`),
+ * no path or home (`/`, `\`, `~`), no wildcard and nothing a shell reads
+ * between commands (`; & | < > $` and the backtick). "Erase the whiteboard
+ * after the meeting." and "Del resto, va bene." are sentences; `Del C:\x`
+ * and `Remove-Item x -Recurse` are not. Read so only where the window may be
+ * no shell (`editor`, `maybe`): on a Mac or Linux, where the window is never
+ * known, `Del` and `Erase` are no commands anyway.
+ */
+function isSentence(line: string): boolean {
+  const text = line.trim();
+  if (!/^\p{Lu}\p{Ll}+\b/u.test(text)) return false;
+  if (/(?:^|\s)[-/]\S|[\\/~*?;&|<>$`]/.test(text)) return false;
+  const words = text.split(/\s+/);
+  return words.length >= 3 || (words.length >= 2 && /[.!?,:]$/.test(text));
+}
+
+/**
+ * A line of code, as typed into a code editor, that is no shell's line: a Python `del` of an item or a name's part
+ * (`del items[0]`), or a call of a function by its dotted name (`os.remove(path)`, `fs.rmSync(dir)`), which no shell
+ * runs. (In a language's own prompt in a terminal it would run: there the window is a terminal, read whole.)
+ */
+const codeLine = (line: string): boolean =>
+  /^\s*del\s+[A-Za-z_]\w*(?:\.\w+)*\[[^\]]*\](?:\s*,\s*[A-Za-z_][\w.[\]'"]*)*\s*$/.test(line)
+  || /^\s*(?:(?:const|let|var)\s+)?(?:[A-Za-z_]\w*\s*=\s*)?(?:await\s+)?[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\s*\([^;&|`]*\)\s*;?\s*$/.test(line);
+
+/**
+ * A program that only prints or looks for the words it is given (`echo "rm -rf is
+ * dangerous"`, `grep -rn "del " .`), with nothing outside its quotes that a shell
+ * reads between commands: what is quoted is not run, under cmd, PowerShell or a
+ * POSIX shell. (The reading for cmd as well holds every word to be maybe a
+ * command; it is right for a line that does more, and too strict for this.)
+ */
+function onlyPrintsWords(line: string): boolean {
+  const bare = line.replace(/"[^"]*"|'[^']*'/g, '""');
+  if (/[;&|<>`^%]|\$\(|\r|\n/.test(bare) || /\$\(|`/.test(line)) return false;
+  return /^\s*(?:echo|printf|grep|egrep|fgrep|rg|ag|ack|findstr|find\s+"|select-string|sls|write-host|write-output|git\s+(?:commit|log|grep|show)|man|which|where|whereis|type|help|get-help|get-command|gcm)(?:\.exe)?(?:\s|$)/i.test(bare);
+}
+
+/** The line read for each call that sent one into a shell, by the call's arguments: the question about it shows the line (`ownerWordAsks`). */
 const linesRead = new WeakMap<Record<string, unknown>, string>();
 
 /**
  * What the lines a call sends with Enter do, read as the shell tool's command
- * is (`callDeletesOrPays`, `commandGuards`) where they go into a shell, and
- * program by program where that cannot be known (`lineGoesTo`). Text typed
- * with no Enter after it runs nothing, and nothing is read in an app that runs
- * nothing typed. `unread`: the line goes into a shell and holds what cannot be
- * read here (an unknown paste, a moved cursor, past `TYPED_KEPT`). The machine
- * is asked which window is in front only for a line that reads as one of
- * these, or one that cannot be read.
+ * is (`commandDeletes`, `commandPays`, `commandGuards`), by where they go
+ * (`lineGoesTo`). A line with what was carried before it (`deskMove`) is read
+ * both ways. Text with no Enter after it runs nothing. `unread`: the line
+ * goes into a shell or a code editor and holds what cannot be read here (see
+ * `deskMove`, and `runsFromHistory`). The machine is asked which window is in
+ * front only for a line that reads as one of these, or one that cannot be
+ * read.
  */
 async function typedLineDoes(
   toolName: string,
@@ -3600,17 +3832,26 @@ async function typedLineDoes(
   lookFront: () => Promise<FrontSeen>,
 ): Promise<{ deletesOrPays: boolean; guards: GuardKind[]; unread: boolean }> {
   const none = { deletesOrPays: false, guards: [], unread: false };
-  const sent = linesSent(toolName, params, before, desk?.clip ?? null);
-  if (!sent) return none;
-  const line = sent.lines.join('\n');
-  // Under cmd or a POSIX shell alike: the window may be on another machine.
-  const asShell = { deletes: commandDeletes(line, 'any'), pays: commandPays(line, 'any'), guards: commandGuards(line, 'any') };
-  if (!asShell.deletes && !asShell.pays && asShell.guards.length === 0 && !sent.unread) return none;
-  const goes = lineGoesTo(await lookFront(), before, desk);
+  const { sent } = deskMove(lineOf(desk), toolName, params);
+  if (sent.length === 0) return none;
+  // Each line as typed, with what was carried before it, and what comes after its last control sign (a Ctrl+U typed as
+  // text clears what stood before it in a shell).
+  const ways = [...new Set(sent.flatMap((one) => [one.line, ...(one.carried ? [one.carried + one.line] : [])])
+    .flatMap((line) => [line, ...(/[\u0000-\u0008\u000b-\u001f\u007f]/.test(line) ? [line.split(/[\u0000-\u0008\u000b-\u001f\u007f]/).pop()!] : [])]))];
+  const unread = sent.some((one) => one.unread || runsFromHistory(one.line));
+  const read = (shell: CommandShell, strict: boolean) => {
+    const lines = ways.filter((line) => line.trim() && (strict || (!isSentence(line) && !codeLine(line))));
+    const deletes = lines.some((line) => (shell === 'any' && onlyPrintsWords(line) ? commandDeletes(line, 'posix') : commandDeletes(line, shell)));
+    return { deletesOrPays: deletes || lines.some((line) => commandPays(line, shell)), guards: [...new Set(lines.flatMap((line) => commandGuards(line, shell)))] };
+  };
+  // First as strictly as anywhere: a line that reads as none of these, and can be read, asks the machine nothing.
+  const widest = read('any', true);
+  if (!widest.deletesOrPays && widest.guards.length === 0 && !unread) return none;
+  const { goes, posixOnly } = lineGoesTo(await lookFront(), before, desk);
   if (goes === 'no') return none;
-  linesRead.set(params, line);
-  if (goes === 'shell') return { deletesOrPays: asShell.deletes || asShell.pays, guards: asShell.guards, unread: sent.unread };
-  return { deletesOrPays: commandDeletesByProgram(line) || asShell.pays, guards: asShell.guards, unread: false };
+  linesRead.set(params, sent.map((one) => one.line).join('\n'));
+  if (goes === 'shell') return { ...read(posixOnly ? 'posix' : 'any', true), unread };
+  return { ...read('any', false), unread: goes === 'editor' && unread };
 }
 
 /**
@@ -3845,11 +4086,11 @@ export async function ownerWord(
   if (!told) return null;
   const now = told === true ? CLEAN : told;
   if (gate.unclassified) return null;
-  // The desk moves on before anything is answered, so a call asked about still counts in what is typed after it.
+  // What the desk holds before this call. It is moved on only once the call ran (`noteToolRun`). (Not in an owner's
+  // turn, or a call whose classifier failed, nothing here reads it.)
   const loop = held.getStore()?.marks;
   const desk = loop ? deskOf(loop) : null;
-  const clip = desk?.clip ?? null;
-  const before = stepDesk(toolName, params);
+  const before: DeskBefore | null = desk ? { place: desk.place, typed: desk.typed, unread: desk.unread } : null;
   if (callDeletesOrPays(toolName, params, gate.categories)) return 'ask';
   /** Whether the product's guard for outside content is on for one of these kinds: off means off. */
   const governs = (...categories: ActionCategory[]): boolean => !guard || (guard.enabled && categories.some((category) => guard.governed_categories.includes(category)));
@@ -3858,10 +4099,9 @@ export async function ownerWord(
   const lookFront = (): Promise<FrontSeen> => (front ??= frontProbe
     ? frontProbe(toolName, params).then((seen) => seen, () => null)
     : Promise.resolve('blind'));
-  // A line sent with Enter into a shell is a command (owner, 21 Dec 2026): a delete or a payment in it is asked
-  // about as the shell tool's would be, and so, after outside content, is a guard it lowers or a line that
-  // cannot be read.
-  const typed = await typedLineDoes(toolName, params, before, desk ? { ...desk, clip } : null, lookFront);
+  // A line sent with Enter into a shell is a command: a delete or a payment in it is asked about as the shell
+  // tool's would be, and so, after outside content, is a guard it lowers or a line that cannot be read.
+  const typed = await typedLineDoes(toolName, params, before, desk, lookFront);
   if (typed.deletesOrPays) return 'ask';
   if (now.outside && typed.guards.length > 0 && governs('modify_settings', 'execute_command')) return 'unasked-settings';
   if (typed.unread && (now.beyond ?? now.outside) && governs('execute_command')) return 'unread-line';
@@ -3993,7 +4233,7 @@ export function ownerWordGuardReason(kinds: readonly GuardKind[]): string {
  * (owner, 10 Dec 2026; notch/approvals.ts, `notchApprovalHeadline`).
  */
 export function ownerWordAskedAfterOutside(reason: string): boolean {
-  const said = reason.replace(/^[\w.-]+: /, '');
+  const said = withoutLine(reason.replace(/^[\w.-]+: /, ''));
   const fixed = [OWNER_WORD_BLIND_REASON, OWNER_WORD_UNREAD_LINE_REASON, OWNER_WORD_UNNAMED_REASON, OWNER_WORD_STRANGER_REASON, ...(Object.keys(ACT_SAID) as OwnerAct[]).map(ownerWordUnaskedReason)];
   return fixed.includes(said) || ownerWordGuardsLowered(reason) !== null;
 }
@@ -4006,7 +4246,7 @@ export function ownerWordAskedAboutSend(reason: string): boolean {
 
 /** The protections an approval's reason says a change lowers, as `ownerWordGuardReason` named them; null when it says none. */
 export function ownerWordGuardsLowered(reason: string): string | null {
-  const said = /^this lowers (.+), and this turn has read content you did not write, so it is always asked about$/.exec(reason.replace(/^[\w.-]+: /, ''));
+  const said = /^this lowers (.+), and this turn has read content you did not write, so it is always asked about$/.exec(withoutLine(reason.replace(/^[\w.-]+: /, '')));
   return said ? said[1]! : null;
 }
 
@@ -4017,8 +4257,38 @@ function callGuards(toolName: string, params: Record<string, unknown>): GuardKin
   return [...new Set([...settingGuards(params), ...(command ? commandGuards(command, commandShell(params)) : []), ...(line ? commandGuards(line, 'any') : [])])];
 }
 
-/** The reason a word asks with, or null when it does not ask. For a change of a guard, the call says which. */
+/** The most of a typed line a question shows. */
+const LINE_SHOWN = 200;
+
+/**
+ * A reason with the line a call sends into a terminal after it, so that what is approved is seen: in quotes,
+ * every sign outside plain ASCII written as its code (a mark that turns the reading order round shows as
+ * `\u202e`), and cut to `LINE_SHOWN` letters.
+ */
+function withLine(reason: string, line: string | undefined): string {
+  if (line === undefined || !line.trim()) return reason;
+  const cut = line.length > LINE_SHOWN ? `${line.slice(0, LINE_SHOWN)}...` : line;
+  const shown = cut.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[^\x20-\x7e]/g, (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return `${reason} (the line it runs: "${shown}")`;
+}
+
+/** The part of a reason `withLine` added, and the reason without it. */
+const LINE_ADDED = / \(the line it runs: "((?:[^"\\]|\\.)*)"\)$/;
+const withoutLine = (reason: string): string => reason.replace(LINE_ADDED, '');
+
+/** The line a reason says a call runs in a terminal, as `withLine` wrote it; null when it names none. */
+export function ownerWordLineOf(reason: string): string | null {
+  const found = LINE_ADDED.exec(reason);
+  return found ? found[1]! : null;
+}
+
+/** The reason a word asks with, or null when it does not ask. For a change of a guard, the call says which; for a line typed into a terminal, the line. */
 export function ownerWordAsks(word: OwnerWord | null, call?: { toolName: string; params: Record<string, unknown> }): string | null {
+  const reason = ownerWordReason(word, call);
+  return reason === null || !call || !/^(?:ask|unasked-settings|unread-line)$/.test(word ?? '') ? reason : withLine(reason, linesRead.get(call.params));
+}
+
+function ownerWordReason(word: OwnerWord | null, call?: { toolName: string; params: Record<string, unknown> }): string | null {
   if (word === 'unasked-settings' && call) return ownerWordGuardReason(callGuards(call.toolName, call.params));
   switch (word) {
     case null: case 'go': return null;

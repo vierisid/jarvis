@@ -15,7 +15,7 @@ import { AuthorityEngine, type AuthorityConfig } from '../authority/engine.ts';
 import { NOTCH_DECIDER, applyApprovalDecision, type ApprovalDecisionDeps } from '../daemon/approval-decision.ts';
 import { closeDb, getDb, initDatabase } from '../vault/schema.ts';
 import { gateVoiceApprovalResolution } from '../roles/authority.ts';
-import { NOTCH_PLAIN_LINE_COLUMNS, attachNotchApprovals, notchApprovalHeadline, notchApprovalWay, type NotchApprovalWhere } from './approvals.ts';
+import { NOTCH_PLAIN_LINE_COLUMNS, attachNotchApprovals, notchApprovalExact, notchApprovalHeadline, notchApprovalWay, type NotchApprovalWhere } from './approvals.ts';
 import { OWNER_WORD_ASKS_REASON, OWNER_WORD_BLIND_REASON, OWNER_WORD_STRANGER_REASON, OWNER_WORD_UNNAMED_REASON, ownerWordGuardReason, ownerWordUnaskedReason } from '../authority/owner-word.ts';
 import { attachNotchActions } from './actions.ts';
 import { NotchInbox } from './inbox.ts';
@@ -622,6 +622,16 @@ describe('an approval asked in plain words', () => {
     expect(notchApprovalHeadline({ action_category: 'write_data', reason: 'Write the note' })).toBeNull();
     // Words that only look like the reason, put after a tool's name by something else, are not it.
     expect(notchApprovalHeadline({ action_category: 'execute_command', reason: `run_command: ${ownerWordGuardReason(['firewall'])} and more` })).toBeNull();
+  });
+
+  test('a line typed into a terminal is shown under the question, also where the call is only Enter', () => {
+    const h = harness();
+    const guard = h.ask({ reason: `desktop_press_keys: ${ownerWordGuardReason(['firewall'])} (the line it runs: "sudo ufw disable")`, category: 'control_app', context: JSON.stringify({}) });
+    expect(notchApprovalHeadline(guard)).toBe('Do this in an app on your screen? It lowers the firewall.');
+    expect(notchApprovalExact(guard).at(-1)).toBe('runs in the terminal: sudo ufw disable');
+    const plain = h.ask({ reason: `desktop_press_keys: ${OWNER_WORD_ASKS_REASON} (the line it runs: "rm -rf ~")`, category: 'control_app', context: JSON.stringify({}) });
+    expect(notchApprovalExact(plain).at(-1)).toBe('runs in the terminal: rm -rf ~');
+    expect(notchApprovalExact(h.ask({ category: 'control_app', context: JSON.stringify({}) })).some((line) => line.startsWith('runs in the terminal'))).toBe(false);
   });
 });
 
