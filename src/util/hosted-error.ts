@@ -200,6 +200,6 @@ export function isBudgetExhaustion(detail: string): boolean {
  */
 export function hostedRealtimeError(detail: string): string {
   const safe = redactSecrets(detail);
-  if (safe) console.warn(`[usejarvis] Usejarvis AI realtime session error: ${safe.slice(0, 200)}`);
+  if (safe) console.warn(`[usejarvis] Pillow AI realtime session error: ${safe.slice(0, 200)}`);
   return 'Live voice stopped: the AI service could not process this request. It usually recovers on its own - try again shortly.';
 }

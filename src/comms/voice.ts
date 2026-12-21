@@ -206,7 +206,7 @@ export class UsejarvisSTT implements STTProvider {
       // WILL hit this — they should get "your included usage is used up …",
       // not the raw proxy JSON (or, behind a CDN, a whole HTML page carrying
       // the hosted hostname) in a browser toast.
-      throw hostedProxyError('Usejarvis AI STT', response.status, err);
+      throw hostedProxyError('Pillow AI STT', response.status, err);
     }
 
     // Read as TEXT first: response.json() rejects before the shape check
@@ -222,14 +222,14 @@ export class UsejarvisSTT implements STTProvider {
       result = JSON.parse(raw) as { text?: string };
     } catch {
       throw new Error(
-        `Usejarvis AI STT returned a non-JSON body: ${redactSecrets(raw).slice(0, 200)}`,
+        `Pillow AI STT returned a non-JSON body: ${redactSecrets(raw).slice(0, 200)}`,
       );
     }
     if (typeof result.text !== 'string') {
       // Same class as the error branch: a 200 carrying a proxy/CDN
       // interstitial is exactly where an echoed bearer shows up.
       throw new Error(
-        `Usejarvis AI STT returned no transcript: ${redactSecrets(JSON.stringify(result)).slice(0, 200)}`,
+        `Pillow AI STT returned no transcript: ${redactSecrets(JSON.stringify(result)).slice(0, 200)}`,
       );
     }
     return result.text;
@@ -605,7 +605,7 @@ export class UsejarvisTTS implements TTSProvider {
       // Shared mapper, same reasoning as the STT branch: /api/tts/preview
       // returns err.message straight to the settings toast, so budget and
       // plan failures must read as copy, not as proxy JSON.
-      throw hostedProxyError('Usejarvis AI TTS', response.status, err);
+      throw hostedProxyError('Pillow AI TTS', response.status, err);
     }
 
     const arrayBuffer = await response.arrayBuffer();
@@ -622,7 +622,7 @@ export class UsejarvisTTS implements TTSProvider {
     if (audio.length > 0 && !contentType.toLowerCase().startsWith('audio/') && !looksLikeMp3(audio)) {
       const body = audio.subarray(0, 2048).toString('utf8');
       throw new Error(
-        `Usejarvis AI TTS returned a non-audio body (content-type: ${contentType || 'none'}): ` +
+        `Pillow AI TTS returned a non-audio body (content-type: ${contentType || 'none'}): ` +
           `${redactSecrets(body).slice(0, 200)}`,
       );
     }

@@ -2142,7 +2142,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
       GET: async () => {
         const { hasUsejarvisAi } = await import('./usejarvis-ai.ts');
         if (!hasUsejarvisAi(ctx.config)) {
-          return error('Usejarvis AI is only available on hosted installs.', 503);
+          return error('Pillow AI is only available on hosted installs.', 503);
         }
         try {
           const { UsejarvisAIProvider } = await import('../llm/usejarvis.ts');
@@ -2161,10 +2161,10 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
           // CDN/proxy error page can echo the hosted base_url hostname this
           // surface deliberately hides — the detail stays in the server log.
           console.warn(
-            '[LLM] Usejarvis AI catalog fetch failed:',
+            '[LLM] Pillow AI catalog fetch failed:',
             err instanceof Error ? err.message : err,
           );
-          return json({ ok: false, error: 'Usejarvis AI catalog unavailable', models: [] });
+          return json({ ok: false, error: 'Pillow AI catalog unavailable', models: [] });
         }
       },
     },
@@ -3439,7 +3439,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
               return json({ ok: false, message: `Unknown STT provider: ${String(body.provider)}` }, 400);
             }
             if (body.provider === 'usejarvis' && !hasUsejarvisAi(ctx.config)) {
-              return json({ ok: false, message: 'Usejarvis AI transcription is only available on hosted installs.' }, 400);
+              return json({ ok: false, message: 'Pillow AI transcription is only available on hosted installs.' }, 400);
             }
           }
           // The hosted credentials never live in cfg.stt — a 'usejarvis'
@@ -3542,7 +3542,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
               return json({ ok: false, error: `Unknown TTS provider: ${String(body.provider)}` }, 400);
             }
             if (body.provider === 'usejarvis' && !hasUsejarvisAi(ctx.config)) {
-              return json({ ok: false, error: 'The Usejarvis AI voice is only available on hosted installs; pick edge, elevenlabs or sarvam.' }, 400);
+              return json({ ok: false, error: 'The Pillow AI voice is only available on hosted installs; pick edge, elevenlabs or sarvam.' }, 400);
             }
           }
           const { mergeTTSConfig } = await import('./config-merge.ts');
@@ -3724,13 +3724,13 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
           } else if (body.provider === 'usejarvis') {
             // Hosted preview: no key in the body — the factory gets the
             // system-owned proxy credentials as its separate argument below.
-            if (!hasUsejarvisAi(ctx.config)) return error('Usejarvis AI is not available on this install.', 400);
+            if (!hasUsejarvisAi(ctx.config)) return error('Pillow AI is not available on this install.', 400);
             if (typeof body.voice === 'string' && body.voice) {
               // Reject Edge neural names outright instead of letting the
               // factory silently preview 'alloy' — the sample the user hears
               // must be the voice they asked for.
               if (/Neural$/i.test(body.voice)) {
-                return error(`"${body.voice}" is an Edge TTS voice — Usejarvis AI uses OpenAI-style voices (e.g. alloy).`, 400);
+                return error(`"${body.voice}" is an Edge TTS voice - Pillow AI uses OpenAI-style voices (e.g. alloy).`, 400);
               }
               cfg.voice = body.voice;
             }

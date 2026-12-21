@@ -169,7 +169,7 @@ export class UsejarvisAIProvider extends OpenAIProvider {
   }
 
   protected override get errorLabel(): string {
-    return 'Usejarvis AI';
+    return 'Pillow AI';
   }
 
   /** Every chat request says on whose behalf it is made (src/llm/origin.ts),

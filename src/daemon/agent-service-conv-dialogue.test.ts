@@ -171,7 +171,7 @@ describe('a hosted failure keeps its authored detail on the conv tier', () => {
     // Only the hosted provider may carry it (LLMManager drops any other's).
     const hosted = Object.assign(new UsejarvisAIProvider('https://llm.usejarvis.test', 'sk-uj-test'), {
       async *stream() {
-        yield { type: 'error' as const, error: 'Usejarvis AI API error (401): x', code: 'restricted' as const, hosted_detail: detail };
+        yield { type: 'error' as const, error: 'Pillow AI API error (401): x', code: 'restricted' as const, hosted_detail: detail };
       },
     });
     const llm = new LLMManager();

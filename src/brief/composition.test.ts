@@ -190,13 +190,13 @@ test.each([
 test('a hosted plan failure through the real manager shows the hosted sentence and the billing code, never the body', async () => {
   const manager = new LLMManager();
   manager.registerProvider(Object.assign(new UsejarvisAIProvider('https://llm.usejarvis.test', 'sk-uj-secret'), {
-    async chat(): Promise<never> { throw new LLMProviderError('Usejarvis AI API error (401): PRIVATE sk-uj-secret', 'auth', undefined, undefined, 'Usejarvis AI needs an active plan.'); },
+    async chat(): Promise<never> { throw new LLMProviderError('Pillow AI API error (401): PRIVATE sk-uj-secret', 'auth', undefined, undefined, 'Pillow AI needs an active plan.'); },
   }));
   manager.setTierMap({ high: { provider: 'usejarvis_ai', model: 'uj-chat' } });
   const p = provider(createComposerLlmClient(manager));
   const { job } = p.submit({ ...input, requestId: 'hosted-plan' }); await p.idle();
   const failed = p.get(job.jobId);
-  expect(failed).toMatchObject({ state: 'failed', blocker: { code: 'provider_plan_inactive', message: expect.stringContaining('Usejarvis AI needs an active plan.'), details: [] } });
+  expect(failed).toMatchObject({ state: 'failed', blocker: { code: 'provider_plan_inactive', message: expect.stringContaining('Pillow AI needs an active plan.'), details: [] } });
   expect(JSON.stringify(failed)).not.toContain('PRIVATE'); expect(JSON.stringify(failed)).not.toContain('sk-uj');
 });
 

@@ -21,7 +21,7 @@ test('untyped errors are never blamed on the provider and unknown codes remain g
 // #1312 follow-up: the hosted provider's own sentence for this account (when
 // usage resumes, where to appeal) reaches Brief chat; the raw body never does.
 test('a hosted failure keeps its authored detail, and its next step fits what happened', () => {
-  const restricted = briefChatFailure(new LLMProviderError('Usejarvis AI API error (401): raw', 'restricted', undefined, undefined,
+  const restricted = briefChatFailure(new LLMProviderError('Pillow AI API error (401): raw', 'restricted', undefined, undefined,
     'Pillow AI is restricted on this account for a usage-policy violation. To appeal, contact appeals@x.example.'), false);
   expect(restricted.code).toBe('provider_restricted');
   expect(restricted.message).toContain('To appeal, contact appeals@x.example.');

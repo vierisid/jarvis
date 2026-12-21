@@ -71,7 +71,7 @@ describe('GET /api/config/llm/usejarvis/models', () => {
       const res = await callEndpoint(block);
       expect(res.status).toBe(503);
       const body = await res.json() as { error: string };
-      expect(body.error).toBe('Usejarvis AI is only available on hosted installs.');
+      expect(body.error).toBe('Pillow AI is only available on hosted installs.');
       expect(upstream).toBeNull();
     }
   });

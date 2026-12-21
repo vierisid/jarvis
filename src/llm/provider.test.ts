@@ -321,8 +321,8 @@ describe('LLMManager', () => {
     for (const shape of ['event', 'thrown'] as const) {
       const manager = new LLMManager();
       manager.registerProvider(hosted(async function* () {
-        if (shape === 'thrown') throw new LLMProviderError('Usejarvis AI API error (401): x', 'restricted', undefined, undefined, detail);
-        yield { type: 'error' as const, error: 'Usejarvis AI API error (401): x', code: 'restricted' as const, hosted_detail: detail };
+        if (shape === 'thrown') throw new LLMProviderError('Pillow AI API error (401): x', 'restricted', undefined, undefined, detail);
+        yield { type: 'error' as const, error: 'Pillow AI API error (401): x', code: 'restricted' as const, hosted_detail: detail };
       }));
       manager.setTierMap({ medium: { provider: 'usejarvis_ai', model: 'uj-chat' } });
       const errors: LLMStreamEvent[] = [];
@@ -351,7 +351,7 @@ describe('LLMManager', () => {
     const detail = 'Your included AI usage is used up for this window (resumes 13:05 UTC).';
     const manager = new LLMManager();
     manager.registerProvider(hosted(async function* () {
-      yield { type: 'error' as const, error: 'Usejarvis AI API error (429): x', code: 'quota_exhausted' as const, hosted_detail: detail };
+      yield { type: 'error' as const, error: 'Pillow AI API error (429): x', code: 'quota_exhausted' as const, hosted_detail: detail };
     }));
     const errors: LLMStreamEvent[] = [];
     for await (const event of manager.stream(sampleMessages)) if (event.type === 'error') errors.push(event);
@@ -384,11 +384,11 @@ describe('LLMManager', () => {
   // failure carries the hosted detail through the retry and failover wrappers.
   test('chatTier keeps the hosted detail, whether the failure fails over or not', async () => {
     const restricted = 'Pillow AI is restricted on this account for a usage-policy violation. To appeal, contact support@x.test.';
-    const plan = 'Usejarvis AI needs an active plan.';
+    const plan = 'Pillow AI needs an active plan.';
     for (const [code, detail] of [['restricted', restricted], ['auth', plan]] as const) {
       const manager = new LLMManager();
       manager.registerProvider(Object.assign(new UsejarvisAIProvider('https://llm.usejarvis.test', 'sk-uj-test'), {
-        async chat(): Promise<never> { throw new LLMProviderError('Usejarvis AI API error (401): sk-uj-test body', code, undefined, undefined, detail); },
+        async chat(): Promise<never> { throw new LLMProviderError('Pillow AI API error (401): sk-uj-test body', code, undefined, undefined, detail); },
       }));
       manager.setTierMap({ high: { provider: 'usejarvis_ai', model: 'uj-chat' } });
       const thrown = await manager.chatTier('high', 'test', sampleMessages).catch((e: unknown) => e);
