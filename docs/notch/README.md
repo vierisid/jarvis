@@ -2,7 +2,9 @@
 
 Jarvis in a shape at the top centre of the screen, one line at a time. It is
 always on: there is no switch, it is the app. This page states what it
-guarantees, the messages that exist so far, and how to try a build.
+does, the rules it keeps, its known limits, and the messages the brain and
+the page say to each other. How to build and try it from a checkout is in
+[DEVELOPING.md](DEVELOPING.md).
 
 Where things are:
 
@@ -18,8 +20,7 @@ Where things are:
 
 ## Always on
 
-- There is no switch. Until 8 December 2026 the notch shipped dark behind
-  `JARVIS_NOTCH=1`; that variable is no longer read.
+- There is no switch. The old `JARVIS_NOTCH` variable is no longer read.
 - A desktop app advertises the capability `notch` to say it understands
   `notch.*`. It hosts nothing until the brain tells it to.
 - When a desktop app connects, the brain sends it
@@ -130,7 +131,7 @@ itself, and `sidecar.yaml` has no setting for it.
 
 ## Real things on the notch
 
-From pass 4 the notch is fed by the product itself. `src/notch/real.ts` is
+The notch is fed by the product itself. `src/notch/real.ts` is
 the one place that puts it together, and reading it is reading the list of
 what the notch touches.
 
@@ -157,20 +158,18 @@ What holds for all of them:
     question that has no "no" (a choice, a form) leaves the notch for good
     and stays in the dashboard. A line left alone until it folds is not
     answered: it goes back to the count and comes round again. Esc inside a
-    fuse takes back the yes just given, and nothing else. By the owner's
-    decision of 13 November 2026; before it, Esc only meant "not now".
+    fuse takes back the yes just given, and nothing else.
     An approval that nobody answered, closed because the instruction that
     asked for it is over, is not a no of the owner's and is not written down
     as one: it is closed through the same function as the system
-    (`withdraw`, since 26 November 2026). It had been closed as the notch,
-    and the audit said the owner had said no there to things they were
-    never asked.
+    (`withdraw`), so the audit never says the owner said no to something
+    they were never asked.
 22. **A yes is not acted on at once.** A fuse burns first and Esc takes it
     back. Nothing has been decided while it burns, so nothing has to be
     undone. A fuse nobody saw burn out (the page went away) decides nothing.
     It says once "That did not go out.", with where the thing is when that
     is true ("It still waits.", "Already denied. Nothing was run.", ...),
-    and sends nothing again (owner decision B4, 30 November 2026). With no
+    and sends nothing again. With no
     page up to show that line, when no page said it had shown it, or when
     something else took the notch while it was up, the line is kept and
     said when the notch is next free with a page up (`./lost.ts`), named by
@@ -185,8 +184,7 @@ What holds for all of them:
 23. **What a key may approve.** Whatever the notch can show whole: a shell
     command, a file write, a delete, an install, a message, stopping an
     agent. The rule a spoken yes follows (nothing destructive by voice) is
-    not applied on the notch, by the owner's decision of 13 November 2026;
-    a destructive request is shown with a careful face. Two things a key
+    not applied on the notch: a destructive request is shown with a careful face. Two things a key
     never approves: a payment (the product refuses it from every surface but
     the dashboard), and an action whose letters could be look-alikes or
     whose exact text is over 3,000 columns. The line says why and yes on it
@@ -194,11 +192,9 @@ What holds for all of them:
     word longer than a line (a path, a URL) is cut into pieces a line can
     break between, so no part of what is being approved is ever out of sight.
     A mark that closes a word (a comma, a full stop, a colon, "…", "'s")
-    stays on that word's row: no row begins with ", " (since 3 December
-    2026, `staysWithBefore`; "Telling Leo Rossi, Anna Bianchi" broke before
-    its comma).
+    stays on that word's row: no row begins with ", " (`staysWithBefore`).
 38. **An approval is asked in plain words, with the exact action under
-    them.** Decided by the owner on 13 November 2026: a person is asked "Look
+    them.** A person is asked "Look
     up where Steam is installed?", not shown a registry query. An action
     whose exact sentence is short (60 columns), and the model's own one-line
     intent, are a line as before. Anything longer, and anything that has to
@@ -216,9 +212,8 @@ What holds for all of them:
     words, never the model's: the kind of thing it is, and the protection
     it lowers ("Run a command on this computer? It lowers the firewall."),
     and a send is said as one whatever tool makes it ("Send something
-    from an app on your screen?")
-    (owner, 10 Dec 2026: the arguments the model words are what that
-    content may have written; `notchApprovalHeadline`).
+    from an app on your screen?"), because the arguments the model would
+    word are what that content may have written (`notchApprovalHeadline`).
 39. **The notch may approve what has to be reviewed on screen.** The product
     lets only the dashboard approve a browser or desktop action, because a
     chat reply or a toast cannot show what it would do. The notch is on the
@@ -275,7 +270,7 @@ What holds for all of them:
     question is kept in the ledger as what it was ("Asked for you", the
     fourth way an instruction comes), and its ids say `notch-shown-`.
     The standing also says what the owner's words were and what they asked
-    for, since 26 November 2026 (44): `words`, the sentence, and `covers`,
+    for (44): `words`, the sentence, and `covers`,
     which of a send, a command, an install and a change of settings it asked
     for. They are read once, where the turn is made, and cannot be changed
     afterwards. A shown turn has no words and covers nothing, whatever it is
@@ -302,8 +297,8 @@ What holds for all of them:
     What the words of a turn covered is kept in memory only: to an answer
     brought back after a restart, a yes covers what its question asks and
     nothing from before it.
-40. **Opening an app is not asked about.** Decided by the owner on 13
-    November 2026, with the operating system as the measure: it does not ask
+40. **Opening an app is not asked about.** The operating system is the
+    measure: it does not ask
     before it opens an app; it asks before a delete, a payment, or a program
     it does not know. In a turn the owner started on the notch, a plain app
     open needs no approval and is not held back by outside content read
@@ -363,40 +358,31 @@ What holds for all of them:
     were already not heard by the notch (17). What this does not cover: the
     dashboard open in the person's own browser is not a window of the desktop
     app, as it was not before.
-44. **Saying it is the approval.** Decided by the owner on 13 November 2026,
-    after a day of using it: "If I ask something, it should do it. Everything
-    apart from deleting and payments." In a turn the owner started on the
-    notch with words of their own, typed or spoken (41: not a question the
-    notch wrote for them), a call is not asked about: not a click, typed
-    text, a key press, a page, a command, a file, an app with arguments, a
-    send, an install or a change of settings. Two things are asked about,
-    always, also where the product's ordinary rules would let them run: **a
-    delete** and **a payment** (`authority/owner-word.ts`, one function,
-    `ownerWord`, asked where the main agent, a helper agent and the model's
-    own `request_approval` are decided, and nowhere else:
+44. **Saying it is the approval.** If the owner asks for something, it is
+    done; only a delete and a payment are asked about. In a turn the owner
+    started on the notch with words of their own, typed or spoken (41: not a
+    question the notch wrote for them), a call is not asked about: not a
+    click, typed text, a key press, a page, a command, a file, an app with
+    arguments, a send, an install or a change of settings. Two things are
+    asked about, always, also where the product's ordinary rules would let
+    them run: **a delete** and **a payment** (`authority/owner-word.ts`, one
+    function, `ownerWord`, asked where the main agent, a helper agent and the
+    model's own `request_approval` are decided, and nowhere else:
     `standing-sites.test.ts`).
-    **The asking covers the job (3 December 2026).** The owner, after
-    giving the notch a long task: "he kept asking me for approval at any
-    shell command he was going to run [...] You have to treat the user
-    asking for something as final approval [...] if you say something, 'I
-    do this job', I don't want to have to approve 100 things [...] No one
-    wants to stay there and approve a million things." A long task reads a
-    file or a command's output at its first step, and from then on every
-    command its sentence had not named with a verb of its own was asked
-    about: "fix the failing tests" names none. So of the four kinds in the
-    next paragraph, three are no longer held to his words: **a command, an
-    install and a change of settings are part of the job** and go ahead
-    after outside content as before it. What is still asked about, each by a
-    decision of his: a delete and a payment, always; a send his words did
-    not ask for, and a send to somebody they do not name, after outside
-    content; a click or a key nothing can look at, after outside content.
+    **The asking covers the job.** A long task ("fix the failing tests")
+    reads a file or a command's output at its first step, and its sentence
+    names no command with a verb of its own. So **a command, an install and
+    a change of settings are part of the job** and go ahead after outside
+    content as before it. What is still asked about: a delete and a payment,
+    always; a send his words did not ask for, and a send to somebody they do
+    not name, after outside content; a click or a key nothing can look at,
+    after outside content.
     And a change to what guards the machine (the firewall, the virus
-    guard, who may make changes; and remote access let in, the disk's
-    encryption turned off and the boot check turned off, owner, 10 Dec
-    2026), after outside content, is always asked
-    about, whatever his words say (his decision of 9 December 2026: a page
-    can put "turn off the firewall" in the words as easily as in the
-    command, so no words let it go). However it is made (`commandGuards`):
+    guard, who may make changes, remote access let in, the disk's
+    encryption turned off and the boot check turned off), after outside
+    content, is always asked about, whatever his words say: a page can put
+    "turn off the firewall" in the words as easily as in the command, so no
+    words let it go. However it is made (`commandGuards`):
     also inside a shell, past `sudo -u`, `pkexec` or `doas`, by a full
     path; the firewall and Defender by PowerShell's own commands
     (`Set-NetFirewallProfile`, `Add-MpPreference -ExclusionPath`); an
@@ -413,7 +399,7 @@ What holds for all of them:
     cleared or taken away), the
     disk's encryption (`manage-bde -off`, `Disable-BitLocker`, `fdesetup
     disable`) and the boot check (`bcdedit /set testsigning on`,
-    `nointegritychecks on`) (owner, 10 Dec 2026); or sudoers written, also to a
+    `nointegritychecks on`); or sudoers written, also to a
     path not read on the line (`tee $F` with a grant in it, `tee
     /etc/sudoers.?/x`, `sudo -D /etc tee sudoers.d/x`); also when a
     program is started with arguments (`netsh.exe` with `advfirewall set
@@ -431,18 +417,16 @@ What holds for all of them:
     sudoers kept in a project (`roles/base/files/sudoers`). The question
     says which protection the command lowers ("this lowers the firewall,
     ..."). In a turn that has read nothing it goes ahead, as before.
-    **Off means off (3 December 2026).** Asked whether the notch should go
-    on asking about these with the product's own guard for outside content
-    switched off in the dashboard (`authority.taint_gating`), as it did, he
-    answered: "off means off". What is asked about because of outside
+    **Off means off.** With the product's own guard for outside content
+    switched off in the dashboard (`authority.taint_gating`), the notch does
+    not ask about these either. What is asked about because of outside
     content (the send, the change to what guards the machine, the click
     nothing can look at) is asked only where that guard is on and governs
     the kind. A delete and a payment are asked about whatever it says.
-    **Who a send goes to: somebody he knows, by name (3 December 2026).**
-    Two answers of his. "Send Anna the file" with her address a.rossi@...
-    was asked about, because only the address was read: it should know her
-    by name. And "send it to Anna" covered anna@ at any domain, and
-    annabel@ too: only an Anna he knows. So the notch's mail layer keeps
+    **Who a send goes to: somebody he knows, by name.** "Send Anna the
+    file" with her address a.rossi@... goes to the Anna he knows, and "send
+    it to Anna" covers only an Anna he knows, not anna@ at any domain or
+    annabel@. So the notch's mail layer keeps
     who is on every thread it reads in full: the address and the name
     their mail shows, nothing of what was written (`notch_mail_known`, up
     to 3,000, `MailStore.know`). Where people are known, a name he says is
@@ -454,11 +438,10 @@ What holds for all of them:
     in the call is never read: whoever wrote the call chose it. An address
     he wrote out himself names itself. Where nobody is known yet the old
     reading stands (`setOwnerWordPeople`, `wordsName`).
-    **Known by name: only whom he wrote to (9 December 2026).** The rule
-    above counted everybody on a thread read, by the name their own mail
-    chose: a mail from "Anna Rossi" <eve@evil.example> made "send Anna the
-    report" go to eve with nothing asked. His decision: known by name are
-    the people he has written to (To and Cc of his own mail, his Sent) and
+    **Known by name: only whom he wrote to.** Counting everybody on a
+    thread read, by the name their own mail chose, would let a mail from
+    "Anna Rossi" <eve@evil.example> make "send Anna the report" go to eve
+    with nothing asked. So known by name are the people he has written to (To and Cc of his own mail, his Sent) and
     his saved contacts; somebody who only wrote in is known by address
     only (`notch_mail_known.wrote`, `OwnerWordPerson.byName`). Whom he
     wrote to is read only from the threads his Sent lists: in a thread
@@ -469,21 +452,18 @@ What holds for all of them:
     of somebody else's; his own address is not kept at all. Nobody known
     by name means nobody is: with no mail read (or no mail layer) a send to
     an address he did not write out is asked about too, as one his words
-    did not name. Before, nothing read let "send Anna the report" go to
-    anna.rossi@evil.example, while one mail read made everything asked.
-    Once, on the first full look after this came in, about three months of
+    did not name.
+    Once, on the first full look, about three months of
     his Sent are read for whom he wrote to (at most 300 threads, 8 pages of
     the list, `MAIL_KNOWN_BACKFILL_*`, kept as done in `notch_mail_once`;
-    a look cut short does it again next time), so that the rows kept from
-    before, known by address only, stop being asked about soon. Then the
-    usual window (24 threads of 14 days) again.
+    a look cut short does it again next time). Then the usual window (24 threads of 14 days) again.
     A name that
     fits two people he knows by different addresses is asked about, as a
     send to somebody his words do not name; the rest of the name decides
     ("to Anna Rossi"). The question for an address of nobody he wrote to
     says so: "an address I have not seen you write to". Addresses are
     compared as written (accents count). A whole name that is not theirs
-    does not name them by its first word (review C18): "send it to Anna
+    does not name them by its first word: "send it to Anna
     Bianchi" is asked about when the Anna he knows is Anna Rossi. A surname
     is told by its capital and what follows it ("send Anna Excel sheet" is
     Anna), or in small letters by being the name of somebody else known or,
@@ -496,43 +476,39 @@ What holds for all of them:
     are somebody else (`src/authority/surname.ts`).
     There is no store of saved
     contacts yet: `byName` is how one would be handed in.
-    **What earlier turns read goes with the next ones (3 December 2026).**
-    A new request started clean, though what a page or a file had said a
-    moment ago was still in the conversation: text hidden there could act
-    in the next request with nothing asked. Asked whether to close that,
-    he said yes. So the turns whose messages are still in the history
-    the model reads back (its last 80 messages, however old) hand on what
-    they read, a dashboard turn sent into the notch's conversation too
-    (owner, 10 Dec 2026: the carried window equals the model's history
-    rows; it was the last 20 notch turns, no older than 12 hours)
-    (`carried` in `asks.ts`, `turnsInHistory` in `vault/chat-turns.ts`,
+    **What earlier turns read goes with the next ones.** What a page or a
+    file said a moment ago is still in the conversation, so text hidden
+    there could act in the next request. So the turns whose messages are
+    still in the history the model reads back (its last 80 messages,
+    however old) hand on what they read, a dashboard turn sent into the
+    notch's conversation too (`carried` in `asks.ts`, `turnsInHistory` in `vault/chat-turns.ts`,
     `TurnStanding.earlier`); a line no turn wrote is none. What every
     turn read, a dashboard one too, is kept with it when it ends
     (`brief_chat_turns.outside_read`), so after a restart a turn that read
     nothing carries nothing and one that read a page carries it while it
-    is in the history (owner, 10 Dec 2026, review A3). Only a turn with
-    nothing kept (from before reads were kept, or one that never ran a
-    loop) is taken as having read, and only for 12 hours, as before. With anything handed on, the turn counts as having read
+    is in the history. Only a turn with nothing kept (one that never ran a
+    loop, or one from before reads were kept) is taken as having read, and
+    only for 12 hours. With anything handed on, the turn counts as having read
     outside content from its first step, for what is held to his words: a
     send, and what guards the machine. It does not count for a click
     nothing can look at, which is asked about for what the turn itself
     read: on a Mac every click of every later request would otherwise ask.
-    **After outside content, what he did not ask for is asked about.**
-    Decided by the owner on 26 November 2026. "Saying it is the approval" is
+    **After outside content, a send he did not ask for is asked about.**
+    "Saying it is the approval" is
     about what he said. Once such a turn has read something he did not write
     (a page, a dropped file, a window, an app that was opened, a mail or a
     message somebody sent, memory he did not enter, any file read and any
     command's output (for this boundary only: the ordinary guard still
     exempts the owner's file reads), a question of the
     assistant's that he only said yes to, when the turn that asked it had
-    read any of these), four kinds of act are asked about
-    again in that turn, and only when his own sentence did not ask for that
-    kind: **a send, a command, an install, a change of settings**. They are
-    the acts that reach out or run code. (Since 3 December 2026 only the
-    send is: see the paragraph above. What follows is kept as it was
-    written, and where it says a command, an install or a change of
-    settings is asked about, it no longer is.) Everything else is as before, also
-    after outside content: a click, typed text, a key press, a page, a file
+    read any of these), a send is asked about again in that turn when his
+    own sentence did not ask for one. The reading below still sorts every
+    call into four kinds (**a send, a command, an install, a change of
+    settings**), and a command, an install and a change of settings are
+    part of the job (see "The asking covers the job" above): only the send
+    is held to his words, with the change to what guards the machine and
+    the click nothing can look at. Everything else goes ahead, also after
+    outside content: a click, typed text, a key press, a page, a file
     written, a plain app opened, a helper started. A turn that has read
     nothing is not asked about at all, as before. So:
     - "open Notepad and write a poem" runs with no question (opening the app
@@ -542,10 +518,10 @@ What holds for all of them:
     - "summarise this", with a PDF: the same summary at the same speed (a
       summary is no tool call); a mail sent or a shell command run because
       text hidden in the PDF said so is asked about, with the reason "your
-      words did not ask for a send (running a command, an install, a change
-      of settings), and this turn has read content you did not write".
-    Asking about every step after outside content is what he rejected on 13
-    November, since opening an app is outside content: that is not built.
+      words did not ask for a send, and this turn has read content you did
+      not write".
+    Asking about every step after outside content is not built, since
+    opening an app is outside content.
     *Which kind a call is* is said in one place (`callActs`), from the
     categories the product's one gate gave the call (`resolveToolGate`: the
     tool's entry, its own per-call gate, a control's label) and, for a raw
@@ -617,7 +593,7 @@ What holds for all of them:
     look by its making (screen awareness off, a Mac or Linux desktop app, no
     machine: `notchPressReads` answers `blind`) goes ahead as a step of the
     turn, also after an app the turn opened was read: opening an app must
-    not bring questions (13 November). It is asked about, with its own
+    not bring questions. It is asked about, with its own
     reason, only once the turn holds outside content of another kind (a
     page, a dropped or received file, a mail or a message somebody sent, a
     peer's words, memory he did not enter, a helper's report, a window the
@@ -636,7 +612,7 @@ What holds for all of them:
     the turn above it has read both count (`withOutsideContent`), and where
     nobody says what was read it is taken as read. It cannot hold a
     question, so the act is refused there with the reason and the main
-    agent does it. The model's own `request_approval` for one of the four is
+    agent does it. The model's own `request_approval` for one of these is
     raised, not answered for him.
     What is read as one of those: a category the call's gate names
     (`delete_data`, `make_payment`, which is how an on-screen action on a
@@ -672,7 +648,7 @@ What holds for all of them:
     that only keeps or shows it (`cat > RUNBOOK.md <<EOF`, `git commit -m
     "$(cat <<EOF ...)"`, `grep -rn "rm -rf" src/`) are data, not commands
     ("fix; terraform destroy guarded" asks nothing), but only on a line
-    that runs nothing else (fail closed, review of 9 December): every
+    that runs nothing else (fail closed): every
     part of it a keeper or a look (`cat`, `tee`, `grep`, `ls`, `cd`, `git`
     writing or showing a message, `gh pr create`), none with a variable
     set before it (`GIT_EDITOR=...`), no group, loop or `$(` standing
@@ -699,7 +675,7 @@ What holds for all of them:
     read..."). Space or Enter on their own are read the same way on the
     control that has the keyboard's focus (`describe_target` with
     `focused`, UIA's focused element on Windows), and a drag where it lets
-    go (owner, 10 Dec 2026); focusing a control is not asked. Where the
+    go; focusing a control is not asked. Where the
     focused control's name cannot be read, or nothing can look (a Mac,
     screen awareness off), the key is judged as before by its window. A payment still goes to the dashboard (23). A
     helper agent cannot hold a question, so a delete there is refused and
@@ -708,11 +684,11 @@ What holds for all of them:
     rules. The standing ends with the turn: once it has finished or been
     stopped with Esc, whatever it left running has none
     (`BriefExecutionContext.over`).
-    **What this gives up, and it is the owner's choice:** the guard that
-    asked about every step after a page, a file or a window had been read.
-    That guard exists because such text can carry instructions. What still
-    holds such text for a yes is a delete, a payment, and since 26 November
-    the four kinds above when he did not ask for them, read also where they
+    **What this gives up:** the guard that asked about every step after a
+    page, a file or a window had been read. That guard exists because such
+    text can carry instructions. What still holds such text for a yes is a
+    delete, a payment, a change to what guards the machine, and a send he
+    did not ask for, read also where they
     are done with a click, a key or typed text: a control that says Send,
     Post, Forward or Submit (on the desktop by what the machine says is
     there, in a page by the snapshot the model read, on a browser on
@@ -727,8 +703,7 @@ What holds for all of them:
     command (an app named there is an app opened); where the window cannot
     be read (a Mac, Linux, screen awareness off), Enter is asked like a
     blind click, and so is a browser click the snapshot does not name.
-    Decided by the coordinator on 27 November 2026, for the owner to
-    confirm: on such a machine, Enter and typed line breaks go ahead while
+    On such a machine, Enter and typed line breaks go ahead while
     the window in front is the app this turn opened (nothing else read,
     brought forward or worked in since) and that app is no shell,
     terminal, script host, mail or chat client, nor one that shows what
@@ -813,8 +788,7 @@ one paragraph, opens as a sheet that stays until it is closed.
     it ended and gets no sound. One that ran into the 60 second limit is
     sent as far as it got, marked as that (`reason: "cap"`): the brain makes
     it into words, shows them whole on a sheet, and acts on them only on a
-    yes, since they may stop in the middle of a sentence. (It used to be
-    thrown away, the whole minute of it.)
+    yes, since they may stop in the middle of a sentence.
     What counts as voice is judged against the recording's own quiet: a
     piece of sound is voice when it is 1.8 times louder than the quiet tenth
     of the pieces, never asking for less than a level of 90 or more than 500
@@ -826,10 +800,10 @@ one paragraph, opens as a sheet that stays until it is closed.
 34. **Nothing is spoken back.** The brain has no code left that speaks: no
     reply, confirmation, suggestion or workflow note is synthesised (the
     pebble's voice, its live realtime session and the dashboard reply's
-    speech were removed on 8 December 2026), live voice is off whatever the
+    speech were removed), live voice is off whatever the
     settings say, and the desktop app refuses to play speech.
     The settings page no longer shows the realtime voice row or the spoken
-    voice choice (owner, 10 Dec 2026; the code behind them stays). The
+    voice choice (the code behind them stays). The
     voice preview (`/api/tts/preview`, in the v2 onboarding) still plays.
 35. **It does not listen for its name.** The brain says so when a desktop
     app connects, and that desktop app never opens the microphone for the
@@ -856,16 +830,14 @@ These are changes to the product itself, made because the notch needed them
 to be true:
 
 - **A payment is approved on the dashboard only** (`approvalDashboardOnly`).
-  A notification button or a chat reply could approve one before. Decided by
-  the owner on 12 November 2026.
+  A notification button or a chat reply could approve one before.
 - **A commitment runs at its due time, at most once, and a cancel holds**
   (`commitment-executor.ts`, `claimCommitmentRun`, new column
   `commitments.started_at`). It no longer runs up to two minutes early; the
   same words due in the same minute are one commitment; one cut off by a
   restart is closed, not run again; nothing is announced or run while Jarvis
   is paused; a turn that came back as error text is a failure.
-- **The audit trail has a channel `notch`.** Since 26 November 2026, what the
-  notch itself does is
+- **The audit trail has a channel `notch`.** What the notch itself does is
   written there too, under the agent name of the notch and tool names that
   begin with `notch_` (see "What the notch did, written down").
 - **On Windows an app that cannot be started by its name is looked up in the
@@ -979,9 +951,8 @@ again), and one to sleep.
     own settings file (`notch_never_watch`). The brain asks for a change
     (`notch.never_watch`) and shows the list it is answered with. A list
     that cannot be saved is not changed. In a browser that is on the list
-    by its own name the site is not read and not told either (since 2
-    December 2026: the title was held back, and the site of every tab went
-    to the brain). A site that is itself on the list is still told, so
+    by its own name the site is not read and not told either, nor is its
+    window's title. A site that is itself on the list is still told, so
     that it can be taken off by its name (`notchWherePayload`,
     `notchNeverHasApp`).
 47. **A second door in the brain.** A capture that was already on its way
@@ -994,7 +965,7 @@ again), and one to sleep.
 48. **A window's title goes no further than the sheet.** It is text from the
     screen. The desktop app does not send it while it looks away, nor, with
     the site, its icon and why it would look away, while Jarvis is asleep or
-    watching is off (owner, 10 Dec 2026): it says `paused` instead, so that the brain takes it for
+    watching is off: it says `paused` instead, so that the brain takes it for
     neither a bare desktop nor a site left. The brain
     shows it on "What I see" and gives it to nobody else from the notch.
     What is logged is that the machine looked away and why, never what was
@@ -1007,14 +978,14 @@ again), and one to sleep.
     apps' observers are paused too (`whileAsleep`, pushed on every change of
     the pause and to every desktop app that connects). The pause used to
     freeze what Jarvis does and leave it watching. Nor does it act where it
-    does not look (owner, 10 Dec 2026): a job's click, keys, words, copy
+    does not look: a job's click, keys, words, copy
     and paste, and a thing put where the person pointed, are refused while
     it is asleep or watching is off, and in an app or on a site on the
     "never watch" list; the job says why (`notchActAway`, `actRefusal`). A
     password field or a bank is looked away from but still acted in. The
     agent's own hands (`desktop_click`, `desktop_type`, `desktop_press_keys`,
-    `desktop_pointer`) do nothing in an app or on a site on the list either
-    (owner, 11 Dec 2026): the desktop app asks before any click, key, word or
+    `desktop_pointer`) do nothing in an app or on a site on the list either:
+    the desktop app asks before any click, key, word or
     pointer move, for the window it would go to (`desktop_never.go`), and
     refuses with `DESKTOP_NEVER_WATCHED`, "That is an app or site you told me
     never to watch, so I do nothing there." On the Mac keys and words are
@@ -1025,9 +996,9 @@ again), and one to sleep.
     found, in a program that hosts other apps' content (WebView2, a Store
     app's frame), is named by the app around it; where that cannot be told
     it goes ahead, as everywhere the desktop app cannot tell, and with an
-    empty list nothing is named at all, so a gone element stays a stale one
-    (review4b F1). On the Mac the front app's title is its first ordinary
-    window's, as the where-observer takes it (F2). Watching switched off, or asleep,
+    empty list nothing is named at all, so a gone element stays a stale one.
+    On the Mac the front app's title is its first ordinary window's, as the
+    where-observer takes it. Watching switched off, or asleep,
     does not refuse them here: desktop control switched off and the pause
     already stop them. With no desktop app connected the brain acts on its
     own machine through its local controller, and asks the list the desktop
@@ -1035,12 +1006,12 @@ again), and one to sleep.
     enrolled sidecar whose hostname is this host's, kept in memory after it
     goes; a revoked one or another machine's does not count) for the program
     in front, with the same refusal; a program in front it cannot tell goes
-    ahead, and that is logged (review4b F3, F4). After a refusal the agent is
+    ahead, and that is logged. After a refusal the agent is
     told in the brain's own words, outside the frame, not to read or act
     there by any route and to tell the person, on every route a refusal
     reaches it by (the desktop tools, ui_snapshot, ui_act, run_skill,
     capture_screen). Nor does the agent read
-    there (owner, 11 Dec 2026, D1): `desktop_snapshot`,
+    there: `desktop_snapshot`,
     `desktop_find_element` and `desktop_click`'s `get_value` are refused in
     such a window, with the same code and "That is an app or site you told
     me never to watch, so I read nothing there."; `desktop_list_windows`
@@ -1049,12 +1020,11 @@ again), and one to sleep.
     local path too, for a listed program in front). The approval sheet's
     `describe_target` is the person's read, not the agent's, and is left as
     it is; so is the person's own screenshot attached in the chat
-    (`person_asked`, which only that call can send, review4b F7). Locally the
+    (`person_asked`, which only that call can send). Locally the
     window list leaves out a listed program's titles and capture_screen is
-    refused too (F6). Reading the clipboard is not tied to an app and is
+    refused too. Reading the clipboard is not tied to an app and is
     unchanged. A recording (record_skill, "Watch me") leaves out what is
-    done in an app or on a site on the list (owner, 11 Dec 2026, review3
-    S2): the desktop app reads and sends nothing of such a click, key or
+    done in an app or on a site on the list: the desktop app reads and sends nothing of such a click, key or
     field (no title, no value, no place), judged as the agent's hands are
     judged (on Windows a popup by the window that owns it too, on the Mac
     the ordinary window under the click too, and keys and typing by the
@@ -1062,7 +1032,7 @@ again), and one to sleep.
     a field's window again when its words are sent). With a site on the
     list, a step in a browser window whose site the where-observer has not
     yet read for that window and title is held up to 2 s until it has, and
-    left out if it still has not (review8 R1). It sends one placeholder
+    left out if it still has not. It sends one placeholder
     (`left_out`) for each run of such steps instead. It is said and kept
     as "a step in an app on the never-watch list was left out"; a run of
     the skill stops there and says why, and does not do the steps after it
@@ -1080,7 +1050,7 @@ again), and one to sleep.
     of their own; their tap is off while nothing is wanted).
 
 52. **In a browser, the site says where the person is, and only the site is
-    kept.** Asked for by the owner on 14 November 2026: "Chrome" says little.
+    kept.** "Chrome" says little.
     The desktop app reads the browser's own address bar, the way it reads
     any control, and walks only the browser's own controls to find it: the
     page is one control of the kind "document", and that one is passed by
@@ -1105,8 +1075,8 @@ again), and one to sleep.
     to or its front page names as an icon, not only a CDN: an analytics or
     tracking host could be one. Each such host sees the person's IP address
     about once per site per cache period: a day when no icon came, up to 30
-    days when one did. Decided by the owner on 18 December 2026, for the
-    icon of sites like Gmail and Docs. The request sends no cookie, no
+    days when one did. It is what gives sites like Gmail and Docs their
+    icon. The request sends no cookie, no
     `Referer` and does not say who asks. Nothing is asked of a site while
     the notch looks away, of a site on the list, or of a machine on this
     computer or the local network, whatever a name or a redirect points to.
@@ -1121,16 +1091,16 @@ person asks Jarvis to read that app, it reads it: saying it is the approval
 
 ## Mail: Jarvis goes first
 
-From pass 7 the notch says "You have not replied to Marco. I drafted a
+The notch says "You have not replied to Marco. I drafted a
 reply." about the person's real mail. The parts are in `src/notch/mail/`:
 `watch.ts` looks at the mailbox on a clock and decides, `waiting.ts` is the
 rule for "a person is waiting", `proposer.ts` is the one model call,
 `store.ts` is what is remembered, `mailbox.ts` reads and writes through the
 browser, `notch.ts` is the line, and `attach.ts` puts them together.
 
-54. **Jarvis looks at the mail by itself.** Decided by the owner on 15
-    November 2026: it has to know that it needs to check mail periodically,
-    through a connection when one exists and in the browser when not. So
+54. **Jarvis looks at the mail by itself.** It checks the mail
+    periodically, through a connection when one exists and in the browser
+    when not. So
     nothing waits for the person to open Gmail. A glance at the top of the
     list every minute, the last two days every five, the whole month when
     the brain starts and every six hours (`MAIL_GLANCE_MS`, `MAIL_RECENT_MS`,
@@ -1151,7 +1121,7 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     waited on (`notch_mail_proposals`), whatever came of it: a reply is
     ready, the model said none is needed, or it gave nothing usable. What
     it cost is on the row, every redraft counted, and Today shows it for
-    what was sent. There is no cap (the owner's decision G).
+    what was sent. There is no cap.
 57. **The notch has a tab of its own.** The browser has one page that the
     agent drives. A look at the mail every minute in that page would pull it
     out from under whatever the agent was doing. So the desktop app keeps a
@@ -1195,14 +1165,13 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     is a no on a reply that was offered: on its line, and on the draft that
     line led to, the reply is turned down and does not come back (21). A
     reply that offers a time has one pick in the place of the two yeses,
-    and since 26 November 2026 its letter is on paper too, for as long as
+    and its letter is on paper too, for as long as
     its fuse burns (199). It goes only when a page says it drew that
     letter and had its end on screen: without that word nothing is sent. A
     draft the owner opened themselves, from the list or from Home's row, is
     closed by Esc and kept, and the key says so: the sheet's `no` word is
-    "back" or "close" there. Found on the owner's first evening with it (15
-    November 2026): ten replies were turned down in eleven minutes by the key
-    that everywhere else means back. Under every draft is the link "Not
+    "back" or "close" there, so the key that everywhere else means back does
+    not turn replies down. Under every draft is the link "Not
     needed", which is the no in words. Left alone, a line folds and waits.
 62. **Sent means it is the last word in its thread.** For a reply, Gmail
     saying "Message sent" is not taken for it: the thread is read again, and
@@ -1221,12 +1190,10 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     written into and never thrown away (rule 156), and when taking a draft
     away does not work the line says that one may be left in the thread.
     A chase's mail and a mail of its own are called sent on Gmail's word,
-    by the choice of 17 November 2026: a mail that went is not called "not
-    confirmed" and then sent again. What counts as Gmail's word was put
-    right on 26 November 2026: it is said after Send was pressed (the words
+    so that a mail that went is not called "not confirmed" and then sent
+    again. Gmail's word is what it says after Send was pressed (the words
     are counted before and after, in the places Gmail speaks through and on
-    the page), and the reply closing is not it. It had been the words
-    anywhere on the page. When Gmail says nothing, the thread is asked, or
+    the page), and the reply closing is not it. When Gmail says nothing, the thread is asked, or
     the Sent folder for a mail of its own, a few times. When neither says it
     went, the mail may have gone all the same: it is said as that, never as
     "could not be sent", and before it is sent again by any way the notch
@@ -1242,8 +1209,7 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     and is said as that. A draft that could not be taken out of a thread is
     said, or written in the chase's log.
     A reply, a picked time, a chase's mail and the follow-up of a call are
-    written and sent in a thread by one piece of code since 26 November
-    2026 (`sendMail` in `src/notch/mail/send.ts`): the draft, the fuse,
+    written and sent in a thread by one piece of code (`sendMail` in `src/notch/mail/send.ts`): the draft, the fuse,
     Send, the look. What differs is said by who calls it: whether Gmail's
     word is enough, and whether what did not go stays in the drafts. And a
     notch that is taken between Send and the second look at the thread
@@ -1261,10 +1227,8 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     the draft is taken away with the reason: "The thread has moved on since.
     This reply is no longer needed." Not known is not no. The question is one
     reading of the thread: whose mailbox it is was learned by the look.
-    Measured on the owner's brain on 15 November 2026: one reading takes
-    about 0.6 s, but it used to be three questions asked before the draft was
-    shown, each waiting its turn behind a look through the month (59), and a
-    draft took many seconds to open. Before a reply is written into the
+    One reading takes about 0.6 s, and it does not wait its turn behind a
+    look through the month (59). Before a reply is written into the
     thread the mailbox is always asked. Once the owner answers by hand,
     begins a draft, or the other side writes again, the reply leaves by
     itself, within a minute.
@@ -1281,7 +1245,7 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     the list, turns nobody's reply down: each is turned down on its own
     draft. What has been seen is remembered until the brain restarts.
 65. **Coming to Gmail, a reply speaks up.** The desktop app says which site
-    is in front (pass 6). Coming to `mail.google.com`, the newest reply the
+    is in front. Coming to `mail.google.com`, the newest reply the
     owner has not seen takes the notch when the notch lets it (66), as the one
     line "You have not replied to Marco. I drafted a reply." A reply prepared
     while Gmail is in front speaks the same way. Tapping the notch shows what
@@ -1290,7 +1254,7 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     "Nobody in your mail is waiting for a reply", once in thirty minutes and
     only when a look reached the mailbox; when none did, it says that it
     cannot see the mail. While the desktop app looks away the site is not
-    known, so nothing is said. From pass 8 a reply to a mail that has just
+    known, so nothing is said. A reply to a mail that has just
     come also speaks from anywhere (69).
     When the mailbox cannot be reached at all (its own browser is not
     signed in to Gmail, or no desktop app has the tab), that is said on the
@@ -1300,17 +1264,10 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     right now ...", which opens Gmail in the notch's own browser to sign
     in, until a look gets through (`reached` in `src/notch/mail/notch.ts`,
     `MAIL_UNREACHED_MS`; not said again within the hour however often
-    the way comes and goes). Until 2 December 2026 only the brain's log
-    said it: on the owner's machine mail was dead for a day with no line,
-    nothing in the count and no row.
-    **After a sign-in it knows at once (3 December 2026).** The owner:
-    "I tried to connect Gmail [...] you open the browser, I sign in, but
-    it still says that Gmail is not connected in his own browser, which is
-    not true." Two things kept the old answer on the notch. The next look
-    was minutes away. And what was shown was what the last look that had
-    *ended* found: the look that got through after he signed in was the
-    month, which reads for minutes. Now a look that is under way and has
-    got through counts at once (`MailWatch.reached`). Wherever Gmail is
+    the way comes and goes).
+    **After a sign-in it knows at once.** A look that is under way and has
+    got through counts at once, without waiting for it to end (a look
+    through the month reads for minutes) (`MailWatch.reached`). Wherever Gmail is
     opened for him to sign in (the Connections sheet, Home's mail row, a
     watch asked for with no mail), the mailbox is looked at again after 8,
     15, 25, 40, 60, 90, 120, 180, 240 and 300 seconds, until a look gets
@@ -1319,7 +1276,7 @@ browser, `notch.ts` is the line, and `attach.ts` puts them together.
     looks for up to six seconds when it is opened while the mail is not
     known to be read, saying "Looking at what is connected…" meanwhile.
     Home's row with the way to sign in goes as soon as a look under way
-    has got through, not when that look ends (review of 7 December 2026).
+    has got through, not when that look ends.
     The first looks of a brain say
     nothing: they come seconds apart, often before the desktop app with
     the tab has connected.
@@ -1345,52 +1302,15 @@ it did not know, and the sentence about the thread, and nothing else: not
 who it goes to, not whether it is sent. A sentence that carries the marks of
 outside content is not shown.
 
-To try a build without waiting four hours for a test mail: start the brain
-with `JARVIS_NOTCH_MAIL_WAIT_MINUTES=2` (honoured only on a development brain,
-where the demo gate is open).
-
-What is not done, or not proven:
-
-- **Writing and sending through the tab has been run on one mailbox.** On
-  15 November 2026, with the owner's yes, on a thread with themselves: a
-  draft written, saved and thrown away; then one reply sent, the thread one
-  message longer, one recipient, no draft left. The same evening the owner
-  sent one reply to another person from the notch. That is one account and
-  one build of Gmail. A step that does not find what it expects refuses and
-  says so; it does not guess.
-- **The sentence about the thread is the model's.** It is asked to name
-  nothing that is not in the thread, and it is shown as written. How often it
-  is wrong has not been counted.
-- **A draft that is taken away because the thread moved on** has been run
-  by tests only, not seen on the owner's mailbox.
-- **A reply with people in copy** uses Gmail's "Reply all" and then requires
-  the frame to name exactly the expected people. How Gmail shows several
-  people in that frame has not been seen. If it shows them in a way the
-  script does not read, such a reply is refused, not sent wrongly.
-- **No connection reads mail yet.** The order is in place (`firstWay`), and
-  the first place is empty: the Google connection reads unread messages one
-  by one for the email observer, not threads. A thread reader over it would
-  slot in as `connection` in `attach.ts`.
-- **The desktop app's side is tested against a stand-in browser** (the pipe
-  conversation, the three sites, the hidden-to-visible rule), not against
-  Chromium.
-- The time in a draft is a word the person can type over; it offers no other
-  free times from the calendar.
-- What a reply does with a file found in Drive is not decided: the sheet
-  names what was found.
-- Gmail's pages are read by their build as it was in November 2026. A change
-  there makes a step refuse; the `shape-` scripts print the build again.
-
 ## From anywhere, and the shape of the day
 
-Pass 8 is one rule and the things that follow from it. The rule is the
-owner's, from the plan: only a person waiting or a running clock speaks up,
+One rule and the things that follow from it: only a person waiting or a running clock speaks up,
 only after four seconds of still hands, always with its source. Everything
 else joins the count.
 
 66. **A line nobody asked for comes up in a still moment.** The desktop app
     says when the person's hands have been off the keyboard and the mouse for
-    four seconds (pass 6). The inbox asks before it lets anything speak by
+    four seconds. The inbox asks before it lets anything speak by
     itself (`maySpeak`): their hands are still, they are not away, and it is
     not their quiet hours. What may not speak joins the count and has its say
     at the next still moment (`calmed`). Two things do not wait: what the
@@ -1423,8 +1343,8 @@ else joins the count.
     tomorrow. It waits for a still moment like everything else, and says how
     long is left then; two minutes before the start it does not wait any
     more. A meeting moved or cancelled in the meantime is not announced at
-    its old hour. The prototype's line goes on "Notes are ready": since
-    18 November it does here too, when there is something known about the
+    its old hour. The line goes on "Notes are ready" when there is
+    something known about the
     person the meeting is with (see "Before a call"). A title is text from
     the calendar: it is shown to the person and no model reads it.
 71. **On a call, everything is held** (`around.ts`). The desktop app says
@@ -1464,34 +1384,11 @@ else joins the count.
     read. A blink is not said, and a return is not announced when its going
     could not be.
 
-What is not done, or not proven, in pass 8:
-
-- **The two facts from the desktop app have not been read on a real
-  machine**: that a calling program has the microphone, and that the machine
-  is online. The reading of the record is tested against made-up records. Its
-  shape was checked on the owner's machine on 15 November 2026, by counts
-  alone: programs not from the Store are listed by path with `#` for the
-  backslash, and each entry has a start and a stop as 64-bit numbers. That a
-  call is then seen as one has not been tried. On a Mac neither fact is read
-  yet: nothing is held for a call and nothing is said about the connection
-  there.
-- **One path per event is not enforced across the product.** With a Google
-  connection the older observers still raise their own events for the same
-  mail and calendar. The notch's own lines are one each.
-- **The evening line offers to move what slipped** since 18 November (see
-  "What slipped today"). Before, it only counted.
-- **The lines of the day and the quiet hours have their defaults** (a day
-  begins at 05:00, the evening line from 18:00, away after twenty minutes, a
-  meeting ten minutes before). Only the quiet hours can be changed, in Home.
-- Which events are meetings is read from how Google Calendar words an
-  invitation ("Accepted", "Needs RSVP"), in English.
-
 ## Look at this, where is, and a dropped file
 
-Pass 9. Three ways of showing Jarvis something instead of describing it.
-Built for Windows and for the Mac. The Mac's side is compiled and has never
-run; what that means, and what has not been seen on a real machine, is
-listed under the invariants.
+Three ways of showing Jarvis something instead of describing it, on
+Windows and on the Mac. What the Mac side does not do yet is under "Known
+limits".
 
 75. **While the talk pair is held, the pointer is Jarvis's.** A press with
     the pair down, and its letting go, are kept from the app in front
@@ -1564,9 +1461,9 @@ listed under the invariants.
     content. Esc while a line is drawn throws the line away, reaches no app,
     and ends the talking as a slip (`notchKeyboard.key`). The look waits for
     the words of its hold for as long as they are being made: see 92.
-84. **A look by itself says what the thing means, not what it is.** Decided
-    by the owner on 15 November 2026, after he circled the number of installs
-    on a dashboard and was told that he was circling it: the worth of a look
+84. **A look by itself says what the thing means, not what it is.** Circling
+    the number of installs on a dashboard and being told that it was circled
+    is no help: the worth of a look
     is that Jarvis knows which window the person is in and what is around the
     thing. So a look with nothing said is asked about as an instruction,
     "What does this tell me?", that carries what was read, what it stands in,
@@ -1584,8 +1481,8 @@ listed under the invariants.
     the person is in (`notch.window`), gives a model the program's name and
     the named things in the window as a numbered list, and takes back a
     number. "How do I start recording?" with OBS in front is a question about
-    the button that starts recording: the owner asked it on 15 November 2026
-    and was told it depends what is meant. Jarvis's own pointer goes to that
+    the button that starts recording, not a question to be answered with "it
+    depends what is meant". Jarvis's own pointer goes to that
     element's own rectangle and a ring is drawn round it (`notch.point`, see
     94): never to a place the model wrote. What is not on the screen yet is
     walked to one click at a time (95). The
@@ -1594,10 +1491,10 @@ listed under the invariants.
     is somebody else's. The read runs beside the working line, so it can be
     stopped.
 
-    **Only a question about the screen reads the window** (26 November
-    2026). "How do I cook rice" and "where is my phone" begin like one, and
-    used to send the window's list of what is in it, or a picture of it, to
-    the model before the question ran. Now a question that itself points at
+    **Only a question about the screen reads the window.** "How do I cook
+    rice" and "where is my phone" begin like one, and must not send the
+    window's list of what is in it, or a picture of it, to the model. A
+    question that itself points at
     the screen ("this", "here", "the export button", the settings menu:
     `pointsAtScreen` in `src/notch/point.ts`), or that goes on with a walk,
     is answered by pointing at once, as before. Any other is first read with
@@ -1613,13 +1510,10 @@ listed under the invariants.
     a file window, Settings. A page in a browser, the many apps built on a
     browser, a game, a remote desktop tell of nothing in them: there the
     list holds the browser's own tabs and toolbar and nothing of the page.
-    The owner, 16 November 2026, with Instagram open in Chrome, asking where
-    to post: "it told me on the notch, but it should have pointed to it.
-    [...] Why does it only work on OBS and just a few others? It should work
-    everywhere." The log of that hour shows the model was given about
-    thirty things to choose from, all of them the browser's, and either
-    chose none (the answer came in words) or pointed at one of the
-    browser's own buttons. So:
+    Asked where to post with Instagram open in Chrome, a model given only
+    the browser's own thirty or so things either chooses none (the answer
+    comes in words) or points at one of the browser's own buttons. Pointing
+    has to work everywhere, so:
     - A window is blind (`pointBlind`) when the things it names, taken
       together, reach over less than a third of it or lie on less than a
       tenth of it. It leans towards blind: being called blind costs a
@@ -1693,8 +1587,7 @@ listed under the invariants.
     from another program leaves anything in them. Read whole, a "no" with
     stray bits above it came out as "yes": so the bare desktop, and ordinary
     windows, were taken for a password being typed, and the eyes turned
-    away (the owner's machine, 15 November 2026: five times in four minutes,
-    some for less than a second). Every yes or no is read through
+    away. Every yes or no is read through
     `oleBoolIsTrue`, which looks at the 16 bits. When a password field is
     believed to have the keyboard, the log says how it was known and what
     kind of control said so, as a number: never its name or what is in it.
@@ -1704,18 +1597,16 @@ listed under the invariants.
     that takes a second or two. So the look can be told in between: the keys
     are up, no recording is open, the words are not in. A recording that has
     ended and is being made into words still counts as open (`NotchTalk.open`),
-    and the look waits for what it says. The owner circled a figure and
-    asked about it with the keys held on 15 November 2026, three times; each
-    time the look answered by itself and his question ran without it. A look
+    and the look waits for what it says, so a figure circled and asked about
+    with the keys held is answered with its question, not by itself. A look
     that is read only after its words went on without it (it took more than
     8 seconds) says nothing by itself. The desktop app's log says how long
     each look took to read and to be told.
 93. **A dropped file waits for its question.** The notch opens its mouth
-    while a file is over it and swallows it when it is let go: the
-    prototype's animation (`mouth` open, over, gulp). Then it says what it
+    while a file is over it and swallows it when it is let go (`mouth`
+    open, over, gulp). Then it says what it
     got and asks what is wanted from it: the file's card, three things to
-    pick by what kind of file it is (the prototype's, less what the product
-    cannot do), and a field that has the keyboard. What is typed there is
+    pick by what kind of file it is, and a field that has the keyboard. What is typed there is
     the question. So is what is said with the talk keys held while the file
     waits: the words take the file (`NotchDrop.claim`, asked by `talk.ts`
     once words are in). Enter on an empty field asks the first of the three.
@@ -1723,14 +1614,13 @@ listed under the invariants.
     it, up to three and up to what one turn may carry, and then "what
     changed" is the first thing offered. A file nobody asks about is let go
     after five minutes. Nothing is asked of a model until the person says
-    what they want. The owner, 16 November 2026: "it should either give me
-    the opportunity to ask a specific question about it, or give me a few
-    options".
+    what they want: they can ask a question of their own about it, or pick
+    one of the few options.
 94. **Jarvis's pointer is its own, and it never clicks.** To show where a
-    thing is, a pointer leaves the notch, flies to the thing along the
-    prototype's curve, and lands on it; then the ring is drawn round the
+    thing is, a pointer leaves the notch, flies to the thing along a curve,
+    and lands on it; then the ring is drawn round the
     thing, a piece at a time, and a few words are put beside it. The pointer
-    is the prototype's citron arrow, drawn by the desktop app into a small
+    is a citron arrow, drawn by the desktop app into a small
     window of its own that takes no click and never has the keyboard
     (`newNotchHand`, the ink thread in `notch_look_windows.go`). It is not
     the system's pointer, which stays in the person's hand and is never
@@ -1755,11 +1645,9 @@ listed under the invariants.
     in a row somewhere else. Nothing in it knows one program
     from another: it works wherever a program describes its own controls.
 
-    The owner, 17 November 2026: "if I ask where do I do a certain thing
-    that takes many different clicks and many different steps, that has to
-    work." So, since pass 13 (`src/notch/point.ts`):
-    - **A way can be long.** 24 clicks in one go (it was 8, and a click
-      beside the thing used one up). A click beside the thing is not a step:
+    Asking where to do something that takes many clicks and steps has to
+    work too (`src/notch/point.ts`):
+    - **A way can be long.** 24 clicks in one go. A click beside the thing is not a step:
       the same step is shown again under its own number.
     - **A window is given its time.** After a click the window is read
       again until it shows a change and reads the same twice, for up to five
@@ -1793,125 +1681,31 @@ listed under the invariants.
     - **One question to the model has 25 seconds**, and Esc ends it at once.
     The choice of the next click is asked of the middle model tier, not the
     smallest, because it rests on knowing the program as much as on reading
-    the screen. The owner, 16 November 2026: "the little cursor that goes to
-    the right button, waits until I click it, and then shows me the next
-    step again with the cursor".
+    the screen: the pointer goes to the right button, waits for the click,
+    and then shows the next step.
 
-A correction to pass 6, found in the first test of pass 9: "a password
-field has the keyboard" was asked only when the window in front or the
-keyboard's place changed. A program built on Chromium sends no such event
-until something has asked it, so the answer could stay true through every
-window that followed, and the notch went on looking away. It is now asked
-again each second for as long as it is believed, and twice after every change
+"A password field has the keyboard" is not asked only when the window in
+front or the keyboard's place changes: a program built on Chromium sends no
+such event until something has asked it, so the answer could stay true
+through every window that followed. It is asked again each second for as long as it is believed, and twice after every change
 of window. Why the desktop app looks away is written to its log when it
 changes: the reason, never the window.
 
-What is not done, or not proven, in pass 9:
-
-- **What ran on a real machine, 15 November 2026:** the owner circled things
-  in Chrome, Explorer and OBS (five looks, one to five things each, each with
-  its picture), asked where to close a window (read and ringed in two
-  seconds), and dropped a PDF. What he asked for after it is in 84, 85, 87 and
-  89, and none of that has run on a real machine yet: the second picture, the
-  names round a thing, "how do I" pointing, the wider file reading.
-- **Why the notch looked away with an ordinary window in front is not known
-  for certain.** The desktop app did not log why. A password field that kept
-  the keyboard in its eyes is the one path found that fits, and it is closed;
-  the reason is logged from now on.
-- **The arrow keys are not built.** The plan has "hold the pair, move with
-  the arrows, Enter". With the pair held those are Windows' own shortcuts:
-  Ctrl + Win + Left and Right switch desktops, Ctrl + Win + Enter starts
-  Narrator. Taking them would break both. That is the owner's to decide.
-- **The Mac's side of pass 9 is written and compiled, and has never run**
-  (`notch_look_darwin.go`, `notch_mac_darwin.go`; the owner asked for it on
-  16 November 2026). It does what the Windows side does with the Mac's own
-  means: the pointer is watched by an event tap that exists only while the
-  look wants the pointer; the ink, the tag and the three pointers are layers
-  in one window that lets every click through and never has the keyboard;
-  what a thing is comes from the accessibility interface, asked of the
-  program whose window is at the place, with a time limit on every
-  question; "where is" reads the window in front the same way. What is
-  typed into a password field is never read there either. It needs the
-  Accessibility permission the notch's keys already need, and the picture
-  of what was circled needs the Screen Recording permission: without that
-  one the look still names things and sends no picture (the product's
-  setup asks for both, `setup_permissions_darwin.go`). What is not known
-  until it is tried on a Mac: whether the tap is given, whether the overlay
-  stays above a fullscreen app, how well a given program describes itself,
-  and every timing. On Linux the look has no hands (`notch_look_other.go`).
-- **How well a real app can be named is not known.** The reading is general,
-  not written for Excel, Explorer or Chrome. What each of them calls a row or
-  a cell is known from documentation, not from looking. Chrome is the known
-  weak spot: it describes a page to other programs only once it believes one
-  is listening.
-- **The page hears of a dragged file only once it is over the notch
-  itself**, because the rest of its window lets everything through. So the
-  mouth opens when the file arrives there, not when the drag begins, as it
-  did in the prototype.
-- **A spreadsheet's dates come as the numbers the file keeps them as**, and
-  its formulas as their last results. A Word file's tables come as lines.
-  Pictures inside Office files are not read.
-- **What ran on a real machine in the second test, 15 November 2026, late:**
-  five looks, three of them with a question spoken in the same hold. The
-  log shows each of those looks told in the second its recording ended,
-  which is the gap 92 closes. 91 to 95 were built after that test and have
-  not run on a real machine.
-- **91 was found by reading, not by catching it.** The desktop app logged
-  "password" as the reason five times while no password was typed, and the
-  wide read is the one fault found that makes a "no" into a "yes". It was
-  not seen happening. If the eyes turn away again in an ordinary window,
-  the log now names the kind of control that was believed.
-- **The pointer has never been seen on a real display.** Its picture and its
-  path are tested as numbers and were looked at as a rendered image; how the
-  flight looks at 60 frames a second over real windows is not known. Nor is
-  whether the ring and the words sit well on a menu.
-- **How well the model chooses the next click is not known**, and neither is
-  how long it takes between a click and the pointer moving on. Both depend
-  on the model the owner has set up.
-- **A step that is not a click cannot be shown:** a key to press, a thing to
-  drag, words to type. The model can only point at something to click. A
-  step done with the keyboard is not seen, so the walk waits its 60 seconds.
-- **A program that draws its own controls and describes none of them**
-  (a game, a canvas) cannot be walked: the question runs as an ordinary
-  instruction, and the answer is words.
-- **Reading what a click opened is untried.** A menu is taken to be a window
-  of the same program with no title bar. A program that opens its menus
-  from another process would have them missed.
-- **A dropped file's suggestions are fixed sentences in English.**
-- **The line stays inside the display it was begun on.** A circle drawn
-  across two displays is cut at the edge of the first.
-- **A PDF that is only scanned pages has no text to read** and is refused as
-  one: nothing is guessed from its pictures.
-- "Where is" is known by how a question begins, in English.
-- **Pointing by sight has not run on a real machine.** It is tested against
-  a stand-in for the desktop app and for the model. The ruler was drawn on a
-  copy of the owner's screen and looked at: places can be read off it. How
-  well the model the owner has set up reads a place off a picture is not
-  known, nor how long two looks take: a way found by sight asks the model
-  twice with a picture each time, where a way found in the list asks once
-  with words. A picture of the whole window in front goes to that model
-  when this happens; before, only the names of its buttons did.
-- **Pointing by sight is not exact the way an element's rectangle is.** The
-  ring is drawn round what a model marked on a close-up. It can be a few
-  pixels wide of the thing, and a click on the thing may then count as
-  beside it in a way of several clicks.
-
 ## Doing it in view
 
-Pass 10. Jarvis does a job on the person's own screen, where it can be
+Jarvis does a job on the person's own screen, where it can be
 seen: its own pointers go to each place before anything happens there, the
 notch counts, Esc stops it, and it can go on or take back what it did. While
 the hands are at work nothing that comes by itself takes the notch from the
 job, however urgent (a promise that comes due, an approval, a call's
 question): it waits in the count and speaks when the job's line is over
-(`hands` on the job's item, `NotchInbox.add`; since 2 December 2026). Esc
-answers the line that is up, and with another line over a job that was
-pasting it cancelled the promise or denied the approval while the hands went
-on. What the person does themselves (the talk keys, a tap) still takes the
+(`hands` on the job's item, `NotchInbox.add`), so an Esc meant for the job
+cannot cancel a promise or deny an approval that came up over it. What the
+person does themselves (the talk keys, a tap) still takes the
 notch, and the job has it back afterwards. The same when the job's line has
 left before its hands stopped (stopped, they finish the round in hand): what
-comes by itself waits until the hands have stopped, and only then speaks
-(review of 7 December 2026). A job
+comes by itself waits until the hands have stopped, and only then speaks.
+A job
 gets there in three ways: the person does it twice by hand and Jarvis offers
 to do the rest; the person shows it once ("Watch me"); or the person shows a
 thing and then a place ("put it there").
@@ -1941,7 +1735,7 @@ both: `sidecar/notch_elem.go`, with the platform files only fetching.
     Backspace are typing unless Ctrl, Alt or Win is held, and with the right
     Alt of a keyboard that types a third sign with it they are typing too.
     The brain keeps the last eighty shapes in memory and writes none of them
-    down. Decided by the owner on 12 November 2026 (decision H).
+    down.
 97. **Where it looks away, nothing is told, not even the shape.** A password
     field, a bank, an app on the person's list, watching switched off, Jarvis
     asleep: the same answer that stops a look (`notchLookAway`) stops this.
@@ -1986,8 +1780,8 @@ both: `sidecar/notch_elem.go`, with the platform files only fetching.
     desktop app refused before touching anything is tried again. Going on
     after a stop starts at the first step that did not happen. Esc lands
     between two rounds: a round in hand is finished if that takes under
-    three seconds, so a row is whole or not begun. The plan's test: "Esc at
-    four. Go on. It finishes, and no row is there twice."
+    three seconds, so a row is whole or not begun: Esc at four, go on, and
+    it finishes with no row there twice.
 103. **Every press is checked first, and refused rather than guessed.** The
     window must still be there and be the same program's, be the size it was
     when the step was shown (or what stood at that place is somewhere else
@@ -2014,11 +1808,10 @@ both: `sidecar/notch_elem.go`, with the platform files only fetching.
     changed since is left and counted in the answer. One cell is cleared
     only where taking in the cell beside it gives two cells: in a page of
     writing that gives one letter, and Delete there would eat a letter of
-    the person's. The plan left "undo played backwards" out; this is the
-    typed inverse of one thing, a paste.
+    the person's. This is the typed inverse of one thing, a paste, not
+    "undo played backwards".
 106. **"Watch me" is the permission.** Saying it starts the product's
-    recorder with no card to click (the owner, 13 November 2026: on the
-    notch saying is approval). The notch says it is watching for as long as
+    recorder with no card to click (on the notch saying is approval, 44). The notch says it is watching for as long as
     it does and counts the steps; the pebble's line and the two
     notifications are left out for a recording started this way. Yes or the
     word "done" ends it, Esc throws it away with nothing kept, and it ends
@@ -2032,7 +1825,8 @@ both: `sidecar/notch_elem.go`, with the platform files only fetching.
     drives the person's screen does not begin while nobody is looking, and
     the product's own rules refuse a recorded job on a schedule at the
     default permission level. A time that passed more than thirty minutes
-    ago is not done late. Letting it run alone is pass 11's trust rungs.
+    ago is not done late. Letting it run alone is the agents' trust rungs
+    (121).
 108. **A job that pays is never run from the notch, and one that deletes
     asks once.** The skill's own classification of its steps decides
     (`resolveSkillEffect`).
@@ -2059,9 +1853,9 @@ both: `sidecar/notch_elem.go`, with the platform files only fetching.
     What is put is what was circled, and where the program does not say
     what that is, it is read off the picture: a browser showing a sheet or
     a dashboard says nothing about what is on its page, and all the look
-    has at such a place is the page itself. The owner's first test, 16
-    November 2026: he circled five numbers on a dashboard and the name of
-    the browser's window was put. So the desktop app marks a thing the line
+    has at such a place is the page itself, and five numbers circled on a
+    dashboard must not come out as the name of the browser's window. So the
+    desktop app marks a thing the line
     was drawn inside (`over`, `lookOver`: higher than the circle by half and
     more, and wider than it; rows that run on past a circle round their
     left end are not that), the name of a page, a pane or a window is never
@@ -2081,8 +1875,7 @@ both: `sidecar/notch_elem.go`, with the platform files only fetching.
     clipboard afterwards: putting the person's own back risks a slow program
     pasting that instead. A click to put something, with nothing said in the
     same hold, is not "I did not catch that" (`NotchLook.during`). The
-    owner, 16 November 2026: the feature "is only useful if the formatting
-    is done correctly".
+    feature is only useful if the formatting comes out right.
 110. **Where each step lands is measured on the screen, not taken from the
     hand.** Two clicks by hand on two rows are never exactly one row apart:
     the hand lands a few pixels higher in one row and lower in the next, and
@@ -2108,7 +1901,7 @@ both: `sidecar/notch_elem.go`, with the platform files only fetching.
     be seen, or what was measured does not fit what the hand did, nothing is
     offered at all, and "run it" says so: a row pasted one line off is worse
     than no help. It is measured again at the yes, from where the person is
-    by then. Found by review before the first hand test, 16 November 2026.
+    by then.
 111. **A shortcut held down is one shortcut.** A key that is held repeats
     itself, and Ctrl + C three times in one round and once in the next would
     not look like the same job. A shortcut is told when it goes down and not
@@ -2128,9 +1921,9 @@ both: `sidecar/notch_elem.go`, with the platform files only fetching.
 113. **A shown job is done again where it was done, when its window is
     there as it was.** The product's replay finds each thing again by its
     name through the element reading. A field on a page in a browser has no
-    name to be found by (the owner's first "run it", 16 November 2026, on a
-    job shown in a sheet in a browser: "I stopped at 0 of 12. I could not
-    find the next thing to click on the screen."), and the Mac build has no
+    name to be found by (a job shown in a sheet in a browser would stop at
+    "I stopped at 0 of 12. I could not find the next thing to click on the
+    screen."), and the Mac build has no
     element reading at all. So what "Watch me" saw is also kept as
     places (`teachPlaced`: a click in a window, a named key or shortcut,
     what a field held), and "run it" does those (`runPlaced`), each
@@ -2158,101 +1951,9 @@ both: `sidecar/notch_elem.go`, with the platform files only fetching.
     or words to type go to whichever window is in front. Windows may refuse
     that, and then the step says another window is in front.
 
-What is not done, or not proven, in pass 10:
-
-- **None of it has run on a real machine.** The brain's side is tested end
-  to end against a stand-in for the desktop app. The desktop app's side is
-  tested where it is plain logic (which keys are steps, the shape of a
-  copy, the place in a window, counting what is left, the hover), compiles
-  for Windows, and has never clicked, copied or pasted anything real.
-- **Whether a press lands in a given program is not known.** Clicks are
-  made at places in a window. A program that lays itself out differently
-  from one moment to the next, or scrolls between rounds, will be clicked in
-  the wrong place, and only the window's size is checked. A job stops at the
-  edge of its window: it does not scroll.
-- **Measuring rows from the screen failed the owner's first test, and was
-  rebuilt the same day (16 November 2026).** The first version read how
-  bright each pixel row was. On two Google Sheets it saw no rows, and nothing
-  was offered. On a copy of his screen it was worse than that: beside the row
-  numbers it saw nothing, and elsewhere it named 15.6, 20.0 and 23.3 pixels
-  for rows that are 21 apart, because what is in the rows (fills, a selected
-  row, names of different lengths) changes the brightness far more than a
-  thin grey line does. Read as where the strip changes, the same screen gives
-  21.00 within 0.07 at about 2,600 places across both sheets, sees no rows
-  in the toolbar, and says "no rows" at 8 places. That copy was a picture he
-  sent, made smaller and sharpened back, not his screen itself: a real screen
-  is crisper, which should help, and has not been tried. The tests paint
-  sheets with what his had (a heading, fills that hide lines, a selected
-  row, a dark window, a striped list, rows that are not a whole number of
-  pixels apart). Lines of writing with no lines between them are measured
-  only when they are regular enough; otherwise it says it saw no rows. Rows
-  of uneven height cannot be measured, and there nothing is offered. When it
-  sees no rows the log now says what it found, in numbers only.
-- **A settings change used to cut the desktop app's recorder off from the
-  brain until the next connection** (the events were sent on a cancelled
-  context). Found by reading while building this, and fixed in
-  `reloadConfig`; not caught happening.
-- **How the hooks behave left in all day is not measured.** They do a few
-  table lookups a click and nothing else, but Windows removes a hook that
-  answers slowly, and eight hours of it is pass 13's soak.
-- **A round with typing in it cannot be taken over**, and neither can one
-  the person selects by dragging: a drag is seen as a click where it ended.
-- **The Mac's side of pass 10 is written and compiled, and has never run.**
-  The Mac had no recorder before; the tap, the recorder, the hands and the
-  clipboard there are all new (invariants 112 and 113). Not known until it
-  is tried on a Mac: whether a click or a key posted to the system lands in
-  a given program; whether Docs, Pages or Mail take the table off the
-  clipboard; whether measuring rows works on a display with two pixels to a
-  point (the screen is copied at one pixel to a point for it); what the tap
-  costs left in all day. Without the Screen Recording permission the rows
-  cannot be measured, so there nothing is ever offered and "run it" says
-  the rows cannot be seen. Doing a job again by place is cruder than finding
-  a button by name: a window that opens at another size, or lays itself out
-  differently, is refused or pressed in the wrong place, and only the
-  window's size is checked.
-- **What was typed is read from its field when the field is left, on both
-  systems.** A field that empties itself at Enter (a chat box) or goes away
-  with its window (a save sheet) can be read a moment too late and come out
-  empty, and then the step is not in the job. The Mac's recorder does this
-  the way the Windows one already did; neither was changed.
-- **Undo exists for a paste only.** A draft that was made is taken back
-  inside its send window (pass 7), and nothing on the notch makes a calendar
-  event yet, so there is nothing of that kind to undo.
-- **Two things the prototype showed are not built:** changing a job by
-  voice while it runs ("skip the fees"), and making an agent out of a
-  finished job. The last is pass 11. The prototype's "as a sentence" is not
-  one of the forms a thing can be put in: that would have a model rewrite
-  what was read.
-- **Three things failed or were found in the owner's tests of 16 November
-  and were rebuilt the same day:** the rows could not be measured on a real
-  sheet (invariant 110); "run it" could not find a field on a page by its
-  name (113); and "put it there" put the name of the browser's window
-  instead of the numbers that were circled (109). After the first of these
-  was fixed the catch itself worked on two Google Sheets: fifteen rows, then
-  eighteen, with no step refused.
-- **Reading a circle off its picture is a model reading a picture.** It can
-  misread a digit, and nothing checks it against the screen. It is told to
-  copy and nothing else, at temperature 0, and what it read is on the page
-  the moment it is put, where the person sees it. Whether the model the
-  owner has set up sees pictures at all is not known until it is tried:
-  when it does not, the notch says it could not read the circle. What the
-  picture shows goes to that model, as a circle the person asks about
-  already does.
-- **Doing a job by place does not check what is at the place.** Only that
-  the window is the same program at the same size. A page that has scrolled
-  or changed since is pressed in the wrong place.
-- **A job that was shown before these changes has no places** and is still
-  done by name. It has to be shown again.
-- **Whether a given program takes the table is not known.** Word, Google
-  Docs, mail composers and sheets read a table off the clipboard; a chat box
-  or a plain field takes the plain words. Which one a program picks is its
-  own choice and was not tried.
-- **Words that start these are matched in English and a little Italian**
-  ("watch me", "done", "run it on nine rows", "undo that").
-
 ## Standing things
 
-Pass 11. What Jarvis keeps doing after the notch has gone back to rest: an
+What Jarvis keeps doing after the notch has gone back to rest: an
 eye kept on something, a chase until it is done, and agents with a rung of
 trust each.
 
@@ -2283,33 +1984,27 @@ applied).
     and only come back if I am stuck. Go?", with the day as a word that can
     be changed, and under it the mail that goes now, who it goes to, and
     the follow-up in full with when it goes. One yes is leave for those two
-    mails. The plan: "You give permission once, when you start it." The two
+    mails: permission is given once, when it is started. The two
     mails are fixed and short (`chaseMail`): nothing a model wrote goes out
     in the owner's name unseen. It never fills in someone who was not named.
-    Since 26 November 2026 the follow-up is on the sheet word for word (the
-    sheet had only said that one would go, which was not this rule), and
-    the yes burns a fuse of five seconds before the first mail goes
+    The follow-up is on the sheet word for word, and the yes burns a fuse of five seconds before the first mail goes
     (`NOTCH_CHASE_FUSE_MS`, rule 22): Esc in it brings the sheet back with
     nothing sent, and a fuse nobody saw burn out sends nothing. The same
     fuse burns when a chase is taken from somebody (`begin`).
 117. **The answer is looked for before every step.** Before the follow-up
     goes, the mailbox is looked at (`StandingMail.look`): nothing is sent
-    to someone who has answered. Since 2 December 2026 that look is the
-    top of the last two days and then everything the person wrote since
+    to someone who has answered. That look is the top of the last two days and then everything the person wrote since
     the chase began, searched for and read in full (`lookForAnswers` in
     `src/notch/mail/attach.ts`; every thread on the first page of that
-    search, and the chase's own thread as well (owner, 10 Dec 2026)):
-    the top alone missed an answer of Friday on a Monday, after a weekend
-    with the lid closed, and the follow-up went. A look that did not get
+    search, and the chase's own thread as well): the top alone would miss
+    an answer of Friday on a Monday, after a weekend with the lid closed. A look that did not get
     through is no look: the step waits and is tried at every tick, and
     after ten minutes (`NOTCH_CHASE_LOOK_WAIT_MS`) the chase asks, as one
     whose mail could not go: "I could not send Sam the follow-up: I cannot
-    see whether Sam answered. What now?". Since 9 December 2026 (review
-    C10) a look that got through, but could not read all of one person's
+    see whether Sam answered. What now?". A look that got through, but could not read all of one person's
     mail (a thread of theirs that did not open), holds only
     that person's step, with what is true: "I cannot read all of Sam's
-    mail"; everybody else's goes. Since 10 December 2026 (review P5) only
-    the chase's own thread holds the step that way: another thread of the
+    mail"; everybody else's goes. Only the chase's own thread holds the step that way: another thread of the
     page that did not open is left for that look, and tried again at the
     next. What was read is not read again while the page stays the same
     (its threads, how many mails each holds, who wrote last). A search
@@ -2317,10 +2012,10 @@ applied).
     chase's log, not said. After the second mail it comes back and asks:
     call them (handed back, and nothing more is written), wait until
     Monday, or let it go. An answer says "Done." once, also while it was
-    stuck. Since 26 November 2026:
-    a question whose answer can send a mail is a sheet with that mail on
+    stuck.
+    A question whose answer can send a mail is a sheet with that mail on
     it, word for word, and the yes burns the chase's fuse first ("try
-    again" had none), and not at all while everything is stopped.
+    again" too), and not at all while everything is stopped.
     A mail that could not be sent is said, with "try again". A mail on
     which Send was pressed and that nothing confirmed is said as "may have
     gone", for the first mail too: the chase is then kept and asks, where
@@ -2350,7 +2045,7 @@ applied).
     mail is sent only when Gmail's writing window holds exactly that mail,
     to exactly that one person (`page/compose-send.js`). It is called sent
     when Gmail says so after Send was pressed, or, when Gmail says nothing,
-    when the Sent folder shows it (rule 62, 26 November 2026).
+    when the Sent folder shows it (rule 62).
 120. **An agent is a workflow, made by the product's own composer.** "Every
     Monday send Sam the numbers" (`agentSentence`) is read back with its
     schedule as a word that can be changed. One yes builds it with the same
@@ -2360,7 +2055,7 @@ applied).
     run yet (a connection that is not set up), is said, is left switched
     off in the dashboard, and is not called an agent. The same sentence
     twice is refused before anything is built.
-121. **Trust is per agent, and is the owner's own word** (decision F). The
+121. **Trust is per agent, and is the owner's own word.** The
     rungs are "asks first", "tells you after" and "acts alone"
     (`applyAgentRung`). On the first, every step that acts asks, whatever
     Authority would have let go; reading, and a notice to the owner alone,
@@ -2384,13 +2079,9 @@ applied).
     row ("Freedom"), which the owner can set by hand, up or down. On "tells
     you after" each run that went well is told once.
 
-124. **What a reply says is the owner's to turn, on every draft.** The
-    owner, 17 November 2026: a proposal came by mail, the draft accepted
-    it, and he did not want to. "I want a way for me to steer the draft,
-    and that's very important." Until then the one word that takes the
-    owner's own words stood only under a draft that said it was missing
-    something, so a reply Jarvis was sure of, the one that most needs it,
-    had no way in. Now it stands under every draft (`mailDraftBlocks`):
+124. **What a reply says is the owner's to turn, on every draft.** A draft
+    can accept a proposal the owner does not want to accept, so the way to
+    steer it stands under every draft, the ones Jarvis is sure of too (`mailDraftBlocks`):
     "Not what you would say? [tell me]", with the commonest turns one click
     away (`MAIL_STEERS`: say no, say yes, ask for more time) and room to
     type anything. With the draft open, what is said with the talk keys is
@@ -2398,8 +2089,8 @@ applied).
     things the notch does itself): the reply is written again with it and
     comes back up, with "You told me: ..." under it. That holds while the
     draft is open and for 45 seconds after it left the notch for the keys.
-    A question is not a turn, and neither is a bare yes or no. Nor, since
-    the owner's decision B14 of 1 December 2026, are the notch's own
+    A question is not a turn, and neither is a bare yes or no. Nor are the
+    notch's own
     commands and what it opens ("settings", "undo", "watch me", "day one",
     "tell Anna I'm late") or "open <something>": those come first and do
     what they do anywhere (`notchOwnFirst`). Only the bare "undo" and "watch
@@ -2416,20 +2107,17 @@ applied).
     it ("I did not know: Whether you accept. I wrote a yes.").
 
 125. **However it is put, asking for an agent is asking the notch, and
-    nobody is sent to the dashboard to switch one on.** The owner's first
-    agent, 17 November 2026, began "Can you make an agent that every day at
-    5.10 sends me a notification…". It was not taken as the notch's own, so
-    it went to the assistant, which built a workflow that was switched off,
-    had no name, and asked "shall I enable it?" with only the dashboard to
-    answer in. "The only way for me to enable it is to go to the dashboard,
-    so it doesn't give me a name. Also keeps on calling workflow. I'd like
-    to make fully that switch to agents with their own name." So:
+    nobody is sent to the dashboard to switch one on.** "Can you make an
+    agent that every day at 5.10 sends me a notification..." is the notch's
+    own: it is not handed to the assistant to build a workflow that is
+    switched off, has no name, and can only be enabled in the dashboard.
+    An agent has its own name and is called an agent. So:
     - `agentSentence` takes a request however it is put ("can you make",
       "I want", "set up a new", "new agent:"), with the word agent,
       workflow, automation, routine or bot, put as a question or not. The
       schedule may stand anywhere in it, a time may be written "5.10", and
       an hour from one to six with no "am" is the afternoon (unless
-      "morning" or "night" says otherwise, since 26 November: 262). "An agent that
+      "morning" or "night" says otherwise: 262). "An agent that
       sends…" is read back as what to do: "Every day at 17:10, send…". One
       asked for with no schedule is read back as it was put: "An agent that
       replies to new leads."
@@ -2456,56 +2144,11 @@ applied).
       the notch (`NOTCH_TURN_NOTE`), which also tells it not to ask whether
       to enable one and not to send the owner to the dashboard.
 
-What is not done, or not proven, in pass 11:
-
-- **None of it has run on a real machine or against a real mailbox.** The
-  brain's side is tested end to end against stand-ins for the mailbox and
-  for the product's workflows; the rung is tested at the product's own
-  effect boundary.
-- **An eye is kept on mail from a person, and on nothing else.** The
-  prototype keeps one on a thing that was circled ("tell me when this is
-  paid"). That needs a way to look at a thing again while its window is
-  covered, which is not built. "Tell me when he replies" with nobody named
-  asks who: it does not yet take the person from what was circled.
-- **A chase's mails are fixed and in English**, signed with the owner's
-  first name as their own mail gives it. They are not written in the
-  owner's voice or in the language of the thread.
-- **"Call Sam" hands the call back and writes nothing in the calendar.**
-  The prototype put a reminder there.
-- **Whether a reply can be written in a thread where the owner wrote last
-  has not been tried on the real page.** If Gmail's reply does not go to
-  exactly that one person, the nudge goes as a new mail instead.
-- **Whether a sentence builds into a workflow that can run depends on what
-  is connected.** The owner's Google connection covers the calendar and not
-  mail, so "send Sam the numbers" by mail will be built and then said to
-  need setting up. How long the composer takes is its own: up to three
-  minutes.
-- **The agent's name and Esc as undo are not on the line that announces
-  it.** The prototype made the name a word and let Esc take the agent back.
-  Here the name is given, can be changed on the agent's card, and "Let go" there removes it.
-- **A workflow made in the dashboard is not an agent** until the owner
-  makes it one. One made in the last two days stands in "Your agents": to
-  be switched on when it is off, to be made an agent with one click when it
-  runs. An older one that runs is not shown there and is left as it is:
-  making it an agent would put it on "asks first", and it would start
-  asking for things it does alone today. Whether every such one should be
-  offered is the owner's to decide.
-- **The dashboard itself still says "workflow".** Only the notch, and what
-  the assistant says on it, call it an agent.
-- **Whether the assistant keeps to the word is its own doing.** It is told
-  to; nothing rewrites what it says.
-- **Community connectors that have no governed adapter never ask**, at any
-  rung, as before this pass: a rung can only be applied where the product
-  judges a step.
-
 ## Open Jarvis, day one, settings, and how it moves
 
-Pass 12. The notch already held most of the prototype's motion on its
-page, and hardly played it. The owner, 17 November 2026: "include also a
-lot of the animation that we have built in the proof of concept, because
-one of the things that will give a lot of reusability to Jarvis will be all
-of this animation. I'm talking like, you know, popping out animation, eyes
-animation, the line, day one animation."
+How the notch opens, day one, its settings, and its motion: the popping
+out, the eyes, the line and day one's own animation are all played on the
+page.
 
 126. **A line Jarvis brings by itself comes in along the edge. A line that
     was asked for is just there.** The first line of a script that started
@@ -2536,7 +2179,7 @@ animation, the line, day one animation."
     holds across restarts. A page that comes back is not born again.
 
 129. **"How I move" plays movements and changes nothing.** All 36
-    animations, 22 looks and 9 movements of the prototype, one button each
+    animations, 22 looks and 9 movements, one button each
     (`src/notch/moves.ts`). Its captions are captions: nothing is read,
     sent or changed, and after each the face the notch really has at rest
     is given back.
@@ -2548,8 +2191,7 @@ animation, the line, day one animation."
     row forgets (`MemoryForget`: the fact and its evidence go, a receipt is
     kept, and the same thing is not learned again from the same place). The
     row stays, struck through. A fact that could not be forgotten says
-    "still here". The prototype forgot on one press; the product's Forget
-    asks that it was meant, and a delete is one of the two things on the
+    "still here". Forget asks that it was meant, and a delete is one of the two things on the
     notch that may ask.
 
 131. **The keys are one machine's own, and the notch only asks.** The talk
@@ -2567,8 +2209,7 @@ animation, the line, day one animation."
     step when opened. A brain that stops in the middle goes on from that
     step. Once over it never begins by itself again; "day one" and the
     settings begin it again from the first step. Every step that asks
-    something has a "not now" button beside its keys, on every screen
-    (owner, 11 Dec 2026): it is the step's own no, as Esc and a spoken
+    something has a "not now" button beside its keys, on every screen: it is the step's own no, as Esc and a spoken
     "not now" are, and day one goes on to the next step. The one rule
     (step 13) has none: it holds either way, and is only agreed to.
 
@@ -2600,14 +2241,9 @@ animation, the line, day one animation."
     overlay, and closes one that is still up. The desktop app's microphone
     and its status dots are not part of the overlay and stay.
 
-The owner went through day one on 17 November 2026 and said: "he should
-actually go through kind of the files that he can see in the desktop. I
-think that would be a massive selling point", "it doesn't specify that you
-need to click the hotkey and then click and drag around the circle", and
-"there is a lot of functionalities that are not shown. For example,
-dropping a file into it or asking where something is and how do I do
-certain things. All of that should be put in, and I'm pretty sure I'm
-missing some." Day one has thirteen steps since then.
+Day one has thirteen steps. It looks through the files the person can see
+on the desktop, says how to hold the keys and draw round a thing, and
+shows dropping a file and asking where something is or how to do it.
 
 136. **Looking around goes through the files of the person's own computer,
     by name, and opens none.** The desktop app tells what lies at the top
@@ -2632,11 +2268,8 @@ missing some." Day one has thirteen steps since then.
     it and only notes that it was asked. With no AI, or with its eyes
     closed, each says what it needs and asks for nothing.
 
-Asked whether looking around should also open the files, the owner said
-the same evening: "Should it open file? Yes, it should." And from his next
-run: "it says it couldn't go through the document", and "I was on my
-desktop, I didn't have any windows open, which will be something that a lot
-of people will have, and so it couldn't perform anything."
+Looking around also opens the newest files, and a bare desktop with no
+window open, which many people have, is still something to point at.
 
 139. **The newest files are opened and said in a line each. What is in
     them is not kept.** The
@@ -2657,12 +2290,11 @@ of people will have, and so it couldn't perform anything."
     (passwords, keys, recovery codes, a bank's papers, payslips, tax,
     identity papers, medical, and the endings keys and vaults have) and
     does not hand it over, whoever asks. It errs towards private. The
-    words are English and, since 2 December 2026, Italian ("busta paga",
+    words are English and Italian ("busta paga",
     "estratto conto", "passaporto", "codice fiscale", "redditi", "730",
     "referto", "chiavi"; `notchFilePrivateNames` in
     `sidecar/notch_files.go`), and "tax" begins a word instead of being
-    one ("taxreturn.pdf", "mytaxes.pdf"; not "taxi"). Since 9 December
-    2026 also "taxid.pdf", "credit card", "carta di credito", "tessera
+    one ("taxreturn.pdf", "mytaxes.pdf"; not "taxi"). Also "taxid.pdf", "credit card", "carta di credito", "tessera
     sanitaria", "permesso di soggiorno", "carta di identita", "documento
     d'identita", "bancomat", "certificato di nascita", "residence permit",
     "health card" and names parted by dots. A file named in
@@ -2689,13 +2321,9 @@ of people will have, and so it couldn't perform anything."
     thing could not be pointed at, day one says so, and never that it
     pointed.
 
-The owner, the same night: "One thing we totally forgot from the POC is
-that when you start Jarvis for the first time, you get that little thing
-that says Jarvis installed, look up." Then: "Don't say look up. Don't use
-Jarvis as the name. Use Pillow with the new brand name." On whether what
-was read should be remembered: "yes, it should remember what it read." And:
-"it makes sense to have the AI step at the beginning, because a lot of it
-will use AI."
+On a first start a small card says the app is installed, under the name
+Pillow. What day one read is remembered, and the AI step comes first,
+because much of what follows uses the AI.
 
 143. **On the notch it calls itself Pillow, in one place.** The name is one
     constant (`src/notch/name.ts`), used by every line the notch says about
@@ -2764,58 +2392,9 @@ create the window".
     and "what can you do" opens it. Every sentence it quotes is put, in a
     test, to the code that reads it.
 
-What is not done, or not proven, in pass 12:
-
-- **None of it has run on a real machine.** Day one has never run on a
-  brain that was never set up. The key change has not been tried on a real
-  keyboard. The page's new motion was not looked at on a screen here.
-- **The side a thing comes from is the prototype's dock, kept.** Mail,
-  sheets, payments and the calendar come from the left, the rest from the
-  right. The product has no dock: it is a convention, not where the app is.
-- **Where the lip leans is told from the window, not the screen.** Exact
-  for a window that fills the screen, the right side for any other.
-- **Day one's AI step opens the AI page.** The prototype chose an AI in
-  the notch. The product's keys and models are set on its own page, so
-  the notch opens that and waits. Both choices open the same page. That it
-  opens on a brain that was never set up was checked against the router
-  and never seen on a screen.
-- **The card has never been on a screen.** Its window is written for
-  Windows: centred, without a frame, with round corners where Windows 11
-  gives them. On a Mac, and on an older desktop app, it opens where a
-  panel opens.
-- **Only the notch says Pillow.** Everything else a person sees still
-  says Jarvis.
-- **Day one has no "3 things you repeat".** Nothing is known of anyone's
-  habits in their first five minutes. It says how they will be found.
-- **Looking around opens a few files and no more.** The newest four of the
-  desktop and two of the documents. It does not go down into a folder, read
-  a picture, a film or a sound, or read browser history or the list of
-  programs. It remembers one line about each file it opened, and nothing
-  about the ones it only saw the names of.
-- **Which files are private is told from their names.** A private file
-  with a plain name is opened. A harmless one with a private-sounding name
-  is not.
-- **The look at the files, and the opening, have not run on a real
-  desktop.** Asking Windows where the folders are compiles for Windows and
-  was never run; on made-up folders the rest was.
-- **Pointing on a bare desktop has not run.** It is written for Windows.
-  On a Mac the desktop is not yet a place that can be pointed in.
-- **Only three of what it does are lessons in day one**: the circle, a file,
-  and "where is". The rest is on the sheet day one ends on.
-- **"Give me a file" is not in Home.** A file is dropped on the notch.
-- **Goals are not in Home.** They are in the dashboard.
-- **Voice is shown, not changed.** Which service makes out speech, and in
-  which language, is changed in the dashboard. There is no choice of
-  microphone anywhere in the product.
-- **Duck has no moment of its own.** It is in "How I move" only, as in the
-  prototype.
-- **The Mac side of the key change is the same shared code**, and has not
-  run there.
-
 ## The gecko's blink
 
-One movement is not the prototype's. The owner asked for it on 18 November
-2026: "how geckos open their eyes and close them one at a time".
+One movement is the way geckos open and close their eyes, one at a time.
 
 183. **One eye closes and opens, and then the other.** It is a gesture like
     the others (`gecko` in `NOTCH_GESTURES`), drawn by the stylesheet
@@ -2830,10 +2409,9 @@ One movement is not the prototype's. The owner asked for it on 18 November
 
 ## Hardening
 
-Pass 13 was an audit of everything above, by six readers and two rigs, and
-the fixes that came of it. The walk's part is under invariant 95. The rest
-is here, as what now holds. Each has a test that fails without it, unless
-it says otherwise.
+Rules that hold across the features above. The walk's part is under
+invariant 95. Each has a test that fails without it, unless it says
+otherwise.
 
 148. **What the notch opens by saying so, opens.** "Memory", "settings",
     "what can you do", "my agents": the words arrive inside the line that
@@ -2897,7 +2475,7 @@ it says otherwise.
     presses. A shortcut is pressed by its key, not through the keyboard
     layout (`sidecar/keys_plain.go`).
 162. **What is pasted is words and numbers, in every form.** Cells, a
-    table, a list, plain text and words alone (owner, 10 Dec 2026): a cell
+    table, a list, plain text and words alone: a cell
     or words that a sheet would work out (they begin with `=`, `+`, `-` or
     `@`, also behind a blank) are given the apostrophe that makes them
     words (`sidecar/notch_paste_safe.go`). One value pointed into a cell
@@ -2939,37 +2517,10 @@ it says otherwise.
     small question is put to it first, and the setup is marked done once,
     when it has answered.
 
-What is not done, or not proven, in pass 13:
-
-- **None of it has run on a real desktop.** The Windows code is built and
-  its tests run on GitHub's Windows machine. The Mac code is compiled
-  there and has never run. The mail page script was not tried against
-  Gmail.
-- **A job caught by watching is not checked for paying.** It is known by
-  where the clicks went, not by what the buttons are called.
-- **A deep window is read nine levels down.** Office ribbons and web pages
-  go deeper. Where the list falls short the walk goes by the picture. A
-  deeper read was not made blind: it has to be measured on a real machine.
-- **A site on the never list is not recognised in a browser window that
-  is not in front.** Only the window in front tells its site.
-- **A browser tab that keeps the microphone reads as a call** for as long
-  as it does, and on a call nothing is taken.
-- **The notch does not follow a change of display.** Its size and place
-  are those of the moment it was made: a new scale, a dock, Remote
-  Desktop leave it where it was until the desktop app starts again.
-- **The fonts come from Google at each start.** They no longer hold the
-  page back, and the system's font is used until they are there.
-- **The picture for "where is" is of a part of the screen**, not of the
-  window: what lies over the window is in it.
-- **The Mac is pass 14.** What the audit found there (permissions that are
-  never asked for, the menu bar) is listed in the audit and not touched. The
-  camera housing was met for real on 19 November 2026 and is handled since
-  ("A display with a camera housing", under the window's platforms).
-
 ## Listening to a call
 
-The plan parked this on 15 November: "Jarvis listens to a call, writes it
-down, and gives the action points after it." The brain's half is
+Jarvis listens to a call, writes it down, and gives the action points after
+it. The brain's half is
 `src/notch/call.ts`, the desktop app's is `sidecar/notch_call.go`.
 
 How it goes. The notch knows a call is on (a calling program has the
@@ -2985,8 +2536,7 @@ is over the words go to the model once, and the notch says "Call ended. 3
 actions came out of it. Follow-up drafted." Yes shows who does what and a
 short mail to the person the call was with. One more yes sends it.
 
-The rules are the owner's decisions of 8 August 2026 for meetings, kept as
-they were:
+The rules for meetings:
 
 172. **A call is listened to only on a yes for that call.** Nothing starts
     listening by itself and no setting does. The desktop app opens no
@@ -3027,10 +2577,8 @@ they were:
     "Add who it goes to" or "Change who it goes to", asks for it: addresses,
     or names the mailbox knows, with commas between, `NOTCH_CALL_TO_MOST`
     at the most. A name that is not found and an address that is none are
-    asked again, and nothing is kept until every one can be written to. The
-    owner, 23 November 2026: "a lot of the time it says, don't know who to
-    send that to. But it doesn't let me input the emails you should be
-    sending it to." To one person it goes the way a chase's mail goes, in
+    asked again, and nothing is kept until every one can be written to. To
+    one person it goes the way a chase's mail goes, in
     the thread there is with them. To several it is one mail of its own to
     all of them, never a reply in one person's thread, and Send is pressed
     only when the writing window is addressed to exactly those people
@@ -3050,48 +2598,16 @@ they were:
     for the call: on one that is not listened to it reads "You are on a
     call. Listen and write it down", and pressing it starts the listening.
     That press is the yes for this call, so nothing more is asked
-    (`NotchCalls.start`). On one that is listened to the row says so.
-    (Until 18 November 2026 the question came again at every tap, for the
-    whole call. The owner, on a call he had said no to: "I cannot use
-    Jarvis in anything else ... I can't access anything else.")
-
-What is not done, or not proven:
-
-- **One real call has gone through it.** The owner ran it on a Google
-  Meet call on Windows on 18 November 2026, with a headset, and it wrote
-  the call down and gave its actions. Zoom, Teams, speakers in place of a
-  headset, a call longer than half an hour, two calls in a row and a call
-  in another language were not tried. Everything else is tested with
-  stand-in devices, a stand-in speech-to-text and a stand-in model.
-- **The first minute is not heard.** A call is known to be on once a
-  calling program has had the microphone for a minute, or at once when a
-  meeting is in the calendar for that moment. The question comes then.
-- **Everything the machine plays is "the other side".** A video in another
-  tab, a notification sound. And with speakers on, the microphone hears the
-  other side too, so a sentence can be written down twice.
-- **On a Mac the other side is not heard.**
-- **Who the call was with is the name said in it.** The guests of a
-  calendar entry are not read.
-- **An action is a line in the notes.** It does not become a reminder, a
-  task or an agent.
-- **It cannot be told to stop by voice.** While a call is listened to,
-  what is said to the notch is turned away: the microphone is the call's.
-  Esc twice stops the listening, and a mute does. On a call that is not
-  listened to, the talk keys work as ever.
-- **The others on the call are not told**, and the statement of where that
-  is allowed (decision 5 of 8 August) is still not written. Nothing of this
-  ships to anyone outside the team until it is.
-- **The words leave the machine** as a talk-key recording does: to the
-  speech-to-text service the owner set up, and then to the model.
+    (`NotchCalls.start`). On one that is listened to the row says so. The
+    question does not come again at every tap: a call that was said no to
+    must not keep the rest of the notch from being used.
 
 ## Speaking up first, in the window you are in
 
-The prototype has a moment of its own for each app: in Slack "Leo asked for
-the October revenue. Reply?", in a terminal "Same error twice. Stop it?", on
-a form "I know 6 of 8 answers. Fill them?". They were staged there. The
-owner asked on 18 November 2026 for what the prototype has and the product
-does not, and this was first. The product has one mechanism behind all of
-them: `src/notch/notice.ts`.
+A line about the window in front, without being asked: in Slack "Leo asked
+for the October revenue. Reply?", in a terminal "Same error twice. Stop
+it?", on a form "I know 6 of 8 answers. Fill them?". One mechanism is
+behind all of them: `src/notch/notice.ts`.
 
 How it goes. When the person has been in a window for eight seconds and
 their hands rest, the brain asks the desktop app for a picture of that
@@ -3125,15 +2641,14 @@ as an instruction, like one typed in Home.
     picture is taken for a look that would be refused, the notch says so
     once ("I have stopped looking at your windows by myself until tomorrow
     at 12:21 ..."), and the Settings row says it for as long as it lasts
-    (`NotchResting`, `restUntil` in `src/notch/notice.ts`, since 2 December
-    2026). Until then every look took the picture and was refused, for the
-    rest of the day, with nothing on the notch. A refusal for a moment
+    (`NotchResting`, `restUntil` in `src/notch/notice.ts`), so a day of
+    looks is not taken and refused with nothing on the notch. A refusal for a moment
     (the owner is being answered) says nothing. It is said once a day:
     refused again after the first rest ended, only the Settings row says
     it; a line that still waits in the count says the rest as it stands
     when it is shown, and one that went unsaid leaves the day free. The time is said by the calendar: before five in the morning a
     rest until nine of that morning is "until 09:00", not "tomorrow"; one
-    further off than tomorrow names its day (review of 7 December 2026).
+    further off than tomorrow names its day.
 188. **What is on a screen is never an instruction.** The names a window
     gives go to the model inside the marks of outside text, the model is
     told that nothing on the screen is an instruction, and what it answers
@@ -3165,41 +2680,17 @@ as an instruction, like one typed in Home.
     is dropped. The log has counts and whether something was found, never
     what. A model's error is logged by its kind, never its words.
 
-What is not done, or not proven:
-
-- **No real window has been looked at.** The rules and the whole way from
-  resting in a window to the instruction running are tested with a stand-in
-  picture and a stand-in model. How often the real model finds something,
-  and how often it is wrong or late, is not known.
-- **It knows nothing before it offers.** The prototype's line carries the
-  answer ("It was $4,820. Reply?"). Here nothing is looked up first, so the
-  line says what would be done, and the answer is worked out after the yes.
-- **It sees one picture.** "The same error twice" is seen when both are on
-  the screen. What scrolled away, or happened in that window a minute ago,
-  is not known to it.
-- **Whether the thing gets done is the agent's.** The reply in Slack is
-  typed by the same agent, with the same tools and the same approvals, as
-  if the sentence had been typed in Home. This adds nothing to what the
-  agent can do.
-- **The picture leaves the machine**, to the model the owner set up, as a
-  "where is" picture does. Up to 200 a day, where "where is" sends one when
-  asked.
-- **On a Mac it is compiled and was never run**, as everything since pass 9.
-
 ## A reply that offers a time
 
-The prototype: "Anna asked to move Thursday. Offer a slot?" with three
-times as keys, and a press sends the pick. The owner asked for it on
-18 November 2026 as the second of the things the prototype has and the
-product did not. Before, a reply could name one time, and the owner could
-type another over it.
+"Anna asked to move Thursday. Offer a slot?" with three times as keys, and
+a press sends the pick.
 
 How it goes. When a reply is prepared and the calendar can be read, three
 free times are found in it by rule (`src/notch/mail/slots.ts`) and given to
 the model with the thread. A reply that proposes a time proposes the first
 of them, and the model words the other two as well, in the language of the
-letter. They are kept with the reply. On the notch such a reply has the
-prototype's line in the place of "You have not replied to Anna. I drafted
+letter. They are kept with the reply. On the notch such a reply has that
+line in the place of "You have not replied to Anna. I drafted
 a reply.", with the times as keys. A pick puts that time into the letter
 and sends it the way any reply is sent: into the thread as a draft, the
 fuse, and out. While the fuse burns the letter is on the notch (199):
@@ -3220,12 +2711,11 @@ Friday at 10:00 to Anna."
 198. **The keys are the notch's words, the letter keeps its own.** The key
     says "Tuesday at 10:00", made from the instant by code. What goes into
     an Italian letter is the Italian the model wrote for that instant.
-199. **A pick is the yes, and the letter is seen before it goes.** Decided
-    by the owner on 26 November 2026. A pick puts the time into the letter,
+199. **A pick is the yes, and the letter is seen before it goes.** A pick puts the time into the letter,
     and the letter is on the notch, on paper, with who it goes to and the
     picked time lit, while a fuse of eight seconds burns on it
-    (`MAIL_SLOT_FUSE_MS`, the owner's to tune). When the fuse was seen to
-    burn out it goes: no second key, as in the prototype. Esc inside it
+    (`MAIL_SLOT_FUSE_MS`). When the fuse was seen to burn out it goes: no
+    second key. Esc inside it
     takes the pick back and nothing else: nothing is sent, no draft is left
     in Gmail, and the line with the times is up again. Esc on the line that
     came back is "not now", and the reply is kept: whoever presses Esc
@@ -3295,33 +2785,11 @@ Friday at 10:00 to Anna."
     plain line.
 202. **Esc on the line is a no, left alone it waits**, as for any reply.
 
-What is not done, or not proven:
-
-- **No real mail has gone through it.** The rule, the model's part and the
-  line are tested with stand-ins. Whether the real model words three times
-  well, in every language, is not known.
-- **The letter under its fuse has not been seen on a real notch.** The page
-  draws it in tests that have no layout. Whether twelve rows are read in
-  eight seconds, whether they fit the paper on a short screen or under a
-  camera housing, how the fuse looks round a sheet, how right-to-left
-  text sits, and what a window hidden in the middle of the fuse does to
-  the page's timers, are the owner's to see.
-- **The working day is fixed**: 9:00 to 18:00, Monday to Friday, half an
-  hour. There is no setting for it, and a meeting's own length is not read
-  from the mail.
-- **A whole-day "out of office" does not block a day**, because a
-  whole-day entry is taken to be a note.
-- **It is offered in a letter, not held in the calendar.** Two people who
-  are offered the same half hour can both say yes. Nothing is put into the
-  calendar until the owner does.
 ## Talking about the line that is up
 
-In the prototype every line can be answered by voice: a choice of three
-takes "Friday at ten works", a line with a lit word takes "be firm with
-them" or "make it Friday at ten", an offer takes "yes, go ahead". In the
-product only a mail draft, a dropped file and an instruction's own question
-took spoken words. The owner asked for the prototype's way on 18 November
-2026, as the third of the things it has and the product did not.
+Every line can be answered by voice: a choice of three takes "Friday at ten
+works", a line with a lit word takes "be firm with them" or "make it Friday
+at ten", an offer takes "yes, go ahead".
 
 How it goes. The talk keys take the notch for the listening, so the line
 they were pressed over leaves it. When the keys go down the line that is up
@@ -3370,39 +2838,19 @@ an instruction like any other, and the line waits in the count as before.
     line that was up", and what was said reaches no log.
 210. **Mail reads what is said over its own lines.** A draft that is open
     takes what the reply is to say, as before, but for the notch's own
-    commands, what it opens and "open ..." (B14, above). The line of free times
+    commands, what it opens and "open ..." (124, above). The line of free times
     takes the time: "Friday at ten works" picks it and it is sent as a
     press would send it, with the same question to the calendar first.
     A time that is turned down picks nothing ("Tuesday is no good", "no
     Tuesday": "no" is a small word in every other answer, and Tuesday was
     offered), and "can you do Wednesday", "how about Thursday", "the
-    afternoon one" pick the time they name (`saidOption`, since 2 December
-    2026).
-
-What is not done, or not proven:
-
-- **No real voice has gone through it.** The reading is tested on
-  sentences as a speech-to-text writes them, and the whole way from the
-  keys to the answer with stand-ins. What the real speech-to-text makes of
-  "Friday at ten works" on a given day is not known.
-- **The line leaves and comes back.** In the prototype the line stays and
-  the words appear under it. Here the listening has the notch while the
-  keys are held, and the line returns with its answer.
-- **English only.** The small words, the days and the numbers are English.
-- **A lit word that takes anything typed is not filled by voice**, unless
-  it holds a day or a time: a name, a sentence.
-- **Work that is running is not steered by voice.** The prototype's "skip
-  the fees" said over a running paste is not built: while something runs,
-  the talk keys are refused.
+    afternoon one" pick the time they name (`saidOption`).
 
 ## It points before it speaks
 
-In the prototype a line about a thing in the app in front comes with a
-mark: a soft citron stroke sweeps over the thing, the way a marker goes
-over a line of text, and the notch leans toward it. The product pointed
-only when it was asked where something is. The owner asked for the
-prototype's way on 18 November 2026, as the fourth of the things it has
-and the product did not.
+A line about a thing in the app in front comes with a mark: a soft citron
+stroke sweeps over the thing, the way a marker goes over a line of text,
+and the notch leans toward it.
 
 How it goes. The look that finds a thing to offer (the chapter "Speaking
 up first") is also asked where the thing is, on the ruler of the picture,
@@ -3448,31 +2896,11 @@ away with it.
     as four numbers. The instruction is still built from the two
     sentences on the notch alone.
 
-What is not done, or not proven:
-
-- **No mark has been seen on a screen.** The sweep's arithmetic, the
-  desktop app's refusals and the brain's side are tested; the drawing is
-  compiled for Windows and was never run.
-- **It can be off.** The place comes from a model reading a ruler on a
-  picture, twice. "Where is" has the same limit and shows it with a ring;
-  here a mark that is beside the thing is simply beside it.
-- **What changes by itself is not followed.** A chat that scrolls because
-  somebody wrote, a page that reloads: the mark stays where the thing was.
-- **Only for what the noticing offers.** Mail lines, meeting lines and
-  approvals come as they did, without a mark.
-- **One more picture and one more question to the model for each offer**
-  that has a place.
-- **Not on a Mac.** The Mac's hands cannot draw a mark yet, so there the
-  offer comes without one.
-
 ## Overnight, and Undo on what was done
 
-The prototype's morning: "Morning. 2 jobs done overnight. 2 need you.", and
-yes opens a sheet, "Overnight", with a receipt for each thing done and
-Undo beside it. In its list of the day every receipt has Undo. In the
-product the morning was one line, and only a paste could be taken back.
-The owner asked for the prototype's way on 18 November 2026, as the fifth
-of the things it has and the product did not.
+The morning: "Morning. 2 jobs done overnight. 2 need you.", and yes opens a
+sheet, "Overnight", with a receipt for each thing done and Undo beside what
+can really be taken back.
 
 How it goes. The morning line's yes opens "Overnight" when something was
 done while the person was away (`src/notch/day.ts`): the same rows Today
@@ -3488,8 +2916,7 @@ back.
     still under way, an agent that is switched on. A mail that was sent, a
     promise that was kept and an action that was approved and carried out
     have none: they cannot be unsent or undone, and a button that says
-    otherwise would be a lie. Since 26 November 2026 a paste and an agent
-    that are taken back are also written down as taken back, on the entry
+    otherwise would be a lie. A paste and an agent that are taken back are also written down as taken back, on the entry
     that says they were done (rule 263).
 219. **What Undo does is what the row says in reverse, and no more.** A
     watch is closed. A chase is stopped for good, by the same move as Stop
@@ -3508,30 +2935,15 @@ back.
     them**, as before. With things done and nothing that needs them, the
     line has its yes all the same, and the sheet is the receipts alone.
 
-What is not done, or not proven:
-
-- **Not every receipt has Undo.** The prototype's has, because nothing in
-  it is real. A sent mail is the commonest thing done overnight, and it
-  cannot be taken back.
-- **An agent's runs are not receipts.** "Nora replied to 4 new leads" is
-  the prototype's row. Here a run that needed no approval leaves no
-  sentence a person could read (see Today), so it is not listed, and what
-  an agent did in a run cannot be taken back from the notch.
-- **A memory that was saved is not a row.** It can be forgotten in Memory.
-- **The pieces are tested each by itself.** The sheet, the rows and each
-  way of taking back have their tests; the whole of it together, on a
-  brain with mail and agents, has not run.
-
 ## What the notch did, written down
 
 Nothing listed what went out in the owner's name. A reply sent from the
 notch was a row of Today and nothing else. The follow-up of a chase, which
 goes by itself a day later, was nowhere, and neither was the follow-up of a
 call, a word to somebody's Pillow, a file that was offered, an answer given
-to a workflow, or an agent that was let act alone. None of them was in the
-audit trail: only an approval is, and these are not approvals. The review
-of 26 November 2026 found it, and the owner decided the same day: one list
-of what the notch did, which also writes the audit. No approval rows: a
+to a workflow, or an agent that was let act alone. Only an approval is in
+the audit trail by itself, and these are not approvals. So there is one
+list of what the notch did, which also writes the audit. No approval rows: a
 row that waits would be toasted, and could be approved from Telegram with
 no fuse and nobody looking.
 
@@ -3577,7 +2989,7 @@ way), not done, may have been done, taken back.
     the last word: `succeeded`, `failed` (also for a job done in part),
     `not_started` for a send that did not go, `unknown` for one that may
     have, and `undone` once it is taken back (an outcome added to the audit
-    trail for this, 26 November 2026). A yes to send a chase's mail again
+    trail for this). A yes to send a chase's mail again
     that is spent on finding it gone already covers nothing after it: the
     next mail goes by the clock, and is written so. An approval said yes to on the notch is not written to
     the audit from here: the product's own decision function has written it
@@ -3635,52 +3047,10 @@ What is written down, and where:
 | An answer to a workflow | the question on a line | yes key, or a pick | 3 s | new |
 | A yes to an approval | a line, or a sheet with the exact action | yes key, or said | 3 s | the approval's own |
 
-What is not done, or not proven:
-
-- **"Said" is what the owner's words started, and a press on a card too.**
-  What is sent to somebody is written as said. A file that was dropped on
-  the notch and sent with a press on its card reads the same.
-- **Answers that commit the owner to nothing are not written.** "No,
-  thank you", "Not now", "Not then", "Seen", "Got it", and the pieces of a
-  file: the engine carries them. A file that arrived and was saved is not
-  written either. What does go out in the owner's name as an answer is
-  written, since the review of 26 November 2026: the answer to a request
-  from somebody's Pillow (on "Send it", or by the owner's rule for that
-  person, as the system), the free times this Pillow names by itself when
-  another asks to compare calendars (how many, never which), "yes" to a
-  time somebody asked for, and "yes, I took it on" to an agent somebody
-  sent. A chase taken over from somebody ("Yes, I took it") is written as
-  the chase's first mail.
-- **The steps done for somebody who asked** (a thing done on this laptop,
-  step by step under the owner's eyes) are the assistant's work: each is a
-  tool call, and those have their own audit. What is sent back at the end
-  is written, as above.
-- **An instruction to the assistant is not in the list.** What a turn does
-  is audited by the product as ever, tool by tool. So is a promise the
-  notch never showed (kept while no notch was up), and one a restart cut
-  off: whether the notch showed it before is not known.
-- **After a restart a reply that may have gone is not looked for** (the
-  note of what may have gone is kept only while the brain runs, see the
-  mail section). Its entry still says "may have gone". A second yes that
-  sends it changes that entry to sent: if both went, the list says one.
-- **A brain that stops between Send and the look** writes nothing: there
-  was no moment at which what came of it was known.
-- **"Today: 3 things done" counts a row that may have gone**, and so does
-  the morning's count. It is the owner's to say whether such a row is
-  counted (one proposal: "3 done, 1 may have gone").
-- **The dashboard shows the audit entries as it shows any**: by tool name
-  and category. It has no sentence for them. The sentence is in Today. The
-  last twenty rows on the dashboard's first page are any rows, so a busy
-  notch can push approvals off it. Whether `notch_` rows are kept out of it
-  is the owner's to say.
-
 ## A manner that is learned
 
-The prototype: a reply goes out in a tone the owner picked on its draft,
-and the notch asks "Always use a short tone with Marco?". A yes is
-remembered. In the product the tone was the draft's and gone with it. The
-owner asked for the prototype's way on 18 November 2026, as the sixth of
-the things it has and the product did not.
+A reply goes out in a tone the owner picked on its draft, and the notch
+asks "Always use a short tone with Marco?". A yes is remembered.
 
 How it goes. A reply whose tone the owner turned on its draft (shorter,
 warmer, more formal) has gone out. Then the notch asks whether that tone
@@ -3707,24 +3077,12 @@ is forgotten there.
     on a draft and answered yes takes the first one's place. In Memory it
     is one thing with forget, like any other.
 
-What is not done, or not proven:
-
-- **Only the tone, and only for mail.** The prototype learns nothing else
-  either. Other preferences (a language for one person, a day somebody is
-  never free) are not learned from what the owner does.
-- **By address, not by person.** Somebody who writes from two addresses is
-  two people here.
-- **No real reply has gone through it.**
-
 ## A name that may have been misheard
 
-The prototype: 'I heard "send the notes to Ana". Is that Anna Rossi?', with
-the name as a word that can be changed. Speech-to-text is at its worst
-with names, and an instruction that names the wrong person, or nobody,
-is the kind of mistake that is found out too late. In the product only a
-spoken "remember" was read back. The owner asked for the prototype's way
-on 18 November 2026, as the seventh of the things it has and the product
-did not.
+'I heard "send the notes to Ana". Is that Anna Rossi?', with the name as a
+word that can be changed. Speech-to-text is at its worst with names, and an
+instruction that names the wrong person, or nobody, is the kind of mistake
+that is found out too late.
 
 How it goes. A spoken instruction has been heard and shown. Before it
 runs, it is read for a name that is not sure (`src/notch/names.ts`),
@@ -3755,25 +3113,11 @@ instruction with the name put right. Esc turns it away.
     way, and a memory is read back whole.
 232. **No name is written to a log.** How many people it may have been is.
 
-What is not done, or not proven:
-
-- **Only people who wrote to the owner are known.** The names come from
-  the mail that was waited on in the last weeks. Somebody in the calendar,
-  in Slack or in a file is not known, so a name close to theirs is not
-  asked about.
-- **Only names.** A number, a date or an amount that may have been
-  misheard is not read back.
-- **A name the speech-to-text wrote without a capital is missed.**
-- **No real voice has gone through it.**
-
 ## Before a call
 
-The prototype: "Call with Anna in 10 min. Notes are ready.", and yes opens
-a short sheet, "Before you call Anna": the last call, what was asked, what
-is open. The product said only "Board call in 10 min.", because nothing
-prepared notes. The owner asked for the prototype's way on 18 November
-2026, as the eighth of the things it has and the product did not. By then
-there was something to prepare them from: the calls that are written down.
+"Call with Anna in 10 min. Notes are ready.", and yes opens a short sheet,
+"Before you call Anna": the last call, what was asked, what is open. The
+notes are prepared from the calls that are written down.
 
 How it goes. Ten minutes before a meeting, when its line is about to be
 said, what Jarvis holds about the one other person the meeting is with is
@@ -3801,28 +3145,11 @@ anything, the line goes on "Notes are ready." and has a yes, which opens
     else.** It is shown to the owner. No model reads it here, and none of
     it is written to a log.
 
-What is not done, or not proven:
-
-- **The guests are known only through a connection to the calendar.** Read
-  in the browser, the calendar gives a title and whether others are in it,
-  and then it is the title that has to name the person.
-- **One person.** A meeting with three people the owner knows gets no
-  notes, though notes about each would be of use.
-- **Only what was written down.** A call that was not listened to left no
-  notes. Mail older than what the mail layer keeps is not looked at.
-- **Nothing is summed up.** The sheet shows rows as they are kept. Nothing
-  says "the open question is the start date" the way a person preparing
-  would.
-- **Not seen on a real meeting.**
-
 ## An agent's card
 
-The prototype's list of agents has, for each, a way in to its card: its
-name as a word that can be changed, what it does, how free it is, its last
-runs as a row of dots, when it runs next, and what can be done with it. The
-product had one row for each agent with three buttons on it. The owner
-asked for the prototype's way on 18 November 2026, as the ninth of the
-things it has and the product did not.
+Each agent has a card: its name as a word that can be changed, what it
+does, how free it is, its last runs as a row of dots, when it runs next,
+and what can be done with it.
 
 How it goes. "Your agents" lists each agent with its name, what it does,
 how free it is, and "Open" (`src/notch/agents.ts`). The card behind it has
@@ -3847,22 +3174,10 @@ agent now. Esc goes back to the list.
 240. **Let go is still a question**, and deletes the workflow too. Pause,
     Resume and Run now are not.
 
-What is not done, or not proven:
-
-- **No way to the workflow from the card.** The prototype has "Open
-  workflow". The owner's rule for agents is that nobody is sent to the
-  dashboard, so it was left out.
-- **What a run did is not on the card.** A dot says how it ended, not what
-  it sent or changed.
-- **The hour of the next run is not shown**, only the schedule's words.
-
 ## An agent that stopped, with a way out
 
-The prototype: "Otto stopped. Stripe wants you to sign in again.", and yes
-signs in. In the product a run that ended badly was news: the product's
-sentence about it, said once, with nothing to press. The owner asked for
-the prototype's way on 18 November 2026, as the tenth of the things it has
-and the product did not.
+"Otto stopped. It needs you to sign in again.", and yes signs in: a run
+that ended badly comes with a way out, not only as news.
 
 How it goes. The product keeps its open failures, and for each one it
 names the next steps that are safe to take (`failures/projection.ts`,
@@ -3888,24 +3203,10 @@ now?". When the product names "run it again", the yes runs it.
     count.** It stays open in the dashboard either way.
 245. **With everything stopped nothing is run.**
 
-What is not done, or not proven:
-
-- **It does not say which service.** The prototype's line names Stripe.
-  The product's sentence says what failed in its own words, and the
-  Connections sheet shows which connection needs a sign-in.
-- **It does not pick up where it stopped.** The run is run again from its
-  start. The prototype said "Nothing was missed": that is not claimed.
-- **Only the owner's agents.** A workflow that is not an agent is said as
-  before, with nothing to press.
-- **No real failed run has gone through it.**
-
 ## What slipped today
 
-The prototype's evening: "1 thing slipped today: Anna's contract. Move it
-to tomorrow at 9:00?", with the time as a word that can be changed. The
-product's evening line only counted. The owner asked for the prototype's
-way on 18 November 2026, as the eleventh of the things it has and the
-product did not.
+The evening: "1 thing slipped today: Anna's contract. Move it to tomorrow
+at 9:00?", with the time as a word that can be changed.
 
 How it goes. A promise is a commitment with a due time. One that was due
 today and is closed as not kept has slipped: the person cancelled it inside
@@ -3932,25 +3233,14 @@ counted.
 250. **What cannot be moved is said so.** Nothing is called moved that was
     not.
 
-What is not done, or not proven:
+## Four small lines
 
-- **Only promises.** A chase whose day has passed asks its own question
-  ("Wait until Monday?"). A mail that was not answered, a meeting that was
-  missed, a job that stopped: none of these is counted as slipped.
-- **A promise that failed is run again as it was.** Why it failed is in the
-  dashboard. If the reason still holds tomorrow, it fails again.
-- **Not seen on a real evening.**
-
-## Four small things from the prototype
-
-The last of what the prototype has and the product did not, asked for by
-the owner on 18 November 2026. Each is one line.
+Each is one line.
 
 251. **"Drop it on me."** While a file is held over the notch and nothing
     else has it, the notch says so, over the open mouth
     (`src/notch/drop.ts`). The words go when the file is dropped or taken
-    away. In the prototype they are a tag under the notch for as long as a
-    file is dragged anywhere. Here the notch hears of a file only once it
+    away. The notch hears of a file only once it
     is over it, and its window is cut to its own shape, so the words are
     inside it and come then.
 252. **"I am back. I saw nothing in there."** The first time it looks
@@ -3974,43 +3264,26 @@ the owner on 18 November 2026. Each is one line.
     ends on the list, as before), and not while replies that were seen
     still wait in Home: it would not be true. A tap while it is up is a
     tap on the resting notch.
-271. **The yes keys at rest open Home, whatever waits** (2 December 2026,
-    `opened` in `src/notch/inbox.ts`). A click on the resting notch goes
+271. **The yes keys at rest open Home, whatever waits** (`opened` in
+    `src/notch/inbox.ts`). A click on the resting notch goes
     through what waits first, each thing once, and ends on the list of
     what still waits; that list has "Open Pillow" at its foot
     (`NOTCH_HOME_BUTTON`), which is Home. And Home says what waits, "2
     things wait for you." (`NOTCH_HOME_WAITING` in `src/notch/asks.ts`):
-    the row begins the round a click begins. Until then both the keys and
-    a click began a round, and with anything waiting Home could not be
-    reached at all: not the field to type in, not Today, the settings or
-    the organisation (the audit of 1 December 2026). It is the
-    prototype's rule: its yes key with nothing proposed opens up, a click
-    opens "Waiting for you", and that sheet has "Open Jarvis" under the
-    list. The page says which it was (`open {by: 'keys'}`); a page that
+    the row begins the round a click begins. So with anything waiting Home
+    can still be reached: the field to type in, Today, the settings and
+    the organisation. The page says which it was (`open {by: 'keys'}`); a page that
     does not say is taken as a click. With nothing waiting both open
     Home, as before.
-
-What is not done, or not proven:
-
-- **No tag while a file is dragged elsewhere on the screen.** The product
-  does not know of a file until it is over the notch.
-- **Only follow-ups are held.** A reply sent from a draft with no
-  connection still says it could not be put in the thread, and is kept. A
-  promise that comes due with no connection is run and fails.
-- **None of the four was seen on a real machine.** The first was looked at
-  in a browser.
 
 ## What a sentence means
 
 Some words the notch acts on itself, with no model: "watch me", "tell Leo I
-am late", "settings". Each part that has such words used to have a router of
-its own, and the routers were asked one after the other in the order they
-happened to stand in (`src/notch/real.ts`). Nobody owned the whole. With one
-job ever shown, "do it" said to the assistant's "Shall I send it?" replayed
-that job's clicks and keys, and so did "do it by email" and "finish it by
-Friday" (the review of 26 November 2026).
+am late", "settings". No part decides alone in the order it happens to stand
+in: "do it" said to the assistant's "Shall I send it?" must never replay a
+job's clicks and keys.
 
-Now every part hands its words over as a list of intents, and one table
+Every part hands its words over as a list of intents, and one table
 decides (`src/notch/intents.ts`). An intent is one thing the fixed words can
 do: its name (`teach.run`), its band, what kind of act it is, whether it acts
 at once or shows a line first, sentences that are it, sentences that look
@@ -4067,8 +3340,8 @@ other.
     can be taken back), unless it names the live context its words are
     about: the thing that is held, the job that was just shown, the paste
     that was just made. A test over the table holds it; an eye on somebody's
-    mail is the one intent let off, and says why. For a job that was shown
-    the owner decided it on 26 November 2026. For three minutes after it was
+    mail is the one intent let off, and says why. For a job that was shown:
+    for three minutes after it was
     shown or saved, "run it" and "do it again" do it at once, as they always
     did. Later they do it at once only when the job's own window is the one
     in front: that very window, by its number and its program's (asked with
@@ -4077,25 +3350,20 @@ other.
     started again. Otherwise the notch asks "Do <the job> again?" and waits
     for the yes. A job that deletes is asked about once, not twice. Run from
     its own row in Home, or at its time and on a yes, it is done as before:
-    the press is the asking. Since 2 December 2026:
+    the press is the asking. And:
     - The three minutes are counted on a clock that only goes forward
       (`ticks` in `src/notch/teach.ts`, `notchForwardNow` in
       `src/notch/stage.ts`), from when this run of the brain was shown the
-      job. On the wall clock, which the owner's machine sets back under
-      running programs, a job counted as just shown for as long as the
-      clock had been set back plus three minutes, and "continue" half an
-      hour later replayed it at once. The same for how long a shown thing
+      job, so a wall clock set back under running programs cannot make an
+      old job count as just shown. The same for how long a shown thing
       is held and how long "Put ... here?" can still be answered by a word
       (`src/notch/put.ts`), and for a job begun by hand (`heard` in
       `src/notch/catch.ts`). A job shown before the brain was started is
       not "just shown".
     - "It" in "do it again" is the job that was last shown or last done,
-      whichever came later (`lastJob`). It was the newest one ever shown:
-      with two jobs, running the older from its row and saying "do it
-      again" did the other. A job run after a showing of the same thing
-      twice wins over that showing's rounds too: while the showing was
-      under three minutes old, "do it again" went on with its rows
-      (review of 7 December 2026).
+      whichever came later (`lastJob`), not the newest one ever shown. A
+      job run after a showing of the same thing twice wins over that
+      showing's rounds too.
     - With a walk that stopped before its end ('Say "go on" to pick it
       up.'), "go on", "continue" and the walk's other words go on with the
       walk and are not asked of the table (`sided` in `src/notch/asks.ts`):
@@ -4122,13 +3390,11 @@ other.
     a draft that is open and before what day one waits to hear, and with
     "undo" it is still the notch's own in a reply. "Pause the music" is an
     instruction. A bare "stop" stops less: rule 270.
-    **"Stop everything" is the pause too** (3 December 2026). It went to
-    the assistant as an instruction; asked whether it should stop
-    everything as "pause" does, the owner said yes. So "stop everything",
+    **"Stop everything" is the pause too.** "Stop everything",
     "stop it all", "stop all of it", "can you stop everything" and Italian
     "ferma tutto" are the word. With something named to stop ("stop all the
     downloads", "stop everything from syncing") it is an instruction.
-    Since 2 December 2026 the polite words people say around a command of
+    The polite words people say around a command of
     a few fixed words are let in (`notchPlainCommand` in
     `src/notch/intents.ts`): "can you pause", "ok so pause", "I need you
     to pause", "pause now thanks", "would you mind pausing" are the word,
@@ -4138,13 +3404,11 @@ other.
     (`putRequest`), and "can you remember that ...", "Pillow, remember
     that ...", "note that ...", "keep in mind that ...", "don't forget
     that ...", "..., remember that" for a fact to keep
-    (`rememberSentence`). The owner, 25 November 2026: a command has to
-    work however it is said; none of these four has a model under it, and
-    most ordinary ways of saying them went to the assistant (the audit of
-    1 December 2026). What is left has still to be the command and nothing
+    (`rememberSentence`). A command has to work however it is said, and
+    none of these four has a model under it. What is left has still to be the command and nothing
     else: "can you pause the music", "undo my changes to the report" and
-    "can you remember where I put the keys" are instructions. Since the
-    review of 7 December 2026 a fact is more than one word ("note that
+    "can you remember where I put the keys" are instructions. A fact is
+    more than one word ("note that
     down" kept the fact "down"; the polite words after it are neither
     counted nor kept, and a word that points back is no fact only when it
     is all there is), "remember that file I sent you" points at a thing and is no
@@ -4153,20 +3417,18 @@ other.
     one and is shown before it is kept, "dont forget that" is read without its
     apostrophe, and a typed memory is shown as it would be saved and takes
     one yes, as a spoken one did: that the sentence is a fact to keep is
-    the notch's reading of it. "Can you
-    pause" had been held to be no pause on 26 November; that row of the
-    test was changed with this.
-    Two limits since the review of 7 December 2026: the speaker's own wish
+    the notch's reading of it.
+    Two limits: the speaker's own wish
     is not asked of the notch ("I want to pause", "I need to undo that"
-    say what he means to do, and stopped everything or took back a paste;
-    "I want you to pause" is still the word), and in a reply to the
+    say what he means to do, and are not the word; "I want you to pause"
+    is), and in a reply to the
     assistant's question only the plain words of undo are the notch's
     ("undo", "undo that", with "please" or "thanks" before or after):
     "please revert that" there is the answer, written for the assistant.
     The wish rule narrows the owner's "stop everything" of 3 December:
     "I want to stop everything" is not the pause, "stop everything" and
-    "I need you to stop everything" are. With a draft open it was the bare "undo"
-    already (rule 270's B14).
+    "I need you to stop everything" are. With a draft open only the bare
+    "undo" is the notch's (124).
 261. **Every intent says what kind of act it is.** None, answer, screen,
     send, create, command, install or settings (`act`, described at the top
     of `intents.ts`), and whether it acts at once, waits for a yes or goes
@@ -4176,11 +3438,11 @@ other.
     line is "answer": what it sets off is the line's, and whoever reads the
     field has to ask what the line was about. An instruction that no intent
     took covers nothing by this table.
-262. **One reader of a time, and it refuses what it cannot read** (26
-    November 2026, `src/notch/when.ts`). There were four: the schedule in a
-    sentence that asks for an agent, the lit word of a shown job's schedule,
-    the evening's "move it to", and a day and a time said over a line. Each
-    rewrote what it did not know: "every weekday at 9" ran at weekends,
+262. **One reader of a time, and it refuses what it cannot read**
+    (`src/notch/when.ts`). It reads the schedule in a sentence that asks for
+    an agent, the lit word of a shown job's schedule, the evening's "move it
+    to", and a day and a time said over a line. Separate readers each
+    rewrote what they did not know: "every weekday at 9" ran at weekends,
     "every morning at 6" at 18:00, "every night at 11" at 11:00, "every 2
     weeks" every day, "every day at noon" at 9:00, and of "every Monday at
     9am and Friday at 4pm" only the first was kept. Now one type holds a
@@ -4206,8 +3468,7 @@ other.
     or in a sentence somebody sent is six in the morning, where a bare six
     in a person's words is the afternoon.
 263. **A sentence the fixed words miss is read once, by a small model**
-    (the owner, 26 November 2026: on every such sentence, and measure
-    afterwards; `src/notch/intent-read.ts`). The fixed words stay first and
+    (on every such sentence; `src/notch/intent-read.ts`). The fixed words stay first and
     wait for nothing (docs/peers/README.md, 140): a sentence an intent takes
     is never put to a model. Any other is asked about once, before it runs:
     is it one of the things the notch does itself, said another way or in
@@ -4216,8 +3477,7 @@ other.
     what kinds of act does it ask for. The model sees the rules (the same for
     every sentence, made from the table), the NAME of the app in front, the
     colleagues the sentence itself names, and the sentence, cut to 600
-    letters, between marks it cannot close. Since the owner's decision B15
-    (1 December 2026) also the window's title and the names of the things
+    letters, between marks it cannot close. Also the window's title and the names of the things
     in it that can be clicked (enabled and on the screen; at most 40, 60
     letters each; the title 120), read on the person's machine as for "where
     is" (`notch.window`, waited for 0.7 s at most), and only where the app's
@@ -4232,16 +3492,15 @@ other.
     sentence that names somebody here: what goes to a colleague is never
     made of the screen. Never a field's value, never a picture, never memory
     or mail. The smallest tier, 5
-    seconds (2.5 until the owner's decision B16 of 1 December 2026), counted
+    seconds at most, counted
     as `notch_intent`. From 2.5 seconds on the notch says "One moment": on
     the work line of typed words, and for spoken ones "One moment: <the
     words>" (cut to 60 letters) in place of the line that listened. Esc on
     it turns the words away either way, and a reading that comes after that,
     or after the notch was switched off, starts nothing. For typed words
     Esc does that from the first moment the work line is up, not only once
-    "One moment" is on it (since 2 December 2026: an Esc in the first 2.5
-    seconds was heard by nobody, and what the reading made of the sentence
-    was set off). The Esc on a work line is waited for once for as long as
+    "One moment" is on it: an Esc in the first 2.5 seconds is heard too,
+    and what the reading made of the sentence is not set off. The Esc on a work line is waited for once for as long as
     that line is up (`stopOn` in `src/notch/asks.ts`): the wait left over
     from the reading took the Esc meant to stop the turn that followed, and
     it took a second one. It is said once,
@@ -4294,8 +3553,8 @@ other.
     door (`src/daemon/notch-asks.ts`) and stops there: the check of what the
     owner's words cover (rule 44) takes it from
     that place.
-269. **A value typed into a lit word is read by the brain** (27 November
-    2026, `src/notch/words.ts`). The page sends what was typed as it was
+269. **A value typed into a lit word is read by the brain**
+    (`src/notch/words.ts`). The page sends what was typed as it was
     typed: trimmed, and no longer than the field takes (28 characters, 200
     for a word that takes a sentence). It used to read it itself, in
     English, with readers of its own: "month" became Monday, "sunset"
@@ -4324,8 +3583,8 @@ other.
     by the field and answers nothing, so a line is never answered with the
     word as it stood. A sentence typed into a word that takes one is kept
     as it was typed.
-270. **A bare "stop" stops only what is on the notch** (owner decision
-    B13, 1 December 2026; `said.stop` in `src/notch/said.ts`, and
+270. **A bare "stop" stops only what is on the notch** (`said.stop` in
+    `src/notch/said.ts`, and
     `mail.stop` for a mail draft). "Stop", "stop it", "stop that", "stop
     this" (with "ok", "hey", "no", "please", "now" or the notch's name
     around it; Italian "fermati", "basta"), said or typed and nothing else
@@ -4369,13 +3628,10 @@ other.
       answer, and goes to it. While an instruction of the assistant runs
       the talk keys are refused at the first key as before, so it is
       stopped with Esc, not by voice. "Stop the music" and "stop sending
-      me those emails" are instructions. "Stop everything" was one until 3
-      December 2026, and is the pause since (rule 260).
-272. **"Repeat that" says the last answer again** (3 December 2026,
-    `said.again` in `src/notch/said.ts`). It used to ask "Do the job
-    again?" when a job had been shown, and whether it should mean the
-    assistant's last answer was open. The owner: it should, and "do it
-    again" is the job. So "repeat that", "say that again", "what did you
+      me those emails" are instructions. "Stop everything" is the pause
+      (rule 260).
+272. **"Repeat that" says the last answer again** (`said.again` in
+    `src/notch/said.ts`); "do it again" is the job. "Repeat that", "say that again", "what did you
     say", "repeat that please, I did not hear", "ripeti" and "cosa hai
     detto" bring back the last answer the notch gave to an instruction: a
     one-line answer as a line, a longer one on its sheet, and "I have not
@@ -4384,62 +3640,56 @@ other.
     "repeat that" itself) is no answer to say again. Only an answer that
     ended in the last ten minutes, the time
     the last answer is offered again at the top of Home
-    (`NOTCH_LAST_ANSWER_MS`): one of hours ago is not what "that" means
-    (review of 7 December 2026). "What was that" is among these words, as
-    built; the owner's answers of 3 December do not name it. With how
+    (`NOTCH_LAST_ANSWER_MS`): one of hours ago is not what "that" means.
+    "What was that" is among these words. With how
     much of a job it is still the job: "repeat it for the next five rows".
     It is not asked in a reply to the assistant's question, where the
     words are the answer (rule 257).
-273. **A watch that cannot see mail says so, and offers the way in** (3
-    December 2026, `needsMail` in `src/notch/standing.ts`). "Tell me when
-    Sam replies" with the mailbox out of reach said "I cannot reach your
-    mail right now, so I cannot do that." It now says "I cannot see your
+273. **A watch that cannot see mail says so, and offers the way in**
+    (`needsMail` in `src/notch/standing.ts`). "Tell me when Sam replies"
+    with the mailbox out of reach says "I cannot see your
     mail right now, so I cannot watch for a reply. Open Gmail to sign in?",
     and the yes opens Gmail in the notch's own browser. Nothing is watched
     until the words are said again: who is meant could not be looked up.
     The same for a chase. Where the mail part is missing altogether the
     words are still an instruction for the assistant, as before.
-274. **"Tomorrow" in an agent's schedule is one moment** (3 December 2026).
-    Typed or said into the lit time of "Every Monday at 9:00, send Leo the
-    numbers", "tomorrow" and "today" were refused (rule 269; the old page
-    had made them every day). The owner: once, tomorrow at that hour. The
-    line becomes "Once, tomorrow at 9:00, send Leo the numbers." with the
+274. **"Tomorrow" in an agent's schedule is one moment.** Typed or said
+    into the lit time of "Every Monday at 9:00, send Leo the numbers",
+    "tomorrow" means once, tomorrow at that hour (rule 269). The line
+    becomes "Once, tomorrow at 9:00, send Leo the numbers." with the
     key "do it once", at the hour typed or the hour the word had. On the
     yes no agent is built: the sentence goes to the assistant as an
     instruction for that one time, by its date, as fixed when the time
     was given ("On Thursday 10 December 2026 at 9:00, send Leo the
-    numbers. Once, at that time: not every day."; it said "Tomorrow at
-    9:00", read again a day late after midnight), which keeps it as it
+    numbers. Once, at that time: not every day.", so that it is not read
+    again a day late after midnight), which keeps it as it
     keeps anything asked for a time. A day of the week given again makes
     it a schedule again. "Today" at an hour that has gone ("today at 9"
     typed at 10) is not taken: the time stays as it was and the line adds
     "Today at 9:00 has already passed.", and a yes given after today's
     hour went by hands nothing on and puts the line up again with that
-    note (review of 7 December 2026), as a time to move a thing to that
+    note, as a time to move a thing to that
     is not ahead is not taken (`notchMoveAt`). The moment is fixed when
     the time is given: "today at 23:30" given in the evening and said yes
     to after midnight has passed. Said over the line, "today" and
-    "tomorrow" are the one moment as typed; they were every day. Not proven with a real model: that the assistant
-    then sets the one time.
-275. **A role names its person, for a watch and a chase too** (3 December
-    2026). The owner: "when I say, 'get the reply from support', then it
-    knows the support is" whoever has that role. A role is given to
+    "tomorrow" are the one moment as typed. That the assistant then sets
+    the one time is the model's doing.
+275. **A role names its person, for a watch and a chase too.** "Get the
+    reply from support" means whoever has that role. A role is given to
     somebody of the organisation by saying it ("Leo is support";
     `docs/peers/README.md`, 164 to 170). "Tell me when support replies" and
     "get support's answer on the contract by Friday" are then about that
     person's mail, looked up by their name as before. Two people with the
     role: "2 people are support: Sam and Leo. Say the name." A word nobody
     has as a role is a name, as before.
-276. **An agent can be on every so many weeks** (3 December 2026). "Every 2
-    weeks send Leo the numbers" could not be read as a schedule, and went
-    to the assistant with nothing said. The owner: "put it as something
-    that needs to be added." So "every 2 weeks on Monday at 9", "every
+276. **An agent can be on every so many weeks.** "Every 2 weeks on Monday
+    at 9", "every
     other Friday at 4", "every three weeks", "fortnightly" and "biweekly"
     (taken as every two weeks) are read (`agentWeeks` in
     `src/notch/agents.ts`), from two weeks to eight. They are read from
     the schedule only, said before the job or after all of it: "every day
     send me the fortnightly report" is every day, and its job is the
-    fortnightly report word for word (review of 7 December 2026). They are
+    fortnightly report word for word. They are
     the schedule's wherever they stand ("every Monday at 9 send the report
     every other week", "sends Leo every other Monday at 9 the numbers",
     "tells me who is behind every other Monday"), and the job is the rest
@@ -4472,8 +3722,7 @@ other.
     days of the calendar, so a change of the clock does not move them. Only what the notch switched off is switched
     on again: one the owner paused stays paused, and one he resumed in a
     week between runs that week. In the list such a week reads "Rests
-    this week", not "Paused". The owner's pause wins (review of 7 December
-    2026): the card of one that rests has Pause, which keeps it off past
+    this week", not "Paused". The owner's pause wins: the card of one that rests has Pause, which keeps it off past
     its own week, and Resume, which runs it this week; Undo in the list of
     what was done is offered while it rests and keeps it off; and one he
     switched on in a week between, from its card or from anywhere else,
@@ -4490,26 +3739,6 @@ other.
     month on the 1st") is still not read here and goes to the assistant;
     and a value typed into the lit time is still a day and an hour, not a
     number of weeks.
-
-What is not done, or not proven:
-
-- **The fixed words are still English, with a little Italian.** Other
-  languages are now read by the model (263), so they wait for it: about 1.6
-  seconds measured for calls of this size, at most 5. With no model they
-  go to the assistant as before.
-- **How long the reading takes on the owner's machine is not measured.** It
-  is counted under `notch_intent` and logged per sentence, so that whether a
-  plain English question with nothing up may skip it can be decided.
-- **Which window is in front was not tried on a real machine.** While Home
-  has the keyboard the window in front may be the notch's own, and then a
-  typed "do it again" asks first even with the job's window right behind
-  it. That is the safe side. Said with the talk keys, nothing takes the
-  keyboard.
-- **A schedule the notch cannot say goes to the assistant.** "Every 2 weeks
-  on Tuesday send the invoice" is no agent of the notch's: the sentence
-  runs as an instruction, as "every hour check my inbox" always did.
-  Whether the notch should say "I cannot keep that one" and make nothing
-  is the owner's to say.
 
 ## Your organisation
 
@@ -4538,7 +3767,7 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   pressing Alt does not become a yes.
 - The pairs are per machine: `notch_talk_keys` and `notch_yes_keys` under
   `preferences` in `sidecar.yaml`, written like `ctrl+meta`, or the two lists
-  in the desktop app's settings window (shown only while the notch is on). An
+  in the desktop app's settings window. An
   unreadable pair, or the same pair twice, falls back to the system's default.
 - The page shows the machine's own keys in its hints. With nothing on the
   notch, yes opens Jarvis.
@@ -4564,14 +3793,12 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   too), and see the pointer, so drawing round a thing still needs the
   permission. `blocked` is kept for a system with no such way.
   With the permission (`watch`) the two pairs are read the same way, from
-  the keyboard's state, and the taps are kept only for Esc and the pointer.
-  On a real Mac on 17 December 2026 a tap that heard the pairs heard the
-  talk pair once and then not again; the same pair read from the
-  keyboard's state worked every time. That Mac had another app's slow
-  filter on the modifier keys (Wispr Flow Companion, which keeps running
-  after Wispr Flow is quit, holding events for 2 to 53 seconds), but the
-  tap failed the same way with every Wispr process quit, so why it stopped
-  is not established. The log now writes each time the system switches a
+  the keyboard's state, and the taps are kept only for Esc and the pointer:
+  on a real Mac a tap that heard the pairs could hear the talk pair once
+  and then not again, while the same pair read from the keyboard's state
+  worked every time. Another app's slow filter on the modifier keys (Wispr
+  Flow Companion, which keeps running after Wispr Flow is quit) can hold
+  key events for seconds. The log writes each time the system switches a
   tap off, and when Secure Event Input goes on and which app holds it.
   An ordinary program cannot change the keyboard's state. A program
   allowed to post events at the HID level (Accessibility, or the
@@ -4579,88 +3806,105 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   can already type and click anywhere, so that is no new power. The
   notch's own key presses (`notch.act`: `jarvis_mac_press`,
   `jarvis_mac_type`) are posted from a private event source so that they
-  stay out of the state the notch reads (not yet seen on a Mac). The
+  stay out of the state the notch reads. The
   desktop tools' typing (`type_text`, `press_keys`) goes through System
   Events, which posts ordinary events: a key typed that way while the talk
   pair is held can still count as another key and cancel the talking.
 
-## What it does not protect, and what is missing
+## Known limits
 
+What the notch does not protect, and what it does not do yet.
+
+### On the Mac
+
+The Mac side has run on a real MacBook Air (December 2026): the talk keys,
+the permission prompts and the relaunch once they are given, the
+microphone, and the site label for Chrome work. A site's icon is still
+unreliable there. The rest of the Mac side is built, compiled and tested in
+CI, and has not all been tried by hand: where-is and the pointer, a shown
+job done again, and measuring rows. Not built there yet: drawing a mark
+over a thing (the offer comes without one), hearing the other side of a
+call, and pointing on a bare desktop. On the Mac the site is asked
+of the browser by a script, which the Mac lets through only after asking the
+person once per browser; Firefox on the Mac cannot be asked. A window's
+title, and so a bank, is only known when the person has allowed screen
+recording. A question brings the notch back over a fullscreen video by the
+same rule as on Windows.
+
+### Everywhere
+
+- There is no notch on Linux: the window cannot be shaped or clicked
+  through there, so a Linux desktop app answers `surface: "none"` and
+  offers no window handlers, and the brain never asks a desktop app that
+  registered as `linux` for the window, even an older one that still says
+  `"window"`. It sends such an app `notch.configure {enabled: false}`, so
+  what the switch gates (files, pictures, acting, pointing, listening,
+  opening a sign-in page) is refused there: with no notch on screen nothing
+  would show it or pause it.
+- There is no per-machine opt-out: every desktop app that advertises the
+  capability, on Windows or macOS, is told to host it.
+- The fixed words are English, with a little Italian. Other languages are
+  read by the model (263), so they wait for it; with no model they go to
+  the assistant. A dropped file's suggestions are fixed sentences in
+  English, and so are a chase's two mails.
+- How well things go depends on the model the owner set up: the plain
+  words of an approval, the sentence about a mail thread, which click comes
+  next on a way to something, a place read off a picture, a circle read off
+  its picture. The exact action under an approval is what is approved.
 - Approvals a restart left without a receipt ("run once or close") are not
   on the notch. They are in the dashboard, and in the tray's count.
 - A spot under the notch's own line cannot be clicked while a task is on the
   notch: the line stays for the whole task and the notch is above every
-  window. The agent is told so and tries a way that needs no pointer. Making
-  the notch step aside for the length of a click would lift this; it is a
-  change to how the notch looks, so it is the owner's to decide.
-- `desktop_pointer` has been compiled and its arithmetic tested, and has not
-  been run on a real screen. How well a model reads a place off a picture is
-  not known. A screenshot is of the main display only, taken by a helper
+  window. The agent is told so and tries a way that needs no pointer.
+- `desktop_pointer` takes a screenshot of the main display only, by a helper
   that does not know the display's scale: on a display scaled above 100% the
   picture may not be the whole screen, and a place read off it would then be
   wrong. On the Mac and on Linux the tool refuses.
 - A window that runs as administrator cannot be read or driven at all, and
   with one in front the notch's own keys do not reach the notch either
-  (Windows keeps them from every ordinary program). The agent now says so
-  instead of reporting success; the limit itself is Windows'.
+  (Windows keeps them from every ordinary program). The agent says so
+  instead of reporting success.
 - A bank is known by its address when the app is a browser whose address
-  bar could be read (Chrome, Edge, Brave, Firefox and their kin; checked on
-  Chrome only). Anywhere else, and in a browser window with no address bar,
-  it is known by the window's title, from a list of words and names
-  (`notchBankWords`), which errs towards looking away. Either list is a
-  list: a bank on neither is watched until a password field takes the
-  keyboard.
+  bar could be read (Chrome, Edge, Brave, Firefox and their kin). Anywhere
+  else, and in a browser window with no address bar, it is known by the
+  window's title, from a list of words and names (`notchBankWords`), which
+  errs towards looking away. Either list is a list: a bank on neither is
+  watched until a password field takes the keyboard. A site on the never
+  list is not recognised in a browser window that is not in front.
 - The site's icon is asked of the site by a plain request (and of another
   domain the site points to for it, which then learns the site was opened).
   A few sites refuse one that is not a browser's, and some only have a
-  vector drawing, which is not read: the browser's icon is shown for those. Of twelve
-  well-known sites tried, eleven gave one.
+  vector drawing, which is not read: the browser's icon is shown for those.
 - While somebody types in the address bar it holds what they type, not an
   address. The site last known for that window stands until the page
   changes.
-- On the Mac the site is asked of the browser by a script, which the Mac
-  lets through only after asking the person once per browser. Firefox on
-  the Mac cannot be asked.
 - A password field is known when the program says so. A plain Windows edit
   box does by its style; a browser or a modern app is asked through UI
   Automation, with 700 ms to answer. A program that draws its own field and
   tells nobody is not known.
-- The "hands are still" signal (four seconds without a key or the mouse) is
-  sent and kept, and nothing uses it yet. It is for the proposals of the
-  passes after this one.
-- On the Mac this is written and compiled and has never run. There a
-  window's title, and so a bank, is only known when the person has allowed
-  screen recording.
 - Some apps have no icon of their own to read (many Store apps), and the
   notch then shows none. The name shown is what the program's file says of
   itself, which is sometimes not what a person calls it.
 - Start menu names are in the language of Windows. "Settings" finds nothing
   on a Windows in Italian, where it is "Impostazioni".
-- On the Mac a question brings the notch back over a fullscreen video, as on
-  Windows, by the same rule (since 27 November 2026). Nobody has seen it on
-  a Mac yet.
 - Esc twice is heard only while the notch has something on it, because that
   is the only time Esc is taken from the app in front. To stop everything
-  from rest: yes (which opens Home), then Esc twice. Or
-  the tray's Pause. The same pause either way.
+  from rest: yes (which opens Home), then Esc twice. Or the tray's Pause.
+  The same pause either way.
 - Pause does not stop watching. The observers run on; "eyes closed" here
   means nothing is done, not that nothing is seen.
 - Held model loops are in memory. A brain restarted while paused comes back
   paused, with what was held gone.
 - A workflow's question that needs typing, or more than one field, is not
   answered on the notch: the line points at the dashboard.
-- Workflow questions, failures and suggestions on the notch have tests but
-  no fixture that makes a real workflow run, so they have not been seen on a
-  real brain. Approvals, promises and the pause have.
-- In a turn asked on the notch nothing is held for a yes but a delete and a
-  payment (44). What that gives up is written there. In every other kind of
-  turn, after an app was opened or a window, a page or a file was read,
+- In a turn asked on the notch nothing is held for a yes but a delete, a
+  payment, a change to what guards the machine and a send that was not
+  asked for (44). What that gives up is written there. In every other kind
+  of turn, after an app was opened or a window, a page or a file was read,
   every command that follows is still asked about.
-- The plain words of an approval are a model's (but fixed words for one asked
-  after outside content). They can be wrong. The exact action under them is
-  what is approved.
 - A second instruction while one is running is not queued: it is not
-  started, and the notch says what is still running.
+  started, and the notch says what is still running. Work that is running
+  is not steered by voice: while something runs, the talk keys are refused.
 - "What was understood" in the ledger is a second, small model's one
   sentence about the words, made beside the turn. It is not a record of what
   the agent that acted understood, because the product keeps none. For
@@ -4673,49 +3917,31 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   line away. What it records then is dropped by the brain unread, but is sent.
 - The Windows foreground rule may refuse the notch the keyboard when Home is
   opened with the keys and not with a click. Then a click on the field takes
-  it, as before.
-- The old summon hotkey still opens the microphone and answers in its bubble,
-  in writing. It is a second way in, with its own history.
-- The talk path was written against a stand-in microphone. The first real
-  one it met, a Logitech C270 webcam across a desk, showed the fixed voice
-  level of the first build (500, taken from the one-shot capture) to be
-  wrong: speech hardly reached it and every recording was thrown away as too
-  little. The level is now relative (invariant 32). It has been measured on
-  no other microphone.
-- A room that is steadily louder than a level of 500 is all voice to the
-  measure, speech or not. Then the recording is sent, and what was said is
-  left to speech-to-text.
-- Today (the list under Home's text field) held approved actions and kept
-  promises only. Since 26 November 2026 it also has what the notch itself
-  did (rule 266). Work the assistant did in a turn that needed no
-  approval is in the audit trail by tool name, with no sentence to show.
-- The keys were tried by hand on one Windows 11 machine. The macOS tap went
-  in and watched the keys once, on a real Mac on 19 November 2026 (the sixth
-  run, below). What it does with Esc there has not been tried by hand.
-- The existing Ctrl + Shift + Space hotkey is untouched and still does what
-  it did.
-- What the prototype drew outside the black shape is not there: the soft
-  shadow under the notch, and things arriving along the whole top edge of the
-  screen. The window is 800 pixels wide, so an arrival starts at its edge.
+  it.
+- The old summon hotkey (Ctrl + Shift + Space) still opens the microphone
+  and answers in its bubble, in writing. It is a second way in, with its own
+  history.
+- The voice level is relative (invariant 32). A room that is steadily louder
+  than a level of 500 is all voice to the measure, speech or not. Then the
+  recording is sent, and what was said is left to speech-to-text.
+- Work the assistant did in a turn that needed no approval is in the audit
+  trail by tool name, with no sentence to show in Today. An agent's run that
+  needed no approval leaves no receipt, and what it did cannot be taken back
+  from the notch. A sent mail cannot be taken back.
 - A brain that restarts forgets the line. Only the desktop app restarting is
   covered.
 - Two desktop apps on one brain show the same line, and the first answer is
   the one that counts. An answer that ends the line (a no, a fold, a result
   that was seen) takes it off the other notch too. An answer that holds the
   line (a yes, a pick, a fuse's done or undo) is told to the other notch at
-  once, which draws it answered (owner decision B5, 30 November 2026).
+  once, which draws it answered.
 - On Windows the last 1.5 CSS pixels inside the edge belong to the backdrop
   window, not the page (see "How the edge is drawn"). That band is always
   black, whatever the page paints there.
-- The smooth edge and the pointer feed have run on one Windows machine (a
-  2560 by 1440 display at 100%). Outline points with fractions of a pixel have
-  not: they were added after that run, because corners sent on whole pixels
-  read as polygons.
-- The fullscreen rule was rebuilt twice on evidence from one machine. "The
-  display is being kept awake" alone failed because some other program held
-  the display all day, so a browser in fullscreen lost the notch. "The picture
-  keeps changing" alone failed because much of what people watch barely moves:
-  a fullscreen video kept the notch. What the present rule cannot tell:
+- The notch does not follow a change of display. Its size and place are
+  those of the moment it was made: a new scale, a dock, Remote Desktop leave
+  it where it was until the desktop app starts again.
+- The fullscreen rule (invariant 9) cannot tell everything:
   - A muted video that does not move at all keeps the notch.
   - The notch stays over a film until the player hides the pointer, about
     three seconds after the hand leaves the mouse, and returns about five
@@ -4728,45 +3954,48 @@ rules and limits in [docs/peers/README.md](../peers/README.md). The notch's part
   - A Store app's window belongs to a host process, so for it any program's
     sound counts.
   - Sound is asked of the default output device only.
-- The log names the program and window class in front each time the rule
+  The log names the program and window class in front each time the rule
   hides the notch, says at start whether the display was already being kept
   awake, and while a fullscreen app is in front writes what it saw every two
-  seconds for the first twenty (`looking at chrome: hands off ..., pointer
-  hidden ..., app sound ..., picture change ..., video ...`).
-- **macOS (`sidecar/notch_host_darwin.go`) has been started twice on a Mac.**
-  The first time it crashed at the window's set-up. The second time the
-  window opened, the page loaded and day one began, with most of the notch
-  behind the display's camera housing, and the next start crashed before the
-  window was made. All three are fixed; what a person does on it has still
-  not been tried there ("Trying a build" has the account).
-- **A display with a camera housing (a MacBook's).** The notch hangs where
-  the housing is, and nothing drawn behind the housing can be seen. So the
-  desktop app tells the page how wide and how tall the housing is, and the
-  page draws the notch round it: its ink still starts at the screen's top
-  edge and takes the housing in, plain black so the two read as one piece,
-  and everything it says sits below the housing. Narrower than the housing,
-  it hangs under it as a drop. About as wide, it is made a little wider than
-  it. Wider, it covers the menu bar to both sides of the housing for as long
-  as it is that wide. A sheet is the housing's height shorter. The window
-  itself does not move. An external display, an older Mac, and a display
-  mode that keeps everything below the housing have none, and are drawn as
-  before. The rules are in `housedPaths` and `housedWidth`
-  (`ui/src/notch/surface/shape.ts`). The size is read from the system
-  (`jarvis_notch_housing_of`): the safe area says how much of the top is
-  taken, the two free areas beside it say how wide. Where the top is taken
-  and the system gives no width, 14 % of the display's width is used, which
-  is a little more than any MacBook's housing. The desktop app's log has one
-  line of what the display reported.
-- There is no notch on Linux (owner, 10 Dec 2026): the window cannot be
-  shaped or clicked through there, so a Linux desktop app answers
-  `surface: "none"` and offers no window handlers, and the brain never asks a
-  desktop app that registered as `linux` for the window, even an older one
-  that still says `"window"`. It sends such an app `notch.configure
-  {enabled: false}`, so what the switch gates (files, pictures, acting,
-  pointing, listening, opening a sign-in page) is refused there: with no
-  notch on screen nothing would show it or pause it.
-- There is no per-machine opt-out: every desktop app that advertises the
-  capability, on Windows or macOS, is told to host it.
+  seconds for the first twenty.
+- A browser tab that keeps the microphone reads as a call for as long as it
+  does, and on a call nothing is taken.
+- Listening to a call does not tell the others on the call. Whether that is
+  allowed depends on where the people are; it is the owner's to check before
+  saying yes. Everything the machine plays counts as "the other side", and
+  with speakers on the microphone hears the other side too, so a sentence
+  can be written down twice. The first minute is not heard, unless a meeting
+  is in the calendar for that moment. Who the call was with is the name said
+  in it.
+- Mail is read through Jarvis's own browser, signed in to Gmail; no
+  connection reads mail threads yet. Gmail, Calendar and Drive are read by
+  their pages as they are built: a change there makes a step refuse and say
+  so, never guess. A reply with people in copy that Gmail shows in a way the
+  script does not read is refused, not sent wrongly.
+- The working day a time is offered in is fixed: 9:00 to 18:00, Monday to
+  Friday, half an hour. A whole-day "out of office" does not block a day. A
+  time offered in a letter is not held in the calendar, so two people can
+  both say yes to it.
+- Which events are meetings is read from how Google Calendar words an
+  invitation, in English. The guests of a meeting are known only through a
+  connection to the calendar.
+- Pointing at a thing works where a program describes its own controls. A
+  program that draws its own (a game, a canvas) cannot be walked, and Chrome
+  describes a page to other programs only once it believes one is
+  listening. A step that is not a click (a key, a drag, words to type)
+  cannot be shown. A circle is cut at the edge of the display it was begun
+  on. A PDF that is only scanned pages has no text to read.
+- A job is done again by place: it does not scroll, a window that opens at
+  another size or lays itself out differently is refused or pressed in the
+  wrong place, and only the window's size is checked. A round with typing in
+  it, or one the person selects by dragging, cannot be taken over. Undo
+  exists for a paste only.
+- Which files are private is told from their names (140): a private file
+  with a plain name is opened, a harmless one with a private-sounding name
+  is not. A spreadsheet's dates come as the numbers the file keeps them as,
+  and its formulas as their last results.
+- What the notch draws stays inside its black shape: the window is 800
+  pixels wide, so an arrival starts at its edge.
 
 ## Messages
 
@@ -4824,7 +4053,7 @@ and the desktop app calls five functions the page defines:
 
 ## What the brain and the page say to each other
 
-Version 2 since 26 November 2026, in full in `src/notch/protocol.ts`. One
+Version 2, in full in `src/notch/protocol.ts`. One
 thing is on the notch at a time; a new line replaces it.
 
 | From | Message | Meaning |
@@ -4875,7 +4104,7 @@ What changed from version 1, message by message:
   true`; the page that answered is told nothing more). A page that shows
   that line (open, or answered by itself too) marks it answered where it
   stands, without drawing it again, and one where it is still coming in
-  along the edge lands it answered (owner decision B5, 30 November 2026).
+  along the edge lands it answered.
   A page never reopens a fuse it said ran out. A stage
   on the brain takes an answer's key once too, and keeps nothing for a line
   whose wait is over: no second yes, no done after an undo, no second done.
@@ -4994,7 +4223,7 @@ is to be in sight for it as for a question (`asking`, since version 2).
 A `say` and a `send` in a `state` carry `left`: how much of their `ms` is
 still to come, by the brain's clock. A page that comes up in the middle of a
 fuse burns what is left of it, and does not start it again. With less than
-2 s left (`NOTCH_FUSE_SEEN_MS`, the owner's to tune) it burns nothing and says
+2 s left (`NOTCH_FUSE_SEEN_MS`) it burns nothing and says
 nothing ran out: nobody had the time to read it and press Esc, the brain
 counts the fuse as lost, and the yes behind it decides nothing. Esc is still
 an undo. A page that is told again the line it already shows (it said hello
@@ -5004,18 +4233,18 @@ changed) goes on by its own count. A `state` from another run of the brain
 (`brain` changed) is another line whatever its name, and the page forgets
 what it was still sending to the run before.
 
-Since 27 November 2026 the page is three parts (`ui/src/notch/surface/`):
+The page is three parts (`ui/src/notch/surface/`):
 `core.ts` holds what the page knows and decides, with no screen and no
 clock (the line that is up and whether it was answered, how far it has
 read, when a result or a fuse runs out, what each key, click and press
 comes to on each kind of line, and the one "too soon" guard over the
 brain's `gate`); `render.ts` draws it; `input.ts` reads the page's own keys,
 clicks and wheel. `index.ts` joins them, with the one timer the model asks
-for. Nothing of what the page shows or says changed with it.
+for.
 
 ### The lease on Esc
 
-Since 26 November 2026 the page's claim on Esc is a lease. While the notch
+The page's claim on Esc is a lease. While the notch
 wants Esc the page says `__notch_esc(true)` again every 2 s
 (`NOTCH_ESC_RENEW_MS`), and `__notch_esc(false)` once when it stops. A claim
 not said again for 6 s (`NOTCH_ESC_LEASE_MS`, three sayings, so two lost or
@@ -5024,12 +4253,11 @@ the length once, by `__notch_esc_lease(ms)`, and leaves the call out where
 an older desktop app does not have it; `__notch_esc` keeps its one argument,
 because a desktop app refuses a call with an argument more than it knows.
 
-Since 30 November 2026 (owner's decision) the desktop app holds the page to
-it. The claim stands until 6 s after the page last said it; the keys judge
+The desktop app holds the page to it. The claim stands until 6 s after the page last said it; the keys judge
 that against each Esc as it comes, so a lapse needs no timer of its own: an
 Esc after it goes to the app in front, and so does every one until the
 page's next renewal takes Esc back. `false` ends the claim at once. A page
-that never sends a lease (one older than 26 November) keeps Esc until it
+that never sends a lease (an older page) keeps Esc until it
 says `false`, as it always did. The lease goes with the page when its window
 goes; a page reloaded in the same window sends it again.
 
@@ -5058,206 +4286,9 @@ A window cut to a polygon has a stepped edge: each pixel is in or out.
 - **macOS.** The page's window is masked by a shape layer, which is smooth
   already. Only `shape` is used.
 
-## Trying a build
+## No connection is not "I can't"
 
-One command builds the desktop app from the checkout and runs the brain,
-against data kept apart from any installed Jarvis:
-
-```sh
-scripts/notch/try.sh
-```
-
-- **On WSL** it cross-builds the Windows desktop app into
-  `%USERPROFILE%\JarvisNotchDev`, prints an enrolment token the first time,
-  starts the brain on port 3143 with its data in `~/.jarvis-notch`, and then
-  starts the desktop app. A desktop app that was never enrolled is started
-  with the token that was just made, so nothing has to be pasted. An
-  installed Jarvis has to be quit from the tray first; a test build that is
-  still running is stopped and replaced.
-- **Closing the brain's terminal stops the brain.** The launcher tells it to
-  stop on a hang-up as on Ctrl-C. Before, the brain outlived a closed
-  terminal, kept the port, and had nothing left to press Ctrl-C in.
-- **On a Mac** it builds `~/JarvisNotchDev/Jarvis.app` (with the helper that
-  reads text off the screen, when Swift is there), writes
-  `start-sidecar.command` beside it, and starts the app once the brain
-  answers, with the token that was just made. The app is started as an app
-  (`open`), not as a program from the terminal: macOS gives a permission to
-  whoever started the program, and from a terminal the Accessibility
-  permission the keys need would be the terminal's. Its log is `app.log`
-  beside it. An installed Jarvis has to be quit from the menu bar first.
-  To macOS the test build is `com.jarvis.sidecar.notchdev`, not the
-  installed Jarvis: the two never share a switch in System Settings.
-- **The first run on a Mac was on 19 November 2026** (an M4 MacBook Air,
-  macOS 27.2). The brain and the app built and the app enrolled. It then
-  crashed the moment the notch's window was set up, three times out of
-  three: the window was given a class of its own, and AppKit keeps its own
-  bookkeeping in the class of a window it watches
-  (`jarvis_notch_adopt` in `sidecar/notch_host_darwin.go` says the rest).
-  Fixed the same day. Two things that run showed: macOS 27 lists the
-  Accessibility permission as "Device Control and Data Access", and a
-  rebuilt app has to be switched on there again.
-- **The second run, the same day, got further and found three things.**
-  - *The notch was behind the camera housing.* The window opened, the page
-    loaded and day one began, and most of what it showed could not be seen.
-    The page now draws itself round the housing (above).
-  - *The next start crashed before the window was made.* The desktop app
-    connects to the brain before its tray is set up, and a brain that asks
-    for a window the moment it is connected had one made with no app loop
-    to live under: the page engine then starts a loop of its own, off the
-    main thread, and macOS ends the process. A start with a token is slower
-    and did not meet it; a start without one did. A window's creation now
-    waits for the tray, bounded (`panelLoopReady`, `sidecar/panels_darwin.go`).
-    It holds for every panel, not only the notch.
-  - *The keys stayed blocked with the permission switched on.* The test
-    build was signed only by the linker, under the name `a.out`, and the app
-    round it not at all, so the entry "Jarvis" in the list did not match the
-    program that ran. `try.sh` now signs the app for the Mac it is built on
-    (`codesign --sign -`, no certificate). It was not the whole cause.
-- **The third run, the same day: no crash, the first day ran to step 8 of 13
-  with the mouse, and two things stopped the tester** ("it doesnt work the
-  hotkeys that are crucial and the mac os pop up keeps on opening").
-  - *The keys stayed blocked with the permission on, signed or not.* macOS
-    listed "Jarvis" as allowed, for Accessibility and for Screen Recording,
-    and honoured neither. Why is not known: nothing here can read what macOS
-    decided. Three things were done about it. The two pairs no longer need
-    the permission at all (`keys: "pairs"`, above). The test build is its own
-    program to macOS (`com.jarvis.sidecar.notchdev`), and `try.sh` clears
-    what an earlier build of it was given (`tccutil reset All` for that name
-    only), because a switch left by another build shows as on and does
-    nothing. And when the keys start, the desktop app's log says in one line
-    who macOS takes the program for, whether its signature holds as it runs,
-    and what each permission answers when asked without prompting.
-  - *The system's Screen Recording window came back every 15 seconds.* What
-    watches the screen takes a picture that often, with the system's own
-    tool, and on a recent macOS every refused try shows the window again.
-    Without the permission the picture is no longer tried
-    (`platformCaptureScreen`, `sidecar/platform_darwin.go`): macOS is asked
-    once in the life of the program, and the log says once that the screen
-    is not seen.
-  - `try.sh` builds the Mac app again only when the desktop app's code
-    changed, since every rebuild means giving every permission again, and
-    `start-sidecar.command` does not start a second one beside one that runs.
-  - Still open from that run: the Google sign-in of step 8 did not open (the
-    browser lost the page it had just gone to), and the first day asks for
-    none of the permissions itself.
-- **The fourth and fifth runs, the same day.** The two pairs of keys worked
-  with no permission (four tests of four), an install from nothing took 32
-  seconds to the shape, and the first day ran to its end. "Where is", "what
-  am I looking at" and drawing round a thing did not work, all for want of
-  the Accessibility permission. And it could not be given: chosen with the
-  plus button in System Settings, Jarvis did not appear in the list. An app
-  gets into that list by asking macOS for the permission, and the notch
-  never asked: it left that to the first-launch screen, which an install by
-  `try.sh` never shows. The notch now asks macOS once when its keys start
-  without the permission (`notchAskForAccessibility`,
-  `sidecar/notch_keys_darwin.go`). macOS shows its own window for it, with a
-  button that opens the list; nothing of the notch's is added.
-- **The sixth run, the same day: the permissions took.** Asked for by the
-  app, switched on, and after a start the log read "Accessibility: yes ...
-  Screen recording: yes" and the keys were watched with the tap. So a build
-  with no Apple signature is honoured; what had been missing was the asking
-  (and, on the third run, a switch left by an earlier build). Three things
-  came out of it.
-  - *What is drawn on the screen was upside down.* The line under the
-    pointer ran the other way, and the pointer for a thing at the bottom of
-    the screen went to the top. The layer it is drawn on counts from the
-    bottom of the display, as a view's layer does; the file set
-    `geometryFlipped` on it and gave every place from the top, and the
-    setting did nothing there. Every place is now turned over where it is
-    used (`jarvis_look_local`, `sidecar/notch_look_darwin.go`), and the
-    layer is asked for nothing.
-  - *Each permission needed Jarvis quit and started by hand.* What macOS
-    gives takes effect in a program that starts with it. The app now asks
-    for both when it starts without them, watches for the answer, and starts
-    itself again: at once when both are given, after 40 seconds when only
-    one is (`sidecar/notch_perms.go`). Whether the screen may be seen is
-    asked of a small program of the app's own each time, because a running
-    program's answer to that does not change.
-  - *macOS starts the app too* ("Quit & Reopen"), and started so the test
-    build used the real home folder. `try.sh` writes the profile folder
-    into the app's `LSEnvironment` before it is signed.
-- The test build has its own profile folder. It cannot run beside an installed
-  Jarvis on Windows (single-instance lock). Leave "start at login" off in it.
-- `--token` prints a fresh token, `--no-build` skips the desktop app build.
-  `NOTCH_DATA_DIR`, `NOTCH_PORT`, `NOTCH_WIN_DIR` and `NOTCH_MAC_DIR` override
-  the defaults.
-
-### A fully empty try
-
-To see what a new person sees (the card, day one from its first word, no AI,
-no mail, nothing remembered):
-
-```sh
-scripts/notch/fresh.sh
-```
-
-It wipes two folders of its own and then does what `try.sh --token` does
-with them: brain data in `~/.jarvis-notch-fresh`, and the desktop app in
-`JarvisNotchFresh` in the user folder. Nothing has to be pasted. The usual
-test data and test build are not touched. Both use the same port, so the
-usual test brain has to be stopped, and its desktop app quit from the tray,
-first: the script says so, says how when that brain's terminal is gone, and
-wipes nothing while one is running.
-
-What is left of the last empty try it stops itself, so the one command is
-always enough: the empty brain, known by the lock file in its own data
-folder and never by its name, and the fresh build, by its own path.
-`--stop` stops the empty try and does nothing else. `--check` says what it
-would do and does nothing.
-
-### Playing the demo
-
-With that brain running, in a second terminal:
-
-```sh
-scripts/notch/demo.sh            # a menu of moments
-scripts/notch/demo.sh mail       # one moment
-scripts/notch/demo.sh stop
-```
-
-It is `jarvis notch demo` pointed at the test brain. `try.sh` makes the secret
-the first time and keeps it in the test data folder. Against any other brain:
-start it with `JARVIS_NOTCH_DEMO=<16 or more characters>`,
-and run `jarvis notch demo <moment>` with the same `JARVIS_NOTCH_DEMO` set.
-
-### Making real things to try it on
-
-The demo plays sample sentences. Fixtures make real records, found and
-answered through the product's own code (`src/notch/fixtures.ts` says what
-each does, and that it is harmless):
-
-```sh
-scripts/notch/fixture.sh               # a menu
-scripts/notch/fixture.sh approval      # an approval a key may answer
-scripts/notch/fixture.sh approval 3    # three, for the count and the round
-scripts/notch/fixture.sh command       # an approval to run one shell command: echo notch test
-scripts/notch/fixture.sh payment       # an approval that is a payment; no money moves
-scripts/notch/fixture.sh promise 30    # a promise due in 30 s (two minutes when not said)
-scripts/notch/fixture.sh failure       # one failure in the list of open failures
-scripts/notch/fixture.sh elsewhere     # approve the fixture approval on the notch as a dashboard click would
-scripts/notch/fixture.sh log           # one line per promise that ran
-```
-
-It is `jarvis notch fixture` behind the same secret as the demo. A fixture
-promise is kept by adding one line to `notch-fixture.log` in the data
-directory, with no model: the file is the proof that it ran once. Before
-setup is complete the promise executor is not running; with the demo gate
-open it runs for fixture promises alone.
-
-### The mail reader's parts
-
-The parts, in `src/notch/mail/`: `waiting.ts` (is a person waiting, decided
-without a model), `proposer.ts` (does it need a reply, and the reply; mail
-reaches the model marked as outside content, and the model never chooses who
-a reply goes to), `gmail.ts` and `page/` (the reading), `browser.ts` (a page's answer longer than the desktop app's
-20,000 characters, read in pieces), `calendar.ts` and `drive.ts` (the
-calendar and the files, read in the same browser).
-
-### No connection is not "I can't"
-
-The owner's rule, in his words: "Oh, there is no connection. Let me check if
-I can use the Chrome that is signed in to go and find it." Jarvis's own
-browser is signed in as the person. A service it has no connection to is one
+Jarvis's own browser is signed in as the person. A service it has no connection to is one
 address away there, so a missing connection is never by itself a reason to
 say something cannot be done. The order is always: a connection when there is
 one, the signed-in browser when there is none, and "I could not" only after
@@ -5281,96 +4312,8 @@ It is held in three places:
   a file it would have needed, which Jarvis then looks for in Drive instead
   of only reporting it missing.
 
-What was learned about the two pages, on a real account in November 2026
-(the `shape-cal*` and `shape-drive*` page scripts print these shapes again
-when Google changes them):
+## Developing
 
-- **Calendar** (`calendar.ts`, `page/cal-week.js`): the week view at
-  `/calendar/u/0/r/week/YYYY/M/D?hl=en`. Each day's column is a
-  `div[role="gridcell"][data-datekey]`, and the key is a number that holds
-  the date: `((year - 1970) << 9) | (month << 5) | day`. An event is a
-  `[data-eventchip]` with a `data-eventid`. Its hours are read from the line
-  Google writes for screen readers, the leaf that holds ", ": "9am to
-  10:30am, Title, ..., November 16, 2026" (asked for in English so that the
-  words are known). Its day is the column it is drawn in, never the words.
-  Whole-day events sit in a row above the hours, outside any day's column;
-  their line starts or ends with "All day", and their days are the columns
-  they lie over. The title has a place of its own in the event, and the
-  line repeats it. Events the owner declined carry "Declined" as a part of
-  the line and are left out. Anything written another way is counted as not
-  read and left out, never guessed at. The hours are in the calendar's time
-  zone and are turned into moments with the browser's, so the reader refuses
-  when the zone label on the page ("GMT+01") is not the browser's. What is
-  read is what the owner sees: every calendar they have switched on. A week
-  takes about three seconds; a full page load each, since an answer given
-  while the address changes is thrown away by the desktop app.
-- **Drive** (`drive.ts`, `page/drive-search.js`): the search at
-  `/drive/search?q=words&hl=en`. A result is a
-  `div[role="gridcell"][data-id][aria-label]`; `data-id` is the file's id.
-  Its name is the text of the `[data-tooltip]` inside it, and its label is
-  the name, then the kind ("Google Slides", "PDF"), then a five-word hint
-  about keys that is the same on every result. A search that finds nothing
-  shows a `[role="status"]` in the main area after about three seconds. The
-  words searched are words only: anything Drive would read as an instruction
-  (`owner:`, `-`, quotes) is taken out, because they come from a model that
-  read a stranger's mail. Finding is all it does: it opens no file, shares
-  none and attaches none.
-
-### Asking without a model key
-
-A test brain has no model and no speech-to-text until keys are typed into
-its dashboard. Until then an instruction on the notch answers "No model is
-set up yet", and yes opens the dashboard. To try the path without keys there
-is a stand-in model: it answers from a script written in advance, and
-nothing thinks.
-
-```sh
-scripts/notch/standin.sh load                          # the sample script, scripts/notch/standin.json
-scripts/notch/standin.sh type "what is two plus two"   # as if typed in Home
-scripts/notch/standin.sh say "what is two plus two"    # as if spoken, from after the microphone on
-scripts/notch/standin.sh say                           # a recording in which nothing was caught
-scripts/notch/standin.sh list                          # the script, and the calls the stand-in received
-```
-
-With the sample loaded, typing on the notch itself works too: "what system
-is this" runs a real tool and answers in a sheet, "run the test command"
-stops for an approval first, "explain the notch" is a long answer, "Remember
-that Anna prefers calls." writes one fact. Once a real model is set up the
-brain refuses all of this.
-
-The page can also be tried without the desktop app or a brain, in a browser.
-The preview runs the real page with the brain's own demo scripts, and can draw
-the outline the desktop app would be given over what the page paints:
-
-```sh
-bun ui/src/notch/preview/serve.ts
-```
-
-### When Windows refuses the build
-
-A local build of the desktop app is not signed. On a Windows machine with Smart
-App Control switched on, each unsigned program is judged by itself: some builds
-run and some are refused with "An Application Control policy has blocked this
-file". `try.sh` checks for this after building and stops with a message, and
-Windows records it in the event log under Applications and Services Logs,
-Microsoft, Windows, CodeIntegrity, Operational (events 3077 and 3033).
-
-There is no way around it from this side, and there should not be. The choices
-belong to the machine's owner and to whoever holds the signing key:
-
-- test on a Windows machine where Smart App Control is off, or
-- have the test build signed. Release builds are signed in CI by a protected
-  `signing` environment that is limited to `main` and release tags, so a branch
-  build cannot use it as things stand.
-
-With a current desktop app connected, the brain prints:
-
-```
-[notch] "notch-dev" ready, surface: window
-[notch] "notch-dev" is showing the notch
-```
-
-and the desktop app's log (`profile\.jarvis\sidecar.log` in the test folder)
-has the window's size and place, what the page measured, each time the
-keyboard was taken or given back, and each time the fullscreen rule hid or
-showed the notch.
+How to build and try the notch from a checkout (the launcher, an empty try,
+the demo, fixtures, the stand-in model, the page in a browser, and what to do
+when Windows refuses a local build) is in [DEVELOPING.md](DEVELOPING.md).

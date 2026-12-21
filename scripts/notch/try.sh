@@ -9,7 +9,7 @@
 #
 # On WSL it cross-builds the Windows desktop app into a folder under your
 # Windows profile, restarts it, and runs the brain here. On a Mac it builds
-# Jarvis.app next to the data. docs/notch/README.md has the rest.
+# Jarvis.app next to the data. docs/notch/DEVELOPING.md has the rest.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -130,7 +130,7 @@ if [ "$TARGET" = "windows" ] && [ -f "$APP_DIR/bin/pillow.exe" ]; then
     echo >&2
     echo "Windows refused to run this build of the desktop app." >&2
     echo "The usual cause is Smart App Control, which blocks programs that are not signed." >&2
-    echo "Nothing was started. See \"When Windows refuses the build\" in docs/notch/README.md." >&2
+    echo "Nothing was started. See \"When Windows refuses the build\" in docs/notch/DEVELOPING.md." >&2
     exit 1
   fi
 fi

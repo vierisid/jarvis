@@ -148,7 +148,7 @@ bun run test               # Run the test suite with its preload
 bunx tsc --noEmit           # Type-check
 ```
 
-This repository holds the brain, the dashboard, the notch, the workflow runtime and the desktop app. Before contributing, read the relevant subsystem documentation and keep changes focused: the [notch guide](docs/notch/README.md) for the notch, and the [workflow architecture guide](docs/WORKFLOW_AUTOMATION.md) for workflows. For workflow pieces, follow the [piece verification checklist](docs/PIECE_VERIFICATION.md) and the [vendored upstream notes](src/workflows/activepieces/UPSTREAM.md). Repository hooks run policy checks, related tests, and type-checking; CI runs the broader suite.
+This repository holds the brain, the dashboard, the notch, the workflow runtime and the desktop app. Before contributing, read the relevant subsystem documentation and keep changes focused: the [notch guide](docs/notch/README.md) and [developing the notch](docs/notch/DEVELOPING.md) for the notch, and the [workflow architecture guide](docs/WORKFLOW_AUTOMATION.md) for workflows. For workflow pieces, follow the [piece verification checklist](docs/PIECE_VERIFICATION.md) and the [vendored upstream notes](src/workflows/activepieces/UPSTREAM.md). Repository hooks run policy checks, related tests, and type-checking; CI runs the broader suite.
 
 ## Privacy and control
 

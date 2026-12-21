@@ -18,7 +18,7 @@
 # and quit its desktop app from the tray before you run this.
 #
 # Nothing has to be pasted: the desktop app is started with its token.
-# docs/notch/README.md has the rest.
+# docs/notch/DEVELOPING.md has the rest.
 set -euo pipefail
 
 CHECK=0
