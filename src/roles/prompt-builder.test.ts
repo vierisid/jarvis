@@ -136,7 +136,7 @@ describe("tool guide: no tool or connection for a service", () => {
 
 describe("tool guide: machines and their OS", () => {
   const machines = [
-    { name: "Lapo's MacBook", os: "macOS", arch: "arm64" },
+    { name: "Sam's MacBook", os: "macOS", arch: "arm64" },
     { name: "Jarvis host (this brain)", os: "Linux", arch: "x64", isHost: true },
   ];
 
@@ -145,7 +145,7 @@ describe("tool guide: machines and their OS", () => {
     // reported bug was `notepad.exe` sent to a fleet of one MacBook.
     const g = buildToolGuide({ hasSidecars: true, piecesManaged: false, machines });
     expect(g).toContain("### Machines and their OS");
-    expect(g).toContain("**Lapo's MacBook** — macOS, arm64");
+    expect(g).toContain("**Sam's MacBook** — macOS, arm64");
     expect(g).toContain("**Jarvis host (this brain)** — Linux, x64");
     expect(g).toContain("MUST match the OS of the machine");
   });

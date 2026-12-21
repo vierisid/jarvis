@@ -831,7 +831,7 @@ describe("composeFlow", () => {
 
     const mac: ExecutionTarget = {
       id: "sc-mac",
-      name: "Lapo's MacBook",
+      name: "Sam's MacBook",
       os: "darwin",
       arch: "arm64",
       connected: true,
@@ -876,7 +876,7 @@ describe("composeFlow", () => {
       );
       const sys = llm.calls[0]?.system ?? "";
       expect(sys).toContain("Execution environment");
-      expect(sys).toContain("Lapo's MacBook");
+      expect(sys).toContain("Sam's MacBook");
       expect(sys).toContain("macOS, arm64");
     });
 
@@ -897,7 +897,7 @@ describe("composeFlow", () => {
         const err = result.errors.join(" ");
         expect(err).toContain("notepad.exe");
         expect(err).toContain("Windows");
-        expect(err).toContain("Lapo's MacBook");
+        expect(err).toContain("Sam's MacBook");
         // The equivalent app is named so the retry has somewhere to go.
         expect(err).toContain("TextEdit");
       }
@@ -964,7 +964,7 @@ describe("composeFlow", () => {
     test("judges an explicit target against THAT machine, not the fleet", async () => {
       // A Windows machine exists, but the step was pinned to the Mac.
       const llm = new StubLlm(
-        invoke("run_command", { command: "notepad.exe", target: "Lapo's MacBook" }),
+        invoke("run_command", { command: "notepad.exe", target: "Sam's MacBook" }),
       );
       const result = await composeFlow(
         { llm, pieceRegistry: osToolCatalog(), executionTargets: [mac, win, linuxHost], maxAttempts: 1 },
@@ -977,7 +977,7 @@ describe("composeFlow", () => {
     });
 
     test("checks paths as well as commands", async () => {
-      const llm = new StubLlm(invoke("write_file", { path: "C:\\Users\\lapo\\notes.txt" }));
+      const llm = new StubLlm(invoke("write_file", { path: "C:\\Users\\sam\\notes.txt" }));
       const result = await composeFlow(
         { llm, pieceRegistry: osToolCatalog(), executionTargets: [mac, linuxHost], maxAttempts: 1 },
         { name: "Opener", description: "save a note" },

@@ -12,12 +12,12 @@ import { isToolResult, type ToolResult } from './registry.ts';
 
 const mac: SidecarInfo = {
   id: "sc-mac",
-  name: "Lapo's MacBook",
+  name: "Sam's MacBook",
   enrolled_at: "2026-01-01",
   last_seen_at: "2026-01-02",
   status: "enrolled",
   connected: true,
-  hostname: "lapo-mbp",
+  hostname: "sam-mbp",
   os: "darwin",
   platform: "arm64",
   capabilities: ["terminal", "desktop"],
@@ -554,21 +554,21 @@ describe("routeToSidecar error messages", () => {
       }),
     );
     const out = await routeToSidecar("sc-mac", "launch_app", { executable: "notepad.exe" }, "desktop");
-    expect(out).toContain("Lapo's MacBook, macOS");
+    expect(out).toContain("Sam's MacBook, macOS");
     expect(out).toContain("executable file not found");
   });
 
   test("names the OS on an offline machine too", async () => {
     setSidecarManagerRef(stubManager([{ ...mac, connected: false }]));
     const out = await routeToSidecar("sc-mac", "run_command", {}, "terminal");
-    expect(out).toContain("Lapo's MacBook, macOS");
+    expect(out).toContain("Sam's MacBook, macOS");
     expect(out).toContain("offline");
   });
 
   test("falls back to the bare name when the OS was never reported", async () => {
     setSidecarManagerRef(stubManager([{ ...mac, os: undefined, connected: false }]));
     const out = await routeToSidecar("sc-mac", "run_command", {}, "terminal");
-    expect(out).toContain('"Lapo\'s MacBook" is offline');
+    expect(out).toContain('"Sam\'s MacBook" is offline');
   });
 
   test("passes a successful result through untouched", async () => {

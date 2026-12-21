@@ -39,10 +39,10 @@ test('a guest thread is titled with its channel, kind of chat, sender name and d
   expect(channelThreadTitle('discord', 'Bob', 'guest', GROUP)).toBe('Discord group guest - Bob, 2026-11-10');
 });
 test('the owner\'s threads are named by role, so no chosen name can pass for them', () => {
-  expect(channelThreadTitle('telegram', 'kuroi', 'owner', DM)).toBe('Telegram - you, 2026-11-10');
-  expect(channelThreadTitle('telegram', 'kuroi', 'shared', GROUP)).toBe('Telegram group - you, 2026-11-10');
+  expect(channelThreadTitle('telegram', 'robin', 'owner', DM)).toBe('Telegram - you, 2026-11-10');
+  expect(channelThreadTitle('telegram', 'robin', 'shared', GROUP)).toBe('Telegram group - you, 2026-11-10');
   // A guest who copies the owner's name, or the owner's whole title, still reads as a guest.
-  for (const name of ['kuroi', 'you', 'Telegram - you']) expect(channelThreadTitle('telegram', name, 'guest', DM)!.startsWith('Telegram guest - ')).toBe(true);
+  for (const name of ['robin', 'you', 'Telegram - you']) expect(channelThreadTitle('telegram', name, 'guest', DM)!.startsWith('Telegram guest - ')).toBe(true);
 });
 test('a sender name is untrusted: format, control and invisible characters go, marks do not stack, and it is capped', () => {
   const name = (raw: string) => channelThreadTitle('telegram', raw, 'guest', DM)!.slice('Telegram guest - '.length, -', 2026-11-10'.length);
