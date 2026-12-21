@@ -929,7 +929,7 @@ jobs:
       # Immutable, per-version — history and rollback.
       - name: Publish versioned release
         if: env.DRY_RUN != 'true'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: installer-v${{ needs.resolve.outputs.version }}
           name: Installer v${{ needs.resolve.outputs.version }}
@@ -944,7 +944,7 @@ jobs:
       # Rolling pointer — the website's permanent download URLs.
       - name: Update installer-latest
         if: env.DRY_RUN != 'true'
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: installer-latest
           name: Installer (latest)
