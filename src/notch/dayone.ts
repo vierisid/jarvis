@@ -503,8 +503,8 @@ export function attachNotchDayOne(deps: NotchDayOneDeps): NotchDayOne {
       await finish();
       if (!thinks) {
         thinks = true;
-        // "Jarvis AI" is what the plan's own model is called where it is sold: a product's name, not the notch's.
-        await stage.say(model.hosted() ? [em('Jarvis AI'), ' it is. It comes with your plan.'] : ['I think with ', em(cut(model.name() || 'the AI you set up', 40)), '. That is set.'], 2800, { mood: 'happy', mark: 'check' });
+        // "Pillow AI" is what the plan's own model is called where it is sold: a product's name, not the notch's.
+        await stage.say(model.hosted() ? [em('Pillow AI'), ' it is. It comes with your plan.'] : ['I think with ', em(cut(model.name() || 'the AI you set up', 40)), '. That is set.'], 2800, { mood: 'happy', mark: 'check' });
       }
       return hear();
     }

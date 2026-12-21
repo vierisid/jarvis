@@ -2329,8 +2329,8 @@ because much of what follows uses the AI.
     constant (`src/notch/name.ts`), used by every line the notch says about
     itself, the card, and the labels a screen reader hears. Where it speaks
     it says "I". The product around it is not renamed here: the dashboard,
-    the tray, the installer, the windows' titles and the hosted plan's
-    model ("Jarvis AI") keep the name they have.
+    the tray, the installer and the windows' titles keep the name they
+    have. The hosted plan's model is named to the person as "Pillow AI".
 
 144. **A card says it is installed, once, and takes nothing.** When day one
     begins by itself on its first step, a small window in the middle of

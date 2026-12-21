@@ -95,7 +95,7 @@ export function notchKeysRefusal(error: unknown): string {
   return 'This computer did not take them.';
 }
 
-const VOICE_NAMES: Record<string, string> = { openai: 'OpenAI', groq: 'Groq', local: 'a model on this computer', sarvam: 'Sarvam', usejarvis: 'Jarvis AI' };
+const VOICE_NAMES: Record<string, string> = { openai: 'OpenAI', groq: 'Groq', local: 'a model on this computer', sarvam: 'Sarvam', usejarvis: 'Pillow AI' };
 
 /** What makes out speech now. Null when nothing is set up that could. */
 export function notchVoice(config: JarvisConfig): { by: string; language: string } | null {

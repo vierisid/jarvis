@@ -410,7 +410,7 @@ describe('what it works with', () => {
     expect(h.setups).toEqual(['finish setup']);
     const hosted = harness({ model: { ready: true, name: '', hosted: true } });
     await hosted.upTo('brain');
-    expect(hosted.said()).toBe('Jarvis AI it is. It comes with your plan.');
+    expect(hosted.said()).toBe('Pillow AI it is. It comes with your plan.');
   });
 
   test('with none, the choice opens the page where one is added and waits for it; when it is in, the setup is finished', async () => {
