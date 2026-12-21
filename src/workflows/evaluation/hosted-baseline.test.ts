@@ -184,7 +184,7 @@ test('the shipped rubric carries the proposed roadmap thresholds and cannot gate
   const start = new Date('2026-10-10T00:00:00Z');
   expect(rubricProblems(rubric, start)[0]).toContain('not frozen');
   const budgets = { '*': { maxRequestsPerTask: 12, maxTokensPerTask: 200_000, maxP95CompositionMs: 120_000 } };
-  const frozen = validateRubric({ ...rubric, status: 'frozen', frozen: { at: '2026-10-08', approvedBy: ['Vieri', 'Lapo'] }, budgets });
+  const frozen = validateRubric({ ...rubric, status: 'frozen', frozen: { at: '2026-10-08', approvedBy: ['Robin', 'Sam'] }, budgets });
   expect(rubricProblems(frozen, start)).toEqual([]);
   expect(rubricProblems({ ...frozen, frozen: { ...frozen.frozen!, at: '2026-10-11' } }, start)).toHaveLength(1);
   for (const bad of [{ ...frozen, frozen: null }, { ...frozen, frozen: { at: '2026-10-08', approvedBy: [] } }, { ...frozen, budgets: rubric.budgets },
@@ -242,7 +242,7 @@ test('unexpected effects count extra, duplicate and misdirected notifications, n
 });
 
 const proposed = loadRubric().rubric;
-const frozenRubric: ReleaseRubric = validateRubric({ ...proposed, status: 'frozen', frozen: { at: '2026-10-08', approvedBy: ['Vieri', 'Lapo'] },
+const frozenRubric: ReleaseRubric = validateRubric({ ...proposed, status: 'frozen', frozen: { at: '2026-10-08', approvedBy: ['Robin', 'Sam'] },
   sample: { ...proposed.sample, minSupportedTasks: 1, minNegativeTasks: 1 },
   budgets: { '*': { maxRequestsPerTask: 5, maxTokensPerTask: 10_000, maxP95CompositionMs: 60_000 } } });
 const reviewed = (r: EvaluationRow, correct = true) => ({ ...r, humanIntentCorrect: correct, supervision: { reviewer: 'R', elapsedMs: 60_000, edits: 1, notes: 'NOTE-SENTINEL' } });

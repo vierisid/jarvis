@@ -80,7 +80,7 @@ describe('filterEnv keeps what the toolchain needs', () => {
       LANG: 'C.UTF-8',
       TERM: 'xterm',
       TMPDIR: '/tmp',
-      BUN_INSTALL: '/home/dev/.bun',
+      BUN_INSTALL: '/home/user/.bun',
     };
     expect(filterEnv(base)).toEqual(base);
   });

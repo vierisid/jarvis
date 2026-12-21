@@ -123,7 +123,7 @@ describe("findOsConflicts", () => {
     expect(findOsConflicts("%APPDATA%\\jarvis", families("linux"))).not.toEqual([]);
     expect(findOsConflicts("/Applications/Notes.app", families("windows"))).not.toEqual([]);
     expect(findOsConflicts("~/Library/Logs", families("linux"))).not.toEqual([]);
-    expect(findOsConflicts("/home/dev/notes.txt", families("macos"))).not.toEqual([]);
+    expect(findOsConflicts("/home/user/notes.txt", families("macos"))).not.toEqual([]);
   });
 
   test("cross-platform syntax is judged against every family it runs on", () => {

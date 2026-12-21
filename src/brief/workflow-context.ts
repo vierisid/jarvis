@@ -231,7 +231,7 @@ export class WorkflowContext {
     if (typeof target !== 'string' || !target || target.length > 200) return null;
     const byId = this.db.query<{ id: string }, [string]>('SELECT id FROM sidecars WHERE id=?').get(target);
     if (byId) return byId.id;
-    // Names may hold spaces or apostrophes ("Kuroi's MacBook Pro"), and fold case as JavaScript does.
+    // Names may hold spaces or apostrophes ("Sam's MacBook Pro"), and fold case as JavaScript does.
     const wanted = target.toLowerCase();
     const named = this.db.query<{ id: string; name: string }, []>('SELECT id, name FROM sidecars LIMIT 1001').all()
       .filter(s => s.name.toLowerCase() === wanted);
