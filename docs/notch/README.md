@@ -719,9 +719,12 @@ What holds for all of them:
     set into a field and then Enter, or a run place's OK) is read as the
     shell tool's command is: a delete or a payment in it is asked about,
     always, and after outside content so is a change to what guards the
-    machine. The question shows the line it runs (cut to 200 letters, a
-    sign outside plain ASCII written as its code), under the call that
-    sends it, which is often a bare Enter. So `rm -rf ~`,
+    machine. The question shows the line it runs under the call that sends
+    it, which is often a bare Enter: a sign outside plain ASCII and a line
+    break written as its code (`<U+202E>`, `<U+000A>`), and a line longer
+    than 200 letters cut to its start, the command in it that made it be
+    asked about, and its end. A line that cannot be read in full (below)
+    is shown as "roughly": what runs may differ. So `rm -rf ~`,
     `Remove-Item -Recurse C:\Users`, `del /s /q` and `netsh advfirewall set
     allprofiles state off` are asked about typed as through the shell tool.
     The line is what was typed since the last Enter, across several calls:
@@ -731,7 +734,11 @@ What holds for all of them:
     change the clipboard (any click, any other tool, Ctrl or Cmd with C or
     X, a window brought forward). At most 4096 letters are kept. The desk
     moves on only once a call ran, so an Enter that was refused leaves the
-    line where it was, and Enter again is asked about again.
+    line where it was, and Enter again is asked about again. An approval
+    answered later, outside the turn, runs only while the window is as it
+    was when it was asked: if the turn typed, pressed or clicked there
+    since, it is not sent and is asked for again; run, it moves the desk on
+    as if it had run in the turn.
     **What cannot be followed makes the line unread, never read and safe.**
     That is: any other key or chord (the arrows, Home, End, Ctrl+A, E, K, U,
     W, Y, P, R, Alt with anything, the function keys, which are cmd's
@@ -739,13 +746,21 @@ What holds for all of them:
     and Ctrl+X, a paste of a clipboard the turn did not fill (a
     page can fill it), a right or middle click (both may paste), a control
     sign in typed text, a line called back from the shell's history (`!!`,
-    `!rm`, `^a^b`, `r`, `fc`, `Invoke-History`, `#` and Tab in PowerShell),
-    and a line longer than what is kept. A click, a drag, an app opened, a
+    `!rm`, `!:0`, `!^`, `!*`, `!$`, `!%`, `!rm:p`, `^a^b`, `r`, `fc`,
+    `Invoke-History`, `#` and Tab in PowerShell), a program whose name is
+    known only when the line runs (`eval "$(ssh-agent -s)"`, `& $exe`,
+    `%EDITOR% x`, `$EDITOR x`), and a line longer than what is kept. What is
+    typed after a key that cannot be followed is also read on its own, so
+    `echo safe`, Escape, `rm -rf ~` and Enter is asked about as a delete in
+    a turn that has read nothing too. A click, a drag, an app opened, a
     browser worked in or a window brought forward starts a new line; what
     was typed before is still read with it, since the window may be the
     same one, and once a line was left half typed every later move makes
     the next line unread. After outside content, Enter on an unread line in
-    a terminal, a run place or a code editor is asked about.
+    a terminal, a run place, a code editor, a window of File Explorer (its
+    address bar, and the Run dialog whatever the language of its title),
+    Task Manager or `rundll32` is asked about. A browser's address bar cannot be told from its page, so a paste
+    and Enter in a browser is not.
     Where the line goes decides how it is read. The machine is asked which
     window is in front only for a line that reads as one of these, or that
     cannot be read:
@@ -771,35 +786,52 @@ What holds for all of them:
       can hold a terminal in a page, File Explorer's address bar), and a
       window that cannot be known (a Mac, Linux, screen awareness off, no
       answer, unless it is the app this turn opened and still in front):
-      the whole line as in a shell, except a sentence (a capitalised first
-      word and words after it, with no option, path, wildcard or shell
-      sign: "Erase the whiteboard after the meeting.", "Del resto, va
-      bene.") and a line of code no shell runs (Python's `del items[0]`,
-      `os.remove(path)`). An unread line is not asked about for that in
-      these, except in a code editor (a paste and Enter in a document is
+      the whole line as in a shell, except two kinds. A line of code no
+      shell runs (Python's `del items[0]`, `os.remove(path)`) is not read.
+      A sentence is read as a POSIX shell reads it, with its first word in
+      small letters and cmd's `del`, `erase` and `rd` after it left as
+      words (cmd and PowerShell run only a first word). A sentence is a
+      capitalised first word and words after it, with no option, path,
+      wildcard or shell sign; it is never one whose first word, in any
+      case, is a program that deletes, wipes or lowers a guard (`Del`,
+      `Erase`, `Rd`, `Rm`, `Ri`, `Format`, `Netsh`: a Mac's disk and Windows
+      find `Rm` as `rm`) or a cmdlet's Verb-Noun, nor one with a file's name
+      or a drive in it, nor a list of single words. So "Il report del mese
+      e pronto." goes ahead, and `Del notes.txt budget.xlsx`, `Rd Old Backup
+      Stuff`, `Sudo rm Old Backup` and also "Del resto, va bene." and "Erase
+      the whiteboard after the meeting." are asked about. An unread line
+      is not asked about for that in these, except in a code editor and the
+      Windows windows named below (a paste and Enter in a document is
       everyday work); where the window cannot be known, Enter after outside
       content is still asked as a key nothing can look at.
     Text with no Enter after it runs nothing and is not read. The reader of
     commands also holds to be a delete a volume or disk wiped by PowerShell
     (`Format-Volume`, `Initialize-Disk`), a move into nothing
-    (`mv x /dev/null`, `Move-Item x $null`), a program run by a name set on
-    the same line (`a=rm; $a -rf ~`, `& $c`, `%c%`) and `eval` of anything
-    expanded, for the shell tool as for a typed line.
+    (`mv x /dev/null`, `Move-Item x $null`), a program run by a name given
+    a plain value on the same line that deletes in its place (`a=rm; $a -rf
+    ~`, `$c = "ri"; & $c x`, `set c=del & %c% x`; `CC=gcc; $CC main.c` is
+    `gcc`), `git` in any case (`Git push --force`), and ripgrep's `--pre`
+    program, for the shell tool as for a typed line. A program known only
+    when the line runs is not held to be a delete: through the shell tool
+    too it is asked about only after outside content, as a line that
+    cannot be read. What `eval` expands is still read as an `echo` of it
+    would be (`eval $(rm -rf ~)` deletes before `eval` runs).
     What this still misses: a line sent by a way that is not a key or typed
     text (a terminal's own menu, a key bound to a command in the app); a
     paste the turn did not fill, or a line edited by keys, sent with Enter
     where the window cannot be known or in an app not known here, which
     goes ahead (on a Mac and on Linux the window is never known, so there
-    that holds for every terminal); a sentence-shaped line typed into such a
-    window, which is not read (`Rm` and `Del` are no POSIX commands, but on
-    Windows a run of words that starts with `Del` deletes in cmd); a line of
-    code typed into a language's own prompt in a terminal whose window
-    cannot be known; the clipboard changed by something else on the machine
-    (another program, a helper's loop); and the history or the aliases of
-    the owner's own shell, which a line that names neither still uses. The
-    other way: a word cmd deletes with (`del`, `erase`, `rd`) at the start
-    of a line that is no sentence, typed where the window cannot be known,
-    is asked about.
+    that holds for every terminal); a paste and Enter in a browser's address
+    bar; a line of code typed into a language's own prompt in a terminal
+    whose window cannot be known; the clipboard changed by something else on
+    the machine (another program, a helper's loop); and the history or the
+    aliases of the owner's own shell, which a line that names neither still
+    uses. The other way: a sentence whose first word is a program that
+    deletes ("Del resto, va bene.", "Erase the whiteboard after the
+    meeting."), and a line that starts with `del`, `erase` or `rd`, typed
+    where the window cannot be known or into a code editor, is asked about
+    as a delete; and after outside content, a command whose program is
+    known only when it runs (`eval "$(pyenv init -)"`) is asked about.
     On such a machine, Enter and typed line breaks go ahead while
     the window in front is the app this turn opened (nothing else read,
     brought forward or worked in since) and that app is no shell,
@@ -4010,7 +4042,8 @@ same rule as on Windows.
   a payment, and, after outside content, a change to what guards the
   machine, a send that was not asked for or that goes to somebody the words
   did not name, a click or a key nothing can look at, and Enter in a
-  terminal on a line that cannot be read (44). A line typed into a terminal
+  terminal on a line that cannot be read or a command whose program is
+  known only when it runs (44). A line typed into a terminal
   and sent with Enter is read as a command, and what cannot be followed
   makes it unread; where the window cannot be known (always on a Mac and
   on Linux) an unread line is not asked about for that, and a line sent by
