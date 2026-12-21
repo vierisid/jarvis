@@ -1254,8 +1254,15 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
     // Typed as several lines in one call, a name set on one and used on the next.
     expect(await last([type('a=rm\n$a -rf ~\n')], false)).toBe('ask');
     // Not deletes: a definition or a value that names no delete, and a word the substitution makes no command of.
-    for (const command of ['alias ll="ls -la"', 'Set-Alias np notepad', 'doskey ls=dir $*', 'f() { echo $1; }; f rm', 'a=rm; echo $a', 'a=gcc; sudo $a main.c', '$c = "ri"']) {
+    for (const command of ['alias ll="ls -la"', 'Set-Alias np notepad', 'doskey ls=dir $*', 'f() { echo $1; }; f rm', 'a=rm; echo $a', 'a=gcc; sudo $a main.c', '$c = "ri"',
+      // A safety alias, and a value only printed (review F3).
+      "alias rm='rm -i'", 'alias rm="rm -I"', 'alias rm=\'rm --interactive=always\'', "alias del='trash'", "alias rm='trash-put'", "alias rm='gio trash'",
+      '$name = "Remove-Item"; Write-Host $name', 'a="rm -rf ~"; echo $a', '$c = \'ri\'; Write-Output $c', 'x=del; printf "%s" $x', 'a="rm -rf ~"']) {
       expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(false))]).toEqual([command, 'go']);
+    }
+    // Still deletes: an alias that only looks safe, a value printed and also run, a value that runs where it is given.
+    for (const command of ["alias rm='rm -rf'", "alias del='rm -i -rf'", "alias trash='rm -rf'", '$name = "Remove-Item"; Write-Host $name; & $name x', 'a="$(rm -rf ~)"', 'a="rm -rf ~"; $a']) {
+      expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(false))]).toEqual([command, 'ask']);
     }
     // Known only when it runs: asked about after outside content, not as a delete.
     for (const command of ['iex $cmd', 'Invoke-Expression $script', 'call %c% x', 'IFS=x; a=rmx-rf; $a ~', 'a=$(echo rm); $a -rf ~', 'read a < cmd.txt; $a -rf ~']) {
@@ -1292,6 +1299,18 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
           expect([machine, where, text, await last([type(`${text}\n`)], false)]).toEqual([machine, where, text, 'ask']);
         }
       }
+    }
+    // A window that reaches Windows or keeps cmd's words from a Mac or Linux: a remote desktop or VNC client, PowerShell (review F2).
+    for (const machine of ['macos', 'linux'] as const) {
+      os = machine;
+      for (const program of ['mstsc', 'Microsoft Remote Desktop', 'vncviewer', 'AnyDesk', 'pwsh', 'powershell']) {
+        front = { program, title: '' };
+        for (const text of ['del /s /q C:\\x', 'rd /s /q C:\\x', 'del -r ~/Documents', 'erase notes.txt']) {
+          expect([machine, program, text, await last([type(`${text}\n`)], false)]).toEqual([machine, program, text, 'ask']);
+        }
+      }
+      front = { program: 'Terminal', title: 'zsh' };
+      expect([machine, await last([type('erase ~/notes.txt\n')], false)]).toEqual([machine, 'go']);
     }
     // Windows, or a machine not known: as before.
     for (const machine of ['windows', null] as const) {
@@ -1388,18 +1407,28 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
     expect(ownerWordDeferredCheck('desktop_press_keys', { keys: 'f13' })).toBeNull();
     expect(ownerWordDeferredCheck('desktop_type', { text: 'notes' })).toBeNull();
     expect(ownerWordDeferredCheck('desktop_click', { x: 3, y: 4 })).toBeNull();
-    // One that sends a line, with no record of its question (a restart, too many asked since, the ordinary rules asked):
-    // refused outside its turn, and run inside it.
+    // One that sends a line, asked by the owner's word, with no record of its question (a restart, too many asked since):
+    // refused outside its turn, and run inside it (review F1).
+    const ownerReasons = [
+      `desktop_press_keys: ${OWNER_WORD_ASKS_REASON} (the line it runs: "rm -rf ~")`, `desktop_press_keys: ${OWNER_WORD_ASKS_REASON}`,
+      `desktop_press_keys: ${OWNER_WORD_UNREAD_LINE_REASON}`, `desktop_type: ${OWNER_WORD_BLIND_REASON}`, `desktop_type: ${ownerWordUnaskedReason('send')}`,
+    ];
     for (const call of [enter(), press('ctrl+m'), type('rm -rf ~\n'), press('ctrl+o')]) {
-      expect([call, ownerWordDeferredCheck(call[0], { ...call[1], seen: Math.random() })]).toEqual([call, expect.stringContaining('Ask for it again')]);
-      expect([call, await withOutsideContent(new Set<string>(), async () => ownerWordDeferredCheck(call[0], { ...call[1], seen: Math.random() }))]).toEqual([call, null]);
+      for (const reason of ownerReasons) {
+        expect([call, reason, ownerWordDeferredCheck(call[0], { ...call[1], seen: Math.random() }, reason)]).toEqual([call, reason, expect.stringContaining('Ask for it again')]);
+        expect([call, reason, await withOutsideContent(new Set<string>(), async () => ownerWordDeferredCheck(call[0], { ...call[1], seen: Math.random() }, reason))]).toEqual([call, reason, null]);
+      }
+      // A question the owner's word did not ask (a workflow's decision, the ordinary rules' card answered later): runs as before.
+      for (const reason of ['desktop_press_keys requires user approval', 'Workflow step needs approval', 'Review desktop_type. Business effect unknown', '']) {
+        expect([call, reason, ownerWordDeferredCheck(call[0], { ...call[1], seen: Math.random() }, reason)]).toEqual([call, reason, null]);
+      }
     }
     // More asked since than are kept: the oldest is no longer held, and it is refused.
     const oldest = enter();
     marks = new Set<string>(['browser_snapshot']);
     await withOutsideContent(marks, () => steps0(marks, [type('rm -rf ~'), oldest]));
     for (let at = 0; at < 310; at += 1) await withOutsideContent(marks, () => steps0(marks, [['desktop_press_keys', { keys: 'enter', n: at }]]));
-    expect(ownerWordDeferredCheck(oldest[0], { ...oldest[1] })).toContain('Ask for it again');
+    expect(ownerWordDeferredCheck(oldest[0], { ...oldest[1] }, `desktop_press_keys: ${OWNER_WORD_ASKS_REASON} (the line it runs: "rm -rf ~")`)).toContain('Ask for it again');
   });
 
   test('what is kept of a long line is bounded; past the bound the line is not read in full', async () => {

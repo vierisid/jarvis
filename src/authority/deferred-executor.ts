@@ -355,7 +355,7 @@ export class DeferredExecutor {
       // process; `browser_snapshot` is not one, and is why the demotion exists.
       // A key or typed text asked about on the owner's word is held to the window as it was when asked: typed into
       // since, the line it would send may not be the one the question showed (authority/owner-word.ts).
-      const moved = ownerWordDeferredCheck(request.tool_name, args);
+      const moved = ownerWordDeferredCheck(request.tool_name, args, request.reason ?? '');
       if (moved) return this.refuse(request, `Approved action ${request.tool_name} was NOT executed: ${moved}`);
       const dispatch = () => registry.execute(request.tool_name, args);
       // Inside the approval it bought (#932, #963): a lifecycle sink this

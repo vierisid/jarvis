@@ -284,9 +284,25 @@ export function commandDeletes(command: unknown, shell: CommandShell = localShel
   // What it expands is still run first, and is read as an `echo` of it would be (`eval $(rm -rf ~)` still deletes).
   const evalFree = command.replace(EVAL_OF_EXPANSION, '$1echo ');
   if (evalFree !== command) return commandDeletes(evalFree, shell);
+  // A plain string given to a name, and an alias that makes a delete safer, run nothing where they stand: what the name
+  // runs where it is used was read above (`readNamedPrograms`). The rest of the line is read without them.
+  const plain = withoutPlainValues(command);
+  if (plain !== command) return commandDeletes(plain, shell);
   const read = readCommand(command, shell);
   // The common words that delete, read in the line without the here-documents that are only data (a RUNBOOK written to a file).
   return textDeletes(withoutData(command, read)) || readDeletes(read);
+}
+
+/**
+ * A line with its plain string values taken out of their assignments (`a="rm -rf ~"`, `$name = 'Remove-Item'`: the
+ * quotes kept, empty), and its safety aliases (`alias rm='rm -i'`, `alias del='trash'`) taken out. A value with an
+ * expansion in it (`a="$(rm -rf ~)"`) runs where it stands, and stays.
+ */
+function withoutPlainValues(command: string): string {
+  return command
+    .replace(/((?:^|[;&|\n(])\s*(?:(?:export|local|declare|typeset|readonly)\s+(?:-\w+\s+)*)?\$?[A-Za-z_]\w*\s*=\s*)(["'])([^"'$`\n]*)\2(?=\s*(?:$|[;&|\n)]))/g, '$1$2$2')
+    .replace(/((?:^|[;&|\n(])\s*alias\s+(?:-\S+\s+)*)([\w.:-]+)=(?:'([^']*)'|"([^"]*)"|([^\s;&|]+))/g, (whole, start: string, name: string, single?: string, double?: string, bare?: string) =>
+      (safetyAlias(name, single ?? double ?? bare ?? '') ? `${start}${name}=''` : whole));
 }
 
 /** `eval` where a command starts, given anything expanded (`eval "$(ssh-agent -s)"`, `eval $x`). */
@@ -310,6 +326,8 @@ const EVAL_OF_EXPANSION = /((?:^|[;&|\n(]|\b(?:then|do|else)\s)\s*)eval\s+(?=[^;
  * `ls -la`: neither.
  */
 const NAMED_RUNS_READ = 64;
+/** A command that only shows the words it is given. */
+const PRINTS_ONLY = /^\s*(?:echo|printf|print|Write-Host|Write-Output|Write-Information|Write-Verbose|Write-Debug|Write-Warning|Out-Host|Out-String)(?:\.exe)?\s/i;
 /** The longest line whose names are put in place and read again (`readNamedPrograms`); a longer one is not known. */
 const SUBSTITUTED_KEPT = 200_000;
 /** A line is being read with its names put in place: not again inside that reading. */
@@ -323,10 +341,25 @@ const FUNCTIONS_READ = 16;
  * it is called with stand in for `$1`, `$@`, `$*` (`f() { $1 -rf ~; }; f rm`). A definition is asked about where it
  * is made, as `alias x='rm -rf ~'` already was: what uses it later may be on another line.
  */
+/**
+ * An alias that makes a delete safer, not one that deletes: the same program with only its asking options
+ * (`alias rm='rm -i'`, `rm -I`, `rm --interactive=always`), or a delete's name given to the trash
+ * (`alias del='trash'`, `alias rm='trash-put'`, `gio trash`).
+ */
+function safetyAlias(name: string, value: string): boolean {
+  const words = value.trim().split(/\s+/);
+  if (words.length === 0 || !words[0]) return false;
+  if (programName(words[0]) === programName(name) && words.length > 1 && words.slice(1).every((word) => /^(?:-i|-I|--interactive(?:=\S+)?)$/.test(word))) return true;
+  return /^(?:trash|trash-put|gtrash|trash-cli)$/.test(programName(words[0])) || (words[0] === 'gio' && words[1] === 'trash');
+}
+
 function readsDefinitions(command: string, parts: readonly string[], shell: CommandShell): boolean {
   if (!/\b(?:alias|sal|nal|Set-Alias|New-Alias|doskey|function)\b|\)\s*\{/i.test(command)) return false;
   const deletesAs = (value: string): boolean => value.trim() !== '' && commandDeletes(`${value.replace(/\$[*1-9@]/g, 'x')} x`, shell);
-  for (const one of command.matchAll(/\balias\s+(?:-\S+\s+)*[\w.:-]+=(?:'([^']*)'|"([^"]*)"|([^\s;&|]+))/g)) if (deletesAs(one[1] ?? one[2] ?? one[3] ?? '')) return true;
+  for (const one of command.matchAll(/\balias\s+(?:-\S+\s+)*([\w.:-]+)=(?:'([^']*)'|"([^"]*)"|([^\s;&|]+))/g)) {
+    const value = one[2] ?? one[3] ?? one[4] ?? '';
+    if (!safetyAlias(one[1]!, value) && deletesAs(value)) return true;
+  }
   for (const one of command.matchAll(/\b(?:Set-Alias|sal|New-Alias|nal)\s+(?:-Name\s+)?['"]?[\w.-]+['"]?\s+(?:-Value\s+)?['"]?([\w.\\/:-]+)/gi)) if (deletesAs(one[1]!)) return true;
   for (const one of command.matchAll(/\bdoskey\s+(?:\/\S+\s+)*[\w.-]+=([^&|\n]*)/gi)) if (deletesAs(one[1]!)) return true;
   let functions = 0;
@@ -377,8 +410,22 @@ function readNamedPrograms(command: string, shell: CommandShell): { deletes: boo
     else {
       substituting = true;
       try {
+        // Where each command starts, found once: a name in a command that only prints (`Write-Host $name`, `echo $x`) is
+        // left as it is, since what it holds is shown, not run.
+        const starts = [0];
+        for (const one of command.matchAll(/[;&|\n]/g)) starts.push(one.index! + 1);
+        const printedAt = (at: number): boolean => {
+          let low = 0;
+          let high = starts.length - 1;
+          while (low < high) {
+            const mid = (low + high + 1) >> 1;
+            if (starts[mid]! <= at) low = mid; else high = mid - 1;
+          }
+          return PRINTS_ONLY.test(command.slice(starts[low]!, Math.min(at, starts[low]! + 64)));
+        };
         for (const pick of ['first', 'last'] as const) {
-          const variant = command.replace(/\$\{([A-Za-z_]\w*)\}(?!\s*=(?!=))|\$([A-Za-z_]\w*)(?!\s*=(?!=))|%([A-Za-z_]\w*)%/g, (whole, braced?: string, bare?: string, percent?: string) => {
+          const variant = command.replace(/\$\{([A-Za-z_]\w*)\}(?!\s*=(?!=))|\$([A-Za-z_]\w*)(?!\s*=(?!=))|%([A-Za-z_]\w*)%/g, (whole, braced: string | undefined, bare: string | undefined, percent: string | undefined, at: number) => {
+            if (printedAt(at)) return whole;
             const name = braced ?? bare;
             const key = name !== undefined
               ? values.has(`posix:${name}`) ? `posix:${name}` : `powershell:${name.toLowerCase()}`
@@ -3866,17 +3913,18 @@ function noteAsked(toolName: string, params: Record<string, unknown>, desk: Desk
  * not be what it would send; null to let it run. Run outside its turn, it moves the desk on as `noteToolRun` would
  * have, so what the turn types after it is read in step. A call this never asked about is not held here.
  */
-export function ownerWordDeferredCheck(toolName: string, params: Record<string, unknown>): string | null {
+export function ownerWordDeferredCheck(toolName: string, params: Record<string, unknown>, reason = ''): string | null {
   const key = askedKey(toolName, params);
   const asked = askedOnDesk.get(key);
   if (!asked) {
-    // No record of the question (the brain restarted, more were asked since than are kept, or the ordinary rules asked
-    // where the owner's word did not): a call that sends a line, run outside its turn, cannot be held to what was shown.
-    // Inside its own turn (an approval waited for there) the desk has not moved, and it runs.
-    if (held.getStore()) return null;
+    // No record of a question the owner's word asked (the brain restarted, or more were asked since than are kept): a
+    // call that sends a line, run outside its turn, cannot be held to what was shown. Inside its own turn (an approval
+    // waited for there) the desk has not moved, and it runs. A question the owner's word did not ask (a workflow's, the
+    // ordinary rules') is not held here at all.
+    if (held.getStore() || !ownerWordAskedIt(reason)) return null;
     const empty: DeskLine = { place: false, typed: 'x', unread: false, left: false, carried: '', clip: null };
     return deskMove(empty, toolName, params).sent.length > 0
-      ? 'nothing here holds the question it was asked with (the brain may have restarted since), so what it would send cannot be checked against what was approved. Ask for it again.'
+      ? 'the window it would type or press into can no longer be checked against the line the question showed (that question is not held here any more), so it was not sent. Ask for it again.'
       : null;
   }
   if (asked.desk.version !== asked.version) {
@@ -3890,6 +3938,12 @@ export function ownerWordDeferredCheck(toolName: string, params: Record<string, 
     stepDesk(asked.desk, toolName, params);
   }
   return null;
+}
+
+/** Whether an approval's reason is one the owner's word asks with: a delete or payment, a line that cannot be read, a typed line shown, or one asked after outside content. */
+function ownerWordAskedIt(reason: string): boolean {
+  const said = withoutLine(reason.replace(/^[\w.-]+: /, ''));
+  return ownerWordLineOf(reason) !== null || said === OWNER_WORD_ASKS_REASON || said === OWNER_WORD_UNREAD_LINE_REASON || ownerWordAskedAfterOutside(reason);
 }
 
 /** Moves the turn's desk on by a call that ran (`noteToolRun`). */
@@ -4073,18 +4127,18 @@ async function typedLineDoes(
   const unread = sent.some((one) => one.unread || runsFromHistory(one.line)) || ways.some((line) => commandProgramUnknown(line, 'any'));
   // Several lines sent by one call are also read together: a name set on one and used on the next (`a=rm`, `$a -rf ~`).
   if (sent.length > 1) ways.push(sent.map((one) => one.carried + one.line).join('\n'));
-  // A Mac or Linux machine: read as a POSIX shell reads it, and cmd's words are none.
+  // A Mac or Linux machine: read as a POSIX shell reads it, and cmd's words are none (decided below, by the window).
   let os: ReturnType<OwnerWordDesktopOs> = null;
   try { os = desktopOs?.(params) ?? null; } catch { os = null; }
-  const posixMachine = os === 'macos' || os === 'linux';
-  if (posixMachine) ways.splice(0, ways.length, ...ways.map(withoutCmdWords));
+  let posixMachine = false;
+  const raw = [...ways];
   // Each line with the shell to read it by. Where the window may be no shell, a line of code no shell runs is not read,
   // and a sentence is read as a POSIX shell would read it with its first word in small letters (a Mac's disk and
   // Windows find `Sudo` as `sudo`): cmd and PowerShell run only a first word, which `isSentence` already holds to be
   // none that deletes, and a POSIX shell does not run a `del` in the middle of a sentence.
   const read = (asked: CommandShell, strict: boolean) => {
     const shell: CommandShell = posixMachine ? 'posix' : asked;
-    const lines: [string, CommandShell][] = ways.filter((line) => line.trim() && (strict || !codeLine(line)))
+    const lines: [string, CommandShell][] = (posixMachine ? raw.map(withoutCmdWords) : raw).filter((line) => line.trim() && (strict || !codeLine(line)))
       .map((line) => (!strict && isSentence(line) ? [sentenceAsPosix(line), 'posix'] : [line, shell]));
     const deletes = lines.some(([line, by]) => (by === 'any' && onlyPrintsWords(line) ? commandDeletes(line, 'posix') : commandDeletes(line, by)));
     return { deletesOrPays: deletes || lines.some(([line, by]) => commandPays(line, by)), guards: [...new Set(lines.flatMap(([line, by]) => commandGuards(line, by)))] };
@@ -4092,7 +4146,12 @@ async function typedLineDoes(
   // First as strictly as anywhere: a line that reads as none of these, and can be read, asks the machine nothing.
   const widest = read('any', true);
   if (!widest.deletesOrPays && widest.guards.length === 0 && !unread) return none;
-  const { goes, posixOnly, unreadAsks } = lineGoesTo(await lookFront(), before, desk);
+  const front = await lookFront();
+  // ...except in a window that reaches Windows or keeps cmd's words: a remote desktop or VNC client, and PowerShell
+  // (which has `del`, `erase` and `rd` on a Mac and on Linux too).
+  const program = front && front !== 'blind' ? windowProgram(front.program) : desk?.front === true && desk.launched !== null ? windowProgram(desk.launched) : '';
+  posixMachine = (os === 'macos' || os === 'linux') && !REMOTE_SCREENS.test(program) && !/^(?:pwsh|powershell|powershell_ise)$/.test(program);
+  const { goes, posixOnly, unreadAsks } = lineGoesTo(front, before, desk);
   if (goes === 'no') return none;
   // Shown with what was carried before it (the line may hold it), and then as a guess.
   linesRead.set(params, { line: sent.map((one) => one.carried + one.line).join('\n'), rough: unread || sent.some((one) => one.carried !== '') });
