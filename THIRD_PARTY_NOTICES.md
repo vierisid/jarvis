@@ -12,6 +12,7 @@ The npm package (`@usejarvis/brain`) and the Docker image carry this file and th
 | `ui/dist`, the web UI bundle (npm package, Docker image) | The npm packages the UI build compiles in | [`THIRD_PARTY_NOTICES-ui.md`](THIRD_PARTY_NOTICES-ui.md), generated |
 | The vendored pieces' bundles (`src/workflows/activepieces/packages/pieces/{jarvis,core}/*/dist`, npm package and Docker image) and the engine bundle (Docker image) | The npm packages of the engine staging install, among them LGPL-3.0 `openpgp` and MPL-2.0 `exifreader`, used unmodified | [`THIRD_PARTY_NOTICES-engine.md`](THIRD_PARTY_NOTICES-engine.md), generated, with the GPL-3.0 text the LGPL-3.0 refers to |
 | `ui/public` (npm package, Docker image) | The ONNX runtime's WebAssembly, copied from its npm package | [Web UI assets](#web-ui-assets-uipublic), below |
+| The notch's fonts in `ui/dist` (npm package, Docker image), built from `ui/src/notch/fonts` | Familjen Grotesk and Spline Sans Mono, SIL Open Font License 1.1 | [Web UI assets](#web-ui-assets-uipublic), below; licence texts in [`ui/public/licenses/`](ui/public/licenses/) |
 | The sidecar and its installer (`@usejarvis/sidecar`, release archives, desktop installers) | Go modules, the Go standard library, and on Windows the MinGW-w64 runtime | Embedded in both binaries, which print it with `-third-party-notices`; the source is [`sidecar/internal/notices/THIRD_PARTY_NOTICES.md`](https://github.com/vierisid/jarvis/blob/main/sidecar/internal/notices/THIRD_PARTY_NOTICES.md), which the npm package and the Docker image do not carry |
 | Hosted shared pieces tree | Community pieces and their dependencies | Generated per build (below) |
 
@@ -68,6 +69,13 @@ SOFTWARE.
 | File | Upstream | License |
 | --- | --- | --- |
 | `ort/ort-wasm-simd-threaded.wasm`, `ort/ort-wasm-simd-threaded.mjs`, `ort/ort-wasm-simd-threaded.jsep.wasm`, `ort/ort-wasm-simd-threaded.jsep.mjs` | ONNX Runtime Web (`onnxruntime-web`), https://github.com/microsoft/onnxruntime | MIT |
+
+The notch's page carries two fonts of its own, kept in the repository at `ui/src/notch/fonts/` and compiled into `ui/dist` by the UI build (`ui/src/notch/notch.css` loads them). Their licence texts ship in `ui/public/licenses/`, which the npm package and the Docker image carry with the rest of `ui/public`:
+
+| File | Upstream | License |
+| --- | --- | --- |
+| `familjen-grotesk-*.woff2` (built into `ui/dist`) | Familjen Grotesk, Copyright 2021 The Familjen Grotesk Project Authors, https://github.com/Familjen-Sthlm/Familjen-Grotesk | SIL Open Font License 1.1, [`licenses/OFL-familjen-grotesk.txt`](ui/public/licenses/OFL-familjen-grotesk.txt) |
+| `spline-sans-mono-*.woff2` (built into `ui/dist`) | Spline Sans Mono, Copyright 2022 The Spline Sans Mono Project Authors, https://github.com/SorkinType/SplineSansMono | SIL Open Font License 1.1, [`licenses/OFL-spline-sans-mono.txt`](ui/public/licenses/OFL-spline-sans-mono.txt) |
 
 The `onnxruntime-web` package ships no license file (it is listed in `THIRD_PARTY_NOTICES-ui.md` too, since the UI bundle compiles in its JavaScript). Its license, from https://github.com/microsoft/onnxruntime:
 
