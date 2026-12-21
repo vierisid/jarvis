@@ -86,7 +86,7 @@ describe('the display\'s camera housing', () => {
   });
 });
 
-// Point 7 of the notch review, 26 November 2026 (docs/notch/fixes/07-page-renderer.md).
+// A message the page cannot read must not leave it dead (docs/notch/README.md, invariant 12).
 // Time here is the test's own (./surface/test-clock.ts): it moves only when told to.
 describe('a page that is told something it cannot read', () => {
   type Host = NonNullable<Parameters<typeof import('./bridge.ts')['connectNotch']>[1]>;

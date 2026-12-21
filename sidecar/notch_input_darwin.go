@@ -10,8 +10,8 @@ package main
 // Written on a machine that cannot build for macOS. The macOS job in CI
 // compiles it and runs notch_input_darwin_test.go, which starts the thread in
 // a test program and has it run work. Whether a tap served by this thread
-// feels the same to a person as one served by the main thread has never been
-// seen (docs/notch/fixes/10-sidecar-platform.md lists what only a Mac can say).
+// feels the same to a person as one served by the main thread is something
+// only a person at a Mac can say.
 //
 // A tap is served by the run loop of the thread that made it, so a tap is made
 // and taken out only by work put on this thread (notchInput.Do). Holding a tap

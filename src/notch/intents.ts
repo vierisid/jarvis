@@ -15,7 +15,7 @@
  *
  * This is what the owner's words cover when they fit the intent, and it is
  * the field that the question "did the owner ask for this?" is answered
- * from (docs/notch/fixes/01-owner-word.md, step C4). It names the strongest
+ * from (docs/notch/README.md, rules 44 and 261). It names the strongest
  * thing the intent can lead to, not what it does on a quiet day:
  *
  *   none      Shows, opens or notes something on the notch itself. Nothing
@@ -247,7 +247,7 @@ export const NOTCH_SENTENCE_ACTS: readonly NotchSentenceAct[] = ['send', 'comman
 
 /**
  * What an instruction asks for, as far as it was read. This is the one field the check of "did the owner ask
- * for this?" reads for a sentence that no intent took (docs/notch/fixes/01-owner-word.md):
+ * for this?" reads for a sentence that no intent took (docs/notch/README.md, rules 44 and 265):
  *
  *   acts   the kinds of act the sentence asks for. Empty: it asks for none (a question to be answered).
  *          "screen" is something in the window in front: where a thing is, how to do something there.

@@ -5,10 +5,10 @@ import type { NotchFromPage, NotchLine } from '../../../../src/notch/protocol.ts
 import { scripted, type ScriptedSurface as NotchSurface } from './test-brain.ts';
 import { createTestClock, type NotchTestClock } from './test-clock.ts';
 
-// Point 7 of the notch review, 26 November 2026: the three small things that
-// made the page unsafe before it becomes a renderer. A message it cannot read
-// must not leave it dead; a line drawn again must not start its time again,
-// nor forget that it was answered. See docs/notch/fixes/07-page-renderer.md.
+// The three small things that keep the page a safe renderer. A message it
+// cannot read must not leave it dead; a line drawn again must not start its
+// time again, nor forget that it was answered. See docs/notch/README.md,
+// invariants 11 and 12.
 //
 // Time here is the test's own (./test-clock.ts): it moves only when told to.
 let createNotchSurface: ReturnType<typeof scripted>;

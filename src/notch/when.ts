@@ -8,8 +8,8 @@
  * There used to be four, and each rewrote what it could not read: "every
  * weekday at 9" became every day, "every morning at 6" became 18:00, "every
  * night at 11" 11:00, "every 2 weeks" every day, and of "every monday at 9am
- * and friday at 4pm" only the first was kept (the review of 26 November
- * 2026, docs/notch/fixes/03-intent-routing.md).
+ * and friday at 4pm" only the first was kept (docs/notch/README.md, rule
+ * 262 of "What a sentence means").
  *
  * The rules, the same for all of them:
  *

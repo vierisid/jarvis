@@ -122,7 +122,7 @@ export function runItBegins(text: string): boolean {
  * These words are the whole of the sentence. They used to be its beginning:
  * anything that began "do it", "continue" or "finish it" was the job, and
  * with one job ever shown "do it by email" replayed its clicks and keys
- * (docs/notch/fixes/03-intent-routing.md). A comma, or a word that is not
+ * (docs/notch/README.md, rule 259). A comma, or a word that is not
  * about the job, makes the sentence an instruction like any other.
  */
 export function runItRequest(text: string): { count: number | null } | null {

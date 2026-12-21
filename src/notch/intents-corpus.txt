@@ -2,7 +2,7 @@
 #
 # A section begins with "@ route" and the states it is under, or with "@ when" and the reader of a time.
 # A row is:   sentence => what is done with it today   ## wrong: what is meant to happen
-# The "## wrong:" part stands only on rows that are known to be wrong today (docs/notch/fixes/03-intent-routing.md).
+# The "## wrong:" part stands only on rows that are known to be wrong today.
 # Such a row is pinned as it behaves now. The step that fixes it changes that row and takes the mark away.
 #
 # What is done with a sentence, as the test writes it:

@@ -7,8 +7,7 @@
  *
  * It used to be read on the page, in English, by readers of its own: "month"
  * became Monday, "sunset" Sunday, `Tell R&D "x < 5"` was sent as `Tell RD x
- * 5` (the review of 26 November 2026, docs/notch/fixes/07-page-renderer.md
- * and 03-intent-routing.md). A day and a time are now read by the one reader
+ * 5`. A day and a time are now read by the one reader
  * of a time (./when.ts), which refuses what it cannot read whole, and a
  * sentence typed into a word that takes one is kept as it was typed.
  *

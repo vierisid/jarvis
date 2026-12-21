@@ -17,7 +17,7 @@ func init() {
 	runtime.LockOSThread()
 }
 
-// The freeze on a Mac (docs/notch/fixes/10-sidecar-platform.md): sending a
+// The freeze on a Mac, kept from coming back: sending a
 // pointer home asked the main thread how tall the camera housing is, and
 // waited, with the hands' lock held and mostly the look's as well. The main
 // thread takes both inside the taps, so a move of the pointer or a key at

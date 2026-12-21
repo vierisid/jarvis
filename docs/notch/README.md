@@ -578,7 +578,7 @@ What holds for all of them:
     sentence, the sentence asked for nothing and the act is asked about:
     one question more, never one fewer. The rows it gets wrong, in both
     directions, are pinned in `words-cover.test.ts`. When the notch's
-    reading of the sentence (261, fixes/03, `NotchAsksFor`) answered, it
+    reading of the sentence (261, 265, `NotchAsksFor`) answered, it
     takes that reader's place (`sentenceAsks` into `read`): the model reads
     his own sentence and nothing else, so what it says the sentence asks
     for is his asking, and an instruction put inside his own sentence is
@@ -4183,7 +4183,7 @@ other.
     of `intents.ts`), and whether it acts at once, waits for a yes or goes
     under a fuse (`first`). It is what the owner's words cover when they fit
     the intent, and the check of whether the owner asked for a thing is to
-    read it from there (docs/notch/fixes/01-owner-word.md). An answer to a
+    read it from there (rule 44). An answer to a
     line is "answer": what it sets off is the line's, and whoever reads the
     field has to ask what the line was about. An instruction that no intent
     took covers nothing by this table.
@@ -4303,7 +4303,7 @@ other.
     not read has no list at all, which is not the same as an empty one: its
     words then cover nothing, as before. It goes with the turn to the notch's
     door (`src/daemon/notch-asks.ts`) and stops there: the check of what the
-    owner's words cover (docs/notch/fixes/01-owner-word.md) takes it from
+    owner's words cover (rule 44) takes it from
     that place.
 269. **A value typed into a lit word is read by the brain** (27 November
     2026, `src/notch/words.ts`). The page sends what was typed as it was

@@ -277,7 +277,7 @@ describe('settings', () => {
     const h = prefs();
     await h.speak('settings');
     // None of the pairs offered: the brain reads it as typed, cannot, and the settings never hear of it
-    // (docs/notch/fixes/07-page-renderer.md, review of steps 5 and 6).
+    // (docs/notch/README.md, invariant 12: the page decides nothing, the brain reads what was typed).
     await h.reply('word', { word: 'talk', value: 'the space bar' });
     expect(h.did).toEqual([]);
     expect(rowText(h.rows()[0]!)).toBe('Talk: Hold Ctrl + Win and speak.');

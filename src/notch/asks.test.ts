@@ -2209,7 +2209,7 @@ describe('a question the notch wrote is always about something', () => {
   });
 });
 
-// A reply to a question the assistant asked back is its answer (docs/notch/fixes/03-intent-routing.md). It used
+// A reply to a question the assistant asked back is its answer (docs/notch/README.md, rule 257). It used
 // to be put to everything the notch does itself first: with one job ever shown, "do it" said to "Shall I send
 // it?" replayed that job's clicks and keys.
 describe('a reply to a question the assistant asked back', () => {

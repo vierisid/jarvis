@@ -544,7 +544,7 @@ export class NotchSurface {
     const after = notchRules(line);
     // The page holds a line that came by itself shut for its first moment. It says how long after drawing
     // the line the answer was given, and one that came sooner than the line allows is said here. It is
-    // still taken: whether it should be is the owner's to decide (docs/notch/fixes/07-page-renderer.md).
+    // still taken: the page only measures, and the brain logs it (docs/notch/README.md, invariant 12).
     if ((message.act === 'yes' || message.act === 'pick') && message.since !== undefined && message.since < after.gate.esc && this.early++ < 5) {
       this.log(`[notch] a ${message.act} came ${message.since} ms after its line was drawn, sooner than the ${after.gate.esc} ms the line allows`);
     }

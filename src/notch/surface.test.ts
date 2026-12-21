@@ -328,7 +328,7 @@ describe('changes to the line on the notch', () => {
   });
 });
 
-// Point 7, step 4 (docs/notch/fixes/07-page-renderer.md): what the notch IS and what it DOES once are different messages.
+// What the notch IS and what it DOES once are different messages (docs/notch/README.md, invariants 11 and 12).
 describe('what the notch is, and what it does once', () => {
   test('a movement is an effect: passed on, and not remembered', () => {
     const h = harness();
@@ -928,7 +928,8 @@ describe('the brain folds an offer that was left alone', () => {
   });
 });
 
-// Point 7 of the notch review, 26 November 2026 (docs/notch/fixes/07-page-renderer.md).
+// A page that says hello in the middle of a line is told it whole, and a line that cannot be drawn never leaves it dead
+// (docs/notch/README.md, invariant 11).
 describe('a page that comes up in the middle of a line that runs out', () => {
   const stateLine = (h: ReturnType<typeof harness>): NotchLine | null => {
     const last = h.pushed.at(-1)!.message;

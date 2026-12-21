@@ -1,8 +1,7 @@
-// Point 7 of the notch review, step 4 (protocol v2), 26 November 2026: the
-// brain's own NotchSurface and the page's own surface and wiring, joined by
+// Protocol v2: the brain's own NotchSurface and the page's own surface and wiring, joined by
 // a pipe that can lose, copy and hold back what it carries, each way. Time is
 // the test's own (./surface/test-clock.ts), shared by both sides: nothing
-// here waits. See docs/notch/fixes/07-page-renderer.md.
+// here waits. See docs/notch/README.md, invariants 11 and 12.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import {

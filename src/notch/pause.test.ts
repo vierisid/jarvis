@@ -197,7 +197,7 @@ describe('pass 12: the stop is seen as well as said', () => {
 });
 
 // "Pause" used to be an instruction for the assistant, typed or said: only Esc twice paused
-// (docs/notch/fixes/03-intent-routing.md).
+// (docs/notch/README.md, rule 260).
 describe('"pause", typed or said', () => {
   test('the word is the whole of the sentence, in English and Italian', () => {
     for (const said of ['pause', 'Pause.', 'PAUSE!', 'pause everything', 'Jarvis, pause', 'ok pause please', 'pause yourself', 'pausa', 'Pausa tutto', 'mettiti in pausa', 'metti in pausa, per favore']) expect([said, pauseWord(said)]).toEqual([said, true]);
