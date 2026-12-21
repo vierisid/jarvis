@@ -485,7 +485,8 @@ describe('a sentence that carries instructions for the model', () => {
 });
 
 describe('what a sentence asks for, for a sentence no intent takes', () => {
-  // The cases the check of the owner's word needs (docs/notch/README.md, rules 44 and 265): what a
+  // The cases the check of the owner's word needs (docs/notch/README.md, rule 44, and rule 265 of
+  // "What a sentence means"): what a
   // reader of fixed words misses, and what it reads into words that only speak of an act. The answers are the
   // stand-in's: what is held here is that the rules name each case, and that a list goes through as a list.
   const CASES: [string, string[]][] = [

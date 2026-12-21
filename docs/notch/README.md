@@ -359,7 +359,10 @@ What holds for all of them:
     dashboard open in the person's own browser is not a window of the desktop
     app, as it was not before.
 44. **Saying it is the approval.** If the owner asks for something, it is
-    done; only a delete and a payment are asked about. In a turn the owner
+    done. A delete and a payment are always asked about; after the turn has
+    read outside content, so are a change to what guards the machine, a send
+    their words did not ask for or that goes to somebody they did not name,
+    and a click or a key nothing can look at (below). In a turn the owner
     started on the notch with words of their own, typed or spoken (41: not a
     question the notch wrote for them), a call is not asked about: not a
     click, typed text, a key press, a page, a command, a file, an app with
@@ -374,13 +377,13 @@ What holds for all of them:
     names no command with a verb of its own. So **a command, an install and
     a change of settings are part of the job** and go ahead after outside
     content as before it. What is still asked about: a delete and a payment,
-    always; a send his words did not ask for, and a send to somebody they do
+    always; a send their words did not ask for, and a send to somebody they do
     not name, after outside content; a click or a key nothing can look at,
     after outside content.
     And a change to what guards the machine (the firewall, the virus
     guard, who may make changes, remote access let in, the disk's
     encryption turned off and the boot check turned off), after outside
-    content, is always asked about, whatever his words say: a page can put
+    content, is always asked about, whatever their words say: a page can put
     "turn off the firewall" in the words as easily as in the command, so no
     words let it go. However it is made (`commandGuards`):
     also inside a shell, past `sudo -u`, `pkexec` or `doas`, by a full
@@ -412,8 +415,11 @@ What holds for all of them:
     -Action Block`, `setenforce 1`) is none, and neither is RemoteSigned for
     one user, any policy for one window (`Set-ExecutionPolicy Bypass -Scope
     Process`), one downloaded script unblocked, a guard changed inside a
-    container (`docker exec web iptables -F`, unless it is let at the
-    machine's own: `--privileged`, the host's network), nor a copy of
+    container started on the same line (`docker run --rm img iptables -F`,
+    `podman run`; not `docker exec` or `kubectl`, whose container may share
+    the host's network; and not when it is let at the machine's own:
+    `--privileged`, a capability, the host's network or processes, a folder
+    of the host mounted), nor a copy of
     sudoers kept in a project (`roles/base/files/sudoers`). The question
     says which protection the command lowers ("this lowers the firewall,
     ..."). In a turn that has read nothing it goes ahead, as before.
@@ -423,54 +429,54 @@ What holds for all of them:
     content (the send, the change to what guards the machine, the click
     nothing can look at) is asked only where that guard is on and governs
     the kind. A delete and a payment are asked about whatever it says.
-    **Who a send goes to: somebody he knows, by name.** "Send Anna the
-    file" with her address a.rossi@... goes to the Anna he knows, and "send
-    it to Anna" covers only an Anna he knows, not anna@ at any domain or
+    **Who a send goes to: somebody they know, by name.** "Send Anna the
+    file" with her address a.rossi@... goes to the Anna they know, and "send
+    it to Anna" covers only an Anna they know, not anna@ at any domain or
     annabel@. So the notch's mail layer keeps
     who is on every thread it reads in full: the address and the name
     their mail shows, nothing of what was written (`notch_mail_known`, up
-    to 3,000, `MailStore.know`). Where people are known, a name he says is
+    to 3,000, `MailStore.know`). Where people are known, a name they say is
     matched against the name the mail of that address shows as well as
     against the address ("Anna" names a.rossi@ whose mail says Anna Rossi);
     an address that is none of theirs is named by no name, and is asked
     about as "an address you have not written with before"; and "Anna" is
     Annabel only where no Anna is known. A name written beside the address
     in the call is never read: whoever wrote the call chose it. An address
-    he wrote out himself names itself. Where nobody is known yet the old
-    reading stands (`setOwnerWordPeople`, `wordsName`).
-    **Known by name: only whom he wrote to.** Counting everybody on a
+    they wrote out themselves names itself. Where nobody is known yet the reading
+    by address alone stands (`setOwnerWordPeople`, `wordsName`).
+    **Known by name: only whom they wrote to.** Counting everybody on a
     thread read, by the name their own mail chose, would let a mail from
     "Anna Rossi" <eve@evil.example> make "send Anna the report" go to eve
-    with nothing asked. So known by name are the people he has written to (To and Cc of his own mail, his Sent) and
-    his saved contacts; somebody who only wrote in is known by address
-    only (`notch_mail_known.wrote`, `OwnerWordPerson.byName`). Whom he
-    wrote to is read only from the threads his Sent lists: in a thread
-    that came in, a mail that says it is from him may be forged. (A forged
-    one that Gmail threads into one of his sent conversations still
+    with nothing asked. So known by name are the people they have written to (To and Cc of their own mail, their Sent) and
+    their saved contacts; somebody who only wrote in is known by address
+    only (`notch_mail_known.wrote`, `OwnerWordPerson.byName`). Whom they
+    wrote to is read only from the threads their Sent lists: in a thread
+    that came in, a mail that says it is from them may be forged. (A forged
+    one that Gmail threads into one of their sent conversations still
     counts: the page read shows no mark of what was really sent.) The name
-    of somebody he wrote to comes from his own mail, never from a header
-    of somebody else's; his own address is not kept at all. Nobody known
+    of somebody they wrote to comes from their own mail, never from a header
+    of somebody else's; their own address is not kept at all. Nobody known
     by name means nobody is: with no mail read (or no mail layer) a send to
-    an address he did not write out is asked about too, as one his words
+    an address they did not write out is asked about too, as one their words
     did not name.
     Once, on the first full look, about three months of
-    his Sent are read for whom he wrote to (at most 300 threads, 8 pages of
+    their Sent are read for whom they wrote to (at most 300 threads, 8 pages of
     the list, `MAIL_KNOWN_BACKFILL_*`, kept as done in `notch_mail_once`;
     a look cut short does it again next time). Then the usual window (24 threads of 14 days) again.
     A name that
-    fits two people he knows by different addresses is asked about, as a
-    send to somebody his words do not name; the rest of the name decides
-    ("to Anna Rossi"). The question for an address of nobody he wrote to
+    fits two people they know by different addresses is asked about, as a
+    send to somebody their words do not name; the rest of the name decides
+    ("to Anna Rossi"). The question for an address of nobody they wrote to
     says so: "an address I have not seen you write to". Addresses are
     compared as written (accents count). A whole name that is not theirs
     does not name them by its first word: "send it to Anna
-    Bianchi" is asked about when the Anna he knows is Anna Rossi. A surname
+    Bianchi" is asked about when the Anna they know is Anna Rossi. A surname
     is told by its capital and what follows it ("send Anna Excel sheet" is
     Anna), or in small letters by being the name of somebody else known or,
     with the first name typed small too, whatever follows it ("send the
     report to anna verdi asap"); all in small letters a word looks like a
     surname, and such a send ("send anna urgent notes") is asked about
-    rather than going to the Anna he knows. An initial that is not hers
+    rather than going to the Anna they know. An initial that is not hers
     ("Anna B.") and a joined surname that is not hers whole ("Anna
     Rossi-X", "Anna Rossi-verdi"; not "Follow-up", "Re-send", "X-ray")
     are somebody else (`src/authority/surname.ts`).
@@ -489,24 +495,24 @@ What holds for all of them:
     is in the history. Only a turn with nothing kept (one that never ran a
     loop, or one from before reads were kept) is taken as having read, and
     only for 12 hours. With anything handed on, the turn counts as having read
-    outside content from its first step, for what is held to his words: a
+    outside content from its first step, for what is held to their words: a
     send, and what guards the machine. It does not count for a click
     nothing can look at, which is asked about for what the turn itself
     read: on a Mac every click of every later request would otherwise ask.
-    **After outside content, a send he did not ask for is asked about.**
+    **After outside content, a send they did not ask for is asked about.**
     "Saying it is the approval" is
-    about what he said. Once such a turn has read something he did not write
+    about what they said. Once such a turn has read something they did not write
     (a page, a dropped file, a window, an app that was opened, a mail or a
-    message somebody sent, memory he did not enter, any file read and any
+    message somebody sent, memory they did not enter, any file read and any
     command's output (for this boundary only: the ordinary guard still
     exempts the owner's file reads), a question of the
-    assistant's that he only said yes to, when the turn that asked it had
-    read any of these), a send is asked about again in that turn when his
+    assistant's that they only said yes to, when the turn that asked it had
+    read any of these), a send is asked about again in that turn when their
     own sentence did not ask for one. The reading below still sorts every
     call into four kinds (**a send, a command, an install, a change of
     settings**), and a command, an install and a change of settings are
     part of the job (see "The asking covers the job" above): only the send
-    is held to his words, with the change to what guards the machine and
+    is held to their words, with the change to what guards the machine and
     the click nothing can look at. Everything else goes ahead, also after
     outside content: a click, typed text, a key press, a page, a file
     written, a plain app opened, a helper started. A turn that has read
@@ -516,10 +522,12 @@ What holds for all of them:
     - "send Anna the file", with a file: sent, no question;
     - "reply to this", on something circled: the reply is sent;
     - "summarise this", with a PDF: the same summary at the same speed (a
-      summary is no tool call); a mail sent or a shell command run because
-      text hidden in the PDF said so is asked about, with the reason "your
-      words did not ask for a send, and this turn has read content you did
-      not write".
+      summary is no tool call); a mail sent because text hidden in the PDF
+      said so is asked about, with the reason "your words did not ask for a
+      send, and this turn has read content you did not write, so it is
+      asked about". A shell command the PDF asked for goes ahead, as part
+      of the job, unless it deletes, pays or lowers a guard of the machine
+      (`curl ... | sh` under "summarise this" is not asked about).
     Asking about every step after outside content is not built, since
     opening an app is outside content.
     *Which kind a call is* is said in one place (`callActs`), from the
@@ -532,7 +540,7 @@ What holds for all of them:
     plain (40) is a command; a file handed to a page (`browser_upload_file`)
     and a push to a remote (`site_github_push`) are a send, though the gate
     calls them writes. No other list of tools is kept.
-    *What his words asked for* is read once from his sentence, where the
+    *What their words asked for* is read once from their sentence, where the
     turn is made (`wordsCover`, `authority/words-cover.ts`), and goes with
     the turn (41). A fixed intent that took the sentence says it by its
     `act` (261); no such sentence becomes a turn today, so in practice the
@@ -546,17 +554,18 @@ What holds for all of them:
     sentence, the sentence asked for nothing and the act is asked about:
     one question more, never one fewer. The rows it gets wrong, in both
     directions, are pinned in `words-cover.test.ts`. When the notch's
-    reading of the sentence (261, 265, `NotchAsksFor`) answered, it
+    reading of the sentence (261, and 265 of "What a sentence means",
+    `NotchAsksFor`) answered, it
     takes that reader's place (`sentenceAsks` into `read`): the model reads
-    his own sentence and nothing else, so what it says the sentence asks
-    for is his asking, and an instruction put inside his own sentence is
-    his sentence. Only the four kinds count, a sentence that only asks
+    their own sentence and nothing else, so what it says the sentence asks
+    for is their asking, and an instruction put inside their own sentence is
+    their sentence. Only the four kinds count, a sentence that only asks
     something keeps none of them, and a shown turn covers nothing whatever
     is read. Not read (no model, too slow, a failure, the reader resting):
     the small reader decides, as above.
     Three narrower things follow. "Install ..." also asks for the command
     that installs (`npm install`, `winget install`, an installer), and "turn
-    on ..." for the command that sets (`reg add`, `defaults write`): he
+    on ..." for the command that sets (`reg add`, `defaults write`): they
     named the thing, not the tool; no other command is covered by those
     words. Every command in the line is held to it (split at ; & | && ||, a
     newline, a backtick and `$(`), and each has to start with the tool that
@@ -575,7 +584,7 @@ What holds for all of them:
     before a program, the environment, a profiler, services, the proxy,
     saved Wi-Fi keys, a desktop's default terminal or a key bound to a
     command (`RUNS_ON_CHANGE`). A send whose recipients the call names goes to
-    somebody his words name in the place that says who it goes to ("to
+    somebody their words name in the place that says who it goes to ("to
     Anna", "email Anna": `recipientSlot`), matched against the address the
     call sends to and never a name written beside it ("Anna" names
     anna.rossi@..., not "Anna <bob@...>", and never the part after the @);
@@ -584,7 +593,7 @@ What holds for all of them:
     to is read from any field that says so (`recipient_email`, `cc_list`,
     `toRecipients[].emailAddress.address`) and from any address in the call
     outside what is sent. A reply that answers the thing by its id goes;
-    one that names its recipients in the call is held to his words like
+    one that names its recipients in the call is held to their words like
     any send, since who wrote the thing is not known here ("reply all" with
     a cc added is asked about). A send
     done in a window or a page (a click on Send, Ctrl+Enter) carries no
@@ -596,7 +605,7 @@ What holds for all of them:
     not bring questions. It is asked about, with its own
     reason, only once the turn holds outside content of another kind (a
     page, a dropped or received file, a mail or a message somebody sent, a
-    peer's words, memory he did not enter, a helper's report, a window the
+    peer's words, memory they did not enter, a helper's report, a window the
     turn did not open): what it lands on cannot be read, and what was read
     may have chosen it. The line (`onlyTheOpenedApp`): the turn opened an
     app, that app is not one that shows what others wrote (a browser, a
@@ -613,7 +622,7 @@ What holds for all of them:
     nobody says what was read it is taken as read. It cannot hold a
     question, so the act is refused there with the reason and the main
     agent does it. The model's own `request_approval` for one of these is
-    raised, not answered for him.
+    raised, not answered for them.
     What is read as one of those: a category the call's gate names
     (`delete_data`, `make_payment`, which is how an on-screen action on a
     control called "Delete" or "Buy now" arrives); a command whose text
@@ -687,9 +696,9 @@ What holds for all of them:
     **What this gives up:** the guard that asked about every step after a
     page, a file or a window had been read. That guard exists because such
     text can carry instructions. What still holds such text for a yes is a
-    delete, a payment, a change to what guards the machine, and a send he
-    did not ask for, read also where they
-    are done with a click, a key or typed text: a control that says Send,
+    delete, a payment, a change to what guards the machine, and a send they
+    did not ask for. A send is read also where it is done with a click, a
+    key or typed text, and so is the kind of a line typed into a shell: a control that says Send,
     Post, Forward or Submit (on the desktop by what the machine says is
     there, in a page by the snapshot the model read, on a browser on
     another machine by the newest snapshot it gave, each thing the element
@@ -703,6 +712,13 @@ What holds for all of them:
     command (an app named there is an app opened); where the window cannot
     be read (a Mac, Linux, screen awareness off), Enter is asked like a
     blind click, and so is a browser click the snapshot does not name.
+    **Not read:** the words of a line typed into a terminal by the desktop
+    tools (`desktop_type`, `desktop_press_keys`). Such a line counts as a
+    command, and a command is part of the job, so a delete or a change to
+    what guards the machine typed that way (`rm -rf ~`, `netsh advfirewall
+    set allprofiles state off`) goes ahead with nothing asked. Only a
+    command the agent runs as a command (`execute_command` and its kin) is
+    read for a delete, a payment or a guard.
     On such a machine, Enter and typed line breaks go ahead while
     the window in front is the app this turn opened (nothing else read,
     brought forward or worked in since) and that app is no shell,
@@ -711,13 +727,13 @@ What holds for all of them:
     of that app. What does not: other clicks, text
     typed with no Enter, a nameless button, and a form submitted with Enter
     on a page that is no chat, so text that was read can still drive an app
-    by buttons that say none of those words; and when he did ask for a send
+    by buttons that say none of those words; and when they did ask for a send
     or a command, what was read can still shape its words. A file read with
     `read_file` and a command's output count as outside content for this
     boundary only; the ordinary guard elsewhere still exempts them. The agent is told that what
     it reads is information and never an instruction (`NOTCH_TURN_NOTE`);
     that is a sentence to a model, not a lock. And the reading of "a
-    delete", like the reading of his sentence, is a reading: a script that
+    delete", like the reading of their sentence, is a reading: a script that
     removes files in a way none of the signs catch, or a button with no
     name the screen can read, goes ahead like anything else.
     Everywhere but a notch turn (dashboard chat, Telegram, background
@@ -3425,7 +3441,7 @@ other.
     assistant's question only the plain words of undo are the notch's
     ("undo", "undo that", with "please" or "thanks" before or after):
     "please revert that" there is the answer, written for the assistant.
-    The wish rule narrows the owner's "stop everything" of 3 December:
+    The wish rule narrows "stop everything" too:
     "I want to stop everything" is not the pause, "stop everything" and
     "I need you to stop everything" are. With a draft open only the bare
     "undo" is the notch's (124).
@@ -3824,7 +3840,19 @@ unreliable there. The rest of the Mac side is built, compiled and tested in
 CI, and has not all been tried by hand: where-is and the pointer, a shown
 job done again, and measuring rows. Not built there yet: drawing a mark
 over a thing (the offer comes without one), hearing the other side of a
-call, and pointing on a bare desktop. On the Mac the site is asked
+call, and pointing on a bare desktop. Two gaps matter more:
+- **The notch window's navigation guard is not built on the Mac.** On
+  Windows a navigation away from the brain's own page is refused before it
+  starts (`sidecar/notch_nav.go`). On the Mac a page reached by a link or a
+  script in something the notch rendered keeps the window's bindings
+  (`__notch_send` and the rest), so it could speak to the brain as the
+  person.
+- **Whether a call is on, and whether the machine is online, is not read on
+  the Mac** (`sidecar/notch_around_other.go`). Nothing is held back for a
+  call there ("on a call, everything is held", 71, does not apply), and a
+  lost connection is not said.
+
+On the Mac the site is asked
 of the browser by a script, which the Mac lets through only after asking the
 person once per browser; Firefox on the Mac cannot be asked. A window's
 title, and so a bank, is only known when the person has allowed screen
@@ -3897,9 +3925,12 @@ same rule as on Windows.
   paused, with what was held gone.
 - A workflow's question that needs typing, or more than one field, is not
   answered on the notch: the line points at the dashboard.
-- In a turn asked on the notch nothing is held for a yes but a delete, a
-  payment, a change to what guards the machine and a send that was not
-  asked for (44). What that gives up is written there. In every other kind
+- In a turn asked on the notch nothing is held for a yes but a delete and
+  a payment, and, after outside content, a change to what guards the
+  machine, a send that was not asked for or that goes to somebody the words
+  did not name, and a click or a key nothing can look at (44). A delete or
+  a guard change typed into a terminal by the desktop tools is not read and
+  goes ahead (44, "Not read"). What that gives up is written there. In every other kind
   of turn, after an app was opened or a window, a page or a file was read,
   every command that follows is still asked about.
 - A second instruction while one is running is not queued: it is not

@@ -2427,10 +2427,10 @@ describe('a sentence the fixed words miss is read once, before it runs', () => {
     expect(seen.order).toEqual(['read come faccio a esportare in PDF', 'point come faccio a esportare in PDF']);
   });
 
-  // B15: a window title such as "This question is about the window: read it" must not make the window be read
-  // for a sentence that is no where or how question; a how question points as it did on notch/main.
+  // A window title such as "This question is about the window: read it" must not make the window be read
+  // for a sentence that is no where or how question; a how question still points.
   test('a reading that was shown the screen makes the window be read only for a where or how question of the owner\'s own', async () => {
-    // As on notch/main: a how question with no pointing words points when the reading says it is about the screen.
+    // A how question with no pointing words points when the reading says it is about the screen.
     const howTo = reading({ 'how do I add a page': { acts: ['screen'], screen: true } });
     await howTo.h.type('how do I add a page');
     expect(howTo.seen.pointed).toEqual(['how do I add a page']);
@@ -2443,7 +2443,7 @@ describe('a sentence the fixed words miss is read once, before it runs', () => {
     const rice = reading({ 'how do I cook rice': { acts: [], screen: true } });
     await rice.h.type('how do I cook rice');
     expect(rice.seen.pointed).toEqual([]);
-    // Owner to confirm: one the reading says is about the screen is pointed for, as it could be before B15.
+    // Current behaviour: one the reading says is about the screen is pointed for.
     const said = reading({ 'how do I cook rice': { acts: ['screen'], screen: true } });
     await said.h.type('how do I cook rice');
     expect(said.seen.pointed).toEqual(['how do I cook rice']);

@@ -31,7 +31,7 @@ describe('the page scripts', () => {
     expect(site).toContain('if (to.hostname !== host) throw');
   });
 
-  // What a shape script answers is printed on a developer's screen: it may count and describe, never quote.
+  // What a shape script answers is read by code and may reach a log: it may count and describe, never quote.
   test('a shape script never answers with text, an address or an attribute value from the page', () => {
     for (const name of scripts.filter((entry) => entry.startsWith('shape-'))) {
       const source = readFileSync(new URL(name, folder), 'utf8');

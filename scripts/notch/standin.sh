@@ -27,6 +27,9 @@ fi
 post() {
   local status out
   out="$(mktemp "${TMPDIR:-/tmp}/notch-standin.XXXXXX")"
+  # Expanded now: $out is local and gone by the time the script exits.
+  # shellcheck disable=SC2064
+  trap "rm -f '$out'" EXIT
   status="$(curl -sS -o "$out" -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/api/notch/script" \
     -H "x-notch-demo-token: $(cat "$SECRET_FILE")" -H 'content-type: application/json' --data-binary @- || true)"
   cat "$out" 2>/dev/null || true

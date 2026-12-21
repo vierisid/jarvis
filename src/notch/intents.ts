@@ -247,7 +247,7 @@ export const NOTCH_SENTENCE_ACTS: readonly NotchSentenceAct[] = ['send', 'comman
 
 /**
  * What an instruction asks for, as far as it was read. This is the one field the check of "did the owner ask
- * for this?" reads for a sentence that no intent took (docs/notch/README.md, rules 44 and 265):
+ * for this?" reads for a sentence that no intent took (docs/notch/README.md, rule 44, and rule 265 of "What a sentence means"):
  *
  *   acts   the kinds of act the sentence asks for. Empty: it asks for none (a question to be answered).
  *          "screen" is something in the window in front: where a thing is, how to do something there.

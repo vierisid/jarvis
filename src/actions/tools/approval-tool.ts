@@ -120,8 +120,8 @@ export function createRequestApprovalTool(deps: RequestApprovalDeps): ToolDefini
 
       // Saying it is the approval (authority/owner-word.ts): in a turn the
       // owner started on the notch, a delete or a payment is asked about, and
-      // after outside content was read so is a send, a command, an install or
-      // a change of settings their words did not ask for. Anything else was
+      // after outside content was read so is a send their words did not ask
+      // for and a change to what guards the machine. Anything else was
       // approved by their asking, so nothing is raised. One function says
       // which, here as for a tool call.
       if (await ownerWord('request_approval', params, { categories: [category] }, undefined, deps.taintGating?.()) === 'go') {
