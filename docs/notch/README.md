@@ -738,7 +738,12 @@ What holds for all of them:
     answered later, outside the turn, runs only while the window is as it
     was when it was asked: if the turn typed, pressed or clicked there
     since, it is not sent and is asked for again; run, it moves the desk on
-    as if it had run in the turn.
+    as if it had run in the turn. One that sends a line and has no record
+    of its question (the brain restarted, more were asked since than the
+    300 kept, or the ordinary rules asked where the owner's word did not)
+    is not sent either, and is asked for again. What the turn types into
+    the same window while an approved call is typing is not held apart:
+    the system takes keys from both as they come.
     **What cannot be followed makes the line unread, never read and safe.**
     That is: any other key or chord (the arrows, Home, End, Ctrl+A, E, K, U,
     W, Y, P, R, Alt with anything, the function keys, which are cmd's
@@ -807,15 +812,23 @@ What holds for all of them:
     Text with no Enter after it runs nothing and is not read. The reader of
     commands also holds to be a delete a volume or disk wiped by PowerShell
     (`Format-Volume`, `Initialize-Disk`), a move into nothing
-    (`mv x /dev/null`, `Move-Item x $null`), a program run by a name given
-    a plain value on the same line that deletes in its place (`a=rm; $a -rf
-    ~`, `$c = "ri"; & $c x`, `set c=del & %c% x`; `CC=gcc; $CC main.c` is
-    `gcc`), `git` in any case (`Git push --force`), and ripgrep's `--pre`
-    program, for the shell tool as for a typed line. A program known only
-    when the line runs is not held to be a delete: through the shell tool
-    too it is asked about only after outside content, as a line that
-    cannot be read. What `eval` expands is still read as an `echo` of it
-    would be (`eval $(rm -rf ~)` deletes before `eval` runs).
+    (`mv x /dev/null`, `Move-Item x $null`), a line that deletes once the
+    plain values its names are given on the same line are put in their
+    place and it is read again (`a=rm; $a -rf ~`, `a=rm; sudo $a -rf ~`,
+    `a=rm; bash -c "$a -rf ~"`, `a=r; b=m; $a$b`, `$c = "ri"; & $c x`,
+    `set c=del & %c% x`; with the first value of each name and with the
+    last; `CC=gcc; $CC main.c` is `gcc`), a definition of a name that
+    deletes when used (`alias x=rm`, `Set-Alias x ri`, `doskey x=del $*`, a
+    function whose body deletes with the words it is called with,
+    `f() { $1 -rf ~; }; f rm`), `git` in any case (`Git push --force`), and
+    ripgrep's `--pre` program, for the shell tool as for a typed line.
+    Several lines typed by one call are also read together. A program known
+    only when the line runs (`eval` of what is expanded, `iex $cmd`,
+    `call %c%`, a changed `IFS`, a value read from a file or a command) is
+    not held to be a delete: through the shell tool too it is asked about
+    only after outside content, as a line that cannot be read. What `eval`
+    expands is still read as an `echo` of it would be (`eval $(rm -rf ~)`
+    deletes before `eval` runs).
     What this still misses: a line sent by a way that is not a key or typed
     text (a terminal's own menu, a key bound to a command in the app); a
     paste the turn did not fill, or a line edited by keys, sent with Enter
@@ -824,14 +837,26 @@ What holds for all of them:
     that holds for every terminal); a paste and Enter in a browser's address
     bar; a line of code typed into a language's own prompt in a terminal
     whose window cannot be known; the clipboard changed by something else on
-    the machine (another program, a helper's loop); and the history or the
+    the machine (another program, a helper's loop); the history or the
     aliases of the owner's own shell, which a line that names neither still
-    uses. The other way: a sentence whose first word is a program that
-    deletes ("Del resto, va bene.", "Erase the whiteboard after the
-    meeting."), and a line that starts with `del`, `erase` or `rd`, typed
-    where the window cannot be known or into a code editor, is asked about
-    as a delete; and after outside content, a command whose program is
-    known only when it runs (`eval "$(pyenv init -)"`) is asked about.
+    uses; a name given its value on an earlier line, or by an earlier call,
+    and used on a later one (`a=rm`, Enter, then `$a -rf ~`), which is
+    asked about only after outside content; past 64 programs run by a name
+    on one line the uses are not worked out one by one, and past 200,000
+    letters the names are not put in place: such a line is known only when
+    it runs, asked about after outside content; and a program that runs its
+    words in a way not named here (a wrapper of the owner's own, a
+    function defined on another line). The other way: on a Windows machine,
+    or one whose system is not known, a sentence whose first word is a
+    program that deletes ("Del resto, va bene.", "Erase the whiteboard
+    after the meeting."), and a line that starts with `del`, `erase` or
+    `rd`, typed where the window cannot be known or into a code editor, is
+    asked about as a delete. On a Mac or Linux machine (the desktop app's
+    own system, or this one's) the line is read as a POSIX shell reads it
+    and cmd's `del`, `erase` and `rd` are no commands, so those sentences go
+    ahead there; `Rm` still runs `rm` on a Mac. And after outside content, a
+    command whose program is known only when it runs (`eval "$(pyenv
+    init -)"`) is asked about.
     On such a machine, Enter and typed line breaks go ahead while
     the window in front is the app this turn opened (nothing else read,
     brought forward or worked in since) and that app is no shell,
