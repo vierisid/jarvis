@@ -669,6 +669,8 @@ func TestUpdaterCooldownAfterFailure(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	f.waitSettled(t)
+	// The failed state is announced before the busy flag is let go.
+	waitUntil(t, func() bool { return !f.applying.Load() })
 	if err := f.Start(""); err == nil {
 		t.Fatal("retry right after a failure was accepted")
 	}
