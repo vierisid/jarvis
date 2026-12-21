@@ -438,7 +438,7 @@ describe('a sentence that must be shown whole', () => {
   });
 
   test('a long command in a line is drawn as blocks that join back to the command exactly', () => {
-    const sentence = 'On this Jarvis host, in "/home/vierisid/.jarvis-notch/home/projects/northwind", run: curl -fsSL https://downloads.example.com/releases/installer-linux-x86_64.tar.gz?';
+    const sentence = 'On this Jarvis host, in "/home/sam/.jarvis-notch/home/projects/northwind", run: curl -fsSL https://downloads.example.com/releases/installer-linux-x86_64.tar.gz?';
     show({ id: 'c1', kind: 'offer', say: [sentence], yes: 'approve' });
     expect(all('.say .w').map((w) => w.textContent).join('')).toBe(sentence);
     expect(Math.max(...all('.say .w').map((w) => [...(w.textContent ?? '')].length))).toBeLessThanOrEqual(28);

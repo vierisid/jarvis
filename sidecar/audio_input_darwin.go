@@ -4,7 +4,7 @@ package main
 
 // What kind of input the system's default is, for the log (audioInputName):
 // built in, USB, Bluetooth and so on. Never its name: inputs are often named
-// after their owner ("Kuroi's AirPods"), and the log goes into bug reports.
+// after their owner ("Sam's AirPods"), and the log goes into bug reports.
 // Asked of Core Audio itself.
 //
 // COMPILE-UNVERIFIED here: built only on macOS (CI's sidecar-build-darwin).

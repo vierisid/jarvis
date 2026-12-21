@@ -943,7 +943,7 @@ describe('ContextTracker - an error on screen fires once', () => {
   // taken for an error. A weak word needs its confirmation next to it.
   test('a weak error word with its confirmation far away on the screen is not an error', () => {
     const tracker = new ContextTracker(testConfig);
-    const screen = 'Inbox\nSoluzione apt qbittorrent error dietpi\nPromotions\nSocial\nUpdates\nmeeting at noon, 15:58';
+    const screen = 'Inbox\nSoluzione apt build error homeserver\nPromotions\nSocial\nUpdates\nmeeting at noon, 15:58';
     const r = tracker.processCapture('c1', screen, 'Inbox - Mail');
     expect(r.events.some(e => e.type === 'error_detected')).toBe(false);
   });
@@ -988,7 +988,7 @@ describe('ContextTracker - an error on screen fires once', () => {
     const screen = [
       'src/x.test.ts:', '1 | import { test, expect } from \'bun:test\';', '2 | test(\'adds\', () => {',
       '3 | expect(1 + 1).toEqual(3);', '^', 'error: expect(received).toEqual(expected)',
-      'Expected: 3', 'Received: 2', 'at <anonymous> (/home/dev/x/src/x.test.ts:3:17)',
+      'Expected: 3', 'Received: 2', 'at <anonymous> (/home/user/x/src/x.test.ts:3:17)',
       '(fail) adds [0.21ms]', '0 pass', '1 fail',
     ].join('\n');
     const r = new ContextTracker(testConfig).processCapture('c1', screen, 'bash - Terminal');
@@ -1001,8 +1001,8 @@ describe('ContextTracker - an error on screen fires once', () => {
       'Error: connect to the database at db.internal port 5432 was refused because the',
       'server is not accepting connections right now, please check',
       'the configuration',
-      'at Socket.connect (/home/dev/app/node_modules/pg/lib/conn.js:88:10)',
-      'at main (/home/dev/app/server.js:12:3)',
+      'at Socket.connect (/home/user/app/node_modules/pg/lib/conn.js:88:10)',
+      'at main (/home/user/app/server.js:12:3)',
     ].join('\n');
     const r = new ContextTracker(testConfig).processCapture('c1', screen, 'bash - Terminal');
     expect(r.events.some(e => e.type === 'error_detected')).toBe(true);
@@ -1058,9 +1058,9 @@ describe('ContextTracker - an error on screen fires once', () => {
     const rows = [
       'Mail Delivery Subsystem\nMail delivery failed: returning message to sender\nyesterday',
       'PayPal\nYour payment failed\n14:02',
-      'Kuroi\nqbittorrent error on dietpi\nLooks like that package broke 15:58',
+      'Sam\nbuild error on the home server\nLooks like that package broke 15:58',
       'Sync error report\nTeam Chat 15:58',
-      'Inbox\nSoluzione apt qbittorrent error dietpi\nmeeting at noon, 15:58\nOnline 5 people',
+      'Inbox\nSoluzione apt build error homeserver\nmeeting at noon, 15:58\nOnline 5 people',
     ];
     for (const row of [...rows, rows.join('\n')]) {
       const r = new ContextTracker(testConfig).processCapture('c1', `Inbox\n${row}\nPromotions`, 'Inbox - Mail');

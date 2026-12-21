@@ -40,7 +40,7 @@ describe('who a meeting is with', () => {
   test('without guests the title says it, when exactly one known person is named in it', () => {
     expect(notchBeforeWho({ title: 'Call with Anna' }, sources())).toEqual(ANNA);
     expect(notchBeforeWho({ title: 'Thursday review: Anna Rossi' }, sources())).toEqual(ANNA);
-    expect(notchBeforeWho({ title: 'anna / vieri' }, sources())).toEqual(ANNA);
+    expect(notchBeforeWho({ title: 'anna / robin' }, sources())).toEqual(ANNA);
     // Nobody is named, or two are.
     expect(notchBeforeWho({ title: 'Board call' }, sources())).toBeNull();
     expect(notchBeforeWho({ title: 'Anna and Leo: pricing' }, sources())).toBeNull();

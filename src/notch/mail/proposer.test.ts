@@ -44,7 +44,7 @@ describe('what the model is given', () => {
     expect(mailProposalMessages(input())[1]!.content).not.toContain('Attached:');
   });
 
-  // Found on the owner's first real use, 15 November 2026: a draft said "I did not know: Vieri's time zone".
+  // A draft must never say "I did not know: the owner's time zone": the zone is given, in words a person uses.
   test('the owner\'s time zone is given as a person says it, with the rule never to call it missing', () => {
     expect(mailZoneText(NOW, 'Europe/Rome')).toBe('Central European Standard Time, UTC+1');
     expect(mailZoneText(Date.UTC(2026, 6, 1), 'Europe/Rome')).toBe('Central European Summer Time, UTC+2');

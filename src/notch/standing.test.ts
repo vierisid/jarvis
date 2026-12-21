@@ -109,7 +109,7 @@ function harness(options: {
       const came = arriving; arriving = []; if (came.length) read(came);
       return typeof through === 'object' ? through : true;
     },
-    owner: () => options.ownerNow?.() ?? options.owner ?? 'Vieri',
+    owner: () => options.ownerNow?.() ?? options.owner ?? 'Robin',
     ...(options.signIn ? { signIn: async () => { signIns += 1; if (options.signIn === 'fails') throw new Error('no desktop app'); } } : {}),
   };
   const eyes: boolean[] = [];
@@ -222,11 +222,11 @@ describe('what is said that asks for an eye or a chase', () => {
 
   test('the two mails a chase sends are short, plain, and say the day', () => {
     const chase = { name: 'Sam Rivers', about: 'the contract', day: 'Friday', thread: 'aaaaaaaaaaaaaaaa' };
-    expect(chaseMail(chase, 0, 'Vieri')).toBe('Hi Sam,\n\nA quick nudge on the contract: could you get back to me by Friday?\n\nThanks,\nVieri');
-    expect(chaseMail(chase, 1, 'Vieri')).toBe('Hi Sam,\n\nFollowing up on my note below. Could you let me know by Friday?\n\nThanks,\nVieri');
+    expect(chaseMail(chase, 0, 'Robin')).toBe('Hi Sam,\n\nA quick nudge on the contract: could you get back to me by Friday?\n\nThanks,\nRobin');
+    expect(chaseMail(chase, 1, 'Robin')).toBe('Hi Sam,\n\nFollowing up on my note below. Could you let me know by Friday?\n\nThanks,\nRobin');
     // With nothing said about what, and no thread to write in.
     expect(chaseMail({ name: 'Sam', about: '', day: 'tomorrow', thread: null }, 0, '')).toBe('Hi Sam,\n\nA quick nudge on this: could you get back to me tomorrow?\n\nThanks,');
-    expect(chaseMail({ name: 'Sam', about: '', day: 'next week', thread: null }, 1, 'Vieri')).toContain('Following up on my last mail. Could you let me know early next week?');
+    expect(chaseMail({ name: 'Sam', about: '', day: 'next week', thread: null }, 1, 'Robin')).toContain('Following up on my last mail. Could you let me know early next week?');
     expect(chaseSubject({ about: 'the contract', subject: '' })).toBe('The contract');
     expect(chaseSubject({ about: '', subject: '' })).toBe('Following up');
     expect(chaseSubject({ about: 'the contract', subject: 'Q3 numbers' })).toBe('Q3 numbers');
@@ -415,10 +415,10 @@ describe('until it is done', () => {
     expect(sheet).toMatchObject({ kind: 'sheet', yes: 'go' });
     expect(sheet.blocks).toEqual([
       // In the thread the talk is already in.
-      { kind: 'paper', to: ['To ', { em: 'sam@northwind.example' }, '  ·  Re: The contract'], lines: [['Hi Sam,'], ['A quick nudge on the contract: could you get back to me by Friday?'], ['Thanks,'], ['Vieri']] },
+      { kind: 'paper', to: ['To ', { em: 'sam@northwind.example' }, '  ·  Re: The contract'], lines: [['Hi Sam,'], ['A quick nudge on the contract: could you get back to me by Friday?'], ['Thanks,'], ['Robin']] },
       { kind: 'note', say: ['This goes now. If there is no answer, this follow-up goes tomorrow:'] },
       // README 116: both mails are shown before it starts. Of the second, the sheet only said that one would go.
-      { kind: 'paper', to: ['To ', { em: 'sam@northwind.example' }, '  ·  the follow-up'], lines: [['Hi Sam,'], ['Following up on my note below. Could you let me know by Friday?'], ['Thanks,'], ['Vieri']] },
+      { kind: 'paper', to: ['To ', { em: 'sam@northwind.example' }, '  ·  the follow-up'], lines: [['Hi Sam,'], ['Following up on my note below. Could you let me know by Friday?'], ['Thanks,'], ['Robin']] },
       { kind: 'note', say: ['After that I ask you. Nothing else is sent.'] },
     ]);
     // Nothing has gone yet.
@@ -437,7 +437,7 @@ describe('until it is done', () => {
     await h.reply('done');
     expect(h.sent).toEqual([{
       address: 'sam@northwind.example', thread: 'aaaaaaaaaaaaaaaa', subject: 'The contract',
-      text: 'Hi Sam,\n\nA quick nudge on the contract: could you get back to me tomorrow?\n\nThanks,\nVieri',
+      text: 'Hi Sam,\n\nA quick nudge on the contract: could you get back to me tomorrow?\n\nThanks,\nRobin',
     }]);
     expect(h.said()).toBe("On it. I will come back when Sam's answer is in, or if I am stuck.");
     expect(h.standing.rows()).toEqual([{ kind: 'row', id: 'chases', go: true, say: ['I am chasing ', { em: '1 thing' }, ' until it is done.'] }]);
@@ -615,7 +615,7 @@ describe('until it is done', () => {
       const id = await handedBack(h);
       expect(h.said()).toBe("Leo handed Sam's answer back. What now?");
       // The follow-up a yes would send is on the sheet, word for word.
-      expect(whatNow(h.line())).toEqual({ yes: 'send it', buttons: ['Wait until Monday', 'Let it go'], paper: ['Hi Sam,', 'Following up on my note below. Could you let me know by Friday?', 'Thanks,', 'Vieri'] });
+      expect(whatNow(h.line())).toEqual({ yes: 'send it', buttons: ['Wait until Monday', 'Let it go'], paper: ['Hi Sam,', 'Following up on my note below. Could you let me know by Friday?', 'Thanks,', 'Robin'] });
       h.advance(48 * HOUR);
       await h.standing.tick();
       await settle();
@@ -1085,7 +1085,7 @@ describe('until it is done', () => {
     await settle();
     expect(h.said()).toBe('I could not send Sam the follow-up: the thread did not open. What now?');
     // What "try again" sends is on the sheet.
-    expect(whatNow(h.line())).toEqual({ yes: 'try again', buttons: ['Let it go'], paper: ['Hi Sam,', 'Following up on my note below. Could you let me know by Friday?', 'Thanks,', 'Vieri'] });
+    expect(whatNow(h.line())).toEqual({ yes: 'try again', buttons: ['Let it go'], paper: ['Hi Sam,', 'Following up on my note below. Could you let me know by Friday?', 'Thanks,', 'Robin'] });
     await h.reply('yes');
     // README 22: "Try again" is a yes to a mail, and had no fuse.
     expect(h.line()).toMatchObject({ kind: 'send', ms: NOTCH_CHASE_FUSE_MS });
@@ -1182,7 +1182,7 @@ describe('until it is done', () => {
       const h = harness({ waitMs: 60_000, send: [{ ok: true }, UNSURE], went: [true] });
       const id = await followUpUnsure(h);
       await h.reply('yes');
-      expect(h.asked).toEqual([{ thread: 'aaaaaaaaaaaaaaaa', since: MONDAY - 5000, text: 'Hi Sam,\n\nFollowing up on my note below. Could you let me know by Friday?\n\nThanks,\nVieri' }]);
+      expect(h.asked).toEqual([{ thread: 'aaaaaaaaaaaaaaaa', since: MONDAY - 5000, text: 'Hi Sam,\n\nFollowing up on my note below. Could you let me know by Friday?\n\nThanks,\nRobin' }]);
       expect(h.said()).toBe('It had gone: it is in your mail. I did not send it again. Still on it.');
       expect(h.sent.length).toBe(2);
       expect(h.standing.chase(id)).toMatchObject({ state: 'on', nudges: 2, stuck: null });
@@ -1233,7 +1233,7 @@ describe('until it is done', () => {
       await h.standing.tick();
       await settle();
       expect(h.said()).toBe('The first mail to Sam may have gone: Gmail did not confirm it. What now?');
-      expect(whatNow(h.line()).paper).toEqual(['Hi Sam,', 'A quick nudge on the contract: could you get back to me by Friday?', 'Thanks,', 'Vieri']);
+      expect(whatNow(h.line()).paper).toEqual(['Hi Sam,', 'A quick nudge on the contract: could you get back to me by Friday?', 'Thanks,', 'Robin']);
       await h.reply('yes');
       expect(h.asked.map((one) => one.since)).toEqual([MONDAY - 5000]);
       expect(h.sent.length).toBe(1);
@@ -1275,7 +1275,7 @@ describe('until it is done', () => {
     // was stuck, and was lost whenever the chase changed state: handed to somebody and back, or
     // told to wait until Monday, it sent the same mail again without looking.
     describe('and the chase is handed over, comes back, or waits', () => {
-      const FIRST = 'Hi Sam,\n\nA quick nudge on the contract: could you get back to me by Friday?\n\nThanks,\nVieri';
+      const FIRST = 'Hi Sam,\n\nA quick nudge on the contract: could you get back to me by Friday?\n\nThanks,\nRobin';
       /** The first mail may have gone, Leo took the chase and handed it back, and its question is up. */
       async function unsureAndBack(h: ReturnType<typeof harness>): Promise<string> {
         await started(h);
@@ -1294,7 +1294,7 @@ describe('until it is done', () => {
         const id = await unsureAndBack(h);
         expect(h.standing.chase(id)).toMatchObject({ state: 'stuck', stuck: { kind: 'back', from: 'Leo' }, unsure: { since: MONDAY - 5000, text: FIRST } });
         // The mail on the sheet is the first one: nothing of it is called a follow-up.
-        expect(whatNow(h.line())).toMatchObject({ yes: 'send it', paper: ['Hi Sam,', 'A quick nudge on the contract: could you get back to me by Friday?', 'Thanks,', 'Vieri'] });
+        expect(whatNow(h.line())).toMatchObject({ yes: 'send it', paper: ['Hi Sam,', 'A quick nudge on the contract: could you get back to me by Friday?', 'Thanks,', 'Robin'] });
         await h.reply('yes');
         expect(h.asked).toEqual([{ thread: 'aaaaaaaaaaaaaaaa', since: MONDAY - 5000, text: FIRST }]);
         expect(h.said()).toBe('It had gone: it is in your mail. I did not send it again. Still on it.');
@@ -1363,7 +1363,7 @@ describe('until it is done', () => {
       let owner = '';
       const h = harness({ waitMs: 60_000, send: [{ ok: true }, UNSURE], went: [true], ownerNow: () => owner });
       await followUpUnsure(h);
-      owner = 'Vieri';
+      owner = 'Robin';
       await h.reply('yes');
       expect(h.asked.map((one) => one.text)).toEqual(['Hi Sam,\n\nFollowing up on my note below. Could you let me know by Friday?\n\nThanks,']);
     });
