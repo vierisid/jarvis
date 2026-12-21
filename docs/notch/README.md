@@ -362,7 +362,8 @@ What holds for all of them:
     done. A delete and a payment are always asked about; after the turn has
     read outside content, so are a change to what guards the machine, a send
     their words did not ask for or that goes to somebody they did not name,
-    and a click or a key nothing can look at (below). In a turn the owner
+    a click or a key nothing can look at, and Enter in a terminal on a line
+    that cannot be read (below). In a turn the owner
     started on the notch with words of their own, typed or spoken (41: not a
     question the notch wrote for them), a call is not asked about: not a
     click, typed text, a key press, a page, a command, a file, an app with
@@ -696,8 +697,8 @@ What holds for all of them:
     **What this gives up:** the guard that asked about every step after a
     page, a file or a window had been read. That guard exists because such
     text can carry instructions. What still holds such text for a yes is a
-    delete, a payment, a change to what guards the machine, and a send they
-    did not ask for. A send is read also where it is done with a click, a
+    delete, a payment, a change to what guards the machine (also in a line
+    typed into a terminal, below), and a send they did not ask for. A send is read also where it is done with a click, a
     key or typed text, and so is the kind of a line typed into a shell: a control that says Send,
     Post, Forward or Submit (on the desktop by what the machine says is
     there, in a page by the snapshot the model read, on a browser on
@@ -712,13 +713,52 @@ What holds for all of them:
     command (an app named there is an app opened); where the window cannot
     be read (a Mac, Linux, screen awareness off), Enter is asked like a
     blind click, and so is a browser click the snapshot does not name.
-    **Not read:** the words of a line typed into a terminal by the desktop
-    tools (`desktop_type`, `desktop_press_keys`). Such a line counts as a
-    command, and a command is part of the job, so a delete or a change to
-    what guards the machine typed that way (`rm -rf ~`, `netsh advfirewall
-    set allprofiles state off`) goes ahead with nothing asked. Only a
-    command the agent runs as a command (`execute_command` and its kin) is
-    read for a delete, a payment or a guard.
+    **A line typed into a terminal is read as a command** (owner, 21
+    December 2026). A line the desktop tools type and send with Enter
+    (`desktop_type` with a line break, or `desktop_press_keys` Enter,
+    Ctrl+M or Ctrl+J after it) is read as the shell tool's command is: a
+    delete or a payment in it is asked about, always, and after outside
+    content so is a change to what guards the machine, with the question
+    naming the guard. So `rm -rf ~`, `Remove-Item -Recurse C:\Users`,
+    `del /s /q` and `netsh advfirewall set allprofiles state off`, typed and
+    sent with Enter, are asked about as they are through the shell tool.
+    The line is what was typed since the last Enter, across several calls,
+    with Backspace taken off and at most 4096 letters kept. A click, a
+    drag, an app opened, a window brought forward (a focus tool, Alt+Tab,
+    Cmd+Tab, Win+Tab, Win with a number), Escape or Ctrl+C starts a new
+    line. A paste (Ctrl+V, Cmd+V, Ctrl+Shift+V, Shift+Insert) adds what the
+    turn put on the clipboard itself with `set_clipboard` on the same
+    machine. The machine is asked which window is in front only for a line
+    that reads as one of these, or that cannot be read. Where the line
+    goes decides how it is read:
+    - a shell, a terminal or a script host (cmd, PowerShell, Windows
+      Terminal, conhost, Terminal, iTerm2, gnome-terminal, Konsole,
+      Alacritty, kitty, WezTerm, Ghostty, mintty and the others
+      `runsWhatIsTyped` and `MORE_TERMINALS` name), or a run place (Win+R,
+      the Start menu, Spotlight, Alt+F2): the whole line, under cmd and a
+      POSIX shell alike;
+    - an app that runs nothing typed into it (Word, Notepad, TextEdit):
+      nothing, so `rm -rf ~` written in a document goes ahead;
+    - a window that cannot be known (a Mac, Linux, screen awareness off, no
+      answer, unless it is the app this turn opened and it is still in
+      front), or a code editor that may hold a terminal (VS Code, Cursor,
+      the JetBrains IDEs): the line program by program, so `rm -rf ~` or
+      `sudo ufw disable` is asked about, and a sentence that says "delete"
+      or `Fattura (del 12 marzo).pdf` goes ahead.
+    After outside content, Enter in a terminal or a run place on a line
+    that cannot be read is asked about as well: one pasted from a clipboard
+    the turn did not fill (a page can fill it), one edited with the arrows,
+    Home or End or called back with Up or Ctrl+R, and one longer than what
+    is kept. Text with no Enter after it runs nothing and is not read.
+    What this still misses: a line sent some other way (a paste by a right
+    click, which a Windows console does, a terminal's menu, a key bound to
+    a command); a terminal by a program name it does not know; a paste the
+    turn did not fill, sent with Enter where the window cannot be known or
+    in a code editor, which goes ahead (in a document that is everyday
+    work). The other way: a sentence that starts with a word cmd deletes
+    with (`del`, `erase`, `rd`), typed and sent with Enter where the window
+    cannot be known, is asked about. And the question shows the call
+    that sends the line, often a bare Enter, not the line itself.
     On such a machine, Enter and typed line breaks go ahead while
     the window in front is the app this turn opened (nothing else read,
     brought forward or worked in since) and that app is no shell,
@@ -3928,9 +3968,12 @@ same rule as on Windows.
 - In a turn asked on the notch nothing is held for a yes but a delete and
   a payment, and, after outside content, a change to what guards the
   machine, a send that was not asked for or that goes to somebody the words
-  did not name, and a click or a key nothing can look at (44). A delete or
-  a guard change typed into a terminal by the desktop tools is not read and
-  goes ahead (44, "Not read"). What that gives up is written there. In every other kind
+  did not name, a click or a key nothing can look at, and Enter in a
+  terminal on a line that cannot be read (44). A line typed into a terminal
+  and sent with Enter is read as a command; where the window cannot be
+  known it is read program by program, and a line sent another way (a right
+  click that pastes, a bound key) is not read (44, "A line typed into a
+  terminal"). In every other kind
   of turn, after an app was opened or a window, a page or a file was read,
   every command that follows is still asked about.
 - A second instruction while one is running is not queued: it is not
