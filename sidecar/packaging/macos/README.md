@@ -69,10 +69,10 @@ As a bundle the sidecar prompts for its own permissions the first time it needs
 them — grant these in System Settings › Privacy & Security:
 
 - **Notifications** — requested on launch (`requestAuthorization`).
-- **Microphone** — voice + wake word (`NSMicrophoneUsageDescription`).
+- **Microphone** - the notch's talk keys and listening to a call (`NSMicrophoneUsageDescription`).
 - **Screen Recording** — ambient screen awareness (prompted at runtime, no plist key).
-- **Accessibility** — the pebble's global hotkeys (prompted at runtime). Without it the key monitor installs and never fires; the sidecar log says so at registration. The bindings are configurable, so this file deliberately does not name them (see docs/PEBBLE_HOTKEYS.md).
-  The same permission also covers the notch's keys, which are read by an event tap; without it they are not watched at all and the notch answers to the mouse only.
+- **Accessibility** - the older pebble's global hotkeys, being retired now that the notch is the desktop interface (prompted at runtime). Without it the key monitor installs and never fires; the sidecar log says so at registration. The bindings are configurable, so this file deliberately does not name them (see docs/PEBBLE_HOTKEYS.md).
+  On the notch it is needed for drawing round a thing, "where is" and keeping Esc from the app in front. The two key pairs (talk and yes) work without it: they are read from the keyboard's state, which needs no permission (docs/notch/README.md, "The keys").
 
 ## How it's launched
 

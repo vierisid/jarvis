@@ -9,6 +9,12 @@ STT -> text LLM -> TTS pipeline, which is unaffected by anything here.
 This document is the rationale companion to the code; source files reference it
 by section. It is intentionally decision-focused rather than a full API spec.
 
+> **Status.** Live voice is off. The notch is the desktop interface, and the
+> brain treats live voice as off whatever the settings say; the pebble's live
+> realtime session was removed from the brain (docs/notch/README.md, invariant
+> 34). The pebble is being retired. Where this document speaks of pebble
+> sessions it describes code that is still in the tree but no longer started.
+
 ## 1. Entitlement & key resolution
 
 Entitlement is simply "the user supplies a working OpenAI key" - there is no

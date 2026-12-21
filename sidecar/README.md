@@ -5,9 +5,9 @@ WebSocket, and exposes local capabilities (terminal, filesystem, clipboard,
 screenshots, browser control, OCR, …) as RPC handlers.
 
 It is also a **desktop application**, which is the part that surprises people
-reading the handler code: a menu-bar/tray item, a floating "pebble" overlay with
-wake-word audio, frameless always-on-top panels, global hotkeys and native
-notifications. That is why it is cgo-heavy and why the build has real platform
+reading the handler code: a menu-bar/tray item, the notch (the desktop
+interface, a shaped window at the top centre of the screen with its own keys),
+frameless always-on-top panels, global hotkeys and native notifications. That is why it is cgo-heavy and why the build has real platform
 prerequisites.
 
 ## Building
@@ -128,10 +128,10 @@ this is a map of **subsystems by filename prefix**, not a file list.
 | `config.go`, `types.go` | `~/.jarvis/sidecar.yaml`, shared message/config types |
 | `observers.go` | background clipboard / screen / window observers |
 | `tray_*` | menu-bar / system-tray item and its menu |
-| `pebble_*` | floating overlay, audio capture, wake word |
+| `pebble_*` | the older floating overlay and its audio capture; being retired now that the notch is the desktop interface (the brain no longer spawns it) |
 | `panels_*` | frameless always-on-top webview panels |
 | `hotkeys_*` | global hotkeys |
-| `notch*` | the notch: its window, shape and rules, the line to its page, and its keys (off unless the brain turns it on; `docs/notch/README.md`) |
+| `notch*` | the notch: its window, shape and rules, the line to its page, and its keys (hosted once the brain sends `notch.configure {enabled: true}`, which it does for every desktop app on Windows and macOS; `docs/notch/README.md`) |
 | `notify_*` | native notifications and their click-through actions |
 | `region_select_*` | interactive screen-region picker |
 | `browser_*` | Chrome control over CDP |

@@ -203,7 +203,7 @@ jarvis enroll "my-desktop"    # paste the token into the desktop sidecar app
 ```
 
 Browsers treat `localhost` as a secure context, so the dashboard at
-`http://localhost:3142` gets microphone access (voice, wake word), clipboard,
+`http://localhost:3142` gets microphone access (voice), clipboard,
 and every other gated API without a certificate. Enrollment recognizes
 loopback and mints plain `ws://localhost:3142` tokens. Everything works.
 
@@ -234,7 +234,7 @@ What does NOT work from a `http://192.168.x.x` dashboard is anything the
 browser gates behind secure contexts. That is browser policy and cannot be
 polyfilled:
 
-- **No microphone**: voice input and wake word are unavailable.
+- **No microphone**: voice input is unavailable.
 - **Clipboard**: copy buttons fall back to select-and-copy manually.
 
 ### Getting the full experience on a LAN
