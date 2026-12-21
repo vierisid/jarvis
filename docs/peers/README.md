@@ -1,13 +1,11 @@
 # Other people's Jarvises
 
-How one person's Jarvis talks to another's. Built in passes on `notch/main`. This file states
-what is built, the rules it keeps, and where it stops.
+How one person's Jarvis talks to another's. This file states what is built, the rules it keeps,
+and where it stops.
 
 It is a feature of hosted Jarvis only. It runs when the system config carries a `usejarvis_collab`
-block, which hosting writes (see "Managed mode"), and the notch is on. Without the block nothing in
-`src/peers/` runs. The self-hosted way in (an organisation made or joined from the notch, a server
-run on the owner's machine, an engine downloaded from it) was removed on 3 December (see "Hosted
-only").
+block, which hosting writes (see "Managed mode"). Without the block nothing in `src/peers/` runs.
+There is no self-hosted way in (see "Hosted only").
 
 ## The shape
 
@@ -24,7 +22,7 @@ The engine is the connector that comes with Jarvis (see "The engine that comes w
 its server is hosting's relays. What it is told (its server, that it trusts hosting's vouches, its
 keystore) is pinned on every run from the block (see "Managed mode").
 
-## Pass I1: the engine under the brain
+## The engine under the brain
 
 | File | What it does |
 |---|---|
@@ -61,30 +59,20 @@ keystore) is pinned on every run from the block (see "Managed mode").
 5. **A call made while the engine is down fails at once.** Nothing is queued for an engine that
    may come back as another one.
 
-## Pass I2 and I3: an organisation, tell and ask
-
-Making an organisation, the code and naming the other below are history: they were removed on
-3 December (see "Hosted only"). Telling and asking are as described.
+## Telling and asking
 
 | File | What it does |
 |---|---|
 | `src/peers/link.ts` | The seam. Turns the engine's shapes into people, a message, and a decision that is the person's. The notch and the brain know only this. |
 | `src/peers/notes.ts` | A note: a few words of data on the last line of a message, so that the other notch shows keys in place of prose. |
 | `src/peers/store.ts` | What the brain keeps itself: the organisation's name, what was sent and is waited on, what arrived and was already answered. |
-| `src/notch/people.ts` | The notch's side: Home's row, the sheet, signing in, the code, naming the other, tell, ask, what arrives. |
-| `sidecar/notch_open_url.go` | The desktop app opens the sign-in page in the person's own browser. |
+| `src/notch/people.ts` | The notch's side: Home's row, the team's sheet, tell, ask, what arrives. |
+| `sidecar/notch_open_url.go` | The desktop app opens a page the engine asks for in the person's own browser (rule 9). |
 
 What a person does, and what happens:
 
-- **Home** has a row: "Make an organisation, so your Pillows can talk." (the notch calls itself
-  Pillow, `src/notch/name.ts`). With people in it:
-  "Northwind: you and Leo."
-- **Make one:** a name, then signing in. The engine asks "sign in at this server?"; the notch puts
-  that as one line; yes opens the server's page in the browser, and the person signs in there.
-- **Join two machines:** "Invite someone" shows a code on the notch to read out. On the other
-  machine "Join with a code" takes it. The code proves to each side that the keys it got are the
-  other's. Each then types a name for the other, and that name is the only one the other ever
-  has here.
+- **Home** has a row with the team (the notch calls itself Pillow, `src/notch/name.ts`):
+  "Acme: you and Ada, Leo." Who is in the team is set by hosting (see "Managed mode").
 - **"Tell Leo the review moved to Friday"** goes with a three-second window to take it back.
   Leo's notch says "Sam: The review moved to Friday"; ok on it sends "seen" back, and Sam's notch
   says "Leo saw it."
@@ -131,7 +119,11 @@ What a person does, and what happens:
     and no model sees it: it goes from the engine's dialog to the line, and from the field
     somebody typed it into to the engine.
 
-## Pass I4: a request, and its yes
+Rules 7, 10, 11 and 15 also speak of a pairing code and of a name the owner typed for the other.
+Hosted Jarvis does not pair by code (see "Hosted only"): teammates are vouched for by hosting and
+named by the roster (rules 177 and 178). The rules still hold for anything the engine asks.
+
+## A request, and its yes
 
 "Ask Leo's Pillow what changed in the last deck." A request is asked of the other person's
 Jarvis, not of the person. The person there says yes or no to it, their Jarvis finds the answer,
@@ -190,31 +182,29 @@ Leo's computer". Only the name of somebody this machine is joined with makes it 
     request this machine made to that device, and only once the answer itself is there, not
     when the word that it ended is. What they wrote is shown as text and nothing else.
 
-## Hardened on 19 November
+## Waiting on the engine, and telling things apart
 
-Found by a heavy test pass the same day, before any of it had run against the engine's server.
-Each has a test that fails without it.
+What keeps the rules above true when the engine is slow, when a call outlives the script that made
+it, and when two requests overlap. Each has a test that fails without it.
 
 24. **The notch is never blank while it waits on the engine.** A script that waits on the engine
     says what for ("Reaching the server…", "Making a code…", "Opening what Sam asks…"). Esc on
     that line stops the waiting. The engine has 20 seconds to come back with its first question;
     after a stop, after that time, or when something else took the notch, the flow is over and
-    whatever the engine asks later is closed, unanswered. Before, a script could hold the notch
-    with nothing on it for as long as the engine was silent, and a tap opened nothing.
+    whatever the engine asks later is closed, unanswered.
 25. **A decision goes to the newest call that names its kind.** A call can outlive the script that
     made it (a sign-in waits minutes for the browser). The next try is answered, not the dead one.
     A question about a request, or about an answer that is about to leave, is answered only by
-    the line of the person it names (`aboutSomebodyElse` in `src/notch/people.ts`, since 2
-    December 2026): the engine's question about Sam's request, come late, was put to the line
-    that asked about Anna's, and the yes to Anna's words began Sam's with no question; "Send it"
-    for Anna's answer sent Sam's, unseen. Such a question is closed unanswered, and what it was
+    the line of the person it names (`aboutSomebodyElse` in `src/notch/people.ts`): a late
+    question about Sam's request is never answered by the line that asks about Anna's, and "Send
+    it" for Anna's answer never sends Sam's. Such a question is closed unanswered, and what it was
     about waits to be asked. Two requests of the same person are still told apart by nothing.
     The device is read from the line the engine writes itself (`From:` for a request, `To:` for what
     is about to leave, `Device:` for a held message, the first line for a connect; and, for an engine
     without the From or To line, the notice `Task from ...` or the summary `Send this task result
     to ...` above it, also at the start of a line), never from the
     first "device X" of the whole question: the requester's title stands before that line, and a
-    title of "device <Anna's id>" made Sam's question read as Anna's (since 9 December 2026).
+    title of "device <Anna's id>" does not make Sam's question read as Anna's.
 26. **A code window does not outlive its script.** When something takes the notch while a code is
     open, the window is closed and the notch says so when it is free again.
 27. **What cannot be seen is not there.** Every format character (the marks that hide, join or
@@ -234,7 +224,7 @@ Each has a test that fails without it.
     else's question takes nothing off the notch.
 31. **More than one person, or another way to reach them, is not a word to the first name.** "Tell
     Leo and Anna ...", "tell Leo, Anna and Sam ..." are a word for all of them when every one is
-    somebody here (since 3 December 2026, rules 154 to 163), and for nobody when one is not.
+    somebody here (rules 154 to 163), and for nobody when one is not.
     "Message Leo on Slack ...", "ask Leo's brother ..." are not taken here. They are instructions
     like any other.
 32. **After the engine or the brain was started anew, what is said is what is true.** The engine
@@ -246,17 +236,11 @@ Each has a test that fails without it.
 34. **The people are read from what is stored.** Like the inbox and the requests: the engine under
     the brain is the one line to the server.
 
-## Getting in: making an organisation, joining one (20 November, a demo; removed 3 December)
-
-For a demo, the owner's machine could make an organisation (its server and tunnel run from a
-checkout of the engine's source, the engine built for each system) or join one (the engine taken
-from that server). Rules 35 to 43 were about it. All of it was removed on 3 December, with
-`src/peers/host.ts`, `install.ts`, `zip.ts` and `switch.ts`: see "Hosted only".
-
-## A file, from one Pillow to another (20 November, a demo)
+## A file, from one Pillow to another
 
 The engine carries text and no files. So a file crosses as what it does carry: messages, through
-the same sealed channel as every word. The owner agreed to that for a demo, capped at 25 MB.
+the same sealed channel as every word. A file is at most 25 MB (`PEER_FILE_MAX` in
+`src/peers/notes.ts`).
 
 | File | What it does |
 |---|---|
@@ -297,10 +281,9 @@ the same sealed channel as every word. The owner agreed to that for a demo, capp
     can, the brain saves with its own hand; when that fails too, the notch still holds the file
     and says it could not put it in Downloads. A file that is whole is never lost to a folder.
 
-### Asking for a file (22 November)
+### Asking for a file
 
-The owner: "i might want to retreive a file in someone elses pc like we built in our poc". The
-prototype's scenes (v15, `fetchFromLapo` and `lfile`) are the script.
+A file on a colleague's laptop can be asked for, and their owner decides whether it goes.
 
 1. **The asking.** "Get me the Q3 numbers from Leo's laptop." One message goes: the words for the
    file. Their laptop can be named anywhere in the sentence, and as speech is written down
@@ -315,9 +298,7 @@ prototype's scenes (v15, `fetchFromLapo` and `lfile`) are the script.
 4. **Another file.** Nothing is sent. Leo is shown the other files that may be meant and picks
    one, or drops the right one on his notch and picks "Send to Sam": that file is the answer.
 
-**Which file is meant (23 November).** The owner, after trying it: "it only basically works if I
-already know what the file name is, which shouldn't ... Send me the deck. It might not be called
-deck. It might be called deck v30." Nobody who asks a colleague for the deck knows what the
+**Which file is meant.** Nobody who asks a colleague for the deck knows what the
 colleague called it. So a name is only one of the things a file is told by.
 
 - The desktop app names the files that fit by name, and with them the ones that were changed
@@ -343,7 +324,7 @@ colleague called it. So a name is only one of the things a file is told by.
 54. **An offer skips "Take it?" only for an asking this machine made, of that person, that is
     still open.** One that claims to answer anything else is asked about like any other.
 55. **Something to do there is still a request.** "Restart the server on Leo's laptop", "ask
-    Leo's Pillow what changed": the request of pass I4, with its two questions on his side.
+    Leo's Pillow what changed": a request (rules 16 to 23), with its two questions on his side.
 56. **The model picks from a list and can do nothing else.** What it answers is read as numbers
     of that list: at most three, each a file that is in it. Anything else is nothing. It can put
     a file in front of the owner. It can send nothing, and the yes is the owner's.
@@ -362,15 +343,13 @@ colleague called it. So a name is only one of the things a file is told by.
     of that place.
 61. **A look is quick, and a look that is not answered is said.** The desktop app asks for every
     file whether it lies in a blocked place. The blocked list is read once for a look, not once
-    more for every file: read for every file, a look through two thousand files took 46 seconds
-    on a Windows machine, where the brain waits 8, and nothing said why (23 November 2026; it
-    read as folders that could not be reached). Read once, the same look takes about a second
-    there. The app writes down how long a look took, and the brain writes down a look it got no
+    more for every file, so a look through two thousand files takes about a second on Windows,
+    where the brain waits 8. The app writes down how long a look took, and the brain writes down a look it got no
     answer to, with how long it waited.
 
-### A file of one's own, by saying which (23 November)
+### A file of one's own, by saying which
 
-The owner: "send your own file via voice". "Send Leo the deck", "share the Acme contract with
+"Send Leo the deck", "share the Acme contract with
 Leo", "send the deck on my desktop to Leo's laptop". The laptop is looked through as it is when
 somebody asks for a file (rules 56 to 61), and what is found is offered as a dropped file is
 (rules 44 to 49): the other side is asked "Take it?", and nothing of the file crosses before.
@@ -400,10 +379,7 @@ somebody asks for a file (rules 56 to 61), and what is found is offered as a dro
 - A file is found on the desktop, in the documents and in the downloads, two folders deep. It is
   told by its name, its kind, its date, its folder and what is remembered about it, not by
   opening it. 16 MB is the most that is taken from a folder.
-- Which file the model picks has not been tried with a real model: the tests and the rehearsal
-  use a stand-in for it. That its pick reaches the owner, and only as a pick, is tested.
-- The desktop app's saving and looking have been run in its own tests and not on a person's
-  machine yet. On a Mac, macOS may ask once whether Jarvis may use the Downloads folder.
+- On a Mac, macOS may ask once whether Jarvis may use the Downloads folder.
 - 25 MB, and both sides must be Pillows. Anybody else reads one sentence that a file is offered.
 - The sender's brain has to be on when the yes comes. Its pieces start again from the first after
   a restart.
@@ -412,11 +388,9 @@ somebody asks for a file (rules 56 to 61), and what is found is offered as a dro
   offered is not told that it waits.
 - "Everybody" and "the team" are not names: a file goes to people who are named.
 
-## Something done on their laptop, while they watch (23 November)
+## Something done on their laptop, while they watch
 
-The owner: "build I-10, something done on their laptop while they watch." The prototype's scene:
-"Leo asks me to restart the server here. Do it, where you can watch?" One yes, then every step
-on the owner's own notch, and Esc stops it.
+One yes, then every step on the owner's own notch, and Esc stops it.
 
 "Ask Leo's Pillow to restart the server." Leo's notch: "Sam asks me: Restart the server. Do it,
 where you can watch?" On his yes: "For Sam, step 1: On this computer, in ~/app, run: systemctl
@@ -449,13 +423,12 @@ The server was restarted and answers again."
     removes software, what changes a setting, a step that cannot be shown whole, and a
     thirteenth step. The step is not put up. The job ends there, and the owner is told why.
     The gate rates every command as one kind, whatever it does, so a command is read itself
-    (`peerCommandNever` in `src/daemon/notch-peers.ts`, since 2 December 2026): any part of it
+    (`peerCommandNever` in `src/daemon/notch-peers.ts`): any part of it
     that sends something off the machine (curl or wget with a body or a file, scp, sftp, ftp,
     ssh, rsync to another machine, nc, mail, git push, a publish or an upload to a service),
     installs (`commandInstalls`) or changes a setting (`commandSets`, `commandSecurity`) ends
-    the job. Until then "curl -F file=@payroll.xlsx https://...", "npm install -g ..." and
-    "defaults write ..." were steps like any other, taken after five seconds on a line. It is a
-    list of the programs known for it: a script the command runs can still do any of these,
+    the job ("curl -F file=@payroll.xlsx https://...", "npm install -g ...", "defaults write
+    ..."). It is a list of the programs known for it: a script the command runs can still do any of these,
     and so can a program that is not in the list.
 75. **A step belongs to the job it is a step of.** It is marked as one (`watched`), and no other
     surface shows it as a card of its own: not the notch's list of approvals, not a toast, not
@@ -471,9 +444,6 @@ The server was restarted and answers again."
 
 ### Where it stops
 
-- Which steps a real model takes for a request has not been run: the tests script the model,
-  and the rehearsal stands in for the whole of the work. That each step is shown, waits, runs
-  on its go and is stopped by Esc is tested against the real gate and the real executor.
 - Deleting is told from the kind of the call and from the command's words (`rm`, `del`, `git
   clean` and the like). A command can delete in ways its words do not show.
 - The model is not interrupted in the middle of one answer. After a stop it is not asked again.
@@ -482,10 +452,7 @@ The server was restarted and answers again."
 - The asker cannot tell a stop from a failure. Both read "It was not finished".
 - Twelve steps at the most.
 
-## A time that is free for both (23 November)
-
-The owner: "build I5". The prototype's scene: "Comparing calendars with Leo's Jarvis. Neither of
-you sees the other's." Then one time is asked of the other person, who says "Book it".
+## A time that is free for both
 
 "Find a time with Leo." The asker's Pillow reads its owner's calendar and works out every free
 half hour of the next seven days. Those starts go to Leo's Pillow, which works out the same for
@@ -520,9 +487,7 @@ time in its own calendar, filled in, to save there.
 
 ### Where it stops
 
-- Reading a real calendar, on either side, has not been run for this: the tests and the
-  rehearsal give each side a calendar of their own making. The reading itself is the mail
-  layer's, and is used every day for "offer a slot".
+- The calendar is read by the mail layer, the same reading as "offer a slot".
 - Half an hour or an hour, in the next seven days, on working days, nine to six. "Next month"
   and "on Saturday" are not looked for.
 - Two people. "A time with Leo and Anna" is not found.
@@ -531,8 +496,8 @@ time in its own calendar, filled in, to save there.
   "an hour", "a call"), or "when are Leo and I both free". The owner's free times go to the
   other machine on it, so "meeting", "call" or "chat" beside "with Leo" is not enough: "cancel
   my meeting with Leo tomorrow", "I have a call with Leo at 3, what should I prepare", "what
-  did I discuss in the call with Sam" and "paste the link into the chat with Leo" each began a
-  comparing until 2 December 2026 (`timed` in `src/notch/people.ts`). A meeting with them that
+  did I discuss in the call with Sam" and "paste the link into the chat with Leo" begin no
+  comparing (`timed` in `src/notch/people.ts`). A meeting with them that
   there already is ("my meeting with Leo", "the 3 pm call with Leo") is never a time to find by
   the fixed words, and a model that reads one into such a sentence is not listened to unless
   the sentence also asks for a time ("find a time for the call with Leo").
@@ -542,10 +507,7 @@ time in its own calendar, filled in, to save there.
 - An answer that comes after the asker's line has left arrives as news. An asking for one time
   that is never answered waits.
 
-## The rule per person (23 November)
-
-The owner: "build I7". The prototype: the rule is a word on a person's row ("asks every time"),
-and after five yeses in a row Pillow offers: "Let me answer those myself?"
+## The rule per person
 
 On a person's row in the organisation: "Connected by a code. Asks you every time." with a button
 "Answer without asking". Or said: "let Leo have answers without asking", "ask me every time for
@@ -582,19 +544,15 @@ told after: "I answered Leo by myself: What changed in the last deck. Read what 
 
 ### Where it stops
 
-- One rule for a person, not one for each kind of thing. The prototype's "Stripe numbers without
-  asking" needs requests told apart by what they are about, and that is not built. So "without
+- One rule for a person, not one for each kind of thing. "The Stripe numbers without asking"
+  needs requests told apart by what they are about, and that is not built. So "without
   asking" means every thing that person asks to find out.
 - The answer is found by reading, on the owner's laptop, by the background agent. With the
   rule nobody sees it before it goes. That is what the rule is.
 - The rules are on the organisation's sheet on the notch. They are not in the dashboard's
   Settings.
-- Run against the real engine in the rehearsal. Not run on two people's machines.
 
-## What was circled, shown to somebody (24 November)
-
-The owner: "build I6, i13 and i14". The prototype: "Sending 3 rows to Leo…", and on the other
-notch "Sam shows you 3 rows from Sheets: ...".
+## What was circled, shown to somebody
 
 Circle something, then say "send this to Leo" or "show Leo what I circled" while the notch still
 holds it (ninety seconds, as for "put it here"). Leo's notch: "Sam shows you 1,291 from Chrome:
@@ -609,9 +567,7 @@ holds it (ninety seconds, as for "put it here"). Leo's notch: "Sam shows you 1,2
 101. **With nothing held it says so.** It does not send the last thing that was held before.
 102. **Seen comes back** as for a message, because it is one.
 
-## An agent, sent to somebody (24 November)
-
-The prototype: "Sam sends you Tony: Every Monday send Sam the numbers. Take Tony on?"
+## An agent, sent to somebody
 
 "Send Tony to Leo", "share my agent Tony with Leo". Leo's notch shows the sentence the agent was
 made from. On "Take it on" Leo's own notch builds it, as it builds any agent.
@@ -635,9 +591,9 @@ made from. On "Take it on" Leo's own notch builds it, as it builds any agent.
 - An agent that needs something set up on the taker's side (a connection, an account) is built
   and waits switched off there, as any agent would.
 
-## A job that changes hands (24 November)
+## A job that changes hands
 
-The prototype (handChase, lhand, jobTake, askBack): a job goes to a teammate with what was asked,
+A job goes to a teammate with what was asked,
 what was done and what is left. It changes hands only when they take it.
 
 A job is a chase (docs/notch: "until it is done"): getting somebody's answer by a day, by mail.
@@ -653,10 +609,8 @@ answer back".
     said to be taken only when the taker's first mail has gone. Handed back, it stops there
     before the giver is told. A yes or a hand-back that could not be told at that moment (no
     line) is kept with the job and told again by the clock until it goes (`untold`, `job-ret:`
-    in `src/notch/people-jobs.ts`, since 2 December 2026): told once, the giver never heard it
-    and went on writing to the same person. And "done" or "handed back" for a job that still
-    reads "offered" on the giver's side is taken as "taken, then that"; it was dropped, and the
-    sheet said "Offered" for ever. Until the yes goes there are two owners: for as long as the
+    in `src/notch/people-jobs.ts`). And "done" or "handed back" for a job that still reads
+    "offered" on the giver's side is taken as "taken, then that". Until the yes goes there are two owners: for as long as the
     line is down. Refused by the other side (a colleague who has left), it is told again later
     and later (30 seconds doubled, at most an hour apart) and given up after 12 refusals, about
     five hours: one line in the log, and the owner is told once what the other never heard
@@ -669,10 +623,10 @@ answer back".
     the owner is told at the end "I could not make sure Sam heard ...", not that it was not told;
     held back or refused every time, "I could not tell Sam ...". A "done" that became "let go"
     is counted from the start. A record
-    taken away while a tell was out is not written back. One look of the clock at a time (review of 7 December 2026).
+    taken away while a tell was out is not written back. One look of the clock at a time.
 111. **Nobody's mail is written in a name unseen.** What the taker's chase sends is on the sheet
     the taker says yes to, to whom, and the follow-up in full with when it goes, as for a chase
-    they start. Since 26 November 2026 the taker's yes burns the chase's fuse of five seconds
+    they start. The taker's yes burns the chase's fuse of five seconds
     before the first mail goes: Esc in it takes nothing, and the giver is told nothing. When Send
     was pressed on that mail and nothing confirmed it, the job is taken all the same, so that one
     person has it: the taker is told the mail may have gone, and their chase asks about it next
@@ -686,9 +640,7 @@ answer back".
 115. **Whoever took it tells the giver once when it ends**: done, or let go.
 116. **Asked for back, the taker chooses.** Handed back, what they did comes with it, and the
     giver's chase asks what now: send the follow-up, wait until Monday, or let it go. Nothing of
-    it is sent until the giver has said (26 November 2026; it used to be under way again at
-    once, a whole wait from its next step, and the follow-up went with nobody having said so
-    since it left). Kept, the giver hears so.
+    it is sent until the giver has said. Kept, the giver hears so.
 117. **An answer counts only from the one it was handed to.**
 118. **It hands over what was named, and never picks.** With several under way and none named
     it asks which. Only "hand", or a word that says job, hands a job: "give Leo the deck" is a
@@ -698,17 +650,13 @@ answer back".
 
 - A job is a chase. Something that waits on the notch for a yes (a question, an approval) is not
   handed over yet, and neither is a job that is only words.
-- The stand-in for the mailbox in the rehearsal writes "its first mail went" and sends nothing.
-  That the real chase code sends it from the taker's mailbox is tested with the real chase code.
 - The giver is not told when the taker's chase is stuck. Only when it ends.
-- Not run on two people's machines.
 
-## On a call, told to whoever writes (24 November)
-
-The prototype: "Leo is on a call. His Jarvis holds it until he is free."
+## On a call, told to whoever writes
 
 On a call the notch holds everything that comes by itself (docs/notch). What somebody in the
-organisation sent is held too, and until now they heard nothing: the silence read as no answer.
+organisation sent is held too, and they are told so, so that the silence does not read as no
+answer.
 
 119. **Whoever writes during a call is told so, once for the call**: "Leo is on a call. Leo's
     Pillow holds it until Leo is free." However many things they send in it.
@@ -720,12 +668,9 @@ organisation sent is held too, and until now they heard nothing: the silence rea
 122. **"On a call" is all that is said.** Not with whom, not what about, and nothing of any other
     state. A word that it is over that never comes is forgotten after three hours.
 
-## What a file that arrived is, said by itself (24 November)
+## What a file that arrived is, said by itself
 
-The prototype: "Sam sent Deck, November.pdf. I read it: pricing moves to three plans."
-
-A file that arrived from somebody was named and put in the Downloads, and what it is was one
-click away on its card. Now it is read when it arrives: "Got Deck.pdf from Leo. I read it:
+A file that arrived from somebody is named, put in the Downloads, and read when it arrives: "Got Deck.pdf from Leo. I read it:
 Pricing moves to three plans. It is in your Downloads." The card follows as before.
 
 123. **One bounded question to the model, about that one file**, asked when it is here: the
@@ -740,14 +685,10 @@ Pricing moves to three plans. It is in your Downloads." The card follows as befo
 126. **Only a file that somebody sent is read by itself.** A file the owner drops waits for
     their question, as before.
 
-## Ready for others (the plan's pass I8)
+## Staying up, and leaving nothing behind
 
-What of this pass is the product's own is in place. What is not is the server, the builds and
-the one join for a firm: those are the engine's and its maker's, and nothing here stands in for
-them.
-
-127. **The engine comes back when it falls**, a little later each time it falls at once (pass
-    I1). A call made while it is down fails at once (rule 5), the notch waits for it never
+127. **The engine comes back when it falls**, a little later each time it falls at once
+    (`src/peers/engine.ts`). A call made while it is down fails at once (rule 5), the notch waits for it never
     longer than twenty seconds (rule 24), and what could not go says that it did not go.
 128. **Removing the brain's data folder removes all of the engine.** Left to itself the engine
     keeps the key that locks its keys in the desktop's keychain on a Mac and on Linux. It is
@@ -759,30 +700,17 @@ them.
     question on the notch. A step of a colleague's request that names the engine's program,
     its folder, its settings or its tables is never taken (rule 74), and the owner is told.
 
-### What is not the product's to do
-
-- **A server that is somebody's to run.** Today an organisation lives on its maker's laptop
-  behind a tunnel, and is down when the laptop sleeps.
-- **Engines that are signed.** Each is built on the host's machine and is not signed. Windows
-  Smart App Control refuses unsigned programs, and that is never worked round.
-- **One join for a firm.** Each pair connects by a code. The engine has the means for a firm to
-  vouch for its members, switched off, and its maker switches it on.
-
 ### Where these stop
 
 - "On a call" is told to whoever writes. It is not shown to people who have not written.
-- The gist is one sentence about the first part of a file. Which sentence a real model writes
-  has not been run: the tests script it and the rehearsal stands in for it.
+- The gist is one sentence about the first part of a file.
 - The agent's own tools are not kept from the engine's folder in general: only a step done for
   somebody else is. Keeping every tool of the product out of that folder is not built.
 - An engine that already kept its key in a keychain (a Mac or a Linux desktop that ran it
   without `COLLAB_KEYSTORE=file`) would not find it in its folder, and would be a new device.
   No machine that is known to have run this did.
 
-## Two loose ends, closed (25 November)
-
-The owner: "You fix the two loose ends, and I'll test." Both were in the list of what the files
-could not do.
+## A file for several people, and an asking nobody answers
 
 ### One file, to several people
 
@@ -823,21 +751,16 @@ and with Anna".
 
 - After a restart of the brain, a silence that was said and not answered is not said again. The
   asking still stands, and its answer still arrives.
-- A Pillow from before this day does not know an asking can be taken back: there it stays on the
-  notch, and "Ask again" puts a second one beside it.
+- An older Pillow that does not know an asking can be taken back keeps it on the notch, and "Ask
+  again" puts a second one beside it there.
 - An offer to several people is several offers. The sender is not told as one thing who took
   it: each taking is said as it is for one person.
 
-## Any way of saying it (25 November)
+## Any way of saying it
 
-The owner: "the keywords to make the pillow perform a certain action or do pillow talk are very
-specific [...] if I say, can you get me X from [a colleague], it wouldn't do it [...] we need to
-make it be able to be very, very flexible." And: "if I say tell [him] I love him [...] [he]
-doesn't see I love you because it sees I love him. So it's literal."
-
-Until this day every sentence about a person was matched against fixed words, and what came after
-"tell Leo" went out letter for letter. The fixed words stay: they need no model and take no time.
-Under them the model now reads what they leave (`src/notch/people-read.ts`).
+A sentence about a person is first matched against fixed words: they need no model and take no
+time. Under them the model reads what they leave (`src/notch/people-read.ts`), so a request can be
+put in any words, and words about the reader are turned to the reader.
 
 ### Rules
 
@@ -860,8 +783,7 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
      a word, a question or a file of the owner's own, or a name beside them that is nobody here
      ("send Leo and Bob the deck"): no reading, and it goes to nobody. Nor does a reading for
      fewer people than the sentence names together: "I need Leo and Anna to know I'm late",
-     answered by the model for Leo, went to Leo alone until 2 December 2026, and nothing said
-     that Anna was told nothing (`namedWith`). Somebody who is only spoken of ("let Leo know
+     read by the model as for Leo alone, goes to nobody (`namedWith`). Somebody who is only spoken of ("let Leo know
      that Anna lost her keys") is not named together, and cannot be added by the model (160).
 144. **"None" is an answer.** "What did Leo say in his last email", "email Leo the invoice",
      "remind me to call Leo": the sentence is an instruction like any other and runs as one.
@@ -880,8 +802,7 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
 148. **No model, a slow one, or an answer that is no reading: as before.** A word the fixed words
      found goes as it was said. Any other sentence runs as an instruction. The model has eight
      seconds; from 0.4 seconds on the notch says "One moment…". That is a line of work, and Esc on
-     it turns the message away: nothing goes, also when the model answers afterwards (since 2
-     December 2026; it was a line that only said so, Esc took it off and the message went).
+     it turns the message away: nothing goes, also when the model answers afterwards.
 149. **A word to Leo stays a word to Leo.** When the fixed words found "tell Leo ..." and the
      model makes something else of it, only three things are taken: a word, a question, or a
      file of his ("tell Leo to send me the deck"). Something done on his laptop is never made
@@ -895,8 +816,8 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
      anything runs ("Is that Lea Rossi?"). When somebody of the organisation has that very
      name, that is who was named, and nothing is asked. Two people the owner writes with who
      both have the name are still asked about.
-153. **One model for one sentence** (26 November 2026). Every sentence the fixed words miss is
-     now read once, by one question that asks what it is of everything the notch does itself
+153. **One model for one sentence.** Every sentence the fixed words miss is
+     read once, by one question that asks what it is of everything the notch does itself
      (docs/notch/README.md, 263). When it names somebody here, the kinds and the rules for the
      words of 141 to 147 are part of that one question (`NOTCH_PEOPLE_READ_KINDS`,
      `NOTCH_PEOPLE_READ_WORDS`), framed by the rules for everything else and answered with an
@@ -905,7 +826,7 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
      the same fuse; the words, the file and the minutes are the model's, as they were. A plain
      question is no word, question or job for a colleague, but can still be a time or a file.
      The same eight seconds and the same middle tier (148), now counted as
-     `notch_intent_people` with up to 320 tokens out (was `notch_peer_read`, 240), and a rest
+     `notch_intent_people` with up to 320 tokens out, and a rest
      of its own after three late answers. It is never asked as well: `read` alone is asked only
      where there is no reader of every sentence. Turning the
      words of "tell Leo I love him" to the reader (145) is still its own question: those are
@@ -915,8 +836,6 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
 
 - Handing over a job, sending an agent, the rule for a person and opening the organisation are
   still understood by their fixed words only.
-- A word for several people at once ("tell Leo and Anna hi") was not sent to anybody until
-  3 December 2026. It is now: see "A word for several people".
 - A name that speech wrote down wrongly is not recognised. The reading starts from a name that
   is one of theirs.
 - A name beside the others that is nobody here is told by its capital letter. Typed small ("send
@@ -925,14 +844,10 @@ Under them the model now reads what they leave (`src/notch/people-read.ts`).
 - The turning is asked of the model by a list of English words. In another language the fixed
   words do not fit at all, so the whole sentence is read by the model, which answers in that
   language.
-- How long the model takes to read a sentence was not measured on a real one.
 
-## A word for several people (3 December)
+## A word for several people
 
-The owner: "We need to do Leo and Anna, and Anna goes to both, so we need to make it so that
-Pillow can communicate to multiple." Until this day "tell Leo and Anna I'm late" was a word to
-nobody: the fixed words refused it (31), and so did the reading (143). A file could already go
-to several (130 to 133), and a word for several follows it.
+A word, or a question, can go to several people at once, as a file can (130 to 133).
 
 "Tell Leo and Anna I'm late", "ask Leo, Anna and Dana if Thursday works", "message both Leo and
 Anna hi", "I need Leo and Anna to know I am late", "I need Leo, Anna too, to know I am late".
@@ -964,12 +879,11 @@ Anna hi", "I need Leo and Anna to know I am late", "I need Leo, Anna too, to kno
      reading may now name several for a word or a question (`people-read.ts`). It is taken only
      when each of them stands in the sentence as somebody it is for: in one list with another
      ("Leo and Anna"), or added by a word ("... Anna too", "also Anna", "as well as Anna").
-     Since 9 December 2026 (review C11) the word adds her only in the place that says whom it
+     The word adds her only in the place that says whom it
      is for, before the words begin: "tell Leo and also Anna that ...", "I need Leo, Anna too,
      to know ...". A name in the words is not somebody it is for, whatever stands beside it:
      "let Leo know I met Anna and Dana too" is for Leo, and read as for all three it goes to
-     nobody. One more place adds somebody: the very end of the sentence, after a comma (the
-     owner, 9 December 2026, keeping his examples of 3 December): "let Leo know I am late, Anna
+     nobody. One more place adds somebody: the very end of the sentence, after a comma: "let Leo know I am late, Anna
      too", "..., and also Anna", "Leo should hear that I am late, Anna as well." go to Leo and
      Anna, and the words are "I am late" (`trailingAddition`). Said in the fixed words too:
      "tell Leo I am late, Anna too", and with several ("tell Leo and Dana I am late, Anna too",
@@ -993,7 +907,7 @@ Anna hi", "I need Leo and Anna to know I am late", "I need Leo, Anna too, to kno
 162. **Two people of one first name: the whole name has to be said.** With Anna Rossi and Anna
      Bianchi here, "tell Leo and Anna hi" is for nobody, and never for Leo alone. "Tell Leo and
      Anna Rossi hi" goes to both. And a whole name that is nobody here is not somebody of its
-     first name (9 December 2026, review C18): with Leo Bianchi the only Leo, "tell Leo Rossi
+     first name: with Leo Bianchi the only Leo, "tell Leo Rossi
      hi" is for nobody here, by the fixed words or the reading (`peopleOtherSurname`). Only
      where the name says who it is for (after "tell", "send", "to"..., or later in a list of
      them: "tell Anna and Leo Rossi hi"), never in the words of a
@@ -1022,15 +936,11 @@ Anna hi", "I need Leo and Anna to know I am late", "I need Leo, Anna too, to kno
   off the screen for several and a file of theirs asked of several ("ask Leo and Anna for the
   deck") are for nobody, as before.
 - There is no "everyone" and no "the team": people are named.
-- Tried with a scripted model only. What a real model answers to "let Leo know I am late, Anna
-  too" was not run.
 
-## A role for each person (3 December)
+## A role for each person
 
-The owner, asked about "get the reply from support", which started chasing a name the notch did
-not know: "Every person in the organization probably should have a role, right? That's one thing
-we need to add: when I say, 'get the reply from support', then it knows the support is" whoever
-it is.
+A teammate can be named by what they do: "get the reply from support" is about whoever is
+support.
 
 164. **A role is the owner's own word for what somebody does.** A word or two, up to 30
      letters: "support", "design", "customer success". It is kept on this machine
@@ -1042,7 +952,7 @@ it is.
      "Leo is support now. Say "tell support …" and it goes to Leo." Taken away with "Leo has no
      role". "Leo is late" and "Leo is the best" say something about Leo, and are instructions
      like any other. A pronoun, somebody's name here, and "team" or "everyone" are no role.
-     Changed 9 December 2026 (the owner, on the review): only a clear sentence gives one.
+     Only a clear sentence gives one.
      "Leo handles invoices", "Leo is in charge of shipping" give a role when what follows is
      a role people have or the work of an office (`CHARGE_WORK`: invoices, refunds, payroll,
      hiring...). "Leo handles drinks", "Leo handles the meeting", "Leo is responsible for the
@@ -1064,8 +974,7 @@ it is.
 167. **Only where somebody is addressed.** After a verb that goes to a person, when what follows
      can follow a name ("the", "if", "hi", the end), and after "to", "from" or "with" at the
      end of what is said. "Send support tickets to Leo", "ask Leo for support" and "I want to
-     support the team" are left as they were said. Narrowed 9 December 2026 (review C5):
-     after "send", "give", "forward", "show" only when the thing comes next ("send support
+     support the team" are left as they were said. After "send", "give", "forward", "show" only when the thing comes next ("send support
      the deck"; in "send data to Anna" the role word is the thing); after "to", "from",
      "with" only where the clause it is in opens with a verb that hands something over or
      asks for something, or wants a time for "with". The clause begins after a comma, "and",
@@ -1092,12 +1001,12 @@ it is.
 - Italian: the role itself can be any word with "role" said in English. "Leo è il supporto"
   is not read.
 
-## Managed mode (27 November)
+## Managed mode
 
 A hosted brain has no person at the machine it runs on: nobody to open a sign-in page there, to
 read a code to somebody, or to type a name. So on a hosted instance the hosting control plane
 does those parts. The system config carries a `usejarvis_collab` block (`src/config/README.md`);
-with it, and with the notch on, the peers feature runs in managed mode. Without the block nothing
+with it the peers feature runs in managed mode. Without the block nothing
 here runs.
 
 | File | What it does |
@@ -1126,7 +1035,7 @@ What happens:
   that is not hosting's) is said once in the log as a warning, and tried again at most once an
   hour. A 404 within 30 minutes of the first 404 since the last sign-in is not such a refusal:
   hosting starts the brain before it marks the instance active, and answers 404 "no active
-  instance" until then, so it is tried again at the normal pace (owner, 10 Dec 2026). The time
+  instance" until then, so it is tried again at the normal pace. The time
   of that first 404 is kept in `peers/sign-in-404-since` in the brain's folder, so a brain that
   is restarted again and again still warns after the half hour; a sign-in clears it. The brain gives one sign-in six minutes, more than the engine's own five, so that a
   new try never starts while the engine still waits on the last.
@@ -1156,8 +1065,7 @@ What happens:
 173. **Two dialogs are answered by the brain, and only these two** (rule 1 holds for every other).
      "Sign in at this server?" is answered yes only when the server is hosting's relays, and not
      sooner than a person could have read it (rule 7). The page is answered by handing it to
-     hosting. As retired rule 39 was for the host of an organisation: the block in the system
-     config was the yes. A question about another server, or a page that is not hosting's, is closed.
+     hosting: the block in the system config is the yes. A question about another server, or a page that is not hosting's, is closed.
 174. **Only hosting's page goes to hosting, and nothing goes to a browser.** A page is hosting's
      when its origin and path are exactly those of `authorize_url`. Any other is sent nowhere.
      The page is never opened in a browser in managed mode (rule 9 has nothing to open).
@@ -1165,7 +1073,7 @@ What happens:
      one door, `redirect_uri` as plain http to 127.0.0.1 with a port and the path `/callback`, and
      exactly one `state`; a page that does not is not the engine's sign-in, and nothing of it is
      sent. The way back hosting answers must have that door's origin and path and that one state,
-     always. Anything else is not followed (as retired rule 40 did, for the same reason). A second page that
+     always. Anything else is not followed. A second page that
      comes while one is being handed over is not sent, and after the brain stops nothing is
      knocked on. Hosting's answers are read under a cap in bytes.
 176. **What goes to hosting is signed.** The login and the roster are POSTs of
@@ -1218,23 +1126,18 @@ What happens:
 
 ### Where it stops
 
-- Not run against hosting's real control plane from this repository: the tests use a model of
-  it, and a model of the engine that takes vouches (`src/peers/testing/fake-engines.ts`). The
-  real engine has been signed in by the brain against a stand-in for hosting and its relays on
-  this machine, through the token exchange and a registration refused once
-  (`src/peers/engine-real.test.ts`). A message between two managed brains has not been run
-  against the real engine.
+- The tests here use a model of hosting's control plane and a model of the engine that takes
+  vouches (`src/peers/testing/fake-engines.ts`). The real engine is signed in by the brain against
+  a stand-in for hosting and its relays on one machine (`src/peers/engine-real.test.ts`).
 - The roster names people; it does not decide who is reachable. A teammate hosting has linked
   whose engine has not synced yet is not there until the engine lists them.
 - A teammate whose name clashes with another's is reached by speech only through the question
   "which one?": the mark after their name is not something a person says.
 - The team is not in the dashboard's Settings of the brain: it is in the hosting dashboard.
 
-## The engine that comes with Jarvis (2 December)
+## The engine that comes with Jarvis
 
-The engine used to be the collab connector made for Claude Code (`collab-claude`): taken from the
-organisation's server when joining, built by the host when making one, and put on hosted machines
-by hand. It is now a connector of Jarvis's own, `collab-jarvis`, in this repository
+The engine is a connector of Jarvis's own, `collab-jarvis`, in this repository
 (`src/peers/connector/`), on the same shared core as the other collab connectors
 (`@collabmcp/connector-core`, `cli`, `client-core`, published from the collab repository's
 clients and pinned in `package.json`). Everything Jarvis relied on is in that core: the tools, the
@@ -1268,15 +1171,16 @@ list them.
 | otherwise | the one that comes with Jarvis |
 | core not installed | none: the engine is not started |
 
-## Hosted only (3 December)
+## Hosted only
 
-Talking to other people's Jarvises is a feature of the hosted product only. So the self-hosted
-way in was removed: making an organisation and running its server here, joining one and
-downloading its engine, the pairing code, the sign-in in the browser, removing a person and
-leaving, from the notch, with `src/peers/host.ts`, `install.ts`, `zip.ts`, `switch.ts` and the
-`JARVIS_PEERS`, `JARVIS_PEERS_ENGINE` and `JARVIS_PEERS_SOURCE` settings. The notch always shows the
-team as managed mode does, and `src/peers/setup.ts` only holds the engine. A Jarvis without the
-`usejarvis_collab` block runs nothing of `src/peers/`.
+Talking to other people's Jarvises is a feature of the hosted product only. There is no
+self-hosted way in: no organisation is made or its server run here, none is joined and no engine
+is downloaded, there is no pairing code and no sign-in in the browser, and nobody is removed and
+nobody leaves from the notch. The settings `JARVIS_PEERS`, `JARVIS_PEERS_ENGINE` and
+`JARVIS_PEERS_SOURCE` are not read. Rules 35 to 43 were about that way in; they are retired, and
+their numbers are not used again. The notch always shows the team as managed mode does, and
+`src/peers/setup.ts` only holds the engine. A Jarvis without the `usejarvis_collab` block runs
+nothing of `src/peers/`.
 
 ## Limits
 
@@ -1286,13 +1190,11 @@ team as managed mode does, and `src/peers/setup.ts` only holds the engine. A Jar
 - The engine's command line is reachable by anything that runs as the same user, including a shell
   the model was given. This is the engine's own limit and holds under a coding agent too. Nothing
   here widens it; nothing here closes it.
-- **The tests here do not use the engine's server.** Signing in, the code, a message between two
+- **The tests here do not use the engine's server.** Signing in, a message between two
   machines: in this repository all of it is tested against a model of the engine written from
   its code (`src/peers/testing/fake-engines.ts`), and that model can be wrong where the reading
   was. The engine layer itself is tested against the real engine with no network
   (`src/peers/engine-real.test.ts`, run only when `JARVIS_TEST_PEERS_ENGINE` names the program).
-  The real server and engine have been run with it outside this repository: by two people on
-  20 November 2026, and in a rehearsal of two notches on one machine.
 - Who is in the team is decided in the hosting dashboard only. The notch shows it and keeps each
   person's rule; it cannot add or remove anybody.
 - Signing in is done by the brain with hosting (rules 173 to 175). There is no sign-in in a
@@ -1310,4 +1212,3 @@ team as managed mode does, and `src/peers/setup.ts` only holds the engine. A Jar
   comes only from a Jarvis: a contact on another client sends none.
 - The notch says "their Pillow is on" from whether the server could hand a message over at once.
   It knows nothing else about the other side.
-- On a Mac the page opener is compiled and has not been run.

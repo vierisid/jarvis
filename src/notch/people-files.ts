@@ -6,8 +6,7 @@
  * channel as every other word. It is cut into pieces, each piece is one
  * message, and the other Pillow puts them together again.
  *
- * The owner agreed to this on 20 November 2026, for a demo, with a cap of
- * 25 MB.
+ * A file is at most 25 MB (PEER_FILE_MAX, src/peers/notes.ts).
  *
  *   1. The sender says who it is for. An OFFER goes: the file's name, its
  *      size, and what its bytes add up to. Nothing of the file itself.
@@ -34,9 +33,8 @@
  *   - Both sides must be Pillows. Anyone else gets one sentence that says a
  *     file is offered, and cannot take it.
  *
- * ASKING FOR ONE. The owner, 22 November 2026: "i might want to retreive a
- * file in someone elses pc like we built in our poc". The prototype (v15,
- * fetchFromLapo and lfile) is the script:
+ * ASKING FOR ONE. A file on a colleague's laptop can be asked for, and its
+ * owner decides whether it goes:
  *
  *   1. "Get me the Q3 numbers from Leo's laptop." An ASKING goes: the words
  *      for the file, nothing else.
@@ -57,10 +55,7 @@
  *     that may be meant, or drops the right one on the notch, and it goes as
  *     the answer.
  *
- * WHICH FILE IS MEANT. The owner, 23 November 2026, after trying it: "it
- * only basically works if I already know what the file name is, which
- * shouldn't ... Send me the deck. It might not be called deck. It might be
- * called deck v30." Nobody who asks a colleague for the deck knows what the
+ * WHICH FILE IS MEANT. Nobody who asks a colleague for the deck knows what the
  * colleague called it. So the name is only one of the things a file is told
  * by. The desktop app names the files that fit by name and the ones that
  * were changed last and are the kind of thing people ask for, two folders

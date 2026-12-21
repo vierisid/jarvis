@@ -121,8 +121,8 @@ on SIGHUP and `POST /api/config/reload` (`reloadUsejarvisIntegrationsBlock`).
 
 ### The `usejarvis_collab` block (hosted installs only)
 
-Written by the hosting control plane. With the notch on, it turns the peers
-feature (docs/peers/README.md, "Managed mode") into managed mode:
+Written by the hosting control plane. It turns on the peers feature
+(docs/peers/README.md, "Managed mode") in managed mode:
 
 ```yaml
 usejarvis_collab:

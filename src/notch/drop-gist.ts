@@ -1,9 +1,9 @@
 /**
  * What a file that arrived is, in one sentence, said by itself.
  *
- * The prototype (v15, sendFileToLapo): "Sam sent Deck, November.pdf. I read
- * it: pricing moves to three plans." Until now a file that arrived was named
- * and put in the Downloads, and what it is was one click away on its card.
+ * "Sam sent Deck, November.pdf. I read it: pricing moves to three plans." A
+ * file that arrived is named, put in the Downloads, and said in a sentence;
+ * its card follows, as for any file.
  *
  * It is one bounded question to the model, about that one file, asked when
  * the file is here: the person took it, or asked for it. What is put to the
