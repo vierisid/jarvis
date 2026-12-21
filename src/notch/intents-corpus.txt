@@ -76,8 +76,8 @@ do the rest => read+turn
 do 3 more => read+turn
 undo => teach: Took back my last paste.
 undo that => teach: Took back my last paste.
-# Polite words around undo and pause are taken; the speaker's own wish is not asked of the notch (review of
-# 7 December 2026, C6: "I want to pause" stopped everything, "I want to undo that" took back a paste).
+# Polite words around undo and pause are taken; the speaker's own wish is not asked of the notch ("I want to pause"
+# does not stop everything, "I want to undo that" does not take back a paste).
 please revert that => teach: Took back my last paste.
 can you undo that => teach: Took back my last paste.
 can you pause => pause: Stopped everything.
@@ -87,7 +87,7 @@ I want to undo that => read+turn
 done => read+turn
 that's it => read+turn
 watch me => teach: Began watching what you show me.
-# A bare "stop" stops only what is on the notch (owner decision B13, 1 December 2026). Typed into Home nothing else
+# A bare "stop" stops only what is on the notch (README 270). Typed into Home nothing else
 # is on the notch: it says so in one line and stops nothing. It used to go to the assistant (read+turn): changed.
 stop => said: Nothing was on the notch to stop.
 stop it => said: Nothing was on the notch to stop.
@@ -95,8 +95,8 @@ stop that => said: Nothing was on the notch to stop.
 Stop. => said: Nothing was on the notch to stop.
 ok, stop => said: Nothing was on the notch to stop.
 fermati => said: Nothing was on the notch to stop.
-# More than the word: an instruction, as before. "Stop everything" is the pause, since the owner said so on
-# 3 December 2026 (README 260).
+# More than the word: an instruction, as before. "Stop everything" is the pause
+# (README 260).
 stop sending me those emails => read+turn
 stop the music => read+turn
 stop everything => pause: Stopped everything.
@@ -121,7 +121,7 @@ every night at 11 back up my notes => agents: Make an agent from a sentence.
 every day at 5.10 send me the news => agents: Make an agent from a sentence.
 every Monday send Sam the numbers => agents: Make an agent from a sentence.
 # Two times are no schedule the notch can say: never rewritten into one it can, the sentence goes to the assistant
-# as it was said. Every 2 weeks was none either until 3 December 2026: it is an agent on every so many weeks now.
+# as it was said. "Every 2 weeks" is one: an agent on every so many weeks (README 276).
 every monday at 9am and friday at 4pm send the report => read+turn
 every hour check my inbox => read+turn
 daily standup notes should go to the team => read+turn
@@ -137,8 +137,8 @@ tell me when the build answers => read+turn
 get Sam's answer on the contract by Friday => standing: Chase one person for an answer.
 get me the answer to question five => read+turn
 chase Leo until he answers => standing: Chase one person for an answer.
-# Not marked, not decided: "support" is taken as somebody to chase. The chase shows its own line first, so nothing
-# goes out, and whether a name the notch does not know may be chased is not settled.
+# Current behaviour: "support" is taken as somebody to chase (a role names its person, rule 275 of
+# docs/notch/README.md). The chase shows its own line first, so nothing goes out before a yes.
 get the reply from support => standing: Chase one person for an answer.
 email Sam the numbers => read+turn
 reply to Anna that Friday works => read+turn
@@ -171,7 +171,7 @@ pillow, watch me => teach: Began watching what you show me.
 pillow, tell me when Sam replies => standing: Keep an eye on mail from one person.
 pillow, every Monday send Sam the numbers => agents: Make an agent from a sentence.
 hey pillow, what can you do => canDo: Show what the notch can do.
-# Roles (the owner, 9 December 2026): only a clear sentence gives one, and where somebody is is never one.
+# Roles: only a clear sentence gives one, and where somebody is is never one.
 Leo is in the office => read+turn
 Anna is on reception => read+turn
 Leo is the admin today => read+turn
@@ -199,8 +199,8 @@ what do you know about Sam => memory: Show what is remembered.
 what do you remember => memory: Show what is remembered.
 remember that Leo likes tea => remember: Leo likes tea
 remember to call Anna => read+turn
-# A fact is more than one word, and "that file I sent you" points at a thing: neither is kept (review of 7 December
-# 2026, C7: they kept "down" and "file I sent you"). "dont" with no apostrophe is "don't".
+# A fact is more than one word, and "that file I sent you" points at a thing: neither is kept
+# ("down" and "file I sent you" are no facts). "dont" with no apostrophe is "don't".
 note that down => read+turn
 remember that file I sent you => read+turn
 dont forget that Leo likes tea => remember: Leo likes tea
@@ -244,7 +244,7 @@ what did Sam say about the contract => read+turn
 who is keeping an eye on Sam => read+turn
 tell me when Eve replies to Sam => read+turn
 ogni due settimane manda i numeri a Sam => read+turn
-# The control word is its fixed words and nothing else: "ferma tutto" is one of them since 3 December 2026, with
+# The control word is its fixed words and nothing else: "ferma tutto" is one of them, with
 # "adesso" let in after it, and no reading by the model stops everything.
 ferma tutto adesso => pause: Stopped everything.
 what is the capital of France => read+turn
@@ -259,7 +259,7 @@ ogni mattina alle 6 mandami il meteo => read+agents: Make an agent from a senten
 # ---------------------------------------------------------------------------------------------------------------
 # A job was taught once, some time ago. "Do it", "continue", "go on" still mean that job when they are the whole
 # sentence, and then it is asked about first ("Do <the job> again?"): nothing of it is fresh and its window is
-# not in front (owner decision 5). With any word that is not about the job, the sentence is an instruction.
+# not in front. With any word that is not about the job, the sentence is an instruction.
 # ---------------------------------------------------------------------------------------------------------------
 @ route job
 do it => teach: Did the job again. (a line first)
@@ -282,8 +282,8 @@ finish it => teach: Did the job again. (a line first)
 finish it by Friday => read+turn
 run it => teach: Did the job again. (a line first)
 run the same report as last week => read+turn
-# "repeat that" is the notch's last answer said again, job or no job (the owner, 3 December 2026). "Do it again" is the job.
-# It is still the job, and like every way of asking for the job it now shows the line first (owner decision 5).
+# "repeat that" is the notch's last answer said again, job or no job (README 272). "Do it again" is the job.
+# It is still the job, and like every way of asking for the job it now shows the line first.
 repeat that => said: Said the last answer again.
 repeat that please, I did not hear => said: Said the last answer again.
 take over => teach: Did the job again. (a line first)
@@ -302,7 +302,7 @@ run it on nine rows => teach: Did the job again. (a line first)
 do it for the next 4 rows please => teach: Did the job again. (a line first)
 do it yourself => read+turn
 
-# The same job, and its window is the one in front: it is done at once (owner decision 5).
+# The same job, and its window is the one in front: it is done at once.
 @ route job front
 do it => teach: Did the job again. (acts at once)
 # Read by the model, it is the same intent, but a model's pick never acts at once: the line is asked first,
@@ -361,7 +361,7 @@ ok => turn
 # "settings" and "tell Anna instead" were not marked: the design gave the rule (a reply skips every intent that
 # is not open in a reply) and did not say which intents are. Now "pause" and "undo" are, and nothing else.
 # "settings" may be the answer to what was asked ("which one, settings or profile?"), and "tell Anna instead" is
-# the answer, not a word to Anna. The owner is to confirm this list.
+# the answer, not a word to Anna. This is the current list.
 undo => teach: Took back my last paste.
 done => turn
 settings => turn
@@ -392,8 +392,8 @@ settings => turn
 undo => teach: Took back my last paste.
 watch me => turn
 paste => turn
-# Only the plain words of undo are the notch's in a reply: the rest is the answer, written for the assistant (review of
-# 7 December 2026, C6). Pause is the control word, asked of the notch however politely; not the speaker's own wish.
+# Only the plain words of undo are the notch's in a reply: the rest is the answer, written for the assistant (README
+# 260). Pause is the control word, asked of the notch however politely; not the speaker's own wish.
 undo that => teach: Took back my last paste.
 undo please => teach: Took back my last paste.
 please revert that => turn
@@ -425,17 +425,17 @@ do it => read+turn
 
 # ---------------------------------------------------------------------------------------------------------------
 # A draft of a reply to Leo is open, and the talk keys take it off the notch: what is said is what the reply is to
-# say, but for the notch's own commands, what it opens, "open ..." and questions, which come first (owner decision
-# B14, 1 December 2026). A word for somebody the reply is to ("tell Leo ...") is still the reply's.
+# say, but for the notch's own commands, what it opens, "open ..." and questions, which come first (README
+# 124). A word for somebody the reply is to ("tell Leo ...") is still the reply's.
 # ---------------------------------------------------------------------------------------------------------------
 @ route draft spoken
 decline it, we are full until January => mail: Write the reply again, as told.
-# Changed by B14: these were what the reply was to say.
+# These are not what the reply is to say.
 settings => prefs: Show the settings.
 undo => teach: Took back my last paste.
 what can you do => canDo: Show what the notch can do.
 watch me => teach: Began watching what you show me.
-# Anna is not who the reply is to: a word to Anna, under its own fuse (changed by B14).
+# Anna is not who the reply is to: a word to Anna, under its own fuse.
 tell Anna I'm late => people: Tell Anna: I'm late
 # Leo is: what the reply is to say, as before. "Him" names nobody the notch knows.
 tell Leo I'm late => mail: Write the reply again, as told.
@@ -444,35 +444,34 @@ tell him I'm late => mail: Write the reply again, as told.
 continue => mail: Write the reply again, as told.
 do it => read+turn
 what did he ask for? => read+turn
-# "Open ..." is for the assistant (changed by B14); a question was never the reply's.
+# "Open ..." is for the assistant; a question was never the reply's.
 open Slack => read+turn
 where is the export button => point(where; list and picture of the window to the model)+turn
-# Not a command of the notch's own: still what the reply is to say (owner to confirm).
+# Not a command of the notch's own: what the reply is to say (current behaviour).
 remind me at 5 => mail: Write the reply again, as told.
 # How the reply begins, not something to open; and with a draft open only the bare "undo" and "watch me" are the
-# notch's own, so these are the reply's too (owner to confirm).
+# notch's own, so these are the reply's too (current behaviour).
 open with a thank you for the deck => mail: Write the reply again, as told.
 open by saying sorry for the delay => mail: Write the reply again, as told.
 undo that => mail: Write the reply again, as told.
 please revert that => mail: Write the reply again, as told.
 I want to pause => mail: Write the reply again, as told.
 I'll show you how it works on Thursday => mail: Write the reply again, as told.
-# Not marked, not decided: the draft's own key says "send", and rule 206 of docs/notch/README.md counts "send it" and
+# Current behaviour: the draft's own key says "send", and rule 206 of docs/notch/README.md counts "send it" and
 # "do it" as a yes to the line that is up. Mail reads what is said over its own lines and takes neither (said.ts
-# leaves mail lines alone, on purpose), so both go to the assistant. Whether a mail may be sent by voice is the
-# owner's to say. A bare "yes" answers nothing by the same rule: that it then becomes a turn is not decided either.
+# leaves mail lines alone, on purpose), so both go to the assistant: a mail is not sent by voice from its draft.
+# A bare "yes" answers nothing by the same rule, and goes to the assistant as a turn.
 send it => read+turn
 yes => read+turn
 pause => pause: Stopped everything.
-# A bare "stop" does to the draft what one Esc on it does (B13). This draft is an offered reply's, so Esc on it is
+# A bare "stop" does to the draft what one Esc on it does (README 270). This draft is an offered reply's, so Esc on it is
 # a no: the reply is turned down and nothing is sent (mail/notch.ts, `mail.stop`), as over the line that offers it
 # and its line of times. On a draft opened from the list Esc closes it and keeps the reply, and so does "stop". "Stop" went to the assistant (mail leaves it alone),
 # "stop it" was what the reply was to say: both changed. What came of it is written down after (ledger, `cameOf`).
 stop => mail: Asked to turn the reply down, as Esc on its draft does.
 stop it => mail: Asked to turn the reply down, as Esc on its draft does.
 stop sending me those emails => mail: Write the reply again, as told.
-# "Day one" and "look around" open something of the notch's own: they come before the draft (B14), as they did by
-# the accident of the old order until C3 made them the reply's.
+# "Day one" and "look around" open something of the notch's own: they come before the draft (README 124).
 day one => dayOne: Start day one.
 look around => dayOne: Look around.
 
@@ -486,12 +485,12 @@ go ahead => said: Said yes to the line that was up.
 make agent => said: Said yes to the line that was up.
 not now => said: Said no to the line that was up.
 make it Friday at ten => said: Changed the line that was up: Friday at 10:00.
-# Not marked, not decided: a bare "yes" answers no line (rule 206), and today it goes to the assistant as a turn.
+# Current behaviour: a bare "yes" answers no line (rule 206), and goes to the assistant as a turn.
 yes => read+turn
 open the Friday report => read+turn
 settings => prefs: Show the settings.
 pause => pause: Stopped everything.
-# A bare "stop" turns the offer down, as one Esc does (B13). It used to go to the assistant. The row says what it
+# A bare "stop" turns the offer down, as one Esc does (README 270). The row says what it
 # was asked to do: whether the line took it is written down after, and said when it did not.
 stop => said: Asked to turn down the line that was up.
 stop that => said: Asked to turn down the line that was up.
@@ -522,7 +521,7 @@ undo it => teach: Took back my last paste.
 watch me => teach: Began watching what you show me.
 tell Anna => people: Tell Anna something.
 pause => pause: Stopped everything.
-# A bare "stop" turns the choices down, as one Esc does (B13). It used to go to the assistant.
+# A bare "stop" turns the choices down, as one Esc does (README 270).
 stop => said: Asked to turn down the line that was up.
 # Nothing else has these words here, so they pick the choice.
 continue => said: Picked "Continue" on the line that was up.
@@ -543,7 +542,7 @@ settings => dayOne: Told Pillow what they do, on day one.
 tell Anna I'm late => dayOne: Told Pillow what they do, on day one.
 # The control word stands before everything, also before what day one waits to hear.
 pause => pause: Stopped everything.
-# And so does a bare "stop" (B13): it does to day one's line what one Esc does. It used to be day one's answer.
+# And so does a bare "stop" (README 270): it does to day one's line what one Esc does.
 stop => said: Asked to turn down the line that was up.
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -556,7 +555,7 @@ remember that Leo likes tea => remember: Leo likes tea
 settings => prefs: Show the settings.
 pause => pause: Stopped everything.
 yes do it => read+turn
-# Nothing was up when the keys went down: one line says so, and nothing is stopped (B13).
+# Nothing was up when the keys went down: one line says so, and nothing is stopped (README 270).
 stop => said: Nothing was on the notch to stop.
 stop the timer => read+turn
 
@@ -599,14 +598,14 @@ dì ad Anna che sono in ritardo => read+turn
 every weekday at 9 send me the news => Monday to Friday at 9:00 | send me the news
 every morning at 6 send me the weather => day at 6:00 | send me the weather
 every night at 11 back up my notes => day at 23:00 | back up my notes
-# Decided by the owner, 30 November 2026 (B12): a bare hour from 1 to 6 is the afternoon, and the line says so beside
+# A bare hour from 1 to 6 is the afternoon, and the line says so beside
 # the lit time ('6 read as the afternoon: say "6am" for 6:00.'). "morning", "night", "am" and "pm" win; 7 to 11 and
 # a clock's writing ("06:00", "16:30") are as written.
 every day at 6 send me the weather => day at 18:00 (read as the afternoon) | send me the weather
 every day at 7 send me the weather => day at 7:00 | send me the weather
 every day at 06:00 send me the weather => day at 6:00 | send me the weather
 # The guess is made on the hour that was named, before "to" takes one off: "quarter to 1" is the afternoon as "at 1"
-# is, "quarter to 7" is the morning as "at 7" is (review of 10 December 2026, R1-2: these were 0:45 and 18:45).
+# is, "quarter to 7" is the morning as "at 7" is (not 0:45 and 18:45).
 every day at quarter to 1 send me the news => day at 12:45 (read as the afternoon) | send me the news
 every day at quarter to 7 send me the news => day at 6:45 | send me the news
 # "no agent": no schedule the notch can say, so nothing is read out of the sentence and nothing is made of it.
@@ -639,8 +638,8 @@ every evening at 7 send me a summary => day at 19:00 | send me a summary
 every day at 6 in the morning send me the weather => day at 6:00 | send me the weather
 every morning at 6pm send me the weather => no agent
 every other monday at 9 send the report => every 2 weeks, Monday at 9:00 | send the report
-# The weeks are taken from the schedule only, never from the job, and the job is kept word for word (review of
-# 7 December 2026, C1: these were every 2 weeks, with the job rewritten to "weekly").
+# The weeks are taken from the schedule only, never from the job, and the job is kept word for word
+# (not every 2 weeks, with the job rewritten to "weekly").
 every day send me the fortnightly report => day at 9:00 | send me the fortnightly report
 every Monday send Sam the biweekly numbers => Monday at 9:00 | send Sam the biweekly numbers
 every day remind me that payroll is every 2 weeks => day at 9:00 | remind me that payroll is every 2 weeks
@@ -656,7 +655,7 @@ make an agent that checks what was paid every 2 weeks => every 2 weeks, Monday a
 every other Friday send me the weekly report => every 2 weeks, Friday at 9:00 | send me the weekly report
 make an agent that texts her every other Friday => every 2 weeks, Friday at 9:00 | text her
 make an agent that sends the weekly report every 2 weeks => every 2 weeks, Monday at 9:00 | send the weekly report
-# Not when the job ends in a word that wants them after it, nor on every day (review of phase 2): weekly, word for word.
+# Not when the job ends in a word that wants them after it, nor on every day: weekly, word for word.
 every Monday send Sam the summary of every other week => Monday at 9:00 | send Sam the summary of every other week
 every day send me the report every 2 weeks => day at 9:00 | send me the report every 2 weeks
 every monday at 9, friday at 4pm send the report => no agent
@@ -707,7 +706,7 @@ friday at 10 => Friday 10:00 -
 half past 9 => - 9:30 -
 quarter to 10 => - 9:45 -
 3 pm => - 15:00 -
-# A bare "at 6" is the afternoon: decided by the owner, 30 November 2026 (B12; README, 262). Said over a line the
+# A bare "at 6" is the afternoon (README 262). Said over a line the
 # afternoon goes to seven, in a sentence to six. "morning", "night", "am" and "pm" win.
 at 6 => - 18:00 -
 at 6 in the morning => - 6:00 -
@@ -723,7 +722,7 @@ night at 11 => - 23:00 -
 every 2 weeks at 9 => - - -
 morning at 6pm => - - -
 at 7 => - 19:00 -
-# The hour that was named decides it (R1-2): these were 0:45 and 19:45.
+# The hour that was named decides it: not 0:45 and 19:45.
 quarter to 1 => - 12:45 -
 quarter to 8 => - 7:45 -
 
@@ -757,7 +756,7 @@ wed 25 => Wednesday at 9:00
 sat => Saturday at 9:00
 day at 9:00 => day at 9:00
 march => refused
-# Not days of the week: one moment, done once (the owner, 3 December 2026). The page made them every day, and then they were refused.
+# Not days of the week: one moment, done once (README 274).
 tomorrow => tomorrow at 9:00
 today => today at 9:00
 
