@@ -265,7 +265,7 @@ const DELETES: readonly RegExp[] = [
  * follows the word: forced (`--force`, `-f`, `-fu`), a delete (`--delete`,
  * `-d`, `:branch`), `--mirror`, `--prune`, or a + before the branch.
  */
-const PUSH = new RegExp(String.raw`(?:^[\s({$\`]*|(?:\/[ck]|-c|-command|\beval)\s+["']\s*)(?:(?:then|do|else)\s+)?(?:${BEFORE_THE_WORD}){0,16}(?:${FOLDER})?git(?:\.exe)?\s+(?:-{1,2}\w[\w-]*(?:=\S*)?\s+(?:[^\s-]\S*\s+)?){0,8}push(?=\s|$)`);
+const PUSH = new RegExp(String.raw`(?:^[\s({$\`]*|(?:\/[ck]|-c|-command|\beval)\s+["']\s*)(?:(?:then|do|else)\s+)?(?:${BEFORE_THE_WORD}){0,16}(?:${FOLDER})?git(?:\.exe)?\s+(?:-{1,2}\w[\w-]*(?:=\S*)?\s+(?:[^\s-]\S*\s+)?){0,8}push(?=\s|$)`, 'i');
 const THROWS_AWAY = /(?:^|\s)(?:--(?:force(?:-with-lease|-if-includes)?|delete|mirror|prune)(?=[\s="')`]|$)|-[A-Za-z]*[fd][A-Za-z]*(?=[\s"')`]|$)|["']?[+:][\w./-])/;
 
 function pushThrowsAway(command: string): boolean {
@@ -278,45 +278,104 @@ function pushThrowsAway(command: string): boolean {
 
 export function commandDeletes(command: unknown, shell: CommandShell = localShell()): boolean {
   if (typeof command !== 'string' || !command.trim()) return false;
-  // A program this cannot name: it is held to be a delete.
-  if (deletesBeyondPrograms(command)) return true;
+  // A move into nothing, or a program by a name set on the line that is a delete in its place.
+  if (readNamedPrograms(command, shell).deletes) return true;
+  // `eval` of what is expanded runs a program known only then (`readNamedPrograms`): not held to be a delete for that.
+  // What it expands is still run first, and is read as an `echo` of it would be (`eval $(rm -rf ~)` still deletes).
+  const evalFree = command.replace(EVAL_OF_EXPANSION, '$1echo ');
+  if (evalFree !== command) return commandDeletes(evalFree, shell);
   const read = readCommand(command, shell);
   // The common words that delete, read in the line without the here-documents that are only data (a RUNBOOK written to a file).
   return textDeletes(withoutData(command, read)) || readDeletes(read);
 }
 
+/** `eval` where a command starts, given anything expanded (`eval "$(ssh-agent -s)"`, `eval $x`). */
+const EVAL_OF_EXPANSION = /((?:^|[;&|\n(]|\b(?:then|do|else)\s)\s*)eval\s+(?=[^;&|\n]*[$`])/g;
+
 /**
- * Whether a line deletes in a way the reader of programs does not follow:
- * a file or a folder moved into nothing (`mv ~/Documents /dev/null`,
- * `Move-Item x $null`), a command found by a name set on the same line
- * (`a=rm; $a -rf ~`, `$c = 'ri'; & $c x`, `set c=del & %c% x`), and `eval`
- * of anything expanded (`eval $(...)`, `eval "$x"`), whose program is not
- * known. Read part by part (split where a command may start), so the time
- * grows with the line's length.
+ * What a line runs by a name set on it, read part by part (split where a
+ * command may start), so the time grows with the line's length:
+ *
+ *   - `deletes`: a file or a folder moved into nothing (`mv ~/Documents
+ *     /dev/null`, `Move-Item x $null`), or a program run by a name given a
+ *     plain value on the same line that is a delete when read in its place
+ *     (`a=rm; $a -rf ~`, `$c = 'ri'; & $c x`, `set c=del & %c% x`);
+ *   - `unknown`: a program whose name is known only when the line runs:
+ *     `eval` of anything expanded (`eval "$(ssh-agent -s)"`), or a name run
+ *     as the program that has no plain value on the line (`& $exe`,
+ *     `%EDITOR% x`, `$EDITOR x`, `a=$(which x); $a`). Not a delete: it is
+ *     asked about only after outside content (`commandProgramUnknown`).
+ *
+ * `CC=gcc; $CC main.c` and `cmd=ls; $cmd -la` are read as `gcc main.c` and
+ * `ls -la`: neither.
  */
-function deletesBeyondPrograms(command: string): boolean {
+const NAMED_RUNS_READ = 64;
+
+function readNamedPrograms(command: string, shell: CommandShell): { deletes: boolean; unknown: boolean } {
+  const found = { deletes: false, unknown: false };
   const parts = command.split(/[;&|\n(]|\b(?:then|do|else)\s/).map((part) => part.trim()).filter(Boolean);
-  if (parts.some((part) => /^(?:sudo\s+)?(?:mv|move|Move-Item|mi)(?:\.exe)?\s.*\s(?:\/dev\/null|NUL:?|\$null)\s*\)?$/i.test(part))) return true;
-  if (parts.some((part) => /^eval\s.*[$`]/.test(part))) return true;
-  // A POSIX shell runs `$a` where a command starts; PowerShell only runs `& $a` (or `. $a`); cmd runs `%a%`.
-  const posix = new Set([...command.matchAll(/(?:^|[;&|\s(])([A-Za-z_]\w*)=(?!=)/g)].map((found) => found[1]!));
-  const powershell = new Set([...command.matchAll(/\$([A-Za-z_]\w*)\s*=(?!=)/g)].map((found) => found[1]!.toLowerCase()));
-  const cmd = new Set([...command.matchAll(/\bset\s+"?([A-Za-z_]\w*)=/gi)].map((found) => found[1]!.toLowerCase()));
-  if (posix.size + powershell.size + cmd.size === 0) return false;
+  if (parts.some((part) => /^(?:sudo\s+)?(?:mv|move|Move-Item|mi)(?:\.exe)?\s.*\s(?:\/dev\/null|NUL:?|\$null)\s*\)?$/i.test(part))) found.deletes = true;
+  if (parts.some((part) => /^eval\s.*[$`]/.test(part))) found.unknown = true;
+  if (!/[$%]/.test(command)) return found;
+  // The values each name is given on the line, by the shell that reads it: a plain one, or null for one known only when it runs.
+  const values = new Map<string, (string | null)[]>();
+  const give = (key: string, value: string | null): void => { values.set(key, [...(values.get(key) ?? []), value]); };
+  for (const one of command.matchAll(/(?:^|[;&|\s(])([A-Za-z_]\w*)=(?!=)(?:"([^"]*)"|'([^']*)'|([^\s;&|)]*))/g)) {
+    const value = one[3] ?? one[2] ?? one[4] ?? '';
+    give(`posix:${one[1]}`, one[3] !== undefined || !/[$`\\]/.test(value) ? value : null);
+  }
+  for (const one of command.matchAll(/\$([A-Za-z_]\w*)\s*=(?!=)\s*(?:"([^"]*)"|'([^']*)'|([^\s;|]*))/g)) {
+    // A word with no quotes is a command whose output is kept, not a name: what it holds is not known here.
+    const value = one[3] ?? one[2];
+    give(`powershell:${one[1]!.toLowerCase()}`, value !== undefined && (one[3] !== undefined || !/[$`]/.test(value)) ? value : null);
+  }
+  for (const one of command.matchAll(/\bset\s+"?([A-Za-z_]\w*)=([^&|"\n]*)/gi)) give(`cmd:${one[1]!.toLowerCase()}`, /%/.test(one[2]!) ? null : one[2]!.trim());
+  // Past this many programs run by a name, the rest are not worked out: what they run is not known here.
+  let left = NAMED_RUNS_READ;
+  const run = (key: string, rest: string): void => {
+    left -= 1;
+    if (left < 0) { found.unknown = true; return; }
+    const given = values.get(key);
+    if (!given || given.some((value) => value === null)) { found.unknown = true; return; }
+    for (const value of given) {
+      if (!value!.trim()) { found.unknown = true; continue; }
+      if (commandDeletes(`${value} ${rest}`, shell)) found.deletes = true;
+    }
+  };
+  // What follows a program's name up to the end of its command, read from where it stands (not by cutting the line).
+  const restAt = (at: number): string => {
+    const upTo = /[^;&|\n]*/y;
+    upTo.lastIndex = at;
+    return upTo.exec(command)?.[0] ?? '';
+  };
   // `&` splits a part, so PowerShell's call operator is found as the start of the part after it: read from the line itself.
-  for (const found of command.matchAll(/(?:^|[;|\n(]|&&|\|\|)\s*(?:(&|\.)\s*)?("?\$\{?([A-Za-z_]\w*)\}?"?|%([A-Za-z_]\w*)%)(?=\s|$|[;&|)])/g)) {
-    const [, call, , variable, percent] = found;
-    if (variable !== undefined && !call && posix.has(variable)) return true;
-    if (variable !== undefined && call && powershell.has(variable.toLowerCase())) return true;
-    if (percent !== undefined && cmd.has(percent.toLowerCase())) return true;
+  // (Not where the name is given its value, `$p = ...`; and a name given its value as PowerShell gives it is only shown
+  // where it stands alone, `$p | Select-Object Name`, not run.)
+  for (const one of command.matchAll(/(?:^|[;|\n(]|&&|\|\|)\s*(?:(&|\.)\s*)?(?:"?\$\{?([A-Za-z_]\w*)\}?"?|%([A-Za-z_]\w*)%)(?=\s|$|[;&|)])(?!\s*=)/g)) {
+    const [whole, call, variable, percent] = one;
+    const rest = restAt(one.index! + whole.length);
+    if (variable !== undefined) {
+      if (call) run(`powershell:${variable.toLowerCase()}`, rest);
+      else if (values.has(`posix:${variable}`) || !values.has(`powershell:${variable.toLowerCase()}`)) run(`posix:${variable}`, rest);
+    } else if (percent !== undefined) run(`cmd:${percent.toLowerCase()}`, rest);
   }
-  // cmd's `&` between commands: `set c=del & %c% x`.
-  for (const found of command.matchAll(/&\s*(?:(&|\.)\s+)?(?:\$([A-Za-z_]\w*)|%([A-Za-z_]\w*)%)(?=\s|$)/g)) {
-    const [, , variable, percent] = found;
-    if (variable !== undefined && powershell.has(variable.toLowerCase())) return true;
-    if (percent !== undefined && cmd.has(percent.toLowerCase())) return true;
+  // cmd's `&` between commands (`set c=del & %c% x`), and PowerShell's call operator after it.
+  for (const one of command.matchAll(/(?:^|[^&])&\s*(?:(&|\.)\s+)?(?:\$([A-Za-z_]\w*)|%([A-Za-z_]\w*)%)(?=\s|$)/g)) {
+    const [whole, , variable, percent] = one;
+    const rest = restAt(one.index! + whole.length);
+    if (variable !== undefined) run(`powershell:${variable.toLowerCase()}`, rest);
+    else if (percent !== undefined) run(`cmd:${percent.toLowerCase()}`, rest);
   }
-  return false;
+  return found;
+}
+
+/**
+ * Whether a command runs a program whose name is known only when it runs
+ * (`readNamedPrograms`): asked about after outside content, as a line that
+ * cannot be read is.
+ */
+export function commandProgramUnknown(command: unknown, shell: CommandShell = localShell()): boolean {
+  return typeof command === 'string' && command.trim() !== '' && readNamedPrograms(command, shell).unknown;
 }
 
 /**
@@ -1948,6 +2007,12 @@ const OTHER_VERB = /^(?:delete|destroy|purge|remove|rm|rb|del|deletefile|rmdir|r
 function invocationDeletes(run: Invocation): boolean {
   const { program, args } = run;
   if (DELETE_PROGRAMS.has(program)) return true;
+  // ripgrep runs its `--pre` program on every file it searches (`rg --pre rm x .`).
+  if (program === 'rg') {
+    const at = args.findIndex((word) => word === '--pre' || word.startsWith('--pre='));
+    const pre = at < 0 ? undefined : args[at]!.startsWith('--pre=') ? args[at]!.slice('--pre='.length) : args[at + 1];
+    if (pre && invocationDeletes({ program: programName(pre), args: ['file'] })) return true;
+  }
   if (requestMethods(run).includes('DELETE')) return true;
   if (REQUESTERS.has(program) && args.some((word) => /\/_delete_by_query\b/.test(word))) return true;
   // SQL with its comments and its string values taken out: `SET state = 'DELETE PENDING'` is a value, not a statement.
@@ -3168,12 +3233,14 @@ interface Desk {
   carried: string;
   /** What the turn put on the clipboard with set_clipboard, and on which machine; null when it is not known. */
   clip: { target: string; text: string } | null;
+  /** How many calls have moved the desk on (`stepDesk`): a question asked about a line holds the count it was asked at. */
+  version: number;
 }
 const desks = new WeakMap<ReadonlySet<string>, Desk>();
 function deskOf(marks: ReadonlySet<string>): Desk {
   let desk = desks.get(marks);
   if (!desk) {
-    desk = { pids: new Set(), launched: null, front: false, place: false, typed: '', unread: false, left: false, carried: '', clip: null };
+    desk = { pids: new Set(), launched: null, front: false, place: false, typed: '', unread: false, left: false, carried: '', clip: null, version: 0 };
     desks.set(marks, desk);
   }
   return desk;
@@ -3266,7 +3333,8 @@ export function noteToolRun(name: string, params: Record<string, unknown>, resul
     if (READ_BY_THE_BOUNDARY.has(name) || commandText(name, params) || READ_BY_ACTION.get(name)?.has(String(params.action ?? '')) === true) add(name);
     const desk = deskOf(marks);
     // The line typed, the run place and the clipboard move on only by a call that ran: one asked about and refused
-    // left the window as it was.
+    // left the window as it was. A call asked about that ran here, in its own turn, is no longer waiting.
+    askedOnDesk.delete(askedKey(name, params));
     stepDesk(desk, name, params);
     if (name === 'desktop_launch_app') {
       for (const pid of pidsIn(result)) desk.pids.add(pid);
@@ -3612,6 +3680,13 @@ function deskMove(now: DeskLine, toolName: string, params: Record<string, unknow
     next.unread = next.left;
   };
   const fresh = (): void => { next.typed = ''; next.carried = ''; next.unread = false; next.place = false; };
+  // A key or a paste this does not follow: the line is unread, and what is typed after it is also read on its own (in a
+  // turn that has read nothing, an Escape that cleared `echo safe` and then `rm -rf ~` is still a delete).
+  const lose = (): void => {
+    next.carried = (next.carried + next.typed).slice(-TYPED_KEPT);
+    next.typed = '';
+    next.unread = true;
+  };
 
   if (toolName === 'set_clipboard') {
     next.clip = typeof params.content === 'string' ? { target: machineOf(params), text: params.content } : null;
@@ -3666,18 +3741,18 @@ function deskMove(now: DeskLine, toolName: string, params: Record<string, unknow
   if (keys.length === 1 && (keys[0] === 'escape' || keys[0] === 'esc')) {
     // Escape closes a run place; in a shell it may clear the line or start a key of its own.
     if (now.place) fresh();
-    else next.unread = true;
+    else lose();
     return { next, sent };
   }
   if (copies(keys)) {
     next.clip = null;
     // Ctrl+C or Ctrl+X in a shell drops the line or starts a key of its own; in an app it copies. Not known which.
-    if (keys.some((key) => CTRL.test(key))) next.unread = true;
+    if (keys.some((key) => CTRL.test(key))) lose();
     return { next, sent };
   }
   if (pastes(keys)) {
     const clip = now.clip !== null && now.clip.target === machineOf(params) ? now.clip.text : null;
-    if (clip === null) next.unread = true;
+    if (clip === null) lose();
     else addLines(clip);
     return { next, sent };
   }
@@ -3693,7 +3768,7 @@ function deskMove(now: DeskLine, toolName: string, params: Record<string, unknow
   const sign = signOf(keys);
   if (sign !== null) { add(sign); return { next, sent }; }
   if (onlyModifiers(keys)) return { next, sent };
-  next.unread = true;
+  lose();
   return { next, sent };
 }
 
@@ -3701,10 +3776,54 @@ const lineOf = (desk: Desk | null): DeskLine => (desk
   ? { place: desk.place, typed: desk.typed, unread: desk.unread, left: desk.left, carried: desk.carried, clip: desk.clip }
   : { place: false, typed: '', unread: false, left: false, carried: '', clip: null });
 
+/**
+ * The desktop calls asked about, by their tool and arguments, with the desk they act on and how far it had moved when
+ * they were asked (`Desk.version`). An approval that is answered later runs outside the turn (`DeferredExecutor`):
+ * `ownerWordDeferredCheck` then holds it to the line the question showed. The newest few hundred.
+ */
+const askedOnDesk = new Map<string, { desk: Desk; version: number }>();
+const ASKED_KEPT = 300;
+const askedKey = (toolName: string, params: Record<string, unknown>): string => {
+  try { return `${toolName}\n${JSON.stringify(params)}`; } catch { return `${toolName}\n?`; }
+};
+const DESK_TOOLS = /^(?:desktop_(?:type|press_keys|click|pointer)|ui_act)$/;
+
+function noteAsked(toolName: string, params: Record<string, unknown>, desk: Desk | null): void {
+  if (!desk || !DESK_TOOLS.test(toolName)) return;
+  const key = askedKey(toolName, params);
+  askedOnDesk.delete(key);
+  askedOnDesk.set(key, { desk, version: desk.version });
+  while (askedOnDesk.size > ASKED_KEPT) askedOnDesk.delete(askedOnDesk.keys().next().value as string);
+}
+
+/**
+ * For an approved call about to run (`DeferredExecutor`): a reason not to run it, when it was asked about on a desk
+ * that has moved since (more was typed, a key was pressed, a window was clicked), so the line its question showed may
+ * not be what it would send; null to let it run. Run outside its turn, it moves the desk on as `noteToolRun` would
+ * have, so what the turn types after it is read in step. A call this never asked about is not held here.
+ */
+export function ownerWordDeferredCheck(toolName: string, params: Record<string, unknown>): string | null {
+  const key = askedKey(toolName, params);
+  const asked = askedOnDesk.get(key);
+  if (!asked) return null;
+  if (asked.desk.version !== asked.version) {
+    askedOnDesk.delete(key);
+    return 'the window it types or presses into was used again after it was asked about, so what it would send may differ from what the question showed. Ask for it again.';
+  }
+  // Run inside its own turn, `noteToolRun` moves the desk; anywhere else it is moved here.
+  const marks = held.getStore()?.marks;
+  if (!marks || desks.get(marks) !== asked.desk) {
+    askedOnDesk.delete(key);
+    stepDesk(asked.desk, toolName, params);
+  }
+  return null;
+}
+
 /** Moves the turn's desk on by a call that ran (`noteToolRun`). */
 function stepDesk(desk: Desk, toolName: string, params: Record<string, unknown>): void {
   const { next } = deskMove(lineOf(desk), toolName, params);
   Object.assign(desk, next);
+  desk.version += 1;
   // A window brought forward by a key: the app this turn opened may no longer be in front.
   if (toolName === 'desktop_press_keys') {
     const keys = keysHeld(params);
@@ -3720,7 +3839,7 @@ function stepDesk(desk: Desk, toolName: string, params: Record<string, unknown>)
  */
 function runsFromHistory(line: string): boolean {
   const bare = line.replace(/'[^']*'/g, "''");
-  return /(?:^|[^\\])!(?=[!$\-\w?#{])/.test(bare) || /^\s*\^[^^\s]+\^/.test(line)
+  return /(?:^|[^\\])!(?=[!$\-\w?#{:^*%])/.test(bare) || /^\s*\^[^^\s]+\^/.test(line)
     || /^\s*(?:r|fc|ihy|Invoke-History|history\s+-s)(?:\s|$)/i.test(line);
 }
 
@@ -3759,35 +3878,61 @@ type LineGoes = 'shell' | 'editor' | 'maybe' | 'no';
  *     work).
  *   - `no`: an app known to run nothing typed into it (`RUNS_NOTHING`).
  */
-function lineGoesTo(front: FrontSeen, before: DeskBefore | null, desk: Desk | null): { goes: LineGoes; posixOnly: boolean } {
-  if (before?.place) return { goes: 'shell', posixOnly: false };
+function lineGoesTo(front: FrontSeen, before: DeskBefore | null, desk: Desk | null): { goes: LineGoes; posixOnly: boolean; unreadAsks: boolean } {
+  if (before?.place) return { goes: 'shell', posixOnly: false, unreadAsks: true };
   const seen = front && front !== 'blind' ? front : null;
   const program = seen ? seen.program : desk?.front === true && desk.launched !== null ? desk.launched : null;
-  if (program === null) return { goes: 'maybe', posixOnly: false };
+  if (program === null) return { goes: 'maybe', posixOnly: false, unreadAsks: false };
   const name = windowProgram(program);
-  if (seen && isRunPlace(seen)) return { goes: 'shell', posixOnly: false };
-  if (runsWhatIsTyped(program, seen?.title ?? '') || MORE_TERMINALS.test(name) || REMOTE_SCREENS.test(name)) return { goes: 'shell', posixOnly: POSIX_TERMINAL.test(name) };
-  if (MAY_HOLD_A_TERMINAL.test(name)) return { goes: 'editor', posixOnly: false };
-  return { goes: RUNS_NOTHING.test(name) ? 'no' : 'maybe', posixOnly: false };
+  if (seen && isRunPlace(seen)) return { goes: 'shell', posixOnly: false, unreadAsks: true };
+  if (runsWhatIsTyped(program, seen?.title ?? '') || MORE_TERMINALS.test(name) || REMOTE_SCREENS.test(name)) return { goes: 'shell', posixOnly: POSIX_TERMINAL.test(name), unreadAsks: true };
+  if (MAY_HOLD_A_TERMINAL.test(name)) return { goes: 'editor', posixOnly: false, unreadAsks: true };
+  // File Explorer (its address bar runs what is typed), Task Manager and rundll32 (the Run dialog, by any title, in any
+  // language): read as an app not known, and a line that cannot be read is asked about there.
+  if (/^(?:explorer|taskmgr|rundll32)$/.test(name)) return { goes: 'maybe', posixOnly: false, unreadAsks: true };
+  return { goes: RUNS_NOTHING.test(name) ? 'no' : 'maybe', posixOnly: false, unreadAsks: false };
 }
 
 /**
  * A sentence, not a command: a capitalised first word, then words (at least
  * three in all, or ending as a sentence ends), with no option (`-r`, `/s`),
  * no path or home (`/`, `\`, `~`), no wildcard and nothing a shell reads
- * between commands (`; & | < > $` and the backtick). "Erase the whiteboard
- * after the meeting." and "Del resto, va bene." are sentences; `Del C:\x`
- * and `Remove-Item x -Recurse` are not. Read so only where the window may be
- * no shell (`editor`, `maybe`): on a Mac or Linux, where the window is never
- * known, `Del` and `Erase` are no commands anyway.
+ * between commands (`; & | < > $` and the backtick). Never one: a first word
+ * that is a program which deletes, wipes or lowers a guard in any case (`Rm`
+ * runs `rm` on a Mac's disk and on Windows), or a cmdlet's Verb-Noun; a word
+ * that is a file's name or a drive; a list of single words after the first.
+ * So "Il report del mese e pronto." is a sentence; `Del notes.txt`,
+ * `Rd Old Backup Stuff` and "Del resto, va bene." are not. Used only where
+ * the window may be no shell (`editor`, `maybe`), and read there as a POSIX
+ * shell reads it (`sentenceAsPosix`): cmd and PowerShell run only the first
+ * word.
  */
-function isSentence(line: string): boolean {
+export function isSentence(line: string): boolean {
   const text = line.trim();
   if (!/^\p{Lu}\p{Ll}+\b/u.test(text)) return false;
   if (/(?:^|\s)[-/]\S|[\\/~*?;&|<>$`]/.test(text)) return false;
   const words = text.split(/\s+/);
+  // A first word that is a program which deletes, wipes or lowers a guard, by any case (Windows and a Mac's disk find
+  // `Rm` as `rm`), or a cmdlet's Verb-Noun: a command, whatever follows.
+  const first = programName(words[0]!.replace(/[.,:;!?]+$/, ''));
+  if (DELETE_PROGRAMS.has(first) || SENTENCE_NEVER.test(first) || /^[a-z]+-[a-z]+$/i.test(words[0]!)) return false;
+  // A word that is a file's name (`notes.txt`) or a drive (`D:`).
+  if (/\w\.\w{1,5}\b/.test(text) || /(?:^|\s)[A-Za-z]:(?:\s|$)/.test(text)) return false;
+  // A list of single words after the first: `Clear notes, budget, thesis`.
+  const items = text.slice(words[0]!.length).split(',').map((item) => item.trim()).filter(Boolean);
+  if (items.length >= 2 && items.every((item) => !/\s/.test(item))) return false;
   return words.length >= 3 || (words.length >= 2 && /[.!?,:]$/.test(text));
 }
+
+/**
+ * A sentence as a POSIX shell would read it: its first word in small letters, and cmd's own words for a delete (`del`,
+ * `erase`, `rd`) after it left as words, since no POSIX shell has them ("Fattura (del 12 marzo) e pronta.").
+ */
+const sentenceAsPosix = (line: string): string =>
+  line.replace(/^\s*\S+/, (first) => first.toLowerCase()).replace(/(?<=\S.*)\b(del|erase|rd)\b/gi, '_$1');
+
+/** Programs (beside `DELETE_PROGRAMS`, by `programName`) that make a line a command whatever follows them. */
+const SENTENCE_NEVER = /^(?:ri|rni|rmdir|format|diskpart|mkfs|wipefs|cipher|truncate|dd|netsh|ufw|iptables|nft|reg|bcdedit|sc|takeown|icacls|cacls|attrib|mv|move|mi|kill|taskkill|pkill|killall|shutdown|vssadmin|wevtutil|chmod|chown|setx)$/;
 
 /**
  * A line of code, as typed into a code editor, that is no shell's line: a Python `del` of an item or a name's part
@@ -3812,7 +3957,7 @@ function onlyPrintsWords(line: string): boolean {
 }
 
 /** The line read for each call that sent one into a shell, by the call's arguments: the question about it shows the line (`ownerWordAsks`). */
-const linesRead = new WeakMap<Record<string, unknown>, string>();
+const linesRead = new WeakMap<Record<string, unknown>, { line: string; rough: boolean }>();
 
 /**
  * What the lines a call sends with Enter do, read as the shell tool's command
@@ -3838,20 +3983,26 @@ async function typedLineDoes(
   // text clears what stood before it in a shell).
   const ways = [...new Set(sent.flatMap((one) => [one.line, ...(one.carried ? [one.carried + one.line] : [])])
     .flatMap((line) => [line, ...(/[\u0000-\u0008\u000b-\u001f\u007f]/.test(line) ? [line.split(/[\u0000-\u0008\u000b-\u001f\u007f]/).pop()!] : [])]))];
-  const unread = sent.some((one) => one.unread || runsFromHistory(one.line));
+  const unread = sent.some((one) => one.unread || runsFromHistory(one.line)) || ways.some((line) => commandProgramUnknown(line, 'any'));
+  // Each line with the shell to read it by. Where the window may be no shell, a line of code no shell runs is not read,
+  // and a sentence is read as a POSIX shell would read it with its first word in small letters (a Mac's disk and
+  // Windows find `Sudo` as `sudo`): cmd and PowerShell run only a first word, which `isSentence` already holds to be
+  // none that deletes, and a POSIX shell does not run a `del` in the middle of a sentence.
   const read = (shell: CommandShell, strict: boolean) => {
-    const lines = ways.filter((line) => line.trim() && (strict || (!isSentence(line) && !codeLine(line))));
-    const deletes = lines.some((line) => (shell === 'any' && onlyPrintsWords(line) ? commandDeletes(line, 'posix') : commandDeletes(line, shell)));
-    return { deletesOrPays: deletes || lines.some((line) => commandPays(line, shell)), guards: [...new Set(lines.flatMap((line) => commandGuards(line, shell)))] };
+    const lines: [string, CommandShell][] = ways.filter((line) => line.trim() && (strict || !codeLine(line)))
+      .map((line) => (!strict && isSentence(line) ? [sentenceAsPosix(line), 'posix'] : [line, shell]));
+    const deletes = lines.some(([line, by]) => (by === 'any' && onlyPrintsWords(line) ? commandDeletes(line, 'posix') : commandDeletes(line, by)));
+    return { deletesOrPays: deletes || lines.some(([line, by]) => commandPays(line, by)), guards: [...new Set(lines.flatMap(([line, by]) => commandGuards(line, by)))] };
   };
   // First as strictly as anywhere: a line that reads as none of these, and can be read, asks the machine nothing.
   const widest = read('any', true);
   if (!widest.deletesOrPays && widest.guards.length === 0 && !unread) return none;
-  const { goes, posixOnly } = lineGoesTo(await lookFront(), before, desk);
+  const { goes, posixOnly, unreadAsks } = lineGoesTo(await lookFront(), before, desk);
   if (goes === 'no') return none;
-  linesRead.set(params, sent.map((one) => one.line).join('\n'));
+  // Shown with what was carried before it (the line may hold it), and then as a guess.
+  linesRead.set(params, { line: sent.map((one) => one.carried + one.line).join('\n'), rough: unread || sent.some((one) => one.carried !== '') });
   if (goes === 'shell') return { ...read(posixOnly ? 'posix' : 'any', true), unread };
-  return { ...read('any', false), unread: goes === 'editor' && unread };
+  return { ...read('any', false), unread: unreadAsks && unread };
 }
 
 /**
@@ -4082,6 +4233,22 @@ export async function ownerWord(
   turn: () => OwnerTurn | boolean | null = currentOwnerTurn,
   guard?: OwnerWordGuard | null,
 ): Promise<OwnerWord | null> {
+  const word = await ownerWordOf(toolName, params, gate, turn, guard);
+  // A desktop call asked about is held, if it runs later, to the desk it was asked about on (`ownerWordDeferredCheck`).
+  if (word !== null && word !== 'go') {
+    const marks = held.getStore()?.marks;
+    noteAsked(toolName, params, marks ? deskOf(marks) : null);
+  }
+  return word;
+}
+
+async function ownerWordOf(
+  toolName: string,
+  params: Record<string, unknown>,
+  gate: OwnerWordGate,
+  turn: () => OwnerTurn | boolean | null,
+  guard?: OwnerWordGuard | null,
+): Promise<OwnerWord | null> {
   const told = turn();
   if (!told) return null;
   const now = told === true ? CLEAN : told;
@@ -4105,6 +4272,10 @@ export async function ownerWord(
   if (typed.deletesOrPays) return 'ask';
   if (now.outside && typed.guards.length > 0 && governs('modify_settings', 'execute_command')) return 'unasked-settings';
   if (typed.unread && (now.beyond ?? now.outside) && governs('execute_command')) return 'unread-line';
+  // A command whose program is known only when it runs (`eval "$(...)"`, `& $exe`): after outside content, asked
+  // about as a line that cannot be read is.
+  const commandLine = callCommand(toolName, params);
+  if (commandLine && (now.beyond ?? now.outside) && governs('execute_command') && commandProgramUnknown(commandLine, commandShell(params))) return 'unread-line';
   let reads: readonly ActionCategory[] = gate.categories;
   if (rawPress(toolName, params)) {
     // Space or Enter: the focused control is read as a click's place is, and only a named delete or payment there is asked
@@ -4179,7 +4350,7 @@ export const OWNER_WORD_ASKS_REASON = 'a delete or a payment is always asked abo
 export const OWNER_WORD_UNSEEN_REASON = 'the screen could not be read to see what this click lands on, so it is asked about';
 
 /** And for Enter in a terminal on a line that cannot be read in full (pasted, edited or too long), after outside content was read. */
-export const OWNER_WORD_UNREAD_LINE_REASON = 'this turn has read content you did not write, and this runs a line in a terminal that cannot be read here (it was pasted, edited or is too long), so it is asked about';
+export const OWNER_WORD_UNREAD_LINE_REASON = 'this turn has read content you did not write, and this runs a command line that cannot be read in full here (pasted, edited, too long, or naming its program only when it runs), so it is asked about';
 
 /** And for a raw click where nothing can look, after outside content was read. */
 export const OWNER_WORD_BLIND_REASON = 'this turn has read content you did not write, and what this click or key lands on cannot be read here, so it is asked about';
@@ -4253,33 +4424,54 @@ export function ownerWordGuardsLowered(reason: string): string | null {
 /** The guards a call changes, for the question it brings: a settings call's, or a command's. */
 function callGuards(toolName: string, params: Record<string, unknown>): GuardKind[] {
   const command = callCommand(toolName, params);
-  const line = linesRead.get(params);
+  const line = linesRead.get(params)?.line;
   return [...new Set([...settingGuards(params), ...(command ? commandGuards(command, commandShell(params)) : []), ...(line ? commandGuards(line, 'any') : [])])];
 }
 
-/** The most of a typed line a question shows. */
-const LINE_SHOWN = 200;
+/**
+ * A line as a question shows it, at most about 230 letters: whole when it is short; otherwise its start, the part
+ * that made it be asked about (the first command in it that deletes, pays or lowers a guard) and its end, with `...`
+ * where letters were left out. With nothing found to show, its start and its end.
+ */
+function lineCut(line: string): string {
+  if (line.length <= 200) return line;
+  let at = 0;
+  for (const part of line.split(/(?<=[;&|\n])/)) {
+    if (commandDeletes(part, 'any') || commandPays(part, 'any') || commandGuards(part, 'any').length > 0) {
+      const from = Math.max(0, at - 10);
+      const to = Math.min(line.length, from + 140);
+      const head = from > 50 ? `${line.slice(0, 40)}...` : line.slice(0, from);
+      const tail = to >= line.length ? '' : to + 40 >= line.length ? line.slice(to) : `...${line.slice(-40)}`;
+      return head + line.slice(from, to) + tail;
+    }
+    at += part.length;
+  }
+  return `${line.slice(0, 60)}...${line.slice(-120)}`;
+}
 
 /**
- * A reason with the line a call sends into a terminal after it, so that what is approved is seen: in quotes,
- * every sign outside plain ASCII written as its code (a mark that turns the reading order round shows as
- * `\u202e`), and cut to `LINE_SHOWN` letters.
+ * A reason with the line a call sends into a terminal after it, so that what is approved is seen: in quotes (a quote
+ * and a backslash in it written with a backslash before), every sign outside plain ASCII written as its code
+ * (`<U+202E>` for a mark that turns the reading order round, `<U+000A>` for a line break), cut by `lineCut`. A line
+ * that cannot be read in full is said to be rough: what runs may differ.
  */
-function withLine(reason: string, line: string | undefined): string {
-  if (line === undefined || !line.trim()) return reason;
-  const cut = line.length > LINE_SHOWN ? `${line.slice(0, LINE_SHOWN)}...` : line;
-  const shown = cut.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[^\x20-\x7e]/g, (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`);
-  return `${reason} (the line it runs: "${shown}")`;
+function withLine(reason: string, read: { line: string; rough: boolean } | undefined): string {
+  if (read === undefined || !read.line.trim()) return reason;
+  const shown = lineCut(read.line).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    .replace(/[^\x20-\x7e]/gu, (sign) => `<U+${sign.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}>`);
+  return `${reason} (the line it runs${read.rough ? ', roughly' : ''}: "${shown}")`;
 }
 
 /** The part of a reason `withLine` added, and the reason without it. */
-const LINE_ADDED = / \(the line it runs: "((?:[^"\\]|\\.)*)"\)$/;
+const LINE_ADDED = / \(the line it runs(, roughly)?: "((?:[^"\\]|\\.)*)"\)$/;
 const withoutLine = (reason: string): string => reason.replace(LINE_ADDED, '');
 
-/** The line a reason says a call runs in a terminal, as `withLine` wrote it; null when it names none. */
+/** The line a reason says a call runs in a terminal, as it is shown (`roughly: ` before one that may differ); null when it names none. */
 export function ownerWordLineOf(reason: string): string | null {
   const found = LINE_ADDED.exec(reason);
-  return found ? found[1]! : null;
+  if (!found) return null;
+  const line = found[2]!.replace(/\\(["\\])/g, '$1');
+  return found[1] ? `roughly: ${line}` : line;
 }
 
 /** The reason a word asks with, or null when it does not ask. For a change of a guard, the call says which; for a line typed into a terminal, the line. */

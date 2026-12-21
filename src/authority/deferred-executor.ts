@@ -21,6 +21,7 @@ import { withoutTemplateDelivery } from '../actions/tools/template-delivery-scop
 import { runAsReviewed } from '../actions/tools/reviewed-call-scope.ts';
 import { runAsApproved } from './approved-action-scope.ts';
 import { approvalHeldByAwareness, AWARENESS_HELD_APPROVAL_MESSAGE } from './approval-provenance.ts';
+import { ownerWordDeferredCheck } from './owner-word.ts';
 
 // Defined next to substituteAboveLevel, which writes it; re-exported here,
 // where the approval learner reads it.
@@ -352,6 +353,10 @@ export class DeferredExecutor {
       // with pending ones (authority/approval.ts). A reviewed UI call such as
       // navigate would be refused above anyway, its binding gone with the old
       // process; `browser_snapshot` is not one, and is why the demotion exists.
+      // A key or typed text asked about on the owner's word is held to the window as it was when asked: typed into
+      // since, the line it would send may not be the one the question showed (authority/owner-word.ts).
+      const moved = ownerWordDeferredCheck(request.tool_name, args);
+      if (moved) return this.refuse(request, `Approved action ${request.tool_name} was NOT executed: ${moved}`);
       const dispatch = () => registry.execute(request.tool_name, args);
       // Inside the approval it bought (#932, #963): a lifecycle sink this
       // call reaches (spawn, terminate) reads the scope instead of raising a

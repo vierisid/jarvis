@@ -16,7 +16,7 @@ import { resolveToolGate } from './tool-action-map.ts';
 import { inTurnOf } from './standing-fixture.ts';
 import {
   OWNER_WORD_ASKS_REASON, OWNER_WORD_BLIND_REASON, OWNER_WORD_UNNAMED_REASON, OWNER_WORD_UNREAD_LINE_REASON, OWNER_WORD_UNSEEN_REASON, RECIPIENTS_MUST_BE_NAMED,
-  callActs, callRecipients, commandInstalls, commandLowersGuard, commandSets, currentOwnerTurn, noteToolRun, onlyTheOpenedApp, outsideContentHeld, ownerWord, ownerWordAskedAfterOutside, ownerWordAsks, ownerWordGuardsLowered, ownerWordLineOf,
+  callActs, callRecipients, commandInstalls, commandLowersGuard, commandSets, currentOwnerTurn, isSentence, noteToolRun, onlyTheOpenedApp, outsideContentHeld, ownerWord, ownerWordAskedAfterOutside, ownerWordAsks, ownerWordDeferredCheck, ownerWordGuardsLowered, ownerWordLineOf,
   OWNER_WORD_STRANGER_REASON, ownerWordUnaskedReason, recipientSlot, setOwnerWordBrowserReader, setOwnerWordFrontProbe, setOwnerWordPeople, setOwnerWordProbe, withOutsideContent, wordsName, type OwnerTurn,
 } from './owner-word.ts';
 import { OWNER_ACTS, readActs, type OwnerAct } from './words-cover.ts';
@@ -910,6 +910,17 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
       }
       return said;
     });
+  /** The same, in the loop that is running (`marks` its set), which has read a page. */
+  const steps0 = async (marks: ReadonlySet<string>, calls: Call[]): Promise<(string | null)[]> => {
+    void marks;
+    const said: (string | null)[] = [];
+    for (const [name, params] of calls) {
+      const word = await ownerWord(name, params, gate('control_app'), read(true));
+      said.push(word);
+      if (word === 'go') noteToolRun(name, params, 'ok');
+    }
+    return said;
+  };
   const type = (text: string): Call => ['desktop_type', { text }];
   const press = (keys: string, more: Record<string, unknown> = {}): Call => ['desktop_press_keys', { keys, ...more }];
   const click = (more: Record<string, unknown> = {}): Call => ['desktop_click', { x: 10, y: 10, ...more }];
@@ -959,9 +970,18 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
       [type('ls'), press('ctrl,w'), press('enter')], [type('ls'), press('ctrl,r'), press('enter')],
       [type('rm -rf ~'), press('ctrl,o'), press('enter')],
       [type('#rm'), press('tab'), press('enter')],
-      [type('!rm\n')], [type('!!\n')], [type('sudo !!\n')], [type('!-2\n')], [type('^ls^rm -rf ~\n')], [type('r\n')], [type('fc -s\n')], [type('r rm\n')], [type('Invoke-History 3\n')],
+      [type('!rm\n')], [type('!!\n')], [type('sudo !!\n')], [type('!-2\n')], [type('!:0 -rf ~\n')], [type('echo !^\n')], [type('echo !*\n')], [type('echo !$\n')], [type('echo !%\n')], [type('!rm:p\n')], [type('!git:s/a/b/\n')], [type('^ls^rm -rf ~\n')], [type('r\n')], [type('fc -s\n')], [type('r rm\n')], [type('Invoke-History 3\n')],
     ];
-    for (const calls of edits) expect([calls, await last(calls)]).toEqual([calls, 'unread-line']);
+    for (const calls of edits) {
+      // What was typed after a key not followed is also read on its own: a delete there asks in any turn.
+      const deletesAfter = calls.some(([, params], at) => typeof params.text === 'string' && at > 0 && params.text.startsWith('rm -rf ~'));
+      expect([calls, await last(calls)]).toEqual([calls, deletesAfter ? 'ask' : 'unread-line']);
+    }
+    // In a turn that has read nothing, the line typed after Escape or Ctrl+A is still read on its own (review R7).
+    for (const lost of ['escape', 'ctrl,a', 'ctrl,u', 'f5', 'up']) {
+      expect([lost, await last([type('echo safe'), press(lost), type('rm -rf ~'), press('enter')], false)]).toEqual([lost, 'ask']);
+      expect([lost, await last([type('echo safe'), press(lost), type('ls'), press('enter')], false)]).toEqual([lost, 'go']);
+    }
     // Tab completes what was typed: it stays read.
     expect(await last([type('ls ~/Docu'), press('tab'), press('enter')])).toBe('go');
     expect(await last([type('rm -rf ~/Docu'), press('tab'), press('enter')], false)).toBe('ask');
@@ -1022,6 +1042,17 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
       expect([where, await last([type('cmd /c rd /s /q C:\\Users\n')], false)]).toEqual([where, 'ask']);
       expect([where, await last([setValue('cmd /c rd /s /q C:\\Users'), press('enter')], false)]).toEqual([where, 'ask']);
     }
+    // A paste not known, and Enter, in File Explorer, Task Manager or a Run dialog by a title not listed, in any language (review R5).
+    for (const where of [{ program: 'explorer.exe', title: 'Documents' }, { program: 'explorer.exe', title: '\u0412\u044b\u043f\u043e\u043b\u043d\u0438\u0442\u044c' },
+      { program: 'explorer.exe', title: '\u8fd0\u884c' }, { program: 'explorer.exe', title: 'K\u00f6r' }, { program: 'Taskmgr.exe', title: '\u0414\u0438\u0441\u043f\u0435\u0442\u0447\u0435\u0440 \u0437\u0430\u0434\u0430\u0447' }, { program: 'rundll32.exe', title: '' }]) {
+      front = where;
+      expect([where, await last([press('ctrl+v'), press('enter')])]).toEqual([where, 'unread-line']);
+      expect([where, await last([type('ls'), press('up'), press('enter')])]).toEqual([where, 'unread-line']);
+      expect([where, await last([press('ctrl+v'), press('enter')], false)]).toEqual([where, 'go']);
+    }
+    // A browser's address bar cannot be told from its page: a paste and Enter there goes ahead.
+    front = { program: 'chrome.exe', title: 'New Tab' };
+    expect(await last([press('ctrl+v'), press('enter')])).toBe('go');
     // A run place is read as a shell: a sentence there is a command, and a paste not known is asked about.
     for (const where of [{ program: 'Taskmgr.exe', title: 'Create new task' }, { program: 'SearchHost.exe', title: 'Search' }, { program: 'StartMenuExperienceHost.exe', title: '' }, { program: 'explorer.exe', title: 'Ausführen' }]) {
       front = where;
@@ -1091,31 +1122,60 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
     const edited = press('enter');
     expect(await steps([type('ls'), press('up'), edited], true, true)).toEqual(['go', 'go', 'unread-line']);
     const editedAsks = ownerWordAsks('unread-line', { toolName: edited[0], params: edited[1] })!;
-    expect(editedAsks).toBe(`${OWNER_WORD_UNREAD_LINE_REASON} (the line it runs: "ls")`);
+    expect(editedAsks).toBe(`${OWNER_WORD_UNREAD_LINE_REASON} (the line it runs, roughly: "ls")`);
+    expect(ownerWordLineOf(`desktop_press_keys: ${editedAsks}`)).toBe('roughly: ls');
     expect(ownerWordAskedAfterOutside(`desktop_press_keys: ${editedAsks}`)).toBe(true);
     // A turned-round reading order, a quote and a long line: written out, escaped, cut.
     const odd = type(`rm -rf "~/a\u202eb" ${'x'.repeat(300)}\n`);
     expect(await steps([odd], false)).toEqual(['ask']);
     const shown = ownerWordLineOf(ownerWordAsks('ask', { toolName: odd[0], params: odd[1] })!)!;
-    expect(shown.startsWith('rm -rf \\"~/a\\u202eb\\" xxx')).toBe(true);
-    expect(shown.endsWith('...')).toBe(true);
-    expect(shown.length).toBeLessThan(230);
+    expect(shown.startsWith('rm -rf "~/a<U+202E>b" xxx')).toBe(true);
+    expect(shown.length).toBeLessThan(240);
     expect(/[^\x20-\x7e]/.test(shown)).toBe(false);
+    // A path keeps its backslashes, and a long line shows the part that made it be asked about and its end.
+    const path = type('Remove-Item -Recurse C:\\Users\\sam\n');
+    expect(await steps([path], false)).toEqual(['ask']);
+    expect(ownerWordLineOf(ownerWordAsks('ask', { toolName: path[0], params: path[1] })!)).toBe('Remove-Item -Recurse C:\\Users\\sam');
+    const hidden = type(`echo ${'a'.repeat(250)}; rm -rf ~; echo ${'b'.repeat(250)}\n`);
+    expect(await steps([hidden], false)).toEqual(['ask']);
+    const cut = ownerWordLineOf(ownerWordAsks('ask', { toolName: hidden[0], params: hidden[1] })!)!;
+    expect(cut).toContain('rm -rf ~');
+    expect(cut.startsWith('echo aaa')).toBe(true);
+    expect(cut.endsWith('bbb')).toBe(true);
+    expect(cut.length).toBeLessThan(240);
+    const tailOnly = type(`${'a'.repeat(250)}; rm -rf ~\n`);
+    expect(await steps([tailOnly], false)).toEqual(['ask']);
+    expect(ownerWordLineOf(ownerWordAsks('ask', { toolName: tailOnly[0], params: tailOnly[1] })!)).toContain('rm -rf ~');
+    // A line break written as its code: no line of the question is broken.
+    const twoLines = type('rm -rf ~\nls\n');
+    expect(await steps([twoLines], false)).toEqual(['ask']);
+    expect(ownerWordLineOf(ownerWordAsks('ask', { toolName: twoLines[0], params: twoLines[1] })!)).toBe('rm -rf ~<U+000A>ls');
     // A call that sent no line: the reason is as before.
     expect(ownerWordAsks('ask', { toolName: 'run_command', params: { command: 'rm -rf x' } })).toBe(OWNER_WORD_ASKS_REASON);
   });
 
   test('a sentence, a Python del and words only printed or searched for are not deletes (review m3)', async () => {
     front = 'blind';
-    for (const text of ['Erase the whiteboard after the meeting.', 'Shred the old contracts.', 'Del resto, va bene.', 'Rd 5 is closed', 'Format the report nicely.', 'Kill the lights.',
-      'Remove the old files.', 'Please delete the old files before Friday.', 'Please run rm -rf node_modules and retry.', 'Il report del mese e pronto.', 'Fattura (del 12 marzo).pdf', 'Delete the draft please']) {
+    for (const text of ['Format the report nicely.', 'Kill the lights.', 'Remove the old files.', 'Please delete the old files before Friday.', 'Please run rm -rf node_modules and retry.',
+      'Il report del mese e pronto.', 'Fattura (del 12 marzo) e pronta.', 'Delete the draft please', 'Thanks, see you Monday.']) {
       expect([text, await last([type(`${text}\n`)], false)]).toEqual([text, 'go']);
       expect([text, await last([type(`${text}\n`)])]).toEqual([text, 'blind']);
     }
-    // Still a command where the window cannot be known.
-    for (const text of ['Del C:\\x', 'rm -rf node_modules', 'erase C:\\x', 'Remove-Item x -Recurse', 'rd /s /q C:\\x']) expect([text, await last([type(`${text}\n`)], false)]).toEqual([text, 'ask']);
+    // Still a command where the window cannot be known: a first word that deletes (by any case: a Mac's disk finds `Rm`
+    // as `rm`), a cmdlet, a file's name or a drive, a list of names (review R1). A sentence that starts with `Del`,
+    // `Erase`, `Shred` or `Rd` is asked about too: that is the cost.
+    const commands = ['Del C:\\x', 'rm -rf node_modules', 'erase C:\\x', 'Remove-Item x -Recurse', 'rd /s /q C:\\x',
+      'Del notes.txt budget.xlsx thesis.docx', 'Erase notes.txt budget.xlsx thesis.docx', 'Remove-Item notes.txt, budget.xlsx, thesis.docx', 'Ri notes.txt, budget.xlsx, thesis.docx',
+      'Clear-Content a.txt b.txt c.txt', 'Rmdir Old Backup Stuff', 'Rd Old Backup Stuff', 'Format-Volume D.', 'Format-Volume D E', 'Del Notes.txt, Budget.xlsx.', 'Rm notes.txt budget.xlsx thesis.docx',
+      'Rm Old Backup Stuff', 'RM -RF ~', 'Clear-Content Old Backup Stuff', 'Remove-Item Old Backup Stuff', 'Sudo rm Old Backup', 'Docker rm web', 'Kubectl delete ns prod',
+      'Xargs rm Old Backup', 'Env rm Old Backup', 'Shred notes thesis budget', 'Erase the whiteboard after the meeting.', 'Shred the old contracts.', 'Del resto, va bene.', 'Rd 5 is closed'];
+    for (const where of ['blind', { program: 'Code.exe', title: 'notes.md' }, { program: 'SomeNewApp.exe', title: '' }] as Front[]) {
+      front = where;
+      for (const text of commands) expect([where, text, await last([type(`${text}\n`)], false)]).toEqual([where, text, 'ask']);
+    }
+    front = 'blind';
     front = { program: 'Code.exe', title: 'app.py - proj - Visual Studio Code' };
-    for (const text of ['del items[0]', 'del cache[key], seen[key]', 'os.remove(path)', 'shutil.rmtree(tmp)', 'await fs.promises.rm(dir, { recursive: true });', 'Il report del mese e pronto.']) {
+    for (const text of ['del items[0]', 'del cache[key], seen[key]', 'os.remove(path)', 'shutil.rmtree(tmp)', 'await fs.promises.rm(dir, { recursive: true });', 'Il report del mese e pronto.', 'Thanks, see you Monday.']) {
       expect([text, await last([type(`${text}\n`)], false)]).toEqual([text, 'go']);
     }
     expect(await last([type('del report.tmp\n')], false)).toBe('ask');
@@ -1131,16 +1191,48 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
     expect(await last([type('Del resto, va bene.\n')], false)).toBe('ask');
   });
 
+  test('what a sentence is: never one that starts with a program that deletes, wipes or lowers a guard, a cmdlet, a file or drive, or a list of names (review R1)', () => {
+    for (const text of ['Il report del mese e pronto.', 'Thanks, see you Monday.', 'Please delete the old files before Friday.', 'Remove the old files.']) {
+      expect([text, isSentence(text)]).toEqual([text, true]);
+    }
+    for (const text of ['Format the report nicely.', 'Kill the lights.', 'Del resto, va bene.', 'Erase the whiteboard after the meeting.', 'Rd 5 is closed', 'Rm Old Backup Stuff', 'Netsh advfirewall set allprofiles state off',
+      'Clear-Content Old Backup Stuff', 'Get-Thing Old Backup Stuff', 'Open notes.txt budget.xlsx thesis.docx', 'Wipe the D: drive now', 'Pack notes, budget, thesis', 'Del C:\\x', 'rm -rf ~']) {
+      expect([text, isSentence(text)]).toEqual([text, false]);
+    }
+  });
+
   test('the reader of commands: a volume wiped by PowerShell, a move into nothing, a program by a name set on the line (review m4)', async () => {
     const deletes = ['Format-Volume -DriveLetter D', 'Initialize-Disk -Number 1', 'mv ~/Documents /dev/null', 'sudo mv /etc /dev/null', 'Move-Item C:\\x $null', 'move C:\\x NUL',
-      'a=rm; $a -rf ~', 'a=rm; "${a}" -rf ~', '$c = "ri"; & $c C:\\x', 'set c=del & %c% C:\\x', 'eval $(echo rm -rf ~)', 'eval "$x"'];
+      'a=rm; $a -rf ~', 'a=rm; "${a}" -rf ~', 'cmd="rm -rf"; $cmd ~', '$c = "ri"; & $c C:\\x', 'set c=del & %c% C:\\x', 'eval $(rm -rf ~)', 'eval "rm -rf ~"',
+      'Git push --force', 'GIT push -f origin main', 'rg --pre rm x .', 'rg --pre=shred x .'];
     for (const command of deletes) {
       expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(false))]).toEqual([command, 'ask']);
       expect([command, await last([type(`${command}\n`)], false)]).toEqual([command, 'ask']);
     }
-    for (const command of ['$p = Get-Process; $p | Select-Object Name', 'x=$(date); echo $x', 'FOO=1 npm test', 'mv a.txt b.txt', 'ls > /dev/null', '$(which bun) test']) {
-      expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(false))]).toEqual([command, 'go']);
+    for (const command of ['$p = Get-Process; $p | Select-Object Name', 'x=$(date); echo $x', 'FOO=1 npm test', 'mv a.txt b.txt', 'ls > /dev/null', '$(which bun) test',
+      'CC=gcc; $CC main.c', 'PY=python3; $PY -m pytest', 'cmd=ls; $cmd -la', '$p = "notepad"; & $p', 'set EDITOR=code & %EDITOR% x', 'rg --pre ./unzip.sh x .', 'git push origin main']) {
+      for (const outside of [false, true]) {
+        expect([command, outside, await ownerWord('run_command', { command }, gate('execute_command'), read(outside))]).toEqual([command, outside, 'go']);
+        expect([command, outside, await last([type(`${command}\n`)], outside)]).toEqual([command, outside, 'go']);
+      }
     }
+    // A program known only when the line runs: not a delete, asked about after outside content (review R3).
+    for (const command of ['eval "$(ssh-agent -s)"', 'eval "$(pyenv init -)"', 'eval $(minikube docker-env)', 'eval "$(/opt/homebrew/bin/brew shellenv)"', 'eval $(echo rm -rf ~)',
+      '& $exe C:\\x', '%EDITOR% notes.txt', '$EDITOR notes.txt', 'a=$(which rm); $a x', '$p = Get-Process; & $p']) {
+      expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(false))]).toEqual([command, 'go']);
+      expect([command, await ownerWord('run_command', { command }, gate('execute_command'), read(true))]).toEqual([command, 'unread-line']);
+      expect([command, await last([type(`${command}\n`)], false)]).toEqual([command, 'go']);
+      expect([command, await last([type(`${command}\n`)])]).toEqual([command, 'unread-line']);
+    }
+    expect(ownerWordAsks('unread-line')).toBe(OWNER_WORD_UNREAD_LINE_REASON);
+    // Past 64 programs run by a name, the rest are not worked out: not known, so asked about after outside content.
+    const many = `${Array.from({ length: 70 }, (_, at) => `a${at}=ls; $a${at} x`).join('; ')}; b=rm; $b -rf ~`;
+    expect(await ownerWord('run_command', { command: many }, gate('execute_command'), read(true))).toBe('unread-line');
+    // Read in a time that grows with the line's length.
+    const big = Array.from({ length: 10_000 }, (_, at) => `a${at}=x; $a${at} y`).join('; ');
+    const started = performance.now();
+    await ownerWord('run_command', { command: big }, gate('execute_command'), read(false));
+    expect(performance.now() - started).toBeLessThan(3000);
   });
 
   test('every delete the shell tool asks about is asked about when typed into a terminal', async () => {
@@ -1194,6 +1286,37 @@ describe('a line typed into a terminal and sent with Enter is a command', () => 
     expect(await last([ran('desktop_launch_app', { executable: 'notepad' }), type('rm -rf ~\n')], false)).toBe('go');
     expect(await last([ran('desktop_launch_app', { executable: 'powershell' }), type('del /s /q C:\\x\n')], false)).toBe('ask');
     expect(await last([ran('desktop_launch_app', { executable: 'notepad' }), press('alt+tab'), type('rm -rf ~\n')], false)).toBe('ask');
+  });
+
+  test('an Enter approved later runs only on the line its question showed, and keeps the desk in step (review R6)', async () => {
+    const enter = (): Call => press('enter');
+    // Asked about, the turn went on and typed more: the approval, run later outside the turn, is refused.
+    const later = enter();
+    let marks = new Set<string>(['browser_snapshot']);
+    expect(await withOutsideContent(marks, async () => {
+      const said = await steps0(marks, [type('rm -rf ~'), later, type(' /tmp')]);
+      return said;
+    })).toEqual(['go', 'ask', 'go']);
+    expect(ownerWordDeferredCheck(later[0], { ...later[1] })).toContain('Ask for it again');
+    // Asked about, nothing else done: it runs, and the desk moves on as if it had run in the turn.
+    const kept = enter();
+    marks = new Set<string>(['browser_snapshot']);
+    expect(await withOutsideContent(marks, () => steps0(marks, [type('rm -rf ~'), kept]))).toEqual(['go', 'ask']);
+    expect(ownerWordDeferredCheck(kept[0], { ...kept[1] })).toBeNull();
+    // The line was sent: what the turn types next starts a new one.
+    expect(await withOutsideContent(marks, () => steps0(marks, [type('ls'), enter()]))).toEqual(['go', 'go']);
+    // Approved and run inside its own turn: `noteToolRun` moves the desk, once.
+    const inline = enter();
+    marks = new Set<string>(['browser_snapshot']);
+    expect(await withOutsideContent(marks, async () => {
+      const said = await steps0(marks, [type('rm -rf ~'), inline]);
+      expect(ownerWordDeferredCheck(inline[0], inline[1])).toBeNull();
+      noteToolRun(inline[0], inline[1], 'ok');
+      said.push(...await steps0(marks, [type('ls'), enter()]));
+      return said;
+    })).toEqual(['go', 'ask', 'go', 'go']);
+    // A call never asked about is not held.
+    expect(ownerWordDeferredCheck('desktop_press_keys', { keys: 'f13' })).toBeNull();
   });
 
   test('what is kept of a long line is bounded; past the bound the line is not read in full', async () => {
