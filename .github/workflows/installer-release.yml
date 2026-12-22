@@ -714,15 +714,64 @@ jobs:
           # put back on the way out, so the identity is not usable by later
           # steps of this job (#870 review).
           cert="${RUNNER_TEMP}/cert.p12"
+          p12="${RUNNER_TEMP}/cert-rewrap.p12"
           key="${RUNNER_TEMP}/asc_key.p8"
           kc="${RUNNER_TEMP}/sign.keychain-db"
-          trap 'rm -f "$cert" "$key"; security list-keychains -d user -s login.keychain || true; security delete-keychain "$kc" || true' EXIT
+          trap 'rm -f "$cert" "$p12" "$key"; security list-keychains -d user -s login.keychain || true; security delete-keychain "$kc" || true' EXIT
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$kc"
           security set-keychain-settings -lut 3600 "$kc"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$kc"
           (umask 077; printf '%s' "$APPLE_CERT_P12" | base64 -d > "$cert")
-          security import "$cert" -k "$kc" -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+          # Why the keychain refuses this PKCS12 on newer macOS images (MAC
+          # verification failed, with the secrets unchanged) is not known yet: an
+          # encryption the newer keychain no longer reads is a guess, and the
+          # algorithm lines printed below settle it. So the certificate is
+          # re-wrapped, first as 3DES with a SHA-1 MAC (what the keychain has
+          # always read, and no RC2), then as AES-256-CBC with a SHA-256 MAC, and
+          # imported as it is only if neither is taken. The log says which was.
+          # A MAC failure is found before any item is decoded, so a refused import
+          # adds nothing to the keychain and the next one starts clean.
+          # OpenSSL 3 by its Homebrew path: the openssl on PATH is OpenSSL 4 on
+          # macos-26 images (actions/runner-images#14856), and /usr/bin/openssl is
+          # LibreSSL. Every openssl message goes through the same anchored grep,
+          # which passes the algorithm and error lines only, never a key, a
+          # password or the file. The new PKCS12 is under a random password made
+          # here, never the secret.
+          imported=""
+          if [ -x /opt/homebrew/opt/openssl@3/bin/openssl ]; then
+            echo "Certificate PKCS12 algorithms:"
+            /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -info -noout -legacy -in "$cert" -passin env:APPLE_CERT_PASSWORD 2>&1 | grep -E '^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)' || true
+            REWRAP_PASSWORD="$(openssl rand -hex 24)"
+            export REWRAP_PASSWORD
+            # p12_rewrap KEYPBE CERTPBE MACALG writes "$p12". The decrypted key
+            # and certificates go through a pipe and never reach the disk: the key
+            # first, then the certificates, since pkcs12 -export reads its key and
+            # then its certificates from the one stdin, and finds no certificate
+            # left when they come first. Its errors go to the log through the grep.
+            p12_rewrap() {
+              rm -f "$p12"
+              { { { /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in "$cert" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc || /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in "$cert" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc; } &&
+                  { /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in "$cert" -passin env:APPLE_CERT_PASSWORD -nokeys || /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in "$cert" -passin env:APPLE_CERT_PASSWORD -nokeys; }; } 2>&1 1>&3 | { grep -E '^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)' >&2 || true; }; } 3>&1 |
+                (umask 077; /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -export -out "$p12" -passout env:REWRAP_PASSWORD -keypbe "$1" -certpbe "$2" -macalg "$3" -iter 2048 2>&1 | { grep -E '^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)' >&2 || true; })
+            }
+            if p12_rewrap PBE-SHA1-3DES PBE-SHA1-3DES sha1 && security import "$p12" -k "$kc" -P "$REWRAP_PASSWORD" -T /usr/bin/codesign; then
+              imported="re-wrapped as 3DES with a SHA-1 MAC"
+            elif p12_rewrap AES-256-CBC AES-256-CBC sha256 && security import "$p12" -k "$kc" -P "$REWRAP_PASSWORD" -T /usr/bin/codesign; then
+              imported="re-wrapped as AES-256-CBC with a SHA-256 MAC"
+            else
+              echo "::warning::neither re-wrapped certificate was imported, so the original file is imported instead"
+            fi
+            rm -f "$p12"
+            unset REWRAP_PASSWORD
+          else
+            echo "::warning::no OpenSSL 3 at /opt/homebrew/opt/openssl@3/bin/openssl, so the original certificate file is imported as it is"
+          fi
+          if [ -z "$imported" ]; then
+            security import "$cert" -k "$kc" -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+            imported="original"
+          fi
+          echo "Imported the signing certificate: ${imported}"
           rm -f "$cert"
           (umask 077; printf '%s' "$ASC_API_KEY_P8" > "$key")
           # Nothing after this line needs the values, so no program it starts

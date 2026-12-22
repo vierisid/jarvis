@@ -506,6 +506,12 @@ if (rule === "runs") {
   // (publish-sidecar), which is repository content, not run: text: narrow
   // requires --ignore-scripts on those calls, and publish-sidecar refuses a
   // .npmrc or a package.json field beyond its list before npm runs (#1046).
+  // The body of p12_rewrap in both macOS signers, as written. Its commands
+  // are listed below like any others, but not its redirections, and they
+  // are what keeps the decrypted key out of the log: 2>&1 1>&3 sends the
+  // decrypt messages to the grep and the key and certificates to the
+  // export, through the 3>&1 of the group. So the whole text is pinned.
+  const P12_REWRAP_BODY = "  p12_rewrap() {\n    rm -f \"$p12\"\n    { { { /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc || /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc; } &&\n        { /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys || /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys; }; } 2>&1 1>&3 | { grep -E \x27^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)\x27 >&2 || true; }; } 3>&1 |\n      (umask 077; /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -export -out \"$p12\" -passout env:REWRAP_PASSWORD -keypbe \"$1\" -certpbe \"$2\" -macalg \"$3\" -iter 2048 2>&1 | { grep -E \x27^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)\x27 >&2 || true; })\n  }\n";
   const runAllow = {
     "publish-brain": {
       free: ["[", "base64", "echo", "exit", "sha256sum"],
@@ -746,6 +752,14 @@ if (rule === "runs") {
     "sign-sidecar-darwin": {
       free: ["[", "echo", "exit", "mkdir", "printf", "read", "test", "true", "umask"],
       pinned: {
+        "/opt/homebrew/opt/openssl@3/bin/openssl": [
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -export -out \"$p12\" -passout env:REWRAP_PASSWORD -keypbe \"$1\" -certpbe \"$2\" -macalg \"$3\" -iter 2048",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -info -noout -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys",
+        ],
         "/usr/bin/tar": [
           "/usr/bin/tar --no-mac-metadata -C \"${RUNNER_TEMP}/work/${leg}\" -czf \"${RUNNER_TEMP}/out/${leg}/jarvis-app.tar.gz\" Jarvis.app",
           "/usr/bin/tar -tvzf \"$tgz\"",
@@ -769,6 +783,7 @@ if (rule === "runs") {
         export: [
           "export COPYFILE_DISABLE=1",
           "export LC_ALL=C",
+          "export REWRAP_PASSWORD",
         ],
         find: [
           "find \"$dest\" -mindepth 1 -maxdepth 1 -print",
@@ -776,6 +791,9 @@ if (rule === "runs") {
           "find \"$dest\" -type f -links +1 -print",
           "find \"$in\" -mindepth 1 -not -type d -not -type f -print",
           "find \"$in\" -mindepth 1 -print",
+        ],
+        grep: [
+          "grep -E \x27^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)\x27",
         ],
         jq: [
           "jq -r \x27.id // empty\x27",
@@ -786,11 +804,13 @@ if (rule === "runs") {
         ],
         rm: [
           "rm -f \"$cert\"",
+          "rm -f \"$p12\"",
         ],
         security: [
           "security create-keychain -p \"$KEYCHAIN_PASSWORD\" \"$kc\"",
           "security find-identity -v -p codesigning \"$kc\"",
           "security import \"$cert\" -k \"$kc\" -P \"$APPLE_CERT_PASSWORD\" -T /usr/bin/codesign",
+          "security import \"$p12\" -k \"$kc\" -P \"$REWRAP_PASSWORD\" -T /usr/bin/codesign",
           "security list-keychains -d user -s \"$kc\" login.keychain",
           "security set-key-partition-list -S apple-tool:,apple: -s -k \"$KEYCHAIN_PASSWORD\" \"$kc\"",
           "security set-keychain-settings -lut 3600 \"$kc\"",
@@ -810,10 +830,11 @@ if (rule === "runs") {
           "spctl --assess --type execute -vv \"$app\"",
         ],
         trap: [
-          "trap \x27rm -f \"$cert\" \"$key\"; security list-keychains -d user -s login.keychain || true; security delete-keychain \"$kc\" || true\x27 EXIT",
+          "trap \x27rm -f \"$cert\" \"$p12\" \"$key\"; security list-keychains -d user -s login.keychain || true; security delete-keychain \"$kc\" || true\x27 EXIT",
         ],
         unset: [
           "unset APPLE_CERT_P12 APPLE_CERT_PASSWORD ASC_API_KEY_P8",
+          "unset REWRAP_PASSWORD",
         ],
         xcrun: [
           "xcrun notarytool log \"$SUBMISSION_ID\" --key \"$key\" --key-id \"$ASC_KEY_ID\" --issuer \"$ASC_ISSUER_ID\"",
@@ -822,10 +843,11 @@ if (rule === "runs") {
           "xcrun stapler staple \"$app\"",
         ],
       },
-      funcs: [],
+      funcs: ["p12_rewrap"],
       arrays: [],
       fors: ["entry in $submitted", "leg in darwin-arm64 darwin-x64"],
-      calls: [],
+      calls: ["p12_rewrap AES-256-CBC AES-256-CBC sha256", "p12_rewrap PBE-SHA1-3DES PBE-SHA1-3DES sha1"],
+      bodies: { p12_rewrap: P12_REWRAP_BODY },
       assigns: [
         "absent=\"\"",
         "absent=\"${absent:+${absent}, }APPLE_CERT_P12\"",
@@ -835,6 +857,7 @@ if (rule === "runs") {
         "absent=\"${absent:+${absent}, }ASC_API_KEY_P8\"",
         "IDENTITY=\"$(security find-identity -v -p codesigning \"$kc\" | awk -F\x27\"\x27 \x27/Developer ID Application/ {print $2; exit}\x27)\"",
         "KEYCHAIN_PASSWORD=\"$(openssl rand -hex 24)\"",
+        "REWRAP_PASSWORD=\"$(openssl rand -hex 24)\"",
         "NOTARY_STATUS=\"$(echo \"$WAIT_JSON\" | jq -r \x27.status // empty\x27 2>/dev/null)\"",
         "NOTARY_STATUS=\"\"",
         "SUBMISSION_ID=\"$(echo \"$SUBMIT_JSON\" | jq -r \x27.id // empty\x27 2>/dev/null)\"",
@@ -844,6 +867,11 @@ if (rule === "runs") {
         "WAIT_JSON=\"$(xcrun notarytool wait \"$SUBMISSION_ID\" \\\n    --key \"$key\" --key-id \"$ASC_KEY_ID\" --issuer \"$ASC_ISSUER_ID\" \\\n    --timeout 30m --output-format json)\"",
         "app=\"${RUNNER_TEMP}/work/${leg}/Jarvis.app\"",
         "cert=\"${RUNNER_TEMP}/cert.p12\"",
+        "imported=\"\"",
+        "imported=\"original\"",
+        "imported=\"re-wrapped as 3DES with a SHA-1 MAC\"",
+        "imported=\"re-wrapped as AES-256-CBC with a SHA-256 MAC\"",
+        "p12=\"${RUNNER_TEMP}/cert-rewrap.p12\"",
         "dest=\"${RUNNER_TEMP}/work/${leg}\"",
         "in=\"${RUNNER_TEMP}/unsigned\"",
         "kc=\"${RUNNER_TEMP}/sign.keychain-db\"",
@@ -863,6 +891,14 @@ if (rule === "runs") {
     "sign-macos": {
       free: ["[", "echo", "exit", "mkdir", "printf", "read", "test", "true", "umask"],
       pinned: {
+        "/opt/homebrew/opt/openssl@3/bin/openssl": [
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -export -out \"$p12\" -passout env:REWRAP_PASSWORD -keypbe \"$1\" -certpbe \"$2\" -macalg \"$3\" -iter 2048",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -info -noout -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys",
+        ],
         "/usr/bin/tar": [
           "/usr/bin/tar -tvzf \"$tgz\"",
           "/usr/bin/tar -tzf \"$tgz\"",
@@ -884,12 +920,16 @@ if (rule === "runs") {
         ],
         export: [
           "export LC_ALL=C",
+          "export REWRAP_PASSWORD",
         ],
         find: [
           "find \"$dest\" -mindepth 1 -maxdepth 1 -print",
           "find \"$dest\" -mindepth 1 -not -type d -not -type f -print",
           "find \"$dest\" -type f -links +1 -print",
           "find \"$in\" -mindepth 1 -print",
+        ],
+        grep: [
+          "grep -E \x27^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)\x27",
         ],
         hdiutil: [
           "hdiutil create -volname \"Install Jarvis\" -srcfolder \"$APP\" -format UDZO -ov \"$DMG\"",
@@ -906,11 +946,13 @@ if (rule === "runs") {
         ],
         rm: [
           "rm -f \"$cert\"",
+          "rm -f \"$p12\"",
         ],
         security: [
           "security create-keychain -p \"$KEYCHAIN_PASSWORD\" \"$kc\"",
           "security find-identity -v -p codesigning \"$kc\"",
           "security import \"$cert\" -k \"$kc\" -P \"$APPLE_CERT_PASSWORD\" -T /usr/bin/codesign",
+          "security import \"$p12\" -k \"$kc\" -P \"$REWRAP_PASSWORD\" -T /usr/bin/codesign",
           "security list-keychains -d user -s \"$kc\" login.keychain",
           "security set-key-partition-list -S apple-tool:,apple: -s -k \"$KEYCHAIN_PASSWORD\" \"$kc\"",
           "security set-keychain-settings -lut 3600 \"$kc\"",
@@ -931,10 +973,11 @@ if (rule === "runs") {
           "tee \"${RUNNER_TEMP}/notary-dmg.json\"",
         ],
         trap: [
-          "trap \x27rm -f \"$cert\" \"$key\"; security list-keychains -d user -s login.keychain || true; security delete-keychain \"$kc\" || true\x27 EXIT",
+          "trap \x27rm -f \"$cert\" \"$p12\" \"$key\"; security list-keychains -d user -s login.keychain || true; security delete-keychain \"$kc\" || true\x27 EXIT",
         ],
         unset: [
           "unset APPLE_CERT_P12 APPLE_CERT_PASSWORD ASC_API_KEY_P8",
+          "unset REWRAP_PASSWORD",
         ],
         xcrun: [
           "xcrun notarytool log \"$APP_ID\" --key \"$key\" --key-id \"$ASC_KEY_ID\" --issuer \"$ASC_ISSUER_ID\"",
@@ -945,10 +988,11 @@ if (rule === "runs") {
           "xcrun stapler staple \"$DMG\"",
         ],
       },
-      funcs: [],
+      funcs: ["p12_rewrap"],
       arrays: [],
       fors: [],
-      calls: [],
+      calls: ["p12_rewrap AES-256-CBC AES-256-CBC sha256", "p12_rewrap PBE-SHA1-3DES PBE-SHA1-3DES sha1"],
+      bodies: { p12_rewrap: P12_REWRAP_BODY },
       assigns: [
         "absent=\"\"",
         "absent=\"${absent:+${absent}, }APPLE_CERT_P12\"",
@@ -962,7 +1006,13 @@ if (rule === "runs") {
         "DMG_ID=\"$(jq -r \x27.id // empty\x27 \"${RUNNER_TEMP}/notary-dmg.json\")\"",
         "IDENTITY=\"$(security find-identity -v -p codesigning \"$kc\" | awk -F\x27\"\x27 \x27/Developer ID Application/ {print $2; exit}\x27)\"",
         "KEYCHAIN_PASSWORD=\"$(openssl rand -hex 24)\"",
+        "REWRAP_PASSWORD=\"$(openssl rand -hex 24)\"",
         "cert=\"${RUNNER_TEMP}/cert.p12\"",
+        "imported=\"\"",
+        "imported=\"original\"",
+        "imported=\"re-wrapped as 3DES with a SHA-1 MAC\"",
+        "imported=\"re-wrapped as AES-256-CBC with a SHA-256 MAC\"",
+        "p12=\"${RUNNER_TEMP}/cert-rewrap.p12\"",
         "dest=\"${RUNNER_TEMP}/work\"",
         "in=\"${RUNNER_TEMP}/unsigned\"",
         "kc=\"${RUNNER_TEMP}/sign.keychain-db\"",
@@ -1004,6 +1054,12 @@ if (rule === "runs") {
     for (const [i, { st, via }] of steps.entries()) {
       if (typeof st.run !== "string") continue;
       const label = name + ": step " + (via ? "(via " + via.slice(0, -3) + ") " : "") + (st.name ?? st.id ?? st.uses ?? String(i));
+      // The secrets this step holds, by the env names it reads them into,
+      // and the passwords the macOS signers make for them, which open the
+      // same key: echo, printf and grep are free, so the list alone lets a
+      // signer print one into the log.
+      const secretNames = [...Object.entries({ ...(job.env ?? {}), ...(st.env ?? {}) })
+        .filter(([, v]) => /\bsecrets\b/i.test(String(v))).map(([k]) => k), "KEYCHAIN_PASSWORD", "REWRAP_PASSWORD"];
       // shRead reads bash, so the step must run in bash.
       const sh = st.shell ?? job.defaults?.run?.shell ?? doc.defaults?.run?.shell;
       if (sh !== undefined && !plainShell.includes(String(sh).trim())) out.push(label + " runs in shell: " + sh + ", which this rule does not read (#1029)");
@@ -1058,6 +1114,18 @@ if (rule === "runs") {
         } else if (allow.free.includes(c.name)) used.free.add(c.name);
         else out.push(label + " runs " + c.name + ", which is not on the " + name + " list (#1029)");
         if (c.name === "printf" && c.words.some((w) => /^-v/.test(w))) out.push(label + " runs printf -v, which sets a variable this rule cannot see (#1029)");
+        // A job holding the Apple secrets prints none of them. printf may
+        // name APPLE_CERT_P12 or ASC_API_KEY_P8 only, and only as printf %s
+        // of that value alone, the form the certificate is decoded and the
+        // App Store Connect key written to a file with (the pipe or
+        // redirection after it is not read here). No password is ever
+        // printed that way.
+        if (appleSecrets && ["echo", "printf", "grep"].includes(c.name)) {
+          const named = c.words.filter((w) => secretNames.some((n) => new RegExp("\\$\\{?" + n + "(?![A-Za-z0-9_])").test(w)));
+          const toFile = c.name === "printf" && c.words.length === 2 && c.words[0] === "\x27%s\x27" && named.length === 1 && named[0] === c.words[1] &&
+            ["\"$APPLE_CERT_P12\"", "\"$ASC_API_KEY_P8\""].includes(c.words[1]);
+          if (named.length && !toFile) out.push(label + " prints " + named.join(" ") + " with " + c.name + ", a secret this step holds");
+        }
       }
     }
     // Exactly what the job runs: nothing listed that no step uses.
@@ -1070,6 +1138,12 @@ if (rule === "runs") {
     for (const x of allow.calls) if (!used.calls.has(x)) stale("call", x);
     for (const x of allow.assigns) if (!used.assigns.has(x)) stale("assignment", x);
     for (const x of allow.writes ?? []) if (!used.writes.has(x)) stale("write target", x);
+    // A function whose body is pinned is defined once, with exactly that text.
+    for (const [fn, body] of Object.entries(allow.bodies ?? {})) {
+      const defs = allText.split(fn + "() {").length - 1;
+      if (defs !== 1 || allText.split(body).length - 1 !== 1)
+        out.push(name + ": the function " + fn + " is not defined once with its pinned text (its redirections keep the decrypted key out of the log)");
+    }
   }
 }
 if (rule === "scoped" && doc.permissions === undefined)
@@ -5467,6 +5541,54 @@ done
 	expect_caught 'another job handed the Apple secrets with no list of its own (#870 review)' runs "$WORKFLOWS/installer-release.yml" \
 		$'\njobs:\n' $'\njobs:\n  sneak:\n    runs-on: macos-latest\n    permissions:\n      contents: read\n    steps:\n      - run: echo x\n        env:\n          K: ${{ secrets.ASC_API_KEY_P8 }}\n' \
 		'sneak: reads the Apple signing secrets and has no list of the commands it may run'
+	# The certificate re-wrap: a fresh random password, never the secret,
+	# the PKCS12 diagnostic prints algorithms only, and no secret or
+	# password is printed by a free command.
+	expect_caught 'the certificate password printed by echo in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		'echo "Imported the signing certificate: ${imported}"' 'echo "Imported the signing certificate: ${imported} ${APPLE_CERT_PASSWORD}"' \
+		'sign-macos: step Sign, notarize and staple prints "Imported the signing certificate: ${imported} ${APPLE_CERT_PASSWORD}" with echo, a secret this step holds'
+	expect_caught 'the re-wrap password printed by printf in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		$'          export REWRAP_PASSWORD\n' $'          export REWRAP_PASSWORD\n          printf \'%s\\n\' "$REWRAP_PASSWORD"\n' \
+		'sign-sidecar-darwin: step Sign and notarize (Developer ID) prints "$REWRAP_PASSWORD" with printf, a secret this step holds'
+	expect_caught 'the keychain password printed by echo in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		'echo "Imported the signing certificate: ${imported}"' 'echo "Imported the signing certificate: $KEYCHAIN_PASSWORD"' \
+		'prints "Imported the signing certificate: $KEYCHAIN_PASSWORD" with echo, a secret this step holds'
+	expect_caught 'the certificate re-wrapped under the secret as its password in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		'-passout env:REWRAP_PASSWORD' '-passout env:APPLE_CERT_PASSWORD' \
+		'which is not one of the forms listed for /opt/homebrew/opt/openssl@3/bin/openssl'
+	expect_caught 'the re-wrap password set to the secret in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		'REWRAP_PASSWORD="$(openssl rand -hex 24)"' 'REWRAP_PASSWORD="$APPLE_CERT_PASSWORD"' \
+		'assigns "REWRAP_PASSWORD=\"$APPLE_CERT_PASSWORD\"", which is not on the sign-sidecar-darwin list'
+	expect_caught 'the PKCS12 diagnostic printing the key in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		'-info -noout -legacy -in "$cert"' '-info -noenc -legacy -in "$cert"' \
+		'which is not one of the forms listed for /opt/homebrew/opt/openssl@3/bin/openssl'
+	expect_caught 'the re-wrapped certificate left out of the exit trap in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		'rm -f "$cert" "$p12" "$key"' 'rm -f "$cert" "$key"' \
+		'which is not one of the forms listed for trap'
+	expect_caught 'the decrypted key written to a file in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		'-nocerts -noenc ||' '-nocerts -noenc -out "${RUNNER_TEMP}/key.pem" ||' \
+		'which is not one of the forms listed for /opt/homebrew/opt/openssl@3/bin/openssl'
+	expect_caught 'the openssl message filter loosened to pass every line in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		"grep -E '^(MAC|" "grep -E '(MAC|" \
+		'which is not one of the forms listed for grep'
+	expect_caught 'the openssl messages printed unfiltered in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		"{ grep -E '^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)' >&2 || true; }" "{ grep -v x >&2 || true; }" \
+		'which is not one of the forms listed for grep'
+	expect_caught 'the certificate password alone printed by printf %s in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		$'          export REWRAP_PASSWORD\n' $'          export REWRAP_PASSWORD\n          printf \'%s\' "$APPLE_CERT_PASSWORD"\n' \
+		'prints "$APPLE_CERT_PASSWORD" with printf, a secret this step holds'
+	expect_caught 'the re-wrap password alone printed by printf %s in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		$'          export REWRAP_PASSWORD\n' $'          export REWRAP_PASSWORD\n          printf \'%s\' "$REWRAP_PASSWORD"\n' \
+		'prints "$REWRAP_PASSWORD" with printf, a secret this step holds'
+	expect_caught 'the keychain password alone printed by printf %s in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		$'          export REWRAP_PASSWORD\n' $'          export REWRAP_PASSWORD\n          printf \'%s\' "$KEYCHAIN_PASSWORD"\n' \
+		'prints "$KEYCHAIN_PASSWORD" with printf, a secret this step holds'
+	expect_caught 'the decrypted key and certificates sent to the log by 3>&2 in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		'; } 3>&1 |' '; } 3>&2 |' \
+		'sign-macos: the function p12_rewrap is not defined once with its pinned text'
+	expect_caught 'the decrypted key and certificates sent to the grep without 1>&3 in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		'; } 2>&1 1>&3 |' '; } 2>&1 |' \
+		'sign-sidecar-darwin: the function p12_rewrap is not defined once with its pinned text'
 }
 
 echo
