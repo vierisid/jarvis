@@ -115,10 +115,19 @@ export interface HostedBillingLifetime {
  * stored there either: recomputed from the live subscriptions on every read.
  */
 export interface HostedBillingCoexistence {
-  /** Where the base in use comes from; `none` = not entitled. null when unrecognised. */
-  base: 'stripe' | 'lifetime' | 'none' | null;
-  /** The live lifetime plan: `in_use`, or `on_hold` while a Stripe base is in use. */
+  /**
+   * Where the base in use comes from; `org` = an organization seat
+   * (control plane: docs/ORG-SEATS.md), `none` = not entitled. null when unrecognised.
+   */
+  base: 'org' | 'stripe' | 'lifetime' | 'none' | null;
+  /** The live lifetime plan: `in_use`, or `on_hold` while a Stripe base or a seat is in use. */
   lifetime: { tier: number | null; state: 'in_use' | 'on_hold' } | null;
+  /**
+   * The live organization seat, null when there is none, and null from a
+   * control plane that predates it (2026-12-21). While it is live it is the
+   * base: a personal Stripe base and a lifetime plan wait on hold beside it.
+   */
+  orgSeat: HostedBillingCoexistenceSeat | null;
   /** The newest live Stripe subscription holding a base, or null. */
   stripeBaseRenewal: HostedBillingStripeBaseRenewal | null;
   /** A live Stripe subscription holds add-ons (stacked on the base in use, or stranded). */
@@ -127,7 +136,19 @@ export interface HostedBillingCoexistence {
   stranded: boolean;
 }
 
+export interface HostedBillingCoexistenceSeat {
+  orgName: string;
+  /** The seat's plan name; null when the control plane could not name it. */
+  planName: string | null;
+}
+
 export interface HostedBillingStripeBaseRenewal {
+  /**
+   * An organization seat is the base, so this personal plan grants nothing
+   * while it still renews (and is still charged). False when absent: a
+   * control plane that predates seats (2026-12-21) never puts a base on hold.
+   */
+  onHold: boolean;
   status: string;
   /** Active or trialing with no cancel scheduled. */
   renews: boolean;
@@ -169,12 +190,24 @@ export interface HostedBillingSummary {
   stripeBase: boolean | null;
   /** The coexistence detail, null when absent (older control plane) or unreadable. */
   coexistence: HostedBillingCoexistence | null;
+  /**
+   * Set while an organization seat is the plan in use (control plane:
+   * docs/ORG-SEATS.md): the organization pays, nothing is billed to this
+   * account for it, and `subscription` and `plans` describe the seat's plan
+   * (sent with no prices). null otherwise, and null from a control plane that
+   * predates it (2026-12-21).
+   */
+  orgSeat: HostedBillingOrgSeat | null;
   plans: HostedBillingPlan[];
   upcomingInvoice: HostedBillingUpcomingInvoice | null;
   /** null = the control plane could not read the card processor right now. */
   paymentMethods: HostedBillingPaymentMethod[] | null;
   /** Newest first. */
   payments: HostedBillingPayment[];
+}
+
+export interface HostedBillingOrgSeat {
+  orgName: string;
 }
 
 /** The four fields that must travel together, or billing is off. */
@@ -356,7 +389,25 @@ function parseLifetime(v: unknown): HostedBillingLifetime | null {
   };
 }
 
-const COEXIST_BASES = ['stripe', 'lifetime', 'none'] as const;
+const COEXIST_BASES = ['org', 'stripe', 'lifetime', 'none'] as const;
+
+/** The control plane's own fallback when it cannot name the organization. */
+const SOME_ORG = 'your organization';
+
+/**
+ * A seat is a seat even when its name is unreadable: reading a present seat
+ * as absent would show it as a paid plan and offer Stripe actions for it, so
+ * only a value that is not an object reads as none.
+ */
+function parseOrgSeat(v: unknown): HostedBillingOrgSeat | null {
+  if (!isObj(v)) return null;
+  return { orgName: str(v.orgName) || SOME_ORG };
+}
+
+function parseCoexistenceSeat(v: unknown): HostedBillingCoexistenceSeat | null {
+  if (!isObj(v)) return null;
+  return { orgName: str(v.orgName) || SOME_ORG, planName: str(v.planName) || null };
+}
 const LIFETIME_STATES = ['in_use', 'on_hold'] as const;
 
 function parseStripeBaseRenewal(v: unknown): HostedBillingStripeBaseRenewal | null {
@@ -372,6 +423,7 @@ function parseStripeBaseRenewal(v: unknown): HostedBillingStripeBaseRenewal | nu
   // The plan the banners name: a nameless one reads as none (the Brief reader's rule too).
   const base = parsePlan(v.base);
   return {
+    onHold: v.onHold === true,
     status: typeof v.status === 'string' ? v.status : '',
     renews: v.renews,
     cancelAtPeriodEnd: v.cancelAtPeriodEnd === true,
@@ -402,6 +454,7 @@ function parseCoexistence(v: unknown): HostedBillingCoexistence | null {
             state: life.state as 'in_use' | 'on_hold',
           }
         : null,
+    orgSeat: parseCoexistenceSeat(v.orgSeat),
     stripeBaseRenewal: parseStripeBaseRenewal(v.stripeBaseRenewal),
     stripeAddOns: v.stripeAddOns === true,
     stranded: v.stranded === true,
@@ -461,6 +514,7 @@ export function parseHostedBillingSummary(raw: unknown): HostedBillingSummary | 
     stripeManageable: raw.stripeManageable === true,
     stripeBase: typeof raw.stripeBase === 'boolean' ? raw.stripeBase : null,
     coexistence: parseCoexistence(raw.coexistence),
+    orgSeat: parseOrgSeat(raw.orgSeat),
     plans: compact(raw.plans, parsePlan),
     upcomingInvoice: parseUpcoming(raw.upcomingInvoice),
     paymentMethods: raw.paymentMethods == null ? null : compact(raw.paymentMethods, parsePaymentMethod),

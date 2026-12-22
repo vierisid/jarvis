@@ -475,7 +475,10 @@ function lifetimeFixture(
     | "double-base"
     | "double-base-ending"
     | "double-base-past-due"
-    | "stranded",
+    | "stranded"
+    | "org-seat"
+    | "org-seat-held"
+    | "org-seat-addons",
 ) {
   return makeBillingFixture(example, (url) => {
     opened.push(url);
@@ -723,4 +726,73 @@ test("an older control plane without stripeBase or coexistence keeps today's beh
   expect(host.textContent).not.toContain("Plus add-ons");
   expect(host.textContent).not.toContain("Expires before the next charge");
   expect(buttonLabels()).toContain("Manage Stripe subscription");
+});
+
+test("a seat in use: Team seat, Seat from the org, no price, no renewal, no card prompt and no Stripe action", async () => {
+  fixture = lifetimeFixture("org-seat");
+  await render();
+  const plan = host.querySelector(".brief-billing-plan")!;
+  expect(plan.querySelector("h3")!.textContent).toBe("Team");
+  expect(plan.querySelector(".brief-billing-chip")!.textContent).toBe("Team seat");
+  expect(plan.textContent).toContain("Seat from Northwind · paid by your organization");
+  expect(plan.textContent).toContain("Plan changes are made by your team's admin.");
+  expect(plan.querySelector(".brief-billing-price")).toBeNull();
+  expect(plan.textContent).not.toContain("Price unavailable");
+  expect(plan.textContent).not.toContain("Renews");
+  expect(plan.textContent).not.toContain("€");
+  for (const label of [...STRIPE_ACTIONS, "Manage Stripe subscription"])
+    expect(buttonLabels()).not.toContain(label);
+  expect(coexistNotice()).toBeNull();
+});
+
+test("a seat with a personal Stripe plan on hold: amber, still paying, Stop renewal opens the billing page, and its portal", async () => {
+  fixture = lifetimeFixture("org-seat-held");
+  await render();
+  const notice = coexistNotice()!;
+  expect(notice.dataset.tone).toBe("warn");
+  expect(notice.querySelector("strong")!.textContent).toBe(
+    "Northwind covers your Pillow now; you're still paying for Preview plan.",
+  );
+  expect(notice.textContent).toContain(
+    `Preview plan is on hold and gives you nothing while it renews (next on ${formatDate("2026-11-01T12:00:00Z")}). Stop its renewal and nothing more is charged.`,
+  );
+  const plan = host.querySelector(".brief-billing-plan")!;
+  expect(plan.querySelector(".brief-billing-chip")!.textContent).toBe("Team seat");
+  expect(plan.textContent).toContain("Seat from Northwind · paid by your organization");
+  expect(plan.textContent).toContain(
+    "Your own Pillow plan at Stripe is on hold while the seat covers you.",
+  );
+  expect(plan.textContent).not.toContain("Next charge");
+  for (const label of ["Change plan", "Cancel subscription", "Resume subscription"])
+    expect(buttonLabels()).not.toContain(label);
+  await click("Stop renewal");
+  await click("Manage Stripe subscription");
+  expect(opened).toEqual([BILLING_LINKS.page, BILLING_LINKS.manage]);
+  // The held plan is the person's own: its card and portal stay reachable.
+  expect(buttonLabels()).toContain("Update card");
+  expect(buttonLabels()).toContain("Manage billing");
+});
+
+test("a seat with Stripe add-ons: the seat card, the add-ons line and Manage Stripe subscription, with no warning", async () => {
+  fixture = lifetimeFixture("org-seat-addons");
+  await render();
+  expect(coexistNotice()).toBeNull();
+  const plan = host.querySelector(".brief-billing-plan")!;
+  expect(plan.querySelector(".brief-billing-chip")!.textContent).toBe("Team seat");
+  expect(plan.textContent).toContain("Your add-ons are billed to you through Stripe.");
+  await click("Manage Stripe subscription");
+  expect(opened).toEqual([BILLING_LINKS.manage]);
+  expect(buttonLabels()).toContain("Update card");
+  expect(buttonLabels()).not.toContain("Cancel subscription");
+  expect(buttonLabels()).not.toContain("Change plan");
+});
+
+test("an older control plane without orgSeat: a seat reads as before, a plan with no price", async () => {
+  fixture = lifetimeFixture("org-seat");
+  delete fixture.billing.summary!.orgSeat;
+  delete fixture.billing.summary!.coexistence;
+  await render();
+  expect(host.querySelector(".brief-billing-chip")!.textContent).toBe("Active");
+  expect(host.textContent).not.toContain("Seat from");
+  expect(buttonLabels()).toContain("Change plan");
 });

@@ -169,10 +169,19 @@ export function readableSummary(value: unknown): BillingSummary | null {
     stripeBase:
       typeof value.stripeBase === "boolean" ? value.stripeBase : null,
     coexistence: readableCoexistence(value.coexistence),
+    // Additive (2026-12-21): an organization seat in use. A present seat with
+    // an unreadable name is still a seat, never a plan billed to this account.
+    orgSeat: record(value.orgSeat)
+      ? { orgName: orgName(value.orgSeat.orgName) }
+      : null,
     paymentMethods,
     upcomingInvoice,
   };
 }
+
+/** The control plane's own fallback when it cannot name the organization. */
+const orgName = (v: unknown): string =>
+  text(v) && v.trim() ? v.trim() : "your organization";
 
 /**
  * `coexistence` (2026-12-16), part by part like the daemon's parser: a
@@ -211,6 +220,7 @@ function readableCoexistence(value: unknown): BillingCoexistence | null {
           )
         : [];
     stripeBaseRenewal = {
+      onHold: r.onHold === true,
       status: text(r.status) ? r.status : "",
       renews: r.renews,
       cancelAtPeriodEnd: r.cancelAtPeriodEnd === true,
@@ -233,6 +243,7 @@ function readableCoexistence(value: unknown): BillingCoexistence | null {
   }
   return {
     base:
+      value.base === "org" ||
       value.base === "stripe" ||
       value.base === "lifetime" ||
       value.base === "none"
@@ -248,6 +259,15 @@ function readableCoexistence(value: unknown): BillingCoexistence | null {
             state: life.state,
           }
         : null,
+    orgSeat: record(value.orgSeat)
+      ? {
+          orgName: orgName(value.orgSeat.orgName),
+          planName:
+            text(value.orgSeat.planName) && value.orgSeat.planName.trim()
+              ? value.orgSeat.planName.trim()
+              : null,
+        }
+      : null,
     stripeBaseRenewal,
     stripeAddOns: value.stripeAddOns === true,
     stranded: value.stranded === true,

@@ -66,6 +66,9 @@ export interface BillingLifetime {
 
 /** A Stripe subscription holding a base, as `coexistence.stripeBaseRenewal` says. */
 export interface BillingStripeBaseRenewal {
+  /** An organization seat is the base: this personal plan grants nothing but
+   *  still renews. Absent from a control plane that predates seats. */
+  onHold?: boolean;
   status: string;
   renews: boolean;
   cancelAtPeriodEnd: boolean;
@@ -81,8 +84,10 @@ export interface BillingStripeBaseRenewal {
 
 /** Which base is in use beside a lifetime plan (control plane: docs/BILLING.md "Wire contract"). */
 export interface BillingCoexistence {
-  base: "stripe" | "lifetime" | "none" | null;
+  base: "org" | "stripe" | "lifetime" | "none" | null;
   lifetime: { tier: number | null; state: "in_use" | "on_hold" } | null;
+  /** The live organization seat (docs/ORG-SEATS.md); null or absent when none. */
+  orgSeat?: { orgName: string; planName: string | null } | null;
   stripeBaseRenewal: BillingStripeBaseRenewal | null;
   stripeAddOns: boolean;
   stranded: boolean;
@@ -101,6 +106,9 @@ export interface BillingSummary {
   stripeBase?: boolean | null;
   /** Which base is in use; null or absent from an older control plane. */
   coexistence?: BillingCoexistence | null;
+  /** Set while an organization seat is the plan in use: the organization pays
+   *  for it. Null or absent otherwise, and from an older daemon or control plane. */
+  orgSeat?: { orgName: string } | null;
   plans: BillingPlan[];
   upcomingInvoice: { amountDueCents: number; currency: string; date: string | null } | null;
   paymentMethods: BillingPaymentMethod[] | null;
@@ -286,12 +294,129 @@ export function chargedCard(summary: BillingSummary): BillingPaymentMethod | nul
 
 /**
  * Whether the Stripe actions (Manage billing, Update card, Change plan, Cancel)
- * can do anything: not for a lifetime plan, unless a Stripe subscription is live
- * next to it. The control plane's rule (docs/APPSUMO.md "Brain"); a portal link
- * for a lifetime-only owner lands on a note, not on Stripe.
+ * can do anything: not for a lifetime plan or an organization seat, unless a
+ * Stripe subscription of the person's own is live next to it (add-ons, or a
+ * personal plan on hold). The control plane's rule (docs/APPSUMO.md "Brain");
+ * a portal link for a lifetime-only owner lands on a note, not on Stripe.
  */
 export function stripeActionsShown(summary: BillingSummary): boolean {
-  return summary.lifetime == null || summary.stripeManageable === true;
+  return (summary.lifetime == null && !seatInUse(summary)) || summary.stripeManageable === true;
+}
+
+// ── Organization seats ─────────────────────────────────────────────────────
+
+/** The control plane's own fallback when it cannot name the organization. */
+const SOME_ORG = "your organization";
+
+/**
+ * An organization seat is the plan in use (control plane: docs/ORG-SEATS.md):
+ * the organization pays, so nothing about the plan itself is billed here.
+ */
+export function seatInUse(summary: BillingSummary): boolean {
+  return !!summary.orgSeat && typeof summary.orgSeat === "object";
+}
+
+function seatOrgName(summary: BillingSummary): string {
+  const name = summary.orgSeat?.orgName ?? summary.coexistence?.orgSeat?.orgName;
+  return typeof name === "string" && name.trim() ? name.trim() : SOME_ORG;
+}
+
+/** The seat's personal Stripe base on hold beside it, or null. */
+function heldStripeBase(summary: BillingSummary): BillingStripeBaseRenewal | null {
+  const r = summary.coexistence?.stripeBaseRenewal;
+  return seatInUse(summary) && r && r.onHold === true ? r : null;
+}
+
+/** Will this Stripe base charge again unless the person stops it (a past-due one is retried)? */
+function keepsCharging(r: BillingStripeBaseRenewal): boolean {
+  return r.renews || (PAST_DUE.has(r.status) && !r.cancelAtPeriodEnd && !r.cancelAt);
+}
+
+export interface SeatView {
+  orgName: string;
+  chip: { tone: BillingTone; label: string };
+  /** Who changes the plan: not this account. */
+  note: string;
+  /** What this account's own Stripe subscription is for, beside the seat, or null when there is none. */
+  stripeNote: string | null;
+  /** Offer "Manage Stripe subscription" (the portal home) for that subscription. */
+  manageStripe: boolean;
+}
+
+/**
+ * The plan card for an organization seat, or null (the hosting dashboard's
+ * PlanCard wording). No price, renewal or card prompt for the seat: Stripe is
+ * offered only for a subscription the person pays for themselves.
+ */
+export function seatView(summary: BillingSummary): SeatView | null {
+  if (!seatInUse(summary)) return null;
+  const manageable = summary.stripeManageable === true;
+  const c = summary.coexistence;
+  const stripeNote = !manageable
+    ? null
+    : c?.stripeAddOns === true
+      ? "Your add-ons are billed to you through Stripe."
+      : heldStripeBase(summary)
+        ? "Your own Pillow plan at Stripe is on hold while the seat covers you."
+        : "You also have a Stripe subscription.";
+  return {
+    orgName: seatOrgName(summary),
+    chip: { tone: "ok", label: "Team seat" },
+    note: "Plan changes are made by your team's admin.",
+    stripeNote,
+    manageStripe: manageable,
+  };
+}
+
+/** The add-ons (or held plan's) next charge beside a seat: only what the person pays for themselves. */
+function seatCharge(summary: BillingSummary): { amountDueCents: number; currency: string; date: string | null } | null {
+  return seatInUse(summary) && summary.stripeManageable === true ? summary.upcomingInvoice ?? null : null;
+}
+
+/**
+ * The billing page's banner beside an organization seat, or null (the hosting
+ * dashboard's orgSeatBanner): a personal Stripe base on hold that still renews
+ * (amber: it is paid for and gives nothing), one set to end (neutral), or a
+ * lifetime plan waiting behind the seat (neutral).
+ */
+function seatBanner(summary: BillingSummary, now: number): CoexistBanner | null {
+  const org = seatOrgName(summary);
+  const r = heldStripeBase(summary);
+  if (r) {
+    const plan = r.base?.name?.trim() || "your Stripe plan";
+    const addOns = r.addOnsAlsoEnd ? listNames(r.addOns.map((a) => a.name)) : "";
+    if (keepsCharging(r)) {
+      const next = r.renews ? futureDate(r.currentPeriodEnd, now) : null;
+      return {
+        tone: "warn",
+        message:
+          `**${org} covers your Pillow now; you're still paying for ${plan}.** ` +
+          `Your team seat is your hosting plan, so ${plan} is on hold and gives you nothing while it renews${next ? ` (next on ${next})` : ""}. ` +
+          "Stop its renewal and nothing more is charged. If the seat ever ends, you can subscribe again yourself." +
+          (addOns ? ` Stopping it also ends the add-ons on the same Stripe subscription (${addOns}).` : ""),
+        actions: [{ label: "Stop renewal", link: "page" }],
+      };
+    }
+    if (!(r.cancelAtPeriodEnd || r.cancelAt || r.endsAt)) return null;
+    const on = futureDate(r.endsAt ?? r.cancelAt ?? r.currentPeriodEnd, now);
+    return {
+      tone: "neutral",
+      message:
+        (on ? `**${plan}** ends on **${on}**.` : `**${plan}** is set to end.`) +
+        ` Your team seat from ${org} is your hosting plan, so nothing changes for your Pillow. Nothing more is charged for ${plan}.`,
+      actions: [],
+    };
+  }
+  const life = summary.coexistence?.lifetime;
+  if (life?.state === "on_hold") {
+    const name = lifetimeName(life.tier);
+    return {
+      tone: "neutral",
+      message: `Your ${name} is on hold. Your team seat from ${org} is in use. If the seat ends, your ${name} takes over on its own.`,
+      actions: [],
+    };
+  }
+  return null;
 }
 
 export interface LifetimeView {
@@ -324,6 +449,8 @@ export function knowsStripeBase(summary: BillingSummary): boolean {
  * the plan card and top-of-app banner copy that must not contradict them.
  */
 export function lifetimeOnHold(summary: BillingSummary): boolean {
+  // Beside a seat it waits for the SEAT, which a Stripe base on hold cannot change.
+  if (seatInUse(summary) || summary.coexistence?.base === "org") return false;
   return summary.stripeBase === true && summary.coexistence?.lifetime?.state === "on_hold";
 }
 
@@ -449,6 +576,7 @@ export function coexistBanner(summary: BillingSummary, now: number): CoexistBann
       actions: [{ label: "Add a hosting plan", link: "page" }],
     };
   }
+  if (seatInUse(summary)) return seatBanner(summary, now);
   if (!lifetimeOnHold(summary)) return null;
   const renewal = c.stripeBaseRenewal;
   const life = lifetimeName(c.lifetime?.tier);
@@ -502,7 +630,9 @@ export function coexistBanner(summary: BillingSummary, now: number): CoexistBann
  * coexistence banner says why. Null otherwise.
  */
 export function heldLifetime(summary: BillingSummary): string | null {
-  if (summary.lifetime || !lifetimeOnHold(summary)) return null;
+  if (summary.lifetime) return null;
+  const behindSeat = seatInUse(summary) && summary.coexistence?.lifetime?.state === "on_hold";
+  if (!behindSeat && !lifetimeOnHold(summary)) return null;
   const name = lifetimeName(summary.coexistence?.lifetime?.tier);
   return `${name.charAt(0).toUpperCase()}${name.slice(1)} from AppSumo: on hold.`;
 }
@@ -550,6 +680,8 @@ export function endsAt(sub: BillingSubscription): string | null {
 
 /** When the next charge is due: Stripe's preview, else the renewal date of an active plan. */
 export function nextChargeDate(summary: BillingSummary): string | null {
+  // The organization pays for a seat; only the person's own Stripe subscription is charged.
+  if (seatInUse(summary)) return seatCharge(summary)?.date ?? null;
   // A lifetime plan never renews; Stripe add-ons stacked on it do.
   if (summary.lifetime) return addOnCharge(summary)?.date ?? null;
   if (billingState(summary.subscription) !== "active") return null;
@@ -562,8 +694,8 @@ export function nextChargeDate(summary: BillingSummary): string | null {
  * quiet "All good" line must never sit above any of these.
  */
 export function needsAttention(summary: BillingSummary): boolean {
-  if (summary.lifetime) {
-    // Only Stripe add-ons are charged: a card expiring before their renewal.
+  if (summary.lifetime || seatInUse(summary)) {
+    // Only the person's own Stripe subscription is charged: a card expiring before its renewal.
     const next = nextChargeDate(summary);
     const card = chargedCard(summary);
     return !!next && !!card && cardExpiresBefore(card, next);
@@ -602,6 +734,8 @@ export function recurringTotal(plans: BillingPlan[]): BillingPrice | null {
  * than promised.
  */
 export function planMeta(summary: BillingSummary, now: number): string {
+  // The organization pays: nothing renews, ends or is charged here.
+  if (seatInUse(summary)) return `Seat from ${seatOrgName(summary)} · paid by your organization`;
   // Nothing renews or ends on a date: AppSumo ends a lifetime plan only by a refund.
   if (summary.lifetime) {
     return summary.lifetime.active ? "Lifetime plan from AppSumo · never renews" : "Lifetime plan ended";
@@ -673,6 +807,9 @@ export interface BannerView {
 export function bannerFor(summary: BillingSummary, now: number): BannerView | null {
   // Every banner's action is a Stripe one, which a lifetime-only plan has none of.
   if (!stripeActionsShown(summary)) return null;
+  // `subscription` is the seat, paid by the organization: nothing here needs the
+  // person. A personal plan on hold beside it gets the Billing page's notice.
+  if (seatInUse(summary)) return null;
   const sub = summary.subscription;
   switch (billingState(sub)) {
     case "past_due": {

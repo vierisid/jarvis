@@ -30,6 +30,7 @@ import {
   stripeActionsShown,
   coexistBanner,
   heldLifetime,
+  seatView,
   type BillingLinks,
 } from "../../../v2/billing/billing-view";
 import {
@@ -140,19 +141,25 @@ function BillingContent({
   // An AppSumo lifetime plan: its own state, no price, no renewal, and Stripe
   // actions only when a Stripe subscription is live next to it.
   const lifetime = summary ? lifetimeView(summary) : null;
+  // An organization seat: the organization pays, so no price, renewal or card
+  // prompt for it; Stripe only for a subscription the person pays for themselves.
+  const seat = summary ? seatView(summary) : null;
   const stripe = summary ? stripeActionsShown(summary) : true;
   // A lifetime plan beside Stripe (which base is in use), and a lifetime plan
   // on hold, which the plan card would otherwise not mention at all.
   const coexist = summary ? coexistBanner(summary, now) : null;
   const held = summary ? heldLifetime(summary) : null;
-  const total = summary && !lifetime ? recurringTotal(summary.plans) : null;
+  const total = summary && !lifetime && !seat ? recurringTotal(summary.plans) : null;
   const totalText =
     total && Number.isFinite(total.unitAmount) ? formatPrice(total) : null;
   const trial =
     !lifetime &&
+    !seat &&
     summary?.subscription?.status === "trialing" &&
     state === "active";
-  const status = lifetime
+  const status = seat
+    ? seat.chip.label
+    : lifetime
     ? lifetime.chip.label
     : trial
     ? "Trial"
@@ -236,12 +243,18 @@ function BillingContent({
                 <h3>{planTitle(summary.plans)}</h3>
                 <span
                   className="brief-billing-chip"
-                  data-tone={lifetime ? lifetime.chip.tone : STATE_CHIP[state].tone}
+                  data-tone={
+                    seat
+                      ? seat.chip.tone
+                      : lifetime
+                        ? lifetime.chip.tone
+                        : STATE_CHIP[state].tone
+                  }
                 >
                   {status}
                 </span>
               </div>
-              {!lifetime && (
+              {!lifetime && !seat && (
                 <p className="brief-billing-price">
                   {totalText ??
                     (summary.plans.length
@@ -262,6 +275,7 @@ function BillingContent({
               {held && <p className="brief-billing-held">{held}</p>}
               {state === "active" &&
                 !lifetime &&
+                !seat &&
                 summary.upcomingInvoice &&
                 !summary.upcomingInvoice.date && (
                   <p>
@@ -277,7 +291,14 @@ function BillingContent({
                 )}
             </div>
             <div className="brief-billing-actions">
-              {lifetime ? (
+              {seat ? (
+                <>
+                  <p>{seat.note}</p>
+                  {seat.stripeNote && <p>{seat.stripeNote}</p>}
+                  {seat.manageStripe &&
+                    action("Manage Stripe subscription", "manage")}
+                </>
+              ) : lifetime ? (
                 <>
                   {/* Ended: nothing to change here, but the account page is where
                       the dashboard offers reactivation (owner, 15 Dec 2026). */}
@@ -305,7 +326,7 @@ function BillingContent({
                       state === "none" ? "page" : "manage",
                     )}
             </div>
-            {(lifetime
+            {(lifetime || seat
               ? summary.plans.length > 1
               : summary.plans.length > 1 ||
                 summary.plans.some((plan) => plan.prices.length > 1) ||
@@ -318,7 +339,7 @@ function BillingContent({
                       {plan.quantity > 1 ? ` × ${plan.quantity}` : ""}
                     </span>
                     <span>
-                      {lifetime
+                      {lifetime || seat
                         ? ""
                         : plan.prices.length
                           ? plan.prices.map((p) => formatPrice(p)).join(" · ") +
@@ -534,6 +555,7 @@ function BillingContent({
               {stripe && action("Manage billing", "manage", true)}
               {state === "active" &&
                 !lifetime &&
+                !seat &&
                 action("Cancel subscription", "cancel", true)}
             </div>
           </footer>

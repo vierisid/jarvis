@@ -411,3 +411,93 @@ test("an older control plane: a lifetime plan with any live Stripe subscription 
   expect(planCard().textContent).not.toContain("Plus add-ons");
   expect(buttons()).toContain("Manage Stripe subscription");
 });
+
+// ── An organization seat (docs/ORG-SEATS.md, 2026-12-21) ──
+
+/** The seat in use, as the daemon serves it: the plan with no prices, `subscription` the seat's. */
+const seatSummary = (over: Record<string, unknown> = {}, coexistOver: Record<string, unknown> = {}) =>
+  summary({
+    plans: [{ key: "team", name: "Team", quantity: 1, prices: [] }],
+    paymentMethods: [],
+    lifetime: null,
+    orgSeat: { orgName: "Acme" },
+    stripeManageable: false,
+    stripeBase: false,
+    coexistence: {
+      base: "org",
+      lifetime: null,
+      orgSeat: { orgName: "Acme", planName: "Team" },
+      stripeBaseRenewal: null,
+      stripeAddOns: false,
+      stranded: false,
+      ...coexistOver,
+    },
+    ...over,
+  });
+
+test("a seat in use: Team seat, Seat from the org, no price, renewal, period or card prompt, and no Stripe action", async () => {
+  body.summary = seatSummary();
+  await render();
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Team seat");
+  expect(planCard().querySelector(".bl-plan__name")!.textContent).toBe("Team");
+  expect(planCard().querySelector(".bl-plan__meta")!.textContent).toBe("Seat from Acme · paid by your organization");
+  expect(planCard().textContent).toContain("Plan changes are made by your team's admin.");
+  expect(planCard().querySelector(".bl-plan__price")).toBeNull();
+  expect(host.textContent).not.toContain("Renews");
+  expect(host.textContent).not.toContain("Next charge");
+  expect(host.textContent).not.toContain("—");
+  expect(periodRows()).toEqual([["Customer since", formatDate("2026-06-01T00:00:00.000Z") ?? ""]]);
+  for (const a of [...STRIPE_ACTIONS, "Manage Stripe subscription"]) expect(buttons()).not.toContain(a);
+  expect(notice()).toBeNull();
+  // Nothing is charged to this account: no saved card is fine.
+  expect(host.textContent).toContain("All good. Nothing needs you.");
+});
+
+test("a seat with a personal Stripe plan on hold: amber, still paying, Stop renewal opens the billing page, and its portal", async () => {
+  body.summary = seatSummary(
+    { stripeManageable: true, stripeBase: true, paymentMethods: LASTING_CARD },
+    { stripeBaseRenewal: renewal({ onHold: true, addOns: [], addOnsAlsoEnd: false }) },
+  );
+  await render();
+  const n = notice()!;
+  expect(n.className).toContain("warn");
+  expect(n.textContent).toContain("Acme covers your Pillow now; you're still paying for Base.");
+  expect(n.textContent).toContain("Base is on hold and gives you nothing while it renews");
+  expect(n.querySelector("strong")!.textContent).toBe("Acme covers your Pillow now; you're still paying for Base.");
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Team seat");
+  expect(planCard().querySelector(".bl-plan__meta")!.textContent).toBe("Seat from Acme · paid by your organization");
+  expect(planCard().textContent).toContain("Your own Pillow plan at Stripe is on hold while the seat covers you.");
+  for (const a of ["Change plan", "Cancel", "Resume subscription"]) expect(buttons()).not.toContain(a);
+  expect(host.textContent).not.toContain("All good");
+  await click("Stop renewal", n);
+  await click("Manage Stripe subscription");
+  expect(opened).toEqual([LINKS.page, LINKS.manage]);
+});
+
+test("a seat with Stripe add-ons: the seat card, the add-ons line and Manage Stripe subscription, with no warning", async () => {
+  body.summary = seatSummary(
+    {
+      stripeManageable: true,
+      paymentMethods: LASTING_CARD,
+      upcomingInvoice: { amountDueCents: 300, currency: "usd", date: "2099-09-01T00:00:00.000Z" },
+    },
+    { stripeAddOns: true },
+  );
+  await render();
+  expect(notice()).toBeNull();
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Team seat");
+  expect(planCard().textContent).toContain("Your add-ons are billed to you through Stripe.");
+  expect(buttons()).toContain("Update");
+  expect(buttons()).toContain("Manage");
+  for (const a of ["Change plan", "Cancel"]) expect(buttons()).not.toContain(a);
+  await click("Manage Stripe subscription");
+  expect(opened).toEqual([LINKS.manage]);
+});
+
+test("an older control plane without orgSeat: a seat reads as before, a plan with no price", async () => {
+  body.summary = summary({ plans: [{ key: "team", name: "Team", quantity: 1, prices: [] }] });
+  await render();
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("Active");
+  expect(planCard().querySelector(".bl-plan__price")).toBeNull();
+  expect(buttons()).toContain("Change plan");
+});

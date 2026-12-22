@@ -31,6 +31,9 @@ export const BILLING_EXAMPLES = [
   "double-base-ending",
   "double-base-past-due",
   "stranded",
+  "org-seat",
+  "org-seat-held",
+  "org-seat-addons",
 ] as const;
 export type BillingExample = (typeof BILLING_EXAMPLES)[number];
 export const BILLING_NOW = Date.parse("2026-10-13T12:00:00Z");
@@ -317,6 +320,59 @@ export function makeBillingFixture(
         stranded: true,
       };
       break;
+    case "org-seat":
+    case "org-seat-held":
+    case "org-seat-addons": {
+      // An organization seat in use: the organization pays, so the plan comes
+      // with no prices and `subscription` describes the seat.
+      const held = example === "org-seat-held";
+      const addOns = example === "org-seat-addons";
+      summary.plans = [{ key: "team", name: "Team", quantity: 1, prices: [] }];
+      summary.orgSeat = { orgName: "Northwind" };
+      summary.lifetime = null;
+      summary.stripeManageable = held || addOns;
+      summary.stripeBase = held;
+      // The person's own Stripe subscription renews: the on-hold plan, or the add-ons.
+      summary.upcomingInvoice =
+        held || addOns
+          ? {
+              amountDueCents: held ? 8500 : 1500,
+              currency: "EUR",
+              date: "2026-11-01T12:00:00Z",
+            }
+          : null;
+      if (!held && !addOns) {
+        summary.paymentMethods = [];
+        summary.payments = [];
+      }
+      summary.coexistence = {
+        base: "org",
+        lifetime: null,
+        orgSeat: { orgName: "Northwind", planName: "Team" },
+        stripeBaseRenewal: held
+          ? {
+              onHold: true,
+              status: "active",
+              renews: true,
+              cancelAtPeriodEnd: false,
+              cancelAt: null,
+              currentPeriodEnd: "2026-11-01T12:00:00Z",
+              endsAt: null,
+              base: {
+                key: "preview",
+                name: "Preview plan",
+                quantity: 1,
+                prices: [{ unitAmount: 8500, currency: "EUR", interval: "month" }],
+              },
+              addOns: [],
+              addOnsAlsoEnd: false,
+            }
+          : null,
+        stripeAddOns: addOns,
+        stranded: false,
+      };
+      break;
+    }
     case "undated-charge":
       summary.subscription!.currentPeriodEnd = null;
       summary.upcomingInvoice = {
