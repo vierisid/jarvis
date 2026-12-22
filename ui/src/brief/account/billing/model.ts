@@ -3,6 +3,7 @@ import type {
   BillingSummary,
 } from "../../../v2/billing/billing-view";
 import type { HostedMeter } from "../../../v2/rooms/usage/hosted-budget";
+import { UNNAMED_ORG } from "../../../../../src/daemon/org-seat-name.ts";
 
 const record = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -179,9 +180,9 @@ export function readableSummary(value: unknown): BillingSummary | null {
   };
 }
 
-/** The control plane's own fallback when it cannot name the organization. */
+/** A blank or unreadable organization name reads as the control plane's own fallback. */
 const orgName = (v: unknown): string =>
-  text(v) && v.trim() ? v.trim() : "your organization";
+  text(v) && v.trim() ? v.trim() : UNNAMED_ORG;
 
 /**
  * `coexistence` (2026-12-16), part by part like the daemon's parser: a

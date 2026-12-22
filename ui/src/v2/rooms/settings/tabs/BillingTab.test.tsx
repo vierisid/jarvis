@@ -501,3 +501,15 @@ test("an older control plane without orgSeat: a seat reads as before, a plan wit
   expect(planCard().querySelector(".bl-plan__price")).toBeNull();
   expect(buttons()).toContain("Change plan");
 });
+
+test("an ended seat (orgSeat null, the canceled org subscription): an ordinary ended plan, no seat UI", async () => {
+  const s = seatSummary({ orgSeat: null }, { base: "none", orgSeat: null });
+  body.summary = { ...s, subscription: { ...s.subscription, status: "canceled" } };
+  await render();
+  expect(planCard().querySelector(".bl-chip")!.textContent).toBe("No plan");
+  expect(planCard().querySelector(".bl-plan__meta")!.textContent).toBe("This subscription is no longer active.");
+  expect(host.textContent).not.toContain("Team seat");
+  expect(host.textContent).not.toContain("Seat from");
+  expect(notice()).toBeNull();
+  expect(buttons()).toContain("Open billing");
+});

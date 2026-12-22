@@ -1,6 +1,7 @@
 import type { JarvisConfig } from '../config/types.ts';
 import { INSTANCE_SIGNATURE_HEADER, signWithSecret } from '../integrations/google-signature.ts';
 import { redactSecrets } from '../util/redact.ts';
+import { UNNAMED_ORG } from './org-seat-name.ts';
 
 /**
  * This instance's owner's billing summary, read from the control plane
@@ -391,9 +392,6 @@ function parseLifetime(v: unknown): HostedBillingLifetime | null {
 
 const COEXIST_BASES = ['org', 'stripe', 'lifetime', 'none'] as const;
 
-/** The control plane's own fallback when it cannot name the organization. */
-const SOME_ORG = 'your organization';
-
 /**
  * A seat is a seat even when its name is unreadable: reading a present seat
  * as absent would show it as a paid plan and offer Stripe actions for it, so
@@ -401,12 +399,12 @@ const SOME_ORG = 'your organization';
  */
 function parseOrgSeat(v: unknown): HostedBillingOrgSeat | null {
   if (!isObj(v)) return null;
-  return { orgName: str(v.orgName) || SOME_ORG };
+  return { orgName: str(v.orgName) || UNNAMED_ORG };
 }
 
 function parseCoexistenceSeat(v: unknown): HostedBillingCoexistenceSeat | null {
   if (!isObj(v)) return null;
-  return { orgName: str(v.orgName) || SOME_ORG, planName: str(v.planName) || null };
+  return { orgName: str(v.orgName) || UNNAMED_ORG, planName: str(v.planName) || null };
 }
 const LIFETIME_STATES = ['in_use', 'on_hold'] as const;
 
