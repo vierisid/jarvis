@@ -714,15 +714,53 @@ jobs:
           # put back on the way out, so the identity is not usable by later
           # steps of this job (#870 review).
           cert="${RUNNER_TEMP}/cert.p12"
+          pem="${RUNNER_TEMP}/cert-rewrap.pem"
+          p12="${RUNNER_TEMP}/cert-rewrap.p12"
           key="${RUNNER_TEMP}/asc_key.p8"
           kc="${RUNNER_TEMP}/sign.keychain-db"
-          trap 'rm -f "$cert" "$key"; security list-keychains -d user -s login.keychain || true; security delete-keychain "$kc" || true' EXIT
+          trap 'rm -f "$cert" "$pem" "$p12" "$key"; security list-keychains -d user -s login.keychain || true; security delete-keychain "$kc" || true' EXIT
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$kc"
           security set-keychain-settings -lut 3600 "$kc"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$kc"
           (umask 077; printf '%s' "$APPLE_CERT_P12" | base64 -d > "$cert")
-          security import "$cert" -k "$kc" -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+          # Re-wrap the certificate before importing it: the keychain on newer
+          # macOS images refused this PKCS12 (MAC verification failed) with the
+          # secrets unchanged, and an old encryption (RC2 or 3DES with a SHA-1 MAC)
+          # is the suspect. OpenSSL 3 decrypts it and writes a new PKCS12 with
+          # AES-256-CBC and an HMAC-SHA256 MAC under a random password made here,
+          # never the secret. OpenSSL 3 by its Homebrew path: the openssl on PATH is
+          # OpenSSL 4 on macos-26 images (actions/runner-images#14856), and
+          # /usr/bin/openssl is LibreSSL. Only the algorithm lines of -info are
+          # printed, never a key, a password or the file. If anything here fails,
+          # the original file is imported as before, and the log says which was.
+          imported=""
+          if [ -x /opt/homebrew/opt/openssl@3/bin/openssl ]; then
+            echo "Certificate PKCS12 algorithms:"
+            /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -info -noout -legacy -in "$cert" -passin env:APPLE_CERT_PASSWORD 2>&1 | grep -E '^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag)' || true
+            REWRAP_PASSWORD="$(openssl rand -hex 24)"
+            export REWRAP_PASSWORD
+            if (umask 077; /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in "$cert" -passin env:APPLE_CERT_PASSWORD -noenc -out "$pem" 2>/dev/null || /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in "$cert" -passin env:APPLE_CERT_PASSWORD -noenc -out "$pem" 2>/dev/null) &&
+                (umask 077; /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -export -in "$pem" -out "$p12" -passout env:REWRAP_PASSWORD -keypbe AES-256-CBC -certpbe AES-256-CBC -macalg sha256 -iter 2048); then
+              rm -f "$pem"
+              if security import "$p12" -k "$kc" -P "$REWRAP_PASSWORD" -T /usr/bin/codesign; then
+                imported="re-wrapped (AES-256-CBC, HMAC-SHA256)"
+              else
+                echo "::warning::the keychain refused the re-wrapped certificate, so the original file is imported instead"
+              fi
+            else
+              echo "::warning::OpenSSL 3 could not re-wrap the certificate, so the original file is imported instead"
+            fi
+            rm -f "$pem" "$p12"
+            unset REWRAP_PASSWORD
+          else
+            echo "::warning::no OpenSSL 3 at /opt/homebrew/opt/openssl@3/bin/openssl, so the original certificate file is imported as it is"
+          fi
+          if [ -z "$imported" ]; then
+            security import "$cert" -k "$kc" -P "$APPLE_CERT_PASSWORD" -T /usr/bin/codesign
+            imported="original"
+          fi
+          echo "Imported the signing certificate: ${imported}"
           rm -f "$cert"
           (umask 077; printf '%s' "$ASC_API_KEY_P8" > "$key")
           # Nothing after this line needs the values, so no program it starts
