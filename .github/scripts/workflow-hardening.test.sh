@@ -744,13 +744,15 @@ if (rule === "runs") {
       ],
     },
     "sign-sidecar-darwin": {
-      free: ["[", "echo", "exit", "grep", "mkdir", "printf", "read", "test", "true", "umask"],
+      free: ["[", "echo", "exit", "mkdir", "printf", "read", "test", "true", "umask"],
       pinned: {
         "/opt/homebrew/opt/openssl@3/bin/openssl": [
-          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -export -in \"$pem\" -out \"$p12\" -passout env:REWRAP_PASSWORD -keypbe AES-256-CBC -certpbe AES-256-CBC -macalg sha256 -iter 2048",
-          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -noenc -out \"$pem\"",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -export -out \"$p12\" -passout env:REWRAP_PASSWORD -keypbe \"$1\" -certpbe \"$2\" -macalg \"$3\" -iter 2048",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys",
           "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -info -noout -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD",
-          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -noenc -out \"$pem\"",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys",
         ],
         "/usr/bin/tar": [
           "/usr/bin/tar --no-mac-metadata -C \"${RUNNER_TEMP}/work/${leg}\" -czf \"${RUNNER_TEMP}/out/${leg}/jarvis-app.tar.gz\" Jarvis.app",
@@ -784,6 +786,9 @@ if (rule === "runs") {
           "find \"$in\" -mindepth 1 -not -type d -not -type f -print",
           "find \"$in\" -mindepth 1 -print",
         ],
+        grep: [
+          "grep -E \x27^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)\x27",
+        ],
         jq: [
           "jq -r \x27.id // empty\x27",
           "jq -r \x27.status // empty\x27",
@@ -793,8 +798,7 @@ if (rule === "runs") {
         ],
         rm: [
           "rm -f \"$cert\"",
-          "rm -f \"$pem\"",
-          "rm -f \"$pem\" \"$p12\"",
+          "rm -f \"$p12\"",
         ],
         security: [
           "security create-keychain -p \"$KEYCHAIN_PASSWORD\" \"$kc\"",
@@ -820,7 +824,7 @@ if (rule === "runs") {
           "spctl --assess --type execute -vv \"$app\"",
         ],
         trap: [
-          "trap \x27rm -f \"$cert\" \"$pem\" \"$p12\" \"$key\"; security list-keychains -d user -s login.keychain || true; security delete-keychain \"$kc\" || true\x27 EXIT",
+          "trap \x27rm -f \"$cert\" \"$p12\" \"$key\"; security list-keychains -d user -s login.keychain || true; security delete-keychain \"$kc\" || true\x27 EXIT",
         ],
         unset: [
           "unset APPLE_CERT_P12 APPLE_CERT_PASSWORD ASC_API_KEY_P8",
@@ -833,10 +837,10 @@ if (rule === "runs") {
           "xcrun stapler staple \"$app\"",
         ],
       },
-      funcs: [],
+      funcs: ["p12_rewrap"],
       arrays: [],
       fors: ["entry in $submitted", "leg in darwin-arm64 darwin-x64"],
-      calls: [],
+      calls: ["p12_rewrap AES-256-CBC AES-256-CBC sha256", "p12_rewrap PBE-SHA1-3DES PBE-SHA1-3DES sha1"],
       assigns: [
         "absent=\"\"",
         "absent=\"${absent:+${absent}, }APPLE_CERT_P12\"",
@@ -858,9 +862,9 @@ if (rule === "runs") {
         "cert=\"${RUNNER_TEMP}/cert.p12\"",
         "imported=\"\"",
         "imported=\"original\"",
-        "imported=\"re-wrapped (AES-256-CBC, HMAC-SHA256)\"",
+        "imported=\"re-wrapped as 3DES with a SHA-1 MAC\"",
+        "imported=\"re-wrapped as AES-256-CBC with a SHA-256 MAC\"",
         "p12=\"${RUNNER_TEMP}/cert-rewrap.p12\"",
-        "pem=\"${RUNNER_TEMP}/cert-rewrap.pem\"",
         "dest=\"${RUNNER_TEMP}/work/${leg}\"",
         "in=\"${RUNNER_TEMP}/unsigned\"",
         "kc=\"${RUNNER_TEMP}/sign.keychain-db\"",
@@ -878,13 +882,15 @@ if (rule === "runs") {
       writes: ["\"$cert\"", "\"$key\""],
     },
     "sign-macos": {
-      free: ["[", "echo", "exit", "grep", "mkdir", "printf", "read", "test", "true", "umask"],
+      free: ["[", "echo", "exit", "mkdir", "printf", "read", "test", "true", "umask"],
       pinned: {
         "/opt/homebrew/opt/openssl@3/bin/openssl": [
-          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -export -in \"$pem\" -out \"$p12\" -passout env:REWRAP_PASSWORD -keypbe AES-256-CBC -certpbe AES-256-CBC -macalg sha256 -iter 2048",
-          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -noenc -out \"$pem\"",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -export -out \"$p12\" -passout env:REWRAP_PASSWORD -keypbe \"$1\" -certpbe \"$2\" -macalg \"$3\" -iter 2048",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys",
           "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -info -noout -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD",
-          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -noenc -out \"$pem\"",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc",
+          "/opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys",
         ],
         "/usr/bin/tar": [
           "/usr/bin/tar -tvzf \"$tgz\"",
@@ -915,6 +921,9 @@ if (rule === "runs") {
           "find \"$dest\" -type f -links +1 -print",
           "find \"$in\" -mindepth 1 -print",
         ],
+        grep: [
+          "grep -E \x27^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)\x27",
+        ],
         hdiutil: [
           "hdiutil create -volname \"Install Jarvis\" -srcfolder \"$APP\" -format UDZO -ov \"$DMG\"",
           "hdiutil create -volname \"Install Jarvis\" -srcfolder \"${RUNNER_TEMP}/work/Install Jarvis.app\" -format UDZO -ov \"${RUNNER_TEMP}/out/Install-Jarvis.dmg\"",
@@ -930,8 +939,7 @@ if (rule === "runs") {
         ],
         rm: [
           "rm -f \"$cert\"",
-          "rm -f \"$pem\"",
-          "rm -f \"$pem\" \"$p12\"",
+          "rm -f \"$p12\"",
         ],
         security: [
           "security create-keychain -p \"$KEYCHAIN_PASSWORD\" \"$kc\"",
@@ -958,7 +966,7 @@ if (rule === "runs") {
           "tee \"${RUNNER_TEMP}/notary-dmg.json\"",
         ],
         trap: [
-          "trap \x27rm -f \"$cert\" \"$pem\" \"$p12\" \"$key\"; security list-keychains -d user -s login.keychain || true; security delete-keychain \"$kc\" || true\x27 EXIT",
+          "trap \x27rm -f \"$cert\" \"$p12\" \"$key\"; security list-keychains -d user -s login.keychain || true; security delete-keychain \"$kc\" || true\x27 EXIT",
         ],
         unset: [
           "unset APPLE_CERT_P12 APPLE_CERT_PASSWORD ASC_API_KEY_P8",
@@ -973,10 +981,10 @@ if (rule === "runs") {
           "xcrun stapler staple \"$DMG\"",
         ],
       },
-      funcs: [],
+      funcs: ["p12_rewrap"],
       arrays: [],
       fors: [],
-      calls: [],
+      calls: ["p12_rewrap AES-256-CBC AES-256-CBC sha256", "p12_rewrap PBE-SHA1-3DES PBE-SHA1-3DES sha1"],
       assigns: [
         "absent=\"\"",
         "absent=\"${absent:+${absent}, }APPLE_CERT_P12\"",
@@ -994,9 +1002,9 @@ if (rule === "runs") {
         "cert=\"${RUNNER_TEMP}/cert.p12\"",
         "imported=\"\"",
         "imported=\"original\"",
-        "imported=\"re-wrapped (AES-256-CBC, HMAC-SHA256)\"",
+        "imported=\"re-wrapped as 3DES with a SHA-1 MAC\"",
+        "imported=\"re-wrapped as AES-256-CBC with a SHA-256 MAC\"",
         "p12=\"${RUNNER_TEMP}/cert-rewrap.p12\"",
-        "pem=\"${RUNNER_TEMP}/cert-rewrap.pem\"",
         "dest=\"${RUNNER_TEMP}/work\"",
         "in=\"${RUNNER_TEMP}/unsigned\"",
         "kc=\"${RUNNER_TEMP}/sign.keychain-db\"",
@@ -1099,12 +1107,15 @@ if (rule === "runs") {
         else out.push(label + " runs " + c.name + ", which is not on the " + name + " list (#1029)");
         if (c.name === "printf" && c.words.some((w) => /^-v/.test(w))) out.push(label + " runs printf -v, which sets a variable this rule cannot see (#1029)");
         // A job holding the Apple secrets prints none of them. printf may
-        // name one only as printf %s of that value alone, the form the
-        // certificate and the App Store Connect key are decoded or written
-        // to a file with (the pipe or redirection after it is not read here).
+        // name APPLE_CERT_P12 or ASC_API_KEY_P8 only, and only as printf %s
+        // of that value alone, the form the certificate is decoded and the
+        // App Store Connect key written to a file with (the pipe or
+        // redirection after it is not read here). No password is ever
+        // printed that way.
         if (appleSecrets && ["echo", "printf", "grep"].includes(c.name)) {
           const named = c.words.filter((w) => secretNames.some((n) => new RegExp("\\$\\{?" + n + "(?![A-Za-z0-9_])").test(w)));
-          const toFile = c.name === "printf" && c.words.length === 2 && c.words[0] === "\x27%s\x27" && named.length === 1 && named[0] === c.words[1];
+          const toFile = c.name === "printf" && c.words.length === 2 && c.words[0] === "\x27%s\x27" && named.length === 1 && named[0] === c.words[1] &&
+            ["\"$APPLE_CERT_P12\"", "\"$ASC_API_KEY_P8\""].includes(c.words[1]);
           if (named.length && !toFile) out.push(label + " prints " + named.join(" ") + " with " + c.name + ", a secret this step holds");
         }
       }
@@ -5537,9 +5548,27 @@ done
 	expect_caught 'the PKCS12 diagnostic printing the key in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
 		'-info -noout -legacy -in "$cert"' '-info -noenc -legacy -in "$cert"' \
 		'which is not one of the forms listed for /opt/homebrew/opt/openssl@3/bin/openssl'
-	expect_caught 'the decrypted PEM left out of the exit trap in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
-		'rm -f "$cert" "$pem" "$p12" "$key"' 'rm -f "$cert" "$p12" "$key"' \
+	expect_caught 'the re-wrapped certificate left out of the exit trap in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		'rm -f "$cert" "$p12" "$key"' 'rm -f "$cert" "$key"' \
 		'which is not one of the forms listed for trap'
+	expect_caught 'the decrypted key written to a file in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		'-nocerts -noenc ||' '-nocerts -noenc -out "${RUNNER_TEMP}/key.pem" ||' \
+		'which is not one of the forms listed for /opt/homebrew/opt/openssl@3/bin/openssl'
+	expect_caught 'the openssl message filter loosened to pass every line in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		"grep -E '^(MAC|" "grep -E '(MAC|" \
+		'which is not one of the forms listed for grep'
+	expect_caught 'the openssl messages printed unfiltered in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		"{ grep -E '^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)' >&2 || true; }" "{ grep -v x >&2 || true; }" \
+		'which is not one of the forms listed for grep'
+	expect_caught 'the certificate password alone printed by printf %s in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		$'          export REWRAP_PASSWORD\n' $'          export REWRAP_PASSWORD\n          printf \'%s\' "$APPLE_CERT_PASSWORD"\n' \
+		'prints "$APPLE_CERT_PASSWORD" with printf, a secret this step holds'
+	expect_caught 'the re-wrap password alone printed by printf %s in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		$'          export REWRAP_PASSWORD\n' $'          export REWRAP_PASSWORD\n          printf \'%s\' "$REWRAP_PASSWORD"\n' \
+		'prints "$REWRAP_PASSWORD" with printf, a secret this step holds'
+	expect_caught 'the keychain password alone printed by printf %s in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		$'          export REWRAP_PASSWORD\n' $'          export REWRAP_PASSWORD\n          printf \'%s\' "$KEYCHAIN_PASSWORD"\n' \
+		'prints "$KEYCHAIN_PASSWORD" with printf, a secret this step holds'
 }
 
 echo
