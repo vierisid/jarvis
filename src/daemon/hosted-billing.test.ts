@@ -295,7 +295,9 @@ describe('billing summary parsing', () => {
     expect(s.coexistence).toEqual({
       base: 'stripe',
       lifetime: { tier: 2, state: 'on_hold' },
-      stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal },
+      // Absent from a control plane that predates seats: no seat, nothing on hold.
+      orgSeat: null,
+      stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, onHold: false },
       stripeAddOns: true,
       stranded: false,
     });
@@ -351,6 +353,89 @@ describe('billing summary parsing', () => {
     // Flags are true only when the wire says true.
     const flags = read({ ...COEXIST, stripeAddOns: 'true', stranded: 1 })!.coexistence!;
     expect([flags.stripeAddOns, flags.stranded]).toEqual([false, false]);
+  });
+
+  /** An organization seat in use, as the control plane sends it (docs/ORG-SEATS.md). */
+  const SEAT = {
+    ...SUMMARY,
+    plans: [{ key: 'team', name: 'Team', quantity: 1, prices: [] }],
+    paymentMethods: [],
+    payments: [],
+    lifetime: null,
+    orgSeat: { orgName: 'Acme' },
+    stripeManageable: false,
+    stripeBase: false,
+    coexistence: {
+      base: 'org',
+      lifetime: null,
+      orgSeat: { orgName: 'Acme', planName: 'Team' },
+      stripeBaseRenewal: null,
+      stripeAddOnRenewal: null,
+      stripeSubscriptions: 0,
+      stripeAddOns: false,
+      stranded: false,
+    },
+  };
+
+  test('an older control plane sends no orgSeat: it reads as none, the rest unchanged', () => {
+    const s = parseHostedBillingSummary(SUMMARY)!;
+    expect(s.orgSeat).toBeNull();
+    expect(s.plans[0]!.prices).toHaveLength(1);
+  });
+
+  test('a seat in use parses: orgSeat, base org, the seat in coexistence, plans with no prices', () => {
+    const s = parseHostedBillingSummary(SEAT)!;
+    expect(s.orgSeat).toEqual({ orgName: 'Acme' });
+    expect(s.coexistence).toEqual({
+      base: 'org',
+      lifetime: null,
+      orgSeat: { orgName: 'Acme', planName: 'Team' },
+      stripeBaseRenewal: null,
+      stripeAddOns: false,
+      stranded: false,
+    });
+    expect(s.plans).toEqual([{ key: 'team', name: 'Team', quantity: 1, prices: [] }]);
+    expect(s.stripeManageable).toBe(false);
+    // The pinned subscription shape stays as it was.
+    expect(Object.keys(s.subscription!)).not.toContain('orgSeat');
+  });
+
+  test('a seat with a personal Stripe plan on hold parses onHold, and with add-ons stays manageable', () => {
+    const held = parseHostedBillingSummary({
+      ...SEAT,
+      stripeManageable: true,
+      stripeBase: true,
+      coexistence: {
+        ...SEAT.coexistence,
+        stripeBaseRenewal: { ...COEXIST.stripeBaseRenewal, onHold: true, graceUntil: null, interval: 'month' },
+      },
+    })!;
+    expect(held.coexistence!.stripeBaseRenewal).toEqual({ ...COEXIST.stripeBaseRenewal, onHold: true });
+    expect(held.stripeManageable).toBe(true);
+    const addOns = parseHostedBillingSummary({
+      ...SEAT,
+      stripeManageable: true,
+      coexistence: { ...SEAT.coexistence, stripeAddOns: true },
+    })!;
+    expect(addOns.coexistence!.stripeAddOns).toBe(true);
+    expect(addOns.stripeManageable).toBe(true);
+  });
+
+  test('a malformed seat: a present one with no readable name stays a seat; anything else reads as none', () => {
+    const read = (orgSeat: unknown, seat: unknown = SEAT.coexistence.orgSeat) =>
+      parseHostedBillingSummary({ ...SEAT, orgSeat, coexistence: { ...SEAT.coexistence, orgSeat: seat } })!;
+    for (const bad of ['Acme', 7, [], null, undefined]) expect(read(bad).orgSeat).toBeNull();
+    for (const name of [undefined, '', '  ', 7]) {
+      expect(read({ orgName: name }).orgSeat).toEqual({ orgName: 'your organization' });
+    }
+    expect(read({ orgName: '  Acme ' }).orgSeat).toEqual({ orgName: 'Acme' });
+    expect(read(SEAT.orgSeat, { orgName: 'Acme', planName: 7 }).coexistence!.orgSeat).toEqual({ orgName: 'Acme', planName: null });
+    expect(read(SEAT.orgSeat, 'Acme').coexistence!.orgSeat).toBeNull();
+    for (const notTrue of ['true', 1, null, undefined]) {
+      const renewal = { ...COEXIST.stripeBaseRenewal, onHold: notTrue };
+      const s = parseHostedBillingSummary({ ...SEAT, coexistence: { ...SEAT.coexistence, stripeBaseRenewal: renewal } })!;
+      expect(s.coexistence!.stripeBaseRenewal!.onHold).toBe(false);
+    }
   });
 
   test('null payment methods stay NULL (unavailable), not an empty list (none saved)', () => {

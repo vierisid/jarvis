@@ -25,6 +25,7 @@ import {
   planMeta,
   planTitle,
   recurringTotal,
+  seatView,
   STATE_CHIP,
   type BillingLinks,
   type BillingSummary,
@@ -149,20 +150,34 @@ function Live({
   // An AppSumo lifetime plan: its own state, no price, no renewal, and Stripe
   // actions only when a Stripe subscription is live next to it.
   const lifetime = lifetimeView(summary);
+  // An organization seat: the organization pays, so no price, renewal or card
+  // prompt for it; Stripe only for a subscription the person pays for themselves.
+  const seat = seatView(summary);
   const stripe = stripeActionsShown(summary);
   // A lifetime plan beside Stripe (which base is in use), and a lifetime plan
   // on hold, which the plan card would otherwise not mention at all.
   const coexist = coexistBanner(summary, now);
   const held = heldLifetime(summary);
   const onHold = lifetimeOnHold(summary);
-  const chip = lifetime ? lifetime.chip : STATE_CHIP[state];
-  const total = lifetime ? null : recurringTotal(summary.plans);
+  const chip = seat ? seat.chip : lifetime ? lifetime.chip : STATE_CHIP[state];
+  const total = lifetime || seat ? null : recurringTotal(summary.plans);
   const next = summary.upcomingInvoice;
   const nextChargeAt = nextChargeDate(summary);
   const charged = chargedCard(summary);
   const payments = showAll ? summary.payments : summary.payments.slice(0, HISTORY_PREVIEW);
 
   const actions = (() => {
+    if (seat) {
+      return (
+        <>
+          <span className="bl-plan__note">{seat.note}</span>
+          {seat.stripeNote && <span className="bl-plan__note">{seat.stripeNote}</span>}
+          {seat.manageStripe && (
+            <button className="bl-btn" onClick={() => open(links.manage)}>Manage Stripe subscription</button>
+          )}
+        </>
+      );
+    }
     if (lifetime) {
       return (
         <>
@@ -218,9 +233,9 @@ function Live({
   })();
 
   const periodRows: Array<[string, string]> = [];
-  // A lifetime plan has no period, renewal or end date to show; it keeps only
-  // "Customer since" below.
-  if (sub && !lifetime) {
+  // A lifetime plan or a seat has no period, renewal or end date to show here;
+  // it keeps only "Customer since" below.
+  if (sub && !lifetime && !seat) {
     const start = formatDate(sub.currentPeriodStart);
     const end = formatDate(sub.currentPeriodEnd);
     if (start && end) periodRows.push(["Current period", `${start} – ${end}`]);
@@ -285,7 +300,7 @@ function Live({
             {summary.plans.map((p) => (
               <div className="bl-receipt__row" key={p.key || p.name}>
                 <span>{p.quantity > 1 ? `${p.name} × ${p.quantity}` : p.name}</span>
-                <span className="v">{lifetime ? "" : p.prices.length ? p.prices.map((pr) => formatPrice(pr)).join(" · ") : "—"}</span>
+                <span className="v">{lifetime || seat ? "" : p.prices.length ? p.prices.map((pr) => formatPrice(pr)).join(" · ") : "—"}</span>
               </div>
             ))}
           </div>

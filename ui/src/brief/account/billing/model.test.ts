@@ -8,6 +8,7 @@ import {
   paymentRow,
   planMeta,
   billingState,
+  type BillingSummary,
 } from "../../../v2/billing/billing-view";
 import { parseHostedBillingSummary } from "../../../../../src/daemon/hosted-billing";
 
@@ -278,4 +279,47 @@ test("stripeBase and coexistence are read when present, part by part, and absent
     expect(read().coexistence).toBeNull();
   }
   expect(read().plans.length).toBe(1);
+});
+
+test("an organization seat is read when present; absent reads as an older control plane, and a bad name still a seat", () => {
+  expect(readableSummary(makeBillingFixture().billing.summary)!.orgSeat).toBeNull();
+  const summary = makeBillingFixture("org-seat-held").billing.summary!;
+  const view = readableSummary(summary)!;
+  expect(view.orgSeat).toEqual({ orgName: "Northwind" });
+  expect(view.plans).toEqual([{ key: "team", name: "Team", quantity: 1, prices: [] }]);
+  expect(view.coexistence).toMatchObject({
+    base: "org",
+    orgSeat: { orgName: "Northwind", planName: "Team" },
+    stripeBaseRenewal: { onHold: true, renews: true, base: { name: "Preview plan" } },
+  });
+  // Seat in use, as the brain sees it.
+  expect(planMeta(view, BILLING_NOW)).toBe("Seat from Northwind · paid by your organization");
+  // The real daemon parser and this reader agree on the wire shape.
+  const daemon = parseHostedBillingSummary(summary)!;
+  expect(readableSummary(daemon)!.orgSeat).toEqual(view.orgSeat);
+  expect(readableSummary(daemon)!.coexistence).toEqual(view.coexistence);
+  const raw = summary as unknown as Record<string, unknown>;
+  const c = summary.coexistence as unknown as Record<string, unknown>;
+  for (const bad of ["Northwind", 7, [], null, undefined]) {
+    raw.orgSeat = bad;
+    expect(readableSummary(summary)!.orgSeat).toBeNull();
+  }
+  raw.orgSeat = { orgName: " " };
+  expect(readableSummary(summary)!.orgSeat).toEqual({ orgName: "your organization" });
+  c.orgSeat = { orgName: "Northwind", planName: 7 };
+  (c.stripeBaseRenewal as Record<string, unknown>).onHold = "true";
+  expect(readableSummary(summary)!.coexistence).toMatchObject({
+    orgSeat: { orgName: "Northwind", planName: null },
+    stripeBaseRenewal: { onHold: false },
+  });
+  c.orgSeat = "Northwind";
+  expect(readableSummary(summary)!.coexistence!.orgSeat).toBeNull();
+  // An older daemon or control plane: the seat reads as a plan with no price, as before.
+  const old = makeBillingFixture("org-seat").billing.summary!;
+  delete (old as Partial<BillingSummary>).orgSeat;
+  delete (old as Partial<BillingSummary>).coexistence;
+  const oldView = readableSummary(old)!;
+  expect(oldView.orgSeat).toBeNull();
+  expect(recurringTotal(oldView.plans)).toBeNull();
+  expect(planMeta(oldView, BILLING_NOW)).toContain("Renews");
 });

@@ -28,6 +28,8 @@ import {
   planMeta,
   planTitle,
   recurringTotal,
+  seatInUse,
+  seatView,
   type BillingCoexistence,
   type BillingPaymentMethod,
   type BillingStripeBaseRenewal,
@@ -615,6 +617,220 @@ describe('a lifetime plan beside Stripe (coexistence)', () => {
     expect(coexistBanner(summary(), NOW)).toBeNull();
     // Coexistence without stripeBase (a half-read summary) never invents a double base.
     expect(coexistBanner(summary({ coexistence: coexist() }), NOW)).toBeNull();
+  });
+});
+
+describe('an organization seat', () => {
+  const ENDS = '2026-10-01T00:00:00.000Z';
+  const teamPlan = { key: 'team', name: 'Team', quantity: 1, prices: [] };
+  const basePlan = { key: 'base', name: 'Base', quantity: 1, prices: [{ interval: 'month', unitAmount: 999, currency: 'usd' }] };
+  const heldRenewal = (over: Partial<BillingStripeBaseRenewal> = {}): BillingStripeBaseRenewal => ({
+    onHold: true,
+    status: 'active',
+    renews: true,
+    cancelAtPeriodEnd: false,
+    cancelAt: null,
+    currentPeriodEnd: ENDS,
+    endsAt: null,
+    base: basePlan,
+    addOns: [],
+    addOnsAlsoEnd: false,
+    ...over,
+  });
+  const seatCoexist = (over: Partial<BillingCoexistence> = {}): BillingCoexistence => ({
+    base: 'org',
+    lifetime: null,
+    orgSeat: { orgName: 'Acme', planName: 'Team' },
+    stripeBaseRenewal: null,
+    stripeAddOns: false,
+    stranded: false,
+    ...over,
+  });
+  /** The seat in use, nothing of the person's own at Stripe: what hosting sends (prices stripped). */
+  const seat = (over: Partial<BillingCoexistence> = {}, sOver: Partial<BillingSummary> = {}) =>
+    summary({
+      plans: [teamPlan],
+      paymentMethods: [],
+      lifetime: null,
+      orgSeat: { orgName: 'Acme' },
+      stripeManageable: false,
+      stripeBase: false,
+      coexistence: seatCoexist(over),
+      ...sOver,
+    });
+  const held = (rOver: Partial<BillingStripeBaseRenewal> = {}) =>
+    seat(
+      { stripeBaseRenewal: heldRenewal(rOver) },
+      { stripeManageable: true, stripeBase: true, upcomingInvoice: { amountDueCents: 999, currency: 'usd', date: ENDS }, paymentMethods: [card()] },
+    );
+
+  test('in use: Seat from the org, paid by the organization, no price, no renewal, no Stripe action, no card prompt', () => {
+    const s = seat();
+    expect(seatInUse(s)).toBe(true);
+    expect(planMeta(s, NOW)).toBe('Seat from Acme · paid by your organization');
+    expect(seatView(s)).toEqual({
+      orgName: 'Acme',
+      chip: { tone: 'ok', label: 'Team seat' },
+      note: "Plan changes are made by your team's admin.",
+      stripeNote: null,
+      manageStripe: false,
+    });
+    expect(stripeActionsShown(s)).toBe(false);
+    expect(recurringTotal(s.plans)).toBeNull();
+    // No card saved is not a problem: nothing is charged to this account.
+    expect(needsAttention(s)).toBe(false);
+    expect(nextChargeDate(s)).toBeNull();
+    expect(bannerFor(s, NOW)).toBeNull();
+    expect(coexistBanner(s, NOW)).toBeNull();
+    expect(heldLifetime(s)).toBeNull();
+    expect(lifetimeView(s)).toBeNull();
+  });
+
+  test('a seat whose org is not named reads "Team seat", and its notices start with a capital', () => {
+    for (const s of [
+      seat({ orgSeat: null }, { orgSeat: { orgName: '  ' } }),
+      // The control plane's own fallback, as the daemon passes it through.
+      seat({ orgSeat: { orgName: 'your organization', planName: null } }, { orgSeat: { orgName: 'your organization' } }),
+    ]) {
+      expect(planMeta(s, NOW)).toBe('Team seat · paid by your organization');
+      expect(seatView(s)!.orgName).toBe('your organization');
+    }
+    const unnamedHeld = { ...held(), orgSeat: { orgName: 'your organization' } };
+    expect(coexistBanner(unnamedHeld, NOW)!.message.startsWith("**Your organization covers your Pillow now;")).toBe(true);
+  });
+
+  test('with a personal Stripe plan on hold that renews: amber, still paying, a way to stop it, and its portal', () => {
+    const s = held();
+    expect(coexistBanner(s, NOW)).toEqual({
+      tone: 'warn',
+      message:
+        "**Acme covers your Pillow now; you're still paying for Base.** Your team seat is your hosting plan, so Base is on hold and gives you nothing while it renews" +
+        ` (next on ${formatDate(ENDS)}). Stop its renewal and nothing more is charged. If the seat ever ends, you can subscribe again yourself.`,
+      actions: [{ label: 'Stop renewal', link: 'page' }],
+    });
+    expect(seatView(s)).toMatchObject({
+      stripeNote: 'Your own Pillow plan at Stripe is on hold while the seat covers you.',
+      manageStripe: true,
+    });
+    expect(stripeActionsShown(s)).toBe(true);
+    // The card still shows the seat, never the held plan's renewal.
+    expect(planMeta(s, NOW)).toBe('Seat from Acme · paid by your organization');
+    expect(bannerFor(s, NOW)).toBeNull();
+    // The held plan is still charged: a card that runs out first is flagged.
+    expect(nextChargeDate(s)).toBe(ENDS);
+    expect(needsAttention({ ...s, paymentMethods: [card({ expMonth: 8, expYear: 2026 })] })).toBe(true);
+  });
+
+  test('on hold, add-ons on the same subscription end with it; a past-due one is still charged, so still amber', () => {
+    const withAddOns = coexistBanner(held({ addOns: [{ key: 't', name: 'Tokens' }], addOnsAlsoEnd: true }), NOW)!;
+    expect(withAddOns.message).toContain('Stopping it also ends the add-ons on the same Stripe subscription (Tokens).');
+    const pastDue = coexistBanner(held({ status: 'past_due', renews: false }), NOW)!;
+    expect(pastDue.tone).toBe('warn');
+    expect(pastDue.message).not.toContain('next on');
+    // A failed payment goes to Stripe's portal, as the dashboard does.
+    expect(pastDue.actions).toEqual([{ label: 'Manage Stripe subscription', link: 'manage' }]);
+  });
+
+  test('on hold and already set to end: neutral, nothing more is charged, no action', () => {
+    const s = held({ renews: false, cancelAtPeriodEnd: true, endsAt: ENDS });
+    expect(coexistBanner(s, NOW)).toEqual({
+      tone: 'neutral',
+      message: `**Base** ends on **${formatDate(ENDS)}**. Your team seat from Acme is your hosting plan, so nothing changes for your Pillow. Nothing more is charged for Base.`,
+      actions: [],
+    });
+  });
+
+  test('on hold, neither charging nor set to end (incomplete): no notice of its own, but a lifetime plan behind the seat still gets one', () => {
+    const s = held({ status: 'incomplete', renews: false });
+    expect(coexistBanner(s, NOW)).toBeNull();
+    const withLife = { ...s, coexistence: { ...s.coexistence!, lifetime: { tier: 2, state: 'on_hold' as const } } };
+    expect(coexistBanner(withLife, NOW)).toEqual({
+      tone: 'neutral',
+      message:
+        'Your lifetime Tier 2 plan is on hold. Your team seat from Acme is in use. If the seat ends, your lifetime Tier 2 plan takes over on its own.',
+      actions: [],
+    });
+  });
+
+  test('seat, a held Stripe base and a lifetime plan on hold together: the Stripe notice leads; set to end, it names the lifetime plan too', () => {
+    const lifeOnHold = (r: BillingSummary) => ({ ...r, coexistence: { ...r.coexistence!, lifetime: { tier: 2, state: 'on_hold' as const } } });
+    const renewing = lifeOnHold(held());
+    expect(lifetimeOnHold(renewing)).toBe(false);
+    expect(coexistBanner(renewing, NOW)).toMatchObject({ tone: 'warn', actions: [{ label: 'Stop renewal', link: 'page' }] });
+    expect(coexistBanner(renewing, NOW)!.message).not.toContain("You're paying for **Base**, so your lifetime");
+    expect(heldLifetime(renewing)).toBe('Lifetime Tier 2 plan from AppSumo: on hold.');
+    const ending = lifeOnHold(held({ renews: false, cancelAtPeriodEnd: true, endsAt: ENDS }));
+    expect(coexistBanner(ending, NOW)).toEqual({
+      tone: 'neutral',
+      message:
+        `**Base** ends on **${formatDate(ENDS)}**. Your team seat from Acme is your hosting plan, so nothing changes for your Pillow. Nothing more is charged for Base.` +
+        ' Your lifetime Tier 2 plan is on hold. Your team seat from Acme is in use. If the seat ends, your lifetime Tier 2 plan takes over on its own.',
+      actions: [],
+    });
+    expect(planMeta(ending, NOW)).toBe('Seat from Acme · paid by your organization');
+  });
+
+  test('add-ons and a held base together: the plan card names both', () => {
+    const s = { ...held(), coexistence: { ...held().coexistence!, stripeAddOns: true } };
+    expect(seatView(s)!.stripeNote).toBe(
+      'Your own Pillow plan at Stripe is on hold while the seat covers you, and your add-ons are billed to you through Stripe.',
+    );
+  });
+
+  test('an ended seat (orgSeat null, the canceled org subscription, no prices): an ordinary ended plan, no seat UI', () => {
+    const ended = seat(
+      { base: 'none', orgSeat: null },
+      { orgSeat: null, subscription: sub({ status: 'canceled' }) },
+    );
+    expect(seatInUse(ended)).toBe(false);
+    expect(seatView(ended)).toBeNull();
+    expect(billingState(ended.subscription)).toBe('none');
+    expect(planMeta(ended, NOW)).toBe('This subscription is no longer active.');
+    expect(planMeta(ended, NOW)).not.toContain('Seat');
+    expect(coexistBanner(ended, NOW)).toBeNull();
+    expect(bannerFor(ended, NOW)).toBeNull();
+    expect(recurringTotal(ended.plans)).toBeNull();
+    expect(stripeActionsShown(ended)).toBe(true);
+  });
+
+  test('a Stripe base NOT marked on hold beside a seat (hosting never sends it) raises no seat notice', () => {
+    expect(coexistBanner(held({ onHold: false }), NOW)).toBeNull();
+    expect(coexistBanner(held({ onHold: undefined }), NOW)).toBeNull();
+  });
+
+  test('with add-ons: the seat card, the add-ons line, Manage Stripe subscription, no warning', () => {
+    const s = seat(
+      { stripeAddOns: true },
+      { stripeManageable: true, upcomingInvoice: { amountDueCents: 300, currency: 'usd', date: ENDS }, paymentMethods: [card()] },
+    );
+    expect(seatView(s)).toMatchObject({ stripeNote: 'Your add-ons are billed to you through Stripe.', manageStripe: true });
+    expect(coexistBanner(s, NOW)).toBeNull();
+    expect(stripeActionsShown(s)).toBe(true);
+    expect(planMeta(s, NOW)).toBe('Seat from Acme · paid by your organization');
+    expect(nextChargeDate(s)).toBe(ENDS);
+    expect(needsAttention(s)).toBe(false);
+  });
+
+  test('a lifetime plan waiting behind the seat: neutral, in sight, never the "you\'re paying for" Stripe warning', () => {
+    const s = held();
+    const both = { ...s, coexistence: { ...s.coexistence!, lifetime: { tier: 2, state: 'on_hold' as const }, stripeBaseRenewal: null } };
+    expect(lifetimeOnHold(both)).toBe(false);
+    expect(coexistBanner(both, NOW)).toEqual({
+      tone: 'neutral',
+      message:
+        'Your lifetime Tier 2 plan is on hold. Your team seat from Acme is in use. If the seat ends, your lifetime Tier 2 plan takes over on its own.',
+      actions: [],
+    });
+    expect(heldLifetime(both)).toBe('Lifetime Tier 2 plan from AppSumo: on hold.');
+  });
+
+  test('an older control plane (no orgSeat): a seat reads as before, a plan with no price and its Stripe actions', () => {
+    const old = summary({ plans: [teamPlan], paymentMethods: [] });
+    expect(seatInUse(old)).toBe(false);
+    expect(seatView(old)).toBeNull();
+    expect(stripeActionsShown(old)).toBe(true);
+    expect(recurringTotal(old.plans)).toBeNull();
+    expect(planMeta(old, NOW)).toContain('Renews');
   });
 });
 
