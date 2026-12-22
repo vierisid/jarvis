@@ -506,6 +506,12 @@ if (rule === "runs") {
   // (publish-sidecar), which is repository content, not run: text: narrow
   // requires --ignore-scripts on those calls, and publish-sidecar refuses a
   // .npmrc or a package.json field beyond its list before npm runs (#1046).
+  // The body of p12_rewrap in both macOS signers, as written. Its commands
+  // are listed below like any others, but not its redirections, and they
+  // are what keeps the decrypted key out of the log: 2>&1 1>&3 sends the
+  // decrypt messages to the grep and the key and certificates to the
+  // export, through the 3>&1 of the group. So the whole text is pinned.
+  const P12_REWRAP_BODY = "  p12_rewrap() {\n    rm -f \"$p12\"\n    { { { /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc || /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nocerts -noenc; } &&\n        { /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -legacy -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys || /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -in \"$cert\" -passin env:APPLE_CERT_PASSWORD -nokeys; }; } 2>&1 1>&3 | { grep -E \x27^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)\x27 >&2 || true; }; } 3>&1 |\n      (umask 077; /opt/homebrew/opt/openssl@3/bin/openssl pkcs12 -export -out \"$p12\" -passout env:REWRAP_PASSWORD -keypbe \"$1\" -certpbe \"$2\" -macalg \"$3\" -iter 2048 2>&1 | { grep -E \x27^(MAC|Mac verify|PKCS7|Shrouded Keybag|Certificate bag|Key bag|Error|[0-9A-F]+:error:)\x27 >&2 || true; })\n  }\n";
   const runAllow = {
     "publish-brain": {
       free: ["[", "base64", "echo", "exit", "sha256sum"],
@@ -841,6 +847,7 @@ if (rule === "runs") {
       arrays: [],
       fors: ["entry in $submitted", "leg in darwin-arm64 darwin-x64"],
       calls: ["p12_rewrap AES-256-CBC AES-256-CBC sha256", "p12_rewrap PBE-SHA1-3DES PBE-SHA1-3DES sha1"],
+      bodies: { p12_rewrap: P12_REWRAP_BODY },
       assigns: [
         "absent=\"\"",
         "absent=\"${absent:+${absent}, }APPLE_CERT_P12\"",
@@ -985,6 +992,7 @@ if (rule === "runs") {
       arrays: [],
       fors: [],
       calls: ["p12_rewrap AES-256-CBC AES-256-CBC sha256", "p12_rewrap PBE-SHA1-3DES PBE-SHA1-3DES sha1"],
+      bodies: { p12_rewrap: P12_REWRAP_BODY },
       assigns: [
         "absent=\"\"",
         "absent=\"${absent:+${absent}, }APPLE_CERT_P12\"",
@@ -1130,6 +1138,12 @@ if (rule === "runs") {
     for (const x of allow.calls) if (!used.calls.has(x)) stale("call", x);
     for (const x of allow.assigns) if (!used.assigns.has(x)) stale("assignment", x);
     for (const x of allow.writes ?? []) if (!used.writes.has(x)) stale("write target", x);
+    // A function whose body is pinned is defined once, with exactly that text.
+    for (const [fn, body] of Object.entries(allow.bodies ?? {})) {
+      const defs = allText.split(fn + "() {").length - 1;
+      if (defs !== 1 || allText.split(body).length - 1 !== 1)
+        out.push(name + ": the function " + fn + " is not defined once with its pinned text (its redirections keep the decrypted key out of the log)");
+    }
   }
 }
 if (rule === "scoped" && doc.permissions === undefined)
@@ -5569,6 +5583,12 @@ done
 	expect_caught 'the keychain password alone printed by printf %s in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
 		$'          export REWRAP_PASSWORD\n' $'          export REWRAP_PASSWORD\n          printf \'%s\' "$KEYCHAIN_PASSWORD"\n' \
 		'prints "$KEYCHAIN_PASSWORD" with printf, a secret this step holds'
+	expect_caught 'the decrypted key and certificates sent to the log by 3>&2 in the installer signer' runs "$WORKFLOWS/installer-release.yml" \
+		'; } 3>&1 |' '; } 3>&2 |' \
+		'sign-macos: the function p12_rewrap is not defined once with its pinned text'
+	expect_caught 'the decrypted key and certificates sent to the grep without 1>&3 in the sidecar signer' runs "$WORKFLOWS/sidecar-release.yml" \
+		'; } 2>&1 1>&3 |' '; } 2>&1 |' \
+		'sign-sidecar-darwin: the function p12_rewrap is not defined once with its pinned text'
 }
 
 echo
