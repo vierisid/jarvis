@@ -77,20 +77,26 @@ on:
       digests:
         description: "the five sidecar-* artifact sha256 digests, by leg, for a later publish_only call; empty when nothing was built"
         value: ${{ jobs.resolve.outputs.build == 'true' && format('linux-x64={0} linux-arm64={1} darwin-arm64={2} darwin-x64={3} win32-x64={4}', jobs.build-sidecar-linux-x64.outputs.sha256, jobs.build-sidecar-linux-arm64.outputs.sha256, jobs.sign-sidecar-darwin.outputs.sha256_darwin_arm64, jobs.sign-sidecar-darwin.outputs.sha256_darwin_x64, jobs.sign-sidecar-windows.outputs.sha256) || '' }}
-    # No secrets are declared, and callers pass none (#1165). The only
-    # secrets this workflow reads are the five Apple signing secrets, read
-    # only by sign-sidecar-darwin, which builds nothing (#870), and they are
-    # secrets of the `signing` environment that job names: GitHub gives a
-    # called job its environment's secrets directly, without the caller
-    # passing them. So the publish_only call, which runs no signing job, is
-    # handed nothing either. Absent (a fork, or before the secrets are moved
-    # into the environment), the macOS bundle is unsigned, which
-    # sign-sidecar-darwin allows on a dry run or with ALLOW_UNSIGNED_MACOS set
-    # to exactly true, and fails otherwise (#921). A ref the environment
+    # No secrets are declared (#1165). The only secrets this workflow reads
+    # are the five Apple signing secrets, read only by sign-sidecar-darwin,
+    # which builds nothing (#870), and they are secrets of the `signing`
+    # environment that job names. A job of a called workflow gets its
+    # environment's secrets only when the caller passes secrets: inherit
+    # (with nothing passed they read empty: v0.18.0, run 51317397301), and a
+    # caller cannot read environment secrets to pass them by name. So
+    # release-exec.yml's build call (publish: false, which never runs
+    # publish-sidecar) passes secrets: inherit, and its publish_only call,
+    # which runs no signing job, passes nothing. A dispatch is not a call:
+    # its jobs get their environment's secrets directly. Absent (a fork, or
+    # before the secrets are moved into the environment), the macOS bundle
+    # is unsigned, which sign-sidecar-darwin allows on a dry run or with
+    # ALLOW_UNSIGNED_MACOS set to exactly true, and fails otherwise (#921). A ref the environment
     # refuses does not get that far: the job fails before it starts.
-    # .github/scripts/workflow-hardening.test.sh holds both: the Apple
-    # secrets are read only in a job of the `signing` environment, and every
-    # other secret a called job reads must be declared and passed.
+    # .github/scripts/workflow-hardening.test.sh holds all of it: the Apple
+    # secrets are read only in a job of the `signing` environment, every
+    # other secret a called job reads must be declared (and passed, where
+    # the call does not inherit), and secrets: inherit is refused on every
+    # job but release-exec.yml's build call.
   workflow_dispatch:
     inputs:
       dry_run:
@@ -996,7 +1002,9 @@ jobs:
   #     fails at this job before a runner starts (a dry run from a branch
   #     included). The Apple signing secrets are secrets of this
   #     environment, not of the repository, so only the jobs that name it can
-  #     read them, and no caller passes them. That holds once the environment
+  #     read them, and in a call only when the caller passes secrets: inherit
+  #     (release-exec.yml's build call does, see on.workflow_call above;
+  #     nothing can pass them by name). That holds once the environment
   #     exists with that rule and the repository copies of the secrets are
   #     deleted: GitHub creates a missing environment on first use with no
   #     rule.

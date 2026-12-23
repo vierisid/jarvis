@@ -916,6 +916,16 @@ if (mode === "image") {
   if (ps && (ps.uses !== SIDECAR_CALL || ps.with?.publish_only !== true || ps.with?.digests !== "${{ needs.sidecar-build.outputs.digests }}" ||
       ps.with?.version !== "${{ needs.sidecar-build.outputs.version }}" || "publish" in (ps.with ?? {})))
     out.push("publish-sidecar: must call " + SIDECAR_CALL + " with publish_only: true, digests: ${{ needs.sidecar-build.outputs.digests }} and version: ${{ needs.sidecar-build.outputs.version }} (got uses " + JSON.stringify(ps.uses) + ", with " + JSON.stringify(ps.with) + ")");
+  // The build call inherits secrets, and the publish call passes none (v0.18.0).
+  // A called job gets the secrets of its environment only when the caller
+  // inherits, so without it sign-sidecar-darwin read all five Apple secrets
+  // empty in run 51317397301 and the release failed. The publish call runs
+  // publish-sidecar with id-token and signs nothing: inherit there would make
+  // NPM_TOKEN referenceable beside the npm token (#682), and so would any list.
+  if (sb && sb.secrets !== "inherit")
+    out.push("sidecar-build: must pass secrets: inherit, or sign-sidecar-darwin reads the signing environment secrets empty (got " + JSON.stringify(sb.secrets ?? null) + ")");
+  if (ps && "secrets" in ps)
+    out.push("publish-sidecar: must pass no secrets (got " + JSON.stringify(ps.secrets) + ")");
   // The needs context holds direct dependencies only: a job reading the
   // outputs of either call must list it, or it reads empty strings.
   for (const [name, job] of Object.entries(jobs))
@@ -2127,6 +2137,18 @@ fi
 	mutant 'the sidecar build call publishing on its own (#952)' \
 		$'      dry_run: ${{ inputs.dry_run == true }}\n      publish: false\n' $'      dry_run: ${{ inputs.dry_run == true }}\n' \
 		'sidecar-build: must call ./.github/workflows/sidecar-release.yml with publish: false'
+	mutant 'the sidecar build call passing no secrets, as v0.18.0 did' \
+		$'    secrets: inherit\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish: false\n' $'    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish: false\n' \
+		'sidecar-build: must pass secrets: inherit'
+	mutant 'the sidecar build call passing the Apple secrets by name, which a caller cannot read' \
+		$'    secrets: inherit\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish: false\n' $'    secrets:\n      APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish: false\n' \
+		'sidecar-build: must pass secrets: inherit'
+	mutant 'the sidecar publish call inheriting secrets too (#682)' \
+		$'    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish_only: true\n' $'    secrets: inherit\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish_only: true\n' \
+		'publish-sidecar: must pass no secrets'
+	mutant 'the sidecar publish call passing a secret by name (#682)' \
+		$'    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish_only: true\n' $'    secrets:\n      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish_only: true\n' \
+		'publish-sidecar: must pass no secrets'
 	mutant 'the sidecar publish call building again (#952)' \
 		$'      publish_only: true\n' '' \
 		'publish-sidecar: must call ./.github/workflows/sidecar-release.yml with publish_only: true'

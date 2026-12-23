@@ -41,7 +41,10 @@
 #      is pinned by tag and digest, its Bun bases at BUN_VERSION (#783). Not
 #      checked: setup-node's node-version major (runner tool cache).
 #   6. Per-job authority (#682): no matrix job holds id-token (every leg would
-#      get it); no `secrets: inherit`, and a local reusable workflow is passed
+#      get it); no `secrets: inherit` but on release-exec.yml sidecar-build
+#      (publish: false), the one call whose signing job needs the secrets of
+#      the signing environment, which a called job gets only by inherit; a
+#      local reusable workflow is passed (by name, where it does not inherit)
 #      exactly the secrets it declares, which are exactly the ones it reads; a
 #      job that runs `npm publish` with id-token runs no Bun and no dependency
 #      install or build; (#999) no env of a job holding id-token, at any
@@ -1659,9 +1662,24 @@ if (rule === "narrow") {
     // it to every leg, whichever one needs it.
     if (oidc && job.strategy?.matrix && typeof job.uses !== "string")
       out.push(name + ": a matrix job holding id-token: write (every leg can mint a token)");
-    if (job.secrets === "inherit")
-      out.push(name + ": secrets: inherit (pass the named secrets the called workflow declares)");
-    if (typeof job.uses === "string" && job.uses.startsWith("./") && job.secrets !== "inherit") {
+    // secrets: inherit on one job only: the sidecar-build call of the
+    // sidecar workflow, with publish: false and none of publish_only,
+    // digests and version, so its publish-sidecar never runs. Its signing
+    // job reads secrets of the signing environment, and a called job gets
+    // those only when the caller inherits (v0.18.0, run 51317397301: with
+    // nothing passed all five read empty). Everywhere else inherit is
+    // refused, the publish_only call included: it would make NPM_TOKEN and
+    // every other repository secret referenceable from a call that runs the
+    // npm publisher with id-token (#682). That the one job is in
+    // release-exec.yml is checked across the workflows below.
+    const SIDECAR_CALL = "./.github/workflows/sidecar-release.yml";
+    const w = job.with && typeof job.with === "object" ? job.with : {};
+    const inheritOk = name === "sidecar-build" && job.uses === SIDECAR_CALL && w.publish === false &&
+      !("publish_only" in w) && !("digests" in w) && !("version" in w);
+    const inherits = job.secrets === "inherit";
+    if (inherits && !inheritOk)
+      out.push(name + ": secrets: inherit (only the sidecar-build call of " + SIDECAR_CALL + " with publish: false may inherit; pass the named secrets the called workflow declares)");
+    if (typeof job.uses === "string" && job.uses.startsWith("./") && (!inherits || inheritOk)) {
       let called = null;
       try { called = Bun.YAML.parse(fs.readFileSync(process.env.REPO + "/" + job.uses.slice(2), "utf8")); } catch {}
       if (!called) out.push(name + ": cannot read " + job.uses);
@@ -1669,22 +1687,25 @@ if (rule === "narrow") {
         const on = called.on ?? called[true] ?? {};
         const declared = Object.keys(on.workflow_call?.secrets ?? {}).sort();
         // The five Apple signing secrets, read in a job of the signing
-        // environment, are secrets of that environment: GitHub hands them
-        // to the job directly, with nothing passed (#1165). That and only
-        // that is exempt; every other secret a called job reads must be
-        // declared and passed, whatever environment the job names.
+        // environment, are secrets of that environment (#1165): no caller
+        // can read them to pass them by name, and a called job gets them
+        // only when the caller inherits. That and only that is exempt;
+        // every other secret a called job reads must be declared, and
+        // passed by name unless the call inherits, whatever environment the
+        // job names. So the inheriting call still reads no repository
+        // secret its callee does not declare.
         const SIGNING = ["APPLE_CERT_P12", "APPLE_CERT_PASSWORD", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_API_KEY_P8"];
         const inSigning = (j) => (j?.environment?.name ?? j?.environment) === "signing";
         const used = [...new Set(Object.values(called.jobs ?? {}).flatMap((j) => [...refs(j)].filter((k) => !(inSigning(j) && SIGNING.includes(k.toUpperCase())))))].sort();
         if ([...JSON.stringify(called.jobs ?? {}).matchAll(/\$\{\{([\s\S]*?)\}\}/g)].some((m) => /\bsecrets\b(?!\s*\.)/i.test(m[1])))
           out.push(name + ": " + job.uses + " reads the whole secrets context, so no list of secrets passed to it can be checked");
-        // No `secrets:` at all passes nothing, which is the case that makes
-        // the macOS signing steps silently skip.
+        // No `secrets:` at all passes nothing; inherit passes every secret,
+        // so there is no list to compare.
         const given = job.secrets && typeof job.secrets === "object" ? job.secrets : {};
         const passed = Object.keys(given).sort();
         if (JSON.stringify(declared) !== JSON.stringify(used))
           out.push(name + ": " + job.uses + " reads secrets " + JSON.stringify(used) + " but declares " + JSON.stringify(declared));
-        if (JSON.stringify(passed) !== JSON.stringify(declared))
+        if (!inherits && JSON.stringify(passed) !== JSON.stringify(declared))
           out.push(name + ": passes " + JSON.stringify(passed) + " to " + job.uses + ", which declares " + JSON.stringify(declared));
         for (const [k, v] of Object.entries(given))
           if (String(v).replace(/\s+/g, "") !== "${{secrets." + k + "}}")
@@ -2641,7 +2662,9 @@ if (rule === "signenv") {
   // the Apple ones, so any other job naming it could read them. Static: an
   // expression could send a dry run, or any run, elsewhere. The Apple secrets
   // are environment secrets, so no workflow declares them under workflow_call
-  // and no caller passes them: a passed value would be a repository secret.
+  // and no caller passes them by name: a caller cannot read an environment
+  // secret, so a passed value would be a repository secret. (A called job
+  // gets them only by secrets: inherit, which narrow allows on one call.)
   const SIGNING = ["APPLE_CERT_P12", "APPLE_CERT_PASSWORD", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_API_KEY_P8"];
   const named = (x) => [...JSON.stringify(x ?? null).matchAll(/\bsecrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*\\?["\x27]([A-Za-z_][A-Za-z0-9_]*)\\?["\x27]\s*\])/gi)]
     .map((m) => (m[1] ?? m[2]).toUpperCase()).filter((k) => SIGNING.includes(k));
@@ -2656,7 +2679,7 @@ if (rule === "signenv") {
     const federates = steps.some((st) => String(st.uses ?? "").toLowerCase().startsWith("google-github-actions/auth@"));
     const reads = [...new Set(named({ ...job, secrets: undefined }))];
     const passes = [...new Set([...Object.keys(job.secrets && typeof job.secrets === "object" ? job.secrets : {}).filter((k) => SIGNING.includes(k.toUpperCase())), ...named(job.secrets)])];
-    if (passes.length) out.push(name + ": passes " + passes.join(", ") + " to " + job.uses + "; the signing secrets are secrets of the signing environment, and no caller passes them");
+    if (passes.length) out.push(name + ": passes " + passes.join(", ") + " to " + job.uses + "; the signing secrets are secrets of the signing environment, and no caller passes them by name");
     const why = federates ? "federates into the KMS signing key" : reads.length ? "reads " + reads.join(", ") : "";
     if (why && !isSigning)
       out.push(name + ": " + why + " outside the signing environment (environment must be exactly signing, got " + JSON.stringify(env ?? null) + ")");
@@ -3840,8 +3863,63 @@ fi
 echo
 echo "per-job authority on the release path"
 for f in "$WORKFLOWS"/*.yml; do
-	expect_clean "$(basename "$f"): no id-token matrix, no inherited secrets, OIDC publish jobs run no build, no persisted credentials, artifacts taken by digest" narrow "$f"
+	expect_clean "$(basename "$f"): no id-token matrix, inherited secrets only on the sidecar build call, OIDC publish jobs run no build, no persisted credentials, artifacts taken by digest" narrow "$f"
 done
+
+echo
+echo "secrets: inherit on release-exec.yml sidecar-build alone (v0.18.0)"
+# The build call inherits, because a called job gets the secrets of its
+# environment (the Apple ones, in the signing environment) only that way;
+# run 51317397301 passed nothing and sign-sidecar-darwin read all five
+# empty. Every other job, the publish_only call above all, must not.
+# inherit_jobs <dir>: file:job for every job of <dir>/*.yml that inherits.
+inherit_jobs() {
+	DIR="$1" bun -e '
+const fs = require("node:fs");
+const out = [];
+for (const f of fs.readdirSync(process.env.DIR).filter((n) => /\.ya?ml$/.test(n)).sort()) {
+  const doc = Bun.YAML.parse(fs.readFileSync(process.env.DIR + "/" + f, "utf8")) ?? {};
+  for (const [name, job] of Object.entries(doc.jobs ?? {}))
+    if (job && job.secrets === "inherit") out.push(f + ":" + name);
+}
+console.log(out.join("\n"));
+'
+}
+got="$(inherit_jobs "$WORKFLOWS")"
+if [ "$got" = "release-exec.yml:sidecar-build" ]; then
+	ok "the only job passing secrets: inherit is release-exec.yml sidecar-build"
+else
+	no "the only job passing secrets: inherit is release-exec.yml sidecar-build" "got: ${got:-none}"
+fi
+mkdir -p "${WORK}/inherit-wf"
+cp "$WORKFLOWS"/*.yml "${WORK}/inherit-wf/"
+cp "$WORKFLOWS/release-exec.yml" "${WORK}/inherit-wf/release-copy.yml"
+got="$(inherit_jobs "${WORK}/inherit-wf")"
+if [ "$got" != "release-exec.yml:sidecar-build" ] && grep -qx 'release-copy.yml:sidecar-build' <<<"$got"; then
+	ok "reports: an inheriting sidecar-build call in another workflow"
+else
+	no "reports: an inheriting sidecar-build call in another workflow" "got: ${got:-none}"
+fi
+rm -rf "${WORK}/inherit-wf"
+# shellcheck disable=SC2016 # literal workflow text, not shell.
+{
+	expect_caught 'secrets: inherit on the publish_only sidecar call (#682)' narrow "$WORKFLOWS/release-exec.yml" \
+		$'    uses: ./.github/workflows/sidecar-release.yml\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish_only: true\n' \
+		$'    uses: ./.github/workflows/sidecar-release.yml\n    secrets: inherit\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish_only: true\n' \
+		'publish-sidecar: secrets: inherit (only the sidecar-build call'
+	expect_caught 'the inheriting sidecar build call set to publish (#682)' narrow "$WORKFLOWS/release-exec.yml" \
+		$'    secrets: inherit\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish: false\n' \
+		$'    secrets: inherit\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish: true\n' \
+		'sidecar-build: secrets: inherit (only the sidecar-build call'
+	expect_caught 'the inheriting sidecar build call made a publish_only call (#682)' narrow "$WORKFLOWS/release-exec.yml" \
+		$'    secrets: inherit\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish: false\n' \
+		$'    secrets: inherit\n    with:\n      dry_run: ${{ inputs.dry_run == true }}\n      publish: false\n      publish_only: true\n' \
+		'sidecar-build: secrets: inherit (only the sidecar-build call'
+	expect_caught 'another job of the release executor passing secrets: inherit (#682)' narrow "$WORKFLOWS/release-exec.yml" \
+		$'  sidecar-build:\n    needs: [test, smoke-image]\n' \
+		$'  extra-call:\n    needs: [test, smoke-image]\n    permissions:\n      contents: read\n    uses: ./.github/workflows/sidecar-release.yml\n    secrets: inherit\n    with:\n      publish: false\n  sidecar-build:\n    needs: [test, smoke-image]\n' \
+		'extra-call: secrets: inherit (only the sidecar-build call'
+}
 
 echo
 echo "both signers run in the signing environment, and nothing else does (#1165)"
@@ -3886,8 +3964,8 @@ done
 	expect_caught 'a secret read by a computed name (#1165 review)' signenv "$WORKFLOWS/sidecar-release.yml" \
 		$'  verify-sidecar-darwin:\n    needs: [resolve, sign-sidecar-darwin]\n' $'  verify-sidecar-darwin:\n    env:\n      K: ${{ secrets[format(\'APPLE_{0}\', \'CERT_P12\')] }}\n    needs: [resolve, sign-sidecar-darwin]\n' \
 		'verify-sidecar-darwin: reads a secret by a computed name'
-	expect_caught 'the release executor passing an Apple secret to the sidecar build again (#1165)' signenv "$WORKFLOWS/release-exec.yml" \
-		$'    uses: ./.github/workflows/sidecar-release.yml\n' $'    uses: ./.github/workflows/sidecar-release.yml\n    secrets:\n      APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}\n' \
+	expect_caught 'the release executor passing an Apple secret by name to the sidecar build (#1165)' signenv "$WORKFLOWS/release-exec.yml" \
+		$'    secrets: inherit\n' $'    secrets:\n      APPLE_CERT_P12: ${{ secrets.APPLE_CERT_P12 }}\n' \
 		'sidecar-build: passes APPLE_CERT_P12'
 }
 # narrow reads a called workflow from the repository, so this mutant is a
@@ -4695,14 +4773,14 @@ expect_caught 'a short SHA on the publish path' pinned "$WORKFLOWS/sidecar-relea
 }
 # shellcheck disable=SC2016 # literal workflow text, not shell.
 {
-	expect_caught 'secrets: inherit back on the sidecar call' narrow "$WORKFLOWS/release-exec.yml" \
-		$'    uses: ./.github/workflows/sidecar-release.yml\n' $'    uses: ./.github/workflows/sidecar-release.yml\n    secrets: inherit\n' \
-		'secrets: inherit'
+	# secrets: inherit on the publish_only call, or on any job but the build
+	# call, is covered under "secrets: inherit on release-exec.yml
+	# sidecar-build alone" above.
 	# (#1165) The Apple secrets are secrets of the signing environment, so
-	# the call passes none; passing one again is a mismatch with what the
-	# callee declares (nothing).
-	expect_caught 'a signing secret passed to the sidecar call again (#1165)' narrow "$WORKFLOWS/release-exec.yml" \
-		$'    uses: ./.github/workflows/sidecar-release.yml\n' $'    uses: ./.github/workflows/sidecar-release.yml\n    secrets:\n      ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}\n' \
+	# no caller can pass them by name (the build call inherits instead);
+	# passing one is a mismatch with what the callee declares (nothing).
+	expect_caught 'a signing secret passed by name to the sidecar call (#1165)' narrow "$WORKFLOWS/release-exec.yml" \
+		$'    secrets: inherit\n' $'    secrets:\n      ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}\n' \
 		'passes ["ASC_API_KEY_P8"] to ./.github/workflows/sidecar-release.yml, which declares []'
 	expect_caught 'id-token back on a sidecar build leg' narrow "$WORKFLOWS/sidecar-release.yml" \
 		$'      contents: read\n    outputs:\n      sha256: ${{ steps.digest.outputs.sha256 }}\n    # One leg.' $'      contents: read\n      id-token: write\n    outputs:\n      sha256: ${{ steps.digest.outputs.sha256 }}\n    # One leg.' \
