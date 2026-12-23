@@ -796,9 +796,8 @@ jobs:
     # sign-sidecar-darwin (which holds no id-token);
     # workflow-hardening.test.sh refuses any other (narrow: a called job
     # reading a secret it does not declare; signenv: the Windows signer
-    # reading an Apple secret). Editing that text means a commit on a ref
-    # the signing environment admits (main or a v* tag), which could as well
-    # edit this file. Windows signing needs no secret at all (repository
+    # reading an Apple secret). Editing that text means a commit to this
+    # repository, which could as well edit this file. Windows signing needs no secret at all (repository
     # *variables* are visible to called workflows without passing anything).
     # The publish_only call below passes no secrets, and must not.
     secrets: inherit

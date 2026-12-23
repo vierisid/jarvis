@@ -90,8 +90,9 @@ on:
     # its jobs get their environment's secrets directly. Absent (a fork, or
     # before the secrets are moved into the environment), the macOS bundle
     # is unsigned, which sign-sidecar-darwin allows on a dry run or with
-    # ALLOW_UNSIGNED_MACOS set to exactly true, and fails otherwise (#921). A ref the environment
-    # refuses does not get that far: the job fails before it starts.
+    # ALLOW_UNSIGNED_MACOS set to exactly true, and fails otherwise (#921).
+    # A ref the environment refuses does not get that far: the job fails
+    # before it starts.
     # .github/scripts/workflow-hardening.test.sh holds all of it: the Apple
     # secrets are read only in a job of the `signing` environment, every
     # other secret a called job reads must be declared (and passed, where
