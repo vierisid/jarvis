@@ -26,7 +26,8 @@
 #
 # Inputs (environment): TAG, SHA, GITHUB_REPOSITORY, GH_TOKEN (for gh).
 # Tunables, defaults for release.yml: WORKFLOW_FILE (release-exec.yml),
-# WATCH_TIMEOUT_SECONDS (18000), WATCH_INTERVAL (60), LOOKUP_ATTEMPTS (20),
+# WATCH_TIMEOUT_SECONDS (18000), WATCH_INTERVAL (60), LOOKUP_ATTEMPTS (20,
+# tries both for the run lookup and for the first read of the run),
 # LOOKUP_INTERVAL (6), READ_ATTEMPTS (10, consecutive failed reads of the
 # run state before giving up).
 set -euo pipefail
@@ -97,9 +98,22 @@ fi
 # The run must be the one asked for, whichever way its id was found. Fields
 # are joined with US (0x1f), not a tab: tab is whitespace to `read`, so an
 # empty field would shift every later one.
-got="$(gh api "repos/${REPO}/actions/runs/${id}" \
-	--jq '[.path, .event, .head_branch, .head_sha, .html_url] | map(. // "" | tostring) | join("\u001f")')" ||
-	fail "could not read run ${id}"
+# A failed read is retried, LOOKUP_ATTEMPTS times LOOKUP_INTERVAL apart: right
+# after the dispatch the run id can come back before the run reads (v0.18.0:
+# release run 51310354787 failed here on run 51317397301, which then ran
+# fine). Only a read that fails every time fails; what a read returns is
+# held to the checks below on the first answer, not retried.
+got=""
+for attempt in $(seq 1 "$LOOKUP_ATTEMPTS"); do
+	if got="$(gh api "repos/${REPO}/actions/runs/${id}" \
+		--jq '[.path, .event, .head_branch, .head_sha, .html_url] | map(. // "" | tostring) | join("\u001f")')"; then
+		break
+	fi
+	got=""
+	[ "$attempt" -lt "$LOOKUP_ATTEMPTS" ] || fail "could not read run ${id}"
+	echo "::warning::could not read run ${id} (attempt ${attempt}/${LOOKUP_ATTEMPTS}); retrying"
+	sleep "$LOOKUP_INTERVAL"
+done
 IFS=$'\x1f' read -r path event branch head url <<<"$got"
 if [ "$path" != ".github/workflows/${WORKFLOW_FILE}" ] || [ "$event" != "workflow_dispatch" ] ||
 	[ "$branch" != "$TAG" ] || [ "$head" != "$SHA" ]; then
