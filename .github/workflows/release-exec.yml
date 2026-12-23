@@ -775,15 +775,32 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/sidecar-release.yml
-    # No secrets passed, and never `secrets: inherit` (#682): inherit made
-    # every repository secret -- DISCORD_WEBHOOK_URL, NPM_TOKEN, and any added
-    # later -- referenceable from the called workflow, whose publish-sidecar
-    # job holds id-token. The Apple signing secrets are secrets of the
-    # `signing` environment, which sign-sidecar-darwin names, so GitHub hands
-    # them to that job and to nothing else (#1165). Windows signing needs no
-    # secret at all: it federates into Google Cloud with the id-token granted
-    # above (repository *variables* are visible to called workflows without
-    # passing anything).
+    # `secrets: inherit` on this call, and on no other job anywhere. The
+    # Apple signing secrets are secrets of the `signing` environment, which
+    # sign-sidecar-darwin names, and a job of a called workflow gets its
+    # environment's secrets only when the caller passes secrets: inherit.
+    # With nothing passed they read empty, as they did in the v0.18.0 run
+    # (51317397301), whose sign-sidecar-darwin found all five unset and
+    # failed. A caller cannot read environment secrets itself, so passing
+    # them by name cannot work either.
+    #
+    # inherit also makes every repository secret -- NPM_TOKEN,
+    # DISCORD_WEBHOOK_URL, RELEASE_PR_TOKEN, and any added later --
+    # referenceable from the jobs of this call, which #682 refused it for.
+    # Here that is acceptable: publish: false means resolve reports
+    # publish=false, so publish-sidecar, the npm publisher, never runs in
+    # this call. One job here does hold id-token: sign-sidecar-windows, for
+    # the Google Cloud federation of Windows signing. A repository secret
+    # reaches a job only through a secrets expression in the workflow text,
+    # and sidecar-release.yml has none but the Apple ones in
+    # sign-sidecar-darwin (which holds no id-token);
+    # workflow-hardening.test.sh refuses any other (narrow: a called job
+    # reading a secret it does not declare; signenv: the Windows signer
+    # reading an Apple secret). Editing that text means a commit to this
+    # repository, which could as well edit this file. Windows signing needs no secret at all (repository
+    # *variables* are visible to called workflows without passing anything).
+    # The publish_only call below passes no secrets, and must not.
+    secrets: inherit
     with:
       dry_run: ${{ inputs.dry_run == true }}
       publish: false
@@ -807,9 +824,10 @@ jobs:
   # byte-identical: until sidecar/VERSION is bumped, every later release
   # fails at publish-sidecar and skips github-release.
   #
-  # id-token for publish-sidecar's Trusted Publishing. No secrets: the
-  # signing secrets live in the `signing` environment, and this call runs no
-  # job that names it (#1165).
+  # id-token for publish-sidecar's Trusted Publishing. No secrets, and never
+  # secrets: inherit: this call runs publish-sidecar, which holds id-token,
+  # and no job that signs, so it needs none, and inherit would make
+  # NPM_TOKEN and every other repository secret referenceable there (#682).
   #
   # Its outputs (released, version, sums) are the ones github-release reads,
   # all three set by its publish-sidecar job, which runs exactly when

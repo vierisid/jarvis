@@ -42,7 +42,9 @@ trap 'rm -rf "$WORK"' EXIT
 #   FAKE_LISTS          run ids the lookup answers, one list per call,
 #                       separated by "|" ("x" makes that call fail); the last
 #                       repeats
-#   FAKE_RUN            the JSON of runs/<id> ("x" makes the call fail)
+#   FAKE_RUN            successive answers for runs/<id>, the JSON of the
+#                       run, separated by "|" ("x" fails that call); the
+#                       last repeats
 #   FAKE_WATCH_RCS      exit codes of successive `gh run watch` calls, "|"
 #                       separated, the last repeating (default 0)
 #   FAKE_WATCH_SLEEP    seconds `gh run watch` takes (default 0)
@@ -76,8 +78,9 @@ case "$1 $2" in
 	answer "$(jq -cn --arg ids "$ids" '{workflow_runs: ($ids | split(" ") | map(select(. != "") | {id: tonumber}))}')"
 	;;
 "api repos/"*)
-	[ "$FAKE_RUN" = x ] && { echo "HTTP 502" >&2; exit 1; }
-	answer "$FAKE_RUN"
+	run="$(nth "$FAKE_RUN" run)"
+	[ "$run" = x ] && { echo "HTTP 404" >&2; exit 1; }
+	answer "$run"
 	;;
 "run watch")
 	rc="$(nth "${FAKE_WATCH_RCS:-0}" watch)"
@@ -226,6 +229,8 @@ reset
 FAKE_RUN="$(run_json .github/workflows/release-exec.yml workflow_dispatch '"v1.2.3"' ffffffffffffffffffffffffffffffffffffffff)"
 run_case
 expect "a run at another commit is refused" 1 "is not the release-exec.yml dispatch"
+reads="$(grep -c '^api repos/o/r/actions/runs/42' "${WORK}/calls")"
+if [ "$reads" = 1 ]; then ok "a run that reads but is not the one asked for is refused on the first answer, not retried"; else no "a run that reads but is not the one asked for is refused on the first answer, not retried" "read ${reads} times"; fi
 reset
 FAKE_RUN="$(run_json .github/workflows/other.yml workflow_dispatch '"v1.2.3"' "$SHA")"
 run_case
@@ -254,6 +259,21 @@ reset
 FAKE_RUN=x
 run_case
 expect "a run that cannot be read fails with an error, not silently" 1 "::error::v1.2.3: could not read run 42"
+reads="$(grep -c '^api repos/o/r/actions/runs/42' "${WORK}/calls")"
+if [ "$reads" = 3 ]; then ok "a run that cannot be read is tried LOOKUP_ATTEMPTS times before failing"; else no "a run that cannot be read is tried LOOKUP_ATTEMPTS times before failing" "read ${reads} times"; fi
+if grep -q '^run watch' "${WORK}/calls"; then no "a run that cannot be read is not watched" "$(cat "${WORK}/calls")"; else ok "a run that cannot be read is not watched"; fi
+
+# v0.18.0: the first read right after the dispatch failed though the run
+# existed (release run 51310354787 on run 51317397301).
+reset
+FAKE_RUN="x|$RUN_OK"
+run_case
+expect "a read of the run that fails and then succeeds proceeds to watch it" 0 "succeeded"
+grep -qF "could not read run 42 (attempt 1/3); retrying" <<<"$LOG" && ok "the failed read is reported as a warning" || no "the failed read is reported as a warning" "$LOG"
+reset
+FAKE_RUN="x|x|$(run_json .github/workflows/release-exec.yml workflow_dispatch '"v1.2.3"' ffffffffffffffffffffffffffffffffffffffff)"
+run_case
+expect "a retried read is held to the same identity check" 1 "is not the release-exec.yml dispatch"
 
 reset
 FAKE_WATCH_RCS="1|0"
