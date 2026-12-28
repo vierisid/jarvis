@@ -365,7 +365,7 @@ jobs:
       - name: Authenticate to Google Cloud
         id: gcp-auth
         if: steps.winsign.outputs.ready == 'true'
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SIGNING_SERVICE_ACCOUNT }}
@@ -992,7 +992,7 @@ jobs:
       # Immutable, per-version — history and rollback.
       - name: Publish versioned release
         if: env.DRY_RUN != 'true'
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: installer-v${{ needs.resolve.outputs.version }}
           name: Installer v${{ needs.resolve.outputs.version }}
@@ -1008,7 +1008,7 @@ jobs:
       # Rolling pointer — the website's permanent download URLs.
       - name: Update installer-latest
         if: env.DRY_RUN != 'true'
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: installer-latest
           name: Installer (latest)
