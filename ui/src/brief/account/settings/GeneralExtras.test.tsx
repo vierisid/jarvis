@@ -47,7 +47,7 @@ test("a saved key is never shown, and the provider decides whether a key field a
   await show(<ul><SpeechProviderRowsView data={speech()} /></ul>);
   expect(host.textContent).toContain("Key saved");
   expect(host.querySelector("input")).toBeNull();
-  expect(button("Save").disabled).toBe(true);
+  expect(hasButton("Save")).toBe(false);
   await click("Replace key");
   expect(field("Key").type).toBe("password");
   expect(field("Key").value).toBe("");
@@ -55,7 +55,7 @@ test("a saved key is never shown, and the provider decides whether a key field a
   expect(field("Key")).toBeUndefined();
   expect(field("Server address").value).toBe("http://localhost:8080");
   await type(select("Speech to text"), "groq", "change");
-  expect(button("Save").disabled).toBe(true);
+  expect(hasButton("Save")).toBe(false);
   await type(field("Key"), "gsk-secret");
   expect(button("Save").disabled).toBe(false);
 });

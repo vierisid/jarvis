@@ -224,6 +224,7 @@ const SOURCE_WORDS: Record<string, string> = {
   llm_extraction: "Learned from a chat",
   user_profile: "Added by you",
   dashboard: "Added by you",
+  manual: "Added by you",
 };
 /** Plain-words source label; the raw label stays the filter value. */
 export function sourceWords(label: string): string {

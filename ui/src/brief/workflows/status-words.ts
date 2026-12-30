@@ -19,6 +19,8 @@ export interface WorkflowStatusWords {
   line: string;
 }
 export const WORKFLOW_TURN_ON_ACTION = "Turn on";
+/** The same step for a workflow that already runs: its new steps replace the ones in use. */
+export const WORKFLOW_USE_DRAFT_ACTION = "Use new steps";
 export function workflowStatusWords(f: WorkflowStatusFacts): WorkflowStatusWords {
   const state = f.activation === "ENABLED" ? "On" : "Off";
   // While On, a draft that is not live says so first: setup gaps in that draft

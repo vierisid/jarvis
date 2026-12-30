@@ -1,5 +1,5 @@
 .brief-root .brief-settings-feedback { justify-content:flex-end; }
-.brief-root .brief-settings-feedback > p { flex:1; min-width:0; margin:0; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-settings-feedback > p { flex:1; min-width:0; margin:0; color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); overflow-wrap:anywhere; }
 .brief-root .brief-settings-feedback > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .brief-root .brief-settings-feedback[role="alertdialog"] > p { color:var(--brief-ink); }
 .brief-root .brief-settings-retry-hidden { display:none; }
@@ -13,4 +13,5 @@
 .brief-root .brief-group[data-quiet] { margin:0; }
 .brief-root .brief-group[data-quiet] .brief-settings-feedback { min-height:0; padding:0; }
 .brief-root .brief-settings-confirm { display:flex; flex:none; gap:8px; }
-.brief-root .brief-settings-state { flex:none; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-settings-state { flex:none; color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .brief-list > .brief-settings-replay { border:0; }

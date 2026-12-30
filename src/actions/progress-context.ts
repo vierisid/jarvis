@@ -8,10 +8,10 @@ export interface ExecutionActivity {
   phase: 'started' | 'completed' | 'failed';
   toolName?: string;
   operation?: string;
-  refs?: Array<{ kind: 'goal' | 'fact' | 'run'; id: string }>;
+  refs?: Array<{ kind: 'goal' | 'fact' | 'run' | 'workflow'; id: string }>;
 }
 const observer = new AsyncLocalStorage<((event: ExecutionActivity) => void) | undefined>();
-const toolOutcome = new AsyncLocalStorage<{ failed: boolean; settled: boolean }>();
+const toolOutcome = new AsyncLocalStorage<{ failed: boolean; settled: boolean; refs: NonNullable<ExecutionActivity['refs']> }>();
 export function withExecutionProgress<T>(observe: ((event: ExecutionActivity) => void) | undefined, run: () => T): T {
   return observer.run(observe, run);
 }
@@ -26,9 +26,9 @@ export function beginExecutionActivity(kind: ExecutionActivity['kind'], toolName
   const executionId = crypto.randomUUID();
   reportExecutionActivity({ kind, executionId, phase: 'started', toolName, operation });
   let settled = false;
-  return (phase: 'completed' | 'failed') => {
+  return (phase: 'completed' | 'failed', refs?: ExecutionActivity['refs']) => {
     if (settled) return;
-    settled = true; reportExecutionActivity({ kind, executionId, phase, toolName, operation });
+    settled = true; reportExecutionActivity({ kind, executionId, phase, toolName, operation, ...(refs?.length ? { refs } : {}) });
   };
 }
 
@@ -42,16 +42,21 @@ export function failedToolResult<T>(result: T): T {
   if (observer.getStore() && outcome && !outcome.settled) outcome.failed = true;
   return result;
 }
+/** A tool says which saved record it made or changed, so the chat can offer to open it. The id only, never a name. */
+export function noteExecutionRef(ref: NonNullable<ExecutionActivity['refs']>[number]): void {
+  const outcome = toolOutcome.getStore();
+  if (outcome && !outcome.settled) outcome.refs.push(ref);
+}
 export async function observeToolExecution<T>(name: string, run: () => Promise<T>, action?: unknown): Promise<T> {
   if (!observer.getStore()) return run();
   const finish = beginExecutionActivity('tool', name, workflowProgressOperation(name, action));
-  const outcome = { failed: false, settled: false };
+  const outcome: { failed: boolean; settled: boolean; refs: NonNullable<ExecutionActivity['refs']> } = { failed: false, settled: false, refs: [] };
   return toolOutcome.run(outcome, async () => {
     try {
       const result = await run();
       // Completion means the call returned, not proof that arbitrary content
       // or an uninstrumented legacy tool's requested effect was successful.
-      finish(outcome.failed ? 'failed' : 'completed');
+      finish(outcome.failed ? 'failed' : 'completed', outcome.failed ? undefined : outcome.refs);
       return result;
     } catch (error) { finish('failed'); throw error; }
     finally { outcome.settled = true; }

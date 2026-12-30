@@ -5,7 +5,6 @@ import React, {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { Mic, RotateCcw, Volume2 } from "lucide-react";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
 import type { BriefRoomModule, BriefShellPort } from "../../contracts";
 import { BriefButton, BriefSelect } from "../../components/controls";
@@ -53,7 +52,7 @@ export function SettingsWorkspace({
   binding?: SettingsBinding;
   /** Startup and voice, for the app on this computer. The host supplies the live groups. */
   computer?: React.ReactNode;
-  /** "setup" draws only the tutorial replay, as a group for another page (Profile) to hold. */
+  /** "setup" draws only the tutorial replay, as a row for the Setup group to hold. */
   part?: "general" | "setup";
   /**
    * The realtime voice row and the spoken voice choice. Hidden since the
@@ -139,15 +138,11 @@ function SettingsBody({
   // The page reads its own settings every few seconds. A button to do it appears only when something stopped it.
   const settled = state.availability === "ready" && state.draft === null && !state.message && !state.actionMessage && !retry && !pending;
   const quiet = settled && controller.canWrite && !showSpokenVoice;
-  // The tutorial replay sits at the foot of Profile; it still reads and acts through these settings.
+  // The tutorial replay is a row of the Setup group; it still reads and acts through these settings.
   if (part === "setup")
     return (
       <>
-      <section className="brief-group" aria-labelledby={`${id}-workspace`}>
-        <h2 className="brief-group-label" id={`${id}-workspace`}>Tutorial</h2>
-        <div className="brief-list">
         <div className="brief-row">
-          <RotateCcw aria-hidden="true" />
           <div className="brief-row-copy">
             <h3 className="brief-row-title">Replay the tutorial</h3>
             <p className="brief-row-sub">Your profile and provider setup stay unchanged.</p>
@@ -168,7 +163,7 @@ function SettingsBody({
             Replay
           </BriefButton>
         </div>
-        </div>
+        <div className="brief-settings-replay">
         <p
           role="status"
           aria-live="polite"
@@ -184,7 +179,7 @@ function SettingsBody({
             Refresh settings
           </button>
         )}
-      </section>
+        </div>
       <dialog
         ref={dialog}
         className="brief-account-dialog"
@@ -231,7 +226,6 @@ function SettingsBody({
         <div className="brief-list">
         {showSpokenVoice && (
         <div className="brief-row">
-          <Mic aria-hidden="true" />
           <div className="brief-row-copy">
             <h3 className="brief-row-title">Natural realtime voice</h3>
             <p className="brief-row-sub">Live conversation voice is managed separately.</p>
@@ -247,7 +241,6 @@ function SettingsBody({
         )}
         {showSpokenVoice && (
         <div className="brief-row brief-settings-voice">
-          <Volume2 aria-hidden="true" />
           <div className="brief-row-copy">
             <h3 className="brief-row-title">Voice</h3>
             <p className="brief-row-sub">

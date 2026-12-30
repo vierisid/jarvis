@@ -39,16 +39,16 @@ const data = (over: Partial<AuthorityAdvancedData> = {}): AuthorityAdvancedData 
 });
 const show = (node: import("react").ReactNode) => React.act(async () => root.render(<div className="brief-root">{node}</div>));
 
-test("overrides are listed in plain words, removed and added on the page, with no link out", async () => {
+test("rules are listed in plain words, removed and added on the page, with no link out", async () => {
   await show(<AuthorityAdvancedView data={data()} />);
-  expect([...host.querySelectorAll("h2")].map(node => node.textContent)).toEqual(["Overrides", "Pause or stop"]);
+  expect([...host.querySelectorAll("h2")].map(node => node.textContent)).toEqual(["Your rules"]);
   expect(host.textContent).toContain("Allowed after you approve");
   expect(host.textContent).toContain("Never allowed");
   expect(host.querySelector("a")).toBeNull();
-  await click("Remove the override for Make payments");
-  await click("Add override");
+  await click("Remove the rule for Make payments");
+  await click("Add rule");
   expect(calls).toEqual(["remove:1", "override:send_email:true"]);
-  expect(host.textContent).toContain("Override added.");
+  expect(host.textContent).toContain("Rule added.");
 });
 
 test("pause is one click, stop asks once more, and a stopped Pillow offers only reset", async () => {
@@ -63,35 +63,34 @@ test("pause is one click, stop asks once more, and a stopped Pillow offers only 
   await show(<AuthorityAdvancedView data={data({ emergency: "paused" })} />);
   await click("Resume");
   await show(<AuthorityAdvancedView data={data({ emergency: "killed" })} />);
-  expect(button("Pause").disabled).toBe(true);
+  expect([...host.querySelectorAll("button")].some(node => ["Pause", "Stop"].includes(text(node) ?? ""))).toBe(false);
   await click("Reset");
   expect(calls.slice(2)).toEqual(["emergency:resume", "emergency:reset"]);
 });
 
-test("a failed change says so and unread overrides offer nothing to add", async () => {
+test("a failed change says so and unread rules offer nothing to add", async () => {
   await show(<AuthorityAdvancedView data={data({ overrides: null, setEmergency: async () => ({ ok: false, message: "HTTP 500" }) })} />);
-  expect(host.textContent).toContain("Loading overrides");
-  expect([...host.querySelectorAll("button")].some(node => text(node) === "Add override")).toBe(false);
+  expect(host.textContent).toContain("Loading rules");
+  expect([...host.querySelectorAll("button")].some(node => text(node) === "Add rule")).toBe(false);
   await click("Pause");
   expect(host.textContent).toContain("That did not work: HTTP 500");
 });
 
-test("Desktop control is one switch on the Authority page and says when it cannot be read", async () => {
+test("Using this computer is one switch on the Authority page and says when it cannot be read", async () => {
   await show(<DesktopControlView data={{ desktop: true, setDesktop: on => ok(`desktop:${on}`)() }} />);
-  expect(host.querySelector("h2")?.textContent).toBe("This computer");
-  await click("Desktop control");
+  expect(host.querySelector("h3")?.textContent).toBe("Use this computer");
+  await click("Use this computer");
   expect(calls).toEqual(["desktop:false"]);
-  expect(host.textContent).toContain("Desktop control is off.");
+  expect(host.textContent).toContain("Pillow cannot see or use your apps.");
   await show(<DesktopControlView data={{ desktop: null, setDesktop: on => ok(`desktop:${on}`)() }} />);
-  expect(button("Desktop control").disabled).toBe(true);
+  expect(button("Use this computer").disabled).toBe(true);
   expect(host.textContent).toContain("This setting could not be read.");
 });
 
-test("General shows startup and the spoken language, restarts only after a second click, and hides what it cannot read", async () => {
-  const app = { startsAtLogin: true, canRestart: true, restart: ok("restart"), language: "", setLanguage: (code: string) => ok(`language:${code}`)() };
+test("General restarts Pillow only after a second click, sets the spoken language, and hides what it cannot read", async () => {
+  const app = { canRestart: true, restart: ok("restart"), language: "", setLanguage: (code: string) => ok(`language:${code}`)() };
   await show(<AppSettingsView data={app} />);
-  expect([...host.querySelectorAll("h2")].map(node => node.textContent)).toEqual(["Startup", "Voice"]);
-  expect(host.textContent).toContain("Pillow starts when you sign in and keeps running.");
+  expect([...host.querySelectorAll("h2")].map(node => node.textContent)).toEqual(["Pillow on this computer", "Voice"]);
   await click("Restart");
   expect(calls).toEqual([]);
   await click("Restart now");
@@ -99,6 +98,6 @@ test("General shows startup and the spoken language, restarts only after a secon
   await React.act(async () => { select.value = "de"; select.dispatchEvent(new Event("change", { bubbles: true })); await Promise.resolve(); });
   expect(calls).toEqual(["restart", "language:de"]);
   expect(host.textContent).toContain("Language saved.");
-  await show(<AppSettingsView data={{ ...app, startsAtLogin: null, canRestart: false, language: null }} />);
+  await show(<AppSettingsView data={{ ...app, canRestart: false, language: null }} />);
   expect(host.querySelector("h2, button, select")).toBeNull();
 });

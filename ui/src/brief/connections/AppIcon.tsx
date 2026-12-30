@@ -57,7 +57,7 @@ export function ConnectionIcon({
   icon: ServiceIcon;
   iconUrl?: string | null;
   serviceId?: string | null;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
 }) {
   const [broken, setBroken] = useState(false);
   const normalizedId = serviceId
@@ -96,7 +96,7 @@ export function ConnectionIcon({
   const Icon = fallbackIcons[icon];
   return (
     <span className="brief-connection-icon" data-size={size}>
-      <Icon size={size === "lg" ? 20 : 16} strokeWidth={1.65} aria-hidden="true" />
+      <Icon size={size === "lg" || size === "xl" ? 20 : 16} strokeWidth={1.65} aria-hidden="true" />
     </span>
   );
 }

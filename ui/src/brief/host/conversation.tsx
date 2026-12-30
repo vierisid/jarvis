@@ -1,145 +1,105 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { useConversationHeaderSlot, useConversationTrailingSlot } from '../shell/navigation/header-slot';
+import React, { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { FileUp } from 'lucide-react';
 import { usePebbleWorkspace } from '../shell/pebble-layout/PebbleLayout';
-import { PanelEdge, usePanelOpen, usePanelWidth } from '../components/panel-edge/PanelEdge';
+import { PILLOW, chatOwner } from '../shell/navigation/model';
 import { useBriefConversation } from '../chat/provider';
 import { ConversationComposer } from '../chat/composer/ConversationComposer';
 import { bindConversationComposer } from '../chat/composer/model';
 import { ConversationMessages } from '../chat/message/ConversationMessages';
 import { bindConversationMessages } from '../chat/message/model';
 import { AttachButton } from '../chat/attachment-fan/AttachButton';
-import { bindAttachmentPicker } from '../chat/attachment-fan/model';
+import { FILE_ACCEPT, addFiles, bindAttachmentPicker } from '../chat/attachment-fan/model';
+import { useDroppedFiles } from '../chat/files/useDroppedFiles';
 import { DraftFiles } from './DraftFiles';
-import { useNamedAgents } from '../chat/agents';
 import { useTurnMemories } from '../chat/memories';
-import { AgentAvatar, AgentList } from './AgentList';
-import { AgentPanel } from './AgentPanel';
-import { PanelLeft, PanelRight } from 'lucide-react';
-import { BriefTooltip } from '../components/controls';
+import { RunCard, WorkflowCard } from './WorkflowCard';
+import { PillowFace } from '../components/face/PillowFace';
+import type { BriefRoute } from '../contracts';
 import type { DashboardOwner } from './owner';
 
 /** The computer's own file window, for everything that can be attached. */
-function pickFile(signal: AbortSignal): Promise<File | null> {
+function pickFiles(signal: AbortSignal): Promise<readonly File[]> {
   return new Promise(resolve => {
-    const input = document.createElement('input'); input.type = 'file'; input.hidden = true;
-    input.accept = '.txt,.md,.csv,.json,.pdf,image/png,image/jpeg';
-    const finish = (value: File | null) => { signal.removeEventListener('abort', abort); input.remove(); resolve(value); };
-    const abort = () => finish(null); signal.addEventListener('abort', abort, { once: true });
-    input.onchange = () => finish(input.files?.[0] ?? null); input.oncancel = () => finish(null);
-    if (signal.aborted) finish(null); else { document.body.append(input); input.click(); }
+    const input = document.createElement('input'); input.type = 'file'; input.hidden = true; input.multiple = true; input.accept = FILE_ACCEPT;
+    const finish = (value: readonly File[]) => { signal.removeEventListener('abort', abort); input.remove(); resolve(value); };
+    const abort = () => finish([]); signal.addEventListener('abort', abort, { once: true });
+    input.onchange = () => finish([...input.files ?? []]); input.oncancel = () => finish([]);
+    if (signal.aborted) finish([]); else { document.body.append(input); input.click(); }
   });
 }
-const LIST = { initial: 280, min: 220, max: 420 };
-/** The width back and forward take on the frame, before the list's own button. */
-const ARROWS = 58;
-const NARROW = '(max-width: 899px)';
-function useNarrow() {
-  const [narrow, setNarrow] = useState(() => window.matchMedia?.(NARROW).matches ?? false);
+/**
+ * The chat with Pillow. There is one assistant: on its own page this is Pillow's one chat, and beside an open
+ * workflow it is the chat about that workflow. The page decides which, so there is nothing to pick here.
+ * `next` is what waits for the person, shown above the message box of Pillow's own chat.
+ */
+export function HostConversation({ host, route, next }: { host: DashboardOwner; route: BriefRoute; next?: ReactNode }) {
+  const owner = useBriefConversation(), id = useId(), memories = useTurnMemories();
+  const ready = owner.status.mode === 'scoped' && owner.status.connected, wanted = chatOwner(route), { client } = owner;
+  const shown = owner.current?.conversation.agentId === wanted;
+  const [failed, setFailed] = useState<string | null>(null), [attempt, retry] = useState(0);
   useEffect(() => {
-    const query = window.matchMedia?.(NARROW); if (!query) return;
-    const changed = () => setNarrow(query.matches);
-    query.addEventListener('change', changed); return () => query.removeEventListener('change', changed);
-  }, []);
-  return narrow;
-}
-export function HostConversation({ host }: { host: DashboardOwner }) {
-  const owner = useBriefConversation(), id = useId();
-  const slot = useConversationHeaderSlot(), trailingSlot = useConversationTrailingSlot(), named = useNamedAgents(), memories = useTurnMemories();
-  const [detailsOpen, setDetailsOpen] = useState(false), toggle = useRef<HTMLButtonElement>(null);
-  // The list of agents keeps its width and whether it is open. In a narrow window it lies over the chat, and only while asked for.
-  const [listWidth, setListWidth] = usePanelWidth('agents', LIST), [listOpen, setListOpen] = usePanelOpen('agents', true);
-  const narrow = useNarrow(), [peek, setPeek] = useState(false);
-  const listed = narrow ? peek : listOpen, showList = narrow ? setPeek : setListOpen;
-  const ready = owner.status.mode === 'scoped' && owner.status.connected;
-  const current = owner.current?.conversation, activeAgent = named.agentOf(current);
-  const { openPillow } = named;
-  // The dashboard always opens on Pillow, whatever was open last time. Once per load: coming back from another page keeps the open agent.
-  const opened = useRef(false);
-  useEffect(() => {
-    if (!ready || opened.current) return;
-    opened.current = true; void openPillow().catch(() => {});
-  }, [ready, openPillow]);
-  // An agent that was let go while its chat was open hands the page back to Pillow.
-  const orphan = !!current?.agentId && current.agentId !== 'pillow' && !activeAgent && opened.current;
-  useEffect(() => { if (orphan) void openPillow().catch(() => {}); }, [orphan, current?.agentId, openPillow]);
-  useEffect(() => { setPeek(false); }, [current?.conversationId, narrow]);
-  useEffect(() => { if (!activeAgent) setDetailsOpen(false); }, [activeAgent]);
-  const closeDetails = () => { setDetailsOpen(false); toggle.current?.focus(); };
-  useEffect(() => {
-    if (!detailsOpen) return;
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) closeDetails(); };
-    document.addEventListener('keydown', key);
-    return () => document.removeEventListener('keydown', key);
-  }, [detailsOpen]);
-  const name = activeAgent?.name ?? 'Pillow', waiting = owner.status.mode === 'scoped' && !owner.state.activeId;
-  // One agent is one chat, so the header only says whose it is. App settings live in Settings, not inside the chat.
-  const panelToggle = activeAgent ? <BriefTooltip label="Agent details" disabled={detailsOpen}>
-    <button type="button" ref={toggle} className="brief-agent-settings-toggle" aria-label="Agent details" aria-expanded={detailsOpen}
-      onClick={() => { if (detailsOpen) closeDetails(); else setDetailsOpen(true); }}>
-      <PanelRight size={16} strokeWidth={1.65} aria-hidden="true" /></button>
-  </BriefTooltip> : null;
-  const title = <><AgentAvatar agentId={activeAgent?.agentId ?? null} /><h1 id={`${id}-agent`}>{name}</h1></>;
-  const bar = <header className="brief-agent-header" data-small={!slot}>
-    {slot ? <div className="brief-agent-tab">{title}</div> : title}
-    {slot && !trailingSlot && panelToggle}
-  </header>;
-  return <div className="brief-agents-layout">{slot && <>
-    {/* On the frame: the list's button ends where the list does, and the open chat's name starts where the chat does. */}
-    {createPortal(<><div className="brief-agents-bar" data-open={listed && !narrow} style={{ width: listed && !narrow ? listWidth - ARROWS : undefined }}>
-      <BriefTooltip label={listed ? 'Hide agents' : 'Show agents'}>
-        <button type="button" className="brief-strip-button" aria-label={listed ? 'Hide agents' : 'Show agents'} aria-expanded={listed} aria-controls={`${id}-list`} onClick={() => showList(!listed)}>
-          <PanelLeft size={16} strokeWidth={1.65} aria-hidden="true" /></button>
-      </BriefTooltip></div>{bar}</>, slot)}
-    {trailingSlot && panelToggle && createPortal(panelToggle, trailingSlot)}
-    <div className="brief-agent-side" id={`${id}-list`} data-open={listed} data-over={narrow} style={{ width: listed ? listWidth : 0 }}>
-      <div className="brief-agent-side-clip" inert={!listed}><div style={{ width: listWidth }}><AgentList owner={owner} named={named} /></div></div>
-      <PanelEdge label="Agents width" side="right" width={listWidth} {...LIST} onResize={setListWidth} closing={{ open: listed, closed: 0, onOpen: showList }} />
-    </div>
-  </>}<div className="brief-host-conversation">
-    {!slot && bar}
+    if (!ready || shown) return;
+    let live = true; setFailed(null);
+    void client.openAgent(wanted).catch(() => { if (live) setFailed(wanted); });
+    return () => { live = false; };
+  }, [ready, shown, wanted, client, attempt]);
+  const about = wanted !== PILLOW, face = <PillowFace size={72} follow />;
+  // Until the page's own chat is open nothing can be typed, so a message can never land in another one.
+  const waiting = owner.status.mode === 'scoped' && !shown;
+  const empty = shown && nothingSaid(owner);
+  const go = (target: BriefRoute) => { void host.navigation.open(() => ({ target: { kind: 'brief', route: target }, message: null })); };
+  return <div className="brief-host-conversation" data-about={about || undefined} data-empty={empty || undefined}>
+    <h2 className="brief-sr-only" id={`${id}-name`}>{about ? 'Pillow, about this workflow' : 'Pillow'}</h2>
     {waiting ? <>
-      {/* Still opening: the page keeps its shape and says nothing. A failure gets one quiet line. */}
-      <div className="brief-messages" aria-busy={!owner.status.error}>{owner.status.error &&
-        <p className="brief-message-unavailable" role="status">{name} could not be opened. <button type="button" disabled={owner.status.pending > 0}
-          onClick={() => void openPillow().catch(() => {})}>Try again</button></p>}</div>
-      <div className="brief-composer" aria-hidden="true"><div className="brief-composer-surface"><textarea disabled rows={1} placeholder={`Message ${name}`} /></div></div>
+      <div className="brief-messages" aria-busy={failed !== wanted}>{failed === wanted &&
+        <p className="brief-message-unavailable" role="status">This chat could not be opened. <button type="button" onClick={() => retry(n => n + 1)}>Try again</button></p>}</div>
+      <div className="brief-composer" aria-hidden="true"><div className="brief-composer-surface"><textarea disabled rows={1} placeholder="Message Pillow" /></div></div>
     </> : <>
-      <ConversationMessages mode="live" panelId={id} labelledBy={`${id}-agent`} binding={bindConversationMessages(owner, 'live')}
-        avatar={<AgentAvatar agentId={activeAgent?.agentId ?? null} />} memories={memories}
-        openMemory={factId => { void host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'memory-detail', selection: { factId } } }, message: null })); }}
-        empty={{ avatar: <AgentAvatar agentId={activeAgent?.agentId ?? null} />, name, line: activeAgent ? activeAgent.job : 'Your main agent' }} />
-      <ConversationDraft owner={owner} agentName={activeAgent?.name} />
+      <ConversationMessages mode="live" panelId={id} labelledBy={`${id}-name`} binding={bindConversationMessages(owner, 'live')} memories={memories}
+        openMemory={factId => go({ room: 'memory-detail', selection: { factId } })}
+        workflow={(flowId, { changed, latest }) => flowId === wanted ? null : <WorkflowCard flowId={flowId} transport={host.transport} changed={changed} whole={latest}
+          management={host.workflow.management} capabilities={host.capabilities()} open={() => go({ room: 'workflow', selection: { flowId } })} />}
+        run={runId => <RunCard runId={runId} transport={host.transport} open={(flowId, id) => go({ room: 'workflow-runs', selection: { flowId, runId: id } })} />}
+        empty={about ? { avatar: null, name: 'What should change?', line: 'Say it in your own words, and Pillow changes the steps.' }
+          : { avatar: face, name: 'What needs doing?', line: '' }} />
+      {!about && next}
+      <ConversationDraft owner={owner} about={about} />
     </>}
-  </div>{slot && detailsOpen && activeAgent && <AgentPanel agent={activeAgent} close={closeDetails}
-    openWorkflow={flowId => { void host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'workflow', selection: { flowId } } }, message: null })); }} />}</div>;
+  </div>;
 }
 
 /** Feedback belongs to the mounted workspace/chat, including late upload completions. */
 interface DraftProps {
   owner: Pick<ReturnType<typeof useBriefConversation>, 'client' | 'state' | 'status' | 'current'>;
-  /** A named agent's chat: the message box is addressed to it and offers no starters. */
-  agentName?: string;
+  /** The chat beside a workflow, which offers changes to it instead of things to start with. */
+  about?: boolean;
 }
 export function ConversationDraft(props: DraftProps) {
   return <ScopedConversationDraft key={JSON.stringify([props.owner.state.workspaceId, props.owner.state.activeId])} {...props} />;
 }
+const nothingSaid = ({ current }: Pick<ReturnType<typeof useBriefConversation>, 'current'>) =>
+  !!current && !current.messages.length && !Object.keys(current.turns).length && current.history.state === 'ready';
 /** Shown with the empty state. Choosing one fills the message box; nothing is sent. */
-const STARTERS = [
-  { id: 'replies', label: 'Draft replies to emails waiting for me', text: 'Draft replies to emails waiting for me' },
-  { id: 'missed', label: 'Summarise what I missed today', text: 'Summarise what I missed today' },
-  { id: 'report', label: 'Set up a weekly report', text: 'Set up a weekly report' },
-] as const;
-function ScopedConversationDraft({ owner, agentName }: DraftProps) {
+const starters = (texts: string[]) => texts.map(text => ({ id: text, label: text, text }));
+const STARTERS = starters(['Draft replies to emails waiting for me', 'Summarise what I missed today', 'Set up a weekly report']);
+const CHANGES = starters(['Explain what this does', 'Run it at another time', 'Ask me before it sends anything']);
+function ScopedConversationDraft({ owner, about = false }: DraftProps) {
   const [message, setMessage] = useState('');
   // A closed chat must not keep listening: the microphone belongs to the chat that is in view.
   const visible = usePebbleWorkspace().open, files = owner.client.attachments, chat = owner.state.activeId;
   const action = async (run: () => Promise<unknown>) => { try { await run(); setMessage(''); } catch { setMessage('The attachment change could not be confirmed.'); } };
+  const adding = useRef(new AbortController());
+  useEffect(() => { const mine = adding.current = new AbortController(); return () => mine.abort(); }, []);
+  const canAdd = visible && owner.status.mode === 'scoped' && owner.status.connected && owner.status.attachmentsEnabled;
+  const over = useDroppedFiles(canAdd, dropped => { const { signal } = adding.current; setMessage('');
+    void addFiles(owner.client, dropped, signal).catch(error => { if (!signal.aborted) setMessage((error as Error).message); }); });
+  const label = about ? 'Message Pillow about this workflow' : 'Message Pillow';
   return <>
-    <DraftFiles files={owner.current?.attachments ?? []} retry={file => void action(() => files.retry(chat!, file))} remove={file => void action(() => files.remove(chat!, file))} />
+    {over && <div className="brief-drop" role="status"><FileUp size={24} strokeWidth={1.65} aria-hidden="true" /><strong>Drop to add to your message</strong><span>Text, CSV, PDF, PNG or JPEG</span></div>}
+    <DraftFiles conversationId={chat ?? ''} files={owner.current?.attachments ?? []} retry={file => void action(() => files.retry(chat!, file))} remove={file => void action(() => files.remove(chat!, file))} />
     <p className="brief-draft-note" role="status">{message}</p>
-    <ConversationComposer mode="live" binding={bindConversationComposer(owner, 'live')} label={`Message ${agentName ?? 'Pillow'}`} placeholder={`Message ${agentName ?? 'Pillow'}`} dictation={visible}
-      suggestions={!agentName && owner.current && !owner.current.messages.length && !Object.keys(owner.current.turns).length && owner.current.history.state === 'ready' ? STARTERS : undefined}
-      attachmentControl={<AttachButton picker={bindAttachmentPicker(owner.client, pickFile)} onFeedback={setMessage} />} />
+    <ConversationComposer mode="live" binding={bindConversationComposer(owner, 'live')} label={label} placeholder={about ? 'Describe the change' : label} dictation={visible}
+      suggestions={nothingSaid(owner) ? about ? CHANGES : STARTERS : undefined}
+      attachmentControl={<AttachButton picker={bindAttachmentPicker(owner.client, pickFiles)} onFeedback={setMessage} />} />
   </>;
 }

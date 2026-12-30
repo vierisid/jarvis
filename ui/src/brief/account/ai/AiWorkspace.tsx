@@ -221,17 +221,16 @@ export function AiView({ data }: { data: AiData }) {
   };
 
   return <>
-    <section className="brief-group" aria-labelledby="ai-model-heading">
+    {names.length > 0 && <section className="brief-group" aria-labelledby="ai-model-heading">
       <h2 className="brief-group-label" id="ai-model-heading">Model</h2>
       <div className="brief-list">
         <div className="brief-row">
           <div className="brief-row-copy">
-            <h3 className="brief-row-title">Model</h3>
-            <p className="brief-row-sub">{!names.length ? "Add a provider below first."
-              : multi ? "Used when a task below has no model of its own." : "Pillow uses this one for everything."}</p>
+            <h3 className="brief-row-title">Default model</h3>
+            <p className="brief-row-sub">{multi ? "Used when a task below has no model of its own." : "Pillow uses this one for everything."}</p>
           </div>
-          {names.length > 0 && <ModelPick label="Model" value={llm.default} unset="Choose a model" data={data} busy={busy}
-            onPick={ref => void run("model", () => data.setDefault(ref), ref ? "Model saved." : "Model cleared.")} />}
+          <ModelPick label="Model" value={llm.default} unset="Choose a model" data={data} busy={busy}
+            onPick={ref => void run("model", () => data.setDefault(ref), ref ? "Model saved." : "Model cleared.")} />
         </div>
       </div>
       {retired
@@ -240,7 +239,7 @@ export function AiView({ data }: { data: AiData }) {
           ? <p className="brief-page-note">The list of models could not be loaded, so it may be out of date.{" "}
               <button type="button" className="brief-ai-retry" onClick={data.retryCatalogs}>Try again</button></p>
           : status("model")}
-    </section>
+    </section>}
 
     <section className="brief-group" aria-labelledby="ai-providers-heading">
       <h2 className="brief-group-label" id="ai-providers-heading">Providers</h2>
@@ -281,13 +280,13 @@ export function AiView({ data }: { data: AiData }) {
               onDone={saved => { setOpen(null); if (saved) setNote({ where: "providers", ok: true, text: saved }); }} />
           : <div className="brief-row">
               <span className="brief-row-copy"><span className="brief-row-sub">{own.length || llm.hosted_llm ? "" : "No provider yet. Add one to give Pillow a model."}</span></span>
-              <BriefButton className="brief-act" disabled={busy} onClick={() => { setOpen(""); setNote(null); }}>Add provider</BriefButton>
+              <BriefButton className="brief-act" variant={own.length || llm.hosted_llm ? "secondary" : "primary"} disabled={busy} onClick={() => { setOpen(""); setNote(null); }}>Add provider</BriefButton>
             </div>}</li>
       </ul>
       {status("providers")}
     </section>
 
-    <section className="brief-group" aria-labelledby="ai-tasks-heading">
+    {names.length > 0 && <section className="brief-group" aria-labelledby="ai-tasks-heading">
       <h2 className="brief-group-label" id="ai-tasks-heading">Models by task</h2>
       <ul className="brief-list">
         <li><div className="brief-row">
@@ -304,12 +303,12 @@ export function AiView({ data }: { data: AiData }) {
             <h3 className="brief-row-title">{task.title}</h3>
             <p className="brief-row-sub">{task.sub}</p>
           </div>
-          {names.length > 0 && <ModelPick label={task.title} value={llm.tiers[task.id]} unset={unsetTask(task.id)} data={data} busy={busy}
-            onPick={ref => void run("tasks", () => data.setTier(task.id, ref), ref ? `${task.title} model saved.` : `${task.title} model cleared.`)} />}
+          <ModelPick label={task.title} value={llm.tiers[task.id]} unset={unsetTask(task.id)} data={data} busy={busy}
+            onPick={ref => void run("tasks", () => data.setTier(task.id, ref), ref ? `${task.title} model saved.` : `${task.title} model cleared.`)} />
         </div></li>)}
       </ul>
       {status("tasks", multi ? "A task with no model of its own uses the next stronger one, then the model at the top." : "")}
-    </section>
+    </section>}
   </>;
 }
 

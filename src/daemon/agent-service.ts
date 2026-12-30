@@ -450,7 +450,7 @@ export class AgentService implements Service, IAgentService {
       let fullText = '';
       try {
         // The router can answer by itself, so it too is told whose chat this is.
-        const identity = [self.buildUserIdentityBlock(), conversation?.agentNote].filter(Boolean).join('\n\n');
+        const identity = [self.buildUserIdentityBlock(), conversation?.workflowNote].filter(Boolean).join('\n\n');
         const userProfile = self.buildUserProfileBlock();
         const recentDialogue = conversation
           ? (self.dialogueCompactor ? await self.dialogueCompactor.compact(conversation.contextKey, conversation.history) : conversation.history.slice(-10))

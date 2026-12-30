@@ -3,8 +3,16 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { BriefTooltip } from "../../components/controls";
 import type { BriefRoute } from "../../contracts";
 
-/** Somewhere the person has been: a page, or an agent's chat. */
-export interface Place { key: string; route: BriefRoute; agentId: string | null }
+/** Somewhere the person has been. */
+export interface Place { key: string; route: BriefRoute;
+  /** Views of one thing, such as the steps and the runs of a workflow, are one place: going back leaves the thing. */
+  group?: string }
+/** Editing by hand is a step into a workflow, so going back from it leads to its steps. */
+export const BY_HAND = "hand";
+export function placeOf(route: BriefRoute): Place {
+  const { flowId, open } = route.selection, key = JSON.stringify(route);
+  return flowId && (route.room === "workflow" || route.room.startsWith("workflow-")) ? { key, route, group: open === BY_HAND ? `${flowId}/${BY_HAND}` : flowId } : { key, route };
+}
 const KEPT = 50;
 
 /** Where the person has been in this window, in order, and where in that order they are now. */
@@ -18,10 +26,17 @@ export class PlaceHistory {
   /** `browser` is true when the browser's own back or forward led here, so that does not count as a new place. */
   visit(place: Place, browser = false): boolean {
     const heading = this.heading; this.heading = -1;
-    if (this.places[this.at]?.key === place.key) return false;
+    const here = this.places[this.at], before = this.places[this.at - 1];
+    if (here?.key === place.key) return false;
     const known = [heading, ...(browser ? [this.at - 1, this.at + 1] : [])].find(index => this.places[index]?.key === place.key);
     if (known !== undefined) this.at = known;
-    else { this.places = [...this.places.slice(0, this.at + 1), place].slice(-KEPT); this.at = this.places.length - 1; }
+    else if (place.group && here?.group === place.group) this.places[this.at] = place;
+    else if (place.group && before?.group === place.group && here?.group === `${place.group}/${BY_HAND}`) this.places = [...this.places.slice(0, --this.at), place];
+    else {
+      // By hand a workflow that is on is changed in a draft. Its steps, one step back, are then the draft's.
+      if (here?.group && place.group === `${here.group}/${BY_HAND}` && here.route.selection.versionId !== place.route.selection.versionId)
+        this.places[this.at] = placeOf({ room: "workflow", selection: { flowId: here.group } });
+      this.places = [...this.places.slice(0, this.at + 1), place].slice(-KEPT); this.at = this.places.length - 1; }
     return true;
   }
   /** The place one step away. The position itself moves only once the person has arrived. */
@@ -30,7 +45,7 @@ export class PlaceHistory {
     if (!place) return null;
     this.heading = this.at + step; return place;
   }
-  /** The place aimed at is gone, such as an agent that was let go. */
+  /** The place aimed at is gone. */
   drop() {
     if (this.heading < 0) return;
     this.places.splice(this.heading, 1);

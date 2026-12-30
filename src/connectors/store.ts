@@ -6,6 +6,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { getSecret, setSecret } from '../vault/keychain.ts';
+import { forgetSignIn, signedIn } from './sign-in.ts';
 
 const SECRET = 'custom_connectors';
 export const MAX_CONNECTORS = 50;
@@ -14,9 +15,11 @@ const MAX_TOOLS = 300;
 export type Pair = { key: string; value: string };
 export type ConnectorTool = { name: string; description: string; readOnly: boolean; inputSchema: Record<string, unknown> };
 export type ConnectorTarget =
-  | { transport: 'http'; url: string; headers: Pair[] }
+  /** `signIn`: the key comes from a sign-in in the browser (sign-in.ts) instead of a header. */
+  | { transport: 'http'; url: string; headers: Pair[]; signIn?: true }
   | { transport: 'stdio'; command: string; args: string[]; env: Pair[] };
-export type ConnectorConfig = { name: string } & ConnectorTarget;
+/** `service` is the entry of the directory (catalog.ts) it was added from. */
+export type ConnectorConfig = { name: string; service?: string } & ConnectorTarget;
 export type Connector = ConnectorConfig & { id: string; tools: ConnectorTool[] };
 
 export class ConnectorInputError extends Error {}
@@ -45,6 +48,7 @@ export function saveConnector(id: string | null, config: ConnectorConfig, tools:
   if (rows.some((row) => row.id !== id && row.name.toLowerCase() === config.name.toLowerCase())) bad('You already have a connector with this name.');
   if (id === null && rows.length >= MAX_CONNECTORS) bad(`You can add up to ${MAX_CONNECTORS} custom connectors.`);
   const saved = { ...config, id: id ?? randomUUID(), tools: tools.slice(0, MAX_TOOLS) } as Connector;
+  if (id !== null && !(saved.transport === 'http' && saved.signIn)) forgetSignIn(id);
   const at = rows.findIndex((row) => row.id === saved.id);
   if (id !== null && at < 0) bad('This connector was removed.');
   if (at < 0) rows.push(saved); else rows[at] = saved;
@@ -56,6 +60,7 @@ export function removeConnector(id: string): boolean {
   const rows = listConnectors(), left = rows.filter((row) => row.id !== id);
   if (left.length === rows.length) return false;
   setSecret(SECRET, JSON.stringify(left));
+  forgetSignIn(id);
   return true;
 }
 
@@ -66,9 +71,11 @@ export function connectorFingerprint(row: Connector): string {
 }
 
 export function publicConnector(row: Connector) {
-  const shared = { id: row.id, name: row.name, tools: row.tools.map(({ name, description, readOnly }) => ({ name, description, readOnly })) };
+  const shared = { id: row.id, name: row.name, ...(row.service ? { service: row.service } : {}), tools: row.tools.map(({ name, description, readOnly }) => ({ name, description, readOnly })) };
   return row.transport === 'http'
-    ? { ...shared, transport: row.transport, url: row.url, headers: row.headers.map(({ key }) => key) }
+    ? { ...shared, transport: row.transport, url: row.url, headers: row.headers.map(({ key }) => key),
+      // False once the service stopped accepting the sign-in, so the page can offer it again.
+      ...(row.signIn ? { signedIn: signedIn(row.id) } : {}) }
     : { ...shared, transport: row.transport, command: row.command, args: row.args, env: row.env.map(({ key }) => key) };
 }
 export type PublicConnector = ReturnType<typeof publicConnector>;
@@ -121,7 +128,11 @@ export function parseConnectorConfig(input: unknown, existing: Connector | null)
     if (url.username || url.password) bad('Put the key in a header, not in the URL.');
     url.hash = '';
     const saved = existing?.transport === 'http' && new URL(existing.url).origin === url.origin ? existing.headers : [];
-    return { name, transport: 'http', url: url.href, headers: pairs(input.headers, /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/, 'header', saved) };
+    const headers = pairs(input.headers, /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/, 'header', saved);
+    // A sign-in and a directory entry belong to one address. Another address starts without them.
+    const same = existing?.transport === 'http' && existing.url === url.href ? existing : null;
+    return { name, transport: 'http', url: url.href, headers, ...(same?.service ? { service: same.service } : {}),
+      ...(same?.signIn && headers.length === 0 ? { signIn: true as const } : {}) };
   }
   if (input.transport === 'stdio') {
     const command = text(input.command, 'the command', 1024);

@@ -74,7 +74,7 @@ test("a draft that cannot run says why next to the button, and the server's read
     : fixture.request(input, init);
   await room({ request, publish: async () => {} });
   expect(button("Run workflow")).toBeUndefined();
-  expect(host.querySelector(".brief-canvas-run-reason")?.textContent).toBe("This draft cannot be turned on yet. See what to fix on the canvas.");
+  expect(host.querySelector(".brief-canvas-run-reason")?.textContent).toBe("This draft cannot be turned on yet. See what to fix on this page.");
   expect(button("Turn on").getAttribute("aria-describedby")).toBe("brief-run-reason");
   const list = [...host.querySelectorAll(".brief-canvas-setup")].find(e => e.textContent?.includes("Not ready to turn on"))!;
   expect(list.textContent).toContain('"Draft the follow-up" uses the result of a step that was deleted');

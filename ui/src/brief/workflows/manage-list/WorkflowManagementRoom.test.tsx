@@ -155,8 +155,14 @@ test("failed enable exposes blocker and leaves Off, not Draft", async () => {
   expect(row("investor").textContent).toContain(
     "Connect Notion before enabling.",
   );
-  expect(row("investor").textContent).toContain("Off");
   expect(row("investor").textContent).not.toContain("Draft");
+});
+test("a workflow that cannot run yet is found under Needs setup", async () => {
+  f.controller.retire();
+  f = makeManagementFixture("blocked enable");
+  await render();
+  await pick("Show", "needs setup");
+  expect(rowNames()).toEqual(["Weekly investor update"]);
 });
 test("a blocked enable shows its reason once and links to where it is fixed", async () => {
   f.controller.retire();
@@ -175,7 +181,7 @@ test("uncertain mutation exposes Check result instead of another Delete; matchin
   await click("Delete Meeting follow-ups");
   await click("Delete");
   expect(button("Delete").disabled).toBe(true);
-  expect(button("Refresh workflows").disabled).toBe(true);
+  expect(f.controller.canRefresh).toBe(false);
   await click("Check result");
   expect(host.textContent).toContain("3 workflows");
   expect(f.stats().calls).toBe(1);
@@ -256,7 +262,7 @@ test("a late row acknowledgement does not steal focus from conversation input", 
   input.remove();
 });
 
-test("R1: Refresh reveals an externally restored workflow and removes its obsolete Undo", async () => {
+test("R1: reading again reveals an externally restored workflow and removes its obsolete Undo", async () => {
   await render();
   const original = structuredClone(f.records.get("inbox")!);
   await click("Delete Morning inbox brief");
@@ -264,7 +270,7 @@ test("R1: Refresh reveals an externally restored workflow and removes its obsole
   expect(button("Undo delete Morning inbox brief")).toBeTruthy();
   f.records.set("inbox", { ...original, revision: "3", activation: "ENABLED" });
   f.tombstones.delete("inbox");
-  await click("Refresh workflows");
+  await React.act(async () => f.controller.refresh());
   expect(
     row("inbox").closest("[data-removed]")!.getAttribute("data-removed"),
   ).toBe("false");
@@ -279,7 +285,7 @@ test("R1: Refresh reveals an externally restored workflow and removes its obsole
   ).toBe("false");
 });
 
-test("R2: Refresh cannot show an Enabled switch beside obsolete paused feedback", async () => {
+test("R2: reading again cannot show an Enabled switch beside obsolete paused feedback", async () => {
   await render();
   await click("Enable Meeting follow-ups");
   expect(row("meeting").textContent).toContain("Workflow is off.");
@@ -288,7 +294,7 @@ test("R2: Refresh cannot show an Enabled switch beside obsolete paused feedback"
     revision: "3",
     activation: "ENABLED",
   });
-  await click("Refresh workflows");
+  await React.act(async () => f.controller.refresh());
   expect(button("Enable Meeting follow-ups").getAttribute("aria-checked")).toBe(
     "true",
   );
@@ -296,9 +302,10 @@ test("R2: Refresh cannot show an Enabled switch beside obsolete paused feedback"
 });
 test("the list says before any switch that pausing stops queued and waiting runs (Q-06)", async () => {
   await render();
-  expect(host.querySelector(".brief-management-hint")?.textContent).toBe(
-    "Turning a workflow off stops its queued and waiting runs.",
-  );
+  const hint = (on: boolean) => [...host.querySelectorAll('[role="switch"]')].filter((node) => node.getAttribute("aria-checked") === String(on)).map((node) => node.getAttribute("title"));
+  expect(hint(true).length).toBeGreaterThan(0);
+  expect(new Set(hint(true))).toEqual(new Set(["Turning a workflow off stops its queued and waiting runs."]));
+  expect(hint(false).every((text) => text === null)).toBe(true);
 });
 const field = (label: string) =>
   Array.from(
@@ -340,10 +347,11 @@ test("search narrows by name, filter by state, and an empty match says so", asyn
   expect(host.textContent).toContain("No workflows match.");
   await click("Clear search and filter");
   expect(rowNames().length).toBe(4);
-  await pick("Show", "off");
-  const off = rowNames().length;
+  const on = host.querySelectorAll('[role="switch"][aria-checked="true"]').length;
   await pick("Show", "on");
-  expect(off + rowNames().length).toBe(4);
+  expect(rowNames().length).toBe(on);
+  await pick("Show", "needs setup");
+  expect(rowNames()).toEqual([]);
 });
 test("a long list draws one page and Show more adds the next", async () => {
   f.controller.retire();
@@ -370,7 +378,7 @@ test("a row acted on under a filter stays drawn with its outcome until the filte
     "queued and waiting runs were stopped",
   );
   expect(host.textContent).toContain("2 of 4 workflows");
-  await pick("Show", "off");
+  await pick("Show", "all");
   await pick("Show", "on");
   expect(row("meeting")).toBeNull();
 });

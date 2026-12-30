@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import { Bell, Globe, Mic, Monitor, RotateCcw, ShieldCheck } from "lucide-react";
 import { BriefInput, BriefSelect } from "../../components/controls";
 import { useSettingsData, type STTProvider } from "../../../v2/rooms/settings/useSettingsData";
 import { useSystemPermissions } from "../../../v2/onboarding/useSystemPermissions";
@@ -68,7 +67,6 @@ export function SpeechProviderRowsView({ data }: { data: SpeechProviderData }) {
 
   return <>
     <div className="brief-row">
-      <Mic aria-hidden="true" />
       <div className="brief-row-copy">
         <h3 className="brief-row-title">Speech to text</h3>
         <p className="brief-row-sub">The service that turns what you say into text.</p>
@@ -102,7 +100,7 @@ export function SpeechProviderRowsView({ data }: { data: SpeechProviderData }) {
         </>}
       </div>
       {keyed && saved && !replacing && <button type="button" className="brief-act" disabled={busy} onClick={() => setReplacing(true)}>Replace key</button>}
-      <button type="button" className="brief-act" data-kind="primary" disabled={busy || !canSave} onClick={() => void save()}>Save</button>
+      {(canSave || busy) && <button type="button" className="brief-act" data-kind="primary" disabled={busy} onClick={() => void save()}>Save</button>}
     </div>}
     {note && <div className="brief-row">
       <p className="brief-page-note brief-extras-note" role="status" aria-live="polite" data-error={note.ok ? undefined : true}>{note.text}</p>
@@ -148,8 +146,6 @@ export interface PermissionsData {
   request(name: string, label: string): Promise<void>;
 }
 
-const PERMISSION_ICONS: Record<string, typeof Bell> = { screen: Monitor, microphone: Mic, automation: Globe, notifications: Bell };
-
 /** The permissions this computer gives Pillow. Renders nothing when there are none to manage. */
 export function PermissionsGroupView({ data }: { data: PermissionsData }) {
   if (data.rows.length === 0) return null;
@@ -157,9 +153,7 @@ export function PermissionsGroupView({ data }: { data: PermissionsData }) {
     <h2 className="brief-group-label" id="settings-permissions-heading">Permissions</h2>
     <div className="brief-list">
       {data.rows.map(row => {
-        const Icon = PERMISSION_ICONS[row.name] ?? ShieldCheck;
         return <div className="brief-row" key={row.name}>
-          <Icon aria-hidden="true" />
           <div className="brief-row-copy">
             <h3 className="brief-row-title">{row.label}</h3>
             <p className="brief-row-sub">{row.waitingFor ?? row.sub}</p>
@@ -210,8 +204,8 @@ export interface SetupData {
   runAgain(): Promise<Result>;
 }
 
-/** One row that starts the first-run setup over, after a second click. */
-export function SetupGroupView({ data }: { data: SetupData }) {
+/** One row that starts the first-run setup over, after a second click. `children` are more rows of the same kind. */
+export function SetupGroupView({ data, children }: { data: SetupData; children?: React.ReactNode }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -228,10 +222,9 @@ export function SetupGroupView({ data }: { data: SetupData }) {
     <h2 className="brief-group-label" id="settings-setup-heading">Setup</h2>
     <div className="brief-list">
       <div className="brief-row">
-        <RotateCcw aria-hidden="true" />
         <div className="brief-row-copy">
           <h3 className="brief-row-title">Run setup again</h3>
-          <p className="brief-row-sub">Goes through the first steps again, such as connecting your accounts and allowing this computer.</p>
+          <p className="brief-row-sub">Goes through the first steps again, from your accounts to this computer.</p>
         </div>
         {confirm
           ? <span className="brief-extras-confirm">
@@ -240,14 +233,15 @@ export function SetupGroupView({ data }: { data: SetupData }) {
             </span>
           : <button type="button" className="brief-act" disabled={busy} onClick={() => setConfirm(true)}>Run again</button>}
       </div>
+      {children}
     </div>
     <p className="brief-page-note brief-extras-note" role="status" aria-live="polite" data-error={error ? true : undefined}>{error ?? ""}</p>
   </section>;
 }
 
 /** The live group. The page reloads when the reset is done. */
-export function SetupGroup() {
-  return <SetupGroupView data={{
+export function SetupGroup({ children }: { children?: React.ReactNode }) {
+  return <SetupGroupView children={children} data={{
     runAgain: async () => {
       try { await resetOnboarding("setup"); return { ok: true, message: "" }; }
       catch (error) { return { ok: false, message: error instanceof Error ? error.message : "Something went wrong." }; }

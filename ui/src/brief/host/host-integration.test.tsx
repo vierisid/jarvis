@@ -98,7 +98,7 @@ test('host Run skips empty scheduled input, retains webhook cancellation and sen
     const Room = workflows.rooms['workflow-runs']!.Body!;
     try {
       await React.act(async () => root.render(<Room shell={shell} />));
-      await React.act(async () => { button('Run workflow').click(); await new Promise(r => setTimeout(r, 400)); });
+      await React.act(async () => { button('Run now').click(); await new Promise(r => setTimeout(r, 400)); });
       expect(prompts).toBe(kind === 'schedule' ? 0 : 1);
       expect(payloads).toHaveLength(kind === 'schedule' ? 1 : 0);
       if (kind === 'schedule') {
@@ -428,7 +428,7 @@ test('publishing from the existing canvas route reloads authoritative state and 
     await click('Turn on');
     expect(publications).toBe(1); expect(reads).toBeGreaterThan(before);
     expect(button('Run workflow').disabled).toBe(false);
-    expect(button('Turn on')).toBeUndefined(); expect(button('Edit')).toBeTruthy();
+    expect(button('Turn on')).toBeUndefined(); expect(button('Edit by hand')).toBeTruthy();
   } finally { rooms.retire(); transport.stop(); }
 });
 

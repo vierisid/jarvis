@@ -26,13 +26,30 @@
 .brief-root [data-pebble-home="true"] .brief-pebble-surface { border-radius: 0; background: transparent; box-shadow: none; }
 .brief-root [data-pebble-home="true"] .brief-pebble-reading { width: 100% !important; height: 100% !important; }
 .brief-root [data-pebble-home="true"] .brief-pebble-content { padding: 0; }
-.brief-root [data-pebble-home="true"] .brief-messages { margin-bottom: 6px; }
-.brief-root [data-pebble-home="true"] .brief-message-scroll { padding: 12px 12px 0; }
-.brief-root [data-pebble-home="true"] .brief-composer { width: auto; margin: 0 6px 6px; }
-.brief-root [data-pebble-home="true"] .brief-host-conversation > :is(ul, p) { margin-inline: 12px; }
+.brief-root :is([data-pebble-home="true"],[data-pebble-dock]) .brief-messages { margin-bottom: 6px; }
+.brief-root :is([data-pebble-home="true"],[data-pebble-dock]) .brief-message-scroll { padding: 12px 12px 0; }
+.brief-root :is([data-pebble-home="true"],[data-pebble-dock]) .brief-composer { width: auto; margin: 0 6px 6px; }
+.brief-root [data-pebble-dock] .brief-host-conversation > :is(ul, p, .brief-next) { margin-inline: 12px; }
+/* Messages, what waits and the message box share one centred column; the scrollbar stays at the edge. */
+.brief-root [data-pebble-home="true"] { --chat-gap: max(12px, calc((100% - 720px) / 2)); }
+.brief-root [data-pebble-home="true"] .brief-message-scroll { padding-inline: var(--chat-gap); }
+.brief-root [data-pebble-home="true"] .brief-host-conversation > :is(ul, p, .brief-next) { margin-inline: var(--chat-gap); }
+.brief-root [data-pebble-home="true"] .brief-composer { margin-inline: var(--chat-gap); }
+/* What waits stands on the message box, a little narrower, like a note tucked behind it. */
+.brief-root [data-pebble-home="true"] .brief-host-conversation > .brief-next { margin-inline: calc(var(--chat-gap) + 14px); }
+/* Nothing said yet: the question, the message box and a few ideas sit together in the middle. The first message sends the box down. */
+.brief-root [data-pebble-home="true"] .brief-host-conversation[data-empty] { justify-content: center; padding-bottom: 9vh; box-sizing: border-box; }
+.brief-root [data-pebble-home="true"] .brief-host-conversation[data-empty] > .brief-messages { flex: none; margin-bottom: 20px; }
+.brief-root [data-pebble-home="true"] .brief-host-conversation[data-empty] > .brief-composer { display: flex; flex-direction: column; margin-top: 0; }
+.brief-root [data-pebble-home="true"] .brief-host-conversation[data-empty] .brief-composer-suggestions { order: 1; flex-wrap: wrap; justify-content: center; margin: 20px 0 0; padding: 0; overflow: visible; }
 .brief-root [data-pebble-available="false"] :is(.brief-pebble-surface,.brief-pebble-origin) { visibility: hidden; opacity: 0; pointer-events: none; }
 .brief-root [data-pebble-open="true"] .brief-pebble-origin { visibility: hidden; opacity: 0; pointer-events: none; }
 .brief-root [data-pebble-layout="single"][data-pebble-open="true"] .brief-pebble-work { visibility: hidden; opacity: 0; pointer-events: none; }
+/* Beside an open workflow: a plain column at the right edge, or a row under the page in a narrow window. */
+.brief-root [data-pebble-dock] .brief-pebble-surface { border-radius: 0; background: var(--brief-workspace-bg); box-shadow: none; }
+.brief-root [data-pebble-dock="beside"] .brief-pebble-surface { box-shadow: -1px 0 0 var(--brief-card-edge); overflow: visible; }
+.brief-root [data-pebble-dock="under"] .brief-pebble-surface { box-shadow: 0 -1px 0 var(--brief-card-edge); }
+.brief-root [data-pebble-dock] .brief-pebble-content { padding: 0; }
 /* On compact windows the same panel replaces the work viewport; the sidebar and
    header stay available. Hidden work retains its dimensions, DOM and scroll. */
 @media (max-height: 540px) {

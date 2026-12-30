@@ -124,7 +124,7 @@ export class ConversationRepository {
     })();
   }
 
-  /** The conversation of one named agent, or null when it has none yet. */
+  /** The conversation beside one workflow (or Pillow's own), or null when it has none yet. */
   agentConversation(agentId: string): string | null {
     const row = this.db.query(this.select + ' AND c.agent_id = ? ORDER BY c.started_at DESC, c.id DESC LIMIT 1')
       .get(...this.scopeArgs(), agentId) as Row | null;
@@ -157,16 +157,25 @@ export class ConversationRepository {
     return this.db.transaction(() => { this.pillowConversation(); return this.openForAgent(PILLOW_AGENT, 'Pillow'); })();
   }
 
-  /** Opens and selects a named agent's one conversation. Atomic, so two windows cannot make two. */
+  /** Every workflow can have a chat, and nothing in the dashboard closes one: at the limit, the one used longest ago is put away. */
+  private makeRoom(): void {
+    if (this.tabs().tabs.length < MAX_OPEN_CONVERSATIONS) return;
+    const oldest = this.db.query(this.select + ` AND t.is_open = 1 AND c.agent_id IS NOT NULL AND c.agent_id <> ?
+      ORDER BY COALESCE(c.last_message_at, c.started_at), c.id LIMIT 1`).get(...this.scopeArgs(), PILLOW_AGENT) as Row | null;
+    if (oldest) this.setOpen(oldest.id, false);
+  }
+
+  /** Opens and selects a workflow's one conversation, or Pillow's. Atomic, so two windows cannot make two. */
   openForAgent(agentId: string, name: string): BriefConversation {
     return this.db.transaction(() => {
       let id = this.agentConversation(agentId);
+      if (!id || !this.get(id).tab.open) this.makeRoom();
       if (!id) {
         id = this.create({ title: name }).conversationId;
         this.db.run('UPDATE conversations SET agent_id = ? WHERE id = ?', [agentId, id]);
       } else {
         this.setOpen(id, true);
-        this.rename(id, name); // The owner may have given the agent another name since.
+        this.rename(id, name); // The workflow may have another name since.
         this.activate(id);
       }
       return this.get(id);

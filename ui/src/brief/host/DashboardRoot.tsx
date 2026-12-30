@@ -16,11 +16,12 @@ import { RoomActionBusProvider } from '../../v2/rooms/useRoomActionBus';
 import { RoomActionBridge } from '../../v2/shell/RoomActionBridge';
 import { BriefConversationProvider, useBriefConversation } from '../chat/provider';
 import { HostConversation } from './conversation';
+import { NextSteps } from './NextSteps';
 import { ConnectionLostBanner, useConnectionLost } from './ConnectionLost';
 import { createDashboardOwner, readHost, type DashboardOwner, type HostDescriptor } from './owner';
 import { createHostTransport } from './http';
 import { useBriefProjection } from '../reconciliation/react';
-import { AGENT_ROOM, UNKNOWN_NAVIGATION, planFromBilling } from '../shell/navigation/model';
+import { AGENT_ROOM, PILLOW, UNKNOWN_NAVIGATION, chatOwner, planFromBilling } from '../shell/navigation/model';
 import { useBilling } from '../../v2/billing/useBilling';
 import type { BriefRoute, BriefShellPort } from '../contracts';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
@@ -46,7 +47,7 @@ import { LiveDataProvider } from '../../v2/shell/LiveDataContext';
 import type { RoomKey } from '../../v2/router';
 import { InputHost, manualRunInput } from './InputDialog';
 import './host.css';
-import { BackForwardContext, useBackForward } from '../shell/navigation/BackForward';
+import { BackForwardContext, useBackForward, placeOf } from '../shell/navigation/BackForward';
 import { resolveHostedEntry, useHostedEntry } from './hosted-entry';
 
 /** A distinct local bundle supplies integration=true. URL/storage never supply it. */
@@ -167,7 +168,7 @@ function OwnedDashboard({ descriptor, route, retained, integration, legacy, inst
     return () => window.clearInterval(timer);
   }, [ended, host]);
   if (revoked) return <main className="brief-root brief-foundation"><h1>Reconnect to your workspace</h1><p>Your session, workspace or dashboard setting changed. Reload to continue, signing in again if asked.</p><button onClick={() => window.location.reload()}>Reload</button></main>;
-  const content = (result: ReactNode | null = null) => <BriefConversationProvider enabled chatVisible={open || (!result && route.room === AGENT_ROOM)} client={host.chat} reconciliation={host.reconciliation}>
+  const content = (result: ReactNode | null = null) => <BriefConversationProvider enabled chatVisible={open || (!result && (route.room === AGENT_ROOM || chatOwner(route) !== PILLOW))} client={host.chat} reconciliation={host.reconciliation}>
     <Workspace host={host} route={result && onboarding?.state().journey?.draft ? { room: 'workflow-draft', selection: onboarding.state().journey!.draft! } : route}
       retained={retained} open={open} setOpen={setOpen} reveal={reveal} shellRef={shell} message={message} sessionEnded={ended}
       beforeNavigate={result ? async () => {
@@ -209,7 +210,7 @@ function Workspace({ host, route, retained, open, setOpen, reveal, shellRef, mes
   const decisionsOn = isBriefCapabilityEnabled(host.capabilities(), 'decisions');
   const documents = useBriefProjection(host.data.decisionRead);
   // Each read fetches one document per row: poll at full rate only while the room is open.
-  const others = useOtherDecisions(host.data.ports.otherDecisions, decisionsOn, false, route.room === 'needs-you' ? 10_000 : 60_000);
+  const others = useOtherDecisions(host.data.ports.otherDecisions, decisionsOn, false, route.room === 'needs-you' || route.room === AGENT_ROOM ? 10_000 : 60_000);
   // Counted from the same snapshot the room lists, plus the voice confirmation cards it shows,
   // so nothing is counted that the room hides (disconnected, filtered) and nothing listed goes uncounted.
   const noticeCount = listedNoticeCount(dashboardAttentionSnapshot(owner.isConnected, notices.items, host.capabilities())) + owner.clarifiers.length + owner.repeatBacks.length;
@@ -261,23 +262,23 @@ function Workspace({ host, route, retained, open, setOpen, reveal, shellRef, mes
     return { ...host.rooms, 'needs-you': { ...host.rooms['needs-you']!, Body: ({ shell }: { shell: BriefShellPort }) => <><Body shell={shell} />{latest.current}</> } };
   }, [host]);
   const RetainedBody = retained ? getRoomBody(retained) : null;
-  // Back and forward move between pages and agents alike. The first agent of a load is always Pillow, so whoever was open last time does not count.
-  const agentId = owner.current?.conversation.agentId ?? null, started = useRef(false);
-  const atAgents = route.room === AGENT_ROOM;
-  if (atAgents ? agentId === 'pillow' : true) started.current = true;
-  const place = retained || children || (atAgents && (!agentId || !started.current)) ? null
-    : atAgents ? { key: `agent:${agentId}`, route, agentId } : { key: JSON.stringify(route), route, agentId: null };
-  const backForward = useBackForward(place, async target => {
-    if (target.agentId && target.agentId !== agentId) await owner.client.openAgent(target.agentId);
-    if (JSON.stringify(target.route) !== JSON.stringify(route)) await host.navigation.open(() => ({ target: { kind: 'brief', route: target.route }, message: null }));
-  });
+  const goTo = (next: BriefRoute) => { void host.navigation.open(() => ({ target: { kind: 'brief', route: next }, message: null })); };
+  const place = retained || children ? null : placeOf(route);
+  const backForward = useBackForward(place, target => host.navigation.open(() => ({ target: { kind: 'brief', route: target.route }, message: null })));
+  // What waits for the person, one at a time inside the chat. The Inbox page behind it keeps the full list and the history.
+  const next = lost || sessionEnded ? null : <NextSteps http={host.transport} capabilities={host.capabilities()} decisions={host.data.decisions} opportunities={host.data.opportunities}
+    others={others.rows} reloadOthers={others.reload} requests={humanInputs.requests} refreshRequests={humanInputs.refresh}
+    messages={storedNew} markRead={id => notices.markRead(id)} voice={[
+      ...owner.clarifiers.map(item => ({ id: item.id, card: <ClarifierCard {...item} onConfirm={() => void resolveAttention('clarifier', item.id, 'confirm')} onCancel={() => void resolveAttention('clarifier', item.id, 'cancel')} /> })),
+      ...owner.repeatBacks.map(item => ({ id: item.id, card: <RepeatBackCard {...item} onConfirm={() => void resolveAttention('repeat-back', item.id, 'confirm')} onCancel={() => void resolveAttention('repeat-back', item.id, 'cancel')} /> }))]}
+    tell={async text => { await owner.send(text); }} openAll={approvalId => goTo({ room: 'needs-you', selection: approvalId ? { approvalId } : {} })} />;
   return <BackForwardContext.Provider value={children || retained ? null : backForward}><StoredNoticesContext.Provider value={storedNotices}><EmergencyStatusContext.Provider value={emergency}><HumanInputsContext.Provider value={{ pending: humanPending }}><NeedsYouContext.Provider value={{ count: needsCount, settled: settledCount, lost, others: others.rows, failed: others.failed, reload: others.reload, clear: others.clear, inbox }}><RoomActionBridge requests={owner.roomActionRequests} ack={owner.ackRoomActionRequests}
     forceIdle={() => {}} wsRef={owner.wsRef} beforeDispatch={async request => {
       if (!host.active()) return false;
       const result = await host.navigation.intent(request.room, true);
       return result.state === 'opened' && host.active();
     }} />{/* Always mounted: a message put into a live region that already exists is announced; one that arrives with its element often is not. */}<p className="brief-root brief-host-notice" role="alert">{message}</p>
-    <BriefHost route={route} rooms={rooms} notice={<><StorageStatusBanner problem={storageProblem} />{sessionEnded ? <SessionEndedBanner /> : lost ? <ConnectionLostBanner retry={retryConnection} /> : <EmergencyStatusBanner state={!owner.isConnected && emergency === 'unavailable' ? 'loading' : emergency} open={() => host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'authority', selection: {} } }, message: null }))} />}{!lost && !sessionEnded && !!humanPending && route.room !== 'needs-you' && <aside className="brief-banner brief-human-banner" data-tone="wait" role="status"><p><strong>{humanPending} workflow {humanPending === 1 ? 'request needs' : 'requests need'} your answer.</strong></p><button type="button" className="brief-act" onClick={() => void host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'needs-you', selection: {} } }, message: null }))}>Open Inbox</button></aside>}</>} visibility={{ open, setOpen }} guardShell={base => { shellRef.current = base;
+    <BriefHost route={route} rooms={rooms} notice={<><StorageStatusBanner problem={storageProblem} />{sessionEnded ? <SessionEndedBanner /> : lost ? <ConnectionLostBanner retry={retryConnection} /> : <EmergencyStatusBanner state={!owner.isConnected && emergency === 'unavailable' ? 'loading' : emergency} open={() => host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'authority', selection: {} } }, message: null }))} />}{!lost && !sessionEnded && !!humanPending && route.room !== 'needs-you' && route.room !== AGENT_ROOM && <aside className="brief-banner brief-human-banner" data-tone="wait" role="status"><p><strong>{humanPending} workflow {humanPending === 1 ? 'request needs' : 'requests need'} your answer.</strong></p><button type="button" className="brief-act" onClick={() => goTo({ room: AGENT_ROOM, selection: {} })}>Answer</button></aside>}</>} visibility={{ open, setOpen }} guardShell={base => { shellRef.current = base;
       const guarded = host.guardShell(base);
       return beforeNavigate ? { ...guarded, navigate: next => { void beforeNavigate().then(ok => { if (ok) guarded.navigate(next); }); } } : guarded;
     }}
@@ -286,7 +287,7 @@ function Workspace({ host, route, retained, open, setOpen, reveal, shellRef, mes
         connection: lost ? 'offline' : owner.isConnected ? 'connected' : owner.status.mode === 'loading' ? 'reconnecting' : 'offline',
         account: { name: profile.base?.answers.preferred_name ?? null, plan: planFromBilling(billing) },
         badges: { 'needs-you': lost ? undefined : needsCount || undefined },
-      } } } }} conversation={{ source: 'live', content: <HostConversation host={host} /> }}>
+      } } } }} conversation={{ source: 'live', content: <HostConversation host={host} route={route} next={next} /> }}>
       {children ?? (RetainedBody && <LiveDataProvider value={{ approvals: owner.approvals, clarifiers: owner.clarifiers, repeatBacks: owner.repeatBacks,
         notices: owner.notices, taskEvents: owner.taskEvents, contentEvents: owner.contentEvents, agentActivity: owner.agentActivity,
         settingsEvents: owner.settingsEvents, latestAssistantReply: null }}>
@@ -295,7 +296,7 @@ function Workspace({ host, route, retained, open, setOpen, reveal, shellRef, mes
         </section>
       </LiveDataProvider>)}
     </BriefHost>
-    {route.room !== 'needs-you' && toast.notice && <ReminderToast notice={toast.notice} onDismiss={() => { notices.markRead(toast.notice!.id); toast.hide(); }}
+    {route.room !== 'needs-you' && route.room !== AGENT_ROOM && toast.notice && <ReminderToast notice={toast.notice} onDismiss={() => { notices.markRead(toast.notice!.id); toast.hide(); }}
       onView={() => { toast.hide(); void host.navigation.open(() => ({ target: { kind: 'brief', route: { room: 'needs-you', selection: {} } }, message: null })); }} />}
   </NeedsYouContext.Provider></HumanInputsContext.Provider></EmergencyStatusContext.Provider></StoredNoticesContext.Provider></BackForwardContext.Provider>;
 }

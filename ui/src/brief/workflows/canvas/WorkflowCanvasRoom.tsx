@@ -2,6 +2,7 @@ import { FlowPermissions } from '../../../v2/rooms/workflows/FlowPermissions';
 import { flattenSteps } from "../../../v2/rooms/workflows/tree";
 import type { Flow } from '../../../v2/rooms/workflows/useWorkflowsData';
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { BriefShellPort, BriefRoomModule } from "../../contracts";
 import { BriefButton } from "../../components/controls";
 import { PageState } from "../../components/PageState";
@@ -19,9 +20,10 @@ import { versionBoundRequest } from "./request";
 import { cardName, issueLine, refusalMessage } from "../../../v2/rooms/workflows/readiness-text";
 import { TimeSavedPerRun } from "./TimeSavedPerRun";
 import "./canvas.css";
-import { workflowStatusWords, WORKFLOW_TURN_ON_ACTION } from "../status-words";
+import { workflowStatusWords, WORKFLOW_TURN_ON_ACTION, WORKFLOW_USE_DRAFT_ACTION } from "../status-words";
 import { WorkflowViewHeader } from "../runs/WorkflowViewHeader";
 import { WorkflowSummary } from "./WorkflowSummary";
+import { WorkflowSteps } from "./WorkflowSteps";
 import { WorkflowOptions } from "./WorkflowOptions";
 
 export interface WorkflowCanvasBinding {
@@ -44,6 +46,10 @@ export interface WorkflowCanvasBinding {
   /** Set when this locked version is no longer the published one: the published version's
    * ID. The host then offers neither Run nor Edit; the room offers the current version. */
   supersededBy?: string;
+  /** The steps to read come first and the canvas is for editing by hand. Without it there is only the canvas. */
+  byHand?: { on: boolean; set: (on: boolean) => void };
+  /** Changes when this version was changed elsewhere, so the page reads it again. */
+  revision?: number;
 }
 export function canvasAvailable(
   shell: BriefShellPort,
@@ -79,7 +85,7 @@ export function WorkflowCanvasRoom({
   // selected version MUST retire the edit buffer; the host owns unsaved navigation.
   return (
     <BoundCanvas
-      key={JSON.stringify([binding.scopeId, binding.flowId, binding.versionId])}
+      key={JSON.stringify([binding.scopeId, binding.flowId, binding.versionId, binding.revision])}
       shell={shell}
       binding={binding}
     />
@@ -120,8 +126,9 @@ function BoundCanvas({
     }),
     [request, portalHost, editCopy],
   );
+  const { byHand } = binding, steps = !!byHand && !byHand.on;
   return (
-    <div className="brief-workflow-canvas">
+    <div className="brief-workflow-canvas" data-view={steps ? "steps" : undefined}>
       <WorkflowEditorEnvironment.Provider value={environment}>
         <WorkflowEditor
           flowId={binding.flowId}
@@ -130,7 +137,13 @@ function BoundCanvas({
           onDirtyChange={binding.onDirtyChange}
           onClose={() => {}}
           renderHeader={(controls) => (
-            <CanvasHeader {...controls} shell={shell} binding={binding} />
+            <CanvasHeader {...controls} shell={shell} binding={binding} selectSetupStep={(name) => { byHand?.set(true); controls.selectSetupStep(name); }} />
+          )}
+          renderInstead={({ editor, selectSetupStep }) => !steps || !editor.draftTrigger || editor.error ? null : (
+            <WorkflowSteps trigger={editor.draftTrigger} catalog={editor.catalog} gaps={editor.validationGaps}
+              setUp={binding.readOnly ? undefined : (name) => { byHand.set(true); selectSetupStep(name); }}
+              // What runs is never edited: by hand too, a change starts on a draft beside it.
+              editByHand={binding.supersededBy ? undefined : () => { if (binding.edit) void binding.edit().catch(() => { /* The steps stay as they are. */ }); else byHand.set(true); }} />
           )}
         />
         <div className="brief-workflow-portals" ref={setPortalHost} />
@@ -151,6 +164,7 @@ function CanvasHeader({
   shell: BriefShellPort;
   binding: WorkflowCanvasBinding;
 }) {
+  const steps = !!binding.byHand && !binding.byHand.on;
   const [running, setRunning] = useState(false),
     [runMessage, setRunMessage] = useState("");
   const busy = useRef(false);
@@ -202,13 +216,15 @@ function CanvasHeader({
   const hasCode = editor.allSteps.some(({ step }) => step.type === 'CODE');
   const codeBlocked = hasCode && binding.permissions?.codeSteps?.enabled !== true;
   const flow = binding.permissions;
-  const savedLine = flow
+  const words = flow
     ? workflowStatusWords({
         activation: flow.status,
         draftChangesNotLive: editor.version?.state === "DRAFT" && !!flow.publishedVersionId,
         readiness: needsSetup ? "blocked" : "ready",
-      }).line
-    : needsSetup ? "Needs setup" : "Saved";
+      })
+    : null;
+  // The button beside it already says "Turn on", so being off needs no word of its own.
+  const savedLine = words ? words.state === "Off" ? words.note ?? "" : words.line : needsSetup ? "Needs setup" : "Saved";
   const versionMatches = editor.version?.id === binding.versionId;
   // Fixing what the editor already flags comes first, so these are the rest.
   const blockers = serverIssues.filter((issue): issue is Record<string, unknown> => typeof issue === 'object' && issue !== null
@@ -218,7 +234,7 @@ function CanvasHeader({
     : needsSetup ? 'Finish setup first: some steps still need details.'
     : editor.dirty ? 'Save your changes to run this workflow.'
     : !versionMatches ? 'This page now shows a different version. Reopen the workflow from Workflows.'
-    : !binding.run ? (binding.publish ? (blockers.length ? 'This draft cannot be turned on yet. See what to fix on the canvas.' : 'Turn on this workflow to run it.') : 'This version cannot be run from here.')
+    : !binding.run ? (binding.publish ? (blockers.length ? 'This draft cannot be turned on yet. See what to fix on this page.' : 'Turn on this workflow to run it.') : 'This version cannot be run from here.')
     : '';
   async function run() {
     if (busy.current || !binding.run || codeBlocked || editor.dirty || !versionMatches) return;
@@ -275,11 +291,11 @@ function CanvasHeader({
   ) : binding.publish ? (
     <BriefButton variant="primary" disabled={codeBlocked || needsSetup || changing || !versionMatches} {...described}
       onClick={() => void change(binding.publish!, "Turning on")}>
-      {WORKFLOW_TURN_ON_ACTION}
+      {words?.state === "On" ? WORKFLOW_USE_DRAFT_ACTION : WORKFLOW_TURN_ON_ACTION}
     </BriefButton>
   ) : (
     <>
-      {binding.edit && <BriefButton disabled={changing} onClick={() => void change(binding.edit!, "Starting a new draft")}>Edit</BriefButton>}
+      {binding.edit && !steps && <BriefButton disabled={changing} onClick={() => void change(binding.edit!, "Starting a new draft")}>Edit</BriefButton>}
       <BriefButton variant="primary" disabled={codeBlocked || !binding.run || needsSetup || running || !versionMatches || busy.current}
         {...described} onClick={() => void run()}>
         {running ? "Queueing…" : "Run workflow"}
@@ -317,11 +333,19 @@ function CanvasHeader({
               <WorkflowSummary trigger={editor.draftTrigger} catalog={editor.catalog} />
               <TimeSavedPerRun key={`time-${binding.flowId}`} flow={binding.permissions} request={binding.request as typeof fetch}
                 onChanged={() => { void binding.permissionsChanged?.().catch(() => setRunMessage("Time saved could not be refreshed. Reopen this workflow to check.")); }} />
+              <button type="button" className="brief-workflow-more" onClick={() => shell.navigate({ room: "workflow-context", selection: { flowId: binding.flowId, versionId: binding.versionId } })}>
+                What it knows and may do<ChevronRight size={16} strokeWidth={1.65} aria-hidden="true" /></button>
+              <details className="brief-workflow-access">
+              <summary>Permissions<ChevronDown size={16} strokeWidth={1.65} aria-hidden="true" /></summary>
               <FlowPermissions key={binding.flowId} flow={binding.permissions} request={binding.request as typeof fetch}
                 onChanged={() => { void binding.permissionsChanged?.().catch(() => setRunMessage("Permission state could not be refreshed. Reopen this workflow to check.")); }} />
+              </details>
             </WorkflowOptions>
           )}
-          <div ref={actions} className="brief-canvas-actions">{mainActions}</div>
+          <div ref={actions} className="brief-canvas-actions">
+            {binding.byHand?.on && !editing && <BriefButton onClick={() => binding.byHand!.set(false)}>Back to steps</BriefButton>}
+            {mainActions}
+          </div>
         </>
       }
     >
@@ -340,7 +364,7 @@ function CanvasHeader({
             <span>{issueLine(issue, nameOf)}</span>
           </li>)}</ul>
         </details>}
-        {needsSetup && <details className="brief-canvas-setup">
+        {needsSetup && !steps && <details className="brief-canvas-setup">
           <summary>Needs setup</summary>
           <ul>{setupSteps.map(({ name, gaps }) => <li key={name}>
             <BriefButton size="sm" onClick={() => selectSetupStep(name)}>{gaps[0]!.stepDisplayName}</BriefButton>

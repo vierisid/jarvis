@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { badgeLabel, breadcrumbs, canMountNavigation, connectionLabel, connectionWord, menuRoom, navigationData, navigationRoute, pageTabs, planFromBilling, UNKNOWN_NAVIGATION } from "./model";
+import { badgeLabel, breadcrumbs, canMountNavigation, connectionLabel, connectionWord, menuRoom, navigationData, navigationRoute, pageTabs, planFromBilling, sectionPages, UNKNOWN_NAVIGATION, chatOwner, PILLOW } from "./model";
 import type { BriefNavigationBinding } from "./model";
-import type { BriefShellPort } from "../../contracts";
+import type { BriefRoomId, BriefShellPort } from "../../contracts";
 import type { BillingSnapshot } from "../../../v2/billing/useBilling";
 import { BRIEF_ROOMS } from "../../rooms/registry";
 
@@ -45,6 +45,8 @@ async function render() {
   </div>));
 }
 const row = (name: string) => host.querySelector<HTMLButtonElement>(`.brief-nav-row[aria-label="${name}"]`)!;
+/** The rows of the settings menu outside a hosted plan, where there is nothing to pay for. */
+const SECTIONS = ["General", "AI model", "Authority", "Memory"];
 const pages = () => [...host.querySelectorAll<HTMLButtonElement>(".brief-side-nav button")];
 const tabs = () => [...host.querySelectorAll<HTMLButtonElement>(".brief-page-tabs button")];
 async function click(element: HTMLElement) { await React.act(async () => element.click()); }
@@ -130,7 +132,7 @@ test("hovering never moves the rail; a click on its edge opens the page names an
     await React.act(async () => { target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); await new Promise(resolve => setTimeout(resolve, 150)); });
   expect(rail().dataset.open).toBe("false");
   await press(); expect(rail().dataset.open).toBe("true"); expect(rail().style.width).toBe("200px");
-  expect([...host.querySelectorAll(".brief-nav-label")].map(label => label.textContent)).toEqual(["Agents", "Inbox", "Workflows", "Connections", "Settings"]);
+  expect([...host.querySelectorAll(".brief-nav-label")].map(label => label.textContent)).toEqual(["Pillow", "Workflows", "Connections", "Settings"]);
   await click(row("Connections")); await render();
   expect(destinations).toEqual(["connected-workspace"]); expect(rail().dataset.open).toBe("true");
   expect(window.localStorage.getItem("brief.panel.rail.open")).toBe("true");
@@ -139,7 +141,7 @@ test("hovering never moves the rail; a click on its edge opens the page names an
 
 test("dragging the rail's edge sizes it within its limits, and dragging it shut closes it", async () => {
   window.localStorage.clear(); await render();
-  await pointer("pointerdown", 52); await pointer("pointermove", 232);
+  await pointer("pointerdown", 60); await pointer("pointermove", 232);
   expect(rail().dataset.open).toBe("true"); expect(rail().style.width).toBe("232px");
   await pointer("pointermove", 900); expect(rail().style.width).toBe("280px");
   await pointer("pointerup", 900); expect(rail().dataset.open).toBe("true"); expect(window.localStorage.getItem("brief.panel.rail")).toBe("280");
@@ -162,8 +164,8 @@ test("new destinations start at the top but shell changes and same-room selectio
   expect(content.scrollTop).toBe(0); expect(content.scrollLeft).toBe(0);
   content.scrollTop = 150;
   await click(row("Settings")); await render();
-  await click(pages().find(page => page.textContent === "Billing")!); await render();
-  expect(shell.route.room).toBe("billing"); expect(content.scrollTop).toBe(0);
+  await click(pages().find(page => page.textContent === "Authority")!); await render();
+  expect(shell.route.room).toBe("authority"); expect(content.scrollTop).toBe(0);
   content.scrollTop = 90;
   // Covers external/Back navigation as well as sidebar and account origins.
   shell = { ...shell, route: { room: "memory", selection: {} } }; await render();
@@ -172,31 +174,38 @@ test("new destinations start at the top but shell changes and same-room selectio
 
 test("each page belongs to one menu row, and only pages that share a row get tabs", () => {
   expect((["today", "needs-you", "opportunities", "workflows", "workflow-runs", "memory", "memory-detail", "goals", "completed-goals",
-    "connected-workspace", "settings", "ai", "authority", "profile", "billing"] as const).map(menuRoom)).toEqual(["today", "needs-you", "needs-you", "workflows", "workflows",
+    "connected-workspace", "settings", "ai", "authority", "profile", "billing"] as const).map(menuRoom)).toEqual(["today", "today", "today", "workflows", "workflows",
     "settings", "settings", "settings", "settings", "connected-workspace", "settings", "settings", "settings", "settings", "settings"]);
-  expect(pageTabs("billing")).toEqual(["settings", "ai", "authority", "memory", "goals", "activity", "profile", "billing"]);
+  expect([pageTabs("authority"), pageTabs("goals"), pageTabs("billing")]).toEqual([null, ["memory", "goals"], null]);
+  // Only a hosted plan has something to pay for.
+  expect([sectionPages(["billing"], "self", "settings"), sectionPages(["billing"], "hosted", "settings"), sectionPages(["billing"], "self", "billing")]).toEqual([[], ["billing"], ["billing"]]);
+  // Activity is opened from Authority, and an old link to the profile opens General: both keep their menu entry marked.
+  expect([menuRoom("activity"), menuRoom("profile"), pageTabs("activity"), pageTabs("profile")]).toEqual(["settings", "settings", null, null]);
   // A page that stands alone, and a detail page behind a tabbed one, show no tabs.
-  expect([pageTabs("workflows"), pageTabs("needs-you"), pageTabs("opportunities"), pageTabs("connected-workspace"), pageTabs("completed-goals"), pageTabs("memory-detail"), pageTabs("today")]).toEqual([null, null, null, null, null, null, null]);
+  expect([pageTabs("settings"), pageTabs("ai"), pageTabs("workflows"), pageTabs("needs-you"), pageTabs("opportunities"), pageTabs("connected-workspace"), pageTabs("completed-goals"), pageTabs("memory-detail"), pageTabs("today")]).toEqual([null, null, null, null, null, null, null, null, null]);
 });
 
-test("Inbox opens flattened without top tabs, and opportunities still keeps Inbox marked", async () => {
-  await render(); expect(tabs()).toHaveLength(0);
-  await click(row("Inbox")); await render();
-  expect(shell.route.room).toBe("needs-you"); expect(row("Inbox").getAttribute("aria-current")).toBe("page");
-  expect(tabs()).toHaveLength(0);
-  shell = { ...shell, route: { room: "opportunities", selection: {} } }; await render();
-  expect(row("Inbox").getAttribute("aria-current")).toBe("page");
-  expect(tabs()).toHaveLength(0);
+test("the Inbox and opportunities stand behind Pillow's page, which stays marked in the menu", async () => {
+  for (const room of ["needs-you", "opportunities"] as const) {
+    shell = { ...shell, route: { room, selection: {} } }; await render();
+    expect(row("Pillow").getAttribute("aria-current")).toBe("page"); expect(row("Inbox")).toBeNull();
+    expect(tabs()).toHaveLength(0);
+    await click(row("Pillow")); await render(); expect(shell.route.room).toBe("today");
+  }
 });
 
-test("Settings at the foot of the rail opens a second menu that holds the AI model, permissions, profile and billing", async () => {
+test("a page shows Pillow's chat, except an open workflow, which has its own", () => {
+  const owner = (room: BriefRoomId, flowId?: string) => chatOwner({ room, selection: flowId ? { flowId } : {} });
+  expect((["workflow", "workflow-runs", "workflow-context"] as const).map(room => owner(room, "flow-1"))).toEqual(["flow-1", "flow-1", "flow-1"]);
+  expect([owner("today"), owner("workflows"), owner("workflow"), owner("goals", "flow-1")]).toEqual([PILLOW, PILLOW, PILLOW, PILLOW]);
+});
+
+test("Settings at the foot of the rail opens a second menu that holds the AI model, permissions and memory", async () => {
   for (const theme of ["light", "dark"] as const) {
     shell = { ...shell, theme, route: { room: "today", selection: {} } }; await render();
     await click(row("Settings")); await render();
-    expect(shell.route.room).toBe("settings"); expect(pages().map(page => page.textContent)).toEqual(["General", "AI model", "Authority", "Memory", "Goals", "Activity", "Profile", "Billing"]);
-    expect([...host.querySelectorAll(".brief-side-nav-label")].map(label => label.textContent)).toEqual(["Agent", "Account"]);
-    expect(tabs()).toHaveLength(0);
-    for (const [index, room] of (["settings", "ai", "authority", "memory", "goals", "activity", "profile", "billing"] as const).entries()) {
+    expect(shell.route.room).toBe("settings"); expect(pages().map(page => page.textContent)).toEqual(SECTIONS);
+    for (const [index, room] of (["settings", "ai", "authority", "memory"] as const).entries()) {
       await click(pages()[index]!); await render();
       expect(pages().map(page => page.getAttribute("aria-current") === "page").indexOf(true)).toBe(index);
       expect(shell.route.room).toBe(room); expect(row("Settings").getAttribute("aria-current")).toBe("page");
@@ -207,19 +216,13 @@ test("Settings at the foot of the rail opens a second menu that holds the AI mod
   expect(host.querySelector(".brief-account-origin")).toBeNull(); expect(document.querySelector('[role="menu"]')).toBeNull();
 });
 
-test("Connections opens a second menu with Apps, Phone, AI, and Computers", async () => {
+test("Connections is one page, without a second menu or tabs", async () => {
   shell = { ...shell, route: { room: "today", selection: {} } }; await render();
   await click(row("Connections")); await render();
   expect(shell.route).toEqual({ room: "connected-workspace", selection: {} });
-  expect(pages().map(page => page.textContent)).toEqual(["Apps", "Phone", "AI", "Computers"]);
-  expect(pages()[0]!.getAttribute("aria-current")).toBe("page");
-  expect(tabs()).toHaveLength(0);
-  for (const [index, section] of (["apps", "phone", "ai", "computers"] as const).entries()) {
-    await click(pages()[index]!); await render();
-    expect(pages().map(page => page.getAttribute("aria-current") === "page").indexOf(true)).toBe(index);
-    expect(shell.route).toEqual({ room: "connected-workspace", selection: section === "apps" ? {} : { section } });
-    expect(row("Connections").getAttribute("aria-current")).toBe("page");
-  }
+  expect(pages()).toHaveLength(0); expect(tabs()).toHaveLength(0);
+  expect(row("Connections").getAttribute("aria-current")).toBe("page");
+  expect(host.querySelector(".brief-breadcrumb strong")!.textContent).toBe("Connections");
 });
 
 test("the appearance menu is on every page and offers light, dark and the computer's own", async () => {
@@ -237,13 +240,14 @@ test("the appearance menu is on every page and offers light, dark and the comput
   await click(items[2]!); expect(localStorage.getItem("jarvis-theme")).toBeNull();
 });
 
-test("Memory and Goals live in Settings under Agent, and the pages behind them keep their row marked", async () => {
+test("Goals is a tab of Memory in Settings, and the pages behind them keep their row marked", async () => {
   const marked = () => pages().filter(page => page.getAttribute("aria-current") === "page").map(page => page.textContent);
   shell = { ...shell, route: { room: "goals", selection: {} } }; await render();
-  expect(row("Settings").getAttribute("aria-current")).toBe("page"); expect(marked()).toEqual(["Goals"]); expect(tabs()).toHaveLength(0);
+  expect(row("Settings").getAttribute("aria-current")).toBe("page"); expect(marked()).toEqual(["Memory"]);
+  expect(tabs().map(tab => tab.textContent)).toEqual(["Memory", "Goals"]);
   shell = { ...shell, route: { room: "completed-goals", selection: {} } }; await render();
-  expect(marked()).toEqual(["Goals"]);
-  await click(pages().find(page => page.textContent === "Goals")!); expect(shell.route.room).toBe("goals");
+  expect(marked()).toEqual(["Memory"]); expect(tabs()).toHaveLength(0);
+  await click(pages().find(page => page.textContent === "Memory")!); expect(shell.route.room).toBe("memory");
   shell = { ...shell, route: { room: "memory-detail", selection: {} } }; await render();
   expect(row("Settings").getAttribute("aria-current")).toBe("page"); expect(marked()).toEqual(["Memory"]);
   expect(host.querySelector(".brief-breadcrumb button")).toBeNull();

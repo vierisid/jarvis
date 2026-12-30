@@ -114,7 +114,7 @@ test("approved groups expose only canonical voice choices and no controls that c
   // The tutorial replay is drawn for Profile to hold, not on General.
   expect(host.textContent).not.toContain("Replay the tutorial");
   await render({}, binding(), true, "setup");
-  expect([...host.querySelectorAll("h2")].map((n) => n.textContent).slice(0, 1)).toEqual(["Tutorial"]);
+  expect([...host.querySelectorAll("h2")].map((n) => n.textContent).slice(0, 1)).toEqual(["Replay the tutorial?"]);
   expect(host.querySelector("h1, select")).toBeNull();
   await render();
   expect([...host.querySelectorAll("option")].map((n) => n.value)).toEqual(

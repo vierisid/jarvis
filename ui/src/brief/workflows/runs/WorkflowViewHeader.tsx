@@ -2,7 +2,7 @@ import React from "react";
 import type { BriefShellPort } from "../../contracts";
 import { PageName } from "../../shell/navigation/header-slot";
 import "./header.css";
-/** Same native elements and bounds in Canvas/Runs; Context can reuse this in D-20.
+/** Same native elements and bounds in Steps/Runs; Context can reuse this in D-20.
  * Switching views is an immediate room navigation: a document-wide View Transition
  * would need unscoped `::view-transition-*` rules that reach the released dashboard. */
 export function WorkflowViewHeader({
@@ -30,13 +30,13 @@ export function WorkflowViewHeader({
   function navigate(room: "workflow" | "workflow-runs" | "workflow-context") {
     shell.navigate({
       room,
-      selection: { ...shell.route.selection, flowId, versionId },
+      // Which run or which way of editing was open belongs to the page that is left.
+      selection: { flowId, versionId },
     });
   }
   const tabs = [
-    { id: "canvas", label: "Canvas", room: "workflow" },
+    { id: "canvas", label: "Steps", room: "workflow" },
     { id: "runs", label: "Runs", room: "workflow-runs" },
-    { id: "context", label: "Context & rules", room: "workflow-context" },
   ] as const;
   return (
     <header className="brief-canvas-header brief-workflow-view-header">
@@ -56,7 +56,8 @@ export function WorkflowViewHeader({
             disabled={disabled}
             title={disabled ? "Save or discard your changes first" : undefined}
             onClick={() => {
-              if (active !== tab.id) navigate(tab.room);
+              // Steps is also the way back from editing them by hand.
+              if (active !== tab.id || shell.route.selection.open) navigate(tab.room);
             }}
           >
             {tab.label}

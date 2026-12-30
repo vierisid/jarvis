@@ -1,16 +1,16 @@
 /* Approved native Figma UI-01/02/03/06. Scoped to Brief; v2 tokens stay intact. */
 .brief-root {
-  --brief-canvas: #F5F5F6;
+  --brief-canvas: #F6F6F7;
   --brief-card: #FFFFFF;
-  --brief-card-edge: #E3E3E6;
-  --brief-recessed: #E8E8EB;
-  --brief-soft: #F5F5F6;
+  --brief-card-edge: #E8E8EB;
+  --brief-recessed: #EDEDEF;
+  --brief-soft: #F6F6F7;
   --brief-workspace-bg: #FFFFFF;
   --brief-ink: #141414;
   --brief-secondary: #55555A;
   --brief-tertiary: #6B6B70;
-  --brief-selected: #E8E8EB;
-  --brief-field-edge: #CFCFD4;
+  --brief-selected: #F0F0F2;
+  --brief-field-edge: #D4D4D8;
   --brief-focus: #1E5FD8;
   --brief-progress-near: #B84A48;
   --brief-progress-early: #EAA40E;
@@ -31,23 +31,23 @@
   --brief-paper-backing: #E8E8EB;
   --brief-paper-shadow: #1414141A;
   --brief-menu: #FFFFFF;
-  --brief-menu-edge: #E0E0E4;
+  --brief-menu-edge: #E8E8EB;
   --brief-menu-shadow: #1414141F;
   --brief-stack-near: #F5F5F6;
   --brief-stack-far: #E8E8EB;
 }
 
 :root[data-theme="dark"] .brief-root {
-  --brief-canvas: #141414;
-  --brief-card: #212121;
-  --brief-card-edge: #2A2A2A;
-  --brief-recessed: #0D0D0D;
-  --brief-soft: #141414;
-  --brief-workspace-bg: #141414;
+  --brief-canvas: #1C1C1E;
+  --brief-card: #1C1C1E;
+  --brief-card-edge: #2E2E31;
+  --brief-recessed: #141414;
+  --brief-soft: #242426;
+  --brief-workspace-bg: #1C1C1E;
   --brief-ink: #F5F5F6;
   --brief-secondary: #B4B4B8;
   --brief-tertiary: #979797;
-  --brief-selected: #2A2A2A;
+  --brief-selected: #2E2E31;
   --brief-field-edge: #3D3D40;
   --brief-focus: #6FA4FF;
   --brief-progress-near: #FF6A5C;
@@ -68,25 +68,25 @@
   --brief-paper-edge: #3D3D40;
   --brief-paper-backing: #1C1C1C;
   --brief-paper-shadow: #00000047;
-  --brief-menu: #242424;
-  --brief-menu-edge: #333335;
+  --brief-menu: #242426;
+  --brief-menu-edge: #3D3D40;
   --brief-menu-shadow: #00000073;
   --brief-stack-near: #1A1A1A;
   --brief-stack-far: #101010;
 }
 
 :root .brief-root[data-brief-theme="light"] {
-  --brief-canvas: #F5F5F6;
+  --brief-canvas: #F6F6F7;
   --brief-card: #FFFFFF;
-  --brief-card-edge: #E3E3E6;
-  --brief-recessed: #E8E8EB;
-  --brief-soft: #F5F5F6;
+  --brief-card-edge: #E8E8EB;
+  --brief-recessed: #EDEDEF;
+  --brief-soft: #F6F6F7;
   --brief-workspace-bg: #FFFFFF;
   --brief-ink: #141414;
   --brief-secondary: #55555A;
   --brief-tertiary: #6B6B70;
-  --brief-selected: #E8E8EB;
-  --brief-field-edge: #CFCFD4;
+  --brief-selected: #F0F0F2;
+  --brief-field-edge: #D4D4D8;
   --brief-focus: #1E5FD8;
   --brief-progress-near: #B84A48;
   --brief-progress-early: #EAA40E;
@@ -107,23 +107,23 @@
   --brief-paper-backing: #E8E8EB;
   --brief-paper-shadow: #1414141A;
   --brief-menu: #FFFFFF;
-  --brief-menu-edge: #E0E0E4;
+  --brief-menu-edge: #E8E8EB;
   --brief-menu-shadow: #1414141F;
   --brief-stack-near: #F5F5F6;
   --brief-stack-far: #E8E8EB;
 }
 
 :root .brief-root[data-brief-theme="dark"] {
-  --brief-canvas: #141414;
-  --brief-card: #212121;
-  --brief-card-edge: #2A2A2A;
-  --brief-recessed: #0D0D0D;
-  --brief-soft: #141414;
-  --brief-workspace-bg: #141414;
+  --brief-canvas: #1C1C1E;
+  --brief-card: #1C1C1E;
+  --brief-card-edge: #2E2E31;
+  --brief-recessed: #141414;
+  --brief-soft: #242426;
+  --brief-workspace-bg: #1C1C1E;
   --brief-ink: #F5F5F6;
   --brief-secondary: #B4B4B8;
   --brief-tertiary: #979797;
-  --brief-selected: #2A2A2A;
+  --brief-selected: #2E2E31;
   --brief-field-edge: #3D3D40;
   --brief-focus: #6FA4FF;
   --brief-progress-near: #FF6A5C;
@@ -144,29 +144,47 @@
   --brief-paper-edge: #3D3D40;
   --brief-paper-backing: #1C1C1C;
   --brief-paper-shadow: #00000047;
-  --brief-menu: #242424;
-  --brief-menu-edge: #333335;
+  --brief-menu: #242426;
+  --brief-menu-edge: #3D3D40;
   --brief-menu-shadow: #00000073;
   --brief-stack-near: #1A1A1A;
   --brief-stack-far: #101010;
 }
 
 .brief-root {
+  /* One family everywhere, as on the website and in the notch. The mono is for times, counts and code. */
   --brief-sans: var(--sans);
   --brief-mono: var(--mono);
   --brief-corner-card: 14px;
   --brief-corner-outcome: 16px;
   --brief-corner-paper: 12px;
-  --brief-corner-menu: 10px;
-  --brief-corner-control: 8px;
-  --brief-corner-box: 10px;
+  --brief-corner-menu: 12px;
+  --brief-corner-control: 12px;
+  --brief-corner-box: 14px;
   --brief-corner-composer: 24px;
+  --brief-corner-sheet: 24px;
+  --brief-corner-bubble: 20px;
   /* Text sizes for every page. Change one here and every page follows. Nothing a person has to read is smaller than small. */
-  --brief-text-title: 20px;
-  --brief-text-body: 14px;
-  --brief-text-small: 13px;
-  --brief-text-mark: 11px;
+  --brief-text-hero: 32px;
+  --brief-text-title: 24px;
+  --brief-text-lead: 16px;
+  --brief-text-body: 15px;
+  --brief-text-small: 14px;
+  --brief-text-meta: 13px;
+  --brief-text-mark: 12px;
   --brief-corner-segment: 2px;
+  /* The main button and a switch that is on: near black in the light theme, near white in the dark one, as on the website. */
+  --brief-key: light-dark(#141414, #F5F5F6);
+  --brief-key-over: light-dark(#2E2E31, #FFFFFF);
+  --brief-key-ink: light-dark(#FFFFFF, #141414);
+  /* Lime is a marker, never a control: behind the few words that need the person, on the count that waits, in text selection. */
+  --brief-lime: #D6FF5C;
+  --brief-lime-ink: #13161A;
+  --brief-face: light-dark(#0B0D10, #3C3C3F);
+  --brief-face-eyes: var(--brief-lime);
+  --brief-shadow-menu: 0 14px 32px -18px light-dark(#14141438, #00000099);
+  --brief-shadow-dialog: 0 22px 48px -22px light-dark(#1414144D, #000000B3);
+  --brief-ease: cubic-bezier(.2,.8,.2,1);
   /* Compatibility for D-01's wrappers only, inherited inside this root. */
   --bg: var(--brief-canvas); --raise: var(--brief-card);
   --panel: var(--brief-recessed); --panel2: var(--brief-soft);
@@ -181,6 +199,10 @@
 :root .brief-root[data-brief-theme="light"] { color-scheme: light; }
 :root .brief-root[data-brief-theme="dark"] { color-scheme: dark; }
 
+.brief-root ::selection { background: var(--brief-lime); color: var(--brief-lime-ink); }
+/* The website's marker: it lies behind the words that need the person. */
+.brief-root .brief-marker { margin: 0 -.12em; padding: 0 .12em; color: inherit; background: linear-gradient(var(--brief-lime), var(--brief-lime)) no-repeat 0 60% / 100% 78%; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+:root[data-theme="dark"] .brief-root .brief-marker { color: var(--brief-lime-ink); background-size: 100% 90%; }
 .brief-root .brief-type-room-title { font: 700 calc(2rem * var(--brief-text-scale, 1))/1.25 var(--brief-sans); }
 .brief-root .brief-type-today-greeting { font: 700 calc(2.125rem * var(--brief-text-scale, 1))/1.2647059 var(--brief-sans); }
 .brief-root .brief-type-display-statement { font: 700 calc(2.25rem * var(--brief-text-scale, 1))/1.25 var(--brief-sans); }

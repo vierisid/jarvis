@@ -41,7 +41,7 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--brief-tertiary);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
 }
 .brief-root .brief-memory-results-line {
   display: flex;
@@ -52,7 +52,7 @@
   margin-bottom: 8px;
   padding-left: 12px;
   color: var(--brief-tertiary);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
   font-variant-numeric: tabular-nums;
 }
 .brief-root .brief-memory-row {

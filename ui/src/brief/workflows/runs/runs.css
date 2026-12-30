@@ -14,14 +14,13 @@
   min-height: 440px;
   color: var(--brief-ink);
 }
-.brief-root .brief-runs-off-note,
 .brief-root .brief-runs-superseded,
 .brief-root .brief-runs-feedback {
   flex: none;
   margin: 0;
   padding: 8px 24px 0;
   color: var(--brief-secondary);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
 }
 .brief-root .brief-runs-feedback:empty {
   padding: 0;
@@ -37,44 +36,62 @@
   padding: 16px 24px 84px;
 }
 .brief-root .brief-runs-history {
-  max-width: 1200px;
   margin: 0;
 }
 .brief-root .brief-runs-history h3 {
   margin: 0 0 8px;
   color: var(--brief-secondary);
-  font: 500 var(--brief-text-small)/18px var(--brief-sans);
+  font: 500 var(--brief-text-small)/20px var(--brief-sans);
 }
-.brief-root .brief-runs-row {
-  flex-wrap: nowrap;
-  min-height: 44px;
-}
-.brief-root .brief-runs-row .brief-row-sub {
-  white-space: normal;
-}
-.brief-root .brief-runs-row .brief-run-status {
-  width: 84px;
-}
-.brief-root .brief-runs-row > svg {
-  transition: transform 120ms ease;
-}
-.brief-root .brief-runs-row[aria-expanded="true"] > svg {
-  transform: rotate(180deg);
-}
-.brief-root .brief-runs-more {
-  margin-top: 12px;
+/* Every run is one card: how it went, when, and what happened once it is opened. */
+.brief-root .brief-runs-history > .brief-list {
+  display: grid;
+  gap: 8px;
+  border: 0;
 }
 .brief-root .brief-run-item {
   position: relative;
+  overflow: hidden;
+  border: 1.5px solid var(--brief-card-edge);
+  border-radius: var(--brief-corner-card);
+  background: var(--brief-card);
+}
+.brief-root .brief-list > .brief-run-item + .brief-run-item { border-top: 1.5px solid var(--brief-card-edge); }
+.brief-root .brief-run-item > button.brief-runs-row {
+  flex-wrap: nowrap;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  margin: 0;
+  padding: 10px 16px 10px 12px;
+  border-radius: 0;
+}
+.brief-root .brief-runs-row .brief-row-title { display: block; font-variant-numeric: tabular-nums; }
+.brief-root .brief-runs-row .brief-row-sub { display: flex; flex-wrap: wrap; gap: 0 6px; white-space: normal; }
+.brief-root .brief-runs-row .brief-row-sub > span + span::before { content: "\00B7"; margin-right: 6px; }
+.brief-root .brief-runs-row .brief-run-status, .brief-root .brief-run-steps .brief-run-status { color: inherit; font: inherit; }
+.brief-root .brief-workflow-runs .brief-run-status::before { display: none; }
+.brief-root .brief-workflow-runs .brief-run-status[data-tone="bad"] { color: var(--brief-error-text); }
+.brief-root .brief-runs-row > svg { flex: none; color: var(--brief-tertiary); transition: transform 120ms ease; }
+.brief-root .brief-runs-row[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.brief-root .brief-run-mark { flex: none; display: grid; place-items: center; color: var(--brief-secondary); }
+.brief-root .brief-runs-row > .brief-run-mark { width: 36px; height: 36px; border-radius: var(--brief-corner-control); background: var(--brief-recessed); }
+.brief-root .brief-run-mark[data-tone="success"] { color: var(--brief-positive); }
+.brief-root .brief-run-mark[data-tone="error"] { color: var(--brief-error-text); }
+.brief-root .brief-run-mark[data-tone="running"] > svg { animation: brief-run-turn 1.2s linear infinite; }
+@keyframes brief-run-turn { to { transform: rotate(360deg); } }
+.brief-root .brief-runs-more {
+  margin-top: 12px;
 }
 .brief-root .brief-run-detail {
   min-width: 0;
-  padding: 4px 12px 16px;
+  padding: 0 16px 16px 60px;
 }
 .brief-root .brief-run-detail[data-listed="false"] {
   margin: 0 0 16px;
-  padding: 12px;
-  border-radius: var(--brief-corner-box);
+  padding: 16px;
+  border: 1.5px solid var(--brief-card-edge);
+  border-radius: var(--brief-corner-card);
   background: var(--brief-card);
 }
 .brief-root .brief-run-document-heading {
@@ -98,7 +115,7 @@
 .brief-root .brief-run-summary {
   margin: 0 0 16px;
   overflow-wrap: anywhere;
-  font: 400 var(--brief-text-body)/20px var(--brief-sans);
+  font: 400 var(--brief-text-body)/22px var(--brief-sans);
 }
 .brief-root .brief-run-detail dl {
   display: grid;
@@ -108,48 +125,27 @@
 }
 .brief-root .brief-run-detail dt {
   color: var(--brief-tertiary);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
 }
 .brief-root .brief-run-detail dd {
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--brief-secondary);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
 }
-.brief-root .brief-run-evidence,
-.brief-root .brief-run-detail .brief-run-metadata {
-  margin-top: 16px;
-}
-.brief-root .brief-run-steps {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.brief-root .brief-run-steps li {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 8px;
-}
-.brief-root .brief-run-step-mark {
-  display: grid;
-  place-items: center;
-  height: 20px;
-  color: var(--brief-tertiary);
-}
-.brief-root .brief-run-step-mark[data-tone="success"] {
-  color: var(--brief-success-text);
-}
-.brief-root .brief-run-step-mark[data-tone="attention"] {
-  color: var(--brief-attention-text);
-}
-.brief-root .brief-run-step-mark[data-tone="error"] {
-  color: var(--brief-error-text);
-}
-.brief-root .brief-run-step-mark[data-tone="running"] {
-  color: var(--brief-running-text);
-}
+.brief-root .brief-run-evidence, .brief-root .brief-run-detail .brief-run-more { margin-top: 12px; }
+/* The steps of a run read like the steps of the workflow: under each other, joined by one line. */
+.brief-root .brief-run-steps { margin: 0; padding: 0; list-style: none; }
+.brief-root .brief-run-steps li { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 5px 0; }
+.brief-root .brief-run-steps li:not(:last-child)::before { content: ""; position: absolute; top: 28px; bottom: -4px; left: 9.5px; width: 1px; background: var(--brief-field-edge); }
+.brief-root .brief-run-steps .brief-run-mark { height: 20px; align-self: start; }
+.brief-root .brief-run-steps > li > :not(.brief-run-mark) { min-width: 0; }
+.brief-root .brief-run-steps details { margin: 0; }
+.brief-root .brief-run-detail .brief-run-steps summary { display: flex; align-items: center; gap: 6px; width: auto; padding: 0; color: var(--brief-ink); list-style: none; }
+.brief-root .brief-run-steps summary::-webkit-details-marker { display: none; }
+.brief-root .brief-run-steps summary > svg { flex: none; color: var(--brief-tertiary); transition: transform 120ms ease; }
+.brief-root .brief-run-steps details[open] > summary > svg { transform: rotate(180deg); }
+.brief-root .brief-run-steps details > dl { margin: 6px 0 8px; }
 .brief-root .brief-run-step-title,
 .brief-root .brief-run-receipt > div {
   display: flex;
@@ -166,7 +162,7 @@
   flex: none;
   max-width: 60%;
   color: var(--brief-secondary);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
 }
 .brief-root .brief-run-receipt + .brief-run-receipt {
   margin-top: 12px;
@@ -176,18 +172,16 @@
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--brief-secondary);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
 }
-.brief-root .brief-run-detail details {
-  margin-top: 4px;
-}
+.brief-root .brief-run-detail .brief-run-more { margin-top: 12px; }
 .brief-root .brief-run-detail summary {
   width: fit-content;
   padding: 4px 0;
   border-radius: 4px;
   color: var(--brief-secondary);
   cursor: pointer;
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
 }
 .brief-root .brief-run-detail summary:focus-visible {
   outline: 2px solid var(--brief-focus);
@@ -200,20 +194,20 @@
   background: var(--brief-soft);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 400 var(--brief-text-small)/18px var(--brief-mono);
+  font: 400 var(--brief-text-small)/20px var(--brief-mono);
 }
 .brief-root .brief-run-detail small {
   display: block;
   overflow-wrap: anywhere;
   color: var(--brief-tertiary);
-  font: 400 var(--brief-text-small)/18px var(--brief-mono);
+  font: 400 var(--brief-text-small)/20px var(--brief-mono);
 }
 .brief-root .brief-runs-muted,
 .brief-root .brief-runs-notice,
 .brief-root .brief-runs-read-state p {
   margin: 0;
   color: var(--brief-secondary);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
 }
 .brief-root .brief-runs-notice {
   margin: 0 0 12px;
@@ -228,8 +222,7 @@
 }
 @container brief-work (max-width: 650px) {
   .brief-root .brief-runs-scroll,
-  .brief-root .brief-runs-off-note,
-  .brief-root .brief-runs-superseded,
+    .brief-root .brief-runs-superseded,
   .brief-root .brief-runs-feedback,
   .brief-root .brief-runs-check {
     padding-inline: 16px;
@@ -244,3 +237,4 @@
     transition: none !important;
   }
 }
+.brief-root .brief-run-more > p { margin: 8px 0 0; color: var(--brief-tertiary); font: 400 var(--brief-text-small)/20px var(--brief-sans); }

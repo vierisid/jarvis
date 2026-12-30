@@ -34,6 +34,9 @@ beforeEach(() => {
 afterEach(async () => { await React.act(async () => root.unmount()); element.remove(); globalThis.fetch = originalFetch; globalThis.WebSocket = originalSocket; });
 afterAll(() => GlobalRegistrator.unregister());
 
+/** A workflow's question as the server lists it. */
+const ASKING = { id: 'r1', kind: 'approval', status: 'pending', title: 'Send the report?', prompt: 'It goes to Sam.', fields: [], requestKey: 'k', workflowName: 'Weekly report',
+  flowId: 'flow', runId: 'run', created: 1000, deadline: Date.now() + 3_600_000, answers: null };
 async function open(hash: string) {
   window.history.replaceState(null, '', 'https://instance.test/' + hash);
   await React.act(async () => root.render(<DashboardRoot />));
@@ -147,13 +150,13 @@ test('when Pillow cannot be reached the page says so after a grace period, hides
     if (url === '/api/onboarding/status') return Response.json({ setup_completed: true, profile_completed: true, tutorial_completed: true });
     if (!up) throw new TypeError('Failed to fetch');
     if (url === '/api/authority/status') return Response.json({ enabled: true, emergency_state: 'normal' });
-    if (url === '/api/workflow-inputs?limit=50') return Response.json({ requests: [{ id: 'r1', status: 'pending' }] });
+    if (url === '/api/workflow-inputs?limit=50') return Response.json({ requests: [ASKING] });
     return new Response(null, { status: 404 });
   }) as typeof fetch;
   const settle = () => React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
   const focus = async () => { await React.act(async () => window.dispatchEvent(new Event('focus'))); await settle(); };
   await open('#/'); await settle();
-  expect(element.textContent).toContain('1 workflow request needs your answer');
+  expect(element.textContent).toContain('Weekly report is asking');
   expect(element.textContent).not.toContain('Pillow is not reachable');
 
   up = false; await focus(); await focus(); await focus();
@@ -162,12 +165,12 @@ test('when Pillow cannot be reached the page says so after a grace period, hides
   expect(element.textContent).not.toContain('Emergency status is unavailable');
   await React.act(async () => { await new Promise(r => setTimeout(r, 4200)); });
   expect(element.textContent).toContain('Pillow is not reachable. Your work is safe; this page will reconnect on its own.');
-  expect(element.textContent).not.toContain('workflow request needs your answer');
+  expect(element.textContent).not.toContain('Weekly report is asking');
   expect(element.querySelector('.brief-connection-text')?.textContent).toBe('Offline');
 
   up = true; await focus();
   expect(element.textContent).not.toContain('Pillow is not reachable');
-  expect(element.textContent).toContain('1 workflow request needs your answer');
+  expect(element.textContent).toContain('Weekly report is asking');
 }, 15000);
 
 /** A socket the test opens and closes: `sockets` lists every one the page constructed. */
@@ -230,7 +233,7 @@ test('the sidebar badge is one count of everything waiting', async () => {
     if (url === '/api/brief/decisions?limit=50') return Response.json({ state: 'ready', data: { items: rows, nextCursor: null } });
     const doc = /^\/api\/brief\/decisions\/([^/]+)\/document$/.exec(url);
     if (doc) { const row = rows.find(r => r.decisionId === decodeURIComponent(doc[1]!))!; return Response.json({ decision: { ...row, actions: [] }, actions: [], document: null }); }
-    if (url === '/api/workflow-inputs?limit=50') return inputs === 'ok' ? Response.json({ requests: [{ id: 'r1', status: 'pending' }], pendingTotal: 1 }) : new Response('down', { status: 500 });
+    if (url === '/api/workflow-inputs?limit=50') return inputs === 'ok' ? Response.json({ requests: [ASKING], pendingTotal: 1 }) : new Response('down', { status: 500 });
     // A reminder a workflow saved while no dashboard was open.
     if (url === '/api/dashboard-notifications') return Response.json({ notifications: [{ id: 'n1', message: '**Stand-up**\nStart at 9:00', priority: 'urgent', created_at: 1000 }] });
     return new Response(null, { status: 404 });

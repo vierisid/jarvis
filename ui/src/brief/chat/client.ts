@@ -251,8 +251,7 @@ export class BriefConversationClient {
   /** Told when a finished turn left something new in memory. */
   onMemory = (listener: (conversationId: string) => void) => { this.memoryListeners.add(listener); return () => { this.memoryListeners.delete(listener); }; };
   listMemories = async (id: string) => this.state.mode === 'scoped' && this.api.memories ? this.api.memories(id, this.lifetime.signal) : [];
-  listAgents = async () => this.state.mode === 'scoped' && this.api.agents ? this.api.agents(this.lifetime.signal) : [];
-  /** Selects a named agent's own conversation. The backend makes it the first time and reopens it after that. */
+  /** Selects the one chat of an owner: "pillow", or a workflow's id. The backend makes it the first time and reopens it after that. */
   openAgent = (agentId: string) => this.mutate(async signal => {
     if (!this.api.openAgent) throw new Error('Agent chats are not available on this backend.');
     const conversation = await this.api.openAgent(agentId, signal), id = conversation.conversationId;
@@ -261,6 +260,26 @@ export class BriefConversationClient {
     if (!this.subscriptions.has(id)) { this.sync(id, this.checkpoints.get(id) ?? 0); await this.attachments.restore(id, signal); }
     return id;
   });
+  /** Open a chat with these words in its message box, after what was already being written there. Nothing is sent. */
+  async draft(agentId: string, text: string): Promise<string> {
+    const id = await this.openAgent(agentId), own = this.store.getSnapshot().conversations[id]?.draft ?? '';
+    this.store.setDraft(id, own.trim() ? `${own}\n\n${text}` : text);
+    return id;
+  }
+  /** Open a chat and say something in it from another page. The text is that chat's draft until it is accepted,
+   * so it is never lost: a chat that is busy, or already has a message being written, only gets it as a draft. */
+  async ask(agentId: string, text: string): Promise<'sent' | 'drafted'> {
+    const id = await this.openAgent(agentId), chat = () => this.store.getSnapshot().conversations[id];
+    const own = chat()?.draft ?? '', free = !own.trim() && !chat()?.attachments.length;
+    this.store.setDraft(id, own.trim() ? `${own}\n\n${text}` : text);
+    if (!free) return 'drafted';
+    // A chat that was just opened is still catching up; send as soon as it has.
+    for (const stop = Date.now() + 5_000; Date.now() < stop && !this.lifetime.signal.aborted; await new Promise(done => setTimeout(done, 50))) {
+      if (!this.subscriptions.has(id) || this.syncRequests.has(id)) continue;
+      try { this.send(id, text); return 'sent'; } catch { return 'drafted'; }
+    }
+    return 'drafted';
+  }
   async loadOlder(id: string) {
     const chat = this.store.getSnapshot().conversations[id];
     if (!chat || this.state.mode !== 'scoped' || this.historyRequests.has(id) || (chat.history.state === 'ready' && chat.history.cursor === null)) return;

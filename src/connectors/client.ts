@@ -24,6 +24,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { sanitizedEnv } from '../util/subprocess-env.ts';
 import { assertHostAllowed, classifyAddress, destinationAllowed, EgressRefusedError, guardedLookup, type EgressPolicy } from '../workflows/runtime/http-egress.ts';
+import { savedAccount, SignInNeeded, type Account } from './sign-in.ts';
 import { connectorFingerprint, type Connector, type ConnectorConfig, type ConnectorTool } from './store.ts';
 
 const HTTP_CONNECT_MS = 20_000;
@@ -43,7 +44,7 @@ export type ConnectorHost = {
 
 /** A failure in words the owner can act on. The server's own text never enters it. */
 export class ConnectorError extends Error {
-  constructor(readonly kind: 'refused' | 'unreachable' | 'not_allowed' | 'not_started', message: string) { super(message); }
+  constructor(readonly kind: 'refused' | 'unreachable' | 'not_allowed' | 'not_started' | 'signed_out', message: string) { super(message); }
 }
 
 const bare = (hostname: string) => hostname.replace(/^\[(.*)\]$/u, '$1');
@@ -84,6 +85,7 @@ export function connectorFetch(host: ConnectorHost) {
 
 function plainError(error: unknown, config: ConnectorConfig): ConnectorError {
   if (error instanceof ConnectorError) return error;
+  if (error instanceof SignInNeeded) return new ConnectorError('signed_out', `${config.name} no longer accepts the sign-in. Sign in again in Connections.`);
   for (let at: unknown = error, depth = 0; at && depth < 5; at = (at as { cause?: unknown }).cause, depth++) {
     if (at instanceof EgressRefusedError || (at as { code?: unknown }).code === 'ERR_EGRESS_REFUSED') {
       return new ConnectorError('not_allowed', 'Pillow does not connect to this address. Use an https address.');
@@ -99,11 +101,11 @@ function plainError(error: unknown, config: ConnectorConfig): ConnectorError {
   return new ConnectorError('unreachable', 'This server did not answer as a connector. Check the URL.');
 }
 
-async function open(config: ConnectorConfig, host: ConnectorHost): Promise<Client> {
+async function open(config: ConnectorConfig, host: ConnectorHost, account?: Account): Promise<Client> {
   if (config.transport === 'stdio' && !host.localPrograms) throw new ConnectorError('not_allowed', 'This Pillow cannot start programs. Use a server URL instead.');
   const client = new Client({ name: 'pillow', version: '1.0.0' });
   const transport = config.transport === 'http'
-    ? new StreamableHTTPClientTransport(new URL(config.url), { fetch: connectorFetch(host) as never,
+    ? new StreamableHTTPClientTransport(new URL(config.url), { fetch: connectorFetch(host) as never, authProvider: account,
       requestInit: { headers: Object.fromEntries(config.headers.map(({ key, value }) => [key, value])) } })
     : new StdioClientTransport({ command: config.command, args: config.args, cwd: homedir(), stderr: 'ignore',
       env: { ...sanitizedEnv(), ...Object.fromEntries(config.env.map(({ key, value }) => [key, value])) } as Record<string, string> });
@@ -137,8 +139,8 @@ async function readTools(client: Client, config: ConnectorConfig): Promise<Conne
 }
 
 /** Connect once with these settings and say which tools are there. Nothing is kept. */
-export async function probeConnector(config: ConnectorConfig, host: ConnectorHost): Promise<ConnectorTool[]> {
-  const client = await open(config, host);
+export async function probeConnector(config: ConnectorConfig, host: ConnectorHost, account?: Account): Promise<ConnectorTool[]> {
+  const client = await open(config, host, account);
   try { return await readTools(client, config); } finally { await client.close().catch(() => {}); }
 }
 
@@ -161,7 +163,7 @@ export async function callConnector(row: Connector, tool: string, args: Record<s
   let entry = held.get(key);
   if (!entry) {
     for (const other of held.keys()) if (other.startsWith(`${row.id}:`)) drop(other);
-    entry = { client: open(row, host), idle: null, calls: 0 };
+    entry = { client: open(row, host, row.transport === 'http' && row.signIn ? savedAccount(row.id) : undefined), idle: null, calls: 0 };
     held.set(key, entry);
   }
   if (entry.idle) clearTimeout(entry.idle);
@@ -174,8 +176,9 @@ export async function callConnector(row: Connector, tool: string, args: Record<s
     return reply;
   } catch (error) {
     // A broken connection is not reused; the next call opens a new one. The call itself is never repeated.
-    if ((error as { code?: unknown }).code !== undefined || error instanceof ConnectorError) drop(key);
-    throw error;
+    const signedOut = error instanceof SignInNeeded;
+    if (signedOut || (error as { code?: unknown }).code !== undefined || error instanceof ConnectorError) drop(key);
+    throw signedOut ? plainError(error, row) : error;
   } finally {
     entry.calls--;
     if (held.get(key) === entry && entry.calls === 0) {

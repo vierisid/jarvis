@@ -18,26 +18,22 @@ export function DesktopControlView({ data }: { data: DesktopControlData }) {
     setBusy(true);
     try {
       const result = await data.setDesktop(on);
-      setNote(result.ok ? (on ? "Desktop control is on." : "Desktop control is off.") : `That did not work: ${result.message}`);
+      setNote(result.ok ? (on ? "" : "Off. Pillow cannot see or use your apps. Browser tools keep working.") : `That did not work: ${result.message}`);
     } finally {
       setBusy(false);
     }
   };
-  return <section className="brief-group" aria-labelledby="authority-computer-heading">
-    <h2 className="brief-group-label" id="authority-computer-heading">This computer</h2>
-    <div className="brief-list">
-      <div className="brief-row">
-        <div className="brief-row-copy">
-          <h3 className="brief-row-title">Desktop control</h3>
-          <p className="brief-row-sub">{data.desktop === null ? "This setting could not be read."
-            : "Pillow can see the screen, use the clipboard, and click and type in your apps. Off stops all of that; browser tools keep working."}</p>
-        </div>
-        <BriefSwitch label="Desktop control" checked={data.desktop === true} disabled={busy || data.desktop === null}
-          onCheckedChange={on => void set(on)} />
+  return <div>
+    <div className="brief-row">
+      <div className="brief-row-copy">
+        <h3 className="brief-row-title">Use this computer</h3>
+        <p className="brief-row-sub" role="status" aria-live="polite">{data.desktop === null ? "This setting could not be read."
+          : note || "Pillow can see the screen, and click and type in your apps."}</p>
       </div>
+      <BriefSwitch label="Use this computer" checked={data.desktop === true} disabled={busy || data.desktop === null}
+        onCheckedChange={on => void set(on)} />
     </div>
-    <p className="brief-page-note" role="status" aria-live="polite">{note}</p>
-  </section>;
+  </div>;
 }
 
 /** The live row. */

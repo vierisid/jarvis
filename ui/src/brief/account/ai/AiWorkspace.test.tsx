@@ -73,7 +73,6 @@ test("the model is one dropdown grouped by provider, saved as it is picked, with
 
 test("with no provider the page asks for one and offers no model to pick", async () => {
   await show(<AiView data={data(llm({ providers: {}, default: null }))} />);
-  expect(host.textContent).toContain("Add a provider below first.");
   expect(host.textContent).toContain("No provider yet. Add one to give Pillow a model.");
   expect(host.querySelector("select")).toBeNull();
   await show(<AiView data={data(null)} />);

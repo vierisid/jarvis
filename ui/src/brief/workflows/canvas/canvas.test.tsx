@@ -789,10 +789,11 @@ test('U2: the page header says On or Off and Draft changes not live yet, never S
     await React.act(async () => new Promise(r => setTimeout(r, 50)));
     return host.querySelector('.brief-canvas-feedback')!.textContent;
   };
-  expect(await feedback({ status: 'DISABLED', publishedVersionId: null })).toBe('Off');
+  expect(await feedback({ status: 'DISABLED', publishedVersionId: null })).toBe('');
   expect(await feedback({ status: 'ENABLED', publishedVersionId: null })).toBe('On');
   expect(await feedback({ status: 'ENABLED', publishedVersionId: 'older' })).toBe('On · Draft changes not live yet');
-  expect([...host.querySelectorAll('button')].some(b => b.querySelector('.brief-button__label')?.textContent === 'Turn on')).toBe(true);
+  // It runs already, so the draft is not turned on: its steps take the place of the ones in use.
+  expect([...host.querySelectorAll('button')].some(b => b.querySelector('.brief-button__label')?.textContent === 'Use new steps')).toBe(true);
 });
 
 test('U2: a live workflow whose draft needs setup reads On · Draft changes not live yet, with setup shown apart', async () => {
@@ -814,9 +815,9 @@ test('U2: a live workflow whose draft needs setup reads On · Draft changes not 
   // The running published version is not what needs setup, so On is not qualified by it.
   expect(await feedback({ status: 'ENABLED', publishedVersionId: 'older' })).toBe('On · Draft changes not live yet');
   expect([...host.querySelectorAll('.brief-canvas-setup > summary')].map(s => s.textContent)).toContain('Needs setup');
-  const save = [...host.querySelectorAll('button')].find(b => b.querySelector('.brief-button__label')?.textContent === 'Turn on')!;
+  const save = [...host.querySelectorAll('button')].find(b => b.querySelector('.brief-button__label')?.textContent === 'Use new steps')!;
   expect(save.disabled).toBe(true);
   // Off, or never published: the setup gap is what stands between this draft and On.
-  expect(await feedback({ status: 'DISABLED', publishedVersionId: 'older' })).toBe('Off · Needs setup');
-  expect(await feedback({ status: 'DISABLED', publishedVersionId: null })).toBe('Off · Needs setup');
+  expect(await feedback({ status: 'DISABLED', publishedVersionId: 'older' })).toBe('Needs setup');
+  expect(await feedback({ status: 'DISABLED', publishedVersionId: null })).toBe('Needs setup');
 });

@@ -1,17 +1,17 @@
 import React, { useId, useRef } from "react";
 import type { ReactNode } from "react";
 
-export function BriefSwitch({ label, checked, onCheckedChange, disabled = false, onLabel = "On", offLabel = "Off" }:
-  { label: string; checked: boolean; onCheckedChange: (checked: boolean) => void; disabled?: boolean; onLabel?: string; offLabel?: string }) {
+export function BriefSwitch({ label, checked, onCheckedChange, disabled = false, onLabel = "On", offLabel = "Off", hint }:
+  { label: string; checked: boolean; onCheckedChange: (checked: boolean) => void; disabled?: boolean; onLabel?: string; offLabel?: string; /** What switching does, for a pointer that rests on it and for a screen reader. */ hint?: string }) {
   return <span className="brief-switch-row" data-disabled={disabled}>
-    <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled}
+    <button type="button" role="switch" aria-label={label} aria-checked={checked} title={hint} disabled={disabled}
       className="brief-switch" onClick={() => onCheckedChange(!checked)}>
       <span className="brief-switch__track" aria-hidden="true"><span className="brief-switch__thumb" /></span>
     </button>
-    <span className="brief-switch__value" aria-hidden="true">
+    {(onLabel !== "On" || offLabel !== "Off") && <span className="brief-switch__value" aria-hidden="true">
       <span className="brief-button__reserve">{onLabel}</span><span className="brief-button__reserve">{offLabel}</span>
       <span>{checked ? onLabel : offLabel}</span>
-    </span>
+    </span>}
   </span>;
 }
 

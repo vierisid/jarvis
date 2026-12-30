@@ -1,0 +1,69 @@
+/* Files in the chat. Pictures show themselves in one frame; anything else is a row with its paper, its name and its size. */
+.brief-root .brief-files { display:flex; flex-wrap:wrap; gap:8px; margin:0; padding:0; list-style:none; }
+.brief-root .brief-files > li { position:relative; min-width:0; max-width:100%; }
+.brief-root .brief-files-sent { display:grid; justify-items:end; gap:8px; max-width:100%; margin-bottom:8px; }
+.brief-root .brief-files-sent > * { min-width:0; max-width:100%; }
+.brief-root .brief-file-card { box-sizing:border-box; width:min(360px,100%); border:1.5px solid var(--brief-card-edge); border-radius:var(--brief-corner-card); background:var(--brief-page-card); color:var(--brief-ink); }
+.brief-root .brief-file-row { display:flex; align-items:center; gap:12px; height:62px; box-sizing:border-box; padding:0 16px 0 14px; }
+.brief-root .brief-file-row + .brief-file-row { border-top:1px solid var(--brief-card-edge); }
+.brief-root .brief-file-paper { --tone:#1E5FD8; position:relative; flex:none; width:30px; height:38px; }
+.brief-root .brief-file-paper[data-tone="red"] { --tone:#C93A40; }
+.brief-root .brief-file-paper[data-tone="green"] { --tone:#1F7A43; }
+.brief-root .brief-file-paper[data-tone="amber"] { --tone:#9A5B00; }
+.brief-root .brief-file-paper[data-tone="violet"] { --tone:#6A48CC; }
+.brief-root .brief-file-paper svg { display:block; }
+.brief-root .brief-file-sheet { fill:color-mix(in srgb,var(--tone) 9%,var(--brief-page-card)); stroke:color-mix(in srgb,var(--tone) 42%,var(--brief-page-card)); stroke-width:1.5; }
+.brief-root .brief-file-fold { fill:color-mix(in srgb,var(--tone) 24%,var(--brief-page-card)); stroke:color-mix(in srgb,var(--tone) 42%,var(--brief-page-card)); stroke-width:1.5; stroke-linejoin:round; }
+.brief-root .brief-file-paper b { position:absolute; inset:auto 0 6px; color:color-mix(in srgb,var(--tone) 86%,var(--brief-ink)); text-align:center; font:700 .5625rem/12px var(--brief-sans); letter-spacing:.01em; }
+.brief-root .brief-file-paper b[data-long] { font-size:.5rem; letter-spacing:-.01em; }
+.brief-root .brief-file-words { display:grid; flex:1; min-width:0; }
+.brief-root .brief-file-name { display:flex; min-width:0; white-space:pre; font:500 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .brief-file-name > span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.brief-root .brief-file-name > span + span { flex:none; }
+.brief-root .brief-file-kind { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); font-variant-numeric:tabular-nums; }
+.brief-root .brief-files-sent figure { display:grid; justify-items:end; margin:0; }
+.brief-root .brief-files-sent figcaption { margin-top:6px; color:var(--brief-tertiary); font:400 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .brief-file-pictures { position:relative; max-width:100%; overflow:hidden; border-radius:var(--brief-corner-card); }
+/* The edge lies over the picture, so a white screenshot still ends somewhere on a white page. */
+.brief-root .brief-file-pictures::after { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brief-ink) 12%,transparent); pointer-events:none; }
+.brief-root .brief-file-open { display:block; min-width:0; padding:0; border:0; overflow:hidden; background:var(--brief-recessed); cursor:zoom-in; }
+.brief-root .brief-file-open:focus-visible { outline:2px solid var(--brief-focus); outline-offset:-2px; }
+.brief-root .brief-file-open img { display:block; object-fit:cover; transition:filter 120ms ease; }
+.brief-root .brief-files-sent [data-count="1"], .brief-root .brief-files-sent [data-count="1"] > .brief-file-open { width:fit-content; justify-self:end; margin-left:auto; }
+.brief-root .brief-files-sent [data-count="1"] img { min-width:96px; min-height:64px; max-width:min(360px,72vw); max-height:270px; }
+.brief-root .brief-files-sent .brief-file-pictures:not([data-count="1"]) { display:grid; grid-template-columns:repeat(2,minmax(0,178px)); grid-auto-rows:134px; gap:4px; }
+.brief-root .brief-files-sent .brief-file-pictures:not([data-count="1"]) img { width:100%; height:100%; }
+.brief-root .brief-files-sent [data-count="3"] { grid-template-rows:225px 134px; }
+.brief-root .brief-files-sent [data-count="3"] > .brief-file-open:first-child { grid-column:span 2; }
+.brief-root .brief-file-large { position:fixed; inset:0; width:100vw; height:100vh; max-width:none; max-height:none; box-sizing:border-box; margin:0; padding:56px 64px; border:0; background:transparent; }
+.brief-root .brief-file-large[open] { display:grid; place-items:center; animation:brief-large-in 160ms ease-out; }
+.brief-root .brief-file-large::backdrop { background:rgb(12 12 13 / .86); }
+.brief-root .brief-file-large img { max-width:100%; max-height:calc(100vh - 112px); border-radius:var(--brief-corner-control); pointer-events:none; }
+.brief-root .brief-file-large p { position:absolute; bottom:16px; left:64px; right:64px; margin:0; overflow:hidden; color:#fff; text-align:center; text-overflow:ellipsis; white-space:nowrap; font:400 var(--brief-text-small)/20px var(--brief-sans); pointer-events:none; }
+.brief-root .brief-file-large p span { color:rgb(255 255 255 / .7); }
+.brief-root .brief-file-large button { position:absolute; top:12px; right:12px; display:grid; place-items:center; width:36px; height:36px; padding:0; border:0; border-radius:50%; background:rgb(255 255 255 / .14); color:#fff; cursor:pointer; }
+.brief-root .brief-file-large button[data-go] { top:50%; margin-top:-18px; }
+.brief-root .brief-file-large button[data-go="back"] { right:auto; left:12px; }
+.brief-root .brief-file-large button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+@keyframes brief-large-in { from { opacity:0; } }
+
+/* The same files while they wait above the message box. */
+.brief-root .brief-draft-files { flex:none; margin:0 0 8px; }
+.brief-root .brief-draft-files .brief-file-card { width:236px; }
+.brief-root .brief-draft-files .brief-file-row { height:58px; padding-right:36px; }
+.brief-root .brief-draft-files .brief-file-open img { width:58px; height:58px; }
+.brief-root .brief-draft-files [data-state="failed"] .brief-file-card { border-color:var(--brief-error-text); }
+.brief-root .brief-draft-files [data-state="failed"] .brief-file-kind { color:var(--brief-error-text); }
+.brief-root .brief-draft-remove { position:absolute; top:-6px; right:-6px; display:grid; place-items:center; width:20px; height:20px; padding:0; border:1px solid var(--brief-card-edge); border-radius:50%; background:var(--brief-page-card); color:var(--brief-secondary); cursor:pointer; }
+.brief-root .brief-draft-retry { position:absolute; top:16px; right:6px; display:grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:6px; background:transparent; color:var(--brief-secondary); cursor:pointer; }
+.brief-root :is(.brief-draft-remove,.brief-draft-retry):focus-visible { outline:2px solid var(--brief-focus); outline-offset:1px; }
+.brief-root .brief-draft-busy { position:absolute; top:22px; right:12px; width:12px; height:12px; box-sizing:border-box; border:1.5px solid var(--brief-field-edge); border-top-color:var(--brief-ink); border-radius:50%; animation:brief-draft-busy 800ms linear infinite; }
+@keyframes brief-draft-busy { to { transform:rotate(360deg); } }
+/* While files are dragged over the window: the chat says where they will go. */
+.brief-root .brief-drop { position:absolute; inset:6px; z-index:5; display:grid; place-content:center; justify-items:center; gap:4px; border:1.5px dashed var(--brief-focus); border-radius:var(--brief-corner-outcome); background:color-mix(in srgb,var(--brief-running-surface) 92%,transparent); color:var(--brief-ink); text-align:center; pointer-events:none; animation:brief-drop-in 120ms ease; }
+.brief-root .brief-drop > svg { color:var(--brief-focus); }
+.brief-root .brief-drop strong { font:500 var(--brief-text-body)/22px var(--brief-sans); }
+.brief-root .brief-drop span { color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); }
+@keyframes brief-drop-in { from { opacity:0; } }
+@media (hover:hover) { .brief-root .brief-draft-remove:hover { color:var(--brief-ink); } .brief-root .brief-file-open:hover img { filter:brightness(.94); } .brief-root .brief-file-large button:hover { background:rgb(255 255 255 / .24); } }
+@media (prefers-reduced-motion:reduce) { .brief-root :is(.brief-draft-busy,.brief-drop,.brief-file-large[open]) { animation:none; } }

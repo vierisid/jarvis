@@ -59,6 +59,12 @@ export interface BillingFixture {
 }
 
 /** Preview must receive an explicit fixture. A live room never consumes it or falls back to samples. */
+/** The hour is enough for today. Later it needs the day too. */
+function resetTime(at: number, now: number): string {
+  const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(at);
+  return new Date(at).toDateString() === new Date(now).toDateString() ? `today at ${time}`
+    : `${new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "short" }).format(at)} at ${time}`;
+}
 export function BillingWorkspace({
   shell,
   fixture,
@@ -176,7 +182,7 @@ function BillingContent({
         <PageActions>
           {source && <small className="brief-row-meta">Illustrative data</small>}
           <button type="button" className="brief-act" data-kind="plain" onClick={refresh}>
-            Refresh billing
+            Refresh
           </button>
         </PageActions>
       </header>
@@ -202,7 +208,7 @@ function BillingContent({
           action={action("Open billing", "page")}
         >
           {billing.state === "unknown"
-            ? "Waiting for your billing information. You can retry with Refresh billing."
+            ? "Waiting for your billing information. You can retry with Refresh."
             : "We couldn’t read your billing information. Refresh to try again."}
         </PageState>
       ) : (
@@ -364,7 +370,6 @@ function BillingContent({
           >
             <div className="brief-group-label">
               <h2 className="brief-billing-heading" id="billing-usage-title">AI usage</h2>
-              <small>Last reported usage</small>
             </div>
             <div className="brief-list">
             {usageBanner && (
@@ -417,7 +422,7 @@ function BillingContent({
                           ? "Reset date unavailable"
                           : Date.parse(reset) <= now
                             ? "Awaiting updated usage"
-                            : `Resets ${new Date(reset).toLocaleString()}`}
+                            : `Resets ${resetTime(Date.parse(reset), now)}`}
                       </small>
                     </div>
                   ))}
@@ -425,10 +430,6 @@ function BillingContent({
               )
             )}
             </div>
-            <p className="brief-page-note brief-billing-caption">
-              Usage is reported as a percentage of each window. Availability can
-              also depend on account restrictions.
-            </p>
           </section>
           <section
             className="brief-group"

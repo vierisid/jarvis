@@ -172,9 +172,9 @@ test("motion specimen stays isolated and unmounts without live side effects", as
 test("navigation review uses the production shell without live reads, sockets or account actions", async () => {
   await mount("http://localhost:4381/?brief=preview&specimen=navigation#/_brief_preview");
   expect(host.textContent).toContain("ISOLATED SHELL REVIEW");
-  // Settings sits at the foot of the rail; Billing is one of its tabs.
-  await click("Settings"); await click("Billing");
-  expect(host.querySelector("h1")?.textContent).toBe("Billing");
+  // Settings sits at the foot of the rail, with a menu of its own.
+  await click("Settings"); await click("AI model");
+  expect(host.querySelector("h1")?.textContent).toBe("AI model");
   expect(network).toEqual([]); expect(connections).toBe(0); expect(gates).toBe(0);
   await route("http://localhost:4381/#/");
   expect(connections).toBe(1); expect(document.querySelector('[role="menu"]')).toBeNull();

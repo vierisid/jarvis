@@ -27,8 +27,8 @@ const ruleText = (rule: ContextRule) =>
   `${rule.effect === "allow" ? "Allowed" : rule.effect === "deny" ? "Never allowed" : "Asks first"} · ${
     rule.condition === "always" ? "always" : rule.condition === "time_range" ? "at set hours" : "for one tool"}`;
 
-/** Overrides and pause or stop, on the Authority page itself. Each change is saved as it is made. */
-/** `part` draws one of the two groups alone: pause or stop sits at the top of the page, the rules under Advanced. */
+/** Your own rules, and the pause or stop row, on the Authority page itself. Each change is saved as it is made.
+    `part` draws one of the two alone: the row stands under Control, the rules under More. */
 export function AuthorityAdvancedView({ data, part }: { data: AuthorityAdvancedData; part?: "pause" | "rules" }) {
   const [action, setAction] = useState<ActionCategory>("send_email");
   const [allow, setAllow] = useState(true);
@@ -49,19 +49,19 @@ export function AuthorityAdvancedView({ data, part }: { data: AuthorityAdvancedD
   const stopped = emergency === "killed", paused = emergency === "paused";
   return <>
     {part !== "pause" && <section className="brief-group" aria-labelledby="authority-overrides-heading">
-      <h2 className="brief-group-label" id="authority-overrides-heading">Overrides</h2>
+      <h2 className="brief-group-label" id="authority-overrides-heading">Your rules</h2>
       <ul className="brief-list brief-authority-overrides">
-        {overrides === null && <li><div className="brief-row"><span className="brief-row-sub">Loading overrides…</span></div></li>}
+        {overrides === null && <li><div className="brief-row"><span className="brief-row-sub">Loading rules…</span></div></li>}
         {overrides?.length === 0 && rules.length === 0 && <li><div className="brief-row">
-          <span className="brief-row-sub">No overrides. The level and the switches above decide everything.</span>
+          <span className="brief-row-sub">No rules yet.</span>
         </div></li>}
         {overrides?.map((rule, index) => <li key={`${rule.action}:${rule.role_id ?? ""}:${index}`}><div className="brief-row">
           <span className="brief-row-copy">
             <span className="brief-row-title">{label(rule.action)}</span>
             <span className="brief-row-sub">{overrideText(rule)}</span>
           </span>
-          <button type="button" className="brief-act" data-kind="plain" disabled={busy} aria-label={`Remove the override for ${label(rule.action)}`}
-            onClick={() => void run("rules", () => data.removeOverride(index), "Override removed.")}>Remove</button>
+          <button type="button" className="brief-act" data-kind="plain" disabled={busy} aria-label={`Remove the rule for ${label(rule.action)}`}
+            onClick={() => void run("rules", () => data.removeOverride(index), "Rule removed.")}>Remove</button>
         </div></li>)}
         {rules.map(rule => <li key={rule.id}><div className="brief-row">
           <span className="brief-row-copy">
@@ -80,50 +80,42 @@ export function AuthorityAdvancedView({ data, part }: { data: AuthorityAdvancedD
             <option value="deny">Never allow</option>
           </BriefSelect>
           <button type="button" className="brief-act" disabled={busy}
-            onClick={() => void run("rules", () => data.setOverride(action, allow), "Override added.")}>Add override</button>
+            onClick={() => void run("rules", () => data.setOverride(action, allow), "Rule added.")}>Add rule</button>
         </div></li>}
       </ul>
       <p className="brief-page-note" role="status" aria-live="polite">
-        {note?.where === "rules" ? note.text : "An override decides one kind of action, whatever the level says. Never allow always wins over Always allow."}
+        {note?.where === "rules" ? note.text : "A rule decides one kind of action, whatever is chosen above. Never allow always wins."}
       </p>
     </section>}
-    {part !== "rules" && <section className="brief-group" aria-labelledby="authority-stop-heading">
-      <h2 className="brief-group-label" id="authority-stop-heading">Pause or stop</h2>
-      <ul className="brief-list">
-        <li><div className="brief-row">
-          <span className="brief-row-copy">
-            <span className="brief-row-title">Pause Pillow</span>
-            <span className="brief-row-sub">{paused ? "Paused. Tool actions wait until you resume."
-              : stopped ? "Stopped. Reset below to use Pillow again."
-              : "Holds every tool action until you resume."}</span>
-          </span>
-          <button type="button" className="brief-act" disabled={busy || stopped}
-            onClick={() => void run("stop", () => data.setEmergency(paused ? "resume" : "pause"), paused ? "Pillow is running again." : "Pillow is paused.")}>
-            {paused ? "Resume" : "Pause"}
-          </button>
-        </div></li>
-        <li><div className="brief-row">
-          <span className="brief-row-copy">
-            <span className="brief-row-title">Stop everything</span>
-            <span className="brief-row-sub">{stopped ? "Stopped. Tools are refused and agent runs are ended until you reset."
-              : "Refuses every tool and ends agent runs until you reset."}</span>
-          </span>
-          {stopped
-            ? <button type="button" className="brief-act" disabled={busy}
-                onClick={() => void run("stop", () => data.setEmergency("reset"), "Pillow is running again.")}>Reset</button>
-            : confirmStop
-              ? <span className="brief-authority-confirm">
-                  <button type="button" className="brief-act" data-kind="plain" disabled={busy} onClick={() => setConfirmStop(false)}>Cancel</button>
-                  <button type="button" className="brief-act" data-kind="danger" disabled={busy}
-                    onClick={() => void run("stop", () => data.setEmergency("kill"), "Pillow is stopped.")}>Stop now</button>
-                </span>
-              : <button type="button" className="brief-act" data-kind="danger" disabled={busy} onClick={() => setConfirmStop(true)}>Stop</button>}
-        </div></li>
-      </ul>
-      <p className="brief-page-note" role="status" aria-live="polite">
-        {note?.where === "stop" ? note.text : emergency === undefined ? "The current state could not be read." : ""}
-      </p>
-    </section>}
+    {part !== "rules" && <div>
+      <div className="brief-row">
+        <span className="brief-row-copy">
+          <span className="brief-row-title">Pause or stop</span>
+          <span className="brief-row-sub" role="status" aria-live="polite">{note?.where === "stop" ? note.text
+            : stopped ? "Stopped. Nothing runs until you reset it."
+            : paused ? "Paused. Every action waits until you resume."
+            : emergency === undefined ? "The current state could not be read."
+            : confirmStop ? "This ends everything Pillow is doing now. Stop it?"
+            : "Pause holds every action. Stop also ends what is running."}</span>
+        </span>
+        {stopped
+          ? <button type="button" className="brief-act" disabled={busy}
+              onClick={() => void run("stop", () => data.setEmergency("reset"), "Pillow is running again.")}>Reset</button>
+          : confirmStop
+            ? <span className="brief-authority-confirm">
+                <button type="button" className="brief-act" data-kind="plain" disabled={busy} onClick={() => setConfirmStop(false)}>Cancel</button>
+                <button type="button" className="brief-act" data-kind="danger" disabled={busy}
+                  onClick={() => void run("stop", () => data.setEmergency("kill"), "Pillow is stopped.")}>Stop now</button>
+              </span>
+            : <span className="brief-authority-confirm">
+                <button type="button" className="brief-act" disabled={busy}
+                  onClick={() => void run("stop", () => data.setEmergency(paused ? "resume" : "pause"), paused ? "Pillow is running again." : "Pillow is paused.")}>
+                  {paused ? "Resume" : "Pause"}
+                </button>
+                <button type="button" className="brief-act" data-kind="danger" disabled={busy} onClick={() => { setNote(null); setConfirmStop(true); }}>Stop</button>
+              </span>}
+      </div>
+    </div>}
   </>;
 }
 

@@ -1,4 +1,4 @@
-.brief-root .brief-closed-chats { position: relative; flex: 0 0 auto; min-width: 0; font: 400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-closed-chats { position: relative; flex: 0 0 auto; min-width: 0; font: 400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-closed-chats .brief-closed-chats-trigger { display: grid; place-items: center; width: 32px; height: 32px; min-height: 32px; padding: 0; color: var(--brief-secondary); }
 .brief-root .brief-closed-chats button:not(.brief-act) { min-height: 32px; padding: 6px 12px; color: inherit; background: transparent; border: 1px solid transparent; border-radius: var(--brief-corner-control); cursor: pointer; font: inherit; }
 .brief-root .brief-closed-chats button:not(.brief-act):hover { background: var(--brief-soft); }

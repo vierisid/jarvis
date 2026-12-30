@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// The main button is ink on canvas in both themes, so it stands out without an edge.
+// The main button is near black in the light theme and near white in the dark one, so it stands out without an edge.
 const read = (path: string) => readFileSync(join(import.meta.dir, path), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const css = read("controls.css"), theme = read("../../styles/index.css");
 const values = (name: string) => [...theme.matchAll(new RegExp(`--${name}:\\s*(#[0-9A-F]{6});`, "gi"))].map(match => match[1]!);
@@ -16,22 +16,23 @@ const contrast = (a: string, b: string): number => {
 };
 
 describe("the main button", () => {
-  test("is ink with canvas text in every theme block", () => {
+  test("takes the key colours in every theme block", () => {
     const fills = [...css.matchAll(/--brief-primary:\s*([^;]+);/g)].map(match => match[1]);
     const inks = [...css.matchAll(/--brief-primary-ink:\s*([^;]+);/g)].map(match => match[1]);
-    expect(fills).toEqual(Array(3).fill("var(--brief-ink)"));
-    expect(inks).toEqual(Array(3).fill("var(--brief-canvas)"));
+    expect(fills).toEqual(Array(3).fill("var(--brief-key)"));
+    expect(inks).toEqual(Array(3).fill("var(--brief-key-ink)"));
     expect(css).toMatch(/\.brief-root \.brief-button--primary \{[^}]*background: var\(--brief-primary\); color: var\(--brief-primary-ink\)/);
   });
 
   test("stands out from the page and keeps its text readable in light and dark", () => {
-    const ink = values("brief-ink"), canvas = values("brief-canvas"), card = values("brief-card");
-    expect(ink.length).toBeGreaterThanOrEqual(2);
-    expect(canvas.length).toBe(ink.length);
-    expect(card.length).toBe(ink.length);
-    ink.forEach((value, index) => {
-      expect(contrast(value, canvas[index]!)).toBeGreaterThanOrEqual(7);
-      expect(contrast(value, card[index]!)).toBeGreaterThanOrEqual(3);
+    const pair = (name: string) => theme.match(new RegExp(`--${name}:\\s*light-dark\\((#[0-9A-F]{6}), (#[0-9A-F]{6})\\)`, "i"))!.slice(1);
+    const key = pair("brief-key"), ink = pair("brief-key-ink"), over = pair("brief-key-over"), canvas = values("brief-canvas"), card = values("brief-card");
+    // The theme blocks come in the order light, dark, light, dark.
+    [0, 1].forEach(index => {
+      expect(contrast(ink[index]!, key[index]!)).toBeGreaterThanOrEqual(7);
+      expect(contrast(ink[index]!, over[index]!)).toBeGreaterThanOrEqual(7);
+      expect(contrast(key[index]!, canvas[index]!)).toBeGreaterThanOrEqual(7);
+      expect(contrast(key[index]!, card[index]!)).toBeGreaterThanOrEqual(7);
     });
   });
 });

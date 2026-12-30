@@ -71,3 +71,23 @@ test('missing/default-off providers are unavailable; forged body lengths cannot 
     expect(files.repository.find(c, 'file')).toBeNull();
   } finally { closeDb(); }
 });
+
+test('a picture is served only as a picture, only from its own chat, and only while it is kept', async () => {
+  initDatabase(':memory:', { quiet: true });
+  try {
+    const files = new BriefAttachmentProvider(getDb()), json = (body: unknown, status = 200) => Response.json(body, { status });
+    const { conversations } = files.repository, c = conversations.create().conversationId, other = conversations.create().conversationId;
+    const registrations = [...registerChatAttachments(files), { id: 'conversations' as const, provider: files }, { id: 'chatTransport' as const, provider: files }];
+    const get = (id: string, attachmentId: string, enabled = true) => createAttachmentRoutes(new BriefCapabilities(registrations, enabled ? ['conversations', 'chatTransport', 'chatAttachments'] : []), json, files)
+      ['/api/brief/conversations/:id/attachments/:attachmentId/picture'].GET(Object.assign(new Request('http://localhost/'), { params: { id, attachmentId } }));
+    const bytes = new Uint8Array([1, 2, 3]), save = (attachmentId: string, kind: 'image' | 'document', mediaType: string) => files.repository.save({ attachmentId, conversationId: c, kind, name: attachmentId, mediaType, bytes, text: null });
+    save('photo', 'image', 'image/png'); save('page', 'document', 'text/plain'); save('odd', 'image', 'image/svg+xml');
+    const shown = await get(c, 'photo');
+    expect([shown.status, shown.headers.get('Content-Type'), shown.headers.get('X-Content-Type-Options'), shown.headers.get('Cache-Control')]).toEqual([200, 'image/png', 'nosniff', 'private, no-store']);
+    expect(shown.headers.get('Content-Security-Policy')).toContain('sandbox'); expect(new Uint8Array(await shown.arrayBuffer())).toEqual(bytes);
+    for (const [chat, id] of [[c, 'page'], [c, 'odd'], [c, 'none'], [other, 'photo']] as const) expect((await get(chat, id)).status).toBe(404);
+    expect((await get(c, 'photo', false)).status).toBe(503);
+    getDb().run("UPDATE brief_chat_attachments SET expires_at = 0 WHERE attachment_id = 'photo'");
+    expect((await get(c, 'photo')).status).toBe(404);
+  } finally { closeDb(); }
+});

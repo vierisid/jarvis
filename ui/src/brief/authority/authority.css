@@ -1,136 +1,24 @@
 /* Authority: a settings page built from styles/page.css, plus its level slider. */
 .brief-root .brief-page.brief-authority { min-width:0; }
-.brief-root .brief-authority-level { padding:12px 16px; }
-.brief-root .brief-list.brief-authority-level > * + * { margin:12px 0 0; padding-top:12px; }
-.brief-root .brief-authority-slider {
-  position: relative;
-  height: 76px;
-}
-.brief-root .brief-authority-slider__visual {
-  position: absolute;
-  top: 36px;
-  left: 12px;
-  right: 12px;
-}
-.brief-root .brief-authority-slider__track {
-  position: absolute;
-  width: 100%;
-  height: 2px;
-  background: var(--brief-card-edge);
-}
-.brief-root .brief-authority-slider__fill {
-  position: absolute;
-  height: 2px;
-  width: var(--authority-position);
-  background: var(--brief-ink);
-}
-.brief-root .brief-authority-slider__thumb {
-  position: absolute;
-  top: -6px;
-  left: var(--authority-position);
-  width: 14px;
-  height: 14px;
-  transform: translateX(-50%);
-  background: var(--brief-ink);
-  border-radius: 50%;
-}
-.brief-root .brief-authority-slider__value {
-  position: absolute;
-  top: -34px;
-  left: var(--authority-position);
-  transform: translateX(-50%);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  font-size: var(--brief-text-small);
-  line-height: 20px;
-}
-.brief-root
-  .brief-authority-slider:not([data-dragging="true"])
-  :is(.brief-authority-slider__thumb, .brief-authority-slider__value) {
-  transition: left 80ms var(--brief-motion-ease, ease-out);
-}
-.brief-root
-  .brief-authority-slider:not([data-dragging="true"])
-  .brief-authority-slider__fill {
-  transition: width 80ms var(--brief-motion-ease, ease-out);
-}
-.brief-root .brief-authority-slider__stops {
-  display: flex;
-  justify-content: space-between;
-  position: absolute;
-  width: 100%;
-  top: -1px;
-  pointer-events: none;
-}
-.brief-root .brief-authority-slider__stops i {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--brief-secondary);
-  opacity: 0.35;
-}
-.brief-root .brief-authority-slider input {
-  appearance: none;
-  position: absolute;
-  margin: 0;
-  top: 15px;
-  left: 0;
-  width: 100%;
-  height: 44px;
-  opacity: 0;
-  cursor: pointer;
-  touch-action: pan-y;
-}
-.brief-root .brief-authority-slider input::-webkit-slider-thumb {
-  appearance: none;
-  width: 24px;
-  height: 24px;
-}
-.brief-root .brief-authority-slider input::-moz-range-thumb {
-  width: 24px;
-  height: 24px;
-}
-.brief-root
-  .brief-authority-slider:has(input:focus-visible)
-  .brief-authority-slider__thumb {
-  outline: 2px solid var(--brief-focus);
-  outline-offset: 4px;
-}
-.brief-root .brief-authority-slider__scale {
-  position: absolute;
-  inset: auto 0 0;
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: var(--brief-text-small);
-  color: var(--brief-secondary);
-}
-.brief-root .brief-authority-slider[data-disabled="true"] {
-  opacity: 0.5;
-}
-.brief-root .brief-authority-slider input:disabled {
-  cursor: not-allowed;
-}
-.brief-root .brief-authority-legend { display:grid; gap:4px; margin-top:8px; padding:0 12px; }
-/* A smaller switch than the shared one, same states. */
-.brief-root .brief-authority-actions .brief-switch { width:36px; height:32px; }
-.brief-root .brief-authority-actions .brief-switch__track { width:32px; height:18px; border-radius:var(--brief-corner-control); }
-.brief-root .brief-authority-actions .brief-switch__thumb { top:2px; left:2px; width:14px; height:14px; border-radius:var(--brief-corner-control); }
-.brief-root .brief-authority-actions .brief-switch:not(:disabled) .brief-switch__thumb { background:var(--brief-card); }
-.brief-root .brief-authority-actions .brief-switch[aria-checked="true"] .brief-switch__thumb { transform:translateX(14px); }
-@media (prefers-reduced-motion: reduce) {
-  .brief-root .brief-authority-slider * { transition:none !important; }
-}
-/* Overrides and pause or stop. */
+/* Three answers next to each other, so the difference is read in one look. */
+.brief-root .brief-authority-freedom { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:12px; margin-top:10px; }
+.brief-root .brief-authority-freedom label { position:relative; display:grid; align-content:start; gap:4px; padding:16px 44px 16px 16px; border:1.5px solid var(--brief-card-edge); border-radius:var(--brief-corner-card); background:var(--brief-card); cursor:pointer; transition:border-color 120ms ease; }
+.brief-root .brief-authority-freedom label[data-chosen] { border-color:var(--brief-ink); }
+.brief-root .brief-authority-freedom label:has(input:focus-visible) { outline:2px solid var(--brief-focus); outline-offset:2px; }
+.brief-root .brief-authority-freedom input { position:absolute; top:18px; right:16px; width:18px; height:18px; margin:0; accent-color:var(--brief-ink); cursor:inherit; }
+.brief-root .brief-authority-freedom .brief-row-sub { white-space:normal; }
+.brief-root .brief-authority-freedom + .brief-page-note { margin-top:12px; }
+.brief-root .brief-authority-ask { margin-top:4px; }
+.brief-root .brief-authority-ask p { margin:0; }
+/* Your rules, and pause or stop. */
 .brief-root .brief-authority-add { flex-wrap:wrap; align-items:center; gap:8px; }
 .brief-root .brief-authority-add .brief-field { flex:1; min-width:160px; margin:0; }
 .brief-root .brief-authority-confirm { display:flex; flex:none; gap:8px; }
 .brief-root .brief-authority .brief-page-note[data-error] { color:var(--brief-error-text); }
-.brief-root .brief-authority .brief-page-note[data-attention] { margin:0 0 16px; padding:0 12px; color:var(--brief-attention-text); }
-.brief-root .brief-authority-actions .brief-page-note { padding:0 12px 12px; color:var(--brief-secondary); }
-.brief-root .brief-authority > .brief-page-note { margin:0 0 12px; padding:0 12px; }
+.brief-root .brief-authority .brief-page-note[data-attention] { margin:0 0 16px; padding:0; color:var(--brief-attention-text); }
+.brief-root .brief-authority > .brief-page-note { margin:0 0 12px; padding:0; }
 .brief-root .brief-authority .brief-group > .brief-page-note { margin-top:8px; }
 .brief-root .brief-authority .brief-group > .brief-page-note:empty { display:none; }
 /* A line of text straight in a list, or beside a button in a row. */
-.brief-root .brief-authority .brief-list:not(.brief-authority-actions) > li > .brief-page-note { padding:12px; }
+.brief-root .brief-authority .brief-list:not(.brief-authority-actions) > li > .brief-page-note { padding:12px 0; }
 .brief-root .brief-authority .brief-row > .brief-page-note { flex:1; padding:0; }

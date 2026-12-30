@@ -43,6 +43,13 @@ export function managementAvailable(
     isBriefCapabilityEnabled(b.capabilities, "workflowRemoval")
   );
 }
+/** What is worth knowing about the last run. One that went well needs no words. */
+function lastRun(label: string | undefined): string {
+  if (!label || label === "SUCCEEDED" || label === "STOPPED" || label === "CANCELED") return "";
+  if (label === "QUEUED" || label === "RUNNING") return "Running now";
+  if (label === "PAUSED") return "Waiting for you";
+  return /^[A-Z_]+$/.test(label) ? "Last run failed" : label;
+}
 export function WorkflowManagementRoom({
   shell,
   binding,
@@ -241,23 +248,10 @@ function BoundManagement({
             </div>
           </>
         )}
-        <div className="brief-page-actions brief-management-bar-actions">
-          <span className="brief-row-meta" aria-live="polite">
-            {state.read.status === "ready" || state.read.status === "empty"
-              ? narrowed
-                ? `${view.matching} of ${visible.length} ${visible.length === 1 ? "workflow" : "workflows"}`
-                : `${visible.length} ${visible.length === 1 ? "workflow" : "workflows"}`
-              : state.read.status === "loading"
-                ? "Loading…"
-                : "Workflows"}
-          </span>
-          <BriefIconButton
-            label="Refresh workflows"
-            icon={<RefreshCw size={16} strokeWidth={1.65} />}
-            disabled={!store.canRefresh || state.refreshing}
-            onClick={() => void store.refresh()}
-          />
-        </div>
+        {/* The list keeps itself up to date. A button for it appears only when that did not work. */}
+        <span className="brief-sr-only" aria-live="polite">{["ready", "empty"].includes(state.read.status) && (narrowed ? `${view.matching} of ${visible.length} workflows` : `${visible.length} ${visible.length === 1 ? "workflow" : "workflows"}`)}</span>
+        {!["ready", "empty", "loading"].includes(state.read.status) && <BriefIconButton label="Refresh workflows" icon={<RefreshCw size={16} strokeWidth={1.65} />}
+          disabled={!store.canRefresh || state.refreshing} onClick={() => void store.refresh()} />}
       </div>
       {state.read.status === "loading" && (
         <PageState kind="loading" title="Loading the list…" />
@@ -364,11 +358,6 @@ function BoundManagement({
           </div>
         )}
       </div>
-      {visible.length > 0 && (
-        <p className="brief-management-hint brief-page-note">
-          Turning a workflow off stops its queued and waiting runs.
-        </p>
-      )}
       <div
         className="brief-management-undo-list"
         aria-label="Recently deleted workflows"
@@ -423,6 +412,10 @@ function BoundManagement({
       </div>
     </section>
   );
+}
+/** The person's own time zone goes without saying; another one is said. */
+export function localTime(trigger: string | null | undefined, zone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  return trigger?.endsWith(` ${zone}`) ? trigger.slice(0, -zone.length - 1) : trigger;
 }
 function WorkflowRow({
   row: r,
@@ -483,12 +476,6 @@ function WorkflowRow({
             }
           }}
         >
-          <Workflow
-            className="brief-management-icon"
-            size={16}
-            strokeWidth={1.65}
-            aria-hidden="true"
-          />
           <div role="cell" className="brief-management-name">
             {r.confirming ? (
               <strong>{w.name}</strong>
@@ -506,11 +493,11 @@ function WorkflowRow({
             </p>
             {!r.confirming && words.note && (
               <p className="brief-management-readiness">
-                {words.note === "Needs setup"
+                <mark className="brief-marker">{words.note === "Needs setup"
                   ? w.readiness.fix?.kind === "connections"
                     ? (w.readiness.reason ?? words.note)
                     : words.note
-                  : words.note}
+                  : words.note}</mark>
                 {w.readiness.state === "blocked" &&
                   w.readiness.fix?.kind === "connections" && (
                     <>
@@ -548,30 +535,10 @@ function WorkflowRow({
           ) : (
             <>
               <div role="cell" className="brief-management-trigger">
-                {w.trigger || "Not configured"}
+                {localTime(w.trigger) || "Not configured"}
               </div>
-              <div role="cell" className="brief-management-latest">
-                {w.latestRun?.label ?? ""}
-              </div>
-              <div role="cell" className="brief-management-activation">
-                <span
-                  className="brief-state"
-                  data-tone={w.activation === "ENABLED" ? "good" : undefined}
-                  aria-hidden="true"
-                >
-                  {words.state}
-                </span>
-                <BriefSwitch
-                  label={`Enable ${w.name}`}
-                  checked={w.activation === "ENABLED"}
-                  onCheckedChange={(v) => {
-                    store.keepInView(w.flowId);
-                    void store.activate(w.flowId, v);
-                  }}
-                  disabled={locked}
-                  onLabel="On"
-                  offLabel="Off"
-                />
+              <div role="cell" className="brief-management-latest" data-failed={lastRun(w.latestRun?.label) === "Last run failed" || undefined}>
+                {lastRun(w.latestRun?.label)}
               </div>
               <div role="cell" className="brief-management-actions">
                 <BriefIconButton
@@ -581,6 +548,18 @@ function WorkflowRow({
                   intent="destructive"
                   disabled={locked}
                   onClick={() => store.confirm(w.flowId)}
+                />
+              </div>
+              <div role="cell" className="brief-management-activation">
+                <BriefSwitch
+                  label={`Enable ${w.name}`}
+                  checked={w.activation === "ENABLED"}
+                  hint={w.activation === "ENABLED" ? "Turning a workflow off stops its queued and waiting runs." : undefined}
+                  onCheckedChange={(v) => {
+                    store.keepInView(w.flowId);
+                    void store.activate(w.flowId, v);
+                  }}
+                  disabled={locked}
                 />
               </div>
             </>

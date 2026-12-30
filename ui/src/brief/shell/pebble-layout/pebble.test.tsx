@@ -3,7 +3,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { BriefRoomId, BriefShellPort } from "../../contracts";
 import { BRIEF_ROOMS } from "../../rooms/registry";
 import { UNKNOWN_NAVIGATION, type BriefNavigationBinding } from "../navigation/model";
-import { pebbleGeometry, PEBBLE_SPLIT_MIN } from "./layout";
+import { dockGeometry, pebbleGeometry, PEBBLE_SPLIT_MIN } from "./layout";
 
 GlobalRegistrator.register({ url: "http://localhost:4386/" });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -127,6 +127,24 @@ test("the landing view is the conversation: open, full size and not closable", a
   expect(host.querySelector(".brief-pebble-origin")!.getAttribute("aria-hidden")).toBe("true");
   shell = { ...shell, route: { room: "today", selection: {} } }; await render();
   expect(host.querySelector("textarea")).toBe(chat); expect(chat.value).toBe("An unsent conversation"); expect(conversationMounts).toBe(1);
+});
+
+test("an open workflow has the conversation beside it: always there, never in the way, under the page when narrow", async () => {
+  expect(dockGeometry(1300, 800)).toMatchObject({ single: false, panelWidth: 420, panelHeight: 800, reservedWidth: 420 });
+  expect(dockGeometry(700, 800)).toMatchObject({ panelWidth: 700, panelHeight: 400, reservedWidth: 0 });
+  landing = true; shell = { ...shell, route: { room: "workflow", selection: { flowId: "flow-1" } } }; await render();
+  const layout = host.querySelector(".brief-pebble-layout")!, chat = host.querySelector("textarea")!;
+  expect(layout.getAttribute("data-pebble-dock")).toBe("beside"); expect(layout.getAttribute("data-pebble-open")).toBe("true");
+  expect(host.querySelector(".brief-pebble-close")).toBeNull(); expect(document.activeElement).not.toBe(chat);
+  // Both sides are usable at once.
+  expect(panel().inert).toBe(false); expect(host.querySelector<HTMLElement>(".brief-pebble-work")!.inert).toBe(false);
+  await key(chat, "Escape"); expect(layout.getAttribute("data-pebble-open")).toBe("true");
+  size = { width: 700, height: 800 }; await React.act(async () => observe()); await render();
+  expect(layout.getAttribute("data-pebble-dock")).toBe("under"); expect(host.querySelector<HTMLElement>(".brief-pebble-work")!.style.marginBottom).toBe("400px");
+  expect(host.querySelector<HTMLElement>(".brief-pebble-work")!.inert).toBe(false);
+  shell = { ...shell, route: { room: "workflows", selection: {} } }; await render();
+  expect(layout.hasAttribute("data-pebble-dock")).toBe(false); expect(layout.getAttribute("data-pebble-open")).toBe("false");
+  expect(host.querySelector("textarea")).toBe(chat); expect(conversationMounts).toBe(1);
 });
 
 test("Escape closes locally and returns to the opener; an inner control can consume Escape", async () => {

@@ -8,9 +8,9 @@
 .brief-root .brief-ai .brief-row-sub:empty { display:none; }
 .brief-root .brief-ai-form { display:grid; gap:12px; max-width:440px; padding:4px 12px 14px; }
 .brief-root .brief-ai-form .brief-field[data-invalid="false"] .brief-field__feedback:not(:has(span[id]:not(:empty))) { display:none; }
-.brief-root .brief-ai-form-switch { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--brief-ink); font:500 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-ai-form-switch { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--brief-ink); font:500 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-ai-form-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-.brief-root .brief-ai-result { min-width:0; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-ai-result { min-width:0; color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-ai :is(.brief-ai-result,.brief-page-note)[data-error] { color:var(--brief-error-text); }
 .brief-root .brief-ai-retry { padding:0; border:0; background:none; color:var(--brief-ink); font:inherit; text-decoration:underline; cursor:pointer; }
 @media (max-width:699px) { .brief-root .brief-ai-pick, .brief-root .brief-ai-pick > .brief-field { width:100%; } }

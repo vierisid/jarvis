@@ -1,0 +1,33 @@
+/* A workflow as a list to read. The editor stays laid out behind it, so opening it never starts from a zero size.
+   Hidden by opacity: its graph sets `visibility` on its own cards. */
+.brief-root .brief-workflow-canvas .wf-editor__instead { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.brief-root .brief-workflow-canvas .wf-editor__body[data-behind] { position: absolute; inset: 0; z-index: -1; opacity: 0; pointer-events: none; }
+.brief-root .brief-steps { max-width: 640px; padding: 16px 32px 48px 24px; }
+.brief-root .brief-steps-list { margin: 0; padding: 0; list-style: none; }
+.brief-root .brief-step { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 12px; padding-bottom: 20px; }
+/* The line from one step to the next. */
+.brief-root .brief-step:not(:last-child)::before { content: ""; position: absolute; top: 36px; bottom: 4px; left: 15.5px; width: 1px; background: var(--brief-card-edge); }
+.brief-root .brief-step-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--brief-corner-control); background: color-mix(in srgb, var(--brief-ink) 6%, transparent); color: var(--brief-ink); }
+.brief-root .brief-step-body { min-width: 0; display: grid; justify-items: start; }
+.brief-root .brief-step-kind { color: var(--brief-tertiary); font: 400 var(--brief-text-small)/16px var(--brief-sans); }
+.brief-root .brief-step-body > strong { max-width: 100%; font: 500 var(--brief-text-body)/22px var(--brief-sans); overflow-wrap: anywhere; }
+.brief-root .brief-step-body > p { margin: 2px 0 0; color: var(--brief-secondary); font: 400 var(--brief-text-body)/22px var(--brief-sans); overflow-wrap: anywhere; }
+.brief-root .brief-step-body > pre { max-width: 100%; margin: 6px 0 0; padding: 8px 10px; overflow: hidden; border-radius: var(--brief-corner-control); background: color-mix(in srgb, var(--brief-ink) 5%, transparent); font-size: var(--brief-text-small); line-height: 18px; }
+.brief-root .brief-step-body > dl { display: grid; gap: 2px; margin: 4px 0 0; font: 400 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .brief-step-body > dl > div { display: flex; gap: 6px; min-width: 0; }
+.brief-root .brief-step-body dt { flex: none; color: var(--brief-tertiary); }
+.brief-root .brief-step-body dd { min-width: 0; margin: 0; color: var(--brief-secondary); overflow-wrap: anywhere; }
+.brief-root .brief-step-body > .brief-step-missing { color: var(--brief-error-text); font-size: var(--brief-text-small); line-height: 18px; }
+.brief-root .brief-step-missing button { padding: 0; border: 0; background: none; color: var(--brief-ink); font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.brief-root .brief-step-path { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 12px 14px 0; border-radius: var(--brief-corner-card); background: var(--brief-soft); }
+.brief-root .brief-step-path > h3 { margin: 0 0 10px; font: 500 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .brief-step-path > h3 span { color: var(--brief-secondary); font-weight: 400; }
+.brief-root .brief-step-path > p { margin: 0 0 10px; color: var(--brief-tertiary); font-size: var(--brief-text-small); }
+.brief-root .brief-step-path .brief-step { padding-bottom: 12px; }
+.brief-root .brief-steps-none { margin: 0 0 16px 44px; color: var(--brief-secondary); font: 400 var(--brief-text-body)/22px var(--brief-sans); }
+.brief-root .brief-steps-by-hand { margin-left: 44px; }
+/* Reading it is a page like Runs; the canvas ground belongs to editing. */
+.brief-root .brief-workflow-canvas[data-view="steps"], .brief-root .brief-workflow-canvas[data-view="steps"] .wf-editor { background: var(--brief-workspace-bg); }
+/* What stops it from being turned on is said above the steps instead of floating over the canvas. */
+.brief-root .brief-workflow-canvas[data-view="steps"] .brief-canvas-notices { position: static; flex: 1 0 100%; max-width: 620px; }
+.brief-root .brief-workflow-canvas[data-view="steps"] .brief-canvas-notices:empty { display: none; }

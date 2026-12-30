@@ -5,7 +5,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Check, ChevronDown, Circle, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, CircleHelp, Clock, LoaderCircle, Minus, Pause, X, type LucideIcon } from "lucide-react";
 import type {
   BriefReadState,
   BriefRoomModule,
@@ -210,7 +210,7 @@ function BoundRuns({
             >
               Open current version
             </button>
-          ) : (
+          ) : !store.port.start ? null : (
             <button
               type="button"
               className="brief-act"
@@ -219,13 +219,13 @@ function BoundRuns({
               disabled={!store.canRun}
               aria-describedby={runOnce ? "brief-run-off-note" : undefined}
             >
-              {state.submission === "pending" ? "Requesting…" : runOnce ? "Run once anyway" : "Run workflow"}
+              {state.submission === "pending" ? "Requesting…" : runOnce ? "Run once" : "Run now"}
             </button>
           )
         }
       />
       {runOnce && (
-        <p id="brief-run-off-note" className="brief-runs-off-note">
+        <p id="brief-run-off-note" className="brief-sr-only">
           This workflow is off. You can still run it once yourself; it stays off afterwards.
         </p>
       )}
@@ -258,25 +258,6 @@ function BoundRuns({
         }
       >
         <section className="brief-runs-history" aria-label="Run history">
-          <div className="brief-group-label">
-            <h2>Run history</h2>
-            {history && (
-              <span>
-                {history.total === null
-                  ? `${history.items.length} runs loaded`
-                  : `${history.total} ${history.total === 1 ? "run" : "runs"}`}
-              </span>
-            )}
-            <button
-              type="button"
-              className="brief-act"
-              data-kind="plain"
-              aria-label="Refresh run history"
-              onClick={() => void store.refresh()}
-            >
-              <RefreshCw aria-hidden="true" />
-            </button>
-          </div>
           {/* A run outside the loaded list, such as one opened from a link. */}
           {state.selectedId && !listed && details}
           {!!history?.items.length && (
@@ -300,16 +281,14 @@ function BoundRuns({
                           : select(run.runId, run.versionId)
                       }
                     >
+                      <Mark status={run.status} size={18} />
                       <span className="brief-row-copy">
-                        <span className="brief-row-title">{run.label}</span>
-                        {run.note && (
-                          <span className="brief-row-sub">{run.note}</span>
-                        )}
+                        <time className="brief-row-title">{when(run.startedAt)}</time>
+                        <span className="brief-row-sub">
+                          <Status status={run.status} />
+                          {run.note && <span>{run.note}</span>}
+                        </span>
                       </span>
-                      <time className="brief-row-meta">
-                        {date(run.startedAt)}
-                      </time>
-                      <Status status={run.status} />
                       <ChevronDown aria-hidden="true" />
                     </button>
                     {open && details}
@@ -327,7 +306,7 @@ function BoundRuns({
             />
           )}
           {history?.items.length === 0 && (
-            <PageState title="No runs yet." />
+            <PageState title="No runs yet" />
           )}
           {history?.nextCursor && (
             <button
@@ -364,6 +343,23 @@ function date(value: number | null) {
         minute: "2-digit",
       }).format(value);
 }
+/** The day the way a person says it, then the time. */
+function when(value: number | null) {
+  if (value === null) return "Not started";
+  const day = (time: number) => new Date(time).setHours(0, 0, 0, 0);
+  const ago = Math.round((day(Date.now()) - day(value)) / 86_400_000);
+  const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(value);
+  return `${ago === 0 ? "Today" : ago === 1 ? "Yesterday"
+    : new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" }).format(value)}, ${time}`;
+}
+const MARKS: Record<RunStatus | "not_run", LucideIcon> = {
+  queued: Clock, running: LoaderCircle, paused: Pause, failed: X, cancelled: Minus, uncertain: CircleHelp, succeeded: Check, not_run: Minus,
+};
+/** How it went, as one small sign. The word for it stands beside it. */
+function Mark({ status, size }: { status: RunStatus | "not_run"; size: number }) {
+  const Icon = MARKS[status];
+  return <span className="brief-run-mark" data-tone={STATUS[status].tone} aria-hidden="true"><Icon size={size} strokeWidth={1.8} /></span>;
+}
 const DOT: Record<string, string | undefined> = {
   success: "good",
   running: "busy",
@@ -380,6 +376,8 @@ export function Status({ status }: { status: RunStatus | "not_run" }) {
     </span>
   );
 }
+/** What the server says of every run and every step, which tells a person nothing about this one. */
+const STOCK: ReadonlySet<string> = new Set(["Recorded execution evidence; success alone does not verify goal progress.", "Recorded step input and output."]);
 function RunDocument({ run }: { run: RunDetail }) {
   return (
     <div className="brief-run-document" data-run-id={run.runId}>
@@ -387,39 +385,29 @@ function RunDocument({ run }: { run: RunDetail }) {
         <h2 title={run.runId}>{run.label}</h2>
         <Status status={run.status} />
       </div>
-      <p className="brief-run-summary">
+      {/* A step that failed says it itself, at the place where it went wrong. */}
+      {!STOCK.has(run.summary) && !run.steps.some((step) => step.status === "failed" && step.description?.startsWith(run.summary)) && <p className="brief-run-summary">
         {run.summary || "No outcome recorded yet."}
-      </p>
-      {run.inspection.status === "partial" && (
-        <p className="brief-runs-notice">
-          {run.inspection.note || "Some details are unavailable."}
-        </p>
-      )}
-      <h3>Steps</h3>
+      </p>}
+      <h3 className="brief-sr-only">Steps</h3>
       <ol className="brief-run-steps">
-        {run.steps.map((step) => (
-          <li key={step.id}>
-            <span
-              className="brief-run-step-mark"
-              data-tone={STATUS[step.status].tone}
-            >
-              {step.status === "succeeded" ? (
-                <Check size={12} />
-              ) : (
-                <Circle size={12} />
-              )}
-            </span>
+        {run.steps.map((step) => {
+          // An empty value says nothing, so it is left out.
+          const fields = step.fields.filter((field) => field.redacted || !/^\s*(\{\s*\}|\[\s*\]|null|""|)\s*$/.test(String(field.value ?? "")));
+          const readable = fields.some((field) => !field.redacted);
+          const name = <span className="brief-run-step-title">
+            <strong>{step.title}</strong>
+            {step.status === "succeeded" ? <span className="brief-sr-only">{STATUS.succeeded.label}</span> : <Status status={step.status} />}
+          </span>;
+          return <li key={step.id}>
+            <Mark status={step.status} size={14} />
             <div>
-              <div className="brief-run-step-title">
-                <strong>{step.title}</strong>
-                <Status status={step.status} />
-              </div>
-              <p>{step.description}</p>
-              {step.fields.length > 0 && (
+              {/* The name opens what went in and out of the step. */}
+              {readable ? (
                 <details>
-                  <summary>Step details</summary>
+                  <summary>{name}<ChevronDown size={14} aria-hidden="true" /></summary>
                   <dl>
-                    {step.fields.map((field, i) => (
+                    {fields.map((field, i) => (
                       <React.Fragment key={i}>
                         <dt>{field.label}</dt>
                         <dd>
@@ -429,10 +417,11 @@ function RunDocument({ run }: { run: RunDetail }) {
                     ))}
                   </dl>
                 </details>
-              )}
+              ) : name}
+              {step.description && !STOCK.has(step.description) && <p>{step.description}</p>}
             </div>
-          </li>
-        ))}
+          </li>;
+        })}
       </ol>
       {run.steps.length === 0 && (
         <p className="brief-runs-muted">No step results to show.</p>
@@ -484,6 +473,8 @@ function RunDocument({ run }: { run: RunDetail }) {
           </dl>
         </section>
       )}
+      <details className="brief-run-more">
+      <summary>Technical details</summary>
       <dl className="brief-run-metadata">
         <dt>Trigger</dt>
         <dd>{run.trigger ?? "Unknown"}</dd>
@@ -494,6 +485,8 @@ function RunDocument({ run }: { run: RunDetail }) {
         <dt>Version</dt>
         <dd>{run.versionId}</dd>
       </dl>
+      {run.inspection.status === "partial" && <p>{run.inspection.note || "Some details are unavailable."}</p>}
+      </details>
     </div>
   );
 }

@@ -8,3 +8,9 @@ export function pebbleGeometry(width: number, height: number) {
   return { single, inset, panelWidth, panelHeight: Math.max(0, height - inset * 2),
     reservedWidth: single ? 0 : panelWidth + inset };
 }
+/** A chat that stands beside a page: a column when both fit, otherwise the lower half of the window. */
+export const DOCK_BESIDE_MIN = 860;
+export function dockGeometry(width: number, height: number) {
+  const beside = width >= DOCK_BESIDE_MIN, panelWidth = beside ? Math.min(420, Math.max(340, Math.round(width * .33))) : width;
+  return { single: false, inset: 0, panelWidth, panelHeight: beside ? height : Math.round(height * .5), reservedWidth: beside ? panelWidth : 0 };
+}

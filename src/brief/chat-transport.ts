@@ -29,8 +29,8 @@ export interface ScopedChatInput extends BriefTurnRef {
   history: LLMMessage[];
   contextKey: string;
   signal: AbortSignal;
-  /** Whose chat this is, when it belongs to a named agent (./agents.ts). Added by the runner's owner, never by a client. */
-  agentNote?: string;
+  /** Which workflow this chat sits beside, if any (./workflow-chats.ts). Added by the runner's owner, never by a client. */
+  workflowNote?: string;
 }
 export interface ScopedChatRunner {
   ready(): boolean;
@@ -283,7 +283,7 @@ export class BriefChatTransport implements BriefProvider {
     const identity = { conversationId: turn.conversationId, turnId: turn.turnId, requestId: turn.requestId };
     const projector = progressEnabled ? new BriefProgressProjector(ref => {
       // Only canonical records in this authenticated vault may become links.
-      const table = { goal: 'goals', fact: 'facts', run: 'flow_run' }[ref.kind];
+      const table = { goal: 'goals', fact: 'facts', run: 'flow_run', workflow: 'flow' }[ref.kind];
       return this.deps.db.query(`SELECT id FROM ${table} WHERE id = ?`).get(ref.id) ? { ...ref, revision: null } : null;
     }) : null;
     const observe = projector ? (event: ExecutionActivity) => {

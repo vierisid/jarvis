@@ -111,13 +111,13 @@ export const STATUS: Record<
   RunStatus | "not_run",
   { label: string; tone: string }
 > = {
-  queued: { label: "Queued", tone: "neutral" },
+  queued: { label: "Waiting to start", tone: "neutral" },
   running: { label: "Running", tone: "running" },
   paused: { label: "Paused", tone: "attention" },
   failed: { label: "Failed", tone: "error" },
   cancelled: { label: "Cancelled", tone: "neutral" },
   uncertain: { label: "Uncertain", tone: "attention" },
-  succeeded: { label: "Succeeded", tone: "success" },
+  succeeded: { label: "Done", tone: "success" },
   not_run: { label: "Not run", tone: "neutral" },
 };
 const string = (v: unknown): v is string =>

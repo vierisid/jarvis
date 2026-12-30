@@ -124,7 +124,7 @@ test("plan, usage, payment and history use provided data and every action hands 
     expect(opened.at(-1)).toBe(url);
   }
   expect(opened).toHaveLength(6);
-  await click("Refresh billing");
+  await click("Refresh");
   expect(reads).toBe(1);
   expect(host.textContent).not.toContain("520,000");
 });
@@ -302,7 +302,7 @@ test("live room shares the canonical billing store, reads only GET and refreshes
   expect(host.textContent).not.toContain("Allow pop-ups");
   expect(external).toEqual([BILLING_LINKS.cancel, BILLING_LINKS.cancel]);
   failure = true;
-  await click("Refresh billing");
+  await click("Refresh");
   expect(host.textContent).toContain("Shared stale bill");
   expect(host.textContent).toContain("Showing the last available details");
   expect(host.textContent).toContain("€85.00");

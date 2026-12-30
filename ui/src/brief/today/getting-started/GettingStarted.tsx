@@ -13,7 +13,7 @@ const steps: Record<GettingStartedId, { title: string; detail: string; room: Bri
   authority: { title: 'Choose your default authority level', detail: 'Decide how much Pillow can do. Keeping it low is a valid choice.', room: 'authority' },
   'governed-actions': { title: 'Choose which actions need approval', detail: 'Review Governed actions, including messages, files and purchases.', room: 'authority' },
   connections: { title: 'Check your connected workspace', detail: 'Review your device and connect only the services you need.', room: 'connected-workspace' },
-  profile: { title: 'Make your profile yours', detail: 'Review the interview notes and add any missing preferences.', room: 'profile' },
+  profile: { title: 'Set your name', detail: 'Tell Pillow what to call you.', room: 'profile' },
   memory: { title: 'Explore what Pillow remembers', detail: 'Review saved context. Correct or forget anything that is wrong.', room: 'memory' },
   workflow: { title: 'Review your first workflow', detail: 'Check its steps and connections, or create one if you skipped it.', room: 'all-workflows' },
   approvals: { title: 'Find where decisions wait for you', detail: 'Open Inbox to see where you review and approve work.', room: 'needs-you' },

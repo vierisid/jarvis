@@ -156,6 +156,8 @@ interface WorkflowEditorProps {
   initialSelectedNodeId?: string | null;
   readOnly?: boolean;
   renderHeader?: (controls: WorkflowEditorControls) => React.ReactNode;
+  /** Shown in place of the canvas, which stays ready behind it. Null shows the canvas. */
+  renderInstead?: (controls: WorkflowEditorControls) => React.ReactNode;
   onDirtyChange?: (dirty: boolean) => void;
   flowId: string;
   onClose: () => void;
@@ -197,7 +199,7 @@ interface StepNodeData extends Record<string, unknown> {
   titles?: StepTitles;
 }
 
-export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeader, onDirtyChange, reviewFirstStep = false, initialSelectedNodeId, readOnly = false }: WorkflowEditorProps): React.ReactElement {
+export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeader, renderInstead, onDirtyChange, reviewFirstStep = false, initialSelectedNodeId, readOnly = false }: WorkflowEditorProps): React.ReactElement {
   const fetch = useWorkflowRequest();
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLElement>(null);
@@ -886,10 +888,30 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
     return last?.name ?? null;
   };
 
+  const controls: WorkflowEditorControls = { editor, selectSetupStep: name => { setSelectedStepName(name); setPopoverAnchor({ x: 0, y: 0 }); closeRunDetail(); }, saving:workspaceSaving, save: async () => { if(saveLock.current)return; saveLock.current=true;setWorkspaceSaving(true);try {await onSave();} finally {saveLock.current=false;setWorkspaceSaving(false);} }, discard: onDiscard, message: actionMessage };
+  const instead = renderInstead?.(controls);
+  // Each time the graph comes into view it starts where it can be read: whole and centred when that leaves the cards
+  // readable, and otherwise from its first step.
+  const inView = workspace && !instead && nodes.length > 0;
+  useEffect(() => {
+    if (!inView) return;
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
+      const instance = rfInstanceRef.current, canvas = canvasRef.current, shown = instance?.getNodes() ?? [];
+      if (!instance || !canvas?.clientWidth || !canvas.clientHeight || !shown.length || selectedNameRef.current) return;
+      const left = Math.min(...shown.map(node => node.position.x)), right = Math.max(...shown.map(node => node.position.x + (node.measured?.width ?? 300)));
+      const top = Math.min(...shown.map(node => node.position.y)), bottom = Math.max(...shown.map(node => node.position.y + (node.measured?.height ?? 140)));
+      const wide = canvas.clientWidth - 64, high = canvas.clientHeight - 160;
+      const zoom = Math.max(0.7, Math.min(1, wide / (right - left), high / (bottom - top)));
+      const x = (right - left) * zoom <= wide ? (canvas.clientWidth - (right - left) * zoom) / 2 - left * zoom : 32 - left * zoom;
+      const y = (bottom - top) * zoom <= high ? (canvas.clientHeight - 48 - (bottom - top) * zoom) / 2 - top * zoom : 32 - top * zoom;
+      void instance.setViewport({ x, y, zoom }, { duration: 0 });
+    }); });
+    return () => cancelAnimationFrame(frame);
+  }, [inView]);
   return (
     <CurrentFlowIdContext.Provider value={flowId}>
     <div ref={rootRef} className={`wf-editor${workspace ? " wf-editor--workspace" : ""}`} role={workspace ? "region" : "dialog"} aria-modal={workspace ? undefined : true} aria-label={workspace ? "Workflow editor" : undefined} aria-labelledby={workspace ? undefined : "wf-editor-title"}>
-      {renderHeader ? renderHeader({ editor, selectSetupStep: name => { setSelectedStepName(name); setPopoverAnchor({ x: 0, y: 0 }); closeRunDetail(); }, saving:workspaceSaving, save: async () => { if(saveLock.current)return; saveLock.current=true;setWorkspaceSaving(true);try {await onSave();} finally {saveLock.current=false;setWorkspaceSaving(false);} }, discard: onDiscard, message: actionMessage }) : (
+      {renderHeader ? renderHeader(controls) : (
       <header className="wf-editor__header">
         <div className="wf-editor__title">
           {editor.version ? (
@@ -1015,7 +1037,8 @@ export function WorkflowEditor({ flowId, onClose, workspace = false, renderHeade
         />
       ) : null}
 
-      <div className="wf-editor__body" inert={workspace && workspaceSaving} aria-busy={workspace && workspaceSaving || undefined}>
+      {instead ? <div className="wf-editor__instead">{instead}</div> : null}
+      <div className="wf-editor__body" data-behind={instead ? true : undefined} inert={!!instead || (workspace && workspaceSaving)} aria-busy={workspace && workspaceSaving || undefined}>
       <section ref={canvasRef} className="wf-editor__canvas" aria-label="Workflow graph" onKeyDownCapture={event => {
         if (!(event.target instanceof HTMLElement) || !event.target.matches(".react-flow__node")) return;
         if (event.key === "Escape") { if (!workspace) return; event.preventDefault(); event.stopPropagation(); closePopover(); return; }

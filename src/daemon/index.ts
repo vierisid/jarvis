@@ -151,7 +151,7 @@ import { initNotchDemoGate } from "../notch/demo-gate.ts";
 import { initScriptedModelGate } from "../llm/scripted.ts";
 import { notchTurnNote } from "./notch-asks.ts";
 import { notchAgentRung, notchAgentWorkflows } from "./notch-agents.ts";
-import { BriefAgents } from "../brief/agents.ts";
+import { WorkflowChats } from "../brief/workflow-chats.ts";
 import { TurnMemories } from "../brief/turn-memories.ts";
 import { createNotch, notchApiRoutes, notchIsUp, notchRefreshWhere, notchShowing, notchSuggestionsNow, notchTurnsReady, setNotchAttachments, setNotchFinishSetup, setNotchSetWatching, startNotch, stopNotchFirst } from "./notch-wiring.ts";
 import { PeerSetup } from "../peers/setup.ts";
@@ -1918,7 +1918,7 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
       process.env.JARVIS_BRIEF_RECOMMENDATIONS === '1' ? nextActionPlanner() : null);
     const briefConversations = new BriefConversationProvider();
     const namedAgentWorkflows = notchAgentWorkflows({ db: getDb(), workflowDeps: () => notchWorkflowDeps });
-    const briefAgents = new BriefAgents({ db: getDb(), conversations: briefConversations.repository,
+    const workflowChats = new WorkflowChats({ db: getDb(), conversations: briefConversations.repository,
       look: namedAgentWorkflows.look, runs: namedAgentWorkflows.runs });
     const briefTurnMemories = new TurnMemories(getDb(), briefConversations.repository, briefMemoryStream);
     const briefChatTransport = new BriefChatTransport({
@@ -1927,11 +1927,11 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
         ready: () => agentService.status() === 'running' && !activeTurns.isDraining,
         // A turn started on the notch is told so, in the per-turn part of
         // the prompt (notchTurnNote). Every other turn gets nothing, as before.
-        // A turn in a named agent's own chat is told whose chat it is.
+        // A turn in a workflow's own chat is told which workflow is open beside it.
         stream: input => {
-          const agentNote = briefAgents.note(input.conversationId);
-          return agentService.streamMessage(input.text, 'websocket', [notchTurnNote(), agentNote].filter(Boolean).join('\n\n') || undefined,
-            null, input.contextKey, agentNote ? { ...input, agentNote } : input);
+          const workflowNote = workflowChats.note(input.conversationId);
+          return agentService.streamMessage(input.text, 'websocket', [notchTurnNote(), workflowNote].filter(Boolean).join('\n\n') || undefined,
+            null, input.contextKey, workflowNote ? { ...input, workflowNote } : input);
         },
       },
       send: (client, message) => wsService.getServer().sendToClient(client, message),
@@ -2039,7 +2039,7 @@ export async function startDaemon(userConfig?: Partial<DaemonConfig>): Promise<v
       briefDecisionDocuments,
       briefRecommendations,
       briefConversations,
-      briefAgents,
+      workflowChats,
       briefTurnMemories,
       briefAttachments,
       briefWorkflowComposition,

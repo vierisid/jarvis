@@ -101,6 +101,15 @@ function escapeHtml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/** What the owner sees after signing in at a connector's service: the result, and a window that closes itself when it worked. */
+function signInPage(ok: boolean, message: string): string {
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pillow</title>
+<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;font:500 17px/1.45 'Familjen Grotesk',system-ui,sans-serif;background:light-dark(#fff,#141414);color:light-dark(#141414,#f5f5f6)}
+.face{display:flex;gap:9px;align-items:center;justify-content:center;width:64px;height:64px;border-radius:20px;background:#0b0d10}.face i{width:7px;height:${ok ? 16 : 9}px;border-radius:4px;background:#eef1f4}p{margin:0;max-width:44ch;text-wrap:balance}small{color:light-dark(#6b6b70,#979797);font-weight:400;font-size:14px}</style>
+<div class="face" aria-hidden="true"><i></i><i></i></div><p>${escapeHtml(message)}</p><small>${ok ? 'You can close this tab.' : 'Go back to Pillow to try again.'}</small>
+<script>try{new BroadcastChannel('pillow-connector').postMessage(${ok ? "'connected'" : "'failed'"})}catch{}${ok ? 'setTimeout(function(){window.close()},1200)' : ''}</script>`;
+}
+
 /** Sanitize a single path segment — strip directory separators and dot-dot sequences */
 function sanitizePathSegment(segment: string): string {
   return path.basename(segment.replace(/\.\./g, ''));
@@ -171,7 +180,7 @@ export type ApiContext = {
   /** Optional for old callers; F-01 defaults to no installed or enabled features. */
   briefCapabilities?: BriefCapabilities;
   briefConversations?: BriefConversationProvider;
-  briefAgents?: import('../brief/agents').BriefAgents;
+  workflowChats?: import('../brief/workflow-chats').WorkflowChats;
   briefTurnMemories?: import('../brief/turn-memories').TurnMemories;
   briefAttachments?: import('../brief/attachments').BriefAttachmentProvider;
   briefOpportunityActivation?: import('../brief/opportunity-activation').OpportunityActivation;
@@ -543,7 +552,7 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
 
   return {
     ...createOpportunityRoutes(json),
-    ...createBriefRoutes(ctx.briefCapabilities ?? createBriefCapabilities(), json, ctx.briefConversations, ctx.briefAttachments, ctx.briefWorkflowComposition, ctx.briefPreparedOpportunities, ctx.briefOpportunityActivation, ctx.briefDecisions, ctx.briefRecommendations, ctx.briefDecisionDocuments, ctx.briefGoalMeasurements, ctx.briefOutcomes, ctx.briefMemoryStream, ctx.briefMemoryUsage, ctx.briefMemoryForget, ctx.briefWorkflowRemoval, ctx.briefWorkflowContext, ctx.briefConnections, ctx.briefProfileSettings, { generation, workspaceId: ctx.workspaceId ?? generation, installMode: () => isHostedInstall(ctx.config) ? 'hosted' : 'self', dashboard: () => hostedDashboardDefault(ctx.config) }, ctx.briefAgents, ctx.briefTurnMemories),
+    ...createBriefRoutes(ctx.briefCapabilities ?? createBriefCapabilities(), json, ctx.briefConversations, ctx.briefAttachments, ctx.briefWorkflowComposition, ctx.briefPreparedOpportunities, ctx.briefOpportunityActivation, ctx.briefDecisions, ctx.briefRecommendations, ctx.briefDecisionDocuments, ctx.briefGoalMeasurements, ctx.briefOutcomes, ctx.briefMemoryStream, ctx.briefMemoryUsage, ctx.briefMemoryForget, ctx.briefWorkflowRemoval, ctx.briefWorkflowContext, ctx.briefConnections, ctx.briefProfileSettings, { generation, workspaceId: ctx.workspaceId ?? generation, installMode: () => isHostedInstall(ctx.config) ? 'hosted' : 'self', dashboard: () => hostedDashboardDefault(ctx.config) }, ctx.workflowChats, ctx.briefTurnMemories),
     // --- Health ---
     '/api/health': {
       GET: () => json(ctx.healthMonitor.getHealth()),
@@ -2908,6 +2917,19 @@ export function createApiRoutes(ctx: ApiContext): Record<string, unknown> {
     '/api/connectors': {
       GET: () => json(connectors.read()),
       POST: async (req: Request) => { const answer = await connectors.save(null, await readJson(req)); return json(answer.body, answer.status); },
+    },
+    // Signing in happens on the service's own page, so the answer is that page's address, or the connector where no sign-in was needed.
+    '/api/connectors/sign-in': {
+      POST: async (req: Request) => {
+        const answer = await connectors.signIn(await readJson(req), externalUrl(resolveExternalOrigin(ctx.config), '/api/auth/connector/callback'));
+        return json(answer.body, answer.status);
+      },
+    },
+    '/api/auth/connector/callback': {
+      GET: async (req: Request) => {
+        const { ok, message } = await connectors.returned(getSearchParams(req));
+        return new Response(signInPage(ok, message), { status: ok ? 200 : 400, headers: { ...CORS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+      },
     },
     '/api/connectors/test': {
       POST: async (req: Request) => { const answer = await connectors.test(await readJson(req)); return json(answer.body, answer.status); },

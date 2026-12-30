@@ -223,13 +223,13 @@ function ConnectedMemory({ binding }: { binding: MemoryBinding }) {
         </div>
       </form>
       <div className="brief-memory-results-line">
-        <span role="status" aria-live="polite" aria-atomic="true">
+        <span className={changed ? undefined : "brief-sr-only"} role="status" aria-live="polite" aria-atomic="true">
           {page &&
             `${
               page.count.matched === page.count.total
                 ? page.count.total.toLocaleString()
                 : `${page.count.matched.toLocaleString()} of ${page.count.total.toLocaleString()}`
-            } ${page.count.total === 1 ? "memory" : "memories"}, newest first`}
+            } ${page.count.total === 1 ? "memory" : "memories"}`}
         </span>
         {changed && (
           <button

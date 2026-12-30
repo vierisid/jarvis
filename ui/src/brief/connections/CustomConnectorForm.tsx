@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { BriefButton, BriefIconButton, BriefInput, BriefSegments } from "../components/controls";
+import { useSignIn } from "./useSignIn";
 import type { CustomConnector, CustomConnectorInput, CustomConnectorsPort, CustomRefusal } from "./custom";
 
 type Row = { id: number; key: string; value: string; saved: boolean };
@@ -28,6 +29,7 @@ export function CustomConnectorForm({ port, connector, localPrograms, onSaved, o
   const [busy, setBusy] = useState<"test" | "save" | "remove" | null>(null);
   const [result, setResult] = useState<Result>(null);
   const [confirming, setConfirming] = useState(false);
+  const signIn = useSignIn(port, onSaved), [mayAsk, setMayAsk] = useState(false);
   const form = useRef<HTMLFormElement>(null), wantsKey = useRef(false);
   useEffect(() => {
     if (!wantsKey.current) return;
@@ -35,7 +37,7 @@ export function CustomConnectorForm({ port, connector, localPrograms, onSaved, o
     form.current?.querySelector<HTMLInputElement>('[data-rows="header"] input[type="password"]')?.focus();
   });
 
-  const changed = <T,>(set: (value: T) => void) => (value: T) => { set(value); setResult(null); };
+  const changed = <T,>(set: (value: T) => void) => (value: T) => { set(value); setResult(null); setMayAsk(false); };
   const pairs = (rows: Row[]) => rows.filter((row) => row.key.trim() || row.value)
     .map((row) => row.value ? { key: row.key, value: row.value } : { key: row.key });
   const input = (): CustomConnectorInput => transport === "http"
@@ -45,9 +47,19 @@ export function CustomConnectorForm({ port, connector, localPrograms, onSaved, o
   const refuse = (answer: CustomRefusal) => {
     setResult({ tone: "bad", text: answer.message });
     if (answer.kind !== "refused" || transport !== "http") return;
+    // Without a key so far, most services let a person sign in instead.
+    if (!pairs(headers).length && !mayAsk) { setMayAsk(true); setResult({ tone: "bad", text: `${name.trim() || "This server"} wants to know who you are.` }); return; }
+    wantKey();
+  };
+  const wantKey = () => {
     // The server wants a key: put the person where it goes.
     if (!headers.length) setHeaders([emptyRow("Authorization")]);
     wantsKey.current = true;
+  };
+  const signInThere = async () => {
+    setResult(null);
+    const refusal = await signIn.start(connector ? { id: connector.id } : { name, url });
+    if (refusal?.kind === "refused") wantKey();
   };
   const run = async (kind: "test" | "save" | "remove", work: () => Promise<void>) => {
     if (busy) return;
@@ -101,7 +113,6 @@ export function CustomConnectorForm({ port, connector, localPrograms, onSaved, o
   const ready = !!name.trim() && !!(transport === "http" ? url : command).trim();
   return <form ref={form} className="brief-custom" onSubmit={(event) => { event.preventDefault(); if (ready) void save(); }}>
     <div className="brief-custom-head">
-      <h2>Details</h2>
       {localPrograms && <BriefSegments label="How Pillow reaches it" value={transport}
         options={[{ value: "http", label: "Server URL" }, { value: "stdio", label: "Local program" }]}
         onValueChange={(value) => changed(setTransport)(value as "http" | "stdio")} />}
@@ -125,6 +136,12 @@ export function CustomConnectorForm({ port, connector, localPrograms, onSaved, o
       <BriefButton variant="secondary" size="sm" disabled={!ready || (!!busy && busy !== "test")} state={busy === "test" ? "pending" : "idle"} onClick={() => void test()}>Test connection</BriefButton>
       <BriefButton type="submit" variant="primary" size="sm" disabled={!ready || (!!busy && busy !== "save")} state={busy === "save" ? "pending" : "idle"}>{connector ? "Save" : "Add connector"}</BriefButton>
     </div>
+    {(mayAsk || signIn.state.step !== "idle" || (connector?.transport === "http" && connector.signedIn === false)) && <div className="brief-custom-signin">
+      <p role="status">{signIn.state.step === "waiting" ? <>Finish signing in in the other tab. <a href={signIn.state.page} target="_blank" rel="noopener noreferrer">Open it again</a></>
+        : signIn.state.step === "failed" ? signIn.state.message : "Sign in on its own page, or add a key as a header above."}</p>
+      {signIn.state.step === "waiting" ? <BriefButton variant="secondary" size="sm" onClick={signIn.cancel}>Cancel</BriefButton>
+        : <BriefButton variant="primary" size="sm" disabled={!ready} state={signIn.state.step === "opening" ? "pending" : "idle"} onClick={() => void signInThere()}>Sign in</BriefButton>}
+    </div>}
     {connector && <>
       <div className="brief-custom-head"><h2>Tools</h2></div>
       <ul className="brief-list">{connector.tools.map((tool) => <li className="brief-row" key={tool.name}>

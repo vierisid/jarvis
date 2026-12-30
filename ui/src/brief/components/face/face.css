@@ -1,0 +1,16 @@
+/* Pillow's face. The notch's black, lifted in the dark theme so it still stands out from the page. */
+.brief-root .brief-face { display: inline-grid; place-items: center; flex: none; --look-x: 0; --look-y: 0; }
+.brief-root .brief-face svg { display: block; overflow: visible; }
+.brief-root .brief-face-body { fill: var(--brief-face); }
+.brief-root .brief-face-eyes { fill: var(--brief-face-eyes); stroke: none; translate: calc(var(--look-x) * 1px) calc(var(--look-y) * 1px); transition: translate 140ms cubic-bezier(.2,.7,.2,1); }
+.brief-root .brief-face-eyes path { fill: none; stroke: var(--brief-face-eyes); stroke-width: 7; stroke-linecap: round; }
+.brief-root .brief-face-eyes rect { transform-box: fill-box; transform-origin: center; animation: brief-face-blink 5.2s linear infinite; }
+.brief-root .brief-face[data-mood="rest"] .brief-face-eyes rect { animation: none; transform: scaleY(.3); }
+.brief-root .brief-face[data-mood="think"] .brief-face-eyes { animation: brief-face-search 1.9s ease-in-out infinite; }
+.brief-root .brief-face[data-mood="think"] .brief-face-eyes rect { animation: brief-face-count .6s ease-in-out infinite alternate; }
+.brief-root .brief-face[data-mood="think"] .brief-face-eyes rect + rect { animation-delay: .3s; }
+.brief-root .brief-face[data-still] :is(.brief-face-eyes, .brief-face-eyes rect) { animation: none; transition: none; }
+@keyframes brief-face-blink { 0%, 95.5%, 100% { transform: scaleY(1); } 97.6% { transform: scaleY(.1); } }
+@keyframes brief-face-count { from { transform: scaleY(.45); } to { transform: scaleY(1); } }
+@keyframes brief-face-search { 0%, 100% { transform: translate(-8px, 0); } 30% { transform: translate(8px, -4px); } 55% { transform: translate(0, -7px); } 80% { transform: translate(7px, 4px); } }
+@media (prefers-reduced-motion: reduce) { .brief-root .brief-face :is(.brief-face-eyes, .brief-face-eyes rect) { animation: none !important; transition: none; } }

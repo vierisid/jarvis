@@ -1,15 +1,12 @@
 import { SpeechProviderRowsView } from "./GeneralExtras";
 import type { STTProvider } from "../../../v2/rooms/settings/useSettingsData";
 import React, { useState } from "react";
-import { Languages, Power, RotateCw } from "lucide-react";
 import { BriefSelect } from "../../components/controls";
 import { useSettingsData } from "../../../v2/rooms/settings/useSettingsData";
 
 type Result = { ok: boolean; message: string };
 /** What the two groups read and do. The live page fills it from the settings the old dashboard already used. */
 export interface AppSettingsData {
-  /** Whether Pillow is set to start with the computer. Null when that cannot be read. */
-  startsAtLogin: boolean | null;
   canRestart: boolean;
   restart(): Promise<Result>;
   /** The language speech is written down in; "" lets Pillow detect it. Null when there is no choice to make. */
@@ -41,19 +38,10 @@ export function AppSettingsView({ data, voice }: { data: AppSettingsData; voice?
     }
   };
   return <>
-    {(data.startsAtLogin !== null || data.canRestart) && <section className="brief-group" aria-labelledby="settings-startup-heading">
-      <h2 className="brief-group-label" id="settings-startup-heading">Startup</h2>
+    {data.canRestart && <section className="brief-group" aria-labelledby="settings-startup-heading">
+      <h2 className="brief-group-label" id="settings-startup-heading">Pillow on this computer</h2>
       <div className="brief-list">
-        {data.startsAtLogin !== null && <div className="brief-row">
-          <Power aria-hidden="true" />
-          <div className="brief-row-copy">
-            <h3 className="brief-row-title">Start with this computer</h3>
-            <p className="brief-row-sub">{data.startsAtLogin ? "Pillow starts when you sign in and keeps running." : "Pillow runs only while you have it open."}</p>
-          </div>
-          <span className="brief-settings-state">{data.startsAtLogin ? "On" : "Off"}</span>
-        </div>}
-        {data.canRestart && <div className="brief-row">
-          <RotateCw aria-hidden="true" />
+        <div className="brief-row">
           <div className="brief-row-copy">
             <h3 className="brief-row-title">Restart Pillow</h3>
             <p className="brief-row-sub">This page reconnects after a few seconds.</p>
@@ -64,7 +52,7 @@ export function AppSettingsView({ data, voice }: { data: AppSettingsData; voice?
                 <button type="button" className="brief-act" disabled={busy} onClick={() => void run("startup", data.restart, "Pillow is restarting.")}>Restart now</button>
               </span>
             : <button type="button" className="brief-act" disabled={busy} onClick={() => setConfirm(true)}>Restart</button>}
-        </div>}
+        </div>
       </div>
       <p className="brief-page-note brief-settings-action-status" role="status" aria-live="polite">{note?.where === "startup" ? note.text : ""}</p>
     </section>}
@@ -73,7 +61,6 @@ export function AppSettingsView({ data, voice }: { data: AppSettingsData; voice?
       <div className="brief-list">
         {voice}
         {data.language !== null && <div className="brief-row brief-settings-voice">
-          <Languages aria-hidden="true" />
           <div className="brief-row-copy">
             <h3 className="brief-row-title">Language you speak</h3>
             <p className="brief-row-sub">Detecting it works well. Pick one only if your words come out wrong.</p>
@@ -105,7 +92,6 @@ export function AppSettings() {
     save: (provider, extras) => provider === "usejarvis" ? data.resetVoiceProvider("stt") : data.setSTTProvider(provider as STTProvider, extras),
   }} /> : undefined;
   return <AppSettingsView voice={voice} data={{
-    startsAtLogin: data.autostart ? data.autostart.installed : null,
     canRestart: data.autostart?.restart_supported === true,
     restart: data.restartDaemon,
     // One provider picks the language itself, so there is nothing to choose with it.

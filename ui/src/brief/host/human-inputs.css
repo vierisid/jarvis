@@ -1,15 +1,15 @@
 /* A workflow asks the person for input or approval. A hairline box like every other page, rows of text, 28px buttons. */
 .brief-root .brief-human-inbox { display: grid; gap: 16px; margin: 16px 0; min-width: 0; }
-.brief-root .brief-human-card { box-sizing: border-box; width: 100%; max-width: 760px; padding: 12px 16px; color: var(--brief-ink); background: transparent; border: 1px solid var(--brief-page-line); border-radius: var(--brief-corner-box); overflow-wrap: anywhere; font: 400 var(--brief-text-body)/20px var(--brief-sans); }
-.brief-root .brief-human-card h2 { margin: 4px 0; font: 500 var(--brief-text-body)/20px var(--brief-sans); }
-.brief-root .brief-human-kind { font: 400 var(--brief-text-small)/18px var(--brief-sans); color: var(--brief-secondary); }
+.brief-root .brief-human-card { box-sizing: border-box; width: 100%; max-width: 760px; padding: 12px 16px; color: var(--brief-ink); background: transparent; border: 1px solid var(--brief-page-line); border-radius: var(--brief-corner-box); overflow-wrap: anywhere; font: 400 var(--brief-text-body)/22px var(--brief-sans); }
+.brief-root .brief-human-card h2 { margin: 4px 0; font: 500 var(--brief-text-body)/22px var(--brief-sans); }
+.brief-root .brief-human-kind { font: 400 var(--brief-text-small)/20px var(--brief-sans); color: var(--brief-secondary); }
 .brief-root .brief-human-card p { margin: 4px 0; }
-.brief-root .brief-human-card header p, .brief-root .brief-human-deadline { font: 400 var(--brief-text-small)/18px var(--brief-sans); color: var(--brief-secondary); }
+.brief-root .brief-human-card header p, .brief-root .brief-human-deadline { font: 400 var(--brief-text-small)/20px var(--brief-sans); color: var(--brief-secondary); }
 .brief-root .brief-human-prompt { white-space: pre-wrap; }
 .brief-root .brief-human-card fieldset { margin: 12px 0; padding: 0; border: 0; min-width: 0; }
 .brief-root .brief-human-field { display: grid; gap: 6px; margin-bottom: 12px; }
-.brief-root .brief-human-field label { font: 500 var(--brief-text-small)/18px var(--brief-sans); }
-.brief-root .brief-human-field :is(input,textarea,select) { box-sizing: border-box; width: 100%; min-height: 32px; padding: 6px 10px; background: var(--brief-page-field); color: var(--brief-ink); border: 1px solid var(--brief-page-line); border-radius: var(--brief-corner-control); font: 400 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .brief-human-field label { font: 500 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .brief-human-field :is(input,textarea,select) { box-sizing: border-box; width: 100%; min-height: 32px; padding: 6px 10px; background: var(--brief-page-field); color: var(--brief-ink); border: 1px solid var(--brief-page-line); border-radius: var(--brief-corner-control); font: 400 var(--brief-text-body)/22px var(--brief-sans); }
 .brief-root .brief-human-field textarea { resize: vertical; }
 .brief-root .brief-human-card :is(input,textarea,select,button,a):focus-visible { outline: 2px solid var(--brief-focus); outline-offset: 2px; }
 .brief-root .brief-human-field [aria-invalid="true"] { border-color: var(--brief-error-text); }
@@ -27,14 +27,14 @@
 .brief-root .brief-human-field [readonly] { background: transparent; }
 
 .brief-root .brief-human-receipt { margin: 12px 0; }
-.brief-root .brief-human-receipt h3 { font: 500 var(--brief-text-body)/20px var(--brief-sans); margin: 0 0 8px; }
+.brief-root .brief-human-receipt h3 { font: 500 var(--brief-text-body)/22px var(--brief-sans); margin: 0 0 8px; }
 .brief-root .brief-human-receipt dl { display: grid; gap: 8px; margin: 0; }
-.brief-root .brief-human-receipt dt { font: 400 var(--brief-text-small)/18px var(--brief-sans); color: var(--brief-secondary); }
+.brief-root .brief-human-receipt dt { font: 400 var(--brief-text-small)/20px var(--brief-sans); color: var(--brief-secondary); }
 .brief-root .brief-human-receipt dd { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .brief-root .brief-human-item { display: grid; gap: 8px; min-width: 0; }
-.brief-root .brief-human-summary { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; box-sizing: border-box; width: 100%; max-width: 760px; min-height: 52px; padding: 8px 16px; font: 400 var(--brief-text-body)/20px var(--brief-sans); color: var(--brief-ink); background: transparent; border: 1px solid var(--brief-page-line); border-radius: var(--brief-corner-box); cursor: pointer; overflow-wrap: anywhere; }
+.brief-root .brief-human-summary { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; box-sizing: border-box; width: 100%; max-width: 760px; min-height: 52px; padding: 8px 16px; font: 400 var(--brief-text-body)/22px var(--brief-sans); color: var(--brief-ink); background: transparent; border: 1px solid var(--brief-page-line); border-radius: var(--brief-corner-box); cursor: pointer; overflow-wrap: anywhere; }
 .brief-root .brief-human-summary strong { font-weight: 500; }
-.brief-root .brief-human-summary span { font: 400 var(--brief-text-small)/18px var(--brief-sans); color: var(--brief-secondary); }
+.brief-root .brief-human-summary span { font: 400 var(--brief-text-small)/20px var(--brief-sans); color: var(--brief-secondary); }
 .brief-root .brief-human-summary[aria-expanded="true"] { border-color: var(--brief-page-primary-edge); }
 .brief-root .brief-human-summary:focus-visible { outline: 2px solid var(--brief-focus); outline-offset: 2px; }
 .brief-root .brief-human-item > [hidden] { display: none; }

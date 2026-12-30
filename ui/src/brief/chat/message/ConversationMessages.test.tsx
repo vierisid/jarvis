@@ -75,6 +75,9 @@ test("stable activity order and turn identity survive interleaved response arriv
 test("history retry uses one existing owner without hiding retained messages",async()=>{
  let calls=0;binding.chat!.history={state:"error",cursor:"older"};binding.loadOlder=async()=>{calls++;throw Error("PRIVATE");};await render();await click(host.querySelector(".brief-history-button")!);expect(calls).toBe(1);expect(host.textContent).toContain("Earlier messages could not be loaded");expect(host.textContent).not.toContain("PRIVATE");expect(host.textContent).toContain("Agree the scope.");
 });
+test("older messages come by themselves once, and one that fails is not asked for again without a press",async()=>{
+ let calls=0;binding.chat!.history={state:"ready",cursor:"older"};binding.loadOlder=async()=>{calls++;};await render();expect(calls).toBe(1);await render();expect(calls).toBe(1);
+});
 test("semantic scroll anchor survives growth above it and only bottom readers follow",()=>{
  const el=document.createElement("div");el.innerHTML='<article data-thread-item="turn:t"><div class="brief-reply-prose"><p>First</p><p>Second</p></div></article>';
  Object.defineProperties(el,{clientHeight:{value:200},scrollHeight:{value:1000,configurable:true}});el.scrollTop=300;

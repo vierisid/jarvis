@@ -32,13 +32,13 @@
   z-index: 0;
   width: 100%;
   min-width: 0;
-  background: var(--brief-canvas);
+  background: var(--brief-workspace-bg);
 }
 /* The header row itself is in runs/header.css, shared with Runs and Context & rules. */
 .brief-root .brief-canvas-actions { display: flex; align-items: center; gap: 4px; }
 .brief-root .brief-canvas-feedback {
   color: var(--brief-tertiary);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
   overflow-wrap: anywhere;
 }
 /* A sentence sits beside the buttons while there is room, and under them when there is not. */
@@ -57,8 +57,8 @@
   overflow: hidden;
 }
 .brief-root .brief-workflow-canvas .wf-editor__canvas {
-  --wf-stage: color-mix(in srgb, var(--brief-recessed) 45%, var(--brief-canvas));
-  --wf-dot: color-mix(in srgb, var(--brief-ink) 16%, transparent);
+  --wf-stage: var(--brief-workspace-bg);
+  --wf-dot: color-mix(in srgb, var(--brief-ink) 13%, transparent);
   position: relative;
   min-width: 0;
   min-height: 240px;
@@ -111,31 +111,31 @@
 .brief-root .brief-workflow-canvas .wf-props__header { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; padding-right: 32px; }
 .brief-root .brief-workflow-canvas .wf-props__header > .wf-node-identity { grid-row: 1 / 3; margin: 0; }
 .brief-root .brief-workflow-canvas .wf-props__header > :not(.wf-node-identity) { grid-column: 2; }
-.brief-root .brief-workflow-canvas .wf-props__header :is(h3, input) { font: 500 var(--brief-text-body)/20px var(--brief-sans); letter-spacing: 0; }
+.brief-root .brief-workflow-canvas .wf-props__header :is(h3, input) { font: 500 var(--brief-text-body)/22px var(--brief-sans); letter-spacing: 0; }
 .brief-root .brief-workflow-canvas .wf-props__header p { margin: 0; color: var(--brief-tertiary); font-size: var(--brief-text-small); line-height: 16px; overflow-wrap: anywhere; }
 .brief-root .brief-workflow-canvas .wf-props .brief-tabs { margin-top: 12px; }
 .brief-root .brief-workflow-canvas .wf-props .brief-tabs__list button { flex: 1; }
-.brief-root .brief-workflow-canvas .wf-props :is(.wf-props__field-label, .wf-props__inputs h4) { color: var(--brief-secondary); font: 500 var(--brief-text-small)/18px var(--brief-sans); letter-spacing: 0; text-transform: none; }
+.brief-root .brief-workflow-canvas .wf-props :is(.wf-props__field-label, .wf-props__inputs h4) { color: var(--brief-secondary); font: 500 var(--brief-text-small)/20px var(--brief-sans); letter-spacing: 0; text-transform: none; }
 .brief-root .brief-workflow-canvas .wf-props :is(.wf-props__field-help, .wf-props__hint) { color: var(--brief-tertiary); font-size: var(--brief-text-small); line-height: 18px; }
 .brief-root .brief-workflow-canvas .wf-props__field :is(input[type="text"], input[type="password"], input[type="number"], textarea, select, [contenteditable]) { border: 0; border-radius: var(--brief-corner-control); background: var(--brief-page-field); color: var(--brief-ink); font-size: var(--brief-text-small); line-height: 20px; }
 .brief-root .brief-workflow-canvas .wf-props__divider { background: var(--brief-card-edge); }
 /* The chat button sits over the lower right corner: the last setting scrolls clear of it. */
 .brief-root .brief-workflow-canvas .wf-popover--inline .wf-popover__body { padding-bottom: 72px; }
-.brief-root .brief-workflow-canvas .wf-props__title { display: block; margin: 0; padding: 0; font: 500 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .brief-workflow-canvas .wf-props__title { display: block; margin: 0; padding: 0; font: 500 var(--brief-text-body)/22px var(--brief-sans); }
 /* Add a step: a search field over plain groups. */
 .brief-root .brief-workflow-canvas .wf-library--steps .wf-library__search input:focus-visible { outline: 0; }
-.brief-root .wf-library--steps { width: min(340px, calc(100vw - 24px)) !important; max-height: min(64vh, 460px); border: 0; border-radius: var(--brief-corner-box); background: var(--brief-menu); box-shadow: 0 0 0 1px var(--brief-menu-edge), 0 8px 24px var(--brief-menu-shadow); color: var(--brief-ink); font: 400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .wf-library--steps { width: min(340px, calc(100vw - 24px)) !important; max-height: min(64vh, 460px); border: 0; border-radius: var(--brief-corner-box); background: var(--brief-menu); box-shadow: 0 0 0 1px var(--brief-menu-edge), 0 8px 24px var(--brief-menu-shadow); color: var(--brief-ink); font: 400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .wf-library--steps .wf-library__search { flex: none; gap: 4px; padding: 6px 6px 6px 8px; border-bottom: 1px solid var(--brief-card-edge); background: none; }
-.brief-root .wf-library--steps .wf-library__search input { height: 28px; padding: 0 6px; border: 0; outline: 0; background: transparent; color: var(--brief-ink); font: 400 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .wf-library--steps .wf-library__search input { height: 28px; padding: 0 6px; border: 0; outline: 0; background: transparent; color: var(--brief-ink); font: 400 var(--brief-text-body)/22px var(--brief-sans); }
 .brief-root .wf-library--steps .wf-library__list { flex: 1; min-height: 0; padding: 4px; scrollbar-width: thin; }
-.brief-root .wf-choice__group { display: block; padding: 10px 8px 4px; color: var(--brief-tertiary); font: 400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .wf-choice__group { display: block; padding: 10px 8px 4px; color: var(--brief-tertiary); font: 400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .wf-library--steps li:first-child .wf-choice__group { padding-top: 4px; }
 .brief-root .wf-library--steps .wf-library__row { flex-direction: row; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: var(--brief-corner-control); color: var(--brief-ink); font-family: var(--brief-sans); }
 .brief-root .wf-library--steps .wf-library__row:is(.wf-library__row--active, :hover) { background: color-mix(in srgb, var(--brief-ink) 6%, transparent); }
 .brief-root .wf-choice__icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--brief-corner-control); background: color-mix(in srgb, var(--brief-ink) 6%, transparent); color: var(--brief-secondary); }
 .brief-root .wf-choice__copy { display: grid; min-width: 0; }
-.brief-root .wf-library--steps .wf-library__action { font: 500 var(--brief-text-small)/18px var(--brief-sans); }
-.brief-root .wf-library--steps .wf-library__row-desc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--brief-tertiary); font: 400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .wf-library--steps .wf-library__action { font: 500 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .wf-library--steps .wf-library__row-desc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--brief-tertiary); font: 400 var(--brief-text-small)/20px var(--brief-sans); }
 /* A step: its kind in small grey above, then a white card with grey blocks inside. */
 .brief-root .brief-workflow-canvas .wf-step {
   width: 300px;
@@ -147,7 +147,7 @@
   background: none;
   box-shadow: none;
   color: var(--brief-ink);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
 }
 .brief-root .brief-workflow-canvas .wf-step__kind {
   display: flex;
@@ -170,7 +170,7 @@
 .brief-root .brief-workflow-canvas .wf-step__loose + .wf-step__authority { margin-left: 0; }
 .brief-root .brief-workflow-canvas .wf-step__authority[data-ungated] { color: var(--brief-error-text); }
 .brief-root .brief-workflow-canvas .wf-step__card {
-  --wf-step-ring: color-mix(in srgb, var(--brief-ink) 8%, transparent);
+  --wf-step-ring: var(--brief-field-edge);
   position: relative;
   display: grid;
   gap: 8px;
@@ -227,7 +227,7 @@
 }
 .brief-root .brief-workflow-canvas .wf-step__code {
   overflow: hidden;
-  font: 400 var(--brief-text-small)/18px var(--brief-mono);
+  font: 400 var(--brief-text-small)/20px var(--brief-mono);
   text-overflow: ellipsis;
 }
 .brief-root .brief-workflow-canvas .wf-step__rows { display: grid; gap: 4px; }
@@ -338,7 +338,7 @@
   background: transparent;
   color: var(--brief-secondary);
   cursor: pointer;
-  font: 500 var(--brief-text-small)/18px var(--brief-sans);
+  font: 500 var(--brief-text-small)/20px var(--brief-sans);
   font-variant-numeric: tabular-nums;
 }
 .brief-root .brief-workflow-canvas .wf-bar__zoom:hover { background: color-mix(in srgb, var(--brief-ink) 6%, transparent); color: var(--brief-ink); }
@@ -509,3 +509,17 @@
 .brief-root .brief-canvas-setup li > span { color: var(--brief-secondary); }
 /* Why the main button is off: in its tooltip for the mouse, in its description for a screen reader. */
 .brief-root .brief-canvas-removed { flex: 1 0 100%; margin: 0; }
+/* The two rows at the end of the options: one opens another page, one folds the permissions open. */
+.brief-root .brief-workflow-more,
+.brief-root .brief-workflow-access > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: var(--brief-ink); cursor: pointer; list-style: none; text-align: left; font: 500 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .brief-workflow-options__panel > .brief-workflow-more { padding: 16px 0 0; border-top: 1px solid var(--brief-card-edge); }
+.brief-root .brief-workflow-access > summary::-webkit-details-marker { display: none; }
+.brief-root :is(.brief-workflow-more, .brief-workflow-access > summary) > svg { flex: none; color: var(--brief-tertiary); }
+.brief-root .brief-workflow-access[open] > summary > svg { transform: rotate(180deg); }
+.brief-root :is(.brief-workflow-more, .brief-workflow-access > summary):focus-visible { outline: 2px solid var(--brief-focus); outline-offset: 4px; border-radius: 4px; }
+.brief-root .brief-workflow-access .wf-detail__permissions { margin: 12px 0 0; padding: 0; border: 0; color: var(--brief-secondary); font: 400 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .brief-workflow-access .wf-detail__permissions > h4 { display: none; }
+.brief-root .brief-workflow-access .wf-detail__permission strong { color: var(--brief-ink); font-weight: 500; }
+.brief-root .brief-workflow-access .wf-detail__read-hosts { margin-top: 16px; }
+.brief-root .brief-workflow-access .wf-detail__host-add label { flex: 1 1 100%; }
+.brief-root .brief-workflow-access .wf-detail__host-add input { height: 36px; padding: 0 12px; border: 0; border-radius: var(--brief-corner-control); background: var(--brief-soft); color: var(--brief-ink); font: inherit; }

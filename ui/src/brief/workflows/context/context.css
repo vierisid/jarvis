@@ -85,7 +85,7 @@
 }
 .brief-root .brief-context-card .brief-group-label { padding: 0; }
 .brief-root .brief-context-card h3 {
-  font: 500 var(--brief-text-body)/20px var(--brief-sans);
+  font: 500 var(--brief-text-body)/22px var(--brief-sans);
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -102,7 +102,7 @@
 }
 .brief-root .brief-context-row p {
   color: var(--brief-secondary);
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
   max-width: 68ch;
   margin: 2px 0 0;
   white-space: pre-wrap;
@@ -128,7 +128,7 @@
   border: 0;
   background: transparent;
   padding: 4px 0;
-  font: 500 var(--brief-text-small)/18px var(--brief-sans);
+  font: 500 var(--brief-text-small)/20px var(--brief-sans);
   color: var(--brief-ink);
   cursor: pointer;
 }
@@ -163,7 +163,7 @@
 }
 .brief-root .brief-context-muted,
 .brief-root .brief-context-notice {
-  font: 400 var(--brief-text-small)/18px var(--brief-sans);
+  font: 400 var(--brief-text-small)/20px var(--brief-sans);
   color: var(--brief-secondary);
   margin: 0;
 }

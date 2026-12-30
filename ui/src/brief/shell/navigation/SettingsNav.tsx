@@ -1,27 +1,25 @@
 import React from "react";
-import { Activity, BookOpen, CreditCard, Settings, ShieldCheck, Sparkles, Target, UserRound, type LucideIcon } from "lucide-react";
-import type { BriefRoomId, BriefRoomRegistry, BriefShellPort } from "../../contracts";
+import { BookOpen, CreditCard, Settings, ShieldCheck, Sparkles } from "lucide-react";
+import type { BriefShellPort } from "../../contracts";
 import { PanelEdge, usePanelWidth } from "../../components/panel-edge/PanelEdge";
-import { parentRoom, SETTINGS_GROUPS, tabLabel } from "./model";
+import { parentRoom, sectionPages, SETTINGS_SECTIONS, type BriefNavigationData } from "./model";
 
-const WIDTH = { initial: 240, min: 180, max: 340 };
-const ICONS: Partial<Record<BriefRoomId, LucideIcon>> = { settings: Settings, ai: Sparkles, authority: ShieldCheck, memory: BookOpen, goals: Target, activity: Activity, profile: UserRound, billing: CreditCard };
+const WIDTH = { initial: 220, min: 180, max: 340 };
+const ICONS = [Settings, Sparkles, ShieldCheck, BookOpen, CreditCard];
 
-/** The second menu, inside the page: every settings page in one list, so each opens with one click. */
-export function SettingsNav({ shell, rooms, inert }: { shell: BriefShellPort; rooms: BriefRoomRegistry; inert: boolean }) {
-  const [width, setWidth] = usePanelWidth("settings", WIDTH);
+/** The second menu, inside the page: every part of Settings in one short list. */
+export function SettingsNav({ shell, hosting, inert }: { shell: BriefShellPort; hosting: BriefNavigationData["hosting"]; inert: boolean }) {
+  const [width, setWidth] = usePanelWidth("settings", WIDTH), room = shell.route.room, page = parentRoom(room) ?? room;
   return <aside className="brief-side-nav" style={{ width }} inert={inert}>
     <nav aria-label="Settings pages">
-      {SETTINGS_GROUPS.map(group => <div className="brief-side-nav-group" key={group.label ?? "first"} role={group.label ? "group" : undefined} aria-label={group.label}>
-        {group.label && <p className="brief-side-nav-label" aria-hidden="true">{group.label}</p>}
-        {group.pages.map(room => {
-          const Icon = ICONS[room] ?? Settings, open = room === shell.route.room, current = open || parentRoom(shell.route.room) === room;
-          return <button type="button" key={room} aria-current={current ? "page" : undefined}
-            onClick={() => { if (!open) shell.navigate({ room, selection: {} }); }}>
-            <Icon size={16} strokeWidth={1.65} aria-hidden="true" /><span>{tabLabel(room, rooms[room]?.title)}</span>
-          </button>;
-        })}
-      </div>)}
+      {SETTINGS_SECTIONS.map(({ label, pages, behind }, index) => {
+        if (!sectionPages(pages, hosting, room).length) return null;
+        const Icon = ICONS[index]!;
+        return <button type="button" key={label} aria-current={pages.includes(page) || behind?.includes(page) ? "page" : undefined}
+          onClick={() => { if (room !== pages[0]) shell.navigate({ room: pages[0]!, selection: {} }); }}>
+          <Icon size={18} strokeWidth={1.7} aria-hidden="true" /><span>{label}</span>
+        </button>;
+      })}
     </nav>
     <PanelEdge label="Settings menu width" side="right" width={width} {...WIDTH} onResize={setWidth} />
   </aside>;

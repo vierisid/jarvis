@@ -21,7 +21,7 @@
 .brief-root .brief-idea-steps { margin:0; padding:0 0 0 16px; list-style:decimal; }
 .brief-root .brief-idea-output { margin:0; padding:0 0 0 16px; list-style:disc; }
 .brief-root .brief-finished-footer { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; margin-top:16px; }
-.brief-root .brief-finished-feedback { flex:1 1 200px; min-width:0; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-finished-feedback { flex:1 1 200px; min-width:0; color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); overflow-wrap:anywhere; }
 .brief-root :is(.brief-opportunities,.brief-opportunities-embedded) .brief-act[aria-disabled="true"] { opacity:.5; cursor:default; }
 @media (max-width:699px) {
   .brief-root .brief-finished { padding-left:12px; }

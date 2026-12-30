@@ -1,27 +1,27 @@
 /* UI-04/05 control roles. Base materials remain owned by D-02. */
 .brief-root {
-  --brief-control-radius: 8px;
-  --brief-primary: var(--brief-ink); --brief-primary-ink: var(--brief-canvas); --brief-primary-hover: color-mix(in srgb, var(--brief-ink) 88%, var(--brief-canvas)); --brief-primary-pressed: color-mix(in srgb, var(--brief-ink) 78%, var(--brief-canvas));
+  --brief-control-radius: 99px;
+  --brief-primary: var(--brief-key); --brief-primary-ink: var(--brief-key-ink); --brief-primary-hover: var(--brief-key-over); --brief-primary-pressed: var(--brief-key-over);
   --brief-control-hover: #EFEFF1; --brief-control-pressed: #E3E3E6;
   --brief-control-disabled: #EFEFF1; --brief-control-dim: #77777C;
-  --brief-switch-off: #C4C4C9; --brief-switch-on: var(--brief-ink);
+  --brief-switch-off: #C4C4C9; --brief-switch-on: var(--brief-key);
   --brief-danger-tint: #FCEBEB; --brief-danger-ink: #B33238;
   --brief-danger-strong: #B33238; --brief-danger-pressed: #8D252A;
   --brief-control-duration: 160ms; --brief-control-ease: cubic-bezier(.2,.8,.2,1);
   --brief-layer-menu: 60; --brief-layer-tooltip: 70;
 }
 :root[data-theme="dark"] .brief-root, :root .brief-root[data-brief-theme="dark"] {
-  --brief-primary: var(--brief-ink); --brief-primary-ink: var(--brief-canvas); --brief-primary-hover: color-mix(in srgb, var(--brief-ink) 88%, var(--brief-canvas)); --brief-primary-pressed: color-mix(in srgb, var(--brief-ink) 78%, var(--brief-canvas));
+  --brief-primary: var(--brief-key); --brief-primary-ink: var(--brief-key-ink); --brief-primary-hover: var(--brief-key-over); --brief-primary-pressed: var(--brief-key-over);
   --brief-control-hover: #2A2A2A; --brief-control-pressed: #333335;
   --brief-control-disabled: #1C1C1C; --brief-control-dim: #858589;
-  --brief-switch-off: #3D3D40; --brief-switch-on: #8E8E93;
+  --brief-switch-off: #3D3D40; --brief-switch-on: var(--brief-key);
   --brief-danger-tint: #392426; --brief-danger-ink: #FF999E;
 }
 :root .brief-root[data-brief-theme="light"] {
-  --brief-primary: var(--brief-ink); --brief-primary-ink: var(--brief-canvas); --brief-primary-hover: color-mix(in srgb, var(--brief-ink) 88%, var(--brief-canvas)); --brief-primary-pressed: color-mix(in srgb, var(--brief-ink) 78%, var(--brief-canvas));
+  --brief-primary: var(--brief-key); --brief-primary-ink: var(--brief-key-ink); --brief-primary-hover: var(--brief-key-over); --brief-primary-pressed: var(--brief-key-over);
   --brief-control-hover: #EFEFF1; --brief-control-pressed: #E3E3E6;
   --brief-control-disabled: #EFEFF1; --brief-control-dim: #77777C;
-  --brief-switch-off: #C4C4C9; --brief-switch-on: var(--brief-ink);
+  --brief-switch-off: #C4C4C9; --brief-switch-on: var(--brief-key);
   --brief-danger-tint: #FCEBEB; --brief-danger-ink: #B33238;
 }
 .brief-root :is(.brief-button,.brief-icon-button,.brief-link,.brief-switch,.brief-tabs__list > button,.brief-segments,.brief-field *, .brief-menu__body) { box-sizing: border-box; }
@@ -37,16 +37,17 @@
 }
 .brief-root :is(.brief-button,.brief-icon-button,.brief-switch,.brief-tabs__list > button,.brief-menu__body button) { cursor: pointer; font-family: var(--brief-sans); }
 .brief-root .brief-button {
-  --control-height: 28px; --control-pad: 10px;
+  --control-height: 36px; --control-pad: 16px;
   display: inline-flex; justify-content: center; align-items: center; gap: 6px;
   min-block-size: var(--control-height); max-inline-size: 100%; padding: 5px var(--control-pad);
   border: 0; border-radius: var(--brief-control-radius);
-  font-size: calc(.8125rem * var(--brief-text-scale, 1)); font-weight: 500; line-height: calc(18px * var(--brief-text-scale, 1));
+  font-size: calc(var(--brief-text-body) * var(--brief-text-scale, 1)); font-weight: 600; line-height: calc(20px * var(--brief-text-scale, 1));
   background: transparent; color: var(--brief-ink); vertical-align: middle;
 }
-/* The one main button on a page is ink on canvas, like .brief-act in page.css. */
+/* The one main button on a page, like .brief-act in page.css. */
 .brief-root .brief-button--primary { background: var(--brief-primary); color: var(--brief-primary-ink); }
-.brief-root .brief-button--secondary { background: color-mix(in srgb, var(--brief-ink) 6%, transparent); }
+.brief-root .brief-button--secondary { box-shadow: inset 0 0 0 1.5px var(--brief-field-edge); }
+.brief-root .brief-button.brief-control--sm { --control-height: 32px; --control-pad: 13px; font-size: calc(var(--brief-text-small) * var(--brief-text-scale, 1)); }
 .brief-root .brief-button--danger { background: var(--brief-danger-strong); color: #FFFFFF; }
 .brief-root .brief-button__labels, .brief-root .brief-switch__value { display: inline-grid; min-width: 0; }
 .brief-root .brief-button__labels > *, .brief-root .brief-switch__value > * { grid-area: 1/1; overflow-wrap: anywhere; }
@@ -54,7 +55,7 @@
 .brief-root .brief-button__icon { display: grid; place-items: center; inline-size: 16px; block-size: 18px; flex: none; }
 .brief-root .brief-button[data-state="error"] { box-shadow: inset 0 0 0 1px var(--brief-danger-ink); }
 .brief-root .brief-icon-button {
-  display: inline-grid; place-items: center; inline-size: 28px; block-size: 28px; padding: 0; flex: none;
+  display: inline-grid; place-items: center; inline-size: 32px; block-size: 32px; padding: 0; flex: none;
   border: 0; border-radius: var(--brief-control-radius); background: transparent; color: var(--brief-secondary);
 }
 .brief-root .brief-icon-button > span { display: flex; }
@@ -85,9 +86,9 @@
 .brief-root .brief-field__label { color: var(--brief-secondary); font-size: calc(.75rem * var(--brief-text-scale, 1)); }
 .brief-root .brief-field__surface { position: relative; border-radius: var(--brief-control-radius); }
 .brief-root .brief-field__surface :is(input,textarea,select) {
-  width: 100%; min-width: 0; min-height: 32px; margin: 0; padding: 7px 32px 7px 10px;
-  background: var(--brief-card); color: var(--brief-ink); border: 0; border-radius: inherit;
-  font: 400 calc(.8125rem * var(--brief-text-scale, 1))/calc(18px * var(--brief-text-scale, 1)) var(--brief-sans); appearance: none; outline: none;
+  width: 100%; min-width: 0; min-height: 40px; margin: 0; padding: 9px 34px 9px 12px;
+  background: var(--brief-card); color: var(--brief-ink); border: 0; border-radius: var(--brief-corner-control);
+  font: 400 calc(var(--brief-text-body) * var(--brief-text-scale, 1))/calc(22px * var(--brief-text-scale, 1)) var(--brief-sans); appearance: none; outline: none;
   transition: none;
 }
 .brief-root .brief-field__surface textarea { min-height: 84px; resize: vertical; display: block; }
@@ -99,7 +100,7 @@
 @media (hover: hover) { .brief-root .brief-field__surface :is(input,textarea,select):not(:disabled):hover { background: var(--brief-soft); } }
 .brief-root .brief-field[data-invalid="true"] .brief-field__surface :is(input,textarea,select) { box-shadow: inset 0 0 0 1px var(--brief-danger-ink); }
 .brief-root .brief-field__surface :is(input,textarea,select):disabled { color: var(--brief-control-dim); background: var(--brief-control-disabled); cursor: not-allowed; }
-.brief-root .brief-field__leading, .brief-root .brief-field__chevron, .brief-root .brief-field__adornment { position: absolute; top: 8px; pointer-events: none; color: var(--brief-secondary); }
+.brief-root .brief-field__leading, .brief-root .brief-field__chevron, .brief-root .brief-field__adornment { position: absolute; top: 12px; pointer-events: none; color: var(--brief-secondary); }
 .brief-root .brief-field__leading { left: 10px; }
 .brief-root .brief-field__chevron { right: 10px; }
 .brief-root .brief-field__adornment { right: 10px; width: 16px; height: 16px; display: flex; color: var(--brief-danger-ink); }
@@ -111,11 +112,11 @@
 .brief-root .brief-field__feedback[data-error="true"] { color: var(--brief-danger-ink); }
 .brief-root .brief-field__feedback[data-saved="true"] { color: var(--brief-success-text); }
 .brief-root .brief-switch-row { display: inline-flex; align-items: center; gap: 10px; }
-.brief-root .brief-switch { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; border-radius: var(--brief-corner-control); flex: none; }
-.brief-root .brief-switch__track { display: block; position: relative; width: 28px; height: 16px; border-radius: var(--brief-corner-control); background: var(--brief-switch-off); }
-.brief-root .brief-switch__thumb { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 6px; background: #FFFFFF; transition: transform var(--brief-control-duration) var(--brief-control-ease); }
+.brief-root .brief-switch { display: grid; place-items: center; width: 38px; height: 28px; padding: 0; border: 0; background: transparent; border-radius: var(--brief-corner-control); flex: none; }
+.brief-root .brief-switch__track { display: block; position: relative; width: 36px; height: 22px; border-radius: 99px; transition: background-color var(--brief-control-duration) var(--brief-control-ease); background: var(--brief-switch-off); }
+.brief-root .brief-switch__thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; transition: transform var(--brief-control-duration) var(--brief-control-ease), background-color var(--brief-control-duration) var(--brief-control-ease); }
 .brief-root .brief-switch[aria-checked="true"] .brief-switch__track { background: var(--brief-switch-on); }
-.brief-root .brief-switch[aria-checked="true"] .brief-switch__thumb { transform: translateX(12px); }
+.brief-root .brief-switch[aria-checked="true"] .brief-switch__thumb { transform: translateX(14px); background: var(--brief-key-ink); }
 .brief-root .brief-switch:disabled { cursor: not-allowed; }
 .brief-root .brief-switch:disabled .brief-switch__track { background: var(--brief-control-disabled); box-shadow: inset 0 0 0 1px var(--brief-card-edge); }
 .brief-root .brief-switch:disabled .brief-switch__thumb { background: var(--brief-control-dim); }

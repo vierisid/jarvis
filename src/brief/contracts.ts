@@ -36,25 +36,8 @@ export interface BriefConversation {
   /** Closing only hides the tab. History and active work remain. */
   tab: { open: boolean; order: number };
   lastMessageAt: BriefTimestamp | null;
-  /** Set when this is the own conversation of one of the owner's named agents. Absent in a chat with Pillow itself. */
+  /** Whose chat this is: "pillow", or the id of the workflow it sits beside. Absent in chats from before that. */
   agentId?: string;
-}
-/** One of the owner's named agents (src/notch/agents.ts), as the dashboard shows it. */
-export interface BriefNamedAgent {
-  agentId: string;
-  name: string;
-  job: string;
-  /** The sentence it was made from, as it was read back. */
-  sentence: string;
-  trust: 'asks first' | 'tells you after' | 'acts alone';
-  status: 'on' | 'paused' | 'resting' | 'unavailable';
-  /** "Every Monday at 9:00". Null for an agent that waits for something to happen. */
-  schedule: string | null;
-  /** How its latest runs ended, newest first. */
-  runs: { end: 'ok' | 'bad' | 'open'; at: BriefTimestamp }[];
-  /** Null until the owner first opens its chat. */
-  conversationId: string | null;
-  lastMessage: { role: 'user' | 'assistant'; text: string; at: BriefTimestamp } | null;
 }
 export interface BriefTurnRef {
   conversationId: string;
@@ -128,7 +111,7 @@ export interface BriefDecision {
 }
 
 export interface BriefEvidenceRef {
-  kind: 'observation' | 'fact' | 'goal' | 'work_item' | 'run' | 'receipt' | 'source';
+  kind: 'observation' | 'fact' | 'goal' | 'work_item' | 'run' | 'workflow' | 'receipt' | 'source';
   id: string;
   revision: BriefRevision | null;
 }

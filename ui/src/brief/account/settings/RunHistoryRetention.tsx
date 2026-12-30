@@ -1,4 +1,3 @@
-import { History } from "lucide-react";
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { BriefSelect } from "../../components/controls";
 
@@ -84,7 +83,6 @@ export function RunHistoryRetention() {
       <h2 className="brief-group-label" id={`${id}-history`}>Run history</h2>
       <div className="brief-list">
       <div className="brief-row brief-settings-voice">
-        <History aria-hidden="true" />
         <div className="brief-row-copy">
           <h3 className="brief-row-title">Keep run history for</h3>
           <p className="brief-row-sub">

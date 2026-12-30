@@ -16,7 +16,7 @@
 .brief-root .brief-fan-item button:focus-visible { outline:2px solid var(--brief-focus); outline-offset:2px; }
 .brief-root .brief-fan-item button[aria-disabled="true"] { cursor:default; }
 .brief-root .brief-fan-item button[aria-disabled="true"] .brief-fan-circle { color:#A4ABB3; border-style:dashed; }
-.brief-root .brief-fan-reason { display:none; position:absolute; bottom:47px; left:3px; width:210px; max-width:calc(100vw - 32px); padding:8px 11px; border-radius:var(--brief-corner-control); border:1px solid var(--brief-field-edge); background:#141719; color:white; font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-fan-reason { display:none; position:absolute; bottom:47px; left:3px; width:210px; max-width:calc(100vw - 32px); padding:8px 11px; border-radius:var(--brief-corner-control); border:1px solid var(--brief-field-edge); background:#141719; color:white; font:400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-fan-item button:is(:hover,:focus-visible) .brief-fan-reason { display:block; }
 @media (prefers-reduced-motion:reduce) { .brief-root :is(.brief-fan-name,.brief-fan-toggle-surface) { transition:none; } }
 .brief-root .brief-fan-layer[data-reduced-motion="true"] .brief-fan-name { transition:none; }

@@ -1,16 +1,15 @@
 import React, { useState, useId, useLayoutEffect, useRef } from "react";
 import { BriefTooltip } from "../../components/controls";
 import type { BriefRoomRegistry, BriefShellPort } from "../../contracts";
-import { ChevronRight, Settings } from "lucide-react";
+import { ChevronRight, PanelRight, Settings } from "lucide-react";
 import { badgeLabel, breadcrumbs, canMountNavigation, connectionLabel, connectionWord, menuRoom, navigationData,
-  navigationRoute, NAV_LABELS, pageTabs, PRIMARY_NAV, tabLabel, UNKNOWN_NAVIGATION,
-  type BriefNavigationBinding, type BriefNavigationData, type NavRoom, AGENT_ROOM,
+  navigationRoute, NAV_LABELS, pageTabs, sectionPages, PRIMARY_NAV, tabLabel, UNKNOWN_NAVIGATION,
+  type BriefNavigationBinding, type BriefNavigationData, type NavRoom, AGENT_ROOM, PILLOW, chatOwner,
 } from "./model";
 import { PanelEdge, usePanelOpen, usePanelWidth } from "../../components/panel-edge/PanelEdge";
 import { BackForwardButtons } from "./BackForward";
-import { ConversationHeaderSlot, ConversationShell, ConversationTrailingSlot, PageActionsSlot, PageNameSlot } from "./header-slot";
+import { PageActionsSlot, PageNameSlot } from "./header-slot";
 import { RailIcon } from "./icons";
-import { ConnectionsNav } from "./ConnectionsNav";
 import { SettingsNav } from "./SettingsNav";
 import { ThemeMenu } from "./ThemeMenu";
 import "./navigation.css";
@@ -36,25 +35,25 @@ export function NavigationShell({ shell, rooms, binding, conversation, reducedMo
   const active = canMountNavigation(shell.mode, binding);
   const data = active && binding ? navigationData(binding.view) : UNKNOWN_NAVIGATION;
   const home = conversationHome && shell.route.room === AGENT_ROOM;
-  // Settings and Connections each have a second menu beside the page. Other grouped pages use tabs above it.
+  // An open workflow has its own chat beside it.
+  const docked = conversationHome && !home && chatOwner(shell.route) !== PILLOW;
+  const [beside, setBeside] = usePanelOpen("workflow-chat", true);
+  // Settings has a second menu beside the page. Two pages that share an entry of it show as tabs above the page.
   const settings = active && menuRoom(shell.route.room) === "settings";
-  const connections = active && menuRoom(shell.route.room) === "connected-workspace";
-  const sideNav = settings || connections;
-  const tabs = home || sideNav ? null : pageTabs(shell.route.room);
+  const grouped = home ? null : sectionPages(pageTabs(shell.route.room) ?? [], data.hosting, shell.route.room), tabs = grouped && grouped.length > 1 ? grouped : null;
   // A page on the menu carries the menu's name. Where pages share a row, the tab says which of them is open.
-  const row = menuRoom(shell.route.room), named = home ? AGENT_ROOM : tabs || sideNav || row === shell.route.room ? row : null;
+  const row = menuRoom(shell.route.room), named = home ? AGENT_ROOM : tabs || settings || row === shell.route.room ? row : null;
   const trail = breadcrumbs(shell.route, named ? NAV_LABELS[named] : rooms[shell.route.room]?.title ?? NAV_LABELS.today, data.objectTitle);
   // Inside Settings the side menu marks the place, so the bar names Settings alone.
   const crumbs = settings ? { ...trail, parent: null } : trail;
   const statusLabel = connectionLabel(data);
-  const [slot, setSlot] = useState<HTMLElement | null>(null), [trailingSlot, setTrailingSlot] = useState<HTMLElement | null>(null);
   const [nameSlot, setNameSlot] = useState<HTMLElement | null>(null);
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   // A new destination starts at its heading. Local selection, theme, chat and
   // sidebar changes keep their current offset; they are not room navigation.
   useLayoutEffect(() => {
     if (content.current) { content.current.scrollTop = 0; content.current.scrollLeft = 0; }
-  }, [shell.route.room, shell.route.selection.section]);
+  }, [shell.route.room]);
   // Keep the content's entire ancestor chain mounted as readiness changes.
   // Only navigation chrome is gated, so an outage cannot discard local edits.
   return <div className="brief-navigation" data-navigation-active={active} data-chat-open={shell.chatOpen}>
@@ -64,9 +63,8 @@ export function NavigationShell({ shell, rooms, binding, conversation, reducedMo
     {active && <Rail shell={shell} data={data} id={id} illustrative={illustrative} reduced={reducedMotion} />}
     <div className="brief-frame-body">
     {/* Beside the menu, over the page: back, forward and where you are, in the same place on every page. */}
-    {active && <header className="brief-frame-bar" data-home={home} data-settings={settings || undefined} data-side-nav={sideNav || undefined} inert={illustrative}>
+    {active && <header className="brief-frame-bar" data-settings={settings || undefined} inert={illustrative}>
       <div className="brief-strip"><BackForwardButtons /></div>
-      {home && <div className="brief-header-slot" ref={setSlot} />}
       <div className="brief-frame-name">
         <div className="brief-page-name-slot" ref={setNameSlot} />
         <nav className="brief-breadcrumb" aria-label="Breadcrumb">
@@ -83,13 +81,14 @@ export function NavigationShell({ shell, rooms, binding, conversation, reducedMo
         </button>
       </BriefTooltip>}
       <div className="brief-frame-end">
+        {docked && <BriefTooltip label={beside ? "Hide chat" : "Show chat"}><button type="button" className="brief-strip-button" aria-label={beside ? "Hide chat" : "Show chat"} aria-pressed={beside}
+          onClick={() => setBeside(!beside)}><PanelRight size={16} strokeWidth={1.65} aria-hidden="true" /></button></BriefTooltip>}
         <ThemeMenu />
-        {home && <div className="brief-header-trailing-slot" ref={setTrailingSlot} />}
       </div>
     </header>}
-    <div className="brief-workspace" data-settings={settings || undefined} data-side-nav={sideNav || undefined}>
-      {settings && <SettingsNav shell={shell} rooms={rooms} inert={illustrative} />}
-      {connections && <ConnectionsNav shell={shell} inert={illustrative} />}
+    <div className="brief-workspace" data-settings={settings || undefined}>
+      {settings && <SettingsNav shell={shell} hosting={data.hosting} inert={illustrative} />}
+      <div className="brief-workspace-column" data-tabs={!!(active && tabs) || undefined}>
       {active && tabs && <header className="brief-workspace-header" inert={illustrative}>
         <nav className="brief-page-tabs" aria-label={`${NAV_LABELS[menuRoom(shell.route.room)!]} pages`}>
           {tabs.map(room => {
@@ -103,21 +102,20 @@ export function NavigationShell({ shell, rooms, binding, conversation, reducedMo
         </nav>
         <div className="brief-page-actions-slot" ref={setActionsSlot} />
       </header>}
-      <ConversationShell.Provider value={shell}><ConversationHeaderSlot.Provider value={home && active ? slot : null}><ConversationTrailingSlot.Provider value={home && active ? trailingSlot : null}>
       <PageNameSlot.Provider value={active ? nameSlot : null}><PageActionsSlot.Provider value={active && tabs ? actionsSlot : null}>
-      <PebbleLayout shell={shell} enabled={active} conversation={conversation} reducedMotion={reducedMotion} home={home} floating={!conversationHome}>
+      <PebbleLayout shell={shell} enabled={active} conversation={conversation} reducedMotion={reducedMotion} home={home} docked={docked && beside} floating={!conversationHome}>
       <main ref={content} className="brief-workspace-content" id={`${id}-content`} tabIndex={-1} data-brief-room={shell.route.room}>
         {children}
       </main>
       </PebbleLayout>
       </PageActionsSlot.Provider></PageNameSlot.Provider>
-      </ConversationTrailingSlot.Provider></ConversationHeaderSlot.Provider></ConversationShell.Provider>
+      </div>
     </div>
     </div>
   </div>;
 }
 
-const RAIL = { closed: 52, initial: 200, min: 160, max: 280 };
+const RAIL = { closed: 60, initial: 200, min: 160, max: 280 };
 /** Pages as icons. A click on the rail's edge opens it so every name can be read, dragging the edge sizes it, and it stays as it was left. */
 function Rail({ shell, data, id, illustrative, reduced }: {
   shell: BriefShellPort; data: BriefNavigationData; id: string; illustrative: boolean; reduced?: boolean;
@@ -126,14 +124,16 @@ function Rail({ shell, data, id, illustrative, reduced }: {
   const [open, setOpen] = usePanelOpen("rail", false), [width, setWidth] = usePanelWidth("rail", RAIL);
   const button = (room: NavRoom) => {
     const label = NAV_LABELS[room];
-    const count = badgeLabel(data.badges[room as keyof typeof data.badges]);
+    // What waits for the person waits in the chat, so its number sits on that row.
+    const waiting = room === AGENT_ROOM, badge = data.badges[(waiting ? "needs-you" : room) as keyof typeof data.badges];
+    const count = badgeLabel(badge);
     const route = navigationRoute(room, shell.route);
     const row = <button type="button" className="brief-nav-row" aria-label={label} aria-describedby={count === null ? undefined : `${id}-${room}-count`} aria-current={selected === room ? "page" : undefined}
       onClick={() => { if (route !== shell.route) shell.navigate(route); }}>
       <RailIcon room={room} />
       <span className="brief-nav-label" aria-hidden="true">{label}</span>
-      <span id={`${id}-${room}-count`} className="brief-nav-count" data-attention={room === "needs-you" && count !== "0"}
-        aria-label={count === null ? undefined : `${data.badges[room as keyof typeof data.badges]} ${label.toLowerCase()}`}>
+      <span id={`${id}-${room}-count`} className="brief-nav-count" data-attention={waiting && count !== "0"}
+        aria-label={count === null ? undefined : `${badge} ${waiting ? "waiting for you" : label.toLowerCase()}`}>
         {count}
       </span>
     </button>;

@@ -72,6 +72,13 @@ export class ChatAttachmentRepository {
       return this.find(input.conversationId, input.attachmentId)!;
     })();
   }
+  /** A picture's own bytes, for the chat that holds it. Null once they expired or were removed. */
+  picture(conversationId: string, id: string): { bytes: Uint8Array; mediaType: string } | null {
+    const ref = this.find(conversationId, id);
+    if (!ref || ref.kind === 'document' || !['ready', 'accepted'].includes(ref.state)) return null;
+    const row = this.db.query<{ bytes: Uint8Array | null }, [string]>('SELECT bytes FROM brief_chat_attachments WHERE attachment_id = ?').get(id);
+    return row?.bytes ? { bytes: row.bytes, mediaType: ref.mediaType } : null;
+  }
   remove(conversationId: string, id: string) {
     return this.db.transaction(() => {
       const prior = this.find(conversationId, id);

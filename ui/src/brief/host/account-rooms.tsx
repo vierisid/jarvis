@@ -3,11 +3,11 @@ import type { LibraryEntry } from '../../v2/rooms/workflows/useLibrary';
 import type { BriefRoomRegistry, BriefShellPort } from '../contracts';
 import { BRIEF_ROOMS } from '../rooms/registry';
 import { ProfileController } from '../account/profile/controller';
-import { ProfileWorkspace } from '../account/profile/ProfileWorkspace';
 import { guardProfileNavigation } from '../account/profile/navigation';
 import { createProfilePort } from '../account/profile/adapter';
 import { SettingsController } from '../account/settings/controller';
 import { SettingsWorkspace } from '../account/settings/SettingsWorkspace';
+import { YourName } from '../account/settings/YourName';
 import { AppSettings } from '../account/settings/AppSettings';
 import { PermissionsGroup, SetupGroup } from '../account/settings/GeneralExtras';
 import { DesktopControl } from '../authority/DesktopControl';
@@ -18,12 +18,13 @@ import { AuthorityWorkspace } from '../authority/AuthorityWorkspace';
 import { AuthorityAdvanced } from '../authority/AuthorityAdvanced';
 import { AiWorkspace } from '../account/ai/AiWorkspace';
 import { UsageGroup } from '../account/billing/UsageGroup';
-import { AuthorityHistory } from '../authority/AuthorityHistory';
 import { AuthorityLive } from '../authority/live';
 import { ActivityWorkspace } from '../activity/ActivityWorkspace';
 import { createAuthorityPort } from '../authority/adapter';
 import { ConnectionsController } from '../connections/controller';
-import { ConnectedWorkspace, type ConnectionsAiSummary, type ConnectionsLibraryPort } from '../connections/ConnectedWorkspace';
+import { useBriefConversation } from '../chat/provider';
+import { AGENT_ROOM, PILLOW } from '../shell/navigation/model';
+import { ConnectedWorkspace, type ConnectionsLibraryPort } from '../connections/ConnectedWorkspace';
 import { createF22ConnectionsPort } from '../connections/f22-adapter';
 import { createSetupCall } from '../connections/setup-calls';
 import type { DestinationId } from '../navigation/destinations';
@@ -43,7 +44,8 @@ export function createAccountRooms(host: AccountHost) {
   const destination = (id: SettingsDestination) => async () => {
     if ((await host.navigate(id)).state !== 'opened') throw new Error('Destination unavailable');
   };
-  const profile = new ProfileController(createProfilePort(scopeId, { request: transport.request, canWrite: true }));
+  const profilePort = createProfilePort(scopeId, { request: transport.request, canWrite: true });
+  const profile = new ProfileController(profilePort);
   const settings = new SettingsController(createSettingsPort(scopeId, { request: transport.request, canWrite: true,
     destinations: Object.fromEntries(DESTINATIONS.map(id => [id, destination(id)])), replayTutorial: host.replayTutorial }));
   const authority = new AuthorityController(createAuthorityPort(scopeId, { request: transport.request, canWrite: true,
@@ -76,26 +78,7 @@ export function createAccountRooms(host: AccountHost) {
     },
   };
   const ConnectedRoomBody = ({ shell }: { shell: BriefShellPort }) => {
-    const settingsState = useSyncExternalStore(settings.subscribe, settings.snapshot, settings.snapshot);
-    const aiState = settingsState.ai;
-    const ai: ConnectionsAiSummary | null =
-      aiState === null || aiState === 'error'
-        ? null
-        : aiState.state === 'managed'
-          ? {
-              title: 'Pillow AI',
-              detail: aiState.model ? `Included with your plan. Model: ${aiState.model}.` : 'Included with your plan. Nothing to set up.',
-            }
-          : aiState.state === 'missing'
-            ? {
-                title: aiState.provider ?? 'No AI provider',
-                detail: 'Pillow can’t reach your AI provider. Update your key in Settings.',
-                warn: true,
-              }
-            : {
-                title: aiState.provider,
-                detail: `Model: ${aiState.model}`,
-              };
+    const { client } = useBriefConversation();
     return (
       <ConnectedWorkspace
         shell={shell}
@@ -103,8 +86,8 @@ export function createAccountRooms(host: AccountHost) {
           ...base(),
           controller: connections,
           library,
-          ai,
           call: setupCall,
+          tellPillow: text => { void client.draft(PILLOW, text).catch(() => {}); shell.navigate({ room: AGENT_ROOM, selection: {} }); },
         }}
       />
     );
@@ -115,11 +98,13 @@ export function createAccountRooms(host: AccountHost) {
     React.useEffect(() => { void settings.refresh(); }, []);
     return <AiWorkspace managed={ai !== null && ai !== 'error' && ai.state === 'managed' ? { model: ai.model ?? undefined } : null} usage={<UsageGroup />} />;
   };
+  const GeneralBody = ({ shell }: { shell: BriefShellPort }) => <SettingsWorkspace shell={shell} binding={{ ...base(), controller: settings }}
+    computer={<><YourName port={profilePort} /><AppSettings /><PermissionsGroup /><SetupGroup /></>} />;
   const rooms: BriefRoomRegistry = {
-    profile: { ...BRIEF_ROOMS.profile, Body: ({ shell }) => <ProfileWorkspace shell={shell} binding={{ ...base(), controller: profile }}
-      setup={<SettingsWorkspace shell={shell} binding={{ ...base(), controller: settings }} part="setup" />} /> },
-    settings: { ...BRIEF_ROOMS.settings, Body: ({ shell }) => <SettingsWorkspace shell={shell} binding={{ ...base(), controller: settings }} computer={<><AppSettings /><PermissionsGroup /><SetupGroup /></>} /> },
-    authority: { ...BRIEF_ROOMS.authority, Body: ({ shell }) => <AuthorityLive><AuthorityWorkspace shell={shell} binding={{ ...base(), controller: authority }} pause={<AuthorityAdvanced part="pause" />} advanced={<><AuthorityAdvanced part="rules" /><AuthorityHistory /></>} computer={<DesktopControl />} /></AuthorityLive> },
+    // What Pillow knows of a person stands in Memory, so an old link to Profile opens General.
+    profile: { ...BRIEF_ROOMS.profile, Body: GeneralBody },
+    settings: { ...BRIEF_ROOMS.settings, Body: GeneralBody },
+    authority: { ...BRIEF_ROOMS.authority, Body: ({ shell }) => <AuthorityLive><AuthorityWorkspace shell={shell} binding={{ ...base(), controller: authority }} pause={<AuthorityAdvanced part="pause" />} advanced={<AuthorityAdvanced part="rules" />} computer={<DesktopControl />} /></AuthorityLive> },
     'connected-workspace': { ...BRIEF_ROOMS['connected-workspace'], Body: ConnectedRoomBody },
     billing: BRIEF_ROOMS.billing,
     ai: { ...BRIEF_ROOMS.ai, Body: AiRoomBody },

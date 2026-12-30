@@ -1,18 +1,16 @@
 /* Workflows page: existing workflow list on top, composer pinned to the bottom. */
 .brief-root .brief-workspace-content:has(> .brief-workflow-creation) { padding-bottom:0; }
-.brief-root .brief-workflow-creation { display:flex; flex-direction:column; min-height:100%; padding-bottom:0; }
+.brief-root .brief-workflow-creation { display:flex; flex-direction:column; min-height:100%; max-width:none; padding-bottom:0; }
 .brief-root .brief-workflow-main { flex:1 0 auto; min-width:0; padding-bottom:16px; }
 .brief-root .brief-workflow-create-group { position:sticky; bottom:0; z-index:2; flex:none; min-width:0; margin:0; padding:12px 0 20px; background:linear-gradient(to bottom, transparent, var(--brief-workspace-bg) 16px); }
 .brief-root .brief-workflow-create-group .brief-composer { width:100%; max-width:none; margin:0; }
 .brief-root .brief-workflow-create-group .brief-composer-suggestions { justify-content:flex-start; flex-wrap:wrap; gap:6px; margin-bottom:10px; overflow:visible; }
-.brief-root .brief-workflow-create-group .brief-composer-suggestions button { min-height:26px; padding:3px 10px; border:0; border-radius:var(--brief-corner-card); background:color-mix(in srgb,var(--brief-ink) 5%,transparent); color:var(--brief-secondary); box-shadow:none; font:400 var(--brief-text-small)/18px var(--brief-sans); }
 .brief-root .brief-workflow-create-group .brief-composer-status:empty { display:none; }
-.brief-root .brief-workflow-create-feedback { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-bottom:8px; color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); overflow-wrap:anywhere; }
+.brief-root .brief-workflow-create-feedback { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-bottom:8px; color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); overflow-wrap:anywhere; }
 .brief-root .brief-workflow-create-feedback:not(:has(a,button,ul,p:not(:empty))) { display:none; }
 .brief-root .brief-workflow-create-feedback p { margin:0; }
 .brief-root .brief-workflow-create-feedback p:empty { display:none; }
 .brief-root .brief-workflow-create-feedback ul { width:100%; margin:2px 0 0; padding-left:18px; list-style:disc; }
 .brief-root .brief-recent-row[data-selected="true"] { background:var(--brief-selected); }
-@media (hover:hover) {
-  .brief-root .brief-workflow-create-group .brief-composer-suggestions button:hover { background:color-mix(in srgb,var(--brief-ink) 9%,transparent); color:var(--brief-ink); }
-}
+/* Ideas are for an empty page. With workflows in the list the message box is enough. */
+.brief-root .brief-workflow-creation:has(.brief-management-open) .brief-composer-suggestions { display:none; }

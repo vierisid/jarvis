@@ -1,3 +1,4 @@
+import { noteExecutionRef } from '../progress-context';
 import { draftRevision, stepNameRefusal, updateSavedDraft } from './workflow-draft-update';
 import { workflowSafeguards } from '../../workflows/runtime/workflow-safeguards';
 import { decideRunRecovery, getRunRecovery } from '../../workflows/runtime/recovery';
@@ -228,7 +229,7 @@ export function createManageWorkflowTool(deps: ManageWorkflowDeps = {}): ToolDef
       "Use real schemas; never invent IDs or credentials. Notifications use dashboard. If needed, verify browser tools, computer, permissions and login for an authorized alternative.",
       "Composed flows are DISABLED; publish enables them and requires user confirmation. Draft-only limits do not ban future actions.",
       "create requires empty: true for an explicitly blank canvas; otherwise compose.",
-      "update repairs the saved draft in place (get revision first); never compose a replacement.",
+      "update repairs the saved draft, or a new draft of the live version (get revision first); never compose a replacement.",
       "CODE steps: publish/enable/run are REFUSED without user permission for that flow; no tool action grants it. Never bypass.",
       "validate_fixtures: local synthetic tests of the saved draft; mock auth, no network or installs. Page to nextCursor:null.",
       ...(hasLibrary ? [deps.installLibraryPiece ? "A missing Library connector returns setup.continueWith with install; call it so the user approves that install under software-install Authority. install_missing:false opts out. Account connection is separate." : "Relay suggestedInstalls from the Library page; retry after installation, never unchanged."] : []),
@@ -482,6 +483,12 @@ export function createManageWorkflowTool(deps: ManageWorkflowDeps = {}): ToolDef
       // in the same project (#844).
       const project = deps.callerProjectId?.() ?? DEFAULT_IDS.project;
       const requireFlowParam = (p: Record<string, unknown>) => requireFlowIn(project, p);
+      // The chat offers to open a workflow this call made or changed.
+      const touched = <T extends Record<string, unknown>>(result: T): T => {
+        const id = (result.flow as { id?: unknown } | undefined)?.id ?? result.flowId ?? result.id;
+        if (typeof id === "string") noteExecutionRef({ kind: "workflow", id });
+        return result;
+      };
       switch (action) {
         case "update": {
           const flow = requireFlowParam(params);
@@ -494,12 +501,13 @@ export function createManageWorkflowTool(deps: ManageWorkflowDeps = {}): ToolDef
               if (report?.violations.length) throw new Error('update: saved job contract would be violated: ' + report.violations.slice(0, 5).join('; '));
             },
           });
+          if (result.changed) noteExecutionRef({ kind: 'workflow', id: flow.id });
           return framedForModel({ ok: true, changed: result.changed, flowId: flow.id, versionId: result.version.id,
             revision: draftRevision(result.version), status: flow.status, publishedVersionId: flow.published_version_id,
             ...validationSummary(flow.id, result.version.id),
             definition: { action: 'get', flow: flow.id, version_id: result.version.id, view: 'definition' },
             validationReport: { action: 'get', flow: flow.id, version_id: result.version.id, view: 'validation' },
-            note: 'Updated the existing draft only. Missing setup stays unconfigured; no new workflow/version, publication, activation or execution. Functional testing is separate: validate_fixtures on this saved draft.',
+            note: 'Updated the draft only (started from the published version when there was none). A published version keeps running unchanged until the user publishes this draft. Missing setup stays unconfigured; no new workflow/version, publication, activation or execution. Functional testing is separate: validate_fixtures on this saved draft.',
           }, 'an updated workflow draft');
         }
         case "validate_fixtures": {
@@ -555,6 +563,8 @@ export function createManageWorkflowTool(deps: ManageWorkflowDeps = {}): ToolDef
         case "run": {
           const flow = requireFlowParam(params);
           const started = actRun(flow, params.payload as Record<string, unknown> | undefined);
+          // The chat shows how the run it started went.
+          noteExecutionRef({ kind: "run", id: String(started.run_id) });
           return JSON.stringify(isOffAndPublished(flow)
             ? { ...started, workflow_off: true, note: "This workflow is turned off. One run was started by hand; the workflow stays off." }
             : started);
@@ -574,7 +584,7 @@ export function createManageWorkflowTool(deps: ManageWorkflowDeps = {}): ToolDef
           const name = requireWorkflowName(params, "create");
           const description = typeof params["description"] === "string" ? params["description"].trim() : "";
           if (description.length > 0) {
-            const composed = await actCompose(name, description, deps, project, params["contract"], params["install_missing"] !== false, undefined, approvedInstalls(params, deps));
+            const composed = touched(await actCompose(name, description, deps, project, params["contract"], params["install_missing"] !== false, undefined, approvedInstalls(params, deps)));
             // ACCEPTED COST of one block per action: `note` is repo-authored
             // guidance to the model, and framing the whole return puts it under
             // a preamble that says not to follow instructions inside the block.
@@ -605,21 +615,21 @@ export function createManageWorkflowTool(deps: ManageWorkflowDeps = {}): ToolDef
                 'If the user really wants a blank canvas to edit in the UI, retry with empty: true.',
             );
           }
-          return framedForModel(actCreate(name, project), "a new workflow and its stored metadata");
+          return framedForModel(touched(actCreate(name, project)), "a new workflow and its stored metadata");
         }
         case "enable":
           return framedForModel(
-            actSetStatus(requireFlowParam(params), "ENABLED", deps),
+            touched(actSetStatus(requireFlowParam(params), "ENABLED", deps)),
             "a workflow's status and stored metadata",
           );
         case "disable":
           return framedForModel(
-            actSetStatus(requireFlowParam(params), "DISABLED", deps),
+            touched(actSetStatus(requireFlowParam(params), "DISABLED", deps)),
             "a workflow's status and stored metadata",
           );
         case "publish":
           return framedForModel(
-            actPublish(requireFlowParam(params), deps),
+            touched(actPublish(requireFlowParam(params), deps)),
             "a published workflow and its warnings",
           );
         case "delete":
@@ -649,12 +659,12 @@ export function createManageWorkflowTool(deps: ManageWorkflowDeps = {}): ToolDef
           );
         case "continue_setup":
           return framedForModel(
-            await actContinueSetup(requireString(params, "composition_id"), params.answers, params.install_missing, deps, project, approvedInstalls(params, deps)),
+            touched(await actContinueSetup(requireString(params, "composition_id"), params.answers, params.install_missing, deps, project, approvedInstalls(params, deps))),
             "workflow setup and the composer's text",
           );
         case "compose":
           return framedForModel(
-            await actCompose(requireWorkflowName(params, "compose"), requireString(params, "description"), deps, project, params["contract"], params["install_missing"] !== false, undefined, approvedInstalls(params, deps)),
+            touched(await actCompose(requireWorkflowName(params, "compose"), requireString(params, "description"), deps, project, params["contract"], params["install_missing"] !== false, undefined, approvedInstalls(params, deps))),
             "a composed workflow and the composer's text",
           );
         default:

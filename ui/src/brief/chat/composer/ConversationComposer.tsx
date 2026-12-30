@@ -18,6 +18,7 @@ interface Props {
   placeholder?: string;
   reducedMotion?: boolean;
   /** D-14 supplies its 44px attachment entry; no upload or menu is invented here. */
+  /** Null leaves the place out, for a box that takes only words. */
   attachmentControl?: React.ReactNode;
   /** Optional workflow ingredients, distinct from conversation attachments. */
   ingredients?: React.ReactNode;
@@ -44,11 +45,11 @@ function ScopedComposer({ binding, suggestions = [], label = "Message Pillow", p
   const actionEpoch = useRef(0);
   const [pending, setPending] = useState<"send" | "cancel" | null>(null), [error, setError] = useState<string | null>(null);
   const [stopIntent, setStopIntent] = useState<{ turnKey: string; ownerError: string | null } | null>(null);
-  const [inputHeight, setInputHeight] = useState(36);
+  const [inputHeight, setInputHeight] = useState(38);
   const chips = useRef<HTMLDivElement>(null);
   const [chipHeight, setChipHeight] = useState(0);
   const reduced = useBriefReducedMotion(reducedMotion);
-  const surface = useBriefMotion<HTMLDivElement>({ height: inputHeight + chipHeight + 12 }, { kind: "selection", active: true, reduced });
+  const surface = useBriefMotion<HTMLDivElement>({ height: inputHeight + chipHeight + 16 }, { kind: "selection", active: true, reduced });
   const speech = useDictation((words, reason) => { keep(words); setError(reason); });
   const speakable = dictation && canDictate();
   // While listening, the field shows the draft with the spoken words behind it. The draft itself changes only when they are kept.
@@ -84,7 +85,7 @@ function ScopedComposer({ binding, suggestions = [], label = "Message Pillow", p
     const measure = () => {
       const scroll = element.scrollTop;
       element.style.height = "0px";
-      const next = Math.min(92, Math.max(36, element.scrollHeight));
+      const next = Math.min(92, Math.max(38, element.scrollHeight));
       // CSS follows the animated surface, keeping the text viewport inside it
       // on every frame. Only measurement temporarily overrides that height.
       element.style.height = "";
@@ -159,10 +160,10 @@ function ScopedComposer({ binding, suggestions = [], label = "Message Pillow", p
       {suggestions.map(suggestion => <button type="button" key={suggestion.id} aria-disabled={binding.metadataPending}
         onPointerDown={event => event.preventDefault()} onClick={() => suggest(suggestion.text)}>{suggestion.label}</button>)}
     </div>}
-    <div ref={surface} className="brief-composer-surface" data-invalid={!!invalid} data-dictation={speech.on ? "on" : speakable ? "ready" : undefined} style={{"--brief-input-height":`${inputHeight}px`} as React.CSSProperties}>
-      <div className="brief-composer-attachment">{attachmentControl ?? <BriefTooltip label="Attachments unavailable">
-        <button type="button" aria-label="Add attachment" aria-disabled="true"><Plus size={18} aria-hidden="true" /></button>
-      </BriefTooltip>}</div>
+    <div ref={surface} className="brief-composer-surface" data-words-only={attachmentControl === null || undefined} data-invalid={!!invalid} data-dictation={speech.on ? "on" : speakable ? "ready" : undefined} style={{"--brief-input-height":`${inputHeight}px`} as React.CSSProperties}>
+      {attachmentControl !== null && <div className="brief-composer-attachment">{attachmentControl ?? <BriefTooltip label="Attachments unavailable">
+        <button type="button" aria-label="Add attachment" aria-disabled="true"><Plus size={20} aria-hidden="true" /></button>
+      </BriefTooltip>}</div>}
       <textarea ref={input} id={id} aria-label={label} placeholder={placeholder} value={draft} rows={1} readOnly={speech.on}
         aria-describedby={`${id}-status`} aria-invalid={!!invalid} data-pebble-focus
         onChange={event => edit(event.target.value)}

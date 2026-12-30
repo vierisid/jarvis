@@ -6,36 +6,36 @@
 .brief-root .brief-billing-plan strong { font-weight:500; }
 /* Plan: name and state left, price and the one action right. */
 .brief-root .brief-billing-plan-name { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; }
-.brief-root .brief-billing-plan-name h3 { margin:0; font:500 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .brief-billing-plan-name h3 { margin:0; font:500 var(--brief-text-body)/22px var(--brief-sans); }
 .brief-root .brief-billing-chip::first-letter { text-transform:uppercase; }
 .brief-root .brief-billing-chip[data-tone="ok"]::before { background:var(--brief-success-text); }
 .brief-root .brief-billing-chip[data-tone="warn"]::before { background:var(--brief-progress-early); }
 .brief-root .brief-billing-chip:is([data-tone="danger"],[data-tone="fail"])::before { background:var(--brief-error-text); }
-.brief-root .brief-billing .brief-billing-price { margin:4px 0; color:var(--brief-ink); font:500 var(--brief-text-title)/28px var(--brief-sans); font-variant-numeric:tabular-nums; }
-.brief-root .brief-billing-actions { display:grid; justify-items:end; gap:8px; max-width:280px; color:var(--brief-secondary); text-align:right; font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-billing .brief-billing-price { margin:4px 0; color:var(--brief-ink); font:500 var(--brief-text-title)/30px var(--brief-sans); font-variant-numeric:tabular-nums; }
+.brief-root .brief-billing-actions { display:grid; justify-items:end; gap:8px; max-width:280px; color:var(--brief-secondary); text-align:right; font:400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-billing-actions:empty { display:none; }
 .brief-root .brief-billing-plan-lines { margin:0; padding:0; list-style:none; }
-.brief-root .brief-billing-plan-lines li { display:flex; justify-content:space-between; gap:16px; padding:8px 12px; font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-billing-plan-lines li { display:flex; justify-content:space-between; gap:16px; padding:8px 0; font:400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-billing-plan-lines li + li { border-top:1px solid color-mix(in srgb,var(--brief-card-edge) 70%,transparent); }
 .brief-root .brief-billing-plan-lines li > span:last-child { color:var(--brief-secondary); text-align:right; font-variant-numeric:tabular-nums; }
-.brief-root .brief-billing-meter { display:grid; gap:6px; padding:12px; }
-.brief-root .brief-billing-meter > div:first-child { display:flex; justify-content:space-between; gap:12px; font:500 var(--brief-text-body)/20px var(--brief-sans); }
+.brief-root .brief-billing-meter { display:grid; gap:6px; padding:12px 0; }
+.brief-root .brief-billing-meter > div:first-child { display:flex; justify-content:space-between; gap:12px; font:500 var(--brief-text-body)/22px var(--brief-sans); }
 .brief-root .brief-billing-meter strong { font-weight:500; font-variant-numeric:tabular-nums; }
-.brief-root .brief-billing-meter small { color:var(--brief-secondary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-billing-meter small { color:var(--brief-secondary); font:400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-billing-track { height:4px; overflow:hidden; border-radius:2px; background:color-mix(in srgb,var(--brief-ink) 8%,transparent); }
 .brief-root .brief-billing-track > span { display:block; height:100%; border-radius:inherit; background:var(--brief-ink); }
 .brief-root .brief-billing-track[data-tone="hold"] > span { background:var(--brief-progress-early); }
 .brief-root .brief-billing-track[data-tone="fail"] > span { background:var(--brief-error-text); }
-.brief-root .brief-billing .brief-billing-caption { margin-top:6px; }
-.brief-root .brief-billing-history { width:100%; border-collapse:collapse; table-layout:fixed; font:400 var(--brief-text-small)/18px var(--brief-sans); }
-.brief-root .brief-billing-history :is(th,td) { padding:8px 12px; text-align:left; vertical-align:middle; }
-.brief-root .brief-billing-history th { color:var(--brief-tertiary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-billing-history { width:100%; border-collapse:collapse; table-layout:fixed; font:400 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .brief-billing-history :is(th,td) { padding:8px 12px 8px 0; text-align:left; vertical-align:middle; }
+.brief-root .brief-billing-history td:last-child { padding-right:0; }
+.brief-root .brief-billing-history th { color:var(--brief-tertiary); font:400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-billing-history tbody tr { border-top:1px solid color-mix(in srgb,var(--brief-card-edge) 70%,transparent); }
 .brief-root .brief-billing-history th:nth-child(1) { width:22%; }
 .brief-root .brief-billing-history th:nth-child(2) { width:24%; }
 .brief-root .brief-billing-history th:nth-child(3) { width:14%; }
 .brief-root .brief-billing-history strong { font-weight:500; font-variant-numeric:tabular-nums; }
-.brief-root .brief-billing-history small { color:var(--brief-tertiary); font:400 var(--brief-text-small)/18px var(--brief-sans); }
+.brief-root .brief-billing-history small { color:var(--brief-tertiary); font:400 var(--brief-text-small)/20px var(--brief-sans); }
 .brief-root .brief-billing-history td > small { display:block; }
 .brief-root .brief-billing-history td:last-child { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .brief-root .brief-billing-history td:last-child > span { min-width:0; overflow-wrap:anywhere; }

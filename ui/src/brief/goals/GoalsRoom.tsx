@@ -191,7 +191,7 @@ function ConnectedGoals({
             Activate
           </button>
         )}
-        <button type="button" className="brief-act" onClick={() => startLog(goal.goalId, kind === "none" ? "define" : "log")}>
+        <button type="button" className="brief-act" data-kind={main ? undefined : "plain"} onClick={() => startLog(goal.goalId, kind === "none" ? "define" : "log")}>
           {kind === "none" ? "Set how to measure this" : "Log progress"}
         </button>
         {/* A typed measure with logged values cannot be redefined without a new value; counted ones keep their entries. */}
@@ -276,11 +276,11 @@ function ConnectedGoals({
       <header className="brief-page-head">
         <h1>Goals</h1>
         <PageActions>
-          <BriefIconButton
+          {"reason" in state.read && <BriefIconButton
             label="Refresh goals"
             icon={<RefreshCw size={16} />}
             onClick={() => void controller.refresh()}
-          />
+          />}
           {(controller.canCreate() || binding.onCreate) && (
             <button type="button" className="brief-act" aria-expanded={controller.canCreate() ? adding : undefined}
               onClick={controller.canCreate() ? () => { setSaved(""); setAdding(true); } : binding.onCreate}>
@@ -310,7 +310,8 @@ function ConnectedGoals({
         <section className="brief-group" aria-label="Current goals">
           <div className="brief-group-label">
             <h2>{count(FILTER_LABELS[state.filter], open)}</h2>
-            <select
+            {/* With only active goals there is nothing to choose between. */}
+            {(state.filter !== "active" || all.some(({ goal }) => goal.status !== "active" && goal.status !== "completed")) && <select
               className="brief-goals-filter"
               aria-label="Show goals by status"
               value={state.filter}
@@ -322,7 +323,7 @@ function ConnectedGoals({
               <option value="failed">Failed</option>
               <option value="draft">Draft</option>
               <option value="killed">Killed</option>
-            </select>
+            </select>}
           </div>
           {open.length > 0 ? (
             <ul className="brief-list">{open.map(row)}</ul>
@@ -339,8 +340,7 @@ function ConnectedGoals({
           {draftsHidden && (
             <p className="brief-goals-drafts" role="status">
               <span>
-                {drafts.length === 1 ? "1 draft goal is not shown here." : `${drafts.length} draft goals are not shown here.`}{" "}
-                Draft: review and activate.
+                {drafts.length === 1 ? "1 draft waits for you to activate it." : `${drafts.length} drafts wait for you to activate them.`}
               </span>
               <button type="button" className="brief-act" data-kind="plain" onClick={() => controller.setFilter("draft")}>
                 Review drafts
@@ -382,10 +382,13 @@ const STATUS_TONE: Partial<Record<GoalDatum["status"], string>> = {
 function statusLabel(status: GoalDatum["status"]) {
   return status[0]!.toUpperCase() + status.slice(1);
 }
+const untouched = (goal: GoalDatum) => measureKind(goal) === "none" && goalValue(goal).fraction === 0;
 /** The measured value in words, with only the changing figure animated. */
 function GoalFigure({ goal, reduced }: { goal: GoalDatum; reduced: boolean }) {
   const value = goalValue(goal);
   if (value.kind === "unknown") return <>Not measured yet</>;
+  // A score nobody has touched says nothing, so it is not shown as a result.
+  if (value.kind === "score" && untouched(goal)) return goal.status === "completed" ? null : <>Not measured yet</>;
   if (value.kind === "score")
     return (
       <>
@@ -404,7 +407,7 @@ function GoalFigure({ goal, reduced }: { goal: GoalDatum; reduced: boolean }) {
 }
 function GoalLine({ goal, id }: { goal: GoalDatum; id?: string }) {
   const value = goalValue(goal);
-  if (value.fraction === null) return null;
+  if (value.fraction === null || untouched(goal)) return null;
   return (
     <span
       id={id}
@@ -445,7 +448,7 @@ function GoalRow({
         aria-describedby={`${id}-value ${id}-line ${id}-meta`}
         onClick={onToggle}
       >
-        {done ? <Check aria-hidden="true" /> : <Target aria-hidden="true" />}
+        {done && <Check aria-hidden="true" />}
         <span className="brief-row-copy">
           <span className="brief-row-title">{goal.title}</span>
           <span id={`${id}-value`} className="brief-row-sub brief-goal-value">
@@ -505,9 +508,10 @@ function KeyResults({
                 <span className="brief-goal-stage-caption">{stage.caption}</span>
               )}
             </span>
-            <span className="brief-state brief-goal-stage-status" data-tone={STATUS_TONE[stage.status]}>
-              {statusLabel(stage.status)}
-            </span>
+            {stage.status === "active" ? <span className="brief-sr-only">{statusLabel(stage.status)}</span>
+              : <span className="brief-state brief-goal-stage-status" data-tone={STATUS_TONE[stage.status]}>
+                {statusLabel(stage.status)}
+              </span>}
             <GoalLine goal={stage} />
           </div>
           {controls(stage)}
@@ -589,7 +593,7 @@ function NextStep({
 }) {
   const route = nextGoalRoute(path, fresh);
   if (!path.next)
-    return <p className="brief-goal-next" aria-label="Next step">No next step is ready yet.</p>;
+    return null;
   return (
     <section
       className="brief-goal-next"

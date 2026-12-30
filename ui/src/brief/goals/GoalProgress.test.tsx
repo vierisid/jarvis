@@ -172,8 +172,7 @@ test("a goal with no measure offers to set one, then logs against it", async () 
 test("a draft goal says it is a draft where the founder looks, and can be activated", async () => {
   goals = [goal("draft-goal", { status: "draft", title: "Plan the launch" })];
   await open();
-  expect(host.textContent).toContain("1 draft goal is not shown here.");
-  expect(host.textContent).toContain("Draft: review and activate");
+  expect(host.textContent).toContain("1 draft waits for you to activate it.");
   await click("Review drafts");
   expect(host.textContent).toContain("Draft: review and activate");
   await click("Activate goal");
