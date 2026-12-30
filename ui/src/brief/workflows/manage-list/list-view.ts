@@ -8,7 +8,6 @@ export type StateFilter = "all" | "on" | "off" | "setup";
 export const STATE_FILTERS: readonly { value: StateFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "on", label: "On" },
-  { value: "off", label: "Off" },
   { value: "setup", label: "Needs setup" },
 ];
 

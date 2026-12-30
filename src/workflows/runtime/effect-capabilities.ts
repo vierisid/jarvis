@@ -34,7 +34,10 @@ const OPAQUE_TOOLS = new Set(['run_command', 'browser_evaluate', 'browser_naviga
   'desktop_pointer',
   // Recording installs input hooks behind a click the person makes; listing
   // and deleting skills is chat-side housekeeping. Neither belongs in a flow.
-  'record_skill', 'manage_skills']);
+  'record_skill', 'manage_skills',
+  // What a custom connector's tool does is known only to its server, so a flow
+  // cannot review or replay it. Chat asks about each call instead.
+  'custom_connector']);
 
 /**
  * Tools whose effect is decided per call by their own `authorityGate`, not by

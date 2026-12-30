@@ -20,7 +20,7 @@ import { isStorageWriteError, noteStorageFailure, plainStorageResponse, storageF
 export type WSMessage = {
   type: 'chat' | 'cancel' | 'command' | 'status' | 'stream' | 'error' | 'notification'
       | 'brief_chat_send' | 'brief_chat_cancel' | 'brief_chat_subscribe' | 'brief_chat_unsubscribe'
-      | 'brief_chat_event' | 'brief_chat_audio' | 'brief_chat_ack' | 'brief_chat_sync' | 'brief_chat_error'
+      | 'brief_chat_event' | 'brief_chat_audio' | 'brief_chat_ack' | 'brief_chat_sync' | 'brief_chat_error' | 'brief_chat_memory' | 'brief_chat_refresh'
       | 'tts_start' | 'tts_text' | 'tts_end' | 'voice_start' | 'voice_end' | 'voice_text'
       | 'interview_start' | 'interview_user_message' | 'interview_assistant' | 'interview_done' | 'interview_error'
       // A dashboard loaded before the interview became text-only can still
@@ -591,6 +591,9 @@ export class WebSocketServer {
             return Response.json({ error: 'Cross-site requests are not accepted' }, { status: 403 });
           }
 
+          // Saving or testing a custom connector starts it, and a program may download itself first.
+          if (pathname.startsWith('/api/connectors') && (req.method === 'POST' || req.method === 'PUT')) server.timeout(native, 120);
+
           // Try exact match first
           const exactRoute = self.apiRoutes.get(pathname);
           if (exactRoute) {
@@ -691,7 +694,9 @@ export class WebSocketServer {
           }
           const publicFile = Bun.file(publicPath);
           if (await publicFile.exists()) {
-            return new Response(publicFile);
+            // App logos carry a content hash in their name, so a browser may keep them.
+            return new Response(publicFile, pathname.startsWith('/app-icons/')
+              ? { headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } } : undefined);
           }
         }
 

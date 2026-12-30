@@ -160,7 +160,7 @@ test("the AI-provider-needed message links to AI settings; other errors do not",
   binding = { ...binding, error: AI_PROVIDER_NEEDED_MESSAGE }; await render();
   const link = host.querySelector<HTMLAnchorElement>("[data-provider-settings]");
   expect(link?.textContent).toBe("Open AI settings");
-  expect(new URL(link!.href).searchParams.get("settingsTab")).toBe("llm");
+  expect(new URL(link!.href).hash).toBe("#/brief/ai");
   binding = { ...binding, error: "Stop was not accepted." }; await render();
   expect(host.querySelector("[data-provider-settings]")).toBeNull();
 });

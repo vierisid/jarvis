@@ -10,6 +10,7 @@ import { PieceCatalog, metadataToCatalogEntry } from '../../workflows/runtime/pi
 import { sampleCatalog } from '../../workflows/runtime/test-fixtures';
 import { orderGraph, repairedOrderGraph, orderSetup, orderCases } from '../../workflows/runtime/order-fixture-data';
 import { WorkflowRemoval } from '../../brief/workflow-removal';
+import { observeToolExecution, withExecutionProgress, type ExecutionActivity } from '../progress-context';
 import { createManageWorkflowTool } from './manage-workflow';
 import { patchDraftGraph } from './workflow-draft-update';
 import { toolDefToLLMTool } from './builtin';
@@ -127,14 +128,29 @@ test('project/version ownership and current draft selection are mandatory',async
   expect(getFlowVersion(a.version.id)).toEqual(a.version);
 });
 
-test('locked versions and live unpublished drafts are refused; a separate draft never changes the publication',async()=>{
+test('superseded versions and live unpublished drafts are refused; a separate draft never changes the publication',async()=>{
   const {flow,version}=fixture({name:'trigger',type:'EMPTY',settings:{}}),v=await read(flow.id);
   updateFlowStatus(flow.id,'ENABLED');await expect(call(args(flow.id,v,[]))).rejects.toThrow('live');
   updateFlowStatus(flow.id,'DISABLED');lockVersion(version.id);setPublishedVersion(flow.id,version.id);updateFlowStatus(flow.id,'ENABLED');
-  await expect(call(args(flow.id,v,[]))).rejects.toThrow('LOCKED');
   const published=getFlowVersion(version.id),draft=createDraftVersion({flowId:flow.id,displayName:'Editable draft',trigger:version.trigger});
+  await expect(call(args(flow.id,v,[]))).rejects.toThrow('LOCKED');
   const current=await read(flow.id);await call({...args(flow.id,current,[]),name:'Repaired draft'});
   expect(getFlowVersion(version.id)).toEqual(published);expect(getFlow(flow.id)).toMatchObject({status:'ENABLED',published_version_id:version.id});expect(getLatestDraft(flow.id)!.id).toBe(draft.id);
+});
+
+test('a change to a published workflow starts a draft from it and leaves what runs alone',async()=>{
+  const {flow,version}=fixture({name:'trigger',type:'EMPTY',settings:{}});lockVersion(version.id);setPublishedVersion(flow.id,version.id);updateFlowStatus(flow.id,'ENABLED');
+  const v=await read(flow.id),published=getFlowVersion(version.id);
+  expect((await call(args(flow.id,v,[]))).changed).toBe(false);expect(getLatestDraft(flow.id)).toBeNull();
+  const seen:ExecutionActivity[]=[];
+  const saved=await withExecutionProgress(event=>seen.push(event),()=>observeToolExecution('manage_workflow',()=>call({...args(flow.id,v,[]),name:'Changed by chat'}),'update'));
+  const draft=getLatestDraft(flow.id)!;
+  expect(saved).toMatchObject({changed:true,versionId:draft.id});expect(draft).toMatchObject({state:'DRAFT',displayName:'Changed by chat'});
+  expect(getFlowVersion(version.id)).toEqual(published);expect(getFlow(flow.id)).toMatchObject({status:'ENABLED',published_version_id:version.id});
+  // The chat is told which workflow changed, once it has.
+  expect(seen.map(event=>event.refs)).toEqual([undefined,[{kind:'workflow',id:flow.id}]]);
+  // With a draft in place, the published version is no longer the one to change.
+  await expect(call({...args(flow.id,v,[]),name:'Again'})).rejects.toThrow('LOCKED');
 });
 
 test('the assistant cannot add or change CODE steps, even in a flow the user allowed to run code',async()=>{

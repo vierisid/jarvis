@@ -105,6 +105,7 @@ test("plan, usage, payment and history use provided data and every action hands 
     "AI usage",
     "Payment method",
     "Billing history",
+    "Subscription",
   ]);
   expect(host.textContent).toContain("€85.00");
   expect(host.textContent).toContain("35%");
@@ -123,7 +124,7 @@ test("plan, usage, payment and history use provided data and every action hands 
     expect(opened.at(-1)).toBe(url);
   }
   expect(opened).toHaveLength(6);
-  await click("Refresh billing");
+  await click("Refresh");
   expect(reads).toBe(1);
   expect(host.textContent).not.toContain("520,000");
 });
@@ -301,7 +302,7 @@ test("live room shares the canonical billing store, reads only GET and refreshes
   expect(host.textContent).not.toContain("Allow pop-ups");
   expect(external).toEqual([BILLING_LINKS.cancel, BILLING_LINKS.cancel]);
   failure = true;
-  await click("Refresh billing");
+  await click("Refresh");
   expect(host.textContent).toContain("Shared stale bill");
   expect(host.textContent).toContain("Showing the last available details");
   expect(host.textContent).toContain("€85.00");
@@ -579,7 +580,7 @@ test("a Stripe plan from a control plane without the lifetime fields keeps every
 const ALSO_STRIPE =
   "You also have a Stripe subscription. Cancel it there if you don't need it, so you aren't billed for both.";
 const coexistNotice = () =>
-  host.querySelector<HTMLElement>(".brief-billing-coexist");
+  host.querySelector<HTMLElement>(".brief-banner");
 
 test("lifetime + Stripe add-ons only: the lifetime card, the add-ons and their next charge, Manage Stripe subscription, with no warning", async () => {
   fixture = lifetimeFixture("lifetime-addons");
@@ -618,7 +619,7 @@ test("a Stripe base renewing beside a lifetime plan on hold: amber notice, the h
   fixture = lifetimeFixture("double-base");
   await render();
   const notice = coexistNotice()!;
-  expect(notice.dataset.tone).toBe("warn");
+  expect(notice.dataset.tone).toBe("wait");
   expect(notice.getAttribute("role")).toBe("status");
   expect(notice.textContent).toContain(
     "You're paying for Preview plan, so your lifetime Tier 2 plan is on hold. To use the lifetime plan instead, stop the renewal of Preview plan; the lifetime plan takes over when the current period ends.",
@@ -644,7 +645,7 @@ test("a Stripe base set to end beside a lifetime plan on hold: a neutral notice,
   fixture = lifetimeFixture("double-base-ending");
   await render();
   const notice = coexistNotice()!;
-  expect(notice.dataset.tone).toBe("neutral");
+  expect(notice.dataset.tone).toBeUndefined();
   const on = formatDate("2026-11-01T12:00:00Z");
   expect(notice.textContent).toBe(
     `Your lifetime Tier 2 plan takes over on ${on}. The add-ons on the same Stripe subscription (Extra tokens) end then too.`,
@@ -663,7 +664,7 @@ test("a past_due Stripe base beside a lifetime plan on hold: amber, a failed pay
   fixture = lifetimeFixture("double-base-past-due");
   await render();
   const notice = coexistNotice()!;
-  expect(notice.dataset.tone).toBe("warn");
+  expect(notice.dataset.tone).toBe("wait");
   expect(notice.textContent).toContain("A payment for Preview plan failed.");
   expect(notice.textContent).toContain(
     `takes over when the grace period ends on ${formatDate("2026-10-20T12:00:00Z")}`,
@@ -686,7 +687,7 @@ test("stranded add-ons: a red notice that opens the billing page to add a hostin
   fixture = lifetimeFixture("stranded");
   await render();
   const notice = coexistNotice()!;
-  expect(notice.dataset.tone).toBe("danger");
+  expect(notice.dataset.tone).toBe("bad");
   expect(notice.textContent).toContain("Your add-ons need a hosting plan.");
   await click("Add a hosting plan");
   expect(opened).toEqual([BILLING_LINKS.page]);
@@ -749,7 +750,7 @@ test("a seat with a personal Stripe plan on hold: amber, still paying, Stop rene
   fixture = lifetimeFixture("org-seat-held");
   await render();
   const notice = coexistNotice()!;
-  expect(notice.dataset.tone).toBe("warn");
+  expect(notice.dataset.tone).toBe("wait");
   expect(notice.querySelector("strong")!.textContent).toBe(
     "Northwind covers your Pillow now; you're still paying for Preview plan.",
   );

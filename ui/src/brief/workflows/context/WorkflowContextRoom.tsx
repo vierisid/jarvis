@@ -11,7 +11,8 @@ import type {
   BriefShellPort,
 } from "../../contracts";
 import { isBriefCapabilityEnabled } from "../../../../../src/brief/capabilities";
-import { BriefButton, BriefSegments } from "../../components/controls";
+import { BriefSegments } from "../../components/controls";
+import { PageState } from "../../components/PageState";
 import { WorkflowViewHeader } from "../runs/WorkflowViewHeader";
 import type { WorkflowRunsController } from "../runs/controller";
 import { WorkflowContextController } from "./controller";
@@ -68,9 +69,8 @@ export function WorkflowContextRoom({
 }) {
   if (!contextAvailable(shell, binding))
     return (
-      <section>
-        <h1 className="brief-type-room-title">Context &amp; rules</h1>
-        <p role="status">Context is unavailable for this workflow.</p>
+      <section className="brief-page">
+        <PageState kind="error" title="Context is unavailable for this workflow." />
       </section>
     );
   return (
@@ -133,13 +133,15 @@ function BoundContext({
           sharedRuns ? (
             <ContextRunAction shell={shell} store={sharedRuns} />
           ) : (
-            <BriefButton
-              variant="primary"
+            <button
+              type="button"
+              className="brief-act"
+              data-kind="primary"
               disabled
               title="Run is not available"
             >
               Run workflow
-            </BriefButton>
+            </button>
           )
         }
       />
@@ -165,12 +167,14 @@ function BoundContext({
               ? `${doc.runLabel} · ${doc.versionId}`
               : `Run · ${query.runId}`}
         </span>
-        <BriefButton
-          size="sm"
-          icon={<RefreshCw size={16} />}
+        <button
+          type="button"
+          className="brief-act"
           aria-label="Refresh workflow context"
           onClick={() => void store.refresh(query)}
-        />
+        >
+          <RefreshCw size={16} aria-hidden="true" />
+        </button>
       </div>
       {sharedRuns && <ContextRunFeedback shell={shell} store={sharedRuns} />}
       <div
@@ -250,7 +254,7 @@ function ContextSection({
       className={`brief-context-card brief-context-${group}`}
       aria-label={TITLES[group][recorded ? 1 : 0]}
     >
-      <h2>{TITLES[group][recorded ? 1 : 0]}</h2>
+      <h2 className="brief-group-label">{TITLES[group][recorded ? 1 : 0]}</h2>
       {state.status === "stale" && (
         <p className="brief-context-notice">This group may be out of date.</p>
       )}
@@ -341,34 +345,41 @@ function ContextFeedback({
   recorded: boolean;
   retry: () => void;
 }) {
+  if (state.status === "loading")
+    return <PageState kind="loading" title="Loading context…" />;
+  if (state.status === "empty")
+    return (
+      <PageState
+        title={
+          recorded
+            ? "No context was recorded for this run."
+            : "No context is configured for this version."
+        }
+      />
+    );
+  if (state.status === "stale")
+    return (
+      <div className="brief-context-stale" role="status">
+        <p className="brief-page-note">This context may be out of date.</p>
+        <button type="button" className="brief-act" onClick={retry}>
+          Refresh context
+        </button>
+      </div>
+    );
   return (
-    <div className="brief-context-feedback" role="status">
-      {state.status === "loading" ? (
-        <>
-          <div className="brief-context-skeleton" />
-          <p>Loading context…</p>
-        </>
-      ) : (
-        <>
-          <p>
-            {state.status === "empty"
-              ? recorded
-                ? "No context was recorded for this run."
-                : "No context is configured for this version."
-              : state.status === "stale"
-                ? "This context may be out of date."
-                : state.status === "unsupported"
-                  ? "Context inspection is not supported by this connection."
-                  : "Context could not be loaded."}
-          </p>
-          {state.status !== "empty" && (
-            <BriefButton size="sm" onClick={retry}>
-              Refresh context
-            </BriefButton>
-          )}
-        </>
-      )}
-    </div>
+    <PageState
+      kind="error"
+      title={
+        state.status === "unsupported"
+            ? "Context inspection is not supported by this connection."
+            : "Context could not be loaded."
+      }
+      action={
+        <button type="button" className="brief-act" onClick={retry}>
+          Refresh context
+        </button>
+      }
+    />
   );
 }
 function ContextRunAction({
@@ -411,14 +422,16 @@ function ContextRunAction({
       });
   }
   return (
-    <BriefButton
-      variant="primary"
+    <button
+      type="button"
+      className="brief-act"
+      data-kind="primary"
       disabled={!store.canRun}
       title={`Run version ${store.scope.versionId}`}
       onClick={() => void start()}
     >
       {state.submission === "pending" ? "Requesting…" : "Run workflow"}
-    </BriefButton>
+    </button>
   );
 }
 /** Feedback has its own flow row so long failures cannot cover the header controls. */
@@ -469,13 +482,14 @@ function ContextRunFeedback({
       </div>
       {(store.canCheck || state.submission === "checking") && (
         <div className="brief-context-run-check">
-          <BriefButton
-            size="sm"
+          <button
+            type="button"
+            className="brief-act"
             onClick={() => void check()}
             disabled={!store.canCheck}
           >
             {state.submission === "checking" ? "Checking..." : "Check result"}
-          </BriefButton>
+          </button>
         </div>
       )}
     </>

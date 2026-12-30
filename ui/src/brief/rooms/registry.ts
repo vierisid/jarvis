@@ -17,6 +17,8 @@ import { registration as room15 } from "./authority/registration";
 import { registration as room16 } from "./profile/registration";
 import { registration as room17 } from "./settings/registration";
 import { registration as room18 } from "./billing/registration";
+import { registration as room19 } from "./ai/registration";
+import { registration as room20 } from "./activity/registration";
 import type { BriefRoomId, BriefRoomModule } from "../contracts";
 
 /** Static imports: no runtime plugin discovery or dependency on another workstream. */
@@ -40,4 +42,6 @@ export const BRIEF_ROOMS = {
   "profile": room16,
   "settings": room17,
   "billing": room18,
+  "ai": room19,
+  "activity": room20,
 } satisfies Record<BriefRoomId, BriefRoomModule>;

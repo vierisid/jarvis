@@ -434,6 +434,9 @@ const UNTRUSTED_TOOL_NAMES: ReadonlySet<string> = new Set([
   // and windows the person used. Both are outside content.
   'run_skill',
   'record_skill',
+  // A server the owner added wrote every byte of both answers: the tool
+  // descriptions `list` shows and whatever a `call` returns.
+  'custom_connector',
   // Site builder. A project directory is not the model's own writing: a repo
   // connected through the Git panel arrives by clone and pull, `make install`
   // and the template CLI drop third-party node_modules inside it on the first

@@ -16,17 +16,12 @@ test("the Flow permissions panel is tall enough to show the Add a host row, and 
   expect(body).toMatch(/max-height: min\(60vh, 420px\)/);
 });
 
-test("node subtitles wrap instead of being cut mid-word", () => {
-  const body = rule(".brief-root .brief-workflow-canvas .wf-node__body");
-  expect(body).toContain("flex-wrap: wrap");
-  expect(body).toContain("white-space: normal");
-  expect(body).toContain("overflow-wrap: anywhere");
+test("card text wraps instead of being cut mid-word, and stops at the four lines the spacing allows for", () => {
+  expect(rule(".brief-root .brief-workflow-canvas .wf-step .wf-node__body")).toContain("overflow-wrap: anywhere");
+  expect(rule(".brief-root .brief-workflow-canvas .wf-step__field")).toContain("line-height: 18px");
+  expect(rule(".brief-root .brief-workflow-canvas .wf-step .wf-node__body p")).toContain("-webkit-line-clamp: 4");
 });
 
-test("a node subtitle stops at three lines so it never runs under the next card", () => {
-  const body = rule(".brief-root .brief-workflow-canvas .wf-node__body");
-  // Auto-layout spaces cards 140px apart; a card is 84px before its subtitle grows.
-  expect(body).toContain("row-gap: 0");
-  expect(body).toContain("line-height: 16px");
-  expect(body).toContain("max-height: 48px");
+test("nothing paints over the dotted background", () => {
+  expect(rule(".brief-root .brief-workflow-canvas .wf-editor__canvas .react-flow__renderer")).toContain("background: none");
 });

@@ -1,4 +1,5 @@
 /** Structural F-04/F-06 view port. The existing owner retains transport/history. */
+import type { ShownFile } from '../files/FileTiles';
 import { workflowProgressLabels, workflowProgressSummaries } from '../../../../../src/brief/workflow-progress-labels';
 export interface ReadingPosition { top: number; atBottom: boolean }
 export interface Activity {
@@ -8,7 +9,7 @@ export interface Activity {
   phase: "started" | "completed" | "failed"; summary: string;
   refs: readonly { kind: string; id: string }[];
 }
-export interface Message { id: string; conversation_id: string; role: string; content: string; created_at: number }
+export interface Message { id: string; conversation_id: string; role: string; content: string; created_at: number; attachments?: readonly ShownFile[] }
 export interface ReplyTurn {
   conversationId: string; turnId: string; requestId: string; createdAt: number;
   state: string; assistantMessageId?: string; error?: { code?: string; message: string };
@@ -50,7 +51,7 @@ export function bindConversationMessages(owner: MessageOwner, source: MessageBin
 }
 export type ThreadItem = { key: string; time: number } & (
   { kind: "user"; message: Message } |
-  { kind: "reply"; message?: Message; turn?: ReplyTurn; activities: Activity[]; awaitingApproval: boolean; pendingApprovalIds: string[] }
+  { kind: "reply"; message?: Message; turn?: ReplyTurn; activities: Activity[]; awaitingApproval: boolean; pendingApprovalIds: string[]; answeredApprovals: { id: string; approved: boolean }[] }
 );
 export const running = (turn?: ReplyTurn) => turn?.state === "running" || turn?.state === "queued";
 
@@ -67,7 +68,10 @@ export function threadItems(binding: MessageBinding): ThreadItem[] {
   const pending = (turn?: ReplyTurn) => !turn || !running(turn) ? [] : Object.entries(chat.approvals ?? {})
     .filter(([, a]) => a.status === "pending" && a.conversationId === conversationId && a.turnId === turn.turnId && a.requestId === turn.requestId)
     .map(([approvalId]) => approvalId).sort();
-  const awaiting = (turn?: ReplyTurn) => { const ids = pending(turn); return { awaitingApproval: ids.length > 0, pendingApprovalIds: ids }; };
+  const answered = (turn?: ReplyTurn) => !turn ? [] : Object.entries(chat.approvals ?? {})
+    .filter(([, a]) => ["approved", "denied", "executed"].includes(a.status) && a.conversationId === conversationId && a.turnId === turn.turnId && a.requestId === turn.requestId)
+    .map(([id, a]) => ({ id, approved: a.status !== "denied" }));
+  const awaiting = (turn?: ReplyTurn) => { const ids = pending(turn); return { awaitingApproval: ids.length > 0, pendingApprovalIds: ids, answeredApprovals: answered(turn) }; };
   for (const message of chat.messages) {
     if (message.conversation_id !== conversationId || seen.has(message.id)) continue;
     seen.add(message.id);
@@ -108,3 +112,15 @@ export function activityCategory(activity: Activity) {
   if (activity.refs.some(ref => ref.kind === "fact")) return { label: "Memory", tone: "memory" };
   return { label: activity.kind === "agent" ? "Agent" : activity.kind === "task" ? "Task" : "Tool", tone: "tool" };
 }
+const finishedRefs = (activities: readonly Activity[], kind: string) =>
+  [...new Set(activities.filter(activity => activity.phase === "completed").flatMap(activity => activity.refs.filter(ref => ref.kind === kind).map(ref => ref.id)))];
+/** The workflows a finished turn made or changed, each once. */
+export const touchedWorkflows = (activities: readonly Activity[]) => finishedRefs(activities, "workflow");
+/** The runs a finished turn started, each once. */
+export const startedRuns = (activities: readonly Activity[]) => finishedRefs(activities, "run");
+/** Whether a turn changed a workflow that was already there, instead of making it. */
+export const changedWorkflow = (activities: readonly Activity[], flowId: string) => {
+  const did = activities.filter(activity => activity.phase === "completed" && activity.refs.some(ref => ref.kind === "workflow" && ref.id === flowId)).map(activity => activity.summary);
+  const made = [workflowProgressLabels.compose[1], workflowProgressLabels.create[1], workflowProgressLabels.continue_setup[1]] as readonly string[];
+  return did.includes(workflowProgressLabels.update[1]) && !did.some(summary => made.includes(summary));
+};

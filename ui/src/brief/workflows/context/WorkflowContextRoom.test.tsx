@@ -226,15 +226,14 @@ test("long arbitrary text renders as text; explicit redaction hides all marked f
   expect(host.querySelector("img")).toBeNull();
   expect(text()).toContain("Redacted");
 });
-test("header destinations retain flow/version/run and no removed chrome returns", async () => {
+test("header destinations retain flow and version, leave the opened run behind, and no removed chrome returns", async () => {
   await render();
-  await React.act(async () => button("Canvas").click());
+  await React.act(async () => button("Steps").click());
   expect(shell.route).toEqual({
     room: "workflow",
     selection: {
       flowId: RUN_SCOPE.flowId,
       versionId: RUN_SCOPE.versionId,
-      runId: "meeting-run-001",
     },
   });
   expect(text()).not.toContain("Wednesday");

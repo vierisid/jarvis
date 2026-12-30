@@ -168,6 +168,12 @@ function representsUser(name: string, properties?: Record<string, unknown>): boo
 /**
  * High-level: extract and store in vault
  */
+const refDigest = (parts: string[]) => `conversation:${createHash('sha256').update(JSON.stringify(parts)).digest('hex')}`;
+/** The reference every fact found in one chat turn carries in its evidence. */
+export function turnSourceRef(turn: { conversationId: string; turnId: string }, userMessage: string, assistantResponse: string): string {
+  return refDigest([turn.conversationId, turn.turnId, userMessage, assistantResponse]);
+}
+
 export async function extractAndStore(
   userMessage: string,
   assistantResponse: string,
@@ -277,9 +283,8 @@ export async function extractAndStore(
 
     // A canonical turn identity distinguishes explicit later input from replay. Legacy callers use the input pair.
     // Stable reference for replay deduplication. Exact quotes are reported, not confirmed.
-    const digest = (parts: string[]) => `conversation:${createHash('sha256').update(JSON.stringify(parts)).digest('hex')}`;
-    const legacyRef = digest([userMessage, assistantResponse]);
-    const sourceRef = turn ? digest([turn.conversationId, turn.turnId, userMessage, assistantResponse]) : legacyRef;
+    const legacyRef = refDigest([userMessage, assistantResponse]);
+    const sourceRef = turn ? turnSourceRef(turn, userMessage, assistantResponse) : legacyRef;
     const replay = turn ? { sourceRef: legacyRef, explicitInputAt: turn.createdAt } : undefined;
     // Store facts
     for (const factData of extraction.facts) {

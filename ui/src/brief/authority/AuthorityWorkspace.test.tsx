@@ -26,7 +26,6 @@ beforeAll(async () => {
   React = await import("react");
   ({ createRoot } = await import("react-dom/client"));
   ({ AuthorityWorkspace: Workspace } = await import("./AuthorityWorkspace"));
-  HTMLElement.prototype.setPointerCapture = () => {};
 });
 beforeEach(() => {
   host = document.createElement("div");
@@ -76,8 +75,10 @@ async function render(
   });
   await React.act(settle);
 }
-const slider = () =>
-  host.querySelector<HTMLInputElement>('input[type="range"]')!;
+const radios = () => [...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+/** The answer that is chosen now, or null when the saved level is none of the three. */
+const chosen = () => radios().find((radio) => radio.checked)?.closest("label")?.querySelector(".brief-row-title")?.textContent ?? null;
+const bar = () => host.querySelector<HTMLElement>(".brief-authority-save")!;
 function button(label: string) {
   const result = [...host.querySelectorAll<HTMLButtonElement>("button")].find(
     (n) =>
@@ -109,175 +110,98 @@ async function click(label: string) {
     await settle();
   });
 }
-async function key(key: string) {
+async function pick(name: "Careful" | "Balanced" | "Full") {
   await React.act(async () => {
-    slider().dispatchEvent(
-      new KeyboardEvent("keydown", { key, bubbles: true }),
-    );
+    radios().find((radio) => radio.closest("label")!.querySelector(".brief-row-title")!.textContent === name)!.click();
+    await settle();
   });
 }
-async function pointer(type: string, value?: number) {
-  await React.act(async () => {
-    if (value !== undefined) {
-      Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      )!.set!.call(slider(), value);
-      slider().dispatchEvent(new Event("input", { bubbles: true }));
-    } else
-      slider().dispatchEvent(
-        new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1 }),
-      );
-  });
+const row = (label: string) => button(label).closest(".brief-row")!.textContent!;
+/** The eight less used actions sit behind the "More" row. */
+async function openMore() {
+  const more = [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((n) => n.textContent?.startsWith("More"))!;
+  await React.act(async () => { more.click(); await settle(); });
 }
-test("all thirteen current categories are readable with distinct on/off semantics", async () => {
+test("five main categories show at once, and all thirteen are readable with distinct on/off semantics once More is open", async () => {
   await render();
   expect(host.querySelector("h1")?.textContent).toBe("Authority");
+  expect([...host.querySelectorAll('[role="switch"]')].map((n) => n.getAttribute("aria-label")))
+    .toEqual(["Delete data", "Send messages", "Send email", "Run commands", "Make payments"].filter((label) => Object.values(CATEGORY_LABELS).includes(label)));
+  await openMore();
   expect(host.querySelectorAll('[role="switch"]')).toHaveLength(13);
   for (const category of ACTION_CATEGORIES)
     expect(button(CATEGORY_LABELS[category]).getAttribute("aria-checked")).toBe(
       String(fixture.current().governed_categories.includes(category)),
     );
-  expect(host.textContent).toContain(
-    "Off uses the authority level and other rules: overrides, context rules and the approval asked after Pillow reads outside content still apply.",
-  );
-  expect(host.textContent).toContain(
-    "a matching Deny rule always wins over any Allow, whatever order they were added in.",
-  );
+  expect(chosen()).toBe("Careful");
   expect(host.querySelector('[role="tablist"]')).toBeNull();
   expect(host.textContent).not.toMatch(/Add a rule|Oct 12|always require/i);
 });
-test("keyboard steps and Home/End agree with restored canonical values after explicit save", async () => {
+test("a choice is saved as it is made, without a save bar, and stands after the page is opened again", async () => {
   await render();
-  await key("ArrowRight");
-  expect(slider().value).toBe("4");
-  await key("ArrowLeft");
-  expect(slider().value).toBe("3");
-  await key("Home");
-  await key("ArrowLeft");
-  expect(slider().value).toBe("1");
-  await key("End");
-  await key("ArrowRight");
-  expect(slider().value).toBe("10");
-  expect(slider().getAttribute("aria-valuenow")).toBe("10");
-  expect(fixture.writes).toHaveLength(0);
-  await click("Save changes");
-  expect(host.textContent).toContain("Changes saved and checked.");
-  expect(fixture.current().default_level).toBe(10);
+  expect(bar().hidden).toBe(true);
+  await pick("Balanced");
+  expect(chosen()).toBe("Balanced");
+  expect(fixture.current().default_level).toBe(5);
+  expect(bar().hidden).toBe(true);
+  await click("Send email");
+  expect(fixture.current().governed_categories).not.toContain("send_email");
+  expect(fixture.writes).toHaveLength(2);
   await render({}, binding(), "remounted");
-  expect(slider().value).toBe("10");
+  expect(chosen()).toBe("Balanced");
+  expect(button("Send email").getAttribute("aria-checked")).toBe("false");
 });
-test("the Saved confirmation survives the background refresh that follows a save", async () => {
+test("Full is never one click away: it asks once more, and Cancel changes nothing", async () => {
   await render();
-  await key("ArrowRight");
-  await click("Save changes");
-  expect(button("Saved")).toBeTruthy();
+  await pick("Full");
+  expect(host.querySelector('[role="alertdialog"]')?.textContent).toContain("pay, delete and change settings without asking");
+  expect(chosen()).toBe("Careful");
+  await click("Cancel");
+  expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+  expect(fixture.writes).toHaveLength(0);
+  await pick("Full");
+  await click("Choose Full");
+  expect(chosen()).toBe("Full");
+  expect(fixture.current().default_level).toBe(10);
+});
+test("a change made while another is being saved is saved after it, and no control is greyed out meanwhile", async () => {
+  await render();
   await React.act(async () => {
-    await fixture.controller.refresh();
+    button("Send email").click();
+    expect(fixture.controller.snapshot().phase).toBe("saving");
+    button("Delete data").click();
+    await wait();
     await settle();
   });
-  expect(host.textContent).toContain("Changes saved and checked.");
-  expect(button("Saved")).toBeTruthy();
+  await React.act(settle);
+  expect(button("Delete data").disabled).toBe(false);
+  expect(fixture.current().governed_categories).toContain("delete_data");
+  expect(fixture.current().governed_categories).not.toContain("send_email");
 });
-test("the Saved hold ends after its window, on an explicit reload, or when values changed elsewhere", async () => {
-  const realNow = Date.now;
-  let now = realNow();
-  Date.now = () => now;
-  try {
-    const backgroundRefresh = () =>
-      React.act(async () => {
-        await fixture.controller.refresh();
-        await settle();
-      });
-    const saveOnce = async () => {
-      await key("ArrowRight");
-      await click("Save changes");
-      expect(fixture.controller.snapshot().phase).toBe("saved");
-    };
-    await render();
-    await saveOnce();
-    now += 10_001;
-    await backgroundRefresh();
-    expect(fixture.controller.snapshot().phase).toBe("clean");
-    expect(host.textContent).toContain("Current settings loaded.");
-
-    await saveOnce();
-    await click("Reload settings");
-    expect(fixture.controller.snapshot().phase).toBe("clean");
-    expect(host.textContent).toContain("Current settings loaded.");
-
-    await saveOnce();
-    fixture.change({ default_level: 1 });
-    await backgroundRefresh();
-    expect(fixture.controller.snapshot().phase).toBe("clean");
-    expect(slider().value).toBe("1");
-  } finally {
-    Date.now = realNow;
+test("a level set somewhere else keeps its value and is named until one of the three is chosen", async () => {
+  for (const [level, name] of [[1, null], [3, "Careful"], [4, "Careful"], [5, "Balanced"], [6, "Balanced"], [7, null], [8, null], [9, "Full"], [10, "Full"]] as const) {
+    fixture.change({ default_level: level });
+    await render({}, binding(), `level-${level}`);
+    await React.act(async () => { await fixture.controller.refresh(); });
+    expect(chosen()).toBe(name);
+    expect(host.textContent!.includes(`Level ${level} was set somewhere else`)).toBe(name === null);
   }
-});
-test("pointer position stays continuous until release and focus refresh cannot interrupt a clean drag", async () => {
-  await render();
-  await pointer("pointerdown");
-  await pointer("input", 6.4);
-  expect(slider().value).toBe("6.4");
-  expect(slider().getAttribute("aria-valuenow")).toBe("6");
-  expect(fixture.controller.snapshot().draft?.default_level).toBe(3);
-  await React.act(async () => {
-    fixture.change({ default_level: 8 });
-    window.dispatchEvent(new Event("focus"));
-    await wait();
-  });
-  expect(slider().disabled).toBe(false);
-  expect(slider().value).toBe("6.4");
-  await pointer("pointerup");
-  expect(slider().value).toBe("6");
-  expect(fixture.controller.snapshot().draft?.default_level).toBe(6);
-  expect(fixture.writes).toHaveLength(0);
-});
-test("pointer cancellation restores the starting level and releases the refresh lock", async () => {
-  await render();
-  await pointer("pointerdown");
-  await pointer("input", 7.7);
-  await pointer("pointercancel");
-  expect(slider().value).toBe("3");
-  expect(fixture.controller.snapshot().phase).toBe("clean");
-  await React.act(async () => {
-    fixture.change({ default_level: 9 });
-    await fixture.controller.refresh();
-  });
-  expect(slider().value).toBe("9");
-});
-test("unsaved level and category edits survive room remount and all eight shell states", async () => {
-  await render();
-  await key("End");
-  await click("Send email");
-  for (const theme of ["light", "dark"] as const)
-    for (const sidebar of ["expanded", "rail"] as const)
-      for (const chatOpen of [false, true]) {
-        await render(
-          { theme, sidebar, chatOpen },
-          binding(),
-          `${theme}-${sidebar}-${chatOpen}`,
-        );
-        expect(slider().value).toBe("10");
-        expect(button("Send email").getAttribute("aria-checked")).toBe("false");
-        expect(host.textContent).toContain("Unsaved changes");
-      }
   expect(fixture.writes).toHaveLength(0);
 });
 test("read-only keeps on/off values visible but all write controls disabled", async () => {
   fixture.controller.retire();
   fixture = makeAuthorityFixture("read-only");
   await render();
-  expect(slider().disabled).toBe(true);
+  expect(radios().every((radio) => radio.disabled)).toBe(true);
   expect(button("Send email").disabled).toBe(true);
   expect(button("Send email").getAttribute("aria-checked")).toBe("true");
+  await openMore();
   expect(button("Read data").getAttribute("aria-checked")).toBe("false");
   expect(button("Save changes").disabled).toBe(true);
-  await key("End");
-  expect(slider().value).toBe("3");
-  await click("Emergency controls");
-  expect(fixture.navigations).toEqual(["emergency-controls"]);
+  expect(chosen()).toBe("Careful");
+  // Overrides and pause or stop are on the page itself now; nothing here opens the old dashboard.
+  expect([...host.querySelectorAll("button")].some((n) => /Emergency controls|Advanced overrides/.test(n.textContent ?? ""))).toBe(false);
+  expect(fixture.navigations).toEqual([]);
 });
 test("review regression: read-only reports stale values and recovers without enabling writes", async () => {
   fixture.controller.retire();
@@ -289,17 +213,17 @@ test("review regression: read-only reports stale values and recovers without ena
   });
   expect(host.textContent).toContain("Read-only settings");
   expect(host.textContent).toContain("Could not load current settings");
-  expect(slider().value).toBe("3");
-  expect(slider().disabled).toBe(true);
+  expect(chosen()).toBe("Careful");
+  expect(radios().every((radio) => radio.disabled)).toBe(true);
   expect(button("Save changes").disabled).toBe(true);
   fixture.failReads(false);
   await click("Reload settings");
   expect(host.textContent).not.toContain("Could not load current settings");
   expect(host.textContent).toContain("Read-only settings");
-  expect(slider().disabled).toBe(true);
+  expect(radios().every((radio) => radio.disabled)).toBe(true);
   fixture.host.request = async () => new Response(null, { status: 403 });
   await click("Reload settings");
-  expect(slider()).toBeNull();
+  expect(radios()).toHaveLength(0);
 });
 for (const example of [
   "save-failure",
@@ -307,93 +231,71 @@ for (const example of [
   "lost-response",
   "conflict",
 ] as const)
-  test(`${example} leaves editable values visible without claiming Saved`, async () => {
+  test(`${example} leaves the chosen value visible without claiming it was saved`, async () => {
     fixture.controller.retire();
     fixture = makeAuthorityFixture(example);
     await render();
-    await key("End");
-    await click("Save changes");
-    expect(slider().value).toBe("10");
-    expect(slider().disabled).toBe(true);
-    expect(host.querySelector(".brief-authority-save p")?.textContent).toMatch(
-      /not confirmed|changed elsewhere/,
-    );
-    expect(
-      button(example === "conflict" ? "Save changes" : "Retry save").disabled,
-    ).toBe(true);
-    await click("Advanced overrides");
-    expect(fixture.navigations).toEqual(["advanced-authority"]);
+    await pick("Balanced");
+    expect(chosen()).toBe("Balanced");
+    expect(radios().every((radio) => radio.disabled)).toBe(true);
+    expect(bar().hidden).toBe(false);
+    expect(bar().querySelector("p")?.textContent).toMatch(/not confirmed|changed elsewhere/);
+    expect(button(example === "conflict" ? "Save changes" : "Retry save").disabled).toBe(true);
     await click("Reload settings");
-    expect(slider().disabled).toBe(false);
+    expect(radios().some((radio) => radio.disabled)).toBe(false);
     if (example !== "conflict") {
-      expect(slider().value).toBe("10");
-      expect(button("Retry save").disabled).toBe(false);
+      expect(chosen()).toBe("Balanced");
       expect(button("Discard retry").disabled).toBe(false);
       expect(fixture.writes).toHaveLength(1);
       fixture.recoverWrites();
       await click("Retry save");
-      expect(host.textContent).toContain("Changes saved and checked.");
+      expect(bar().hidden).toBe(true);
+      expect(fixture.current().default_level).toBe(5);
       expect(fixture.writes).toHaveLength(2);
     }
   });
-test("live emergency banner changes while edits stay visible and unsaved", async () => {
+test("pause keeps the settings open, and an emergency stop freezes them until Reset", async () => {
   await render();
-  await key("End");
   for (const state of ["paused", "normal", "killed", "normal"] as const) {
     await React.act(async () => {
       fixture.changeEmergency(state);
       await fixture.controller.refresh();
     });
-    expect(
-      host.textContent?.includes(
-        "Paused: tool actions are held until you resume.",
-      ),
-    ).toBe(state === "paused");
-    expect(
-      host.textContent?.includes("Emergency stop is active: tools are refused"),
-    ).toBe(state === "killed");
-    expect(slider().value).toBe("10");
-    // Kill freezes these settings: the edit stays visible, but cannot be saved until Reset.
-    expect(button("Save changes").disabled).toBe(state === "killed");
-    expect(slider().disabled).toBe(state === "killed");
-    expect(
-      host.textContent?.includes("Settings cannot be changed until you reset."),
-    ).toBe(state === "killed");
-    expect(fixture.writes).toHaveLength(0);
+    expect(host.textContent!.includes("Paused: tool actions are held until you resume.")).toBe(state === "paused");
+    expect(host.textContent!.includes("Emergency stop is active: tools are refused")).toBe(state === "killed");
+    expect(host.textContent!.includes("Settings cannot be changed until you reset.")).toBe(state === "killed");
+    expect(radios().every((radio) => radio.disabled)).toBe(state === "killed");
+    expect(button("Send email").disabled).toBe(state === "killed");
   }
+  expect(fixture.writes).toHaveLength(0);
 });
-test("Send email Off below the level it needs says workflow emails will be blocked, not sent without asking", async () => {
+test("an action the choice does not cover says which one it needs, and how to be asked instead", async () => {
   await render();
-  const note = () => host.textContent ?? "";
-  expect(note()).not.toContain("will be blocked");
+  expect(row("Send email")).toContain("Needs Full.");
+  expect(row("Send email")).not.toContain("switch this on");
   await click("Send email");
-  expect(note()).toContain(
-    "Send email is Off and your level (3) is below the 7 it needs, so workflow steps that send email will be blocked, not sent without asking, unless an override or rule allows them. Turn Send email On to be asked first, or raise the level.",
-  );
-  // Below the level writing data needs, turning the switch On would not make Pillow ask.
-  await key("Home");
-  expect(note()).toContain(
-    "Send email is Off and your level (1) is below the 7 it needs",
-  );
-  expect(note()).toContain("Raise the level to at least 3 for Pillow to ask first.");
-  expect(note()).not.toContain("Turn Send email On");
-  await click("Send email");
-  expect(note()).not.toContain("will be blocked");
-  await key("End");
-  await click("Send email");
-  expect(note()).not.toContain("will be blocked");
+  expect(row("Send email")).toContain("Needs Full. Or switch this on to be asked.");
+  expect(row("Run commands")).toContain("Needs Balanced.");
+  await pick("Balanced");
+  expect(row("Run commands")).not.toContain("Needs");
+  await pick("Full");
+  await click("Choose Full");
+  expect(host.textContent).not.toContain("Needs ");
+  // Below the level writing data needs, turning the switch on would not make Pillow ask.
+  fixture.change({ default_level: 1 });
+  await React.act(async () => { await fixture.controller.refresh(true); });
+  expect(row("Send email")).toContain("Needs Full.");
+  expect(row("Send email")).not.toContain("switch this on");
 });
 test("discard retry remains an explicit alternative without displaying Saved", async () => {
   fixture.controller.retire();
   fixture = makeAuthorityFixture("persistence-failure");
   await render();
-  await key("Home");
-  await click("Save changes");
+  await pick("Balanced");
   await click("Reload settings");
   await click("Discard retry");
-  expect(slider().value).toBe("1");
-  expect(button("Save changes").disabled).toBe(true);
-  expect(host.textContent).toContain("previous save was not confirmed");
+  expect(chosen()).toBe("Balanced");
+  expect(bar().hidden).toBe(true);
   expect(host.textContent).not.toContain("Changes saved and checked.");
   expect(fixture.writes).toHaveLength(1);
 });
@@ -403,18 +305,18 @@ test("stale values are non-editable and permission loss removes their content", 
     fixture.failReads(true);
     await fixture.controller.refresh();
   });
-  expect(slider().disabled).toBe(true);
+  expect(radios().every((radio) => radio.disabled)).toBe(true);
   expect(host.textContent).toContain("Refresh before editing");
   fixture.host.request = async () => new Response(null, { status: 403 });
   await click("Reload settings");
-  expect(slider()).toBeNull();
+  expect(radios()).toHaveLength(0);
   expect(host.querySelectorAll('[role="switch"]')).toHaveLength(0);
 });
 test("live activation rejects fixtures, scope mismatches and a missing F-25 gate or destinations", async () => {
   await render({ mode: "live" });
-  expect(slider()).toBeNull();
+  expect(radios()).toHaveLength(0);
   await render({}, { ...binding(), scopeId: "different" });
-  expect(slider()).toBeNull();
+  expect(radios()).toHaveLength(0);
   fixture.controller.retire();
   const { AuthorityController } = await import("./controller");
   fixture.controller = new AuthorityController({
@@ -423,7 +325,7 @@ test("live activation rejects fixtures, scope mismatches and a missing F-25 gate
   });
   const live: AuthorityBinding = { ...binding(), source: "live" };
   await render({ mode: "live" }, live);
-  expect(slider()).toBeNull();
+  expect(radios()).toHaveLength(0);
   live.capabilities = {
     contractVersion: BRIEF_CONTRACT_VERSION,
     capabilities: {
@@ -437,11 +339,11 @@ test("live activation rejects fixtures, scope mismatches and a missing F-25 gate
     },
   };
   await render({ mode: "live" }, live);
-  expect(slider()).not.toBeNull();
+  expect(radios()).toHaveLength(3);
   (fixture.port.destinations as Record<string, boolean>)["emergency-controls"] =
     false;
   await render({ mode: "live" }, live);
-  expect(slider()).toBeNull();
+  expect(radios()).toHaveLength(0);
   expect(fixture.controller.snapshot().saved).toBeNull();
 });
 test("replacing the scope binding purges and disables the old controller", async () => {
@@ -451,25 +353,31 @@ test("replacing the scope binding purges and disables the old controller", async
   await render();
   expect(old.controller.snapshot().saved).toBeNull();
   expect(old.controller.editable()).toBe(false);
-  expect(slider().disabled).toBe(true);
+  expect(radios().every((radio) => radio.disabled)).toBe(true);
   old.controller.retire();
 });
 
-test("background focus refresh preserves a focused clean keyboard control", async () => {
+test("a background read waits while a control has the focus, and shows what changed once it is left", async () => {
   await render();
-  slider().focus();
+  const control = button("Send email");
+  control.focus();
   await React.act(async () => {
-    fixture.change({ default_level: 8 });
+    fixture.change({ default_level: 5 });
     window.dispatchEvent(new Event("focus"));
     await wait();
   });
-  expect(document.activeElement).toBe(slider());
-  expect(slider().disabled).toBe(false);
-  expect(slider().value).toBe("3");
-  slider().blur();
+  expect(document.activeElement).toBe(control);
+  expect(chosen()).toBe("Careful");
+  control.blur();
   await React.act(async () => {
     window.dispatchEvent(new Event("focus"));
     await wait();
   });
-  expect(slider().value).toBe("8");
+  expect(chosen()).toBe("Balanced");
+});
+test("Activity opens from the page", async () => {
+  const went: string[] = [];
+  await render({ navigate: (route) => { went.push(route.room); } });
+  await React.act(async () => { [...host.querySelectorAll<HTMLButtonElement>("button.brief-row")].find((n) => n.textContent?.startsWith("Activity"))!.click(); });
+  expect(went).toEqual(["activity"]);
 });

@@ -1,16 +1,13 @@
 import type { Flow } from '../../v2/rooms/workflows/useWorkflowsData';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { BriefRoomRegistry, BriefShellPort } from '../contracts';
 import { BRIEF_ROOMS } from '../rooms/registry';
-import { BriefButton } from '../components/controls';
-import { WorkflowCreationController } from '../workflows/create/controller';
-import { createCompositionPort } from '../workflows/create/client';
-import { WorkflowCreationRoom } from '../workflows/create/WorkflowCreationRoom';
-import { readRecentWorkflows } from '../workflows/recent-rows/read';
+import { PageState } from '../components/PageState';
+import { WorkflowsHome } from '../workflows/WorkflowsHome';
 import { readWorkflowPages } from '../workflows/manage-list/pages';
-import type { RecentWorkflowBinding } from '../workflows/recent-rows/model';
-import { readIngredientCatalog } from '../workflows/ingredient-picker/read';
-import type { IngredientCatalog } from '../workflows/ingredient-picker/model';
+import { useOptionalBriefConversation } from '../chat/provider';
+import { BY_HAND } from '../shell/navigation/BackForward';
+import { PILLOW } from '../shell/navigation/model';
 import { WorkflowCanvasRoom } from '../workflows/canvas/WorkflowCanvasRoom';
 import { WorkflowManagementController } from '../workflows/manage-list/controller';
 import { WorkflowManagementRoom } from '../workflows/manage-list/WorkflowManagementRoom';
@@ -42,9 +39,6 @@ export interface WorkflowHost {
 /** Controllers belong to the authenticated host, never to room renders. */
 export function createWorkflowRooms(host: WorkflowHost) {
   const { scopeId, transport } = host;
-  const key = `brief:workflow-creation:v1:${scopeId}`;
-  const creation = new WorkflowCreationController(createCompositionPort(host.capabilities, transport.request),
-    { read: () => host.storage.getItem(key), write: value => host.storage.setItem(key, value) }, { source: 'live', scopeId });
   const management = new WorkflowManagementController(scopeId, 'live', {
     read: async signal => {
       const v = await readWorkflowPages(path => transport.json(path, { signal }));
@@ -130,31 +124,27 @@ export function createWorkflowRooms(host: WorkflowHost) {
     } });
     value = { runs, context }; selections.set(key, value); return value;
   }
-  function Creation({ shell }: { shell: BriefShellPort }) {
-    const [recent, setRecent] = useState<RecentWorkflowBinding>({ source: 'live', state: { status: 'loading' } });
-    const [ingredients, setIngredients] = useState<IngredientCatalog>({ source: 'live', scopeId, state: 'loading', choices: [] });
-    useEffect(() => {
-      const abort = new AbortController();
-      void readRecentWorkflows(transport.request, abort.signal).then(state => { if (!abort.signal.aborted) setRecent({ source: 'live', state }); });
-      void readIngredientCatalog(host.capabilities, abort.signal, transport.request).then(choices => {
-        if (!abort.signal.aborted) setIngredients({ source: 'live', scopeId, state: 'ready', choices });
-      }, () => { if (!abort.signal.aborted) setIngredients({ source: 'live', scopeId, state: 'unavailable', choices: [] }); });
-      return () => abort.abort();
-    }, []);
-    return <WorkflowCreationRoom shell={shell} binding={{ controller: creation, capabilities: host.capabilities(), recent, ingredients }} />;
+  function Home({ shell }: { shell: BriefShellPort }) {
+    const talk = useOptionalBriefConversation();
+    return <WorkflowsHome shell={shell} workflows={{ source: 'live', scopeId, capabilities: host.capabilities(), controller: management }}
+      pillow={{ scopeId, connected: talk?.status.mode === 'scoped' && talk.status.connected, ask: text => talk ? talk.client.ask(PILLOW, text) : Promise.reject(new Error('No chat')) }} />;
   }
   function Management({ shell }: { shell: BriefShellPort }) {
     return <WorkflowManagementRoom shell={shell} binding={{ source: 'live', scopeId, capabilities: host.capabilities(), controller: management }} />;
   }
   function Selected({ shell }: { shell: BriefShellPort }) {
     const { flowId, versionId, runId } = shell.route.selection;
-    const [selection, setSelection] = useState<{ flowId: string; versionId: string; title: string; flow: Flow; editable: boolean; needsInput: boolean; inputFields: string[]; supersededBy: string | null; inspection: InspectionSelection } | null>(null);
+    const [selection, setSelection] = useState<{ flowId: string; versionId: string; title: string; flow: Flow; editable: boolean; needsInput: boolean; inputFields: string[]; updated: number; supersededBy: string | null; inspection: InspectionSelection } | null>(null);
+    const quietly = useRef(false), unsaved = useRef(false);
     const [error, setError] = useState<false | 'unavailable' | 'run-missing'>(false), [revision, retry] = useState(0);
     // A draft that was found but could not be opened (a broken graph): the one thing that can be done with it is discard it.
     const [brokenDraft, setBrokenDraft] = useState<string | null>(null);
     const [discarding, setDiscarding] = useState<'idle' | 'asking' | 'working' | 'failed'>('idle');
     useEffect(() => {
-      const abort = new AbortController(); setSelection(null); setError(false); setBrokenDraft(null); setDiscarding('idle');
+      const abort = new AbortController();
+      // A change made by chat is read again behind what is on screen; everything else starts from a clean page.
+      if (!quietly.current) setSelection(null);
+      quietly.current = false; setError(false); setBrokenDraft(null); setDiscarding('idle');
       let draftSeen: string | null = null;
       void (async () => {
         if (!flowId) throw new Error('Select a workflow');
@@ -177,26 +167,50 @@ export function createWorkflowRooms(host: WorkflowHost) {
         const supersededBy = version.state === 'LOCKED' && published && published !== version.id ? published : null;
         const editable = version.state === 'DRAFT', needsInput = needsManualRunInput(version.trigger), inputFields = manualTriggerFields(version.trigger);
         controllers(flowId, version.id, editable, needsInput, inputFields, !!supersededBy).runs.setWorkflowOff(typeof detail.flow?.status === 'string' && detail.flow.status !== 'ENABLED');
-        setSelection({ flowId, versionId: version.id, title: version.displayName, flow: detail.flow, editable, needsInput, inputFields, supersededBy, inspection: value.data });
+        setSelection({ flowId, versionId: version.id, title: version.displayName, updated: Number(version.updated) || 0, flow: detail.flow, editable, needsInput, inputFields, supersededBy, inspection: value.data });
       })().catch((e: unknown) => { if (!abort.signal.aborted) { setError(e instanceof RunNotFound ? 'run-missing' : 'unavailable'); setBrokenDraft(e instanceof RunNotFound ? null : draftSeen); } });
       return () => abort.abort();
     }, [flowId, versionId, runId, shell.route.room, revision]);
+    // Part of the address, so going back leads from the editor to the steps.
+    const byHand = shell.route.selection.open === BY_HAND, hand = byHand ? { open: BY_HAND } : {};
+    const edit = (on: boolean) => { const { open: _open, ...rest } = shell.route.selection; shell.navigate({ room: shell.route.room, selection: on ? { ...rest, open: BY_HAND } : rest }); };
+    // The chat beside this page changes the workflow. When Pillow has finished a turn, show what it is now.
+    const talk = useOptionalBriefConversation(), chat = talk?.current?.conversation.agentId === flowId ? talk?.current : null;
+    const finished = chat ? Object.values(chat.turns).filter(turn => turn.state !== 'queued' && turn.state !== 'running').length : 0;
+    const latest = useRef({ selection, finished }); latest.current.selection = selection;
+    useEffect(() => {
+      const before = latest.current.finished, open = latest.current.selection; latest.current.finished = finished;
+      if (finished <= before || !open || open.flowId !== flowId || open.supersededBy) return;
+      if (shell.route.room === 'workflow-runs' || shell.route.room === 'workflow-context') { for (const [id, value] of selections) if (JSON.parse(id)[0] === flowId) void value.runs.refresh(); return; }
+      const abort = new AbortController();
+      void transport.json(`/api/workflows/${encodeURIComponent(flowId)}`, { signal: abort.signal }).then(detail => {
+        const now = detail?.latestDraft ?? detail?.published;
+        // Edits made by hand and not saved yet stay as they are; saving them says that the workflow changed.
+        if (abort.signal.aborted || !now?.id || unsaved.current) return;
+        if (now.id !== open.versionId) shell.navigate({ room: now.state === 'DRAFT' ? 'workflow-draft' : 'workflow', selection: { flowId, versionId: now.id, ...hand } });
+        else if (Number(now.updated) !== open.updated || detail.flow?.status !== open.flow.status) { quietly.current = true; retry(value => value + 1); }
+      }).catch(() => { /* The page keeps what it shows; opening it again reads it. */ });
+      return () => abort.abort();
+    }, [finished, flowId]);
     const discard = async () => {
       if (!flowId || !brokenDraft) return;
       setDiscarding('working');
       try {
         await transport.json(`/api/workflows/${encodeURIComponent(flowId)}/versions/${encodeURIComponent(brokenDraft)}/discard`, post({}));
-        shell.navigate({ room: 'all-workflows', selection: {} });
+        shell.navigate({ room: 'workflows', selection: {} });
       } catch { setDiscarding('failed'); }
     };
-    if (!selection) return <section><h1 className="brief-type-room-title">Workflow</h1><p role="status">{error === 'run-missing' ? 'This run was not found.' : error ? 'This workflow version is unavailable. Your selected IDs are retained.' : 'Loading workflow…'}</p>
-      {error && brokenDraft && discarding === 'idle' && <p>If this draft cannot be opened, you can throw it away. Anything published stays as it is.</p>}
-      {discarding === 'failed' && <p role="alert">The draft could not be discarded. It may be what a turned-on workflow runs, have runs recorded, or be the workflow's only version, which is removed with the workflow from All workflows. Turn the workflow off or try again.</p>}
-      {discarding === 'asking' && <p role="alert">Discard this draft for good? Its steps cannot be brought back.</p>}
-      {error && <BriefButton onClick={() => retry(v => v + 1)}>Check again</BriefButton>}
-      {error && brokenDraft && discarding !== 'asking' && <BriefButton onClick={() => setDiscarding('asking')} disabled={discarding === 'working'}>Discard this draft</BriefButton>}
-      {discarding === 'asking' && <><BriefButton onClick={() => void discard()}>Yes, discard it</BriefButton><BriefButton onClick={() => setDiscarding('idle')}>Keep it</BriefButton></>}
-      <BriefButton onClick={() => shell.navigate({ room: 'all-workflows', selection: {} })}>All workflows</BriefButton></section>;
+    if (!selection) return <section className="brief-page"><PageState kind={error ? 'error' : 'loading'}
+      title={error === 'run-missing' ? 'This run was not found.' : error ? 'This workflow version is unavailable. Your selected IDs are retained.' : 'Loading workflow…'}
+      action={<>
+        {error && <button type="button" className="brief-act" onClick={() => retry(v => v + 1)}>Check again</button>}
+        {error && brokenDraft && discarding !== 'asking' && <button type="button" className="brief-act" onClick={() => setDiscarding('asking')} disabled={discarding === 'working'}>Discard this draft</button>}
+        {discarding === 'asking' && <><button type="button" className="brief-act" data-kind="danger" onClick={() => void discard()}>Yes, discard it</button><button type="button" className="brief-act" onClick={() => setDiscarding('idle')}>Keep it</button></>}
+      </>}>
+      {error && brokenDraft && discarding === 'idle' ? 'If this draft cannot be opened, you can throw it away. Anything published stays as it is.' : null}
+      {discarding === 'failed' ? "The draft could not be discarded. It may be what a turned-on workflow runs, have runs recorded, or be the workflow's only version, which is removed with the workflow from All workflows. Turn the workflow off or try again." : null}
+      {discarding === 'asking' ? 'Discard this draft for good? Its steps cannot be brought back.' : null}
+    </PageState></section>;
     const { runs, context } = controllers(selection.flowId, selection.versionId, selection.editable, selection.needsInput, selection.inputFields, !!selection.supersededBy);
     const binding = { source: 'live' as const, scopeId, flowId: selection.flowId, versionId: selection.versionId, title: selection.title, capabilities: host.capabilities(),
       ...(selection.supersededBy ? { supersededBy: selection.supersededBy } : {}) };
@@ -207,7 +221,7 @@ export function createWorkflowRooms(host: WorkflowHost) {
         shell.navigate({ room, selection: source.kind === 'goal' ? { goalId: source.id } : source.kind === 'fact' ? { factId: source.id } : source.kind === 'workflow' ? { flowId: source.id } : {} });
       } }} />;
     return <WorkflowCanvasRoom shell={shell} binding={{ ...binding, request: transport.request,
-      readOnly: !selection.editable,
+      readOnly: !selection.editable, revision: selection.updated, byHand: { on: byHand, set: edit },
       permissions: selection.flow,
       permissionsChanged: async () => {
         const detail = await transport.json(`/api/workflows/${encodeURIComponent(selection.flowId)}`);
@@ -227,7 +241,7 @@ export function createWorkflowRooms(host: WorkflowHost) {
           return transport.json(base + '/versions', post({ displayName: current.displayName, trigger: current.trigger, ...(current.uiMeta ? { uiMeta: current.uiMeta } : {}) }));
         })();
         if (!version?.id || version.flowId !== selection.flowId || version.state !== 'DRAFT') throw Error('Draft unavailable');
-        shell.navigate({ room: 'workflow-draft', selection: { flowId: selection.flowId, versionId: version.id } });
+        shell.navigate({ room: 'workflow-draft', selection: { flowId: selection.flowId, versionId: version.id, open: BY_HAND } });
       } } : { publish: async () => {
         const { version } = await transport.json(`/api/workflows/${encodeURIComponent(selection.flowId)}/publish`, post({ versionId: selection.versionId }));
         if (!version || version.id !== selection.versionId || version.state !== 'LOCKED') throw Error('Publication unconfirmed');
@@ -236,12 +250,12 @@ export function createWorkflowRooms(host: WorkflowHost) {
         retry(value => value + 1);
         shell.navigate({ room: 'workflow', selection: { flowId: selection.flowId, versionId: selection.versionId } });
       } }),
-      onDirtyChange: dirty => host.dirty(`workflow:${selection.flowId}:${selection.versionId}`, dirty) }} />;
+      onDirtyChange: dirty => { unsaved.current = dirty; host.dirty(`workflow:${selection.flowId}:${selection.versionId}`, dirty); } }} />;
   }
   const rooms: BriefRoomRegistry = {
-    workflows: { ...BRIEF_ROOMS.workflows, Body: Creation }, 'all-workflows': { ...BRIEF_ROOMS['all-workflows'], Body: Management },
+    workflows: { ...BRIEF_ROOMS.workflows, Body: Home }, 'all-workflows': { ...BRIEF_ROOMS['all-workflows'], Body: Management },
     ...Object.fromEntries(['workflow', 'workflow-preview', 'workflow-draft', 'workflow-runs', 'workflow-context'].map(id => [id, { ...BRIEF_ROOMS[id as keyof typeof BRIEF_ROOMS], Body: Selected }])),
   };
-  return { rooms, creation, management, controllers, refresh() { void management.refresh(); for (const value of selections.values()) void value.runs.refresh(); },
-    retire() { creation.dispose(); management.retire(); for (const value of selections.values()) { value.runs.retire(); value.context.retire(); } selections.clear(); } };
+  return { rooms, management, controllers, refresh() { void management.refresh(); for (const value of selections.values()) void value.runs.refresh(); },
+    retire() { management.retire(); for (const value of selections.values()) { value.runs.retire(); value.context.retire(); } selections.clear(); } };
 }

@@ -13,14 +13,7 @@ import { BRIEF_ROOMS } from '../../brief/rooms/registry';
 import { BriefButton } from '../../brief/components/controls';
 import '../../brief/workflows/canvas/canvas.css';
 import './renderers.css';
-import { ConversationTabStrip } from '../../brief/chat/tab-strip/ConversationTabStrip';
 import { ConversationComposer } from '../../brief/chat/composer/ConversationComposer';
-import { Outcomes } from '../../brief/today/outcomes/Outcomes';
-import { GoalCard } from '../../brief/today/goal-card/GoalCard';
-import { useGoalHandoff } from '../../brief/today/goal-card/useGoalHandoff';
-import { goalFixture } from '../../brief/today/preview/goalFixtures';
-import { outcomeFixture, activityFixture } from '../../brief/today/preview/outcomeFixtures';
-import { RecentActivity } from '../../brief/today/activity/RecentActivity';
 import { TodayLayout } from '../../brief/today/layout/TodayLayout';
 import { samplePaper } from '../../brief/today/preview/fixtures';
 import { GoalsRoom } from '../../brief/goals/GoalsRoom';
@@ -52,20 +45,23 @@ const shellFor = (request: Pick<TourRoomRequest, 'theme' | 'sidebar'>, room: Bri
   mode: 'preview', theme: request.theme, sidebar: request.sidebar, route: { room, selection: {} }, chatOpen: false,
   navigate: noop, setTheme: noop, setSidebar: noop, setChatOpen: noop,
 });
+const tutorialWorkflow = () => new WorkflowCreationController({ submit: async () => { throw Error('Tutorial'); }, read: async () => { throw Error('Tutorial'); }, recover: async () => null },
+  { read: () => null, write: noop }, { source: 'fixture', scopeId: 'tutorial-workflow' });
+const workflowBinding = (controller: WorkflowCreationController): React.ComponentProps<typeof WorkflowCreationRoom>['binding'] => ({ controller,
+  capabilities: { contractVersion: 1, capabilities: { workflowComposition: { supported: true, ready: true, enabled: true, state: 'ready', reason: null } } }, recent: { source: 'fixture', state: { status: 'empty' } } });
 /** Tutorial-only controllers cannot reach a network, writer, storage or live navigation. */
 function TutorialRoom({ request }: { request: TourRoomRequest }) {
   const [sample] = useState(() => ({ goals: makeGoalsFixture(), decisions: makeDecisionsFixture(), opportunities: makeOpportunitiesFixture(),
     memory: makeMemoryFixture(), profile: makeProfileFixture('read-only'), settings: makeSettingsFixture('read-only'),
     authority: makeAuthorityFixture('read-only'), connections: makeConnectionsFixture('read-only'),
-    workflow: new WorkflowCreationController({ submit: async () => { throw Error('Tutorial'); }, read: async () => { throw Error('Tutorial'); }, recover: async () => null },
-      { read: () => null, write: noop }, { source: 'fixture', scopeId: 'tutorial-workflow' }) }));
+    workflow: tutorialWorkflow() }));
   useEffect(() => () => { for (const value of Object.values(sample)) { if ('controller' in value) value.controller.retire(); } sample.workflow.dispose(); }, [sample]);
   const id = request.step.id, room = id === 'pebble' ? 'today' : id;
   let shell = shellFor(request, room), body: React.ReactNode;
   const bind = (scopeId: string, controller: any) => ({ source: 'fixture' as const, scopeId, controller });
   switch (room) {
     case 'today': body = <TodayLayout shell={shell} greeting="Start with what matters." dateLabel="Sample workspace" dateTime="2026-10-20" decision={{ source: 'fixture', state: { status: 'ready', data: samplePaper('follow-up', false) } }} />; break;
-    case 'workflows': body = <WorkflowCreationRoom shell={shell} binding={{ controller: sample.workflow, capabilities: { contractVersion: 1, capabilities: { workflowComposition: { supported: true, ready: true, enabled: true, state: 'ready', reason: null } } }, recent: { source: 'fixture', state: { status: 'empty' } } }} />; break;
+    case 'workflows': body = <WorkflowCreationRoom shell={shell} binding={workflowBinding(sample.workflow)} />; break;
     case 'goals': body = <GoalsRoom shell={shell} binding={bind(GOALS_SCOPE, sample.goals.controller)} />; break;
     case 'needs-you': body = <DecisionsRoom shell={shell} binding={bind(DECISIONS_SCOPE, sample.decisions.controller)} />; break;
     case 'opportunities': body = <OpportunitiesRoom shell={shell} binding={bind(OPPORTUNITIES_SCOPE, sample.opportunities.controller)} />; break;
@@ -77,43 +73,30 @@ function TutorialRoom({ request }: { request: TourRoomRequest }) {
     case 'billing': body = <BillingWorkspace shell={shell} fixture={makeBillingFixture('active', () => false)} />; break;
   }
   return <div className="brief-root on-host-tutorial-surface" data-brief-theme={request.theme}><NavigationShell shell={shell} rooms={BRIEF_ROOMS}
-    binding={{ capabilities: null, view: { source: 'fixture', state: { status: 'ready', data: { ...UNKNOWN_NAVIGATION, workspaceName: 'Sample workspace' } } } }}>{body}</NavigationShell></div>;
+    binding={{ capabilities: null, view: { source: 'fixture', state: { status: 'ready', data: { ...UNKNOWN_NAVIGATION, workspaceName: 'Sample workspace', connection: 'connected' } } } }}>{body}</NavigationShell></div>;
 }
 export const tutorialRenderer: TourRoomRenderer = { isolation: 'fixture-only', renderRoom(request) {
   return request.mode === 'tutorial' && request.effects === 'disabled' ? { status: 'ready', content: <TutorialRoom key={request.step.id} request={request} /> } : { status: 'unsupported' };
 } };
+/** The last tour step: another page is in view until Agents opens, and then the sample chat is the page, as in the dashboard. */
 export function TutorialPebble({ open, onOpenChange, reducedMotion, theme = 'light', sidebar = 'expanded' }: PebbleTourSurfaceProps) {
-  const shell = { ...shellFor({ theme, sidebar }, 'today'), chatOpen: open, setChatOpen: onOpenChange };
+  const shell = { ...shellFor({ theme, sidebar }, open ? 'today' : 'workflows'), setChatOpen: onOpenChange };
+  const [workflow] = useState(tutorialWorkflow);
+  useEffect(() => () => workflow.dispose(), [workflow]);
   return <div className="brief-root on-host-tutorial-surface" data-brief-theme={theme}><NavigationShell shell={shell} rooms={BRIEF_ROOMS} reducedMotion={reducedMotion}
-    binding={{ capabilities: null, view: { source: 'fixture', state: { status: 'ready', data: { ...UNKNOWN_NAVIGATION, workspaceName: 'Sample workspace' } } } }}
-    illustrative conversation={{ source: 'fixture', content: <TutorialConversation /> }}>
-    <TutorialToday shell={shell} />
+    binding={{ capabilities: null, view: { source: 'fixture', state: { status: 'ready', data: { ...UNKNOWN_NAVIGATION, workspaceName: 'Sample workspace', connection: 'connected' } } } }}
+    illustrative conversationHome conversation={{ source: 'fixture', content: <TutorialConversation /> }}>
+    <div inert className="on-tutorial-page"><WorkflowCreationRoom shell={shell} binding={workflowBinding(workflow)} /></div>
   </NavigationShell></div>;
 }
-function TutorialToday({ shell }: { shell: BriefShellPort }) {
-  const outcomes = outcomeFixture(), handoff = useGoalHandoff('preview', goalFixture(outcomes));
-  return <div inert className="on-tutorial-today"><TodayLayout shell={shell} greeting="Good morning, Alex." dateLabel="Sample workspace" dateTime="2026-09-17"
-    decision={{ source: 'fixture', state: { status: 'ready', data: samplePaper('follow-up', false) } }}
-    slots={{ goal: <div inert><GoalCard handoff={handoff} /></div>, outcomes: <Outcomes mode="preview" binding={outcomes} />,
-      activity: <RecentActivity mode="preview" binding={activityFixture()} onOpen={noop} /> }} /></div>;
-}
 function TutorialConversation() {
-  const [tabs, setTabs] = useState([{ id: 'general', title: 'General' }]), [activeId, setActive] = useState('general');
-  const [drafts, setDrafts] = useState<Record<string, string>>({}), next = useRef(0);
+  const [draft, setDraft] = useState('');
   return <div className="brief-host-conversation on-tutorial-conversation">
-    <ConversationTabStrip mode="preview" panelId="tutorial-conversation" binding={{ source: 'fixture', scopeId: 'tutorial',
-      status: { mode: 'scoped', pending: 0, error: null }, tabs, activeId, actions: {
-        add: async () => { const id = `sample-${++next.current}`; setTabs(items => [...items, { id, title: 'New chat' }]); setActive(id); },
-        select: async id => { setActive(id); }, close: async id => { const remaining = tabs.filter(tab => tab.id !== id);
-          if (!remaining.length) { setTabs([{ id: 'general', title: 'General' }]); setActive('general'); setDrafts({}); }
-          else { setTabs(remaining); if (id === activeId) setActive(remaining[0]!.id); } },
-      } }} />
     <section className="on-tutorial-conversation__empty"><h2>What are we moving forward?</h2></section>
     <ConversationComposer mode="preview" label="Unsent sample draft" sendUnavailableReason="Sample conversation · nothing will be sent"
       suggestions={[{ id: 'call', label: 'Prepare a call', text: 'Help me prepare for my next call.' }, { id: 'workflow', label: 'Review a workflow', text: 'Help me review this workflow.' }]}
-      binding={{ source: 'fixture', scopeId: 'tutorial', conversationId: activeId, mode: 'scoped', connected: true, metadataPending: false,
-        draft: drafts[activeId] ?? '', turn: null, pendingAcceptance: false, error: null,
-        actions: { setDraft: value => setDrafts(all => ({ ...all, [activeId]: value })), send: noop, cancel: noop } }} />
+      binding={{ source: 'fixture', scopeId: 'tutorial', conversationId: 'sample', mode: 'scoped', connected: true, metadataPending: false,
+        draft, turn: null, pendingAcceptance: false, error: null, actions: { setDraft, send: noop, cancel: noop } }} />
   </div>;
 }
 /** Existing provider credential/setup UI, returning before its old interview/tour. */

@@ -91,7 +91,7 @@ async function scenario(example: DecisionExample) {
 }
 test("clean heading, same Today identity, only unresolved text highlighted", async () => {
   await render();
-  expect(host.querySelector("h1")?.textContent).toBe("Needs you");
+  expect(host.querySelector("h1")?.textContent).toBe("Inbox");
   expect(host.querySelector("article")?.dataset.decision).toBe(
     "fixture-decision-follow-up",
   );
@@ -122,7 +122,7 @@ test("selection survives every theme/sidebar/chat combination and routes by appr
 test("direct Today review alias opens the matching document", async () => {
   shell.route.selection = { approvalId: "fixture-approval-maya" };
   await render();
-  expect(host.querySelector("h2")?.textContent).toBe("Pilot invitation");
+  expect(host.querySelector("article")?.getAttribute("aria-label")).toBe("Pilot invitation");
 });
 test("a link to a request that is not in the list selects nothing and shows no actions", async () => {
   shell.route.selection = { approvalId: "approval-already-granted" };
@@ -137,6 +137,15 @@ test("a link to a request that is not in the list selects nothing and shows no a
 });
 test("a link that names no request keeps the first one selected", async () => {
   await render();
+  expect(host.querySelector("article")).not.toBeNull();
+});
+test("choosing the open request folds its details and choosing it again opens them", async () => {
+  await render();
+  const title = host.querySelector(".brief-decision-choice")!.getAttribute("aria-label")!;
+  await click(title);
+  expect(host.querySelector("article")).toBeNull();
+  expect(button(title).getAttribute("aria-expanded")).toBe("false");
+  await click(title);
   expect(host.querySelector("article")).not.toBeNull();
 });
 test("editing keeps the document/actions mounted and blocks selection/approval", async () => {
@@ -215,7 +224,7 @@ test("unread messages from workflows lead the room and the empty state does not 
       <Room shell={shell} binding={binding()} />
     </StoredNoticesContext.Provider>));
   await React.act(wait);
-  const order = [...host.querySelectorAll("h1, [aria-label='New messages'], .brief-decisions-empty")].map((el) => el.tagName + (el.getAttribute("aria-label") ?? ""));
+  const order = [...host.querySelectorAll("h1, [aria-label='New messages'], .brief-page-empty")].map((el) => el.tagName + (el.getAttribute("aria-label") ?? ""));
   expect(order).toEqual(["H1", "SECTIONNew messages", "DIV"]);
   expect(host.textContent).not.toContain("Nothing needs your review");
   expect(host.textContent).toContain("No requests waiting");
@@ -244,7 +253,7 @@ test("room return restores document and selector reading positions from its reta
   await React.act(async () => root.render(null));
   await render();
   expect(host.querySelector("article")!.scrollTop).toBe(120);
-  expect(host.querySelector("nav")!.scrollLeft).toBe(24);
+  expect(host.querySelector(".brief-decision-queue")!.scrollLeft).toBe(24);
 });
 
 test("R1: a settled save removes Check result before the next edit", async () => {

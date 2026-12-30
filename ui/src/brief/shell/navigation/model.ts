@@ -77,18 +77,60 @@ export function connectionWord(connection: BriefNavigationData["connection"]): s
 }
 
 export type NavRoom = "today" | "workflows" | "opportunities" | "needs-you" | "goals" | "memory" | "connected-workspace" | "authority";
-export const PRIMARY_NAV: readonly NavRoom[] = ["today", "workflows", "opportunities", "needs-you"];
-export const DIRECTION_NAV: readonly NavRoom[] = ["goals", "memory"];
-export const UTILITY_NAV: readonly NavRoom[] = ["connected-workspace", "authority"];
-export const NAV_LABELS: Record<NavRoom, string> = {
-  today: "Today", workflows: "Workflows", opportunities: "Opportunities", "needs-you": "Needs you",
-  goals: "Goals", memory: "Memory", "connected-workspace": "Connected workspace", authority: "Authority & settings",
+/** The landing route: the chat with Pillow, with everything that waits for the person inside it. */
+export const AGENT_ROOM: NavRoom = "today";
+/** A row of the menu: a page with its own icon, or Settings at the foot. */
+export type MenuRoom = NavRoom | "settings";
+export const PRIMARY_NAV: readonly NavRoom[] = ["workflows", "connected-workspace"];
+/** Pillow's own chat, as the server names it. */
+export const PILLOW = "pillow";
+const BESIDE_CHAT: readonly BriefRoomId[] = ["workflow", "workflow-draft", "workflow-runs", "workflow-context"];
+/** Whose chat a page shows: an open workflow has its own beside it, every other page belongs to Pillow's. */
+export function chatOwner(route: BriefRoute): string {
+  return BESIDE_CHAT.includes(route.room) && route.selection.flowId || PILLOW;
+}
+/** The menu of Settings. Two pages about one thing share an entry, and show as tabs above the page. */
+export const SETTINGS_SECTIONS: readonly { label: string; pages: readonly BriefRoomId[]; behind?: readonly BriefRoomId[] }[] = [
+  // `behind`: a page that belongs to the entry and is opened from it, without a tab. An old link to Profile opens General.
+  { label: "General", pages: ["settings"], behind: ["profile"] }, { label: "AI model", pages: ["ai"] }, { label: "Authority", pages: ["authority"], behind: ["activity"] },
+  { label: "Memory", pages: ["memory", "goals"] }, { label: "Billing", pages: ["billing"] },
+];
+/** Only a hosted plan has something to pay for, so elsewhere the page for it is not listed unless it is open. */
+export function sectionPages(pages: readonly BriefRoomId[], hosting: BriefNavigationData["hosting"], open: BriefRoomId): readonly BriefRoomId[] {
+  return pages.filter(page => page !== "billing" || hosting === "hosted" || open === "billing");
+}
+/** Pages that share one row of the menu, in tab order. The row opens the first. */
+export const PAGE_GROUPS: Partial<Record<MenuRoom, readonly BriefRoomId[]>> = {
+  settings: SETTINGS_SECTIONS.flatMap(section => [...section.pages, ...section.behind ?? []]),
 };
+
+export const NAV_LABELS: Record<MenuRoom, string> = {
+  today: "Pillow", workflows: "Workflows", opportunities: "Opportunities", "needs-you": "Inbox",
+  goals: "Goals", memory: "Memory", "connected-workspace": "Connections", authority: "Authority", settings: "Settings",
+};
+const PAGES_WITH_CHILDREN: readonly string[] = ["today", "workflows", "opportunities", "needs-you", "goals", "memory", "connected-workspace", "authority"];
 export function parentRoom(room: BriefRoomId): NavRoom | null {
+  // The full list is a page behind the chat: the chat itself shows one item at a time.
+  if (room === "opportunities" || room === "needs-you") return "today";
   if (room === "workflow" || room.startsWith("workflow-") || room === "all-workflows") return "workflows";
   if (room === "completed-goals") return "goals";
   if (room === "memory-detail") return "memory";
-  return [...PRIMARY_NAV, ...DIRECTION_NAV, ...UTILITY_NAV].includes(room as NavRoom) ? room as NavRoom : null;
+  return PAGES_WITH_CHILDREN.includes(room) ? room as NavRoom : null;
+}
+/** The menu row a page belongs to, so the row stays marked on every page behind it. */
+export function menuRoom(room: BriefRoomId): MenuRoom | null {
+  const page = (parentRoom(room) ?? room) as BriefRoomId;
+  for (const row of Object.keys(PAGE_GROUPS) as MenuRoom[]) if (PAGE_GROUPS[row]!.includes(page)) return row;
+  return parentRoom(room);
+}
+/** The pages shown as tabs above this one, or null when it stands alone or is a detail page. */
+export function pageTabs(room: BriefRoomId): readonly BriefRoomId[] | null {
+  const pages = SETTINGS_SECTIONS.find(section => section.pages.includes(room))?.pages ?? null;
+  return pages && pages.length > 1 ? pages : null;
+}
+/** A tab carries its page's own title, so the tab and the heading under it agree. */
+export function tabLabel(room: BriefRoomId, title: string | undefined): string {
+  return room === "settings" ? "General" : title?.trim() || room;
 }
 export function navigationRoute(room: BriefRoomId, current: BriefRoute): BriefRoute {
   // Clicking the selected destination is a no-op: never discard its selected object.

@@ -36,6 +36,8 @@ export interface BriefConversation {
   /** Closing only hides the tab. History and active work remain. */
   tab: { open: boolean; order: number };
   lastMessageAt: BriefTimestamp | null;
+  /** Whose chat this is: "pillow", or the id of the workflow it sits beside. Absent in chats from before that. */
+  agentId?: string;
 }
 export interface BriefTurnRef {
   conversationId: string;
@@ -62,6 +64,8 @@ export interface BriefActivity {
   summary: string;
   refs: BriefEvidenceRef[];
 }
+/** A fact Pillow saved to memory from one chat turn, worded as on the Memory page. */
+export interface BriefTurnMemory { turnId: string; factId: string; sentence: string; at: BriefTimestamp }
 export type BriefChatPayload =
   | { kind: 'message'; message: BriefMessage }
   | { kind: 'delta'; messageId: string; text: string }
@@ -107,7 +111,7 @@ export interface BriefDecision {
 }
 
 export interface BriefEvidenceRef {
-  kind: 'observation' | 'fact' | 'goal' | 'work_item' | 'run' | 'receipt' | 'source';
+  kind: 'observation' | 'fact' | 'goal' | 'work_item' | 'run' | 'workflow' | 'receipt' | 'source';
   id: string;
   revision: BriefRevision | null;
 }

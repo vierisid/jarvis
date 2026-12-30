@@ -11,12 +11,12 @@
 .on-host[data-onboarding-step="result"] .on-result__body { flex: 1 1 auto; min-height: 320px; }
 .on-host[data-onboarding-step="result"] :is(.on-result__canvas,.brief-workflow-canvas) { min-height: 320px; }
 .on-host[data-onboarding-step="result"] .wf-editor__body { padding-bottom: 0; }
-.on-host[data-onboarding-step="result"] .on-result__footer { position: sticky; bottom: 0; background: var(--on-r-bg); z-index: 2; flex: none; padding-right: 96px; }
+.on-host[data-onboarding-step="result"] .on-result__footer { position: sticky; bottom: 0; background: var(--on-r-bg); z-index: 2; flex: none; }
 .on-result__tabs { margin: 0 24px; flex: none; }
 .on-result__request { margin: 0!important; padding: 0 24px; flex: none; }
 .on-result__request p { margin-top: 0; max-width: 80ch; }
 
 .on-tutorial-conversation__empty { flex: 1; min-height: 80px; padding: 24px; }
 .on-tutorial-conversation__empty h2 { font-size: 22px; margin: 0; }
-.on-tutorial-today { width: 100%; min-width: 0; }
+.on-tutorial-page { width: 100%; min-width: 0; }
 .on-tutorial-conversation { min-height: 0; overflow: auto; }

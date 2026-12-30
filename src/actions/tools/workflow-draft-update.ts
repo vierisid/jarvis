@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { getWorkflowDb } from '../../workflows/db';
 import { getFlowInProject } from '../../workflows/db/repos/flow';
-import { getFlowVersion, getLatestDraft, updateDraftVersion, type FlowVersion, type FlowTriggerNode } from '../../workflows/db/repos/flow-version';
+import { createDraftVersion, getFlowVersion, getLatestDraft, updateDraftVersion, type FlowVersion, type FlowTriggerNode } from '../../workflows/db/repos/flow-version';
+import { cloneFlowVersionUiMeta } from '../../workflows/db/repos/flow-version-ui-meta';
 import { workflowRemovalState } from '../../workflows/db/repos/workflow-removal-state';
 import { compileWorkflow, type ReadinessContext } from '../../workflows/runtime/workflow-readiness';
 import { CODE_STEP_TYPE, walkFlowNodes } from '../../workflows/db/flow-graph';
@@ -111,8 +112,11 @@ export function updateSavedDraft(input: {
     if (!flow || workflowRemovalState(flow.id).receipt_id) fail('workflow not found');
     const version = getFlowVersion(input.versionId);
     if (!version || version.flowId !== flow.id) fail('version not found in this workflow');
-    if (version.state !== 'DRAFT') fail('published/LOCKED versions cannot be edited; select an editable draft');
-    if (getLatestDraft(flow.id)?.id !== version.id) fail('draft selection changed; read the selected draft again');
+    // The version a workflow runs is never edited. With no draft yet, a change to it is made on a
+    // new draft copied from it: the workflow keeps running as it was until a person publishes that.
+    const draft = getLatestDraft(flow.id), fromLive = !draft && version.state === 'LOCKED' && flow.published_version_id === version.id;
+    if (version.state !== 'DRAFT' && !fromLive) fail('published/LOCKED versions cannot be edited; select an editable draft');
+    if (!fromLive && draft?.id !== version.id) fail('draft selection changed; read the selected draft again');
     if (flow.status === 'ENABLED' && !flow.published_version_id) fail('this unpublished draft is live; disable the workflow before editing');
     if (!/^[a-f0-9]{64}$/.test(input.expectedRevision) || draftRevision(version) !== input.expectedRevision) fail('draft changed since readback; get the definition again before editing');
     if (!input.context.pieces) fail('installed action schemas are unavailable');
@@ -148,6 +152,11 @@ export function updateSavedDraft(input: {
     input.validateContract?.(graph);
     const changed = JSON.stringify(graph) !== JSON.stringify(version.trigger) || name !== undefined && name !== version.displayName;
     if (!changed) return { version, changed: false };
+    if (fromLive) {
+      const started = createDraftVersion({ flowId: flow.id, displayName: name ?? version.displayName, trigger: graph });
+      cloneFlowVersionUiMeta(version.id, started.id);
+      return { version: started, changed: true };
+    }
     return { version: updateDraftVersion(version.id, { trigger: graph, ...(name !== undefined ? { displayName: name } : {}) }), changed: true };
   }).immediate();
 }

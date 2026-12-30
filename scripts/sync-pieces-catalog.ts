@@ -113,6 +113,8 @@ interface PieceMetadata {
   npmPackage: string;
   displayName: string;
   description: string;
+  logoUrl: string;
+  categories: string[];
   licenseSpdx: string;
   latestVersion: string;
 }
@@ -302,13 +304,16 @@ async function extractPiece(
   const license = typeof pkg.license === "string"
     ? pkg.license
     : (pkg.license?.type ?? "");
+  const indexMeta = extractIndexMetadata(dir);
   // Some pieces don't set `displayName`; fall back to a capitalised id.
   const displayName = pkg.displayName ?? humanise(id);
   const meta = (latestVersion: string): PieceMetadata => ({
     id,
     npmPackage: pkg.name!,
     displayName,
-    description: pkg.description ?? "",
+    description: pkg.description || indexMeta.description || "",
+    logoUrl: indexMeta.logoUrl,
+    categories: indexMeta.categories,
     licenseSpdx: license,
     latestVersion,
   });
@@ -349,6 +354,38 @@ const MAX_TRANSIENT_FRACTION = 0.1;
  */
 const npm = createNpmClient();
 
+function unquoteField(src: string, key: string): string {
+  const re = new RegExp(`\\b${key}\\s*:\\s*(['"\`])((?:\\\\.|(?!\\1)[\\s\\S])*)\\1`);
+  const m = src.match(re);
+  if (!m) return "";
+  return m[2]!
+    .replace(/\\n/g, " ")
+    .replace(/\\r/g, "")
+    .replace(/\\t/g, " ")
+    .replace(/\\(["'`\\])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractIndexMetadata(dir: string): {
+  description: string;
+  logoUrl: string;
+  categories: string[];
+} {
+  const idx = join(dir, "src/index.ts");
+  if (!existsSync(idx)) return { description: "", logoUrl: "", categories: [] };
+  const full = readFileSync(idx, "utf8");
+  const createIdx = full.indexOf("createPiece(");
+  const block = createIdx >= 0 ? full.slice(createIdx) : full;
+  const description = unquoteField(block, "description") || unquoteField(full, "description");
+  const logoUrl = unquoteField(block, "logoUrl") || unquoteField(full, "logoUrl");
+  const catMatch = block.match(/\bcategories\s*:\s*\[([^\]]*)\]/s) ?? full.match(/\bcategories\s*:\s*\[([^\]]*)\]/s);
+  const categories = catMatch
+    ? [...new Set([...catMatch[1]!.matchAll(/PieceCategory\.([A-Z_]+)/g)].map((m) => m[1]!))]
+    : [];
+  return { description, logoUrl, categories };
+}
+
 function humanise(id: string): string {
   return id
     .split("-")
@@ -385,8 +422,12 @@ function renderCatalogFile(entries: PieceMetadata[]): string {
   lines.push("  latestVersion: string;");
   lines.push("  /** Upstream package.json `displayName` field, falls back to the id. */");
   lines.push("  displayName: string;");
-  lines.push("  /** Upstream package.json `description` field; may be empty. */");
+  lines.push("  /** Upstream package.json `description` field (or src/index.ts); may be empty. */");
   lines.push("  description: string;");
+  lines.push("  /** Upstream address of the logo, read only by `sync:piece-icons`; the dashboard never loads it. */");
+  lines.push("  logoUrl?: string;");
+  lines.push("  /** Upstream `PieceCategory` names from src/index.ts; omitted when absent. */");
+  lines.push("  categories?: string[];");
   lines.push("  /** GitHub URL to the piece's source folder at the pinned SHA. */");
   lines.push("  sourceUrl: string;");
   lines.push("  /** SPDX identifier per upstream package.json `license`; empty when missing. */");
@@ -410,6 +451,8 @@ function renderCatalogFile(entries: PieceMetadata[]): string {
     lines.push(`    latestVersion: ${JSON.stringify(e.latestVersion)},`);
     lines.push(`    displayName: ${JSON.stringify(e.displayName)},`);
     lines.push(`    description: ${JSON.stringify(e.description)},`);
+    if (e.logoUrl) lines.push(`    logoUrl: ${JSON.stringify(e.logoUrl)},`);
+    if (e.categories.length) lines.push(`    categories: ${JSON.stringify(e.categories)},`);
     lines.push(`    sourceUrl: ${JSON.stringify(sourceUrl)},`);
     lines.push(`    licenseSpdx: ${JSON.stringify(e.licenseSpdx)},`);
     lines.push("  },");

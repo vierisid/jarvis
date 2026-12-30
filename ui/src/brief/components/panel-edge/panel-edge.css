@@ -1,0 +1,11 @@
+/* The line between two panels. It is easy to grab, and draws itself only while it is being used. */
+.brief-root .brief-panel-edge { position:absolute; top:0; bottom:0; z-index:5; width:9px; cursor:col-resize; touch-action:none; outline:none; }
+.brief-root .brief-panel-edge[data-side="right"] { right:-5px; }
+.brief-root .brief-panel-edge[data-side="left"] { left:-5px; }
+.brief-root .brief-panel-edge::after { content:""; position:absolute; top:0; bottom:0; left:4px; width:2px; border-radius:1px; background:var(--brief-field-edge); opacity:0; transition:opacity 120ms ease; }
+.brief-root .brief-panel-edge:is(:active,:focus-visible)::after { opacity:1; }
+.brief-root .brief-panel-edge:focus-visible::after { background:var(--brief-focus); }
+@media (hover:hover) { .brief-root .brief-panel-edge:hover::after { opacity:1; transition-delay:80ms; } }
+@media (prefers-reduced-motion:reduce) { .brief-root .brief-panel-edge::after { transition:none; } }
+/* While a panel follows the pointer nothing lags behind it, and no text gets selected. */
+.brief-root:is(.brief-resizing *), .brief-root:is(.brief-resizing *) * { cursor:col-resize !important; user-select:none !important; transition:none !important; }

@@ -145,7 +145,7 @@ export function TourView({ model, renderer, onNavigate, sidebarWidth, reducedMot
           <button type="button" className="on-tour__quiet on-tour__skip" aria-disabled={!canNavigate} onClick={() => navigate("skip")}>Skip tour</button>
           <button type="button" className="on-tour__quiet" aria-disabled={!canNavigate || index <= 0} onClick={() => navigate("back")}>Back</button>
           <button type="button" className="on-tour__primary" ref={nextRef} aria-disabled={!canNavigate || !roomReady}
-            onClick={() => navigate(step?.id === "pebble" ? "open-pebble" : "next")}>{step?.id === "pebble" ? "Open Pebble" : "Next"}</button>
+            onClick={() => navigate(step?.id === "pebble" ? "open-pebble" : "next")}>{step?.id === "pebble" ? "Open Agents" : "Next"}</button>
         </footer>
       </section>
     </div>

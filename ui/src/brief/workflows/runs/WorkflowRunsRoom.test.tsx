@@ -137,7 +137,7 @@ test("a run that went on past a failed step says so in the list", async () => {
     "Finished with a failed step: Send the email";
   await render();
   const row = button("Open Run 002");
-  expect(row.textContent).toContain("Succeeded");
+  expect(row.textContent).toContain("Done");
   expect(row.textContent).toContain("Finished with a failed step: Send the email");
   expect(button("Open Run 003").textContent).not.toContain("Finished with");
 });
@@ -157,7 +157,7 @@ test("missing deep-linked run never falls back to latest", async () => {
 test("manual request navigates to its receipt and room return retains it", async () => {
   await render();
   await React.act(async () => {
-    button("Run workflow").click();
+    button("Run now").click();
     await new Promise((r) => setTimeout(r, 380));
   });
   await render();
@@ -174,7 +174,7 @@ test("manual request navigates to its receipt and room return retains it", async
 });
 test("slow command does not navigate a room after it unmounts", async () => {
   await render();
-  await React.act(async () => button("Run workflow").click());
+  await React.act(async () => button("Run now").click());
   await React.act(async () => root.render(null));
   await React.act(async () => new Promise((r) => setTimeout(r, 380)));
   expect(shell.route.selection.runId).toBeUndefined();
@@ -214,19 +214,19 @@ test("Check result reads an unconfirmed Run's receipt, opens its run and unlocks
   await render();
   expect(button("Check result")).toBeUndefined();
   await React.act(async () => {
-    button("Run workflow").click();
+    button("Run now").click();
     // Wait on the request settling, not on a fixed delay.
     for (let i = 0; i < 400 && fixture.controller.getSnapshot().submission === "pending"; i++)
       await new Promise((r) => setTimeout(r, 10));
   });
   await render();
   expect(fixture.controller.getSnapshot().submission).toBe("uncertain");
-  expect(button("Run workflow").disabled).toBe(true);
+  expect(button("Run now").disabled).toBe(true);
   expect(button("Check result").disabled).toBe(false);
   await React.act(async () => button("Check result").click());
   await render();
   expect(shell.route.selection.runId).toBe("meeting-run-013");
-  expect(button("Run workflow").disabled).toBe(false);
+  expect(button("Run now").disabled).toBe(false);
   expect(button("Check result")).toBeUndefined();
   expect(fixture.stats().requests).toBe(1);
 });
@@ -235,19 +235,19 @@ test("a turned-off workflow's Run control says so and offers to run it once", as
   const { WorkflowRunsController } = await import("./controller");
   const off = new WorkflowRunsController(RUN_SCOPE, fixture.controller.port, undefined, true);
   await render({ ...binding(), controller: off });
-  expect(button("Run once anyway")).toBeTruthy();
-  expect(button("Run workflow")).toBeUndefined();
+  expect(button("Run once")).toBeTruthy();
+  expect(button("Run now")).toBeUndefined();
   expect(text()).toContain("This workflow is off. You can still run it once yourself; it stays off afterwards.");
-  expect(button("Run once anyway").getAttribute("aria-describedby")).toBe("brief-run-off-note");
+  expect(button("Run once").getAttribute("aria-describedby")).toBe("brief-run-off-note");
   off.retire();
   // A version this room cannot start (a draft) does not offer to run once.
   const { start: _start, ...readOnly } = fixture.controller.port;
   const draft = new WorkflowRunsController(RUN_SCOPE, readOnly, undefined, true);
   await render({ ...binding(), controller: draft });
-  expect(button("Run once anyway")).toBeUndefined();
+  expect(button("Run once")).toBeUndefined();
   expect(text()).not.toContain("This workflow is off");
   draft.retire();
   await render();
-  expect(button("Run workflow")).toBeTruthy();
+  expect(button("Run now")).toBeTruthy();
   expect(text()).not.toContain("This workflow is off");
 });

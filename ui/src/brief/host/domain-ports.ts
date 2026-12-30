@@ -87,6 +87,14 @@ export function createDomainPorts(scopeId: string, http: HostTransport, storage:
           measurement: { unit, baseline, target, value: null, measuredAt: null, evidence: null } }, recover);
     },
     activate: goal => send(`/api/goals/${encodeURIComponent(goal.goalId)}/status`, { status: 'active' }),
+    // The same two calls the old Goals screen made: a quick goal that starts as a draft, and a new name for one.
+    create: ({ title, level, deadline }) => send('/api/goals', { mode: 'quick', title, level, parent_id: null, deadline, description: '' }),
+    rename: async (goal, { title }) => {
+      try {
+        const response = await http.request(`/api/goals/${encodeURIComponent(goal.goalId)}`, { ...post({ title }), method: 'PATCH' });
+        return response.ok ? { ok: true } : refusal(response.status, undefined);
+      } catch { return { ok: false, message: GOAL_SAVE_FAILED_TEXT }; }
+    },
   };
   const goals: GoalsPort = { source: 'live', scopeId, write, read: async () => {
     const value = await get('/api/brief/goals');
@@ -142,7 +150,7 @@ export function createDomainPorts(scopeId: string, http: HostTransport, storage:
         // Accepted workflow work is ready too, but it finishes through its run, so it is not offered a finish.
         const accepted = d.kind === 'intent' && Array.isArray(d.supportedActions) && d.supportedActions.includes('mark_done');
         const subject = document?.kind === 'email' ? document.subject : document?.kind === 'calendar' ? document.title : d.title;
-        const body = document?.kind === 'email' ? document.body : document?.kind === 'calendar' ? document.description : accepted ? 'Open Needs you to mark this step done, or to say you are not doing it.' : 'Open Needs you to review this decision and its available actions.';
+        const body = document?.kind === 'email' ? document.body : document?.kind === 'calendar' ? document.description : accepted ? 'Open Inbox to mark this step done, or to say you are not doing it.' : 'Open Inbox to review this decision and its available actions.';
         data.push({ paper: { decision: d, title: d.title, summary: d.title, description: accepted ? 'You accepted this step. Tell Pillow when it is done.' : d.kind === 'intent' ? 'A proposed next step needs your review.' : 'A decision needs your review.',
           reviewLabel: accepted ? 'Finish step' : 'Review decision', document: { subject, paragraphs: [body], ...(document?.kind === 'email' ? { recipient: document.to.join(', ') } : {}) },
           actionLabels: { ...(doc.actions.includes('approve') ? { approve: 'Approve' } : {}), ...(doc.actions.includes('keep_draft') ? { keep_draft: 'Keep draft' } : {}), ...(doc.actions.includes('reject') ? { reject: 'Reject' } : {}) },

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useTheme } from "../../v2/shell/useTheme";
-import type { BriefShellPort } from "../contracts";
+import type { BriefRoute, BriefShellPort } from "../contracts";
 import { NavigationShell } from "../shell/navigation/NavigationShell";
 import { UNKNOWN_NAVIGATION } from "../shell/navigation/model";
 import { ConversationComposer } from "../chat/composer/ConversationComposer";
@@ -19,7 +19,8 @@ export function ConnectionsSpecimen() {
     [chatOpen, setChatOpen] = useState(false),
     [draft, setDraft] = useState("");
   const [example, setExample] = useState<ConnectionExample>("ready"),
-    [mount, setMount] = useState(0);
+    [mount, setMount] = useState(0),
+    [route, setRoute] = useState<BriefRoute>({ room: "connected-workspace", selection: {} });
   const fixture = useMemo(
     () => makeConnectionsFixture(example, 140),
     [example],
@@ -34,10 +35,12 @@ export function ConnectionsSpecimen() {
       setSidebar,
       chatOpen,
       setChatOpen,
-      route: { room: "connected-workspace", selection: {} },
-      navigate() {},
+      route,
+      navigate(next) {
+        if (next.room === "connected-workspace") setRoute(next);
+      },
     }),
-    [theme, setTheme, sidebar, chatOpen],
+    [theme, setTheme, sidebar, chatOpen, route],
   );
   return (
     <div className="brief-root brief-today-specimen" data-brief-theme={theme}>
@@ -45,7 +48,7 @@ export function ConnectionsSpecimen() {
         className="brief-today-review-toolbar"
         aria-label="Isolated review controls"
       >
-        <span>D-27 · Connected workspace</span>
+        <span>D-27 · Connections</span>
         <button onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
           Switch to {theme === "light" ? "dark" : "light"}
         </button>
@@ -61,22 +64,11 @@ export function ConnectionsSpecimen() {
             ))}
           </select>
         </label>
-        <button onClick={() => void fixture.controller.check()}>
-          Return without confirmation
-        </button>
-        <button
-          onClick={() => {
-            fixture.confirm();
-            void fixture.controller.check();
-          }}
-        >
-          Simulate verified account
-        </button>
         <button onClick={() => setMount((value) => value + 1)}>
           Remount room
         </button>
         <small>
-          Fake accounts only. Browser and device handoffs are simulated.
+          Sample accounts only. Nothing can be set up here.
         </small>
       </div>
       <div className="brief-today-review-viewport" style={{ width: "100%" }}>
@@ -85,7 +77,7 @@ export function ConnectionsSpecimen() {
           rooms={{
             "connected-workspace": {
               id: "connected-workspace",
-              title: "Connected workspace",
+              title: "Connections",
             },
           }}
           binding={{

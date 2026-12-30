@@ -34,6 +34,9 @@ beforeEach(() => {
 afterEach(async () => { await React.act(async () => root.unmount()); element.remove(); globalThis.fetch = originalFetch; globalThis.WebSocket = originalSocket; });
 afterAll(() => GlobalRegistrator.unregister());
 
+/** A workflow's question as the server lists it. */
+const ASKING = { id: 'r1', kind: 'approval', status: 'pending', title: 'Send the report?', prompt: 'It goes to Sam.', fields: [], requestKey: 'k', workflowName: 'Weekly report',
+  flowId: 'flow', runId: 'run', created: 1000, deadline: Date.now() + 3_600_000, answers: null };
 async function open(hash: string) {
   window.history.replaceState(null, '', 'https://instance.test/' + hash);
   await React.act(async () => root.render(<DashboardRoot />));
@@ -147,13 +150,13 @@ test('when Pillow cannot be reached the page says so after a grace period, hides
     if (url === '/api/onboarding/status') return Response.json({ setup_completed: true, profile_completed: true, tutorial_completed: true });
     if (!up) throw new TypeError('Failed to fetch');
     if (url === '/api/authority/status') return Response.json({ enabled: true, emergency_state: 'normal' });
-    if (url === '/api/workflow-inputs?limit=50') return Response.json({ requests: [{ id: 'r1', status: 'pending' }] });
+    if (url === '/api/workflow-inputs?limit=50') return Response.json({ requests: [ASKING] });
     return new Response(null, { status: 404 });
   }) as typeof fetch;
   const settle = () => React.act(async () => { await new Promise(r => setTimeout(r, 30)); });
   const focus = async () => { await React.act(async () => window.dispatchEvent(new Event('focus'))); await settle(); };
   await open('#/'); await settle();
-  expect(element.textContent).toContain('1 workflow request needs your attention');
+  expect(element.textContent).toContain('Weekly report is asking');
   expect(element.textContent).not.toContain('Pillow is not reachable');
 
   up = false; await focus(); await focus(); await focus();
@@ -162,12 +165,12 @@ test('when Pillow cannot be reached the page says so after a grace period, hides
   expect(element.textContent).not.toContain('Emergency status is unavailable');
   await React.act(async () => { await new Promise(r => setTimeout(r, 4200)); });
   expect(element.textContent).toContain('Pillow is not reachable. Your work is safe; this page will reconnect on its own.');
-  expect(element.textContent).not.toContain('workflow request needs your attention');
+  expect(element.textContent).not.toContain('Weekly report is asking');
   expect(element.querySelector('.brief-connection-text')?.textContent).toBe('Offline');
 
   up = true; await focus();
   expect(element.textContent).not.toContain('Pillow is not reachable');
-  expect(element.textContent).toContain('1 workflow request needs your attention');
+  expect(element.textContent).toContain('Weekly report is asking');
 }, 15000);
 
 /** A socket the test opens and closes: `sockets` lists every one the page constructed. */
@@ -214,7 +217,7 @@ test('Retry reconnects the socket at once, and a socket that comes back first ne
 const ready = { supported: true, ready: true, enabled: true, state: 'ready', reason: null };
 const withSetup: HostDescriptor = { ...hosted, capabilities: { contractVersion: 1, asOf: 1, capabilities: {
   reconciliation: ready, decisions: ready, profileSettings: ready, navigationCompatibility: ready } } };
-test('Today\'s request count, its all-clear line and the sidebar badge are one count', async () => {
+test('the sidebar badge is one count of everything waiting', async () => {
   sockets = []; globalThis.WebSocket = ControlledSocket as never;
   let inputs: 'ok' | 'down' = 'down';
   // One asking permission, one approved and waiting to run, and one held-runs note: only the first asks anything.
@@ -230,7 +233,7 @@ test('Today\'s request count, its all-clear line and the sidebar badge are one c
     if (url === '/api/brief/decisions?limit=50') return Response.json({ state: 'ready', data: { items: rows, nextCursor: null } });
     const doc = /^\/api\/brief\/decisions\/([^/]+)\/document$/.exec(url);
     if (doc) { const row = rows.find(r => r.decisionId === decodeURIComponent(doc[1]!))!; return Response.json({ decision: { ...row, actions: [] }, actions: [], document: null }); }
-    if (url === '/api/workflow-inputs?limit=50') return inputs === 'ok' ? Response.json({ requests: [{ id: 'r1', status: 'pending' }], pendingTotal: 1 }) : new Response('down', { status: 500 });
+    if (url === '/api/workflow-inputs?limit=50') return inputs === 'ok' ? Response.json({ requests: [ASKING], pendingTotal: 1 }) : new Response('down', { status: 500 });
     // A reminder a workflow saved while no dashboard was open.
     if (url === '/api/dashboard-notifications') return Response.json({ notifications: [{ id: 'n1', message: '**Stand-up**\nStart at 9:00', priority: 'urgent', created_at: 1000 }] });
     return new Response(null, { status: 404 });
@@ -239,23 +242,15 @@ test('Today\'s request count, its all-clear line and the sidebar badge are one c
   const until = async (done: () => boolean) => { for (let i = 0; i < 100 && !done(); i++) await settle(); return done(); };
   const text = () => element.textContent ?? '';
   const badge = () => element.querySelector('.brief-nav-count[data-attention="true"]')?.textContent ?? '';
-  const expand = async () => { const more = [...element.querySelectorAll('button')].find(b => b.textContent?.includes('Continue setting up Pillow'));
-    if (more) await React.act(async () => more.click()); };
   await open('#/'); await settle();
   const socket = sockets.at(-1)!; socket.readyState = 1;
   await React.act(async () => { await socket.onopen?.(); });
   // The asking permission and the saved reminder, while the input queue cannot be read.
-  expect(await until(() => text().includes('Review 2 requests'))).toBe(true);
-  expect(badge()).toBe('2');
-  await expand();
-  // The input queue cannot be read: the all-clear waits rather than say nothing needs you.
-  expect(text()).not.toContain('Nothing needs you');
-  expect(text()).toContain('Checking what needs you');
+  expect(await until(() => badge() === '2')).toBe(true);
+  // The page behind the conversation is gone: nothing of it is drawn.
+  expect(text()).not.toContain('Review 2 requests');
 
   inputs = 'ok'; await React.act(async () => window.dispatchEvent(new Event('focus')));
   // The asking permission, the input request and the saved reminder; neither the in-progress row nor the held note.
-  expect(await until(() => text().includes('Review 3 requests'))).toBe(true);
-  await expand();
-  expect(text()).toContain('3 items need you.');
-  expect(badge()).toBe('3');
+  expect(await until(() => badge() === '3')).toBe(true);
 }, 15000);

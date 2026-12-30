@@ -47,7 +47,7 @@ test('completed setup collapses to one compact row with the next action that fit
 test('the all-clear shows only when nothing waits, and otherwise points at Needs you',async()=>{
   stored={revision:10,completed:[...GETTING_STARTED_IDS],hidden:false};
   await render(false,20);expect(host.textContent).not.toContain('Nothing needs you');expect(host.textContent).toContain('20 items need you.');
-  await click('Open Needs you');expect(route.room).toBe('needs-you');
+  await click('Open Inbox');expect(route.room).toBe('needs-you');
   await render(false,1);expect(host.textContent).toContain('1 item needs you.');
   await render(false,null);expect(host.textContent).not.toContain('Nothing needs you');
   await render(false,0);expect(host.textContent).toContain('Nothing needs you right now.');
@@ -55,7 +55,7 @@ test('the all-clear shows only when nothing waits, and otherwise points at Needs
 test('a paused or stopped workspace never reads as an all-clear, and waiting items still lead',async()=>{
   stored={revision:10,completed:[...GETTING_STARTED_IDS],hidden:false};
   await render(false,0,true);expect(host.textContent).not.toContain('Nothing needs you');expect(host.textContent).toContain('Work is on hold until you resume it.');
-  await render(false,2,true);expect(host.textContent).toContain('2 items need you.');expect(button('Open Needs you')).toBeDefined();
+  await render(false,2,true);expect(host.textContent).toContain('2 items need you.');expect(button('Open Inbox')).toBeDefined();
 });
 test('hover/focus details have a keyboard/touch review control and Escape closes them',async()=>{
   await render();expect(host.querySelector('.brief-today-paper-clip')?.getAttribute('data-raised')).toBe('false');

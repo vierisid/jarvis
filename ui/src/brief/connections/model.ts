@@ -1,4 +1,6 @@
 import type { BriefConnection } from "../../../../src/brief/contracts";
+import type { ConnectionSetupTarget } from "../../../../src/brief/connected-workspace-contracts";
+import { isHostedConnectionProvider } from "../../../../src/integrations/connection-providers";
 
 export const ICONS = [
   "mail",
@@ -9,7 +11,6 @@ export const ICONS = [
   "service",
 ] as const;
 export type ServiceIcon = (typeof ICONS)[number];
-export type DeviceAction = "inspect" | "update" | "revoke";
 export interface ConnectionItem {
   identity: BriefConnection;
   observedStatus?:
@@ -25,11 +26,7 @@ export interface ConnectionItem {
   accountLabel: string | null;
   detail: string | null;
   setupServiceId: string | null;
-  device: {
-    version: string | null;
-    updateLabel: string | null;
-    canUpdate: boolean;
-  } | null;
+  device: { updateLabel: string | null } | null;
 }
 export interface CatalogService {
   /** Retained for account repair, hidden from the new-app picker. */
@@ -39,79 +36,24 @@ export interface CatalogService {
   icon: ServiceIcon;
   description: string;
   kind: "native_service" | "channel" | "workflow_connection";
-  setup: "browser" | "settings";
+  /** Which form sets this up. */
+  target: ConnectionSetupTarget;
 }
 export interface WorkspaceData {
   connections: ConnectionItem[];
   catalog: CatalogService[];
+  /** How another computer is added here: with a one-time command, or by signing in on it. Null where it cannot be. */
+  addComputer: "enrollment" | "hosted_sign_in" | null;
   unavailableSources?: string[];
 }
 export type Failure = { state: "unavailable" | "unsupported" | "error" };
 export type WorkspaceRead =
   { state: "ready" | "stale"; data: WorkspaceData } | Failure;
-export interface SetupCommand {
-  attemptId: string;
-  serviceId: string;
-  reconnectKey: string | null;
-  position?: { search: string; anchorId: string | null; scrollTop: number };
-}
-export interface SetupTicket extends SetupCommand {
-  expiresAt: number;
-}
-export type SetupRead =
-  | {
-      state: "pending" | "expired" | "cancelled";
-      ticket: SetupTicket;
-      candidateKeys?: string[];
-      position?: SetupCommand["position"];
-    }
-  | {
-      state: "confirmed" | "configured";
-      ticket: SetupTicket;
-      connectionKey: string;
-    }
-  | Failure;
-export type Handoff = { state: "opened" } | Failure;
-/** Presentation port. The optional F-22 bridge delegates persistence, local nonce and
- * canonical verification to its existing headless adapter. F-25 owns management routes.
- * No credentials or OAuth callback query enters this interface. Retain per authenticated scope.
- */
+/** Reads the list. Each setup form saves its own details and then asks for the list again. */
 export interface ConnectionsPort {
   source: "fixture" | "live";
   scopeId: string;
   read(signal: AbortSignal): Promise<WorkspaceRead>;
-  resume(signal: AbortSignal): Promise<SetupRead | { state: "none" }>;
-  start(command: SetupCommand, signal: AbortSignal): Promise<SetupRead>;
-  check(
-    attemptId: string,
-    signal: AbortSignal,
-    selectedKey?: string,
-  ): Promise<SetupRead>;
-  cancel(attemptId: string, signal: AbortSignal): Promise<SetupRead>;
-  /** The host must check cancellation before navigation and report blocked launch. */
-  handoff(ticket: SetupTicket, signal: AbortSignal): Promise<Handoff>;
-  manageDevice(
-    identity: BriefConnection,
-    action: DeviceAction,
-    signal: AbortSignal,
-  ): Promise<Handoff>;
-  addDevice(signal: AbortSignal): Promise<Handoff>;
-}
-/** Compile-safe until F-22/F-25 are integrated; never substitute specimen accounts. */
-export function unavailableConnectionsPort(scopeId: string): ConnectionsPort {
-  const unsupported = async () => ({ state: "unsupported" }) as const;
-  return {
-    scopeId,
-    source: "live",
-    read: unsupported,
-    resume: unsupported,
-    start: unsupported,
-    check: unsupported,
-    cancel: unsupported,
-    handoff: unsupported,
-    manageDevice: unsupported,
-    addDevice: unsupported,
-  };
 }
 export const connectionKey = (identity: BriefConnection) =>
   JSON.stringify([identity.kind, identity.sourceId, identity.accountId]);
@@ -130,6 +72,18 @@ const kinds = [
   "workflow_connection",
   "library_piece",
 ];
+/** Copies only the known fields of a form's target, or null when there is no form for it. */
+function readTarget(value: unknown): ConnectionSetupTarget | null {
+  if (!record(value)) return null;
+  switch (value.kind) {
+    case "google": return ["oauth", "manual_client", "hosted_browser"].includes(value.flow) ? { kind: "google", flow: value.flow } : null;
+    case "hosted_integration": return isHostedConnectionProvider(value.provider) ? { kind: "hosted_integration", provider: value.provider } : null;
+    case "channel": return value.channel === "telegram" || value.channel === "discord" ? { kind: "channel", channel: value.channel } : null;
+    case "piece_credentials": return label(value.pieceName) && label(value.pieceVersion) && label(value.authType)
+      ? { kind: "piece_credentials", pieceName: value.pieceName, pieceVersion: value.pieceVersion, authType: value.authType } : null;
+    default: return null;
+  }
+}
 export function readWorkspace(value: unknown): WorkspaceData | null {
   if (
     !record(value) ||
@@ -176,9 +130,7 @@ export function readWorkspace(value: unknown): WorkspaceData | null {
         d === null ||
         (i.kind === "device" &&
           record(d) &&
-          nullable(d.version) &&
-          nullable(d.updateLabel) &&
-          typeof d.canUpdate === "boolean")
+          nullable(d.updateLabel))
       )
     )
       return null;
@@ -209,11 +161,7 @@ export function readWorkspace(value: unknown): WorkspaceData | null {
       device:
         d === null
           ? null
-          : {
-              version: d.version,
-              updateLabel: d.updateLabel,
-              canUpdate: d.canUpdate,
-            },
+          : { updateLabel: d.updateLabel },
     });
   }
   seen.clear();
@@ -237,7 +185,7 @@ export function readWorkspace(value: unknown): WorkspaceData | null {
       !["native_service", "channel", "workflow_connection"].includes(
         row.kind,
       ) ||
-      !["browser", "settings"].includes(row.setup) ||
+      !readTarget(row.target) ||
       (row.existingOnly !== undefined && typeof row.existingOnly !== "boolean") ||
       seen.has(row.id)
     )
@@ -249,7 +197,7 @@ export function readWorkspace(value: unknown): WorkspaceData | null {
       icon: row.icon,
       description: row.description,
       kind: row.kind,
-      setup: row.setup,
+      target: readTarget(row.target)!,
       ...(row.existingOnly ? { existingOnly: true } : {}),
     });
   }
@@ -267,28 +215,14 @@ export function readWorkspace(value: unknown): WorkspaceData | null {
   return {
     connections,
     catalog,
+    addComputer: ["enrollment", "hosted_sign_in"].includes(value.addComputer) ? value.addComputer : null,
     ...(value.unavailableSources
       ? { unavailableSources: [...value.unavailableSources] }
       : {}),
   };
 }
-export function readTicket(value: unknown): SetupTicket | null {
-  if (
-    !record(value) ||
-    !label(value.attemptId) ||
-    !label(value.serviceId) ||
-    !(value.reconnectKey === null || label(value.reconnectKey, 1000)) ||
-    !Number.isSafeInteger(value.expiresAt) ||
-    value.expiresAt <= 0
-  )
-    return null;
-  return {
-    attemptId: value.attemptId,
-    serviceId: value.serviceId,
-    reconnectKey: value.reconnectKey,
-    expiresAt: value.expiresAt,
-  };
-}
+/** An account whose key is stored but has not been used yet. */
+export const SAVED_NOT_CHECKED = "Saved, not checked yet";
 export function connectionStatus(
   item: ConnectionItem,
   stale = false,
@@ -306,12 +240,12 @@ export function connectionStatus(
     return {
       text:
         i.availability === "ready"
-          ? "Available in library"
+          ? "Not set up"
           : "Library unavailable",
       tone: "quiet",
     };
   if (item.observedStatus === "configured")
-    return { text: "Configured · not verified", tone: "quiet" };
+    return { text: SAVED_NOT_CHECKED, tone: "quiet" };
   if (item.observedStatus === "unavailable")
     return { text: "Unavailable", tone: "quiet" };
   if (item.observedStatus === "disconnected")

@@ -66,3 +66,34 @@ export function fanAvailable(mode: "preview" | "live", binding?: AttachmentFanBi
   return !!binding && binding.source === (mode === "live" ? "live" : "fixture") && binding.enabled
     && !!binding.scopeId && !!binding.conversationId;
 }
+
+/** One button that goes straight to the computer's own file window. The chosen file says whether it is an image or a document. */
+export interface AttachmentPicker { enabled: boolean; reason?: string; attach(signal: AbortSignal): Promise<AttachmentResult> }
+export const fileKind = (file: Pick<File, "name" | "type">): "document" | "image" =>
+  file.type.startsWith("image/") || /\.(png|jpe?g)$/i.test(file.name) ? "image" : "document";
+/** What can be read, by the end of a name: the same kinds the server takes. */
+export const READABLE = /\.(txt|md|csv|json|pdf|png|jpe?g)$/i;
+export const FILE_ACCEPT = ".txt,.md,.csv,.json,.pdf,image/png,image/jpeg";
+/**
+ * Adds files to the open chat, one after another, so each shows as it is added. What cannot be added is said
+ * in one sentence at the end and never stops the others; a file that failed to upload says so itself.
+ */
+export async function addFiles(owner: AttachmentOwner, files: readonly File[], signal: AbortSignal): Promise<AttachmentResult> {
+  let next: File | null = null, added = 0;
+  const fan = bindAttachmentFan(owner, { file: async () => next, screenshot: async () => null, screenshotAvailability: { available: false } }, "live");
+  const unread: string[] = []; let failure = "";
+  for (const file of files) {
+    if (signal.aborted) break;
+    if (!READABLE.test(file.name) && !/^image\/(png|jpeg)$/.test(file.type)) { unread.push(file.name); continue; }
+    next = file;
+    try { if (await fan.choose(fileKind(file), signal) === "attached") added++; }
+    catch (error) { failure ||= error instanceof Error && error.message ? error.message : "The file could not be added. Try again."; }
+  }
+  if (unread.length) throw Error(`${unread.length === 1 ? `Pillow cannot read ${unread[0]}` : `Pillow cannot read ${unread.length} of these files`} yet. It reads text, CSV, PDF, PNG and JPEG files.`);
+  if (failure) throw Error(failure);
+  return added ? "attached" : "cancelled";
+}
+export function bindAttachmentPicker(owner: AttachmentOwner, pick: (signal: AbortSignal) => Promise<readonly File[]>): AttachmentPicker {
+  const fan = bindAttachmentFan(owner, { file: async () => null, screenshot: async () => null, screenshotAvailability: { available: false } }, "live");
+  return { enabled: fan.enabled, reason: fan.reason, attach: async signal => addFiles(owner, await pick(signal), signal) };
+}

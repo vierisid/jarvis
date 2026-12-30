@@ -58,6 +58,10 @@ const FACTORIES: Factory[] = [
   { label: 'manage_workflow', build: async () => [(await import('./manage-workflow.ts')).createManageWorkflowTool(stub({}))] },
   { label: 'request_approval', build: async () => [(await import('./approval-tool.ts')).createRequestApprovalTool(stub({}))] },
   {
+    label: 'custom_connector',
+    build: async () => [(await import('../../connectors/tool.ts')).createConnectorTool(() => stub({}))],
+  },
+  {
     label: 'delegate_task',
     build: async () => [(await import('./delegate.ts'))
       .createDelegateTool(stub({ specialists: new Map([['research-analyst', {}]]) }))],

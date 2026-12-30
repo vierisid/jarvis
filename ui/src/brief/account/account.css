@@ -1,0 +1,12 @@
+/* Shared by Settings, Profile and Billing: form controls sized for the rows in styles/page.css. */
+.brief-root .brief-account { min-width:0; }
+.brief-root .brief-account .brief-row-sub { overflow:visible; white-space:normal; overflow-wrap:anywhere; margin:0; }
+.brief-root .brief-account :is(h3,strong).brief-row-title { margin:0; }
+.brief-root .brief-account .brief-button.brief-act { flex:none; width:auto; min-width:0; min-height:32px; height:32px; padding:0 14px; font:600 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .brief-account .brief-button.brief-act[data-kind="plain"] { color:var(--brief-secondary); }
+.brief-root .brief-account .brief-button.brief-act[data-kind="danger"] { color:var(--brief-error-text); }
+.brief-root .brief-account-dialog { margin:auto; max-width:min(440px,calc(100vw - 40px)); padding:24px; border:0; border-radius:var(--brief-corner-composer); background:var(--brief-card); color:var(--brief-ink); font:400 var(--brief-text-small)/20px var(--brief-sans); }
+.brief-root .brief-account-dialog::backdrop { background:rgb(0 0 0 / .4); }
+.brief-root .brief-account-dialog h2 { margin:0 0 4px; font:700 var(--brief-text-lead)/24px var(--brief-sans); }
+.brief-root .brief-account-dialog p { margin:0; color:var(--brief-secondary); }
+.brief-root .brief-account-dialog > div { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px; }

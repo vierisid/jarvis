@@ -13,9 +13,11 @@ import {
   BriefInput,
   BriefTextarea,
 } from "../../components/controls";
+import { PageState } from "../../components/PageState";
 import { ProfileController } from "./controller";
 import { PROFILE_FIELDS } from "./model";
 import { hasProfileNavigationGuard } from "./navigation";
+import "../account.css";
 import "./profile.css";
 
 export interface ProfileBinding {
@@ -42,9 +44,12 @@ export function profileAvailable(
 export function ProfileWorkspace({
   shell,
   binding,
+  setup,
 }: {
   shell: BriefShellPort;
   binding?: ProfileBinding;
+  /** The tutorial replay, shown last. The host supplies the live group. */
+  setup?: React.ReactNode;
 }) {
   const allowed = profileAvailable(shell, binding),
     previous = useRef<ProfileController | undefined>(undefined);
@@ -56,22 +61,25 @@ export function ProfileWorkspace({
   }, [allowed, binding?.controller]);
   if (!allowed || !binding)
     return (
-      <section className="brief-profile">
-        <h1 className="brief-type-room-title">Profile</h1>
-        <p role="status">Profile is unavailable here.</p>
+      <section className="brief-page brief-account brief-profile">
+        <header className="brief-page-head">
+          <h1>Profile</h1>
+        </header>
+        <PageState title="Profile is unavailable here." />
       </section>
     );
   return (
     <ProfileBody
       key={`${binding.source}:${binding.scopeId}`}
       controller={binding.controller}
+      setup={setup}
     />
   );
 }
 const FIELD_ERROR = "Use 4,000 characters or fewer.";
 const RESERVE_STATUS =
   "Profile changed elsewhere. Cancel edits to load the current values.";
-function ProfileBody({ controller }: { controller: ProfileController }) {
+function ProfileBody({ controller, setup }: { controller: ProfileController; setup?: React.ReactNode }) {
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.snapshot,
@@ -147,21 +155,17 @@ function ProfileBody({ controller }: { controller: ProfileController }) {
     );
   };
   const invalid = Object.values(state.draft).some((v) => v!.length > 4000);
+  // The bar is for edits waiting to be saved. With nothing to save or report it stays out of the way.
+  const idle = state.phase === "clean" && !controller.hasEdits() && controller.canWrite && (!state.message || state.message === "Current profile loaded.") && !state.discarding;
   return (
     <section
-      className="brief-profile"
+      className="brief-page brief-account brief-profile"
+      data-save-bar
       aria-busy={state.availability === "loading"}
     >
-      <h1 className="brief-type-room-title">Profile</h1>
-      <div className="brief-profile-identity">
-        <span aria-hidden="true">
-          <UserRound size={23} />
-        </span>
-        <div>
-          <strong>Your profile</strong>
-          <p>Account identity is managed by your sign-in provider.</p>
-        </div>
-      </div>
+      <header className="brief-page-head">
+        <h1>Profile</h1>
+      </header>
       {state.base ? (
         <form
           onSubmit={(e) => {
@@ -169,28 +173,29 @@ function ProfileBody({ controller }: { controller: ProfileController }) {
             void controller.save();
           }}
         >
-          {!!state.base.interviewFacts?.length && <section aria-labelledby={`${id}-interview`}>
-            <h2 id={`${id}-interview`}>From your interview</h2>
-            <p className="brief-profile-interview-help">Saved during onboarding. You can correct or forget these details in Memory.</p>
-            <dl className="brief-profile-interview">
-              {state.base.interviewFacts.map((fact, index) => <div key={`${fact.theme}:${index}`}>
+          {!!state.base.interviewFacts?.length && <section className="brief-group" aria-labelledby={`${id}-interview`}>
+            <h2 className="brief-group-label" id={`${id}-interview`}>From your interview</h2>
+            <dl className="brief-list brief-profile-interview">
+              {state.base.interviewFacts.map((fact, index) => <div className="brief-row" key={`${fact.theme}:${index}`}>
                 <dt>{fact.theme}</dt><dd>{fact.summary}</dd>
               </div>)}
             </dl>
+            <p className="brief-page-note brief-profile-interview-help">Saved during onboarding. You can correct or forget these details in Memory.</p>
           </section>}
-          <section aria-labelledby={`${id}-about`}>
-            <h2 id={`${id}-about`}>About you</h2>
-            <div className="brief-profile-fields">
-              {PROFILE_FIELDS.slice(0, 4).map(field)}
+          <section className="brief-group" aria-labelledby={`${id}-about`}>
+            <h2 className="brief-group-label" id={`${id}-about`}>About you</h2>
+            <div className="brief-list brief-profile-fields">
+              {PROFILE_FIELDS.slice(0, 4).filter((item) => item.questionId).map(field)}
             </div>
           </section>
-          <section aria-labelledby={`${id}-context`}>
-            <h2 id={`${id}-context`}>Your context</h2>
-            <div className="brief-profile-context">
+          <section className="brief-group" aria-labelledby={`${id}-context`}>
+            <h2 className="brief-group-label" id={`${id}-context`}>Your context</h2>
+            <div className="brief-list brief-profile-context">
               {PROFILE_FIELDS.slice(4).map(field)}
             </div>
           </section>
-          <div className="brief-profile-save">
+          {setup}
+          <div className="brief-save-bar brief-profile-save" hidden={idle}>
             <div className="brief-profile-feedback">
               <span aria-hidden="true">
                 Read-only profile. {RESERVE_STATUS}
@@ -201,14 +206,13 @@ function ProfileBody({ controller }: { controller: ProfileController }) {
               </p>
             </div>
             <div className="brief-profile-actions">
-              <BriefButton
-                variant="text"
+              <button type="button" className="brief-act" data-kind="plain"
                 disabled={state.phase === "saving" || state.reading}
                 onClick={() => controller.cancel()}
               >
                 {controller.hasEdits() ? "Cancel" : "Reload profile"}
-              </BriefButton>
-              <BriefButton
+              </button>
+              <BriefButton className="brief-act" data-kind="primary"
                 type="submit"
                 variant="primary"
                 disabled={
@@ -238,39 +242,42 @@ function ProfileBody({ controller }: { controller: ProfileController }) {
             </div>
           </div>
           {state.availability === "stale" && (
-            <BriefButton
-              variant="text"
+            <button type="button" className="brief-act" data-kind="plain"
               disabled={state.reading}
               onClick={() => void controller.refresh()}
             >
               Refresh profile
-            </BriefButton>
+            </button>
           )}
         </form>
       ) : (
-        <div className="brief-profile-empty">
-          <p role="status">
-            {state.availability === "loading"
+        <PageState
+          kind={state.availability === "loading" ? "loading" : state.availability === "unsupported" || state.availability === "unavailable" ? "empty" : "error"}
+          icon={<UserRound aria-hidden="true" />}
+          title={
+            state.availability === "loading"
               ? "Loading profile…"
               : state.availability === "unsupported"
                 ? "This connection does not support Profile yet."
                 : state.availability === "unavailable"
                   ? "Profile is unavailable."
-                  : "Could not load your profile."}
-          </p>
-          {state.availability !== "loading" && (
-            <BriefButton
-              disabled={state.reading}
-              onClick={() => void controller.refresh()}
-            >
-              Retry
-            </BriefButton>
-          )}
-        </div>
+                  : "Could not load your profile."
+          }
+          action={
+            state.availability !== "loading" ? (
+              <button type="button" className="brief-act"
+                disabled={state.reading}
+                onClick={() => void controller.refresh()}
+              >
+                Retry
+              </button>
+            ) : undefined
+          }
+        />
       )}
       <dialog
         ref={dialog}
-        className="brief-profile-dialog"
+        className="brief-account-dialog"
         aria-labelledby={`${id}-confirm`}
         onCancel={(e) => {
           e.preventDefault();
@@ -288,21 +295,19 @@ function ProfileBody({ controller }: { controller: ProfileController }) {
             : "Current saved values will replace this draft after a successful reload."}
         </p>
         <div>
-          <BriefButton
+          <button type="button" className="brief-act"
             autoFocus
-            variant="secondary"
             onClick={() => void controller.resolvePrompt(false)}
           >
             Keep editing
-          </BriefButton>
-          <BriefButton
-            variant="primary"
+          </button>
+          <button type="button" className="brief-act" data-kind="primary"
             onClick={() => void controller.resolvePrompt(true)}
           >
             {state.prompt === "leave"
               ? "Leave without saving"
               : "Discard edits"}
-          </BriefButton>
+          </button>
         </div>
       </dialog>
     </section>

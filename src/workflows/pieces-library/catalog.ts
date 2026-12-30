@@ -23,6 +23,7 @@
  */
 
 import { GENERATED, type GeneratedCatalogEntry } from "./catalog-generated";
+import { PIECE_ICONS } from "./icons-generated";
 import {
   DESCRIPTION_OVERRIDE,
   EXCLUDED,
@@ -50,7 +51,9 @@ export interface CatalogEntry {
   versionRange: string;
   displayName: string;
   description: string;
+  /** The logo as Pillow serves it, from `ui/public/app-icons`. Absent when there is none. */
   iconUrl?: string;
+  categories?: string[];
   /**
    * Exact version Jarvis last tested end-to-end. For verified pieces this
    * is set by the human reviewer; for community pieces it tracks the latest
@@ -123,6 +126,8 @@ function mergeEntry(g: GeneratedCatalogEntry): CatalogEntry {
     vettedVersion,
     displayName: g.displayName,
     description: DESCRIPTION_OVERRIDE[g.id] ?? g.description,
+    ...(Object.hasOwn(PIECE_ICONS, g.id) ? { iconUrl: `/app-icons/${PIECE_ICONS[g.id]}` } : {}),
+    ...(g.categories?.length ? { categories: [...g.categories] } : {}),
     sourceUrl: g.sourceUrl,
     licenseSpdx: g.licenseSpdx,
     tier,

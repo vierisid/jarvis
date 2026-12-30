@@ -16,6 +16,7 @@ const SHEETS = [
   "../today/opportunity-stack/opportunity-stack.css",
   "../chat/tab-strip/tabs.css", "../chat/tab-strip/preview/specimen.css",
   "../chat/composer/composer.css", "../chat/composer/preview/specimen.css",
+  "../components/panel-edge/panel-edge.css", "../chat/dictation/dictation.css",
   "../chat/attachment-fan/attachment-fan.css", "../chat/attachment-fan/preview/specimen.css",
   "../chat/message/messages.css",
   "../workflows/ingredient-picker/picker.css",

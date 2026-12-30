@@ -198,6 +198,19 @@ const EXEMPT: Record<string, Exemption> = {
     calls: { spawnEngine: 1 },
   },
 
+  'connectors/client.ts': {
+    reason:
+      'The MCP client library starts the program, and it does not inherit the whole env: ' +
+      'it passes six names (HOME, LOGNAME, PATH, SHELL, TERM, USER; a few more on Windows) ' +
+      'under the env it is given, which here is sanitizedEnv() plus the variables the owner ' +
+      'typed. connectors.test.ts starts a program and checks that no daemon key reaches it.',
+    calls: { '<module>': 1 },
+  },
+  'connectors/fixture-server.ts': {
+    reason: 'Test server. It imports the library\'s stdin and stdout transport, which starts nothing.',
+    calls: { '<module>': 1 },
+  },
+
   // Positive controls: each spawns with an inherited env ON PURPOSE to prove
   // its harness can see a leak.
   'sites/fixtures/spawn-env-probe.ts': { reason: 'Positive control for src/sites/spawn-env.test.ts.', calls: { '<module>': 1 } },

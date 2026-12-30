@@ -8,6 +8,10 @@ test('workflow list distinguishes trigger timing and missing setup', () => {
   expect(schedule('0 9 * * 1-5')).toBe('Weekdays at 09:00 Europe/Rome');
   expect(schedule('0 17 LW * *')).toBe('Last weekday of each month at 17:00 Europe/Rome');
   expect(schedule('0 9 1-7 1,4,7,10 1')).toBe('First Monday each quarter at 09:00 Europe/Rome');
+  expect(schedule('0 9 * * 1')).toBe('Mondays at 09:00 Europe/Rome');
+  expect(schedule('30 8 * * 1,3,5')).toBe('Mondays, Wednesdays and Fridays at 08:30 Europe/Rome');
+  expect(schedule('0 7 1 * *')).toBe('Day 1 of each month at 07:00 Europe/Rome');
+  expect(schedule('0 9 * * 1-3')).toBe('Schedule: 0 9 * * 1-3 (Europe/Rome)');
   expect(schedule('')).toBe('Schedule: setup required');
   expect(schedule('no cron')).toBe('Schedule: setup required');
   expect(schedule('0 9 * * *', 'bad')).toBe('Schedule: setup required');

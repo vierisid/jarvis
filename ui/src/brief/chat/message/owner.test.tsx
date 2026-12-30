@@ -37,7 +37,9 @@ test("the real F-04 store's activity, approval and answer state render through t
   const render = () => React.act(async () => root.render(<div className="brief-root"><ConversationMessages mode="live" binding={bindConversationMessages(owner(), "live")} panelId="thread" reducedMotion/></div>));
   await render();
   expect(host.querySelector(".brief-user-message")?.textContent).toBe("Prepare my call with Jordan.");
-  expect(host.textContent).toContain("Looking up saved context.");
+  // The step stays named while the turn waits for the person, and it does not move.
+  expect(host.querySelector(".brief-working-text")?.textContent).toBe("Looking up saved context");
+  expect(host.querySelector('.brief-working-text[data-current="true"]')).toBeNull();
   expect(host.textContent).toContain("Waiting for your approval");
   store.applyEvent(event(3, { kind: "approval", approvalId: "approval-1", status: "approved" }), 10);
   await render();
@@ -70,42 +72,42 @@ test("a pending Brief approval shows the existing approval card, decided through
   try {
     await render();
     expect(host.textContent).toContain("Waiting for your approval");
-    const cards = host.querySelectorAll(".v2-approval");
+    const cards = host.querySelectorAll(".brief-sheet");
     expect(cards).toHaveLength(1);
     expect(cards[0]!.getAttribute("aria-label")).toBe("Approval required: On this Pillow host, run: make deploy");
-    expect(host.textContent).toContain("execute_command requires user approval");
+    expect(host.textContent).toContain("execute command requires user approval");
     expect(host.textContent).not.toContain("Delete the archive");
-    const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>(".v2-approval button")].find(node => node.textContent?.includes(label))!;
+    const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>(".brief-sheet button")].find(node => node.textContent?.includes(label))!;
     // A refused approve (Pillow paused) keeps the card and says why, as the dashboard does.
-    await React.act(async () => { button("approve").click(); await Promise.resolve(); });
+    await React.act(async () => { button("Approve").click(); await Promise.resolve(); });
     await React.act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(calls).toEqual(["POST /api/authority/approvals/approval-1/approve"]);
-    expect(host.querySelector(".v2-approval__note")?.textContent).toBe("Pillow is paused. Resume it to approve.");
+    expect(host.querySelector(".brief-sheet-note")?.textContent).toBe("Pillow is paused. Resume it to approve.");
     reply = Response.json({ ok: true });
-    await React.act(async () => { button("Cancel").click(); await new Promise(resolve => setTimeout(resolve, 0)); });
+    await React.act(async () => { button("Reject").click(); await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(calls.at(-1)).toBe("POST /api/authority/approvals/approval-1/deny");
     // A decision that goes through clears the earlier refusal.
-    expect(host.querySelector(".v2-approval__note")).toBeNull();
+    expect(host.querySelector(".brief-sheet-note")).toBeNull();
     // An unreachable daemon is said on the card, not swallowed.
     globalThis.fetch = (async () => { throw new TypeError("offline"); }) as unknown as typeof fetch;
-    await React.act(async () => { button("approve").click(); await new Promise(resolve => setTimeout(resolve, 0)); });
-    expect(host.querySelector(".v2-approval__note")?.textContent).toBe("Pillow could not be reached. Try again.");
+    await React.act(async () => { button("Approve").click(); await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(host.querySelector(".brief-sheet-note")?.textContent).toBe("Pillow could not be reached. Try again.");
     globalThis.fetch = (async (input: string, init?: RequestInit) => { calls.push(`${init?.method ?? "GET"} ${input}`); return reply; }) as unknown as typeof fetch;
     // A fixture owner renders the card but never decides anything.
     await render("fixture");
     calls.length = 0;
-    await React.act(async () => { button("approve").click(); await new Promise(resolve => setTimeout(resolve, 0)); });
+    await React.act(async () => { button("Approve").click(); await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(calls).toEqual([]);
     // Unknown to the dashboard list: the line stays, no card is invented.
     approvals = approvals.filter(row => row.id !== "approval-1");
     await render();
     expect(host.textContent).toContain("Waiting for your approval");
-    expect(host.querySelectorAll(".v2-approval")).toHaveLength(0);
+    expect(host.querySelectorAll(".brief-sheet")).toHaveLength(0);
     // Settled: the line and the card both go.
     approvals = [{ id: "approval-1", intent: "On this Pillow host, run: make deploy", intentReason: "", category: "execute_command", impact: "write" }];
     store.applyEvent(event(3, { kind: "approval", approvalId: "approval-1", status: "approved" }), 10);
     await render();
     expect(host.textContent).not.toContain("Waiting for your approval");
-    expect(host.querySelectorAll(".v2-approval")).toHaveLength(0);
+    expect(host.querySelectorAll(".brief-sheet")).toHaveLength(0);
   } finally { globalThis.fetch = originalFetch; }
 });

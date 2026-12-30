@@ -18,7 +18,9 @@ async function readBytes(req: Request, limit: number) {
   } finally { reader.releaseLock(); }
 }
 
-/** Uses the daemon's existing authenticated /api gate. No download URL or filesystem path. */
+/** What a stored picture may be served as. Upload decoded it as one of these. */
+const PICTURES = new Set(['image/png', 'image/jpeg']);
+/** Uses the daemon's existing authenticated /api gate. Pictures can be shown again; documents have no download, and nothing names a filesystem path. */
 export function createAttachmentRoutes(capabilities: BriefCapabilities, json: (body: unknown, status?: number) => Response, provider?: BriefAttachmentProvider) {
   let uploads = 0;
   const response = (body: unknown, status = 200) => {
@@ -31,7 +33,8 @@ export function createAttachmentRoutes(capabilities: BriefCapabilities, json: (b
     if (upload) uploads++;
     try {
       provider.repository.conversations.get(req.params.id);
-      return response(await operation(req, provider));
+      const result = await operation(req, provider);
+      return result instanceof Response ? result : response(result);
     } catch (error) {
       if (error instanceof ConversationRequestError) return response({ error: error.message }, error.status);
       return response({ error: 'Attachment service is unavailable' }, 503);
@@ -55,6 +58,15 @@ export function createAttachmentRoutes(capabilities: BriefCapabilities, json: (b
           await readBytes(req, kind === 'document' ? limits.documentBytes : limits.fileBytes));
       }, true),
       DELETE: gated((req, p) => p.repository.remove(req.params.id, req.params.attachmentId)),
+    },
+    '/api/brief/conversations/:id/attachments/:attachmentId/picture': {
+      GET: gated((req, p) => {
+        const picture = p.repository.picture(req.params.id, req.params.attachmentId);
+        if (!picture || !PICTURES.has(picture.mediaType)) throw new ConversationRequestError('Picture not found', 404);
+        // Shown as a picture and nothing else, and kept by no cache past its own page.
+        return new Response(new Uint8Array(picture.bytes), { headers: { 'Content-Type': picture.mediaType, 'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cross-Origin-Resource-Policy': 'same-origin' } });
+      }),
     },
     '/api/brief/conversations/:id/attachments/:attachmentId/capture': {
       POST: gated(async (req, p) => {

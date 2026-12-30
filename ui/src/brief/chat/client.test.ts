@@ -419,3 +419,26 @@ test('closed chat discovery rejects cross-workspace and obsolete responses', asy
   const pending = f.client.listClosed(null, new AbortController().signal); f.client.stop(); resolve(page);
   await expect(pending).rejects.toThrow('interrupted');
 });
+
+test('messages written outside a turn appear without a reload', async () => {
+  const f = fixture(); await f.client.start(); await f.open();
+  const id = await f.client.add(); f.sync(id); answer(f, id, 'one');
+  f.turns.write(id, [{ role: 'user', content: 'Remember that Anna prefers calls.' }]);
+  f.receive('brief_chat_refresh', { conversationId: id }); f.receive('brief_chat_refresh', { conversationId: id });
+  f.sync(id);
+  expect(f.client.store.getSnapshot().conversations[id]?.messages.map(m => m.content)).toEqual(['Question one', 'Answer one', 'Remember that Anna prefers calls.']);
+});
+test('words from another page are sent in the chat they are for, once it has caught up, and never on top of a draft', async () => {
+  const f = fixture(); f.api.openAgent = async () => f.repository.openForPillow();
+  await f.client.start(); await f.open();
+  const asked = f.client.ask('pillow', 'Send me a weekly brief');
+  await until(() => f.client.store.getSnapshot().order.some(id => f.sent.some(frame => frame.type === 'brief_chat_subscribe' && (frame.payload as { conversationId: string }).conversationId === id)
+    && f.client.store.getSnapshot().conversations[id]!.conversation.agentId === 'pillow'));
+  const id = f.client.store.getSnapshot().activeId!; f.sync(id);
+  expect(await asked).toBe('sent');
+  const sends = () => f.sent.filter(frame => frame.type === 'brief_chat_send').map(frame => (frame.payload as BriefSendTurn).text);
+  expect(sends()).toEqual(['Send me a weekly brief']);
+  f.client.store.setDraft(id, 'Half a thought');
+  expect(await f.client.ask('pillow', 'Track competitors')).toBe('drafted');
+  expect(sends()).toHaveLength(1); expect(f.client.store.getSnapshot().conversations[id]!.draft).toBe('Half a thought\n\nTrack competitors');
+});

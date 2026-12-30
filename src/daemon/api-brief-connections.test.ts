@@ -13,7 +13,8 @@ import type { SidecarManager } from '../sidecar/manager';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { ConnectionSetup } from '../../ui/src/brief/connections/setup';
+import { projectF22 } from '../../ui/src/brief/connections/f22-adapter';
+import { connectionStatus } from '../../ui/src/brief/connections/model';
 let provider: ConnectedWorkspace, flag: string | undefined;
 const path = '/api/brief/connections';
 beforeEach(() => { flag = process.env.JARVIS_BRIEF_CONNECTIONS; process.env.JARVIS_BRIEF_CONNECTIONS = '1'; setEncryptionKey(Buffer.alloc(32, 22)); initWorkflowDb(':memory:'); provider = new ConnectedWorkspace(getWorkflowDb(), { hosted: () => false,
@@ -30,7 +31,7 @@ test('requires exact provider, capability, flag and server-owned scope; never ca
   delete process.env.JARVIS_BRIEF_CONNECTIONS;
   expect((await routes()[path].GET(new Request('http://localhost'+path))).status).toBe(503);
 });
-test('actual authenticated HTTP contract feeds the setup adapter and refuses anonymous inspection', async () => {
+test('actual authenticated HTTP contract feeds the Connections page and refuses anonymous inspection', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'f22-http-')), socket = join(dir, 'api.sock');
   const server = new WebSocketServer(0, socket), sessions = new PanelSessionStore();
   server.setSidecarManager({ openPanelSession: async (token: string) => token === 'fixture' ? sessions.create('device') : null, resolvePanelSession: (s: string) => sessions.get(s) } as SidecarManager);
@@ -41,11 +42,11 @@ test('actual authenticated HTTP contract feeds the setup adapter and refuses ano
     const bootstrap = await send(path+'?token=fixture', { redirect: 'manual' });
     const headers = { Cookie: bootstrap.headers.get('set-cookie')!.split(';')[0]! };
     const read = async () => { const r = await send(path, { headers }); expect(r.status).toBe(200); expect(r.headers.get('Cache-Control')).toBe('no-store'); return ((await r.json()) as any).data; };
-    let stored = '', opens = 0;
-    const controller = new ConnectionSetup(DEFAULT_IDS.project, { read, storage: { getItem: () => stored || null, setItem: (_,v) => { stored=v; } }, nonce: () => 'fixture-state', open: () => { opens++; } });
-    await controller.begin('setup:telegram', { search: 'tele', anchorId: 'channel:telegram', scrollTop: 54 }, 'channel:telegram');
-    expect((await controller.verify('fixture-state'))?.result).toBe('connected'); expect(opens).toBe(1);
-    expect(stored).not.toContain('connected');
+    // The dashboard draws exactly this answer, so the two must agree on it.
+    const data = projectF22(await read(), DEFAULT_IDS.project)!;
+    expect(data.catalog.find(item => item.id === 'setup:telegram')?.target).toEqual({ kind: 'channel', channel: 'telegram' });
+    const row = data.connections.find(item => item.identity.sourceId === 'channel:telegram')!;
+    expect([row.setupServiceId, connectionStatus(row).text]).toEqual(['setup:telegram', 'Connected']);
   } finally { server.stop(); rmSync(dir, { recursive: true, force: true }); }
 });
 test('canonical manual credential routes preserve main project isolation and do not resurrect deleted secrets', async () => {

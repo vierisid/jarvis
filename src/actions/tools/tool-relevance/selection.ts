@@ -128,6 +128,11 @@ export const TRIGGER_GROUPS: readonly TriggerGroup[] = [
     words: ['skill', 'skills', 'record', 'replay', 'macro', 'teach', 'demonstrate'],
   },
   {
+    // The connectors' own names are in the tool's description, not here.
+    tools: ['custom_connector'],
+    words: ['connector', 'connectors', 'mcp', 'connected app', 'integration'],
+  },
+  {
     tools: ['delegate_task', 'manage_agents'],
     words: ['delegate', 'agent', 'agents', 'specialist', 'parallel', 'background', 'spawn'],
   },
